@@ -68,11 +68,15 @@ internal static class RoomLineCornerJoin
             {
                 DimLine a = lines[i];
                 DimLine b = lines[j];
+                if (a.Weight == BoundaryWeight.Invisible || b.Weight == BoundaryWeight.Invisible)
+                {
+                    continue;
+                }
+
                 double alignment = a.Direction.DotProduct(b.Direction);
                 double cos = Math.Abs(alignment);
-                bool invisible = a.Weight == BoundaryWeight.Invisible || b.Weight == BoundaryWeight.Invisible;
                 bool outsideAngle = cos < cosAtMaxDeg || cos > cosAtMinDeg;
-                if (!logPairs && (invisible || outsideAngle))
+                if (!logPairs && outsideAngle)
                 {
                     continue;
                 }
@@ -99,9 +103,9 @@ internal static class RoomLineCornerJoin
                     }
                 }
 
-                if (invisible || outsideAngle)
+                if (outsideAngle)
                 {
-                    Note(invisible ? "stay invisible" : "stay angle");
+                    Note("stay angle");
                     continue;
                 }
 
@@ -142,7 +146,7 @@ internal static class RoomLineCornerJoin
                     string message = FormattableString.Invariant($"#{a.TraceId}x#{b.TraceId} corner {outcome} angle={angleDeg:0.######}deg gap={UnitManager.FootToMm(nearestGap, 6):0.######}mm");
                     message += FormattableString.Invariant($" limits={DimensionThresholds.RoomCornerStitchMinDeg:0.######}..{DimensionThresholds.RoomCornerStitchMaxDeg:0.######}deg/{DimensionThresholds.RoomCornerStitchMaxGapMm:0.######}mm");
                     message += " | A " + Geometry(a, startA, endA) + " | B " + Geometry(b, startB, endB);
-                    if (!invisible && !outsideAngle && best is { } selected)
+                    if (!outsideAngle && best is { } selected)
                     {
                         message += FormattableString.Invariant($" | selected={(selected.AtMaxA ? "max" : "min")}/{(selected.AtMaxB ? "max" : "min")} gap={UnitManager.FootToMm(selected.Gap, 6):0.######}mm");
                     }
@@ -167,11 +171,8 @@ internal static class RoomLineCornerJoin
     }
 
     private static string Geometry(DimLine line, XYZ start, XYZ end)
-    {
-        string geometry = FormattableString.Invariant($"dir=({line.Direction.X:0.######},{line.Direction.Y:0.######}) ends={Point(start)}..{Point(end)} weight={line.Weight}");
-        return line.Weight == BoundaryWeight.Invisible ? geometry
-            : geometry + FormattableString.Invariant($" min={line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)):0.######}mm");
-    }
+        => FormattableString.Invariant($"dir=({line.Direction.X:0.######},{line.Direction.Y:0.######}) ends={Point(start)}..{Point(end)} weight={line.Weight}")
+            + FormattableString.Invariant($" min={line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)):0.######}mm");
 
     private static string Point(XYZ point)
         => FormattableString.Invariant($"({UnitManager.FootToMm(point.X, 6):0.######},{UnitManager.FootToMm(point.Y, 6):0.######})");

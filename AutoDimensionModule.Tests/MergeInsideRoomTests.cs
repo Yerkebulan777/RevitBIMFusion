@@ -517,22 +517,53 @@ public sealed class MergeInsideRoomTests
     }
 
     [Fact]
-    public void CornerJournalExplainsInvisibleAndShortLinesAndUsedEnds()
+    public void CornerJournalExplainsShortLinesAndUsedEnds()
     {
         DimLineJournal.Lines.Clear();
         DimLineJournal.RoomMergeDebugEnabled = true;
         try
         {
-            _ = RoomLineCornerJoin.StitchCorners([Segment(1, 0, 900) with { Weight = BoundaryWeight.Invisible }, Ray(2, 45, 212)]);
-            Assert.Contains(DimLineJournal.Lines, row => row.Contains("corner stay invisible"));
-
-            DimLineJournal.Lines.Clear();
             _ = RoomLineCornerJoin.StitchCorners([Segment(1, 850, 1100), Ray(2, 45, 212)]);
             Assert.Contains(DimLineJournal.Lines, row => row.Contains("corner stay invalid-length") && row.Contains("intersection=(1000,0)"));
 
             DimLineJournal.Lines.Clear();
             _ = RoomLineCornerJoin.StitchCorners([Segment(1, 0, 900), Ray(2, 45, 212), Ray(3, 135, 212)]);
             Assert.Contains(DimLineJournal.Lines, row => row.Contains("#1x#3 corner stay endpoint-used"));
+        }
+        finally
+        {
+            DimLineJournal.RoomMergeDebugEnabled = false;
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void StitchCornersIgnoresInvisibleLinesWithoutLogging(bool debugEnabled, bool invisibleFirst)
+    {
+        DimLine first = Segment(1, 0, 900);
+        DimLine second = Ray(2, 45, 212);
+        if (invisibleFirst)
+        {
+            first = first with { Weight = BoundaryWeight.Invisible };
+        }
+        else
+        {
+            second = second with { Weight = BoundaryWeight.Invisible };
+        }
+
+        DimLineJournal.Lines.Clear();
+        DimLineJournal.RoomMergeDebugEnabled = debugEnabled;
+        try
+        {
+            List<DimLine> lines = RoomLineCornerJoin.StitchCorners([first, second]);
+
+            Assert.Equal(2, lines.Count);
+            Assert.Same(first, lines[0]);
+            Assert.Same(second, lines[1]);
+            Assert.Empty(DimLineJournal.Lines);
         }
         finally
         {
