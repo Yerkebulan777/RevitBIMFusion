@@ -2,9 +2,10 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма двенадцати коэффициентов (r h u o s l p w t f v b; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// Счёт пары двух линий: сумма одиннадцати коэффициентов (r h u o s l p w f v b; u, p, w, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// t (ряды текста) — только в логе.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Охват добавляется после минимумов: счёт пары до 13, склейки — до 18.
+// Охват добавляется после минимумов: счёт пары до 12, склейки — до 17.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -34,8 +35,10 @@ internal readonly record struct DimPairScore(
     // l (length): длина линии склейки (LengthShare).
     internal double Length { get; init; }
 
+    // t: ряды подписей готовой цепочки (PairTextPacking). В счёт не входит — только лог и f при ухудшении запаса.
     internal double DensityRows { get; init; }
 
+    // f: запас перед текстом готовой цепочки против худшего родителя (PairTextPacking.MarginShare).
     internal double WallBuffer { get; init; }
 
     internal double OwnWall { get; init; }
@@ -47,7 +50,7 @@ internal readonly record struct DimPairScore(
 
     internal double ReachShare { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces + ReachShare;
+    public double Total => Proximity + Rooms + Shift + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces + ReachShare;
 
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {

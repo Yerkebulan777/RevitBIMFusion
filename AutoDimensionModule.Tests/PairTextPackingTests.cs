@@ -119,12 +119,50 @@ public class PairTextPackingTests
     }
 
     [Fact]
-    public void NewFactorsAreAdditiveAndVisibleInPairLog()
+    public void RowsAreOnlyLoggedAndBufferIsAdditive()
     {
         var pair = DimPairScore.Of(0, rooms: 1, shift: 1) with { DensityRows = 0.5, WallBuffer = 0.25 };
-        Assert.Equal(3.75, pair.Total);
+        Assert.Equal(3.25, pair.Total);
         Assert.Contains("t0.5 f0.25", pair.Factors());
     }
+
+    // f: запас готовой цепочки против худшего родителя в целых мм. Больше — 1, столько же — 0, меньше — t готовой.
+    [Theory]
+    [InlineData(600, 400, 500, 0, 1)]
+    [InlineData(400, 400, 500, 0, 0)]
+    [InlineData(400.4, 400, 500, 0, 0)]
+    [InlineData(300, 400, 500, 0, 1)]
+    [InlineData(300, 400, 500, 1, 0.5)]
+    [InlineData(300, 400, 500, 3, -0.5)]
+    [InlineData(300, 400, 500, 6, -1)]
+    public void MarginShareComparesWithWorseParent(double joinedMm, double leftMm, double rightMm, int extraRows, double expected)
+    {
+        int rows = 1 + extraRows;
+        double density = Math.Max(-1, 1 - (rows - 1) / 2.0);
+        Assert.Equal(expected, PairTextPacking.MarginShare(Margin(joinedMm, rows, density), Margin(leftMm), Margin(rightMm)), 9);
+    }
+
+    [Fact]
+    public void MarginShareSkipsParentWithoutTextAndCapsOpenSpace()
+    {
+        PairTextPacking.Result open = Margin(double.PositiveInfinity);
+        Assert.Equal(1, PairTextPacking.MarginShare(Margin(500), default, Margin(400)));
+        Assert.Equal(0, PairTextPacking.MarginShare(Margin(500), default, default));
+        Assert.Equal(0, PairTextPacking.MarginShare(default, Margin(400), Margin(400)));
+        Assert.Equal(0, PairTextPacking.MarginShare(open, open, open));
+        Assert.Equal(1, PairTextPacking.MarginShare(open, open, Margin(400)));
+        Assert.Equal(-1, PairTextPacking.MarginShare(Margin(400, rows: 5, density: -1), open, open));
+        // Дальняя стена за пределом PairWallBufferMaxMm (750) равна свободному месту.
+        Assert.Equal(0, PairTextPacking.MarginShare(Margin(3000), open, open));
+        Assert.Equal(0, PairTextPacking.MarginShare(open, Margin(750), Margin(2000)));
+        Assert.Equal(-1, PairTextPacking.MarginShare(Margin(749, rows: 5, density: -1), open, open));
+    }
+
+    private static PairTextPacking.Result Margin(double gapMm, int rows = 1, double density = 1)
+        => new PairTextPacking.Result(rows, density, 0)
+        {
+            Space = new(double.IsPositiveInfinity(gapMm) ? gapMm : gapMm / 304.8 + 1, 1, null),
+        };
 
     [Theory]
     [InlineData(2)]
@@ -133,13 +171,13 @@ public class PairTextPackingTests
     [InlineData(5)]
     [InlineData(6)]
     [InlineData(7)]
-    public void RowBonusDecreasesLinearly(int rows)
+    public void RowScaleDropsHalfPerRowToMinusOne(int rows)
     {
         int referenceCount = rows;
         double[] refs = [-10, .. Enumerable.Range(0, referenceCount).Select(i => i * 0.01), 10];
         var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics, []);
         Assert.Equal(rows, result.Rows);
-        double expected = rows >= 4 ? -1 : 1 - (rows - 1) / 2d;
+        double expected = Math.Max(-1, 1 - (rows - 1) / 2d);
         Assert.Equal(expected, result.DensityRows, 9);
     }
 

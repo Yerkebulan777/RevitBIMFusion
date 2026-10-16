@@ -22,11 +22,11 @@ public sealed class MergeAxisScoreTests
     [InlineData(100, 1, -1)]
     public void ChoosesPositionByItsOwnPackingScore(double gap, double fraction, int sign)
     {
+        using var pairMin = new PairMinScoreScope();
         double target = gap * fraction;
         var references = new DimensionReferenceCounter
         {
-            PackingResult = line => Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset) - target) < 1
-                ? new(1, 1, 1) : new(7, -1, -1),
+            PackingResult = line => F(line, Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset) - target) < 1 ? 1 : -1),
         };
         DimLine merged = Assert.Single(RoomLineMerger.Merge([Line(7009805, 0, sign), Line(7009807, gap, sign)], Context(references)));
         Assert.Equal(target, UnitManager.FootToWholeMm(merged.PerpOffset));
@@ -41,18 +41,24 @@ public sealed class MergeAxisScoreTests
     [InlineData(0, 0, 2e-9, 0)]
     public void PositionTiesUseOrderRelativeToTrueMaximum(double far, double middle, double near, int expected)
     {
+        using var pairMin = new PairMinScoreScope();
         var references = new DimensionReferenceCounter
         {
-            PackingResult = line => new(1, UnitManager.FootToWholeMm(line.PerpOffset) switch
+            PackingResult = line => F(line, UnitManager.FootToWholeMm(line.PerpOffset) switch
             {
                 100 => 1 + far,
                 50 => 1 + middle,
                 _ => 1 + near,
-            }, 1),
+            }),
         };
         DimLine merged = Assert.Single(RoomLineMerger.Merge([Line(1, 0), Line(2, 100)], Context(references)));
         Assert.Equal(expected, UnitManager.FootToWholeMm(merged.PerpOffset));
     }
+
+    // Упаковка с заданным f: запас 1/n фута при n своих Id. Склейка собирает Id обоих родителей —
+    // она всегда теснее их, поэтому f = t = value (PairTextPacking.MarginShare).
+    internal static PairTextPacking.Result F(DimLine line, double value)
+        => new(1, value, 0) { Space = new(1 + 1.0 / line.OwnBoundaryElementIds.Count, 1, null) };
 
     internal static DimLine Line(int id, double offset, int sign = 1, double length = 900)
         => new(XYZ.BasisX, new XYZ(0, sign, 0), 0, Mm(length), Mm(offset), [new(new ElementId(100), 100, XYZ.Zero)])

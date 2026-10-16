@@ -211,6 +211,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void NearWallPairShiftsAxisToFloor()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
@@ -271,6 +272,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void PairWithLineInBandMergesOnItsAxis()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
@@ -324,6 +326,7 @@ public sealed class MergeInsideRoomTests
     [InlineData(-200, 1)]
     public void NearWallShiftNeedsFiveHundredFromFacingParallelWall(int otherWallMm, int expectedCount)
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
@@ -344,6 +347,7 @@ public sealed class MergeInsideRoomTests
     [InlineData(3000, 2)]
     public void WallBetweenPairBlocksOnlyAboveMaxMm(int wallLengthMm, int expectedCount)
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
@@ -357,6 +361,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void NearWallShiftIgnoresParallelWallNotFacingPair()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
@@ -373,6 +378,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void NearWallShiftIgnoresWallOnSameLine()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);

@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -52,6 +53,15 @@ internal static class DimensionAnalysisCollector
                 DebugLineHelper.PlanDebugLineAppearance appearance = DimLineJournal.StageAppearance(view, DimLineStyles.Analysis);
                 int created = 0;
                 double minLength = doc.Application.ShortCurveTolerance;
+                // Прогноз склейки 10 рядом с итоговыми рамками: тот же слой.
+                foreach ((DimLine source, _) in run.Created)
+                {
+                    foreach (LabelQuad quad in source.TextForecast)
+                    {
+                        created += DimensionTextLayoutSession.DrawFrame(doc, view, quad, run.CutZ, minLength, appearance);
+                    }
+                }
+
                 foreach (List<LabelFact> chain in run.Labels.Values)
                 {
                     foreach (LabelFact label in chain)

@@ -65,7 +65,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.DoesNotContain("LongMerge", File.ReadAllText(path));
     }
 
-    // Старый потолок (MergeMinScore ≤ 18, MergePairMinScore ≤ 13): значение выше нового максимума зажимается, а не сбрасывается на умолчание.
+    // Старый потолок (MergeMinScore ≤ 18, MergePairMinScore ≤ 13): значение выше нового максимума (16 и 11 — t не в сумме) зажимается, а не сбрасывается на умолчание.
     [Fact]
     public void LegacyCapValuesClampToNewMaximumInsteadOfResettingToDefault()
     {
@@ -80,8 +80,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(17, loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
-        Assert.Equal(12, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(16, loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
+        Assert.Equal(11, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]

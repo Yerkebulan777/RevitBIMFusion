@@ -22,7 +22,6 @@ internal sealed class PairTextPacking
     }
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
-    private const int PenaltyRows = 4;
     private readonly List<Segment> _packingBoundary = [];
     private readonly double[] _rowEnds = new double[LabelLayoutConfig.MaxRows];
     private double[] _starts = [];
@@ -33,6 +32,8 @@ internal sealed class PairTextPacking
     private int _textCount;
     private double _halfPitch;
     private BufferSpace _space;
+    private Frame _frame;
+    private LabelMetrics _metrics;
     private List<DepthSpan> _depthSpans = [];
     private List<DepthSpan> _nextDepthSpans = [];
 
@@ -77,6 +78,8 @@ internal sealed class PairTextPacking
 
     internal Result Evaluate(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters)
     {
+        _frame = frame;
+        _metrics = metrics;
         Result packing = Pack(sortedReferences, frame, metrics, textCharacters);
         double wallBuffer = WallBuffer(frame, metrics, boundary, packing.Rows);
         return packing with { WallBuffer = wallBuffer, Space = _space };
@@ -97,9 +100,74 @@ internal sealed class PairTextPacking
             return default;
         }
 
-        // 1 ряд — 1, 3 ряда — 0 (линейно), ≥ 4 рядов — штраф -1.
-        double density = rows < PenaltyRows ? 1 - (rows - 1) / (double)(PenaltyRows - 2) : -1;
+        // 1 ряд — 1, 2 — 0,5, 3 — 0, 4 — −0,5, ≥ 5 — −1.
+        double density = Math.Max(-1, 1 - (rows - 1) / 2.0);
         return new Result(rows, density, 0);
+    }
+
+    // f пары: запас готовой цепочки против худшего из родителей с подписями, в целых мм.
+    // Больше — 1, столько же — 0, меньше — коэффициент рядов готовой цепочки (t).
+    internal static double MarginShare(Result joined, Result left, Result right)
+    {
+        if (GapMm(joined) is not double gap || (left.Rows == 0 && right.Rows == 0))
+        {
+            return 0;
+        }
+
+        double baseline = Math.Min(GapMm(left) ?? double.PositiveInfinity, GapMm(right) ?? double.PositiveInfinity);
+
+        int change = gap.CompareTo(baseline);
+        return change > 0 ? 1 : change == 0 ? 0 : joined.DensityRows;
+    }
+
+    // Нет подписей — запаса нет. Запас ограничен тем же пределом, что глубина участка: нет препятствий и дальняя стена равны.
+    private static double? GapMm(Result result)
+    {
+        if (result.Rows == 0)
+        {
+            return null;
+        }
+
+        double capMm = Math.Max(DimensionThresholds.PairWallBufferMaxMm, DimensionThresholds.PairWallBufferMinMm);
+        return double.IsPositiveInfinity(result.Space.DepthFt) ? capMm : Math.Min(capMm, UnitManager.FootToWholeMm(result.Space.GapFt));
+    }
+
+    // Рамки подписей по рядам и полоса средней глубины до препятствий — последнего Evaluate. Для слоя 14 Analysis.
+    internal LabelQuad[] Forecast()
+    {
+        if (_textCount == 0)
+        {
+            return [];
+        }
+
+        double rowPitch = LabelLayoutConfig.DefaultRowPitch(_metrics.Height);
+        var quads = new List<LabelQuad>(_textCount + 1);
+        double min = double.PositiveInfinity;
+        double max = double.NegativeInfinity;
+        for (int k = 0; k < _textCount; k++)
+        {
+            double start = _starts[k] + _halfPitch;
+            double end = _ends[k] - _halfPitch;
+            double top = _metrics.TextOffset - _metrics.BottomOffset + _metrics.Height + _packedRows[k] * rowPitch;
+            quads.Add(Quad(start, end, top - _metrics.Height, top));
+            min = Math.Min(min, start);
+            max = Math.Max(max, end);
+        }
+
+        if (!double.IsPositiveInfinity(_space.DepthFt) && _space.DepthFt > Tolerance)
+        {
+            quads.Add(Quad(min, max, 0, _space.DepthFt));
+        }
+
+        return [.. quads];
+
+        // along — в мировой проекции на Along; depth — от оси по Normal.
+        LabelQuad Quad(double alongStart, double alongEnd, double depthLow, double depthHigh)
+        {
+            double offset = _frame.Offset + (depthLow + depthHigh) / 2;
+            LabelPoint center = _frame.Along * ((alongStart + alongEnd) / 2) + _frame.Normal * offset;
+            return new LabelQuad(center, _frame.Along, (alongEnd - alongStart) / 2, (depthHigh - depthLow) / 2);
+        }
     }
 
     internal double WallBuffer(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)

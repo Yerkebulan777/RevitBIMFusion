@@ -54,6 +54,7 @@ public sealed class OwnWallScoreTests
     [Fact]
     public void MergeUsesTheFinalAxisForOwnWallBonus()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = new(XYZ.BasisX, XYZ.BasisY, 0, Mm(1000), 0, [])
         {
             TraceId = 1,

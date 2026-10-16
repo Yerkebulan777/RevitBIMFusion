@@ -22,6 +22,7 @@ public sealed class SharedFacesScoreTests
     [InlineData(0, 0, 0, "0")]
     public void MergeScoresSharedFractionOfSmallerFaceSet(int leftCount, int rightCount, int shared, string expected)
     {
+        using var pairMin = new PairMinScoreScope();
         FaceKey[] left = [.. Enumerable.Range(1, leftCount).Select(id => new FaceKey(id, 0, 0, 0))];
         FaceKey[] right = [.. left.Take(shared), .. Enumerable.Range(100, rightCount - shared).Select(id => new FaceKey(id, 0, 0, 0))];
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());

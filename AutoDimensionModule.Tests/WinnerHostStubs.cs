@@ -24,6 +24,8 @@ namespace AutoDimensionModule.Core
         internal static List<string> Lines { get; } = [];
 
         internal static void Note(string section, string line) => Lines.Add(section + " " + line);
+
+        internal static bool IsDebugEnabled(DimStep step) => false;
     }
 }
 

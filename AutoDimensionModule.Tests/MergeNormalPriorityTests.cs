@@ -18,6 +18,7 @@ public sealed class MergeNormalPriorityTests
     [InlineData(0, 0, true)]
     public void OpposingMergeUsesLargerMidpointGapAndFrameNormalOnTie(int preferredDepthMm, int otherDepthMm, bool prefers)
     {
+        using var pairMin = new PairMinScoreScope();
         foreach (bool vertical in new[] { false, true })
         {
             foreach (bool reverse in new[] { false, true })

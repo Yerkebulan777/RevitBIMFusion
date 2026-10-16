@@ -17,6 +17,7 @@ public sealed class CombinedMergeTests
     [InlineData(1001, 0, 2)]
     public void SameAxisPairsStillRequireMinimumScore(double gapMm, double minScore, int count)
     {
+        using var pairMin = new PairMinScoreScope();
         double saved = DimensionThresholds.MergeMinScore;
         try
         {
@@ -44,7 +45,7 @@ public sealed class CombinedMergeTests
             DimensionThresholds.MergePairMinScore = 0;
             var references = new DimensionReferenceCounter
             {
-                PackingResult = line => line.OwnBoundaryElementIds.Any(id => id.Value == 3) ? new(1, 1, 1) : new(7, 0, 0),
+                PackingResult = line => MergeAxisScoreTests.F(line, line.OwnBoundaryElementIds.Any(id => id.Value == 3) ? 1 : -1),
             };
             DimLineJournal.Lines.Clear();
             List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000), Line(3, 0, 1000, 1500)], Context(references));
@@ -74,7 +75,9 @@ public sealed class CombinedMergeTests
             DimensionThresholds.MergeLineMinScore = 0;
             DimensionThresholds.MergePairMinScore = 0;
             DimLineJournal.Lines.Clear();
-            RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context());
+            // Равный f: иначе #3 над #1 теснит родителя #1 пары #1+#2, и та выигрывает запасом, а не o.
+            var equalPacking = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 0) };
+            RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context(equalPacking));
             Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
         finally
@@ -113,8 +116,9 @@ public sealed class CombinedMergeTests
     [Fact]
     public void SameAxisNeighbourWinsWhenAbsoluteProximityIsEqual()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
-        var equalPacking = new DimensionReferenceCounter { PackingResult = _ => new(1, 1, 1) };
+        var equalPacking = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
         RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 0, 4000, 100), Line(3, 0, 4000)], Context(equalPacking));
         Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
     }

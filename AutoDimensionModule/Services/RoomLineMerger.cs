@@ -159,6 +159,20 @@ internal static class RoomLineMerger
             DimLineJournal.Note(style, "no candidates in envelope " + string.Join(" ", lonely));
         }
 
+        if (DimLineJournal.IsDebugEnabled(DimStep.Analysis))
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (alive[i])
+                {
+                    CollectDimLineBoundary(lines, alive, i, i, dimensionLines);
+                    PairTextPacking.Result text = context.References.Packing(lines[i], packing, PackingBoundary(context.GapWalls, lines[i].BoundaryRawIds), dimensionLines);
+                    // Без опор Packing не меряет: Forecast вернул бы рамки предыдущей линии.
+                    lines[i] = lines[i] with { TextForecast = text.Rows > 0 ? packing.Forecast() : [] };
+                }
+            }
+        }
+
         return [.. lines.Where((_, i) => alive[i])];
 
         void Enlist(int i)
@@ -186,11 +200,15 @@ internal static class RoomLineMerger
 
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
         // Свой ящик стены давал ложный f = 0; жёсткие стеновые правила уже проверили полные стены.
-        PairTextPacking.Result text = context.References.Packing(joined, packing, PackingBoundary(walls, joined.BoundaryRawIds), dimensionLines);
+        // Родители — при тех же препятствиях, что склейка: стена партнёра не теснит родителя. Запас сравнивается с худшим из них.
+        PairTextPacking.Segment[] boundary = PackingBoundary(walls, joined.BoundaryRawIds);
+        PairTextPacking.Result text = context.References.Packing(joined, packing, boundary, dimensionLines);
+        PairTextPacking.Result leftText = context.References.Packing(left, packing, boundary, dimensionLines);
+        PairTextPacking.Result rightText = context.References.Packing(right, packing, boundary, dimensionLines);
         DimPairScore pairScore = PairScore(left, right) with
         {
             DensityRows = text.DensityRows,
-            WallBuffer = text.WallBuffer,
+            WallBuffer = PairTextPacking.MarginShare(text, leftText, rightText),
             OwnWall = RoomMergePair.OwnWallScore(joined, context.Own),
         };
         // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
@@ -206,7 +224,7 @@ internal static class RoomLineMerger
         }
 
         return ScoreMiss(joined.Score!.Value, pairScore, DimensionThresholds.MergeMinScore) is string why
-            ? (Join.Miss(why + " " + PackingText(text)), default)
+            ? (Join.Miss(why + " " + PackingText(text) + " parents gap " + GapText(leftText) + "/" + GapText(rightText)), default)
             : (join, pairScore);
     }
 
@@ -237,6 +255,9 @@ internal static class RoomLineMerger
         return "packing rows " + text.Rows + " depth " + PackingDistance(space.DepthFt)
             + " height " + PackingDistance(space.HeightFt) + " gap " + PackingDistance(space.GapFt) + " " + obstacle;
     }
+
+    private static string GapText(PairTextPacking.Result text)
+        => text.Rows == 0 ? "-" : PackingDistance(double.IsPositiveInfinity(text.Space.DepthFt) ? double.PositiveInfinity : text.Space.GapFt);
 
     private static string PackingPoint(TextLayout.LabelPoint point)
         => PackingDistance(point.X) + "," + PackingDistance(point.Y);
