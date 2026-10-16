@@ -31,7 +31,7 @@ public sealed class SharedFacesScoreTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, left), Line(2, right)], context);
 
         Assert.Single(merged);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" SharedFaces" + expected + " WallBetween1 ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" SharedFaces" + expected + " WallBetween1)"));
     }
 
     [Fact]
@@ -41,9 +41,9 @@ public sealed class SharedFacesScoreTests
         var below = new DimPairScore(4.5, 0, 0);
         DimPairScore enough = below with { SharedFaces = 0.5 };
 
-        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(line, below, 0));
+        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(line, below, default, 0));
         Assert.Equal(5, enough.Total);
-        Assert.Null(RoomLineMerger.ScoreMiss(line, enough, 0));
+        Assert.Null(RoomLineMerger.ScoreMiss(line, enough, default, 0));
     }
 
     [Fact]

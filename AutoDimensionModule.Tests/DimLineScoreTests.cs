@@ -29,11 +29,13 @@ public class DimLineScoreTests
     [Theory]
     [InlineData(0, 0)]
     [InlineData(500, 0)]
-    [InlineData(2750, 0.5)]
+    [InlineData(1750, 0.5)]
+    [InlineData(2999, 0.9996)]
+    [InlineData(3000, 1)]
     [InlineData(5000, 1)]
     [InlineData(9000, 1)]
-    [InlineData(int.MaxValue, 0.5)]
-    public void GapRampsFrom500To5000(int wallGapMm, double expected) =>
+    [InlineData(int.MaxValue, 1)]
+    public void GapRampsFrom500To3000AndIsOneWithoutWall(int wallGapMm, double expected) =>
         Assert.Equal(expected, Of(wallGapMm).Gap, 9);
 
     [Fact]
@@ -100,7 +102,7 @@ public class DimLineScoreTests
     [InlineData(10000, 1)]
     [InlineData(12000, 1)]
     public void LineLengthIsZeroUpTo1000AndOneFrom10000(double lengthMm, double expected) =>
-        Assert.Equal(expected, DimPairScore.LengthShare(lengthMm), 9);
+        Assert.Equal(expected, DimMergeScore.LengthShare(lengthMm), 9);
 
     // Коллизии (стены и колонны, которые режет линия): 1 — до 1 включительно, 0 — от 10, между — линейно.
     [Theory]
@@ -142,23 +144,23 @@ public class DimLineScoreTests
         DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1);
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(3, pair.Total, 9);
-        Assert.Equal("3 (Rooms1 Proportion0 Unique0 Overlap0 Shift1 Length0 Proximity1 OwnWall0 DensityRows0 TextMargin0 Collinearity0 SharedFaces0 WallBetween0 ReachShare=0)", pair.ToString());
+        Assert.Equal("3 (Rooms1 Overlap0 Shift1 Proximity1 Collinearity0 SharedFaces0 WallBetween0)", pair.ToString());
     }
 
     // Линия проходит минимум 2,5, пара — минимум 5, каждая отдельно; затем проверяется общий порог склейки.
     [Theory]
     [InlineData(2.49, 7, 5, "line-score 2.49<2.5 g2.49 a0 c0 d0 k0")]
-    [InlineData(7, 4.99, 5, "pair-score 4.99<5 Rooms0 Proportion0 Unique0 Overlap0 Shift0 Length0 Proximity4.99 OwnWall0 DensityRows0 TextMargin0 Collinearity0 SharedFaces0 WallBetween0 ReachShare=0")]
+    [InlineData(7, 4.99, 5, "pair-score 4.99<5 Rooms0 Overlap0 Shift0 Proximity4.99 Collinearity0 SharedFaces0 WallBetween0 Proportion0 Unique0 Length0 OwnWall0 DensityRows0 TextMargin0")]
     [InlineData(0, 7, 0, "line-score 0<2.5 g0 a0 c0 d0 k0")]
-    [InlineData(7, 0, 0, "pair-score 0<5 Rooms0 Proportion0 Unique0 Overlap0 Shift0 Length0 Proximity0 OwnWall0 DensityRows0 TextMargin0 Collinearity0 SharedFaces0 WallBetween0 ReachShare=0")]
+    [InlineData(7, 0, 0, "pair-score 0<5 Rooms0 Overlap0 Shift0 Proximity0 Collinearity0 SharedFaces0 WallBetween0 Proportion0 Unique0 Length0 OwnWall0 DensityRows0 TextMargin0")]
     [InlineData(2.5, 5, 7, null)]
     [InlineData(2.5, 5, 7.5, null)]
-    [InlineData(2.5, 5, 7.51, "score 7.5<7.51 g2.5 a0 c0 d0 k0 Rooms0 Proportion0 Unique0 Overlap0 Shift0 Length0 Proximity5 OwnWall0 DensityRows0 TextMargin0 Collinearity0 SharedFaces0 WallBetween0 ReachShare=0")]
+    [InlineData(2.5, 5, 7.51, "score 7.5<7.51 g2.5 a0 c0 d0 k0 Rooms0 Overlap0 Shift0 Proximity5 Collinearity0 SharedFaces0 WallBetween0 Proportion0 Unique0 Length0 OwnWall0 DensityRows0 TextMargin0")]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
         // CollisionCount: 10 — k = 0, сумма линии как раньше.
         DimLineScore score = new(line, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10);
-        Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), minScore));
+        Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), default, minScore));
     }
 
     // Пара без коэффициентов: все 0.
@@ -183,14 +185,14 @@ public class DimLineScoreTests
     [InlineData(0, 3000, 0)]
     [InlineData(3000, 0, 0)]
     public void ProportionIsOneAtArchitecturalRatios(double lengthMm, double spanMm, double expected) =>
-        Assert.Equal(expected, DimPairScore.ProportionShare(lengthMm, spanMm), 9);
+        Assert.Equal(expected, DimMergeScore.ProportionShare(lengthMm, spanMm), 9);
 
     [Fact]
-    public void PairTotalAndFactorsIncludeProportionUniqueAndLength()
+    public void MergeTotalAndFactorsIncludeProportionUniqueAndLength()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1) with { Proportion = 0.5, Unique = 0.25, Length = 0.5 };
-        Assert.Equal(4.25, pair.Total, 9);
-        Assert.Equal("4.25 (Rooms1 Proportion0.5 Unique0.25 Overlap0 Shift1 Length0.5 Proximity1 OwnWall0 DensityRows0 TextMargin0 Collinearity0 SharedFaces0 WallBetween0 ReachShare=0)", pair.ToString());
+        DimMergeScore merge = new() { Proportion = 0.5, Unique = 0.25, Length = 0.5 };
+        Assert.Equal(1.25, merge.Total, 9);
+        Assert.Equal("1.25 (Proportion0.5 Unique0.25 Length0.5 OwnWall0 DensityRows0 TextMargin0)", merge.ToString());
     }
 
     // Доля короткой линии над длинной: целиком — 1, половина — 0,5, не перекрываются или зазор вдоль — 0.
@@ -214,7 +216,7 @@ public class DimLineScoreTests
     // Между √2 и золотым сечением — линейный спад по логарифму: 1,5 ближе к √2.
     [Fact]
     public void ProportionFallsLinearlyInLogBetweenRatios() =>
-        Assert.Equal(1 - Math.Abs(Math.Log(1.5 / Math.Sqrt(2))) / 0.15, DimPairScore.ProportionShare(4500, 3000), 9);
+        Assert.Equal(1 - Math.Abs(Math.Log(1.5 / Math.Sqrt(2))) / 0.15, DimMergeScore.ProportionShare(4500, 3000), 9);
 
     // Родители склейки (голова и сосед) общую грань не создают; нужна ещё одна живая линия. Ушедшая линия грань отдаёт.
     [Fact]

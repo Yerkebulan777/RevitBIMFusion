@@ -100,23 +100,41 @@ public class PlanWallAxesTests
         Assert.Equal(457, gapMm);
     }
 
-    // 10 футов ≈ 3048 мм → три части, пробы в серединах. Простенок перед средней пробой: глубины 1829 / 305 / 1829,
-    // минимум 305, среднее 1321, итог — полусумма 813.
-    [Fact]
-    public void FaceGapMmBlendsMinimumAndMeanOfProbes()
+    [Theory]
+    [InlineData(6, 1676)]
+    [InlineData(30, 4530)]
+    public void FaceGapMmWeightsDepthByWallOverlap(double farWallFt, int expectedMean)
     {
-        PlanWallAxes.Axis pier = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
+        PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
-        int gapMm = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6), pier]);
+        int gapMm = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(farWallFt), pier]);
 
-        Assert.Equal(813, gapMm);
+        Assert.Equal(expectedMean, gapMm);
     }
 
-    // Одна дальняя стена на 6 футов: ровный фронт (1829 мм) против фронта с простенком на 1 фут (813 мм).
+    [Fact]
+    public void FaceGapMmWeightsOpenPartByItsLength()
+    {
+        PlanWallAxes.Axis pier = new(new XYZ(2.8, 1.5, 0), new XYZ(1, 0, 0), 1, 0.5);
+
+        Assert.Equal(4530, PlanWallAxes.FaceGapMm(Line(), [pier]));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void FaceGapMmWeightsShortWallOnShortLine(double lengthFt)
+    {
+        PlanWallAxes.Axis pier = new(new XYZ(lengthFt / 2 - 0.1, 1.5, 0), new XYZ(1, 0, 0), 0.2, 0.5);
+
+        double expected = 5000 - (5000 - 304.8) * 0.2 / lengthFt;
+        Assert.Equal((int)Math.Round(expected), PlanWallAxes.FaceGapMm(Line(alongMax: lengthFt), [pier]));
+    }
+
     [Fact]
     public void FaceGapMmPrefersCleanFrontOverBumpy()
     {
-        PlanWallAxes.Axis bump = new(new XYZ(4.5, 1, 0), new XYZ(1, 0, 0), 1, 0);
+        PlanWallAxes.Axis bump = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
         int clean = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6)]);
         int bumpy = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6), bump]);
@@ -358,12 +376,10 @@ public class PlanWallAxesTests
         Assert.Equal(pair.MidPerpOffset, pair.AxisPerp);
     }
 
-    // 10 футов → пробы на 1/3 и 2/3. Простенок на 1 фут у первой пробы (305 мм), дальняя стена у второй.
-    // 6 футов: (305 + 1829) / 2 = 1067. 30 футов (9144 мм) обрезается до MeanGapCapMm: (305 + 5000) / 2 = 2652. Минимум — 305.
     [Theory]
-    [InlineData(6, 1067)]
-    [InlineData(30, 2652)]
-    public void AxisMeanGapMmAveragesTheSameStationsAsAxisGap(double farWallFt, int expectedMean)
+    [InlineData(6, 1676)]
+    [InlineData(30, 4530)]
+    public void AxisMeanGapMmWeightsDepthByWallOverlap(double farWallFt, int expectedMean)
     {
         PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 

@@ -22,7 +22,7 @@ public sealed class WallBetweenScoreTests
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, 1) };
 
         Assert.Single(RoomLineMerger.Merge([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, [wall])));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" WallBetween" + penalty + " "));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" WallBetween" + penalty + ")"));
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
     }
 
@@ -55,9 +55,9 @@ public sealed class WallBetweenScoreTests
     [Fact]
     public void PenaltyEntersTotalOnceAndIsExplainedInOneLegend()
     {
-        DimPairScore score = new(1, 1, 1) { WallBetween = -1, ReachShare = 0.4 };
-        Assert.Equal(2.4, score.Total, 9);
-        Assert.Contains(" WallBetween-1 ", score.Factors());
+        DimPairScore score = new(1, 1, 1) { WallBetween = -1 };
+        Assert.Equal(2, score.Total, 9);
+        Assert.Contains(" WallBetween-1", score.Factors());
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
         string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Коэффициенты"));
@@ -93,7 +93,7 @@ public sealed class WallBetweenScoreTests
         DimLineJournal.Lines.Clear();
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, 1) };
         RoomLineMerger.Merge(reverse ? [second, first] : [first, second], Context(references, [wall]));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" WallBetween-1 "));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" WallBetween-1)"));
     }
 
     [Theory]
@@ -114,7 +114,7 @@ public sealed class WallBetweenScoreTests
             DimLineJournal.Lines.Clear();
             var references = new DimensionReferenceCounter { PackingResult = line => F(line, 1) };
             Assert.Single(RoomLineMerger.Merge([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, walls)));
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains(" WallBetween" + expected + " "));
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains(" WallBetween" + expected + ")"));
         }
         finally
         {

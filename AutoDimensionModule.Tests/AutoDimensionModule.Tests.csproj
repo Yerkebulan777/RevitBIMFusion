@@ -68,7 +68,9 @@
         <Compile Include="..\AutoDimensionModule\Core\DimLineLogText.cs" Link="Core\DimLineLogText.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineScore.cs" Link="Core\DimLineScore.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PairTextPacking.cs" Link="Services\PairTextPacking.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\MeanDepthProfile.cs" Link="Services\MeanDepthProfile.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimPairScore.cs" Link="Core\DimPairScore.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimMergeScore.cs" Link="Core\DimMergeScore.cs" />
         <Compile Include="..\AutoDimensionModule\Core\FaceUsage.cs" Link="Core\FaceUsage.cs" />
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferenceDensity.cs" Link="Core\DimensionReferenceDensity.cs" />

@@ -16,12 +16,13 @@ internal readonly record struct DimLineScore(
 {
     internal const int MaxFaceGapMm = 5000;
     private const double MinGapMm = 500;
+    private const double BestGapMm = 3000;
     private const double BestCenterMm = 1000;
     private const double MaxCenterMm = 10000;
     // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
-    // Нет данных — середина шкалы: помещений нет (площадь, центр) или впереди по нормали сдвига нет стены (зазор).
+    // Помещений нет — середина шкалы для площади и центра.
     internal const double Neutral = 0.5;
     // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
@@ -48,7 +49,7 @@ internal readonly record struct DimLineScore(
         double centerShare,
         DimensionReferenceDensity.Profile density)
         => new(
-            wallGapMm == int.MaxValue ? Neutral : Ramp(wallGapMm, MinGapMm, MaxFaceGapMm),
+            Ramp(wallGapMm, MinGapMm, BestGapMm),
             isoFtSq is double iso ? AreaShare(iso) : Neutral,
             centerShare,
             density.StepMm,
@@ -81,7 +82,7 @@ internal readonly record struct DimLineScore(
             + " c" + Format(Center) + " d" + Format(Density)
             + " k" + Format(Collision);
 
-    // Длины в логе — для сверки; в счёт линии длина не входит (Length — у DimPairScore).
+    // Длины в логе — для сверки; в счёт линии длина не входит (Length — у DimMergeScore).
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
     {
         int sign = Compare(left, right);

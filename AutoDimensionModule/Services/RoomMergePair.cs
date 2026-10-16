@@ -290,7 +290,7 @@ internal static class RoomMergePair
             farthest = Math.Max(farthest ?? 0, gap);
         }
 
-        return farthest is double distance ? DimPairScore.OwnWallShare(UnitManager.FootToWholeMm(distance)) : 0;
+        return farthest is double distance ? DimMergeScore.OwnWallShare(UnitManager.FootToWholeMm(distance)) : 0;
     }
 
     // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. null — обе нельзя.

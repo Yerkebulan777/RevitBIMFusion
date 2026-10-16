@@ -48,18 +48,11 @@ public sealed class CoefficientContractTests
     [InlineData("Proximity", 0.25)]
     [InlineData("Rooms", 0.25)]
     [InlineData("Shift", 0.25)]
-    [InlineData("Proportion", 0.25)]
-    [InlineData("Unique", -0.25)]
     [InlineData("Overlap", 0.25)]
-    [InlineData("Length", 0.25)]
-    [InlineData("TextMargin", -0.25)]
-    [InlineData("OwnWall", -0.25)]
     [InlineData("Collinearity", 0.25)]
     [InlineData("SharedFaces", 0.25)]
     [InlineData("WallBetween", -1)]
-    [InlineData("ReachShare", 0.25)]
-    [InlineData("DensityRows", 0)]
-    public void EachPairCoefficientContributesExactlyOnceExceptLoggedRows(string factor, double expected)
+    public void EachPairCoefficientContributesExactlyOnce(string factor, double expected)
     {
         var zero = new DimPairScore(0, 0, 0);
         DimPairScore score = factor switch
@@ -67,17 +60,10 @@ public sealed class CoefficientContractTests
             "Proximity" => zero with { Proximity = 0.25 },
             "Rooms" => zero with { Rooms = 0.25 },
             "Shift" => zero with { Shift = 0.25 },
-            "Proportion" => zero with { Proportion = 0.25 },
-            "Unique" => zero with { Unique = -0.25 },
             "Overlap" => zero with { Overlap = 0.25 },
-            "Length" => zero with { Length = 0.25 },
-            "TextMargin" => zero with { TextMargin = -0.25 },
-            "OwnWall" => zero with { OwnWall = -0.25 },
             "Collinearity" => zero with { Collinearity = 0.25 },
             "SharedFaces" => zero with { SharedFaces = 0.25 },
             "WallBetween" => zero with { WallBetween = -1 },
-            "ReachShare" => zero with { ReachShare = 0.25 },
-            "DensityRows" => zero with { DensityRows = -1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
         Assert.Equal(expected, score.Total);
@@ -87,8 +73,9 @@ public sealed class CoefficientContractTests
     [InlineData(0, 0)]
     [InlineData(100, 0)]
     [InlineData(400, 0)]
-    [InlineData(1000, 1.0 / 9)]
-    [InlineData(2750, 0.5)]
+    [InlineData(1000, 0.2)]
+    [InlineData(1750, 0.5)]
+    [InlineData(3000, 1)]
     [InlineData(5000, 1)]
     public void FreshMeasuresGapAndCenterInMillimeters(double gapMm, double expectedGap)
     {
@@ -128,12 +115,12 @@ public sealed class CoefficientContractTests
         Assert.Equal(DimPairScore.CollinearityShare(distance, -2000), DimPairScore.CollinearityShare(-distance, -2000));
         Assert.InRange(DimPairScore.ProximityShare(distance), -1, 1);
         Assert.InRange(DimPairScore.CollinearityShare(distance, -2000), 0, 1);
-        Assert.InRange(DimPairScore.LengthShare(distance), 0, 1);
-        Assert.InRange(DimPairScore.OwnWallShare(distance), -1, 1);
-        double proportion = DimPairScore.ProportionShare(distance, 3000);
+        Assert.InRange(DimMergeScore.LengthShare(distance), 0, 1);
+        Assert.InRange(DimMergeScore.OwnWallShare(distance), -1, 1);
+        double proportion = DimMergeScore.ProportionShare(distance, 3000);
         Assert.InRange(proportion, 0, 1);
-        Assert.Equal(proportion, DimPairScore.ProportionShare(3000, distance), 9);
-        Assert.Equal(proportion, DimPairScore.ProportionShare(distance * 3, 9000), 9);
+        Assert.Equal(proportion, DimMergeScore.ProportionShare(3000, distance), 9);
+        Assert.Equal(proportion, DimMergeScore.ProportionShare(distance * 3, 9000), 9);
     }
 
     [Theory]
@@ -300,9 +287,10 @@ public sealed class CoefficientContractTests
     public void WallBetweenBonusAndPenaltyAreAppliedBeforePairMinimum(double wallBetween, bool rejected)
     {
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
-        var pair = new DimPairScore(1, 1, 1) { Length = 1, Overlap = 1, WallBetween = wallBetween };
-        Assert.Equal(5 + wallBetween, pair.Total);
-        Assert.Equal(rejected, RoomLineMerger.ScoreMiss(line, pair, 0) is not null);
+        var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
+        var merge = new DimMergeScore { Length = 1 };
+        Assert.Equal(5 + wallBetween, pair.Total + merge.Total);
+        Assert.Equal(rejected, RoomLineMerger.ScoreMiss(line, pair, merge, 0) is not null);
     }
     private static PairTextPacking.Result Text(double gapMm, int rows, double density)
         => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };

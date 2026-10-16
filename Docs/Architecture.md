@@ -29,7 +29,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 
 - **`DrawingExportModule`** — PDF/DWG/NWC/IFC/DATA. Алгоритм: [`Export.md`](Export.md).
 - **`WorkerBridge`** — TaskFile/ResultFile. Контракт: [`BimPluginContract.md`](BimPluginContract.md).
-- **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**) и окно настроек алгоритма. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
+- **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**) и окно настроек алгоритма. Средняя глубина до осей/граней стен и запас текста используют общий `MeanDepthProfile.Measure`; адаптеры только готовят геометрию и единицы. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
 - **`ElementInfoModule`** — кнопка **INFO**: категория, тип, Id и основные параметры выбранных элементов в буфер; у линий — стиль и длина. Окно показывает число элементов и категории. Формат: [`ElementInfo.md`](ElementInfo.md).
 
 ## Добавление нового модуля

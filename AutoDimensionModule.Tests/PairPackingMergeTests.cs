@@ -17,7 +17,7 @@ public class PairPackingMergeTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
         // Препятствий нет ни у склейки, ни у родителей: запас не изменился — TextMargin0.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" DensityRows1 TextMargin0 Collinearity1 SharedFaces0 WallBetween1 ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" DensityRows1 TextMargin0) ReachShare=0)"));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class PairPackingMergeTests
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
         // Перегородка между подписями запас не съедает: он тот же, что у родителей.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" DensityRows1 TextMargin0 Collinearity1 SharedFaces0 WallBetween1 ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" DensityRows1 TextMargin0) ReachShare=0)"));
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class PairPackingMergeTests
         RoomLineMerger.Merge([first, second], Context(references));
 
         // Без контура второй комнаты склейка была бы свободной (TextMargin1); с ним — как второй родитель.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" TextMargin0 Collinearity"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" TextMargin0)"));
     }
 
     // Склейка 10 меряется полностью: параллельные стены PerpendicularOnly сняты внутри этапа (Fresh), а не только Settle после него. Порядок внутри Fresh — DimLineContextTests.

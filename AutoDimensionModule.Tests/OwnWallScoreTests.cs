@@ -19,7 +19,7 @@ public sealed class OwnWallScoreTests
     [InlineData(3000, -1)]
     [InlineData(5000, -1)]
     public void DistanceFallsLinearlyBetweenLimits(double gapMm, double expected)
-        => Assert.Equal(expected, DimPairScore.OwnWallShare(gapMm), 9);
+        => Assert.Equal(expected, DimMergeScore.OwnWallShare(gapMm), 9);
 
     [Fact]
     public void OnlyOwnParallelAxesCountAndTheFarthestWins()
@@ -44,11 +44,11 @@ public sealed class OwnWallScoreTests
     }
 
     [Fact]
-    public void PairIncludesOwnWallInTotalAndLog()
+    public void MergeIncludesOwnWallInTotalAndLog()
     {
-        DimPairScore pair = new(1, 1, 1) { OwnWall = -0.5 };
-        Assert.Equal(2.5, pair.Total, 9);
-        Assert.Contains(" OwnWall-0.5 ", pair.Factors());
+        DimMergeScore merge = new() { OwnWall = -0.5 };
+        Assert.Equal(-0.5, merge.Total, 9);
+        Assert.Contains(" OwnWall-0.5 ", merge.Factors());
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class OwnWallScoreTests
         {
             DimensionThresholds.PairOwnWallBestGapMm = best;
             DimensionThresholds.PairOwnWallPenaltyGapMm = penalty;
-            Assert.Equal(expected, DimPairScore.OwnWallShare(gap), 9);
+            Assert.Equal(expected, DimMergeScore.OwnWallShare(gap), 9);
         }
         finally
         {

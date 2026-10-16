@@ -34,14 +34,10 @@ internal sealed class PairTextPacking
     private BufferSpace _space;
     private Frame _frame;
     private LabelMetrics _metrics;
-    private List<DepthSpan> _depthSpans = [];
-    private List<DepthSpan> _nextDepthSpans = [];
+    private readonly MeanDepthProfile _depthProfile = new();
+    private readonly List<MeanDepthProfile.Span> _depthBoundary = [];
 
     private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
-    private readonly record struct DepthSpan(double Min, double Max, double Start, double End, Segment? Obstacle)
-    {
-        internal double At(double along) => double.IsPositiveInfinity(Start) ? Start : Start + (End - Start) * (along - Min) / (Max - Min);
-    }
 
     internal Result Evaluate(
         DimLine line,
@@ -346,8 +342,7 @@ internal sealed class PairTextPacking
 
     private (double Depth, Segment? Obstacle) Clearance(IReadOnlyList<Segment> boundary, Frame frame, DepthBand band)
     {
-        _depthSpans.Clear();
-        _depthSpans.Add(new(band.Min, band.Max, double.PositiveInfinity, double.PositiveInfinity, null));
+        _depthBoundary.Clear();
         double perpendicularSlope = Math.Tan(VectorHelper.ParallelAngle);
         for (int i = 0; i < boundary.Count; i++)
         {
@@ -367,7 +362,7 @@ internal sealed class PairTextPacking
                 if (Math.Max(u1, u2) >= band.TextMin && Math.Min(u1, u2) <= band.TextMax)
                 {
                     double depth = Math.Max(0, Math.Min(v1, v2));
-                    Overlay(new(band.TextMin, band.TextMax, depth, depth, segment));
+                    _depthBoundary.Add(new(band.TextMin, band.TextMax, depth, depth, i));
                 }
 
                 continue;
@@ -393,82 +388,12 @@ internal sealed class PairTextPacking
 
             if (end - start > Tolerance)
             {
-                Overlay(new(start, end, Math.Max(0, v1 + slope * (start - u1)), Math.Max(0, v1 + slope * (end - u1)), segment));
+                _depthBoundary.Add(new(start, end, Math.Max(0, v1 + slope * (start - u1)), Math.Max(0, v1 + slope * (end - u1)), i));
             }
         }
 
-        double area = 0;
-        double nearest = double.PositiveInfinity;
-        Segment? obstacle = null;
-        foreach (DepthSpan span in _depthSpans)
-        {
-            double depth = (span.Start + span.End) / 2;
-            double limitedDepth = Math.Min(depth, band.OpenDepth);
-            double low = Math.Min(span.Start, span.End);
-            double high = Math.Max(span.Start, span.End);
-            if (low < band.OpenDepth && high > band.OpenDepth)
-            {
-                double belowLimit = band.OpenDepth - low;
-                limitedDepth = band.OpenDepth - belowLimit * belowLimit / (2 * (high - low));
-            }
-
-            area += (span.Max - span.Min) * limitedDepth;
-            if (depth < nearest)
-            {
-                nearest = depth;
-                obstacle = span.Obstacle;
-            }
-        }
-
-        return (obstacle is null ? double.PositiveInfinity : area / (band.Max - band.Min), obstacle);
-    }
-
-    private void Overlay(DepthSpan incoming)
-    {
-        _nextDepthSpans.Clear();
-        foreach (DepthSpan span in _depthSpans)
-        {
-            double start = Math.Max(span.Min, incoming.Min);
-            double end = Math.Min(span.Max, incoming.Max);
-            if (end <= start)
-            {
-                _nextDepthSpans.Add(span);
-                continue;
-            }
-
-            double from = span.At(start) - incoming.At(start);
-            double to = span.At(end) - incoming.At(end);
-            if (from <= 0 && to <= 0)
-            {
-                _nextDepthSpans.Add(span);
-                continue;
-            }
-
-            if (span.Min < start)
-            {
-                _nextDepthSpans.Add(span with { Max = start, End = span.At(start) });
-            }
-
-            if (double.IsPositiveInfinity(from) || from * to >= 0)
-            {
-                DepthSpan chosen = from + to >= 0 ? incoming : span;
-                _nextDepthSpans.Add(new(start, end, chosen.At(start), chosen.At(end), chosen.Obstacle));
-            }
-            else
-            {
-                double cross = start + (end - start) * from / (from - to);
-                DepthSpan first = from > 0 ? incoming : span;
-                DepthSpan last = to > 0 ? incoming : span;
-                _nextDepthSpans.Add(new(start, cross, first.At(start), first.At(cross), first.Obstacle));
-                _nextDepthSpans.Add(new(cross, end, last.At(cross), last.At(end), last.Obstacle));
-            }
-
-            if (span.Max > end)
-            {
-                _nextDepthSpans.Add(span with { Min = end, Start = span.At(end) });
-            }
-        }
-
-        (_depthSpans, _nextDepthSpans) = (_nextDepthSpans, _depthSpans);
+        var result = _depthProfile.Measure(_depthBoundary, band.Min, band.Max, band.OpenDepth);
+        Segment? obstacle = result.Obstacle < 0 ? null : boundary[result.Obstacle];
+        return (result.Depth, obstacle);
     }
 }

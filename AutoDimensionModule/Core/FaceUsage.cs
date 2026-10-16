@@ -2,7 +2,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// В скольких живых линиях встречается каждая грань: коэффициент Unique счёта пары (DimPairScore.Unique).
+// В скольких живых линиях встречается каждая грань: коэффициент Unique результата (DimMergeScore.Unique).
 // Один на проход склейки 11: линии входят через Add и выходят через Remove; грани линии различны (DimLine.ReferenceFaces).
 internal sealed class FaceUsage
 {

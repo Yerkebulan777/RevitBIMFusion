@@ -286,14 +286,14 @@ internal static class PlanWallAxes
         return bestPerp;
     }
 
-    // Глубина пробы без стены для средней глубины встречных (OpposeSide): своя, не зависит от рампы счёта.
+    // Предел локальной глубины до оси или грани; не зависит от рампы счёта.
     internal const int MeanGapCapMm = 5000;
 
-    // Целые мм: минимум по пробам AxisStationHits. Нет попадания — int.MaxValue.
+    // Целые мм: минимум по пробам StationHits. Нет попадания — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double? nearest = null;
-        foreach (double? hit in AxisStationHits(line, walls))
+        foreach (double? hit in StationHits(line, walls))
         {
             if (hit < (nearest ?? double.PositiveInfinity))
             {
@@ -304,19 +304,20 @@ internal static class PlanWallAxes
         return nearest is double ft ? (int)UnitManager.FootToWholeMm(ft) : int.MaxValue;
     }
 
-    // Целые мм: среднее по пробам AxisStationHits, глубины не дальше MeanGapCapMm. Нет попадания — int.MaxValue.
+    // Средняя глубина до оси ближайшей стены, взвешенная по длине перекрытия.
     internal static int AxisMeanGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => CappedDepthSummaryMm(AxisStationHits(line, walls), MeanGapCapMm) is { } depths ? RoundMm(depths.Mean) : int.MaxValue;
+        => CappedMeanDepthMm(line, walls, toFace: false);
 
     // Стыки равных частей около AlongProbeStepMm, концы не пробуются; пока частей не больше двух — середина. Луч — по нормали сдвига.
-    private static double?[] AxisStationHits(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    private static double?[] StationHits(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         int stations = Math.Max(ProbePieces(line), 2);
         double pieceFt = line.Length / stations;
         var hits = new double?[stations - 1];
         for (int index = 1; index < stations; index++)
         {
-            hits[index - 1] = NearestAxisHit(line, line.AlongMin + (index * pieceFt), line.ShiftNormal, walls);
+            double along = line.AlongMin + (index * pieceFt);
+            hits[index - 1] = NearestAxisHit(line, along, line.ShiftNormal, walls);
         }
 
         return hits;
@@ -325,74 +326,69 @@ internal static class PlanWallAxes
     private static int ProbePieces(RoomLineCornerJoin.AxisSpan line)
         => DimensionThresholds.FinishProbePieceCount(UnitManager.FootToMm(line.Length), DimensionThresholds.AlongProbeStepMm);
 
-    // Минимум и среднее глубин проб, мм, не дальше capMm; проба без стены — capMm. Ни одна проба стены не видит — null.
-    private static (double Min, double Mean)? CappedDepthSummaryMm(double?[] hitsFt, double capMm)
+    // Подготовка осей/граней к общему расчёту глубины; среднее считается только в MeanDepthProfile.Measure.
+    private static int CappedMeanDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
     {
-        double minMm = capMm;
-        double sumMm = 0;
-        bool anyWall = false;
-        foreach (double? hit in hitsFt)
+        if (line.Length <= 0)
         {
-            double depthMm = capMm;
-            if (hit is double ft)
-            {
-                anyWall = true;
-                depthMm = Math.Min(UnitManager.FootToMm(ft), capMm);
-            }
-
-            minMm = Math.Min(minMm, depthMm);
-            sumMm += depthMm;
+            return int.MaxValue;
         }
 
-        return anyWall ? (minMm, sumMm / hitsFt.Length) : null;
-    }
-
-    private static int RoundMm(double mm) => (int)Math.Round(mm, MidpointRounding.AwayFromZero);
-
-    // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около AlongProbeStepMm, лучи только вперёд по нормали сдвига.
-    // Глубина пробы — до ближней грани стены (ось − полутолщина), не дальше MaxFaceGapMm; проба без стены — MaxFaceGapMm.
-    // Итог — полусумма минимума и среднего по пробам: минимум держит линию у стены, среднее награждает ровный просторный фронт.
-    // Впереди стены нет на любом расстоянии — int.MaxValue (в счёте g = Neutral); дальняя стена даёт MaxFaceGapMm и g = 1.
-    internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-    {
-        int pieces = ProbePieces(line);
-        double pieceFt = line.Length / pieces;
-        var hits = new double?[pieces];
-        for (int index = 0; index < pieces; index++)
-        {
-            hits[index] = NearestFace(line, line.AlongMin + ((index + 0.5) * pieceFt), line.ShiftNormal, walls);
-        }
-
-        return CappedDepthSummaryMm(hits, DimLineScore.MaxFaceGapMm) is { } depths ? RoundMm((depths.Min + depths.Mean) / 2) : int.MaxValue;
-    }
-
-    // Ось ближе полутолщины — луч начался в стене, грань 0.
-    private static double? NearestFace(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> walls)
-    {
-        XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
-        double? nearest = null;
-
+        List<MeanDepthProfile.Span> boundary = [];
         foreach (Axis wall in walls)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(rayDirection, wall.Direction))
+            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
             {
                 continue;
             }
 
-            if (PlanarMath.RayHitDistance(rayOrigin, rayDirection, wall.Start, wall.Direction, wall.Length, ParallelEpsilon) is not double distance)
+            XYZ end = wall.Start + wall.Direction * wall.Length;
+            double u1 = wall.Start.DotProduct(line.Direction);
+            double u2 = end.DotProduct(line.Direction);
+            double v1 = wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset;
+            double v2 = end.DotProduct(line.ShiftNormal) - line.PerpOffset;
+            if (Math.Max(v1, v2) <= 0)
             {
                 continue;
             }
 
-            double face = Math.Max(0, distance - wall.HalfWidth);
-            if (nearest is null || face < nearest.Value)
+            if (u1 > u2)
             {
-                nearest = face;
+                (u1, u2) = (u2, u1);
+                (v1, v2) = (v2, v1);
+            }
+
+            double start = Math.Max(line.AlongMin, u1);
+            double finish = Math.Min(line.AlongMax, u2);
+            double slope = (v2 - v1) / (u2 - u1);
+            if (v1 < 0 && v2 > 0)
+            {
+                start = Math.Max(start, u1 - v1 / slope);
+            }
+            else if (v2 < 0 && v1 > 0)
+            {
+                finish = Math.Min(finish, u1 - v1 / slope);
+            }
+
+            if (finish > start)
+            {
+                double halfWidth = toFace ? wall.HalfWidth : 0;
+                double startDepth = v1 + slope * (start - u1) - halfWidth;
+                double endDepth = v1 + slope * (finish - u1) - halfWidth;
+                boundary.Add(new(start, finish, startDepth, endDepth));
             }
         }
 
-        return nearest;
+        double limit = UnitManager.MmToFoot(MeanGapCapMm);
+        var result = new MeanDepthProfile().Measure(boundary, line.AlongMin, line.AlongMax, limit);
+        double meanMm = UnitManager.FootToMm(result.Depth);
+        return double.IsPositiveInfinity(result.Depth) ? int.MaxValue : (int)Math.Round(meanMm, MidpointRounding.AwayFromZero);
     }
+
+    // Средняя глубина до ближней грани (ось − полутолщина, не меньше 0), взвешенная по длине перекрытия.
+    // Впереди стены нет — int.MaxValue (g = 1).
+    internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+        => CappedMeanDepthMm(line, walls, toFace: true);
 
     internal static AxisHit? NearestAlongRay(
         RoomLineCornerJoin.AxisSpan line,
