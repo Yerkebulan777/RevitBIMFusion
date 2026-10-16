@@ -28,6 +28,12 @@ public partial class DimensionSettingsWindow : Window
     public DimensionSettingsWindow(Document? document)
     {
         InitializeComponent();
+        if (!DimensionAlgorithmSettings.CanReorderSteps)
+        {
+            OrderControls.Visibility = System.Windows.Visibility.Collapsed;
+            OrderHint.Visibility = System.Windows.Visibility.Collapsed;
+        }
+
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         BindDimensionTypes(document, settings);
 
@@ -247,7 +253,8 @@ public partial class DimensionSettingsWindow : Window
     private bool CanMove(StepRow step, int delta)
     {
         int target = _steps.IndexOf(step) + delta;
-        return step.IsMovable
+        return DimensionAlgorithmSettings.CanReorderSteps
+            && step.IsMovable
             && target >= 0
             && target < _steps.Count
             && _steps[target].IsMovable

@@ -3,8 +3,22 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
-internal static class DimensionTextMetrics
+internal sealed class DimensionTextMetrics(int viewScale)
 {
+    private readonly Dictionary<ElementId, LabelMetrics> _types = [];
+
+    internal LabelMetrics Get(DimensionType type)
+    {
+        if (_types.TryGetValue(type.Id, out LabelMetrics cached))
+        {
+            return cached;
+        }
+
+        LabelMetrics metrics = FromDimensionType(type, viewScale);
+        _types.Add(type.Id, metrics);
+        return metrics;
+    }
+
     internal static LabelMetrics FromDimensionType(DimensionType dimensionType, int viewScale)
     {
         double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;

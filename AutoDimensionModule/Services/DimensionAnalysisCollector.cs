@@ -199,14 +199,7 @@ internal static class DimensionAnalysisCollector
             return null;
         }
 
-        BoundingBoxUV box = face.GetBoundingBox();
-        return
-        [
-            face.Evaluate(box.Min),
-            face.Evaluate(box.Max),
-            face.Evaluate(new UV(box.Min.U, box.Max.V)),
-            face.Evaluate(new UV(box.Max.U, box.Min.V)),
-        ];
+        return PlanLineDimensioner.FaceCorners(face);
     }
 
     // Тот же факт строит DimensionPlacement до NewDimension — для ReferenceLedger.

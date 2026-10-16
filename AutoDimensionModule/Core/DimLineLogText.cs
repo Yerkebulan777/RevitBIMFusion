@@ -26,6 +26,12 @@ internal static class DimLineLogText
 
     internal static string NormalLabel(XYZ vector) => Label(vector, "+X", "-X", "+Y", "-Y");
 
+    // oppose=: проигравшая нормаль и глубина, знак, победившая. int.MaxValue — max.
+    internal static string Oppose(XYZ loser, int loserMm, XYZ winner, int winnerMm, string cmp)
+        => NormalLabel(loser) + ":" + MaxOrMm(loserMm) + cmp + NormalLabel(winner) + ":" + MaxOrMm(winnerMm);
+
+    private static string MaxOrMm(int mm) => mm == int.MaxValue ? "max" : mm.ToString(CultureInfo.InvariantCulture);
+
     private static string Label(XYZ vector, string plusX, string minusX, string plusY, string minusY)
         => CardinalIndex(vector) switch
         {

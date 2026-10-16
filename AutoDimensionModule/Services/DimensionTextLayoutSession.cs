@@ -18,10 +18,12 @@ internal sealed class DimensionTextLayoutSession(
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
-    private readonly Dictionary<ElementId, LabelMetrics> _types = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
     private bool? _hasRooms;
+
+    // Тот же кэш читает ReferenceLedger до NewDimension.
+    internal DimensionTextMetrics Metrics { get; } = new(viewScale);
 
     // 8 направлений пробы на RoomProbeMm.
     private static readonly (double X, double Y)[] RoomProbes = [.. Enumerable.Range(0, 8).Select(static i =>
@@ -307,7 +309,8 @@ internal sealed class DimensionTextLayoutSession(
         {
             int index = order[sequence];
             DimensionSegment? segment = handles[index];
-            LabelMetrics metrics = Resolve(dimension).ForText(layoutSegments[index].Text);
+            LabelMetrics glyphs = Metrics.Get(dimension.DimensionType);
+            LabelMetrics metrics = glyphs.ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
             var segmentCenter = new LabelPoint(origin.X, origin.Y);
             ElementId? home = homes[index];
@@ -398,21 +401,6 @@ internal sealed class DimensionTextLayoutSession(
 
         _roomAtPoint.Add(point, id);
         return id;
-    }
-
-    private LabelMetrics Resolve(Dimension dimension) => Glyphs(dimension.DimensionType);
-
-    // Тот же кэш читает ReferenceLedger до NewDimension.
-    internal LabelMetrics Glyphs(DimensionType type)
-    {
-        if (_types.TryGetValue(type.Id, out LabelMetrics cached))
-        {
-            return cached;
-        }
-
-        LabelMetrics metrics = DimensionTextMetrics.FromDimensionType(type, viewScale);
-        _types.Add(type.Id, metrics);
-        return metrics;
     }
 
     private LabelCandidate? GetSnapshot(string key) => _byKey.TryGetValue(key, out PendingText? pending) ? pending.Snapshot : null;

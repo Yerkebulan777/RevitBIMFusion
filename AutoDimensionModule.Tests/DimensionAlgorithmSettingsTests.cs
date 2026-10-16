@@ -142,6 +142,38 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
+    public void LoadUsesCustomOrderOnlyInDebugAndKeepsEnabledFlags()
+    {
+        string path = Path.Combine(_temp.Create(), "order.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps>
+                <Step Name="Faces" Enabled="false"/>
+                <Step Name="Weight"/>
+                <Step Name="Offset"/>
+                <Step Name="Extend" Scope="Room"/>
+                <Step Name="SmallRoom"/>
+                <Step Name="RoomMerge"/>
+                <Step Name="CrossMerge" Enabled="false"/>
+              </Steps>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+#if DEBUG
+        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.RoomMerge, DimStep.CrossMerge];
+#else
+        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
+#endif
+        Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
+        Assert.Equal(expected[1..^1], loaded.StepsOf(StageGroup.Room).Select(static state => state.Step));
+        Assert.False(loaded.IsEnabled(DimStep.Faces));
+        Assert.False(loaded.IsEnabled(DimStep.CrossMerge));
+        Assert.True(loaded.TrySave(path));
+        Assert.Equal(loaded.Steps, DimensionAlgorithmSettings.Load(path).Steps);
+    }
+
+    [Fact]
     public void DefaultOrderExtendsEachRoomBeforePairPass()
     {
         DimStep[] steps = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
@@ -174,7 +206,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(new DimStepState(DimStep.Faces, false), loaded.Steps[0]);
-        Assert.Equal(DimStep.Offset, loaded.Steps[1].Step);
+        DimStep firstRoomStep = DimensionAlgorithmSettings.CanReorderSteps ? DimStep.Offset : DimStep.Weight;
+        Assert.Equal(firstRoomStep, loaded.Steps[1].Step);
         Assert.True(loaded.Steps[1].Enabled); // этап комнаты выполняется всегда
         Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^1]);
         Assert.False(loaded.DebugEnabled[DimStep.Faces]);
@@ -221,8 +254,11 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        int roomStart = settings.Steps.FindIndex(static state => DimensionSettingsCatalog.IsRoomStep(state.Step));
-        settings.Steps.Reverse(roomStart, DimensionSettingsCatalog.RoomSteps.Length);
+        if (DimensionAlgorithmSettings.CanReorderSteps)
+        {
+            int roomStart = settings.Steps.FindIndex(static state => DimensionSettingsCatalog.IsRoomStep(state.Step));
+            settings.Steps.Reverse(roomStart, DimensionSettingsCatalog.RoomSteps.Length);
+        }
         // Этапы комнаты всегда включены, поэтому выключение проверяем на плановом шаге.
         int merge = settings.Steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
         settings.Steps[merge] = settings.Steps[merge] with { Enabled = false };
@@ -468,7 +504,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
+        DimStep[] expected = DimensionAlgorithmSettings.CanReorderSteps
+            ? [DimStep.Faces, DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge]
+            : [DimStep.Faces, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled); // этап комнаты выполняется всегда
     }
@@ -509,8 +547,12 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.Equal(settings.Steps, loaded.Steps);
-        Assert.Equal(DimStep.Extend, loaded.StepsOf(StageGroup.Room).First().Step);
+        IEnumerable<DimStepState> expected = DimensionAlgorithmSettings.CanReorderSteps
+            ? settings.Steps
+            : DimensionAlgorithmSettings.CreateDefault().Steps;
+        Assert.Equal(expected, loaded.Steps);
+        DimStep firstRoomStep = DimensionAlgorithmSettings.CanReorderSteps ? DimStep.Extend : DimStep.Weight;
+        Assert.Equal(firstRoomStep, loaded.StepsOf(StageGroup.Room).First().Step);
         Assert.DoesNotContain(loaded.StepsOf(StageGroup.Plan), static state => state.Step == DimStep.Extend);
     }
 
@@ -559,7 +601,10 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.Equal(settings.Steps, loaded.Steps);
+        IEnumerable<DimStepState> expected = DimensionAlgorithmSettings.CanReorderSteps
+            ? settings.Steps
+            : DimensionAlgorithmSettings.CreateDefault().Steps;
+        Assert.Equal(expected, loaded.Steps);
     }
 
     [Fact]

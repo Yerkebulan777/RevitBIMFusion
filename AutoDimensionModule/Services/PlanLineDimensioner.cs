@@ -529,22 +529,16 @@ internal static class PlanLineDimensioner
             host = owner;
         }
 
-        BoundingBoxUV box = planar.GetBoundingBox();
-        UV minUMaxV = new(box.Min.U, box.Max.V);
-        UV maxUMinV = new(box.Max.U, box.Min.V);
-        XYZ corner00 = planar.Evaluate(box.Min);
-        XYZ corner11 = planar.Evaluate(box.Max);
-        XYZ corner01 = planar.Evaluate(minUMaxV);
-        XYZ corner10 = planar.Evaluate(maxUMinV);
+        XYZ[] corners = FaceCorners(planar);
         return new CachedFace(
             reference,
             planar.FaceNormal,
             FaceCenter(planar),
             UnitManager.FootToWholeMm(host.Width),
             FaceLengthMm(planar),
-            Math.Min(Math.Min(corner00.Z, corner11.Z), Math.Min(corner01.Z, corner10.Z)),
-            Math.Max(Math.Max(corner00.Z, corner11.Z), Math.Max(corner01.Z, corner10.Z)),
-            [corner00, corner11, corner01, corner10],
+            Math.Min(Math.Min(corners[0].Z, corners[1].Z), Math.Min(corners[2].Z, corners[3].Z)),
+            Math.Max(Math.Max(corners[0].Z, corners[1].Z), Math.Max(corners[2].Z, corners[3].Z)),
+            corners,
             ElementIdHelper.GetRaw(host.Id));
     }
 
@@ -611,6 +605,20 @@ internal static class PlanLineDimensioner
         }
 
         return result;
+    }
+
+    internal static XYZ[] FaceCorners(PlanarFace face)
+    {
+        BoundingBoxUV box = face.GetBoundingBox();
+        UV minUMaxV = new(box.Min.U, box.Max.V);
+        UV maxUMinV = new(box.Max.U, box.Min.V);
+        return
+        [
+            face.Evaluate(box.Min),
+            face.Evaluate(box.Max),
+            face.Evaluate(minUMaxV),
+            face.Evaluate(maxUMinV),
+        ];
     }
 
     private static XYZ FaceCenter(PlanarFace face)

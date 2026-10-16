@@ -166,3 +166,4 @@ H — высота рамки с верхним и нижним запасом. 
 | [`LabelBatchLayout`](../AutoDimensionModule/Services/TextLayout/LabelBatchLayout.cs) | Очередь, коллизии и столбики |
 | [`LabelApply`](../AutoDimensionModule/Services/TextLayout/LabelApply.cs) | Применение плана |
 | [`DimensionTextLayoutSession`](../AutoDimensionModule/Services/DimensionTextLayoutSession.cs) | Снимок, запись, контур и журнал |
+| [`DimensionTextMetrics`](../AutoDimensionModule/Services/DimensionTextMetrics.cs) | Общий кэш метрик типа для сохранённых размеров и раскладки; экземпляр привязан к масштабу вида. Размещение читает кэш сессии до создания размера |

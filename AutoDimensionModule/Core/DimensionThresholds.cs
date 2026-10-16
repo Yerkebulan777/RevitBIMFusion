@@ -64,6 +64,10 @@ internal static class DimensionThresholds
     public static double IfcLoopCollinearPerpMm { get; set; } = 50.0;
     // 04: хорды одного помещения склеиваются при |Δperp| и зазоре вдоль не больше порога.
     public static double FinishCollinearMergeMm { get; set; } = 30.0;
+    // 07: торцы линий под углом [Min..Max]° на расстоянии ≤ порога сходятся в пересечение осей. Ровно порог берётся.
+    public static double RoomCornerStitchMaxGapMm { get; set; } = 300.0;
+    public static double RoomCornerStitchMinDeg { get; set; } = 30.0;
+    public static double RoomCornerStitchMaxDeg { get; set; } = 60.0;
     public static double RoomInteriorStepMm { get; set; } = 50.0;
     public static double RoomPolygonProbeMm { get; set; } = 150.0;
 

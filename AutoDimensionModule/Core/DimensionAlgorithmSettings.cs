@@ -35,6 +35,13 @@ internal sealed class DimensionAlgorithmSettings
 
     public List<DimStepState> Steps { get; }
 
+    internal static bool CanReorderSteps =>
+#if DEBUG
+        true;
+#else
+        false;
+#endif
+
     public Dictionary<string, double> Values { get; }
 
     // Видимость слоёв после прогона. Категория «Размеры» — отдельно, в DimensionsCategoryShown.
@@ -423,6 +430,11 @@ internal sealed class DimensionAlgorithmSettings
             DimStepState extend = read[at];
             read.RemoveAt(at);
             read.Insert(read.FindIndex(static state => state.Step == DimStep.SmallRoom), extend);
+        }
+
+        if (!CanReorderSteps)
+        {
+            return [.. order.Select(step => read.Single(state => state.Step == step))];
         }
 
         return

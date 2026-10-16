@@ -17,6 +17,8 @@ namespace AutoDimensionModule.Core
         internal const string CrossMerge = "10 DIM CrossMerge";
 
         internal const string SmallRoom = "09 DIM SmallRoom";
+
+        internal const string RoomMerge = "07 DIM RoomMerge";
     }
 
     internal static class DimLineJournal

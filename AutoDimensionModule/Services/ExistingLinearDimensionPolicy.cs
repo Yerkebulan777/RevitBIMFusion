@@ -13,12 +13,12 @@ internal static class ExistingLinearDimensionPolicy
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
-        var metrics = new Dictionary<ElementId, LabelMetrics>();
+        var metrics = new DimensionTextMetrics(view.Scale);
         foreach (Dimension dimension in LinearDimensions(view))
         {
             if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
             {
-                CollectOutlines(dimension, view.Scale, cutZ, metrics, keptOutlines);
+                CollectOutlines(dimension, cutZ, metrics, keptOutlines);
                 continue;
             }
 
@@ -53,11 +53,11 @@ internal static class ExistingLinearDimensionPolicy
         return dimensions;
     }
 
-    private static void CollectOutlines(Dimension dimension, int viewScale, double cutZ, Dictionary<ElementId, LabelMetrics> metrics, List<TextOutline> outlines)
+    private static void CollectOutlines(Dimension dimension, double cutZ, DimensionTextMetrics metrics, List<TextOutline> outlines)
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
-        LabelMetrics glyphMetrics = Resolve(dimension, viewScale, metrics);
+        LabelMetrics glyphMetrics = metrics.Get(dimension.DimensionType);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
@@ -89,19 +89,6 @@ internal static class ExistingLinearDimensionPolicy
 
         // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).
         // В окружение входят только proxy-box; вымышленный elbow не строить.
-    }
-
-    private static LabelMetrics Resolve(Dimension dimension, int viewScale, Dictionary<ElementId, LabelMetrics> metrics)
-    {
-        DimensionType type = dimension.DimensionType;
-        if (metrics.TryGetValue(type.Id, out LabelMetrics cached))
-        {
-            return cached;
-        }
-
-        LabelMetrics glyph = DimensionTextMetrics.FromDimensionType(type, viewScale);
-        metrics.Add(type.Id, glyph);
-        return glyph;
     }
 
     private static bool HasMoreGridReferences(Dimension dimension)

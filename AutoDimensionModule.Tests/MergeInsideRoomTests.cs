@@ -413,6 +413,82 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
+    // Горизонтальная 0…900 и вторая линия, начинающаяся в offset мм от пересечения осей (1000, 0).
+    // 45°, зазор торцов 292 мм: горизонтальная удлиняется, вторая подрезается до пересечения. 45° при 430 мм и 90° при 141 мм — без сшивания.
+    [Theory]
+    [InlineData(45, 212, true)]
+    [InlineData(45, 354, false)]
+    [InlineData(90, 100, false)]
+    public void StitchCornersMeetsAtAxisIntersection(double angleDeg, double offsetMm, bool stitched)
+    {
+        DimLine horizontal = Segment(1, along0: 0, along1: 900);
+        DimLine other = Ray(2, angleDeg, offsetMm);
+        List<DimLine> input = [horizontal, other];
+
+        List<DimLine> lines = RoomLineCornerJoin.StitchCorners(input);
+
+        Assert.Equal(stitched ? Mm(1000) : Mm(900), lines[0].AlongMax, 9);
+        Assert.Equal(stitched ? Corner.DotProduct(other.Direction) : other.AlongMin, lines[1].AlongMin, 9);
+        Assert.Same(horizontal, input[0]);
+    }
+
+    // Подрезка 850…1100 до пересечения оставила бы 150 мм — меньше минимума Brickwork (200 мм): пара не сшивается.
+    [Fact]
+    public void StitchCornersSkipsTrimBelowMinimumLength()
+    {
+        List<DimLine> lines = RoomLineCornerJoin.StitchCorners([Segment(1, along0: 850, along1: 1100), Ray(2, 45, 212)]);
+
+        Assert.Equal(Mm(1100), lines[0].AlongMax, 9);
+    }
+
+    // Торец горизонтальной в пределах порога у двух линий (45° — 292 мм, 135° — 158 мм): берёт первую по порядку, вторая остаётся.
+    [Fact]
+    public void StitchCornersStitchesEachEndOnce()
+    {
+        DimLine late = Ray(3, 135, 212);
+
+        List<DimLine> lines = RoomLineCornerJoin.StitchCorners([Segment(1, along0: 0, along1: 900), Ray(2, 45, 212), late]);
+
+        Assert.Equal(Mm(1000), lines[0].AlongMax, 9);
+        Assert.Equal(Corner.DotProduct(lines[1].Direction), lines[1].AlongMin, 9);
+        Assert.Equal(late.AlongMin, lines[2].AlongMin, 9);
+    }
+
+    // Угол сшивания от 0° пропускает параллельные: пересечения нет — линии без изменений, без бесконечной длины.
+    [Fact]
+    public void StitchCornersSkipsParallelWhenMinAngleIsZero()
+    {
+        double minDeg = DimensionThresholds.RoomCornerStitchMinDeg;
+        DimensionThresholds.RoomCornerStitchMinDeg = 0;
+        try
+        {
+            List<DimLine> lines = RoomLineCornerJoin.StitchCorners([Segment(1, along0: 0, along1: 900), Segment(2, along0: 950, along1: 2000, yMm: 100)]);
+
+            Assert.Equal(Mm(900), lines[0].AlongMax, 9);
+            Assert.Equal(Mm(950), lines[1].AlongMin, 9);
+        }
+        finally
+        {
+            DimensionThresholds.RoomCornerStitchMinDeg = minDeg;
+        }
+    }
+
+    private static readonly XYZ Corner = new(Mm(1000), 0, 0);
+
+    // Линия 1000 мм под углом angleDeg через Corner, начало — в offset мм от него.
+    private static DimLine Ray(int trace, double angleDeg, double offsetMm)
+    {
+        double rad = angleDeg * Math.PI / 180;
+        var direction = new XYZ(Math.Cos(rad), Math.Sin(rad), 0);
+        var normal = new XYZ(-direction.Y, direction.X, 0);
+        double startAlong = (Corner + (direction * Mm(offsetMm))).DotProduct(direction);
+        return new DimLine(direction, normal, startAlong, startAlong + Mm(1000), Corner.DotProduct(normal), [])
+        {
+            Weight = BoundaryWeight.Brickwork,
+            TraceId = trace,
+        };
+    }
+
     private static DimLine Segment(int trace, double along0, double along1, double yMm = 0, int normalY = 1)
         => new DimLine(
             new XYZ(1, 0, 0),

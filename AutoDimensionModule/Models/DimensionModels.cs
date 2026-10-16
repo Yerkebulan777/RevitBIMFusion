@@ -79,6 +79,9 @@ internal sealed record DimLine(
 
     internal double Length => AlongMax - AlongMin;
 
+    internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible
+        && UnitManager.FootToWholeMm(Length) >= Weight.MinLengthMm(DimLineLogText.IsCardinal(Direction));
+
     // Нет помещений — null. Иначе среднее IsoperimetricAreaFtSq.
     internal double? MeanIsoperimetricAreaFtSq()
         => Rooms.Count == 0 ? null : Rooms.Average(static room => room.IsoperimetricAreaFtSq);

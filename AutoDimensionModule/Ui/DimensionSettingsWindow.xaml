@@ -134,7 +134,7 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <DockPanel Margin="0,8,0,0" LastChildFill="False">
+      <DockPanel x:Name="OrderControls" Margin="0,8,0,0" LastChildFill="False">
         <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"
                 ToolTip="Выполнять раньше"/>
         <Button x:Name="ButtonDown" Style="{StaticResource IconButton}" Content="▼" Click="Down_Click"
@@ -144,8 +144,12 @@
       </DockPanel>
 
       <Expander Header="Справка" Margin="0,8,0,0">
-        <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
-                   Text="Отладка — линии и журнал. Видимость включается отдельно.&#10;03 — только журнал.&#10;11 — отбор дублей; отладка показывает и удаляемые линии.&#10;▲ ▼ — порядок внутри группы."/>
+        <StackPanel Margin="0,8,0,0">
+          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                     Text="Отладка — линии и журнал. Видимость включается отдельно.&#10;03 — только журнал.&#10;11 — отбор дублей; отладка показывает и удаляемые линии."/>
+          <TextBlock x:Name="OrderHint" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                     Text="▲ ▼ — порядок внутри группы для отладки алгоритма."/>
+        </StackPanel>
       </Expander>
 
       <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"

@@ -1,0 +1,60 @@
+using AutoDimensionModule.Services;
+using AutoDimensionModule.Services.TextLayout;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public sealed class DimensionTextMetricsTests
+{
+    [Fact]
+    public void ReadsTypeOnceAndCachesByElementId()
+    {
+        var metrics = new DimensionTextMetrics(100);
+        var type = new DimensionType(new ElementId(1), 0.01, 0.8);
+        var sameId = new DimensionType(new ElementId(1), 0.02, 1.2);
+
+        LabelMetrics first = metrics.Get(type);
+
+        Assert.Equal(first, metrics.Get(type));
+        Assert.Equal(first, metrics.Get(sameId));
+        Assert.Equal(2, type.ParameterReads);
+        Assert.Equal(0, sameId.ParameterReads);
+        Assert.Equal(LabelLayoutConfig.ReferenceHeightFactor, first.Height, 9);
+        Assert.Equal(0.8 * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, first.Width, 9);
+        Assert.Equal(LabelLayoutConfig.TextLineGapHeightFactor, first.TextOffset, 9);
+    }
+
+    [Fact]
+    public void DifferentTypesAndViewScalesHaveSeparateMetrics()
+    {
+        var metrics = new DimensionTextMetrics(100);
+        var otherScale = new DimensionTextMetrics(50);
+        var first = new DimensionType(new ElementId(1), 0.01, 1);
+        var second = new DimensionType(new ElementId(2), 0.02, 0.8);
+
+        LabelMetrics firstMetrics = metrics.Get(first);
+        LabelMetrics secondMetrics = metrics.Get(second);
+        LabelMetrics scaledMetrics = otherScale.Get(first);
+
+        Assert.Equal(firstMetrics.Height * 2, secondMetrics.Height, 9);
+        Assert.Equal(firstMetrics.Width * 1.6, secondMetrics.Width, 9);
+        Assert.Equal(firstMetrics.Height / 2, scaledMetrics.Height, 9);
+        Assert.Equal(firstMetrics.TextOffset / 2, scaledMetrics.TextOffset, 9);
+    }
+
+    [Fact]
+    public void FailedReadKeepsTypeContextAndDoesNotPopulateCache()
+    {
+        var metrics = new DimensionTextMetrics(100);
+        var type = new DimensionType(new ElementId(1), 0, 1);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => metrics.Get(type));
+
+        Assert.Contains("TEXT_SIZE", error.Message);
+        Assert.Contains(type.Name, error.Message);
+        Assert.IsType<InvalidOperationException>(error.InnerException);
+        type.Parameters[BuiltInParameter.TEXT_SIZE] = 0.01;
+        Assert.True(metrics.Get(type).Height > 0);
+        Assert.Equal(4, type.ParameterReads);
+    }
+}

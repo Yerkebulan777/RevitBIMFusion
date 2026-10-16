@@ -19,8 +19,7 @@ internal static class RoomBoundaryFilter
                 DimensionThresholds.FinishCollinearMergeMm))];
 
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
-        => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
-            && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];
+        => [.. lines.Where(static line => line.MeetsMinimumLength)];
 
     // Этап 09: проход пар, затем склейка торцами. Комната одна; > KeepIdsMax — снятие Id утеплителя
     // и только предпроход дубликатов проёмов (без общего прохода пар).

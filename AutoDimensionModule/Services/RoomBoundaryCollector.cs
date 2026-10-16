@@ -100,20 +100,29 @@ internal static class RoomBoundaryCollector
     }
 
     private static List<DimLine> ApplyRoom(DimStep step, List<DimLine> lines, CollectState state)
-        => step switch
+    {
+        switch (step)
         {
-            DimStep.Weight => RoomBoundaryFilter.DropShort(lines),
-            // Только коллинеарная склейка: перпендикулярные углы не дотягиваются.
-            DimStep.RoomMerge => RoomLineMerger.MergeInsideRoom(
-                lines,
-                state.Context,
-                DimensionThresholds.ContourCollinearPerpMm,
-                DimensionThresholds.ContourCollinearPerpMm),
-            DimStep.Offset => RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.GapWalls),
-            DimStep.Extend => RoomLineWallExtender.Extend(lines, state.Grids, state.Context),
-            DimStep.SmallRoom => RoomBoundaryFilter.ApplySmallRoom(lines, state.Context),
-            _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты."),
-        };
+            case DimStep.Weight:
+                return RoomBoundaryFilter.DropShort(lines);
+            // Коллинеарная склейка, затем косые углы (30–60°) сшиваются; перпендикулярные не дотягиваются.
+            case DimStep.RoomMerge:
+                List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+                    lines,
+                    state.Context,
+                    DimensionThresholds.ContourCollinearPerpMm,
+                    DimensionThresholds.ContourCollinearPerpMm);
+                return RoomLineCornerJoin.StitchCorners(merged);
+            case DimStep.Offset:
+                return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.GapWalls);
+            case DimStep.Extend:
+                return RoomLineWallExtender.Extend(lines, state.Grids, state.Context);
+            case DimStep.SmallRoom:
+                return RoomBoundaryFilter.ApplySmallRoom(lines, state.Context);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты.");
+        }
+    }
 
     private static void CollectOneRoom(CollectState state, RoomShape shape)
     {

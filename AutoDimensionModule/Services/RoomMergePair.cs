@@ -316,7 +316,7 @@ internal static class RoomMergePair
         => PlanWallAxes.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
 
     // Встречные, сдвиг от стены: сторона — куда до параллельной стены дальше по минимуму (AxisGapMm от средней оси). Равенство — нормаль рамы.
-    // Минимум, а не среднее: короткий простенок, от которого уходим, не должен проигрывать пустым пробам рядом.
+    // Минимум, а не среднее, как в OpposeSide: короткий простенок, от которого уходим, не должен проигрывать пустым пробам рядом.
     private static int OpposeShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         RoomLineCornerJoin.AxisSpan middle = pair.SpanAt(pair.MidPerpOffset);
@@ -329,25 +329,18 @@ internal static class RoomMergePair
     internal static (int Side, string Note) OpposeSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         RoomLineCornerJoin.AxisSpan middle = pair.SpanAt(pair.MidPerpOffset);
-        XYZ frontNormal = middle.ShiftNormal;
-        XYZ backNormal = middle.Reversed.ShiftNormal;
-        int front = PlanWallAxes.AxisMeanGapMm(middle, walls);
-        int back = PlanWallAxes.AxisMeanGapMm(middle.Reversed, walls);
-        int byDirection = DimLine.CompareShiftDirection(frontNormal, backNormal);
-        int preferredGap = byDirection > 0 ? back : front;
-        bool priority = byDirection != 0 && preferredGap > DimensionThresholds.MergePreferredNormalMinDepthMm;
-        int side = (priority ? byDirection > 0 : back > front) ? -1 : 1;
-        string cmp = priority ? "priority->" : side < 0 ? "<" : "<=";
-        string note = side < 0
-            ? OpposeNote(frontNormal, front, backNormal, back, cmp)
-            : OpposeNote(backNormal, back, frontNormal, front, cmp);
-        return (side, note);
+        RoomLineCornerJoin.AxisSpan back = middle.Reversed;
+        int frontMm = PlanWallAxes.AxisMeanGapMm(middle, walls);
+        int backMm = PlanWallAxes.AxisMeanGapMm(back, walls);
+        // > 0 — вверх/влево смотрит обратная нормаль.
+        int upLeft = DimLine.CompareShiftDirection(middle.ShiftNormal, back.ShiftNormal);
+        bool priority = upLeft != 0 && (upLeft > 0 ? backMm : frontMm) > DimensionThresholds.MergePreferredNormalMinDepthMm;
+        bool flip = priority ? upLeft > 0 : backMm > frontMm;
+        string cmp = priority ? "priority->" : flip ? "<" : "<=";
+        return flip
+            ? (-1, DimLineLogText.Oppose(middle.ShiftNormal, frontMm, back.ShiftNormal, backMm, cmp))
+            : (1, DimLineLogText.Oppose(back.ShiftNormal, backMm, middle.ShiftNormal, frontMm, cmp));
     }
-
-    private static string OpposeNote(XYZ loser, int loserGap, XYZ winner, int winnerGap, string cmp)
-        => DimLineLogText.NormalLabel(loser) + ":" + FormatGap(loserGap) + cmp + DimLineLogText.NormalLabel(winner) + ":" + FormatGap(winnerGap);
-
-    private static string FormatGap(int gapMm) => gapMm == int.MaxValue ? "max" : gapMm.ToString();
 
     // Почему ось не годится: свои стены или стена у оси. null — годится.
     private static string? AxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)

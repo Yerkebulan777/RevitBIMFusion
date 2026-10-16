@@ -144,7 +144,7 @@ internal static class DimensionPlacement
             string key = face.Reference.ConvertToStableRepresentation(doc);
             return fact with { CrossesLine = request.Source.CrossingFaceReferences.Contains(key) };
         })];
-        LabelMetrics glyph = layout.Glyphs(request.Type);
+        LabelMetrics glyph = layout.Metrics.Get(request.Type);
         List<LabelFact> labels = ReferenceLedger.Labels(
             witnesses,
             chars => UnitManager.FootToMm(glyph.ForText(new VisibleText(chars, Overridden: false)).Width),
