@@ -37,13 +37,13 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 
 Стиль кода: [`STYLEGUIDE.md`](STYLEGUIDE.md). Платформы: [`AGENTS.md → Build`](AGENTS.md#build).
 
-## PR Rules
+## PR checklist
 
-1. Ветка от `master`.
-2. Локально `Debug.R23`; CI — `Debug.R19` / `Debug.R23` / `Debug.R26`.
-3. Новый модуль — свой `AGENTS.md`.
-4. Правки WorkerBridge — сверка с `Docs/BimPluginContract.md` и XSD.
-5. Пользовательские изменения — [`CHANGELOG.md`](CHANGELOG.md) в `[Unreleased]`.
+- Создавайте ветку от `master`. Локально собирайте `Debug.R23`; CI проверяет `Debug.R19`, `Debug.R23` и `Debug.R26` с `-warnaserror`. Перед PR запускайте `dotnet format --verify-no-changes`.
+- Новому модулю добавьте `AGENTS.md`. Правки WorkerBridge сверяйте с [`Docs/BimPluginContract.md`](Docs/BimPluginContract.md) и XSD.
+- Пользовательские изменения внесите в [`CHANGELOG.md`](CHANGELOG.md), раздел `[Unreleased]`. Обновите документацию модуля, архитектуры или контракта, если они изменились.
+- Новый формат экспорта подключайте через `IExportProcessor`. `CommonUtils` не использует Revit API; Worker export запускается через `TaskExecutor`. Композиция — `AppServices`, без DI-контейнера.
+- Сверяйте Revit API, логи, обработку ошибок и обёртки с [`STYLEGUIDE.md`](STYLEGUIDE.md).
 
 ## Проверки перед коммитом
 
@@ -94,13 +94,4 @@ SemVer 2.0.0 в [`Directory.Version.props`](Directory.Version.props) (`VersionPr
    git push origin master --tags
    ```
 
-## PR Review
-
-- CI (`Debug.R19` / `Debug.R23` / `Debug.R26`, `-warnaserror`) и `dotnet format --verify-no-changes`.
-- Новый формат экспорта — через `IExportProcessor`, не правкой логики `ExportCoordinator`.
-- `CommonUtils` без Revit API. Worker export — через `TaskExecutor`.
-- Композиция — `AppServices`, без DI-контейнера.
-- Документы: `CHANGELOG` (user-facing), `AGENTS.md` модуля, контракт/архитектура при их смене.
-- Revit API, логирование, ошибки, обёртки — [`STYLEGUIDE.md`](STYLEGUIDE.md).
-
-Перед коммитом: можно ли удалить файл/класс/метод; проще ли; не замедлит ли большие модели; нужна ли зависимость.
+Перед коммитом проверьте, можно ли удалить код, упростить решение и избежать замедления больших моделей или новой зависимости.

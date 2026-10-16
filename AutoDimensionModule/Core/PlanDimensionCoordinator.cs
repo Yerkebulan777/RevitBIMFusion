@@ -187,29 +187,12 @@ public static class PlanDimensionCoordinator
         }
     }
 
-    // Линии и размеры прошлого прогона фиксируются до конвейера.
-    private static (PlanHostSnapshot Hosts, List<TextOutline> LockedOutlines) PreparePlan(Document doc, ViewPlan view, double cutZ)
-    {
-        List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
-            "Удаление прошлых авторазмеров",
-            () => TransactionHelper.CreateTransaction(
-                doc,
-                "Delete Previous AUTODIM",
-                () =>
-                {
-                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
-                    return ExistingLinearDimensionPolicy.Apply(view, cutZ);
-                }));
-        PlanHostSnapshot hosts = DimensionRunProfile.Time(
-            "Геометрия плана",
-            () => PlanHostSnapshot.Collect(view, cutZ));
-        return (hosts, lockedOutlines);
-    }
-
     private static DimensionResult ExecuteFull(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run)
     {
         Document doc = view.Document;
-        (PlanHostSnapshot hosts, List<TextOutline> lockedOutlines) = PreparePlan(doc, view, run.CutZ);
+        PlanHostSnapshot hosts = DimensionRunProfile.Time(
+            "Геометрия плана",
+            () => PlanHostSnapshot.Collect(view, run.CutZ));
         // Геометрия тел хостов живёт до конца прогона: снимок освобождает её здесь.
         using PlanHostSnapshot snapshot = hosts;
         IList<Element> collected = DimensionRunProfile.Time(
@@ -225,6 +208,18 @@ public static class PlanDimensionCoordinator
         {
             return Failure("Не найден наружный периметр.");
         }
+
+        // До подтверждения периметра сохраняем прошлый прогон: неудачная подготовка не должна удалять размеры.
+        List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
+            "Удаление прошлых авторазмеров",
+            () => TransactionHelper.CreateTransaction(
+                doc,
+                "Delete Previous AUTODIM",
+                () =>
+                {
+                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
+                    return ExistingLinearDimensionPolicy.Apply(view, run.CutZ);
+                }));
 
         List<DimLine> roomLines;
         var prepared = new Dictionary<int, PreparedDimensionReferences>();

@@ -1,6 +1,6 @@
 # Грани и помещения: этапы 03–11
 
-[Обзор](AutoDimension.md) · [Помещения](AutoDimension-Rooms.md) · [Модель и счёт](AutoDimension-Model.md) · [Склейки](AutoDimension-Merging.md) · [Предложения](AutoDimension-Proposals.md)
+[Обзор](AutoDimension.md) · [Модель и счёт](AutoDimension-Model.md) · [Склейки](AutoDimension-Merging.md) · [Предложения](AutoDimension-Proposals.md)
 
 - [Жизненный цикл DimLine](#жизненный-цикл-dimline)
 - [03. Грани стен](#03-грани-стен)

@@ -1,6 +1,6 @@
 # Общие правила склеек
 
-[Обзор](AutoDimension.md) · [Помещения](AutoDimension-Rooms.md) · [Модель и счёт](AutoDimension-Model.md) · [Склейки](AutoDimension-Merging.md) · [Предложения](AutoDimension-Proposals.md)
+[Обзор](AutoDimension.md) · [Помещения](AutoDimension-Rooms.md) · [Модель и счёт](AutoDimension-Model.md) · [Предложения](AutoDimension-Proposals.md)
 
 - [Геометрия пары](#геометрия-пары)
 - [Вид склейки на 10](#вид-склейки-на-10)

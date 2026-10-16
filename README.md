@@ -1,6 +1,6 @@
 # RevitBIMFusion
 
-Revit add-in (2019–2026): export, WorkerBridge, auto-dimension.
+Revit add-in for Revit 2019–2026. It exports drawings, exchanges tasks with WorkerBridge, and creates automatic dimensions.
 
 | Revit | TFM | Config |
 |-------|-----|--------|
@@ -8,11 +8,8 @@ Revit add-in (2019–2026): export, WorkerBridge, auto-dimension.
 | 2023–2024 | net48 | R23 / R24 |
 | 2025–2026 | net8.0-windows | R25 / R26 |
 
-```powershell
-dotnet build -c Debug.R23
-dotnet build RevitBIMFusion.sln -c Release.R23   # MSI → Output/ru-RU/
-```
+Build for Revit 2023 with `dotnet build -c Debug.R23`. Build the release MSI with `dotnet build RevitBIMFusion.sln -c Release.R23`; find it in `Output/ru-RU/`.
 
-F5, MSI install and uninstall all use `%APPDATA%\Autodesk\Revit\Addins\<year>\`. One package per Revit year. Install/uninstall drop a leftover `%ProgramData%` `.addin`. `dotnet clean` of the host removes that same APPDATA copy.
+F5 and the MSI install add-ins to `%APPDATA%\Autodesk\Revit\Addins\<year>\` (one package per Revit year). Uninstall removes those files and any legacy `%ProgramData%` `.addin`. Cleaning the host project also removes its add-in copy.
 
 [Architecture](Docs/Architecture.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Contract](Docs/BimPluginContract.md) · [Export](Docs/Export.md) · [AutoDimension](Docs/AutoDimension.md) · [Style](STYLEGUIDE.md) · [License](LICENSE.txt)

@@ -41,12 +41,9 @@ Tie-breaker only — not license to neglect any. Never trade correctness for a s
 
 ## Core Rule
 
-- Follow the [Primary coding rule](#primary-coding-rule) first: readable one-pass logic over clever multi-pass helpers.
-- Code as simple as possible while working correctly.
-- Prefer simplest solution stable across all targets: `net47`, `net48`, `net8.0-windows`.
-- No clever abstractions, unnecessary indirection, framework-specific APIs unless task requires.
 - **Prefer inline code over indirection.** Options/config `record` used from exactly one call site with values that never vary → inline as `private static readonly` (or `private const` for primitives with no branch depending on them) fields at point of use instead. Extract to a type only when a value is actually configured externally (DI, UI, caller) or varies across call sites. Named locals that unpack a nested call are not indirection — see [Explaining variables](#explaining-variables).
-- Modern C# or .NET API not available on every target → use compatible alternative or guard with conditional compilation.
+
+Use APIs available on all targets, or guard target-specific APIs with conditional compilation.
 
 ## Naming
 

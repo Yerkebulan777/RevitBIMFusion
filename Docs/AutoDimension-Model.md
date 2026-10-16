@@ -1,6 +1,6 @@
 # DimLine: модель, вес и счёт
 
-[Обзор](AutoDimension.md) · [Помещения](AutoDimension-Rooms.md) · [Модель и счёт](AutoDimension-Model.md) · [Склейки](AutoDimension-Merging.md) · [Предложения](AutoDimension-Proposals.md)
+[Обзор](AutoDimension.md) · [Помещения](AutoDimension-Rooms.md) · [Склейки](AutoDimension-Merging.md) · [Предложения](AutoDimension-Proposals.md)
 
 - [Термины](#термины)
 - [Поля](#поля)

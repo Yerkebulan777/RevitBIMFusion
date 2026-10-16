@@ -1,6 +1,6 @@
 # CONTEXT.md — Domain vocabulary
 
-Термины швов. Алгоритмы — [`Docs/`](Docs).
+Глоссарий AutoDIM. Алгоритмы описаны в [`Docs/`](Docs).
 
 ## Auto-dimension
 
