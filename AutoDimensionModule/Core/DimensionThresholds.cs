@@ -62,6 +62,8 @@ internal static class DimensionThresholds
     public static double IfcLoopGapMm { get; set; } = 500.0;
     // |Δperp| соседних рёбер IFC при зазоре < IfcLoopGapMm.
     public static double IfcLoopCollinearPerpMm { get; set; } = 50.0;
+    // 04: хорды одного помещения склеиваются при |Δperp| и зазоре вдоль не больше порога.
+    public static double FinishCollinearMergeMm { get; set; } = 30.0;
     public static double RoomInteriorStepMm { get; set; } = 50.0;
     public static double RoomPolygonProbeMm { get; set; } = 150.0;
 

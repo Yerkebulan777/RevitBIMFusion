@@ -8,6 +8,16 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryFilter
 {
+    // 04: склеиваются только хорды одного веса — иначе слабый вес склейки снял бы на 05 линию стены.
+    public static List<DimLine> MergeFinishChords(IReadOnlyList<DimLine> chords, DimLineContext context)
+        => [.. chords
+            .GroupBy(static chord => chord.Weight)
+            .SelectMany(group => RoomLineMerger.MergeInsideRoom(
+                [.. group],
+                context,
+                DimensionThresholds.FinishCollinearMergeMm,
+                DimensionThresholds.FinishCollinearMergeMm))];
+
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
         => [.. lines.Where(static line => line.Weight != BoundaryWeight.Invisible
             && UnitManager.FootToWholeMm(line.Length) >= line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)))];

@@ -120,7 +120,7 @@ internal static class RoomBoundaryCollector
         state.Chords.Clear();
         ProbeRoom(state, shape);
 
-        List<DimLine> lines = [.. state.Chords];
+        List<DimLine> lines = RoomBoundaryFilter.MergeFinishChords(state.Chords, state.Context);
         state.Finish.AddRange(lines);
         foreach (DimStepState step in state.Steps)
         {
