@@ -21,11 +21,11 @@ if (-not $msbuild) {
 Push-Location (Split-Path $solution)
 try {
     # Проект запускает Revit при сборке; здесь запуск нужен после задержки.
-    $buildArgs = @($solution, '/p:Configuration=Debug.R23', '/p:Platform=Any CPU', '/p:LaunchRevit=false', '/nologo')
+    $buildArgs = @($solution, '/p:Configuration=Debug.R23', '/p:Platform=Any CPU', '/p:LaunchRevit=false', '/nologo', '/verbosity:minimal')
     & $msbuild @buildArgs /restore /t:Clean
     if ($LASTEXITCODE -ne 0) { throw "Clean Solution failed (exit $LASTEXITCODE)." }
 
-    & $msbuild @buildArgs /restore /t:Rebuild
+    & $msbuild @buildArgs /t:Rebuild
     if ($LASTEXITCODE -ne 0) { throw "Rebuild Solution failed (exit $LASTEXITCODE)." }
 
     Start-Sleep -Milliseconds 1500

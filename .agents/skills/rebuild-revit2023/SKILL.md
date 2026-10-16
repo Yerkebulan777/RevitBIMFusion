@@ -1,6 +1,6 @@
 ---
 name: rebuild-revit2023
-description: Clean Solution, Rebuild Solution (Debug.R23), launch Revit 2023 after 1.5 seconds, then refresh the GitNexus index. Use when asked to rebuild this add-in and launch Revit 2023.
+description: Rebuild Debug.R23, launch Revit 2023, refresh GitNexus, then commit all changes with a timestamp and push. Use when asked to rebuild this add-in and launch Revit 2023.
 ---
 
 Из корня репозитория выполни:
@@ -12,3 +12,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/rebuild-revit202
 Дождись завершения. При ошибке остановись и сообщи причину. Скрипт сам запускает Revit 2023 после успешной сборки; повторно запускать его не нужно. Если Revit 2023 открыт, попроси пользователя сохранить документы и закрыть его, затем повтори команду после подтверждения закрытия. Другие версии Revit не мешают выполнению команды. Не завершай Revit принудительно.
 
 После запуска Revit скрипт выполняет `node .gitnexus/run.cjs analyze --index-only`. Дождись результата индексации. Если она завершилась ошибкой, сообщи, что Revit уже запущен; повторно сборку и запуск не выполняй.
+
+После успешного завершения скрипта сохрани все изменения репозитория, включая новые неигнорируемые файлы, и отправь их в настроенную upstream-ветку. Вызов навыка разрешает этот коммит и push без дополнительного подтверждения.
+
+1. Выполни `git status --short --branch` и `git rev-parse --abbrev-ref '@{upstream}'`. При отсутствии upstream или detached HEAD остановись и сообщи причину.
+2. Если есть изменения, выполни `git add --all`, затем GitNexus `detect_changes({scope: "all"})`. При `partial: true` или `truncated: true` повтори проверку; если результат снова неполный, остановись без коммита и push. При ошибке также остановись.
+3. Создай коммит только при наличии staged-изменений:
+
+   ```powershell
+   git commit -m ("chore: snapshot " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+   if ($LASTEXITCODE -ne 0) { throw 'Git commit failed; push skipped.' }
+   ```
+
+4. Выполни `git push`. Отправь уже существующие локальные коммиты и при чистом рабочем дереве. При отказе остановись: локальный коммит сохранён, повторять сборку и запуск Revit не нужно. Force-push не использовать.
+
+Для скорости достаточно проверки графа после выполненной сборки: дополнительные сборки, тесты и повторная индексация для коммита не нужны. Сообщи результат сборки, индексации и push, а также хеш нового коммита, если он создан.

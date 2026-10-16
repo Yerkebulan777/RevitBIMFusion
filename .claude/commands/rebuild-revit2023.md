@@ -1,5 +1,5 @@
 ---
-description: Clean Solution, Rebuild Solution (Debug.R23), launch Revit 2023 after 1.5 seconds, then refresh the GitNexus index.
+description: Rebuild Debug.R23, launch Revit 2023, refresh GitNexus, then commit all changes with a timestamp and push.
 ---
 
 Из корня репозитория выполни:
@@ -11,3 +11,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/rebuild-revit202
 Дождись завершения. При ошибке остановись и сообщи причину. Скрипт сам запускает Revit 2023 после успешной сборки; повторно запускать его не нужно. Если Revit 2023 открыт, попроси пользователя сохранить документы и закрыть его, затем повтори команду после подтверждения закрытия. Другие версии Revit не мешают выполнению команды. Не завершай Revit принудительно.
 
 После запуска Revit скрипт выполняет `node .gitnexus/run.cjs analyze --index-only`. Дождись результата индексации. Если она завершилась ошибкой, сообщи, что Revit уже запущен; повторно сборку и запуск не выполняй.
+
+После успешного завершения скрипта выполни раздел сохранения изменений из [навыка rebuild-revit2023](../../.agents/skills/rebuild-revit2023/SKILL.md): коммит всех изменений с датой и push. Вызов команды разрешает эти действия без дополнительного подтверждения.
