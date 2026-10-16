@@ -46,12 +46,14 @@ public sealed class MergeNormalPriorityTests
         }
     }
 
+    // Общая грань двух линий (b = 1), как у отрезков одной стены: без неё пара не набирает минимум 5.
     private static DimLine Line(int trace, XYZ direction, XYZ normal, int fromMm, int toMm)
         => new(direction, normal, Mm(fromMm), Mm(toMm), 0, [])
         {
             TraceId = trace,
             Weight = BoundaryWeight.Brickwork,
             OwnBoundaryElementIds = [new ElementId(trace)],
+            ReferenceFaces = [new FaceKey(900, 0, 0, 0)],
         };
 
     private static double Mm(double value) => UnitManager.MmToFoot(value);

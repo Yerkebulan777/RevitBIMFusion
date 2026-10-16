@@ -25,7 +25,7 @@ public sealed class CollinearityScoreTests
     [Fact]
     public void BonusContributesToTotalAndJournal()
     {
-        var pair = new DimPairScore(0, 0, 0, 0) { Collinearity = 0.75 };
+        var pair = new DimPairScore(0, 0, 0) { Collinearity = 0.75 };
         Assert.Equal(0.75, pair.Total);
         Assert.Contains(" v0.75", pair.Factors());
     }

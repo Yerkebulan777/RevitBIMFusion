@@ -2,22 +2,21 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма тринадцати коэффициентов (r h u o s l e p w t f v b; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
+// Счёт пары двух линий: сумма двенадцати коэффициентов (r h u o s l p w t f v b; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 18.
+// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 17.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
-    double Shift,
-    double WeightMatch)
+    double Shift)
 {
     private const double BestPairGapMm = 150;
     private const double MaxPairGapMm = 1500;
     private const double PenaltyPairGapMm = 3000;
     private const double CollinearityMaxGapMm = 300;
-    // Длина линии склейки: 500 мм и короче — 0, 5000 мм и длиннее — 1.
-    private const double ShortLineMm = 500;
-    private const double LongLineMm = 5000;
+    // Длина линии склейки: 1000 мм и короче — 0, 10000 мм и длиннее — 1.
+    private const double ShortLineMm = 1000;
+    private const double LongLineMm = 10000;
     // Логарифмы отношений (большая сторона к меньшей): квадрат, A-формат, золотое сечение, двойной квадрат.
     private static readonly double[] ProportionsLn = [0, Math.Log(Math.Sqrt(2)), Math.Log((1 + Math.Sqrt(5)) / 2), Math.Log(2)];
     // Допуск пропорции в натуральном логарифме отношения (≈ ±16 %): дальше от каждой — 0.
@@ -46,7 +45,7 @@ internal readonly record struct DimPairScore(
 
     internal double SharedFaces { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + WeightMatch + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces;
+    public double Total => Proximity + Rooms + Shift + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces;
 
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
@@ -73,9 +72,9 @@ internal readonly record struct DimPairScore(
             ? 0
             : 1 - DimLineScore.Ramp(Math.Abs(perpGapMm), 0, CollinearityMaxGapMm);
 
-    // gapMm — |Δperp| пары, weight — совпадение веса линий (WeightShare).
-    internal static DimPairScore Of(double gapMm, double rooms, double shift, double weight)
-        => new(ProximityShare(gapMm), rooms, shift, weight);
+    // gapMm — |Δperp| пары.
+    internal static DimPairScore Of(double gapMm, double rooms, double shift)
+        => new(ProximityShare(gapMm), rooms, shift);
 
     // |Δperp| пары: BestPairGapMm и ближе — 1, MaxPairGapMm — 0, PenaltyPairGapMm и дальше — штраф −1.
     internal static double ProximityShare(double gapMm)
@@ -94,10 +93,6 @@ internal readonly record struct DimPairScore(
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     internal static double ShiftShare(bool opposes) => !opposes ? 1 : 0;
-
-    // Вес линий пары: совпадает — 1, разный — 0.
-    internal static double WeightShare(BoundaryWeight left, BoundaryWeight right)
-        => left == right ? 1 : 0;
 
     // Доля короткой линии, лежащая над длинной вдоль: overlap / shortLength. Перекрытия нет или длина 0 — 0.
     internal static double OverlapShare(double overlap, double shortLength)
@@ -129,7 +124,7 @@ internal readonly record struct DimPairScore(
     internal string Factors()
         => "r" + DimLineScore.Format(Rooms)
             + " h" + DimLineScore.Format(Proportion) + " u" + DimLineScore.Format(Unique) + " o" + DimLineScore.Format(Overlap)
-            + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length) + " e" + DimLineScore.Format(WeightMatch)
+            + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length)
             + " p" + DimLineScore.Format(Proximity)
             + " w" + DimLineScore.Format(OwnWall)
             + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer)

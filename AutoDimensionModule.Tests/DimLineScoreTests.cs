@@ -92,14 +92,14 @@ public class DimLineScoreTests
         Assert.Equal(alone.Density, tails.Density, 9);
     }
 
-    // Длина линии: длиннее — лучше — ≤ 500 мм — 0, ≥ 5000 мм — 1.
+    // Длина линии: длиннее — лучше — ≤ 1000 мм — 0, ≥ 10000 мм — 1.
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(500, 0)]
-    [InlineData(2750, 0.5)]
-    [InlineData(5000, 1)]
-    [InlineData(9000, 1)]
-    public void LineLengthIsZeroUpTo500AndOneFrom5000(double lengthMm, double expected) =>
+    [InlineData(1000, 0)]
+    [InlineData(5500, 0.5)]
+    [InlineData(10000, 1)]
+    [InlineData(12000, 1)]
+    public void LineLengthIsZeroUpTo1000AndOneFrom10000(double lengthMm, double expected) =>
         Assert.Equal(expected, DimPairScore.LengthShare(lengthMm), 9);
 
     // Коллизии (стены и колонны, которые режет линия): 1 — до 1 включительно, 0 — от 10, между — линейно.
@@ -135,36 +135,25 @@ public class DimLineScoreTests
     public void RoomsShareByPairRooms(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double expected) =>
         Assert.Equal(expected, DimPairScore.RoomsShare(leftHasRoom, rightHasRoom, sharesRoom));
 
-    // Вес линий пары: совпадает — 1, разный — 0.
-    [Theory]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Insulation, 1)]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 0)]
-    [InlineData((int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.Insulation, 0)]
-    [InlineData((int)BoundaryWeight.RoomHole, (int)BoundaryWeight.Auxiliary, 0)]
-    public void PairWeightIsOneWhenEqual(int left, int right, double expected) =>
-        Assert.Equal(expected, DimPairScore.WeightShare((BoundaryWeight)left, (BoundaryWeight)right));
-
-    // Счёт пары — только r p s e; линия в него не входит.
+    // Счёт пары — только r p s; линия в него не входит.
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1, weight: 1);
+        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1);
         Assert.Equal(1, pair.Proximity);
-        Assert.Equal(1, pair.WeightMatch);
-        Assert.Equal(4, pair.Total, 9);
-        Assert.Equal("4 (r1 h0 u0 o0 s1 l0 e1 p1 w0 t0 f0 v0 b0)", pair.ToString());
+        Assert.Equal(3, pair.Total, 9);
+        Assert.Equal("3 (r1 h0 u0 o0 s1 l0 p1 w0 t0 f0 v0 b0)", pair.ToString());
     }
 
     // Линия проходит минимум 2,5, пара — минимум 5, каждая отдельно; затем проверяется общий порог склейки.
     [Theory]
     [InlineData(2.49, 7, 5, "line-score 2.49<2.5 g2.49 a0 c0 d0 k0")]
-    [InlineData(7, 4.99, 5, "pair-score 4.99<5 r0 h0 u0 o0 s0 l0 e0 p4.99 w0 t0 f0 v0 b0")]
+    [InlineData(7, 4.99, 5, "pair-score 4.99<5 r0 h0 u0 o0 s0 l0 p4.99 w0 t0 f0 v0 b0")]
     [InlineData(0, 7, 0, "line-score 0<2.5 g0 a0 c0 d0 k0")]
-    [InlineData(7, 0, 0, "pair-score 0<5 r0 h0 u0 o0 s0 l0 e0 p0 w0 t0 f0 v0 b0")]
+    [InlineData(7, 0, 0, "pair-score 0<5 r0 h0 u0 o0 s0 l0 p0 w0 t0 f0 v0 b0")]
     [InlineData(2.5, 5, 7, null)]
     [InlineData(2.5, 5, 7.5, null)]
-    [InlineData(2.5, 5, 7.51, "score 7.5<7.51 g2.5 a0 c0 d0 k0 r0 h0 u0 o0 s0 l0 e0 p5 w0 t0 f0 v0 b0")]
+    [InlineData(2.5, 5, 7.51, "score 7.5<7.51 g2.5 a0 c0 d0 k0 r0 h0 u0 o0 s0 l0 p5 w0 t0 f0 v0 b0")]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
         // CollisionCount: 10 — k = 0, сумма линии как раньше.
@@ -172,8 +161,8 @@ public class DimLineScoreTests
         Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), minScore));
     }
 
-    // Пара без коэффициентов: все 0, вес разный — e = 0.
-    private static DimPairScore Pair(double proximity = 0, double weight = 0) => new(proximity, 0, 0, weight);
+    // Пара без коэффициентов: все 0.
+    private static DimPairScore Pair(double proximity = 0) => new(proximity, 0, 0);
 
     // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     [Theory]
@@ -199,9 +188,9 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalAndFactorsIncludeProportionUniqueAndLength()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1, weight: 1) with { Proportion = 0.5, Unique = 0.25, Length = 0.5 };
-        Assert.Equal(5.25, pair.Total, 9);
-        Assert.Equal("5.25 (r1 h0.5 u0.25 o0 s1 l0.5 e1 p1 w0 t0 f0 v0 b0)", pair.ToString());
+        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1) with { Proportion = 0.5, Unique = 0.25, Length = 0.5 };
+        Assert.Equal(4.25, pair.Total, 9);
+        Assert.Equal("4.25 (r1 h0.5 u0.25 o0 s1 l0.5 p1 w0 t0 f0 v0 b0)", pair.ToString());
     }
 
     // Доля короткой линии над длинной: целиком — 1, половина — 0,5, не перекрываются или зазор вдоль — 0.
@@ -217,8 +206,8 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalAndFactorsIncludeOverlap()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1, weight: 1) with { Overlap = 0.5 };
-        Assert.Equal(4.5, pair.Total, 9);
+        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1) with { Overlap = 0.5 };
+        Assert.Equal(3.5, pair.Total, 9);
         Assert.Contains(" o0.5 ", pair.ToString());
     }
 
