@@ -152,7 +152,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 2000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // 10: встречные нормали — приоритет вверх/влево, если глубина спереди не меньше порога.
+    // Сохранён для совместимости XML; на 10 направление теперь выбирается по большему зазору от средней оси.
     public static double MergePreferredNormalMinDepthMm { get; set; } = 1500.0;
     // 10: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.
     // Граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
@@ -182,7 +182,7 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    // 10: счёт склейки (DimLineScore склейки + DimPairScore пары, сумма до 17) меньше порога — пары нет. Ровно порог берётся.
+    // 10: минимумы проверяются без ReachShare (сумма до 17); при выборе охват добавляет до 1 балла.
     public static double MergeMinScore { get; set; } = 4;
 
     // 10: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.

@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Core;
 
 // Счёт пары двух линий: сумма двенадцати коэффициентов (r h u o s l p w t f v b; u, p, w, t, f ∈ [-1; 1], остальные ∈ [0; 1]), больше — лучше.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Счёт склейки = DimLineScore склейки + DimPairScore пары, до 17.
+// Охват добавляется после минимумов: счёт пары до 13, склейки — до 18.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -45,7 +45,9 @@ internal readonly record struct DimPairScore(
 
     internal double SharedFaces { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces;
+    internal double ReachShare { get; init; }
+
+    public double Total => Proximity + Rooms + Shift + DensityRows + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces + ReachShare;
 
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
@@ -128,7 +130,8 @@ internal readonly record struct DimPairScore(
             + " p" + DimLineScore.Format(Proximity)
             + " w" + DimLineScore.Format(OwnWall)
             + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer)
-            + " v" + DimLineScore.Format(Collinearity) + " b" + DimLineScore.Format(SharedFaces);
+            + " v" + DimLineScore.Format(Collinearity) + " b" + DimLineScore.Format(SharedFaces)
+            + " ReachShare=" + DimLineScore.Format(ReachShare);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
 }

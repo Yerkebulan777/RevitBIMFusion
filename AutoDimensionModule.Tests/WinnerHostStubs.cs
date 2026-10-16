@@ -29,19 +29,33 @@ namespace AutoDimensionModule.Core
 
 namespace AutoDimensionModule.Services
 {
-    // Граней размера в тесте нет, поэтому опоры — концы отрезка: упаковке текста есть что считать.
-    // Вес и плотность — тот же WithScore, что у счётчика без граней.
+    // Faces включает полный production-замер; без него — отдельные факты старых сценариев склейки.
     internal sealed class DimensionReferenceCounter
     {
-        private readonly bool _noFaces = true;
+        internal Func<DimLine, IReadOnlyList<DimLineMeasurement.Face>>? Faces { get; init; }
+
+        internal int CollisionCount { get; init; }
 
         internal DimLine Scored(DimLine line)
-            => line.WithScore(_noFaces ? [] : [], 0) with
+        {
+            Line? geometry = line.TryToLine(0, 1e-6);
+            if (geometry is null)
             {
-                ReferenceAlongFt = line.AlongMax - line.AlongMin > PairTextPacking.Tolerance
-                    ? [line.AlongMin, line.AlongMax]
-                    : [],
+                return DimLineMeasurement.Scored(line, null, [], CollisionCount);
+            }
+
+            if (Faces is { } collect)
+            {
+                return DimLineMeasurement.Scored(line, geometry, collect(line), CollisionCount);
+            }
+
+            // Старые сценарии склейки задают ключи отдельно от плотности и упаковки.
+            return line.WithScore([], CollisionCount) with
+            {
+                ReferenceFaces = [.. line.ReferenceFaces.Distinct()],
+                ReferenceAlongFt = [line.AlongMin, line.AlongMax],
             };
+        }
 
         internal Dictionary<ElementId, PairTextPacking.Segment[]> RoomBoundaries { get; } = [];
 

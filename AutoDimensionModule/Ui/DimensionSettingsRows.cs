@@ -7,14 +7,14 @@ namespace AutoDimensionModule.Ui;
 public sealed class StepRow : INotifyPropertyChanged
 {
     private bool _enabled = true;
-    private bool _shown;
-    private bool _debugEnabled;
+    private DimensionVisibility _visibility;
     private bool _hasModified;
 
     internal StepRow(DimStep step, string section)
     {
         Step = step;
         Section = section;
+        _visibility = new DimensionVisibility(step);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -52,17 +52,17 @@ public sealed class StepRow : INotifyPropertyChanged
     // Анализ не переставляется, но выключается. Этапы комнаты выполняются всегда: флажок заблокирован включённым.
     public bool CanToggle => (IsMovable || Step == DimStep.Analysis) && !DimensionSettingsCatalog.IsRoomStep(Step);
 
-    public bool CanShow => DimensionAlgorithmSettings.CanShowLayer(Step, DebugEnabled);
+    public bool CanShow => _visibility.CanShow;
 
     public bool DebugEnabled
     {
-        get => _debugEnabled;
+        get => _visibility.DebugEnabled;
         set
         {
-            _debugEnabled = value;
+            _visibility = _visibility.WithDebug(value);
             if (!CanShow)
             {
-                Shown = false;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
             }
 
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DebugEnabled)));
@@ -87,10 +87,10 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool Shown
     {
-        get => _shown;
+        get => _visibility.Shown;
         set
         {
-            _shown = value && CanShow;
+            _visibility = _visibility.WithShown(value);
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
         }
     }
@@ -102,6 +102,26 @@ public sealed class StepRow : INotifyPropertyChanged
         {
             _hasModified = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasModified)));
+        }
+    }
+
+    internal static void RestoreDefaultOrder(IList<StepRow> rows)
+    {
+        DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
+        var movable = rows.Where(static row => row.IsMovable).ToDictionary(static row => row.Step);
+        int next = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].IsMovable)
+            {
+                StepRow row = movable[defaults.Steps[next++].Step];
+                row.Enabled = true;
+                rows[i] = row;
+            }
+            else if (rows[i].Step == DimStep.Analysis)
+            {
+                rows[i].Enabled = defaults.AnalysisEnabled;
+            }
         }
     }
 }
