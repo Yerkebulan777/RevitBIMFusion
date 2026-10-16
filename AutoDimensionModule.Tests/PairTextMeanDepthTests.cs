@@ -21,7 +21,7 @@ public sealed class PairTextMeanDepthTests
         var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, reverse ? [far, near, near] : [near, far], [3]);
 
         Assert.Equal(1.85, result.Space.DepthFt, 9);
-        Assert.Equal(0.097024, result.WallBuffer, 9);
+        Assert.Equal(1.85 - Metrics.TextOffset - Metrics.Height, result.Space.GapFt, 9);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class PairTextMeanDepthTests
         double openDepth = Metrics.TextOffset + Metrics.Height + 750 / 304.8;
 
         Assert.Equal(0.1 * 0.5 + 0.9 * openDepth, result.Space.DepthFt, 9);
-        Assert.True(result.WallBuffer < 1);
+        Assert.True(GapMm(result) < 750);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class PairTextMeanDepthTests
         var open = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [near], [3]);
         var enclosed = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [near, far], [3]);
 
-        Assert.Equal(open.WallBuffer, enclosed.WallBuffer, 9);
+        Assert.Equal(open.Space.GapFt, enclosed.Space.GapFt, 9);
         Assert.Equal(open.Space.DepthFt, enclosed.Space.DepthFt, 9);
     }
 
@@ -112,7 +112,7 @@ public sealed class PairTextMeanDepthTests
         var partition = new PairTextPacking.Segment(new(5 - drift, -1), new(5 + drift, 1));
         var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [partition], [3]);
 
-        Assert.Equal(-1, result.WallBuffer);
+        Assert.True(GapMm(result) <= 250);
         Assert.Equal(0, result.Space.DepthFt, 9);
     }
 
@@ -125,7 +125,7 @@ public sealed class PairTextMeanDepthTests
         double height = Metrics.TextOffset + Metrics.Height;
         double expectedGapMm = (750 + (0.5 - height) * 304.8) / 2;
 
-        Assert.Equal(2 * (expectedGapMm - 250) / 500 - 1, result.WallBuffer, 9);
+        Assert.Equal(expectedGapMm, GapMm(result), 6);
     }
 
     [Theory]
@@ -147,9 +147,9 @@ public sealed class PairTextMeanDepthTests
     }
 
     [Theory]
-    [InlineData(0, -1)]
-    [InlineData(0.1, 1)]
-    public void EqualZeroThresholdsStillDistinguishPositiveClearance(double gap, double expected)
+    [InlineData(0, false)]
+    [InlineData(0.1, true)]
+    public void EqualZeroThresholdsStillDistinguishPositiveClearance(double gap, bool clear)
     {
         double oldMin = DimensionThresholds.PairWallBufferMinMm;
         double oldMax = DimensionThresholds.PairWallBufferMaxMm;
@@ -161,7 +161,8 @@ public sealed class PairTextMeanDepthTests
             var wall = new PairTextPacking.Segment(new(0, y), new(10, y));
             var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [wall], [3]);
 
-            Assert.Equal(expected, result.WallBuffer);
+            // Предел глубины — высота плюс допуск: зазор над стеной у самого текста не нулевой.
+            Assert.Equal(clear, result.Space.GapFt > 0);
         }
         finally
         {
@@ -181,7 +182,9 @@ public sealed class PairTextMeanDepthTests
         double edgeDepth = (0.3 * limit + 2.475 * 2) / 2.775;
         double expectedGapMm = ((edgeDepth + 0.5) / 2 - height) * 304.8;
 
-        Assert.Equal(2 * (expectedGapMm - 250) / 500 - 1, result.WallBuffer, 9);
+        Assert.Equal(expectedGapMm, GapMm(result), 6);
     }
 
+    // Запас за текстом в мм; нет препятствий — +∞.
+    private static double GapMm(PairTextPacking.Result result) => result.Space.GapFt * 304.8;
 }

@@ -92,6 +92,7 @@ internal static class RoomLineMerger
                 foreach (int candidate in near)
                 {
                     bool boundaryCollected = false;
+                    ParentText? parents = null;
                     foreach (Join attempt in TryJoin(lines[head], lines[candidate], context.GapWalls, context.Own, shift))
                     {
                         if (!boundaryCollected && attempt.Line is not null)
@@ -101,7 +102,7 @@ internal static class RoomLineMerger
                         }
 
                         (Join join, DimPairScore pairScore) = Evaluate(
-                            attempt, lines[head], lines[candidate], context, faceUsage, packing, dimensionLines);
+                            attempt, lines[head], lines[candidate], context, faceUsage, packing, dimensionLines, ref parents);
                         if (join.Line is DimLine joined)
                         {
                             options.Add(new JoinOption(candidate, joined, join.Kind, 0, pairScore, join.Oppose));
@@ -190,7 +191,8 @@ internal static class RoomLineMerger
         DimLineContext context,
         FaceUsage faceUsage,
         PairTextPacking packing,
-        IReadOnlyList<PairTextPacking.Segment> dimensionLines)
+        IReadOnlyList<PairTextPacking.Segment> dimensionLines,
+        ref ParentText? parents)
     {
         join = Measure(join, context);
         if (join.Line is not DimLine joined)
@@ -201,14 +203,25 @@ internal static class RoomLineMerger
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
         // Свой ящик стены давал ложный f = 0; жёсткие стеновые правила уже проверили полные стены.
         // Родители — при тех же препятствиях, что склейка: стена партнёра не теснит родителя. Запас сравнивается с худшим из них.
-        PairTextPacking.Segment[] boundary = PackingBoundary(walls, joined.BoundaryRawIds);
+        // Попытки одной пары дают те же Id (направление и объединение Id общие), поэтому родители меряются один раз на кандидата.
+        HashSet<long> ids = joined.BoundaryRawIds;
+        if (parents is not ParentText cached || !cached.Ids.SetEquals(ids))
+        {
+            PairTextPacking.Segment[] fresh = PackingBoundary(walls, ids);
+            cached = new ParentText(ids, fresh,
+                context.References.Packing(left, packing, fresh, dimensionLines),
+                context.References.Packing(right, packing, fresh, dimensionLines));
+            parents = cached;
+        }
+
+        PairTextPacking.Segment[] boundary = cached.Boundary;
         PairTextPacking.Result text = context.References.Packing(joined, packing, boundary, dimensionLines);
-        PairTextPacking.Result leftText = context.References.Packing(left, packing, boundary, dimensionLines);
-        PairTextPacking.Result rightText = context.References.Packing(right, packing, boundary, dimensionLines);
+        PairTextPacking.Result leftText = cached.Left;
+        PairTextPacking.Result rightText = cached.Right;
         DimPairScore pairScore = PairScore(left, right) with
         {
             DensityRows = text.DensityRows,
-            WallBuffer = PairTextPacking.MarginShare(text, leftText, rightText),
+            TextMargin = PairTextPacking.MarginShare(text, leftText, rightText),
             OwnWall = RoomMergePair.OwnWallScore(joined, context.Own),
         };
         // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
@@ -297,6 +310,9 @@ internal static class RoomLineMerger
     {
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
+
+    // Запасная граница пары (без своих стен Ids) и раскладка родителей при ней — общие для попыток одного кандидата.
+    private readonly record struct ParentText(HashSet<long> Ids, PairTextPacking.Segment[] Boundary, PairTextPacking.Result Left, PairTextPacking.Result Right);
 
     // Коэффициенты пары по геометрии и граням родителей; бонусы склейки (l h u t f) добавляет вызывающий.
     private static DimPairScore PairScore(DimLine left, DimLine right)

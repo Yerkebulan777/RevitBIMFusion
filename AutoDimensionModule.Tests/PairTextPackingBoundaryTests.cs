@@ -23,7 +23,7 @@ public sealed class PairTextPackingBoundaryTests
 
         var result = new PairTextPacking().Evaluate(Line(1), Metrics, boundaries, [Wall(0.5)], [], [3]);
 
-        Assert.Equal(-1, result.WallBuffer);
+        Assert.True(GapMm(result) <= 250);
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public sealed class PairTextPackingBoundaryTests
 
         var result = new PairTextPacking().Evaluate(Line(1, 2), Metrics, boundaries, [Wall(0.5)], [], [3]);
 
-        Assert.Equal(1, result.WallBuffer);
+        Assert.True(GapMm(result) >= 750);
     }
 
     [Theory]
@@ -55,7 +55,7 @@ public sealed class PairTextPackingBoundaryTests
 
         var result = new PairTextPacking().Evaluate(Line(1, 2), Metrics, boundaries, [], [], [3]);
 
-        Assert.Equal(-1, result.WallBuffer);
+        Assert.True(GapMm(result) <= 250);
         Assert.Equal(blocker, result.Space.Obstacle);
     }
 
@@ -72,7 +72,7 @@ public sealed class PairTextPackingBoundaryTests
         var result = new PairTextPacking().Evaluate(Line(1, 2), Metrics, boundaries, [], [dimensionLine], [3]);
 
         Assert.Equal(1, result.Rows);
-        Assert.Equal(-1, result.WallBuffer);
+        Assert.True(GapMm(result) <= 250);
         Assert.Equal(17, result.Space.Obstacle?.DimLineId);
     }
 
@@ -86,7 +86,7 @@ public sealed class PairTextPackingBoundaryTests
 
         var result = new PairTextPacking().Evaluate(Line(1), Metrics, boundaries, [], [], [3]);
 
-        Assert.Equal(-1, result.WallBuffer);
+        Assert.True(GapMm(result) <= 250);
     }
 
     [Fact]
@@ -97,8 +97,8 @@ public sealed class PairTextPackingBoundaryTests
         var blocked = scorer.Evaluate(Line(1), Metrics, boundaries, [], [Wall(0.4)], [3]);
         var open = scorer.Evaluate(Line(2), Metrics, boundaries, [Wall(10)], [], [3]);
 
-        Assert.Equal(-1, blocked.WallBuffer);
-        Assert.Equal(1, open.WallBuffer);
+        Assert.True(GapMm(blocked) <= 250);
+        Assert.True(GapMm(open) >= 750);
     }
 
     [Theory]
@@ -111,6 +111,9 @@ public sealed class PairTextPackingBoundaryTests
 
         Assert.Equal(default, result);
     }
+
+    // Запас за текстом в мм; нет препятствий — +∞.
+    private static double GapMm(PairTextPacking.Result result) => result.Space.GapFt * 304.8;
 
     private static DimLine Line(params long[] rooms)
         => new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])

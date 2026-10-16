@@ -47,7 +47,7 @@ public class PairPackingMergeTests
                     long maxId = line.OwnBoundaryElementIds.Max(id => id.Value);
                     double density = (maxId - 2) * 0.75e-9;
                     double depth = line.OwnBoundaryElementIds.Count > 1 ? 1 : 2;
-                    return new(1, density, 0) { Space = new(depth, 1, null) };
+                    return new(1, density) { Space = new(depth, 1, null) };
                 },
             };
             DimLineJournal.Lines.Clear();

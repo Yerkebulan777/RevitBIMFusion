@@ -58,7 +58,7 @@ public sealed class MergeAxisScoreTests
     // Упаковка с заданным f: запас 1/n фута при n своих Id. Склейка собирает Id обоих родителей —
     // она всегда теснее их, поэтому f = t = value (PairTextPacking.MarginShare).
     internal static PairTextPacking.Result F(DimLine line, double value)
-        => new(1, value, 0) { Space = new(1 + 1.0 / line.OwnBoundaryElementIds.Count, 1, null) };
+        => new(1, value) { Space = new(1 + 1.0 / line.OwnBoundaryElementIds.Count, 1, null) };
 
     internal static DimLine Line(int id, double offset, int sign = 1, double length = 900)
         => new(XYZ.BasisX, new XYZ(0, sign, 0), 0, Mm(length), Mm(offset), [new(new ElementId(100), 100, XYZ.Zero)])

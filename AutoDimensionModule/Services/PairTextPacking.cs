@@ -16,7 +16,7 @@ internal sealed class PairTextPacking
         internal double GapFt => DepthFt - HeightFt;
     }
 
-    internal readonly record struct Result(int Rows, double DensityRows, double WallBuffer)
+    internal readonly record struct Result(int Rows, double DensityRows)
     {
         internal BufferSpace Space { get; init; }
     }
@@ -81,8 +81,7 @@ internal sealed class PairTextPacking
         _frame = frame;
         _metrics = metrics;
         Result packing = Pack(sortedReferences, frame, metrics, textCharacters);
-        double wallBuffer = WallBuffer(frame, metrics, boundary, packing.Rows);
-        return packing with { WallBuffer = wallBuffer, Space = _space };
+        return packing with { Space = MeasureSpace(frame, metrics, boundary, packing.Rows) };
     }
 
     private Result Pack(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
@@ -102,7 +101,7 @@ internal sealed class PairTextPacking
 
         // 1 ряд — 1, 2 — 0,5, 3 — 0, 4 — −0,5, ≥ 5 — −1.
         double density = Math.Max(-1, 1 - (rows - 1) / 2.0);
-        return new Result(rows, density, 0);
+        return new Result(rows, density);
     }
 
     // f пары: запас готовой цепочки против худшего из родителей с подписями, в целых мм.
@@ -170,12 +169,13 @@ internal sealed class PairTextPacking
         }
     }
 
-    internal double WallBuffer(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
+    // Средняя глубина до препятствий и высота текста по полосам подписей. Нет подписей — default.
+    internal BufferSpace MeasureSpace(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
     {
         _space = default;
         if (_textCount == 0 || rows == 0)
         {
-            return 0;
+            return _space;
         }
 
         double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
@@ -231,14 +231,7 @@ internal sealed class PairTextPacking
         }
 
         _space = new BufferSpace(nearest is null ? double.PositiveInfinity : depthSum / width, heightSum / width, nearest);
-        double gap = _space.GapFt;
-        if (gap <= minGap)
-        {
-            return -1;
-        }
-
-        // ≤ min — -1, середина — 0, ≥ max — 1.
-        return maxGap <= minGap ? 1 : 2 * DimLineScore.Ramp(gap, minGap, maxGap) - 1;
+        return _space;
     }
 
     private void BuildIntervals(IReadOnlyList<double> references, LabelMetrics metrics, IReadOnlyList<int> textCharacters)

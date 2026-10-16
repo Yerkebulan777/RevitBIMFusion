@@ -39,7 +39,7 @@ internal readonly record struct DimPairScore(
     internal double DensityRows { get; init; }
 
     // f: запас перед текстом готовой цепочки против худшего родителя (PairTextPacking.MarginShare).
-    internal double WallBuffer { get; init; }
+    internal double TextMargin { get; init; }
 
     internal double OwnWall { get; init; }
 
@@ -50,7 +50,7 @@ internal readonly record struct DimPairScore(
 
     internal double ReachShare { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + WallBuffer + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces + ReachShare;
+    public double Total => Proximity + Rooms + Shift + TextMargin + Proportion + Unique + Overlap + Length + OwnWall + Collinearity + SharedFaces + ReachShare;
 
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
@@ -132,7 +132,7 @@ internal readonly record struct DimPairScore(
             + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length)
             + " p" + DimLineScore.Format(Proximity)
             + " w" + DimLineScore.Format(OwnWall)
-            + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(WallBuffer)
+            + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(TextMargin)
             + " v" + DimLineScore.Format(Collinearity) + " b" + DimLineScore.Format(SharedFaces)
             + " ReachShare=" + DimLineScore.Format(ReachShare);
 
