@@ -19,7 +19,7 @@ internal enum DimStep
     Dimensions = 12,
     Text = 13,
     Analysis = 14,
-    ExtendAfterMerge = 15,
+    // 15 удалён (дотягивание после склейки): номера остальных шагов сохранены.
     Lines = 16,
 }
 
@@ -124,9 +124,6 @@ internal static class DimensionSettingsCatalog
             "Зелёный контур выбранного эталона там, куда установлен текст."),
         new(DimStep.Analysis, "Анализ", StageGroup.Fixed,
             "Плотность адаптированных рамок текста, дубли привязок, фактические ряды и пересечения по правилам солвера. Отладка рисует занятую зону текста на 14 DIM Analysis; видимость включается отдельно. Размеры не меняет."),
-        // Строка в конце: таблица идёт в порядке enum; по умолчанию — сразу после 10.
-        new(DimStep.ExtendAfterMerge, "Дотягивание концов после склейки", StageGroup.Plan,
-            "После комбинированной склейки, только линии помещений: периметр не тянется. Тот же расчёт, что у 08: конец тянется к стене впереди, иначе к оси Grid. Нет цели — стоит. Счёт и плотность пишутся сразу."),
         new(DimStep.Lines, "Размерные линии", StageGroup.Fixed,
             "Все выжившие после 11 линии (помещения и периметр). Журнал: ElementId и prev — ElementId той же линии на предыдущем слое. Размеры не меняет."),
     ];
@@ -167,7 +164,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PerimeterContourGuideMinLengthMm), "Мин. длина крайней стены контура", Mm, [DimStep.Contour], "Крайняя наружу стена задаёт грань, если не короче порога. Все короче — грань самой длинной."),
         new(nameof(DimensionThresholds.ContourCollinearPerpMm), "Допуск коллинеарности", Mm, [DimStep.Contour, DimStep.RoomMerge], "Поперечное смещение, при котором участки считаются одной осью. Контур — коллинеарные стороны. Склейка в помещение — |Δperp| в целых мм и зазор между торцами, ровно порог берётся, ось — крайняя по нормали сдвига, вес порог не меняет.") { Summary = "Допуск смещения участков от общей оси; в помещении также ограничивает зазор между торцами." },
         new(nameof(DimensionThresholds.CollinearGapMm), "Зазор склейки вдоль оси", Mm, [DimStep.Contour, DimStep.SmallRoom, DimStep.CrossMerge], "Допустимый зазор вдоль оси. Перекрытие (зазор < 0) склеивается, вес не влияет. Вложение при склейке: выступ торца короткой за длинную — тот же допуск. На 09: склейка торцами и совпадение концов пары — каждый конец в пределах допуска.") { Summary = "Максимальный зазор вдоль оси, при котором линии можно склеить." },
-        new(nameof(DimensionThresholds.ReachToWallMaxMm), "Макс. дотяг до стены", Mm, [DimStep.Contour, DimStep.Extend, DimStep.ExtendAfterMerge], "Дальше порога линия до стены не тянется. Контур — луч до соседнего участка. Дотягивание концов — до оси стены. Ровно порог берётся.") { Summary = "Максимальное расстояние, на которое конец линии тянется к стене." },
+        new(nameof(DimensionThresholds.ReachToWallMaxMm), "Макс. дотяг до стены", Mm, [DimStep.Contour, DimStep.Extend], "Дальше порога линия до стены не тянется. Контур — луч до соседнего участка. Дотягивание концов — до оси стены. Ровно порог берётся.") { Summary = "Максимальное расстояние, на которое конец линии тянется к стене." },
         new(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), "Макс. удлинение фасада", Mm, [DimStep.Contour], "Предел дотяга фасадного участка при сшивке."),
         new(nameof(DimensionThresholds.ContourMinTurnSin), "Мин. синус поворота", Share, [DimStep.Contour], "Меньший поворот контура считается прямым продолжением.") { Max = 1 },
         new(nameof(DimensionThresholds.ContourParallelStubMaxDeg), "Макс. угол короткого участка", Deg, [DimStep.Contour], "Короткий параллельный участок с меньшим углом схлопывается.") { Max = 45 },
@@ -181,7 +178,7 @@ internal static class DimensionSettingsCatalog
 
         // 04 Finish
         new(nameof(DimensionThresholds.ElementSearchMm), "Дальность поиска элемента", Mm, [DimStep.Finish, DimStep.Dimensions], "На этом расстоянии от точки или линии ищутся стена и колонна. Размер — ширина полосы вокруг линии. Раскладка текста — шаг пробы ближайшего помещения вдоль, если центр сегмента вне помещений.") { Min = 1, Summary = "Расстояние поиска стен, колонн и ближайшего помещения вокруг точки или линии." },
-        new(nameof(DimensionThresholds.RoomSquareMm), "Квадрат поиска: помещения", Mm, [DimStep.Finish, DimStep.Extend, DimStep.ExtendAfterMerge, DimStep.Dimensions], "Сторона квадрата пробы стены и колонны для линий помещений: границы помещений, Id угла и дотягивание концов.") { Min = 1 },
+        new(nameof(DimensionThresholds.RoomSquareMm), "Квадрат поиска: помещения", Mm, [DimStep.Finish, DimStep.Extend, DimStep.Dimensions], "Сторона квадрата пробы стены и колонны для линий помещений: границы помещений, Id угла и дотягивание концов.") { Min = 1 },
         new(nameof(DimensionThresholds.PerimeterSquareMm), "Квадрат поиска: периметр", Mm, [DimStep.Contour, DimStep.Dimensions], "Сторона квадрата пробы стены и колонны для периметрального контура: Id угла.") { Min = 1 },
         new(nameof(DimensionThresholds.IfcLoopGapMm), "Разрыв IFC-петли", Mm, [DimStep.Finish], "Больше порога — вставить ребро; меньше — коллинеарные на середину зазора."),
         new(nameof(DimensionThresholds.IfcLoopCollinearPerpMm), "Коллинеарность рёбер IFC", Mm, [DimStep.Finish], "Max |Δperp| соседних рёбер, чтобы считать их коллинеарными."),
@@ -210,7 +207,7 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomOffsetShortLineCorrectionMm), "Сдвиг в помещение: поправка короткой линии", Mm, [DimStep.Offset], "Вычитается из сдвига оси, если линия короче порога."),
         new(nameof(DimensionThresholds.RoomOffsetShapeComplexityMin), "Сложная форма: непрямоугольность от", Share, [DimStep.Offset], "1 − площадь контуров / площадь минимального охватывающего прямоугольника. 0 — прямоугольник. Ровно порог получает поправку.") { Max = 1, Summary = "Насколько форма комнаты должна отличаться от прямоугольника для дополнительного сдвига." },
         new(nameof(DimensionThresholds.RoomOffsetShapeCorrectionMm), "Сложная форма: дополнительный сдвиг", Mm, [DimStep.Offset], "При непрямоугольности не ниже порога, изопериметрической площади выше 1-й ступени и зазоре не меньше её порога. Складывается с остальными поправками. Стены нет — без поправки.") { Summary = "Дополнительный сдвиг для сложной формы при достаточной площади комнаты и зазоре до стены." },
-        new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Мин. толщина стены зазора и сбора Id", Mm, [DimStep.Offset, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.Extend, DimStep.ExtendAfterMerge], "Стены не толще порога игнорируются на всех этапах: цели, зазор до оси, сбор Id, периметр, грани размера. Витраж входит в зазор, только если виден на виде.") { Summary = "Стены этой толщины и тоньше не учитываются при построении размеров." },
+        new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Мин. толщина стены зазора и сбора Id", Mm, [DimStep.Offset, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.Extend], "Стены не толще порога игнорируются на всех этапах: цели, зазор до оси, сбор Id, периметр, грани размера. Витраж входит в зазор, только если виден на виде.") { Summary = "Стены этой толщины и тоньше не учитываются при построении размеров." },
         new(nameof(DimensionThresholds.AlongProbeStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Dimensions], "Линия делится на равные части около этой длины. Границы помещений — квадрат в середине каждой части. Зазор до оси — пробы на стыках; пока частей не больше двух — середина. Зазор для счёта — середины тех же частей. Раскладка текста — даль пробы помещения вдоль: MaxAlongProbeMultiples × порог (не ниже шага ElementSearchMm).") { Min = 10, Summary = "Расстояние между пробами вдоль линии при поиске границ, стен и места для текста." },
 
         // 07. |Δperp| и зазор между торцами — ContourCollinearPerpMm.
@@ -239,9 +236,9 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PairOwnWallPenaltyGapMm), "Свои стены: полный штраф до оси", Mm, [DimStep.CrossMerge], "От этого расстояния до самой дальней своей параллельной стены w = −1; между порогами — линейно от 1 до −1. Если порог не больше порога бонуса, w сразу меняется с 1 на −1 при превышении порога бонуса.") { Summary = "Расстояние до самой дальней своей параллельной стены, начиная с которого действует полный штраф." },
 
         // 08 Extend
-        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend, DimStep.ExtendAfterMerge], "Ровно порог берётся. Цель дотягивания на конце и стены в квадрате цели."),
-        new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend, DimStep.ExtendAfterMerge], "Дальше ось не берётся. Каждый конец дотягивается независимо. Если пересекающая линию Grid ближе оси впереди, берётся её Id без удлинения. При равной дальности конец идёт к оси впереди.") { Summary = "Максимальное расстояние, на которое конец линии тянется к оси Grid." },
-        new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend, DimStep.ExtendAfterMerge], "Конец заходит за ось взятой стены на эту величину."),
+        new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся. Цель дотягивания на конце и стены в квадрате цели."),
+        new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Каждый конец дотягивается независимо. Если пересекающая линию Grid ближе оси впереди, берётся её Id без удлинения. При равной дальности конец идёт к оси впереди.") { Summary = "Максимальное расстояние, на которое конец линии тянется к оси Grid." },
+        new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 
         // Счёт пары и ничья малого помещения
         new(nameof(DimensionThresholds.MergeLineMinScore), "Мин. счёт линии", Points, [DimStep.CrossMerge], "Все пары этапа 10: DimLineScore результата (g a c d k, до 5) должен быть не меньше порога; ровно порог проходит. Высокий счёт пары его не компенсирует. Отказ в логе — line-score с коэффициентами.") { Min = 2, Max = 5, Summary = "Минимальный счёт готовой линии для склейки; высокий счёт пары его не компенсирует." },

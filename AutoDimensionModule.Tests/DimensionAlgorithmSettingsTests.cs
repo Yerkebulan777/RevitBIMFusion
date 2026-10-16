@@ -111,8 +111,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(Array.IndexOf(steps, DimStep.Extend) + 1, Array.IndexOf(steps, DimStep.SmallRoom));
         Assert.Equal(DimStep.Faces, steps[0]);
         Assert.Equal(Array.IndexOf(steps, DimStep.SmallRoom) + 1, Array.IndexOf(steps, DimStep.CrossMerge));
-        Assert.Equal(steps.Length - 2, Array.IndexOf(steps, DimStep.CrossMerge));
-        Assert.Equal(DimStep.ExtendAfterMerge, steps[^1]);
+        Assert.Equal(steps.Length - 1, Array.IndexOf(steps, DimStep.CrossMerge));
     }
 
     [Fact]
@@ -139,8 +138,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(new DimStepState(DimStep.Faces, false), loaded.Steps[0]);
         Assert.Equal(DimStep.Offset, loaded.Steps[1].Step);
         Assert.True(loaded.Steps[1].Enabled); // этап комнаты выполняется всегда
-        Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^2]);
-        Assert.Equal(new DimStepState(DimStep.ExtendAfterMerge, true), loaded.Steps[^1]);
+        Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^1]);
         Assert.True(loaded.DebugEnabled[DimStep.Faces]);
         Assert.False(loaded.Shown[DimStep.Faces]);
         Assert.True(loaded.TrySave(path));
@@ -188,8 +186,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         int roomStart = settings.Steps.FindIndex(static state => DimensionSettingsCatalog.IsRoomStep(state.Step));
         settings.Steps.Reverse(roomStart, DimensionSettingsCatalog.RoomSteps.Length);
         // Этапы комнаты всегда включены, поэтому выключение проверяем на плановом шаге.
-        int extend = settings.Steps.FindIndex(static state => state.Step == DimStep.ExtendAfterMerge);
-        settings.Steps[extend] = settings.Steps[extend] with { Enabled = false };
+        int merge = settings.Steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
+        settings.Steps[merge] = settings.Steps[merge] with { Enabled = false };
         settings.Values[nameof(DimensionThresholds.CollinearGapMm)] = 750.5;
         settings.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)] = 3;
 
@@ -380,7 +378,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
 
-        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.ExtendAfterMerge];
+        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.DoesNotContain(loaded.Steps, static state => state.Step == DimStep.DupRef);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
@@ -411,7 +409,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.ExtendAfterMerge];
+        DimStep[] expected = [DimStep.Faces, DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
         Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled); // этап комнаты выполняется всегда
     }

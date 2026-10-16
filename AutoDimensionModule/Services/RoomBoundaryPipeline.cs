@@ -46,8 +46,6 @@ internal static class RoomBoundaryPipeline
                 () => step.Step switch
                 {
                     DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], context)),
-                    // Повтор 08 на линиях помещений; периметр не тянется.
-                    DimStep.ExtendAfterMerge => (RoomLineWallExtender.Extend(lines, RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation), context), perimeter),
                     _ => throw new ArgumentOutOfRangeException(nameof(settings), step, "Шаг не из группы плана."),
                 });
             lines = [.. lines.Select(context.Settle)];

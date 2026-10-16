@@ -11,7 +11,7 @@ public class DimensionStageTableTests
     {
         DimStep[] steps = [.. Enum.GetValues(typeof(DimStep)).Cast<DimStep>()];
 
-        Assert.Equal(Enumerable.Range(1, 16), steps.Select(static step => (int)step));
+        Assert.Equal(Enumerable.Range(1, 14).Append(16), steps.Select(static step => (int)step));
         Assert.Equal(steps, DimensionSettingsCatalog.Stages.Select(static stage => stage.Step));
         Assert.All(DimensionSettingsCatalog.Stages, static stage => Assert.False(string.IsNullOrWhiteSpace(stage.Title)));
         Assert.All(DimensionSettingsCatalog.Stages, static stage => Assert.False(string.IsNullOrWhiteSpace(stage.Description)));
@@ -24,7 +24,7 @@ public class DimensionStageTableTests
     {
         Assert.Equal([DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom], DimensionSettingsCatalog.RoomSteps);
         Assert.Equal([DimStep.Faces], DimensionSettingsCatalog.PreparationSteps);
-        Assert.Equal([DimStep.CrossMerge, DimStep.ExtendAfterMerge], DimensionSettingsCatalog.PlanSteps);
+        Assert.Equal([DimStep.CrossMerge], DimensionSettingsCatalog.PlanSteps);
         Assert.Equal(3, (int)DimStep.Faces);
         Assert.Equal(4, (int)DimStep.Finish);
         Assert.True(DimensionSettingsCatalog.IsJournalOnly(DimStep.Faces));
