@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct LedgerOwner(int Chain, int Witness);
 
 // Отбор общей грани перед NewDimension; те же правила использует анализ 16.
-// Пересечение и защита Insulation важнее крайности, веса и места для текста.
+// Углы, пересечение и защита Insulation важнее крайности, веса и места для текста.
 internal static class ReferenceLedger
 {
     private const double TrimTailMm = 100;
@@ -118,7 +118,7 @@ internal static class ReferenceLedger
             for (int k = 0; k < witnesses.Count; k++)
             {
                 WitnessFact witness = witnesses[k];
-                row[k] = witness.CrossesLine ? null : OwnerOf(i, neighbours, witness);
+                row[k] = witness.IsCorner || witness.CrossesLine ? null : OwnerOf(i, neighbours, witness);
             }
 
             owners[i] = row;

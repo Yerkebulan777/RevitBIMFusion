@@ -64,6 +64,7 @@
 - **`ReferenceFaceCount`** — число уникальных фактических dimension-face stable references без Grid; до подсчёта — 0. Когда: **12**.
 
 - **`CrossingFaceReferences`** — выбранные stable references пересекаемых элементов; ledger и анализ сохраняют их. До 12 список пуст. Когда: **12**.
+- **`CornerFaceReferences`** — stable references кандидатов от Id с причиной `corner`; не исключаются по пересечению, ledger их не отдаёт. Ключ грани сохраняет защиту при отличии исходного Id от хоста ссылки или владельца составной стены. До 12 список пуст. Когда: **12**.
 
 - **`AllFacesDuplicated`** — `DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount`; такие исходные кандидаты рисуются на слое 12 при отладке, но не обязательно удаляются. Когда: вычисляется из полей **12**.
 

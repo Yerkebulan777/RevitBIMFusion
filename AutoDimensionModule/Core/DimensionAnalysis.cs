@@ -17,6 +17,7 @@ internal enum WitnessHost
 internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, double PerpMaxMm, long HostId, WitnessHost Host)
 {
     internal bool CrossesLine { get; init; }
+    internal bool IsCorner { get; init; }
 
     internal bool Spans(double perpMm)
         => PerpMinMm - DimensionThresholds.CornerJoinMm <= perpMm && perpMm <= PerpMaxMm + DimensionThresholds.CornerJoinMm;

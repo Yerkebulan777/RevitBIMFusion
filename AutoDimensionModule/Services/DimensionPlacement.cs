@@ -142,7 +142,11 @@ internal static class DimensionPlacement
         {
             WitnessFact fact = DimensionAnalysisCollector.Fact(face.Corners, along, normal, face.HostId, face.Host);
             string key = face.Reference.ConvertToStableRepresentation(doc);
-            return fact with { CrossesLine = request.Source.CrossingFaceReferences.Contains(key) };
+            return fact with
+            {
+                CrossesLine = request.Source.CrossingFaceReferences.Contains(key),
+                IsCorner = request.Source.CornerFaceReferences.Contains(key),
+            };
         })];
         LabelMetrics glyph = layout.Metrics.Get(request.Type);
         List<LabelFact> labels = ReferenceLedger.Labels(

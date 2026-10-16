@@ -9,7 +9,10 @@ internal static class DimensionReferenceSelection
 
     internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine);
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces);
-    internal sealed record Decision(Result<int> Original, Result<int> Selected, string[] CrossingFaces, string[] ExcludedFaces, string?[] Dropped);
+    internal sealed record Decision(Result<int> Original, Result<int> Selected, string[] CrossingFaces, string[] ExcludedFaces, string?[] Dropped)
+    {
+        internal string[] CornerFaces { get; init; } = [];
+    }
 
     internal sealed record LineDecision(Decision References, DuplicateLineFilter.Removal? Removal, int ReferenceFaceCount, int DuplicateFaces, int[] DuplicateWith);
 
@@ -60,6 +63,8 @@ internal static class DimensionReferenceSelection
             raw[i] = new DuplicateLineFilter.Candidate(ids, keys, 0, i)
             {
                 CrossingFaces = [.. input.Faces.Where(static face => face.CrossesLine).Select(static face => face.Key).Distinct()],
+                CornerFaces = [.. input.Faces.Where(face => input.Line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner")
+                    .Select(static face => face.Key).Distinct()],
             };
         }
 
@@ -86,7 +91,10 @@ internal static class DimensionReferenceSelection
         }
         while (addedOwner);
 
-        return [.. Enumerable.Range(0, count).Select(i => new Decision(original[i], selected[i], [.. owned[i]], excluded[i], dropped[i]))];
+        return [.. Enumerable.Range(0, count).Select(i => new Decision(original[i], selected[i], [.. owned[i]], excluded[i], dropped[i])
+        {
+            CornerFaces = raw[i].CornerFaces,
+        })];
     }
 
     private static Result<int> Choose(Input input, IReadOnlyList<string> excluded, HashSet<string> owned, out string?[] dropped)

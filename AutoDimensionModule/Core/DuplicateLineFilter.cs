@@ -5,6 +5,7 @@ internal static class DuplicateLineFilter
     internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId)
     {
         internal string[] CrossingFaces { get; init; } = [];
+        internal string[] CornerFaces { get; init; } = [];
     }
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines);
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
@@ -20,6 +21,7 @@ internal static class DuplicateLineFilter
         {
             excluded[i] = [.. faces[i].Distinct().Where(face =>
                 !candidates[i].CrossingFaces.Contains(face)
+                && !candidates[i].CornerFaces.Contains(face)
                 && diagnostics.Partners[i].Any(partner => owners[partner].Contains(face)))];
         }
 

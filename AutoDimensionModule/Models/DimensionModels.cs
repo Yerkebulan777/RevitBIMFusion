@@ -59,6 +59,7 @@ internal sealed record DimLine(
 
     // Stable references шага 12: грани пересекаемых элементов, которые ledger не отдаёт.
     internal IReadOnlyList<string> CrossingFaceReferences { get; init; } = [];
+    internal IReadOnlyList<string> CornerFaceReferences { get; init; } = [];
 
     internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
 

@@ -113,6 +113,7 @@ public static class PlanDimensionCoordinator
                 ReferenceFaceCount = decision.ReferenceFaceCount,
                 DuplicateWith = decision.DuplicateWith,
                 CrossingFaceReferences = decision.References.CrossingFaces,
+                CornerFaceReferences = decision.References.CornerFaces,
             };
             if (decision.References.ExcludedFaces.Length > 0)
             {
