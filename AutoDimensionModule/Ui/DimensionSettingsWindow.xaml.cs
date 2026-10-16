@@ -121,14 +121,12 @@ public partial class DimensionSettingsWindow : Window
     // Как у слоёв этапов: без отладки хотя бы одного этапа галочки категорий выключены и заблокированы.
     private void UpdateCategoryLocks()
     {
-        bool canShow = DimensionAlgorithmSettings.AnyDebug(_steps.Select(static step => step.DebugEnabled));
-        RoomCategoryBox.IsEnabled = canShow;
-        DimensionsCategoryBox.IsEnabled = canShow;
-        if (!canShow)
-        {
-            RoomCategoryBox.IsChecked = false;
-            DimensionsCategoryBox.IsChecked = false;
-        }
+        var categories = DimensionVisibility.Categories(_steps.Select(static step => step.DebugEnabled),
+            RoomCategoryBox.IsChecked == true, DimensionsCategoryBox.IsChecked == true);
+        RoomCategoryBox.IsEnabled = categories.CanShow;
+        DimensionsCategoryBox.IsEnabled = categories.CanShow;
+        RoomCategoryBox.IsChecked = categories.Rooms;
+        DimensionsCategoryBox.IsChecked = categories.Dimensions;
     }
 
     // Общие флажки окна — не шаги: порядок шагов их не трогает.
@@ -216,19 +214,7 @@ public partial class DimensionSettingsWindow : Window
     private void DefaultOrder_Click(object sender, RoutedEventArgs e)
     {
         DimStep? selected = SelectedStep?.Step;
-        var flags = _steps.ToDictionary(static step => step.Step, static step => (step.Shown, step.DebugEnabled));
-        bool roomCategory = RoomCategoryBox.IsChecked == true;
-        bool dimensionsCategory = DimensionsCategoryBox.IsChecked == true;
-        BindSteps(DimensionAlgorithmSettings.CreateDefault());
-        foreach (StepRow step in _steps)
-        {
-            step.DebugEnabled = flags[step.Step].DebugEnabled;
-            step.Shown = flags[step.Step].Shown;
-        }
-
-        RoomCategoryBox.IsChecked = roomCategory && RoomCategoryBox.IsEnabled;
-        DimensionsCategoryBox.IsChecked = dimensionsCategory && DimensionsCategoryBox.IsEnabled;
-
+        StepRow.RestoreDefaultOrder(_steps);
         Reselect(selected);
     }
 

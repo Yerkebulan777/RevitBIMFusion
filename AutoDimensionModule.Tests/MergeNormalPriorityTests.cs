@@ -11,12 +11,12 @@ public sealed class MergeNormalPriorityTests
 {
     [Theory]
     [InlineData(1499, 4000, false)]
-    [InlineData(1500, 4000, true)]
-    [InlineData(1501, 4000, true)]
+    [InlineData(1500, 4000, false)]
+    [InlineData(1501, 4000, false)]
     [InlineData(1499, 1000, true)]
     [InlineData(1500, 1500, true)]
     [InlineData(0, 0, true)]
-    public void OpposingMergeUsesPriorityWhenFrontDepthAllows(int preferredDepthMm, int otherDepthMm, bool prefers)
+    public void OpposingMergeUsesLargerMidpointGapAndFrameNormalOnTie(int preferredDepthMm, int otherDepthMm, bool prefers)
     {
         foreach (bool vertical in new[] { false, true })
         {
@@ -35,13 +35,10 @@ public sealed class MergeNormalPriorityTests
 
                 DimLine merged = Assert.Single(RoomLineMerger.Merge(reverse ? [second, first] : [first, second], context));
 
-                Assert.Equal(prefers ? 1 : -1, merged.ShiftNormal.DotProduct(preferred), 6);
+                bool tied = preferredDepthMm == otherDepthMm;
+                Assert.Equal(tied ? (reverse ? -1 : 1) : prefers ? 1 : -1, merged.ShiftNormal.DotProduct(preferred), 6);
                 Assert.Equal(0, merged.PerpOffset, 6);
                 Assert.Equal(2000, UnitManager.FootToWholeMm(merged.Length));
-                if (preferredDepthMm >= 1500 || preferredDepthMm == 0)
-                {
-                    Assert.Contains("priority", merged.Oppose);
-                }
             }
         }
     }

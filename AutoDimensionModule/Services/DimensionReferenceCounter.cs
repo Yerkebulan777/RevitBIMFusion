@@ -2,8 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
-using GeometryUtils;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -22,34 +20,13 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         using Line? geometry = run.ToLine(line);
         if (geometry is null)
         {
-            // Геометрии нет — коллизии неизвестны, считаем худшими: линия не получает лучший балл k.
-            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [], ReferenceFaces = [] };
+            return DimLineMeasurement.Scored(line, null, [], DimLineScore.WorstCollisions);
         }
 
-        XYZ origin = geometry.GetEndPoint(0);
-        XYZ direction = geometry.Direction;
         faces ??= PlanLineDimensioner.CollectReferences(
             view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
-        var alongMm = new double[faces.Count];
-        var alongFt = new double[faces.Count];
-        var keys = new HashSet<FaceKey>();
-        for (int i = 0; i < faces.Count; i++)
-        {
-            // Углы грани (у Grid — концы оси) проецируются в одну опору.
-            XYZ center = VectorHelper.CalculateCentroid(faces[i].Corners);
-            XYZ delta = center - origin;
-            double distance = delta.DotProduct(direction);
-            alongMm[i] = UnitManager.FootToMm(distance);
-            alongFt[i] = center.DotProduct(line.Direction);
-            // Grid общий для всего плана: как на шаге 11, общей гранью не считается.
-            if (faces[i].Host != WitnessHost.Grid)
-            {
-                keys.Add(new(faces[i].HostId, center.X, center.Y, center.Z));
-            }
-        }
-
-        Array.Sort(alongFt);
-        return line.WithScore(alongMm, hosts.CollisionCount(origin, geometry.GetEndPoint(1))) with { ReferenceAlongFt = alongFt, ReferenceFaces = [.. keys] };
+        DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(static face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host))];
+        return DimLineMeasurement.Scored(line, geometry, measuredFaces, hosts.CollisionCount(geometry.GetEndPoint(0), geometry.GetEndPoint(1)));
     }
 
     internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)

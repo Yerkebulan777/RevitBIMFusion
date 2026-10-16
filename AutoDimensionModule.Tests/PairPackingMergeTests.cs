@@ -15,7 +15,7 @@ public class PairPackingMergeTests
     {
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1 v1 b0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1 v1 b0 ReachShare=0)"));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1 v1 b0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f1 v1 b0 ReachShare=0)"));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
 
         Assert.Single(merged);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" f1 v1 b0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" f1 v1 b0 ReachShare=0)"));
     }
 
     [Fact]

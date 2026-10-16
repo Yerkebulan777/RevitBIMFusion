@@ -16,7 +16,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public double ItemLength => ItemAlongMax - ItemAlongMin;
     public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
-    // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина (07/10; 09 берёт LoserAxis).
+    // Нормали в одну сторону — дальняя по нормали рамы. Встречные — середина; торцы 09 берут LoserAxis.
     public double AxisPerp => Item.ShiftOpposes(Frame)
         ? MidPerpOffset
         : Math.Max(Frame.PerpOffset, ItemPerpOffset);
@@ -109,7 +109,7 @@ internal static class RoomMergePair
         return byLength != 0 ? byLength : DimLine.CompareTieBreak(line, sibling);
     }
 
-    // Ось этапа 07/09: встречные — проигравший, попутные — дальняя по нормали. На 10 — pair.SpanAt(pair.AxisPerp).
+    // Ось этапа 07/09: встречные — проигравший, попутные — дальняя по нормали.
     internal static RoomLineCornerJoin.AxisSpan PreferredInside(MergeFrame pair)
         => pair.Item.ShiftOpposes(pair.Frame)
             ? pair.LoserAxis().Span
@@ -175,7 +175,8 @@ internal static class RoomMergePair
         MergeFrame pair,
         PlanWallAxes.ParallelWallBlock block,
         IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own)
+        ILookup<long, PlanWallAxes.Axis> own,
+        int? shiftSide = null)
     {
         if (UnitManager.FootToWholeMm(block.Gap) >= DimensionThresholds.MergeWallAxisHardMinMm)
         {
@@ -197,9 +198,9 @@ internal static class RoomMergePair
             return (null, null);
         }
 
-        int side = pair.Item.ShiftOpposes(pair.Frame)
+        int side = shiftSide ?? (pair.Item.ShiftOpposes(pair.Frame)
             ? OpposeShiftSide(pair, walls)
-            : pair.MidPerpOffset < wallPerp ? -1 : 1;
+            : pair.MidPerpOffset < wallPerp ? -1 : 1);
         double shiftedPerp = wallPerp + side * UnitManager.MmToFoot(DimensionThresholds.MergeWallAxisHardMinMm);
         RoomLineCornerJoin.AxisSpan shifted = pair.SpanAt(shiftedPerp);
         string? axisWhy = AxisMiss(pair, shifted, walls, own);
@@ -214,6 +215,45 @@ internal static class RoomMergePair
         }
 
         return (shifted, null);
+    }
+
+    // На 10 проверяется заданная ось: запасная ось не участвует в сравнении трёх позиций.
+    internal static string? PlanAxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis,
+        IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        if ((PlanWallAxes.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
+                ?? PlanWallAxes.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is PlanWallAxes.Axis between)
+        {
+            return "wall-between " + between.HostId;
+        }
+
+        return pair.ParallelWithin(CollinearSameLineMm) ? null : AxisMiss(pair, axis, walls, own);
+    }
+
+    internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) ShiftPlanAxis(
+        MergeFrame pair, RoomLineCornerJoin.AxisSpan middle, IReadOnlyList<PlanWallAxes.Axis> walls,
+        ILookup<long, PlanWallAxes.Axis> own, int side)
+    {
+        string? why = null;
+        double far = side > 0 ? Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset) : Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
+        double near = side > 0 ? Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset) : Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
+        foreach (double perp in new[] { far, middle.PerpOffset, near }.Distinct())
+        {
+            if (NearWallBlock(pair, pair.SpanAt(perp), walls) is not PlanWallAxes.ParallelWallBlock block)
+            {
+                continue;
+            }
+
+            (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = ShiftFromWall(pair, block, walls, own, side);
+            if (shifted is RoomLineCornerJoin.AxisSpan axis && PlanAxisMiss(pair, axis, walls, own) is null)
+            {
+                return (axis, null);
+            }
+
+            why = miss ?? why;
+        }
+
+        return (null, why);
     }
 
     // Свои стены — стены BoundaryElementId каждой линии пары. Ось не дальше OwnWallMaxMm от каждой своей параллельной стены.

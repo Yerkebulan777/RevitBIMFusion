@@ -264,19 +264,14 @@ internal sealed class DimensionAlgorithmSettings
 
     private void NormalizeVisibility()
     {
-        if (!AnyDebugEnabled)
-        {
-            RoomCategoryShown = false;
-            DimensionsCategoryShown = false;
-        }
+        var categories = DimensionVisibility.Categories(DebugEnabled.Values, RoomCategoryShown, DimensionsCategoryShown);
+        RoomCategoryShown = categories.Rooms;
+        DimensionsCategoryShown = categories.Dimensions;
 
         foreach (DimStep step in Shown.Keys.ToArray())
         {
             bool debugEnabled = DebugEnabled.TryGetValue(step, out bool enabled) && enabled;
-            if (!CanShowLayer(step, debugEnabled))
-            {
-                Shown[step] = false;
-            }
+            Shown[step] = new DimensionVisibility(step, debugEnabled, Shown[step]).Shown;
         }
     }
 
