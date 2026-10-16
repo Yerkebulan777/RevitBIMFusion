@@ -387,6 +387,27 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Values.ContainsKey("Unknown"));
     }
 
+    // Шаг удалённого этапа 15 в старом файле: имя не разбирается, шаг пропускается, порядок — по умолчанию.
+    [Fact]
+    public void LoadSkipsRetiredStageFifteenStep()
+    {
+        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Steps>
+                <Step Name="CrossMerge"/>
+                <Step Name="ExtendAfterMerge" Enabled="false"/>
+              </Steps>
+              <Debug><Step Name="ExtendAfterMerge" Value="true"/></Debug>
+              <Shown><Layer Name="ExtendAfterMerge" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps, loaded.Steps);
+    }
+
     [Fact]
     public void LoadMovesSavedPlanExtendIntoRoomBeforePairPass()
     {

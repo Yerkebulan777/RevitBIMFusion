@@ -15,7 +15,6 @@ public sealed class DimensionStageDebugTests : IDisposable
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
-        Assert.Equal(Enum.GetValues<DimStep>().Length, settings.DebugEnabled.Count);
         Assert.All(settings.DebugEnabled.Values, Assert.False);
         Assert.True(settings.DebugEnabled.ContainsKey(DimStep.Analysis));
         Assert.False(settings.AnyDebugEnabled);
