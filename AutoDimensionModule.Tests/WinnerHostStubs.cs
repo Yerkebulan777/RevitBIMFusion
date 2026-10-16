@@ -27,7 +27,9 @@ namespace AutoDimensionModule.Core
 
         internal static void Note(string section, string line) => Lines.Add(section + " " + line);
 
-        internal static bool IsDebugEnabled(DimStep step) => false;
+        internal static bool RoomMergeDebugEnabled { get; set; }
+
+        internal static bool IsDebugEnabled(DimStep step) => step == DimStep.RoomMerge && RoomMergeDebugEnabled;
     }
 }
 

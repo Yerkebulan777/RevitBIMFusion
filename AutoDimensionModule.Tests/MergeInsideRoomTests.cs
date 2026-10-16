@@ -475,6 +475,71 @@ public sealed class MergeInsideRoomTests
 
     private static readonly XYZ Corner = new(Mm(1000), 0, 0);
 
+    [Theory]
+    [InlineData(45, 212, "joined")]
+    [InlineData(45, 354, "stay gap")]
+    [InlineData(90, 100, "stay angle")]
+    public void CornerJournalExplainsPairWithActualGeometry(double angleDeg, double offsetMm, string outcome)
+    {
+        DimLineJournal.Lines.Clear();
+        DimLineJournal.RoomMergeDebugEnabled = true;
+        try
+        {
+            _ = RoomLineCornerJoin.StitchCorners([Segment(1, along0: 0, along1: 900), Ray(2, angleDeg, offsetMm)]);
+
+            string row = Assert.Single(DimLineJournal.Lines);
+            Assert.Contains("#1x#2 corner " + outcome, row);
+            Assert.Contains("angle=" + angleDeg.ToString(System.Globalization.CultureInfo.InvariantCulture), row);
+            Assert.Contains("limits=30..60deg/300mm", row);
+            Assert.Contains("A dir=(1,0) ends=(0,0)..(900,0)", row);
+            Assert.Contains("B dir=(", row);
+            Assert.Contains("gap=", row);
+            if (outcome == "joined")
+            {
+                Assert.Contains("intersection=(1000,0)", row);
+            }
+        }
+        finally
+        {
+            DimLineJournal.RoomMergeDebugEnabled = false;
+        }
+    }
+
+    [Fact]
+    public void CornerJournalDoesNotLogWithStageDebugDisabled()
+    {
+        DimLineJournal.Lines.Clear();
+
+        List<DimLine> lines = RoomLineCornerJoin.StitchCorners([Segment(1, along0: 0, along1: 900), Ray(2, 45, 212)]);
+
+        Assert.Equal(Mm(1000), lines[0].AlongMax, 9);
+        Assert.Empty(DimLineJournal.Lines);
+    }
+
+    [Fact]
+    public void CornerJournalExplainsInvisibleAndShortLinesAndUsedEnds()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLineJournal.RoomMergeDebugEnabled = true;
+        try
+        {
+            _ = RoomLineCornerJoin.StitchCorners([Segment(1, 0, 900) with { Weight = BoundaryWeight.Invisible }, Ray(2, 45, 212)]);
+            Assert.Contains(DimLineJournal.Lines, row => row.Contains("corner stay invisible"));
+
+            DimLineJournal.Lines.Clear();
+            _ = RoomLineCornerJoin.StitchCorners([Segment(1, 850, 1100), Ray(2, 45, 212)]);
+            Assert.Contains(DimLineJournal.Lines, row => row.Contains("corner stay invalid-length") && row.Contains("intersection=(1000,0)"));
+
+            DimLineJournal.Lines.Clear();
+            _ = RoomLineCornerJoin.StitchCorners([Segment(1, 0, 900), Ray(2, 45, 212), Ray(3, 135, 212)]);
+            Assert.Contains(DimLineJournal.Lines, row => row.Contains("#1x#3 corner stay endpoint-used"));
+        }
+        finally
+        {
+            DimLineJournal.RoomMergeDebugEnabled = false;
+        }
+    }
+
     // Линия 1000 мм под углом angleDeg через Corner, начало — в offset мм от него.
     private static DimLine Ray(int trace, double angleDeg, double offsetMm)
     {

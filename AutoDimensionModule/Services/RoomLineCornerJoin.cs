@@ -1,4 +1,3 @@
-using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -61,6 +60,7 @@ internal static class RoomLineCornerJoin
         double minAngleRad = DimensionThresholds.RoomCornerStitchMinDeg * Math.PI / 180;
         double cosAtMaxDeg = Math.Cos(maxAngleRad) - 1e-9;
         double cosAtMinDeg = Math.Cos(minAngleRad) + 1e-9;
+        bool logPairs = DimLineJournal.IsDebugEnabled(DimStep.RoomMerge);
         var stitched = new HashSet<(int Line, bool AtMax)>();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -70,19 +70,27 @@ internal static class RoomLineCornerJoin
                 DimLine b = lines[j];
                 double alignment = a.Direction.DotProduct(b.Direction);
                 double cos = Math.Abs(alignment);
-                if (a.Weight == BoundaryWeight.Invisible || b.Weight == BoundaryWeight.Invisible || cos < cosAtMaxDeg || cos > cosAtMinDeg)
+                bool invisible = a.Weight == BoundaryWeight.Invisible || b.Weight == BoundaryWeight.Invisible;
+                bool outsideAngle = cos < cosAtMaxDeg || cos > cosAtMinDeg;
+                if (!logPairs && (invisible || outsideAngle))
                 {
                     continue;
                 }
 
+                XYZ startA = End(a, atMax: false);
+                XYZ endA = End(a, atMax: true);
+                XYZ startB = End(b, atMax: false);
+                XYZ endB = End(b, atMax: true);
+                double nearestGap = double.PositiveInfinity;
                 (bool AtMaxA, bool AtMaxB, double Gap)? best = null;
                 foreach (bool atMaxA in new[] { false, true })
                 {
                     foreach (bool atMaxB in new[] { false, true })
                     {
-                        XYZ endA = End(a, atMaxA);
-                        XYZ endB = End(b, atMaxB);
-                        double gap = endA.DistanceTo(endB);
+                        XYZ pointA = atMaxA ? endA : startA;
+                        XYZ pointB = atMaxB ? endB : startB;
+                        double gap = pointA.DistanceTo(pointB);
+                        nearestGap = Math.Min(nearestGap, gap);
                         if (gap <= gapFt && !stitched.Contains((i, atMaxA)) && !stitched.Contains((j, atMaxB))
                             && (best is null || gap < best.Value.Gap))
                         {
@@ -91,18 +99,29 @@ internal static class RoomLineCornerJoin
                     }
                 }
 
-                if (best is not (bool stitchAtMaxA, bool stitchAtMaxB, double gapBest))
+                if (invisible || outsideAngle)
                 {
+                    Note(invisible ? "stay invisible" : "stay angle");
                     continue;
                 }
 
-                XYZ startA = End(a, atMax: false);
-                XYZ startB = End(b, atMax: false);
+                if (best is not (bool stitchAtMaxA, bool stitchAtMaxB, _))
+                {
+                    Note(nearestGap > gapFt ? "stay gap" : "stay endpoint-used");
+                    continue;
+                }
+
                 // Параллельные (угол сшивания от 0°) пересечения не имеют.
-                if (PlanarMath.LineIntersection(startA, a.Direction, startB, b.Direction, 1e-9) is not XYZ corner
-                    || MoveEnd(a, stitchAtMaxA, corner) is not DimLine movedA
+                if (PlanarMath.LineIntersection(startA, a.Direction, startB, b.Direction, 1e-9) is not XYZ corner)
+                {
+                    Note("stay no-intersection");
+                    continue;
+                }
+
+                if (MoveEnd(a, stitchAtMaxA, corner) is not DimLine movedA
                     || MoveEnd(b, stitchAtMaxB, corner) is not DimLine movedB)
                 {
+                    Note("stay invalid-length", corner);
                     continue;
                 }
 
@@ -110,17 +129,52 @@ internal static class RoomLineCornerJoin
                 lines[j] = movedB;
                 stitched.Add((i, stitchAtMaxA));
                 stitched.Add((j, stitchAtMaxB));
-                double clampedCos = Math.Min(1, cos);
-                double angleDeg = Math.Acos(clampedCos) * 180 / Math.PI;
-                string angleText = angleDeg.ToString("0.#", CultureInfo.InvariantCulture);
-                string gapText = DimLineLogText.WholeMm(gapBest);
-                string message = "#" + a.TraceId + "x#" + b.TraceId + " corner " + angleText + "deg gap " + gapText;
-                DimLineJournal.Note(DimLineStyles.RoomMerge, message);
+                Note("joined", corner);
+
+                void Note(string outcome, XYZ? intersection = null)
+                {
+                    if (!logPairs)
+                    {
+                        return;
+                    }
+
+                    double angleDeg = Math.Acos(Math.Min(1, cos)) * 180 / Math.PI;
+                    string message = FormattableString.Invariant($"#{a.TraceId}x#{b.TraceId} corner {outcome} angle={angleDeg:0.######}deg gap={UnitManager.FootToMm(nearestGap, 6):0.######}mm");
+                    message += FormattableString.Invariant($" limits={DimensionThresholds.RoomCornerStitchMinDeg:0.######}..{DimensionThresholds.RoomCornerStitchMaxDeg:0.######}deg/{DimensionThresholds.RoomCornerStitchMaxGapMm:0.######}mm");
+                    message += " | A " + Geometry(a, startA, endA) + " | B " + Geometry(b, startB, endB);
+                    if (!invisible && !outsideAngle && best is { } selected)
+                    {
+                        message += FormattableString.Invariant($" | selected={(selected.AtMaxA ? "max" : "min")}/{(selected.AtMaxB ? "max" : "min")} gap={UnitManager.FootToMm(selected.Gap, 6):0.######}mm");
+                    }
+
+                    if (intersection is not null)
+                    {
+                        message += " intersection=" + Point(intersection);
+                        if (best is { } ends)
+                        {
+                            double lengthA = ends.AtMaxA ? intersection.DotProduct(a.Direction) - a.AlongMin : a.AlongMax - intersection.DotProduct(a.Direction);
+                            double lengthB = ends.AtMaxB ? intersection.DotProduct(b.Direction) - b.AlongMin : b.AlongMax - intersection.DotProduct(b.Direction);
+                            message += FormattableString.Invariant($" lengths={UnitManager.FootToMm(lengthA, 6):0.######}/{UnitManager.FootToMm(lengthB, 6):0.######}mm");
+                        }
+                    }
+
+                    DimLineJournal.Note(DimLineStyles.RoomMerge, message);
+                }
             }
         }
 
         return lines;
     }
+
+    private static string Geometry(DimLine line, XYZ start, XYZ end)
+    {
+        string geometry = FormattableString.Invariant($"dir=({line.Direction.X:0.######},{line.Direction.Y:0.######}) ends={Point(start)}..{Point(end)} weight={line.Weight}");
+        return line.Weight == BoundaryWeight.Invisible ? geometry
+            : geometry + FormattableString.Invariant($" min={line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)):0.######}mm");
+    }
+
+    private static string Point(XYZ point)
+        => FormattableString.Invariant($"({UnitManager.FootToMm(point.X, 6):0.######},{UnitManager.FootToMm(point.Y, 6):0.######})");
 
     private static XYZ End(DimLine line, bool atMax)
     {
