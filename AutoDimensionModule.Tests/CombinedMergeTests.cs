@@ -21,7 +21,9 @@ public sealed class CombinedMergeTests
         try
         {
             DimensionThresholds.MergeMinScore = minScore;
-            Assert.Equal(count, RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000 + gapMm, 2000 + gapMm)], Context()).Count);
+            // Общая грань двух линий (b = 1): без неё пара 4,56 не набирает минимум 5.
+            DimLine[] lines = [Line(1, 0, 1000) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }, Line(2, 1000 + gapMm, 2000 + gapMm) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }];
+            Assert.Equal(count, RoomLineMerger.Merge(lines, Context()).Count);
         }
         finally
         {
@@ -92,7 +94,7 @@ public sealed class CombinedMergeTests
         try
         {
             var line = new DimLineScore(1, 1, 0.5, double.PositiveInfinity, CrowdedCount: 1, CollisionCount: 10);
-            var pair = new DimPairScore(1, 1, 1, 0);
+            var pair = new DimPairScore(1, 1, 1);
             DimensionThresholds.MergeLineMinScore = 3;
             DimensionThresholds.MergePairMinScore = 3;
             Assert.StartsWith("line-score 2.5<3", RoomLineMerger.ScoreMiss(line, pair, 0));

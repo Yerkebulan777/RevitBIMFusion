@@ -276,15 +276,14 @@ internal static class RoomLineMerger
         public static Join Miss(string why) => new(null, string.Empty, why);
     }
 
-    // Коэффициенты пары по геометрии, весу и граням родителей; бонусы склейки (l h u t f) добавляет вызывающий.
+    // Коэффициенты пары по геометрии и граням родителей; бонусы склейки (l h u t f) добавляет вызывающий.
     private static DimPairScore PairScore(DimLine left, DimLine right)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
-        double weight = DimPairScore.WeightShare(left.Weight, right.Weight);
-        return DimPairScore.Of(gapMm, rooms, shift, weight) with
+        return DimPairScore.Of(gapMm, rooms, shift) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),

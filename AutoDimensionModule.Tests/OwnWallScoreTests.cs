@@ -46,8 +46,8 @@ public sealed class OwnWallScoreTests
     [Fact]
     public void PairIncludesOwnWallInTotalAndLog()
     {
-        DimPairScore pair = new(1, 1, 1, 1) { OwnWall = -0.5 };
-        Assert.Equal(3.5, pair.Total, 9);
+        DimPairScore pair = new(1, 1, 1) { OwnWall = -0.5 };
+        Assert.Equal(2.5, pair.Total, 9);
         Assert.Contains(" w-0.5 ", pair.Factors());
     }
 

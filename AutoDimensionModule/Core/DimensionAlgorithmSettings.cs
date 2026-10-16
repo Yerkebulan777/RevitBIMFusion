@@ -124,7 +124,7 @@ internal sealed class DimensionAlgorithmSettings
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
             string text = (string?)element.Attribute("Value") ?? string.Empty;
-            if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryParse(text, out double value))
+            if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
                 settings.Values[name] = value;
             }

@@ -64,6 +64,44 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(loaded.TrySave(path));
         Assert.DoesNotContain("LongMerge", File.ReadAllText(path));
     }
+
+    // Старый потолок (MergeMinScore ≤ 18, MergePairMinScore ≤ 13): значение выше нового максимума зажимается, а не сбрасывается на умолчание.
+    [Fact]
+    public void LegacyCapValuesClampToNewMaximumInsteadOfResettingToDefault()
+    {
+        string path = Path.Combine(_temp.Create(), "legacy-caps.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="MergeMinScore" Value="17.5"/>
+                <Threshold Name="MergePairMinScore" Value="12.5"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(17, loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
+        Assert.Equal(12, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+    }
+
+    [Fact]
+    public void ValuesAboveLegacyCapStillFallBackToDefault()
+    {
+        string path = Path.Combine(_temp.Create(), "above-legacy.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="MergeMinScore" Value="18.5"/>
+                <Threshold Name="MergePairMinScore" Value="13.5"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(DimensionAlgorithmSettings.DefaultOf(nameof(DimensionThresholds.MergeMinScore)), loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
+        Assert.Equal(DimensionAlgorithmSettings.DefaultOf(nameof(DimensionThresholds.MergePairMinScore)), loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+    }
+
     [Fact]
     public void DefaultOrderExtendsEachRoomBeforePairPass()
     {
