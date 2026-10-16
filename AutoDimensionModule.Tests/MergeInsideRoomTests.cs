@@ -310,6 +310,24 @@ public sealed class MergeInsideRoomTests
             MergeFrame.Of(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
     }
 
+    // Встречные на y = 0, рама нормалью вниз. Простенок 1 м на y = +200, стена комнаты на +3000. Сторона сдвига — по минимуму:
+    // вверх 200 < вниз ∞ — ось уходит вниз, на 300 мм от простенка (y = −100), а не перепрыгивает его вверх, как дало бы среднее (~1880 > 1500).
+    [Fact]
+    public void OpposingShiftSideUsesMinimumGapNotMean()
+    {
+        DimLine frame = Segment(1, along0: 0, along1: 6000, normalY: -1);
+        DimLine item = Segment(2, along0: 1000, along1: 4000, normalY: 1);
+        PlanWallAxes.Axis pier = new(new XYZ(Mm(2000), Mm(200), 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
+        PlanWallAxes.Axis room = new(new XYZ(Mm(-1000), Mm(3000), 0), new XYZ(1, 0, 0), Mm(8000), 0, 2);
+
+        RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.ShiftFromWall(
+            MergeFrame.Of(frame, item), new PlanWallAxes.ParallelWallBlock(pier, Mm(200), 300), [pier, room], NoOwn()).Axis;
+
+        Assert.True(shifted.HasValue);
+        Assert.Equal(-1, shifted.Value.ShiftNormal.Y, 6);
+        Assert.Equal(-100d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset * shifted.Value.ShiftNormal.Y));
+    }
+
     private static DimLineContext NoWalls() => new(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
 
     // Стены только зазора, как до DimLineContext: хост вне Id линий, правило своих стен их не видит.

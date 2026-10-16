@@ -191,7 +191,7 @@ internal static class RoomMergePair
         }
 
         int side = shiftSide ?? (pair.Item.ShiftOpposes(pair.Frame)
-            ? OpposeSide(pair, walls).Side
+            ? OpposeShiftSide(pair, walls)
             : pair.MidPerpOffset < wallPerp ? -1 : 1);
         double shiftedPerp = wallPerp + side * UnitManager.MmToFoot(DimensionThresholds.MergeWallAxisHardMinMm);
         RoomLineCornerJoin.AxisSpan shifted = pair.SpanAt(shiftedPerp);
@@ -315,7 +315,15 @@ internal static class RoomMergePair
         MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
         => PlanWallAxes.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
 
-    // Встречные: сторона нормали от средней оси по средней глубине до стен (AxisMeanGapMm) в обе стороны.
+    // Встречные, сдвиг от стены: сторона — куда до параллельной стены дальше по минимуму (AxisGapMm от средней оси). Равенство — нормаль рамы.
+    // Минимум, а не среднее: короткий простенок, от которого уходим, не должен проигрывать пустым пробам рядом.
+    private static int OpposeShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        RoomLineCornerJoin.AxisSpan middle = pair.SpanAt(pair.MidPerpOffset);
+        return PlanWallAxes.AxisGapMm(middle.Reversed, walls) > PlanWallAxes.AxisGapMm(middle, walls) ? -1 : 1;
+    }
+
+    // Встречные на 10: сторона нормали от средней оси по средней глубине до стен (AxisMeanGapMm) в обе стороны.
     // Сторона вверх (+Y) / влево (−X) берётся, если там глубже MergePreferredNormalMinDepthMm; иначе — более глубокая, равенство — нормаль рамы.
     // 1 — нормаль рамы, −1 — обратная. Note — для лога: проигравшая, знак, победившая.
     internal static (int Side, string Note) OpposeSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -329,7 +337,7 @@ internal static class RoomMergePair
         int preferredGap = byDirection > 0 ? back : front;
         bool priority = byDirection != 0 && preferredGap > DimensionThresholds.MergePreferredNormalMinDepthMm;
         int side = (priority ? byDirection > 0 : back > front) ? -1 : 1;
-        string cmp = priority ? " priority-> " : side < 0 ? "<" : "<=";
+        string cmp = priority ? "priority->" : side < 0 ? "<" : "<=";
         string note = side < 0
             ? OpposeNote(frontNormal, front, backNormal, back, cmp)
             : OpposeNote(backNormal, back, frontNormal, front, cmp);

@@ -294,30 +294,33 @@ internal static class PlanWallAxes
     // Средняя глубина до оси стены, целые мм: те же пробы, что AxisGapMm. Проба без стены и дальше MaxFaceGapMm — MaxFaceGapMm.
     // Ни одна проба стены не видит — int.MaxValue.
     internal static int AxisMeanGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-    {
-        double?[] hits = AxisStationHits(line, walls);
-        if (hits.All(hit => hit is null))
-        {
-            return int.MaxValue;
-        }
-
-        double capMm = DimLineScore.MaxFaceGapMm;
-        double sumMm = hits.Sum(hit => hit is double ft ? Math.Min(UnitManager.FootToMm(ft), capMm) : capMm);
-        return (int)Math.Round(sumMm / hits.Length, MidpointRounding.AwayFromZero);
-    }
+        => CappedDepthsMm(AxisStationHits(line, walls)) is double[] depths ? RoundMm(depths.Average()) : int.MaxValue;
 
     // Стыки равных частей около AlongProbeStepMm, концы не пробуются; пока частей не больше двух — середина. Луч — по нормали сдвига.
     private static double?[] AxisStationHits(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
-        double lengthFt = line.Length;
-        int pieces = DimensionThresholds.FinishProbePieceCount(
-            UnitManager.FootToMm(lengthFt),
-            DimensionThresholds.AlongProbeStepMm);
-        int stations = Math.Max(pieces, 2);
-        double pieceFt = lengthFt / stations;
+        int stations = Math.Max(ProbePieces(line), 2);
+        double pieceFt = line.Length / stations;
         return [.. Enumerable.Range(1, stations - 1)
             .Select(index => NearestAxisHit(line, line.AlongMin + (index * pieceFt), line.ShiftNormal, walls))];
     }
+
+    private static int ProbePieces(RoomLineCornerJoin.AxisSpan line)
+        => DimensionThresholds.FinishProbePieceCount(UnitManager.FootToMm(line.Length), DimensionThresholds.AlongProbeStepMm);
+
+    // Глубины проб, мм, не дальше MaxFaceGapMm; проба без стены — MaxFaceGapMm. Ни одна проба стены не видит — null.
+    private static double[]? CappedDepthsMm(double?[] hitsFt)
+    {
+        if (hitsFt.All(hit => hit is null))
+        {
+            return null;
+        }
+
+        double capMm = DimLineScore.MaxFaceGapMm;
+        return [.. hitsFt.Select(hit => hit is double ft ? Math.Min(UnitManager.FootToMm(ft), capMm) : capMm)];
+    }
+
+    private static int RoundMm(double mm) => (int)Math.Round(mm, MidpointRounding.AwayFromZero);
 
     // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около AlongProbeStepMm, лучи только вперёд по нормали сдвига.
     // Глубина пробы — до ближней грани стены (ось − полутолщина), не дальше MaxFaceGapMm; проба без стены — MaxFaceGapMm.
@@ -325,31 +328,11 @@ internal static class PlanWallAxes
     // Впереди стены нет на любом расстоянии — int.MaxValue (в счёте g = Neutral); дальняя стена даёт MaxFaceGapMm и g = 1.
     internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
-        double lengthFt = line.Length;
-        int pieces = DimensionThresholds.FinishProbePieceCount(
-            UnitManager.FootToMm(lengthFt),
-            DimensionThresholds.AlongProbeStepMm);
-        double pieceFt = lengthFt / pieces;
-        double capMm = DimLineScore.MaxFaceGapMm;
-        double minMm = capMm;
-        double sumMm = 0;
-        bool anyWall = false;
-
-        for (int index = 0; index < pieces; index++)
-        {
-            double along = line.AlongMin + ((index + 0.5) * pieceFt);
-            double depthMm = capMm;
-            if (NearestFace(line, along, line.ShiftNormal, walls) is double ft)
-            {
-                anyWall = true;
-                depthMm = Math.Min(UnitManager.FootToMm(ft), capMm);
-            }
-
-            minMm = Math.Min(minMm, depthMm);
-            sumMm += depthMm;
-        }
-
-        return anyWall ? (int)Math.Round((minMm + (sumMm / pieces)) / 2, MidpointRounding.AwayFromZero) : int.MaxValue;
+        int pieces = ProbePieces(line);
+        double pieceFt = line.Length / pieces;
+        double?[] hits = [.. Enumerable.Range(0, pieces)
+            .Select(index => NearestFace(line, line.AlongMin + ((index + 0.5) * pieceFt), line.ShiftNormal, walls))];
+        return CappedDepthsMm(hits) is double[] depths ? RoundMm((depths.Min() + depths.Average()) / 2) : int.MaxValue;
     }
 
     // Ось ближе полутолщины — луч начался в стене, грань 0.

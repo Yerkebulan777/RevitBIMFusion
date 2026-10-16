@@ -152,7 +152,7 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 2000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    // Встречные нормали (10 и сторона сдвига от стены): нормаль вверх (+Y) / влево (−X), если средняя глубина до стен там больше порога;
+    // Встречные нормали на 10 (сдвиг от стены — по минимуму, без порога): нормаль вверх (+Y) / влево (−X), если средняя глубина до стен там больше порога;
     // иначе — сторона с большей средней глубиной от средней оси (RoomMergePair.OpposeSide).
     public static double MergePreferredNormalMinDepthMm { get; set; } = 1500.0;
     // 10: сдвинутая линия пары не ближе порога к оси параллельной стены, перекрывающей прежний отрезок.

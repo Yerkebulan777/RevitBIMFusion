@@ -369,6 +369,32 @@ public class PlanWallAxesTests
         Assert.Equal(int.MaxValue, PlanWallAxes.AxisMeanGapMm(Line(), []));
     }
 
+    // Дальняя стена на 30 футов (9144 мм) обрезается до MaxFaceGapMm: (305 + 5000) / 2 = 2652.
+    [Fact]
+    public void AxisMeanGapMmCapsFarWallAtMaxFaceGap()
+    {
+        PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
+
+        Assert.Equal(2652, PlanWallAxes.AxisMeanGapMm(Line(), [HorizontalWall(30), pier]));
+    }
+
+    // Нормаль под 45° (Y − X = 0): вверх/влево не определено, приоритета нет — сторона по большей глубине.
+    [Fact]
+    public void OpposeSideOnDiagonalUsesDeeperSide()
+    {
+        double s = Math.Sqrt(0.5);
+        XYZ direction = new(s, -s, 0);
+        XYZ normal = new(s, s, 0);
+        DimLine frame = new(direction, normal, 0, 10, 0, []);
+        DimLine item = new(direction, normal.Negate(), 0, 5, 0, []);
+        PlanWallAxes.Axis Wall(double perpFt) => new(normal * perpFt - direction * 10, direction, 40, 0);
+
+        (int side, string note) = RoomMergePair.OpposeSide(MergeFrame.Of(frame, item), [Wall(1), Wall(-10)]);
+
+        Assert.Equal(-1, side);
+        Assert.DoesNotContain("priority", note);
+    }
+
     // Рама — длинная с нормалью −Y; вверх 1829 мм > 1500 — нормаль вверх, хотя вниз глубже.
     [Fact]
     public void OpposeSidePrefersUpWhenDeepEnough()
@@ -378,7 +404,7 @@ public class PlanWallAxesTests
         (int side, string note) = RoomMergePair.OpposeSide(pair, [HorizontalWall(6), HorizontalWall(-10)]);
 
         Assert.Equal(-1, side);
-        Assert.Contains("priority->", note);
+        Assert.Equal("-Y:3048priority->+Y:1829", note);
     }
 
     // Вверх 305 мм не больше 1500 — сторона по большей средней глубине: вниз.

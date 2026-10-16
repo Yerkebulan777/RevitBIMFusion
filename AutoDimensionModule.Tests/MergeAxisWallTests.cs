@@ -12,18 +12,19 @@ namespace AutoDimensionModule.Tests;
 public sealed class MergeAxisWallTests
 {
     [Theory]
-    [InlineData(2000, 4000, 0)]
-    [InlineData(2000, 4000, 500)]
-    [InlineData(2000, 4000, 1000)]
-    [InlineData(4000, 2000, 0)]
-    [InlineData(0, 2000, 500)]
-    [InlineData(2000, 0, 500)]
-    [InlineData(0, 0, 500)]
-    [InlineData(2000, 2000, 500)]
-    [InlineData(1000, 2000, 500)]
-    [InlineData(1000, 0, 500)]
-    [InlineData(1000, 500, 500)]
-    public void OpposingNormalIsChosenAtMidpointBeforeAllPositions(int front, int back, int target)
+    // front — вверх (+Y), back — вниз, 0 — стены нет. Вверх глубже 1500 мм (или стены нет) — вверх; иначе больший зазор.
+    [InlineData(2000, 4000, 0, 1)]
+    [InlineData(2000, 4000, 500, 1)]
+    [InlineData(2000, 4000, 1000, 1)]
+    [InlineData(4000, 2000, 0, 1)]
+    [InlineData(0, 2000, 500, 1)]
+    [InlineData(2000, 0, 500, 1)]
+    [InlineData(0, 0, 500, 1)]
+    [InlineData(2000, 2000, 500, 1)]
+    [InlineData(1000, 2000, 500, -1)]
+    [InlineData(1000, 0, 500, -1)]
+    [InlineData(1000, 500, 500, 1)]
+    public void OpposingNormalIsChosenAtMidpointBeforeAllPositions(int front, int back, int target, int expectedSign)
     {
         using var pairMin = new PairMinScoreScope();
         List<PlanWallAxes.Axis> walls = [];
@@ -42,8 +43,6 @@ public sealed class MergeAxisWallTests
         DimLine first = Line(1, 0, length: 9000);
         DimLine second = Line(2, -1000, -1, length: 9000);
         DimLine merged = Assert.Single(RoomLineMerger.Merge([first, second], Context(references, walls)));
-        // Вверх глубже 1500 мм (или стены нет) — вверх; иначе больший зазор, стены нет — ∞.
-        int expectedSign = front == 0 || front > 1500 ? 1 : back == 0 || back > front ? -1 : 1;
         Assert.Equal(expectedSign, merged.ShiftNormal.Y, 6);
         Assert.Equal(target, UnitManager.FootToWholeMm(merged.PerpOffset * merged.ShiftNormal.Y));
     }
