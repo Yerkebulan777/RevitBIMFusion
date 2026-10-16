@@ -338,7 +338,7 @@ public sealed class MergeInsideRoomTests
     }
 
     // Линии по разные стороны стены (y = 0): первая на +250 мм (0…3000), вторая на −250 мм (3000…4000), обе нормалями вверх.
-    // Стена идёт вдоль первой линии на wallLengthMm. Пара может склеиться и со штрафом wb = −1; ось отступает от стены до 300 мм.
+    // Стена идёт вдоль первой линии на wallLengthMm. Пара может склеиться и со штрафом WallBetween = −1; ось отступает от стены до 300 мм.
     [Theory]
     [InlineData(500, 1)]
     [InlineData(1000, 1)]
@@ -358,7 +358,7 @@ public sealed class MergeInsideRoomTests
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
         if (expectedCount == 2)
         {
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" wb-1 "));
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" WallBetween-1 "));
         }
     }
 

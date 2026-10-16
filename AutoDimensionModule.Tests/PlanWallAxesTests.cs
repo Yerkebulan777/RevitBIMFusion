@@ -434,6 +434,20 @@ public class PlanWallAxesTests
         Assert.NotNull(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 700, 600)]));
     }
 
+    // Без стен между осями — +1; стена между — 0, пока покрытие не больше порога; выше порога — −1.
+    [Fact]
+    public void WallBetweenShareIsOneWithoutAnyWallBetween()
+    {
+        Assert.Equal(1, PlanWallAxes.WallBetweenShare(Span(0, 3000, 0), Span(0, 3000, 1200), []));
+        Assert.Equal(1, PlanWallAxes.WallBetweenShare(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
+    }
+
+    [Theory]
+    [InlineData(600, 0)]
+    [InlineData(1100, -1)]
+    public void WallBetweenShareIsZeroOrMinusOneWhenWallIsBetween(double wallLengthMm, double expected) =>
+        Assert.Equal(expected, PlanWallAxes.WallBetweenShare(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]));
+
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
         Line(UnitManager.MmToFoot(alongMinMm), UnitManager.MmToFoot(alongMaxMm), UnitManager.MmToFoot(perpMm));
 

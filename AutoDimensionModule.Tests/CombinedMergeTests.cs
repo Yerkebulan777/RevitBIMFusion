@@ -22,7 +22,7 @@ public sealed class CombinedMergeTests
         try
         {
             DimensionThresholds.MergeMinScore = minScore;
-            // Общая грань двух линий (b = 1): без неё пара 4,56 не набирает минимум 5.
+            // Общая грань двух линий (SharedFaces = 1): без неё пара 4,56 не набирает минимум 5.
             DimLine[] lines = [Line(1, 0, 1000) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }, Line(2, 1000 + gapMm, 2000 + gapMm) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }];
             Assert.Equal(count, RoomLineMerger.Merge(lines, Context()).Count);
         }
@@ -62,7 +62,7 @@ public sealed class CombinedMergeTests
     }
 
     // Коэффициент o: два соседа с одинаковым охватом, у соседа с меньшим TraceId (#2) линия лишь стыкуется торцом, у #3 лежит над головой.
-    // Без o счёт равный и победил бы #2 (меньший TraceId); с o побеждает #3.
+    // Без Overlap счёт равный и победил бы #2 (меньший TraceId); с Overlap побеждает #3.
     [Fact]
     public void StackedNeighbourBeatsEndToEndNeighbourByOverlap()
     {

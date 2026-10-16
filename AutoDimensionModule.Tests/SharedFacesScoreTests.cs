@@ -31,7 +31,7 @@ public sealed class SharedFacesScoreTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, left), Line(2, right)], context);
 
         Assert.Single(merged);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" b" + expected + " wb0 ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" SharedFaces" + expected + " WallBetween1 ReachShare=0)"));
     }
 
     [Fact]

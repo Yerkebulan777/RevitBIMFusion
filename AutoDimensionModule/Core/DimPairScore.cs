@@ -2,10 +2,10 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт пары двух линий: сумма коэффициентов (r h u o s l p w f v b wb); wb ∈ {-1; 0}, больше — лучше.
-// t (ряды текста) — только в логе.
+// Счёт пары двух линий: сумма коэффициентов (Rooms Proportion Unique Overlap Shift Length Proximity OwnWall TextMargin Collinearity SharedFaces WallBetween); WallBetween ∈ {-1; 0; 1}, больше — лучше.
+// DensityRows (ряды текста) — только в логе.
 // Только склейка 10: пара двух линий. На DimLine не пишется.
-// Охват добавляется после минимумов: счёт пары до 12, склейки — до 17.
+// Охват добавляется после минимумов: счёт пары до 13, склейки — до 18.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -23,32 +23,32 @@ internal readonly record struct DimPairScore(
     // Допуск пропорции в натуральном логарифме отношения (≈ ±16 %): дальше от каждой — 0.
     private const double ProportionToleranceLn = 0.15;
 
-    // h (harmony): пропорция линии склейки к поперечному просвету между стенами (ProportionShare).
+    // Proportion: пропорция линии склейки к поперечному просвету между стенами (ProportionShare).
     internal double Proportion { get; init; }
 
-    // u (unique): 1 — все грани свои, −1 — все уже есть у других, между ними линейно (FaceUsage.UniqueShare).
+    // Unique: 1 — все грани свои, −1 — все уже есть у других, между ними линейно (FaceUsage.UniqueShare).
     internal double Unique { get; init; }
 
-    // o (overlap): какая часть короткой линии лежит над длинной вдоль (OverlapShare): 1 — целиком, 0 — не перекрываются.
+    // Overlap: какая часть короткой линии лежит над длинной вдоль (OverlapShare): 1 — целиком, 0 — не перекрываются.
     internal double Overlap { get; init; }
 
-    // l (length): длина линии склейки (LengthShare).
+    // Length: длина линии склейки (LengthShare).
     internal double Length { get; init; }
 
-    // t: ряды подписей готовой цепочки (PairTextPacking). В счёт не входит — только лог и f при ухудшении запаса.
+    // DensityRows: ряды подписей готовой цепочки (PairTextPacking). В счёт не входит — только лог и TextMargin при ухудшении запаса.
     internal double DensityRows { get; init; }
 
-    // f: запас перед текстом готовой цепочки против худшего родителя (PairTextPacking.MarginShare).
+    // TextMargin: запас перед текстом готовой цепочки против худшего родителя (PairTextPacking.MarginShare).
     internal double TextMargin { get; init; }
 
     internal double OwnWall { get; init; }
 
-    // v: поперечная близость осей; продольный зазор только допускает бонус, перекрытие его не уменьшает.
+    // Collinearity: поперечная близость осей; продольный зазор только допускает бонус, перекрытие его не уменьшает.
     internal double Collinearity { get; init; }
 
     internal double SharedFaces { get; init; }
 
-    // wb: стены между исходными линиями перекрывают хотя бы одну вдоль больше WallBetweenMaxMm — штраф −1, иначе 0.
+    // WallBetween: стены между исходными линиями перекрывают хотя бы одну вдоль больше WallBetweenMaxMm — −1; стен между нет вообще — +1; иначе 0.
     internal double WallBetween { get; init; }
 
     internal double ReachShare { get; init; }
@@ -130,14 +130,14 @@ internal readonly record struct DimPairScore(
 
     // Счёт склейки ниже minScore — отказ: те же буквы, сначала линия, затем пара.
     internal string Factors()
-        => "r" + DimLineScore.Format(Rooms)
-            + " h" + DimLineScore.Format(Proportion) + " u" + DimLineScore.Format(Unique) + " o" + DimLineScore.Format(Overlap)
-            + " s" + DimLineScore.Format(Shift) + " l" + DimLineScore.Format(Length)
-            + " p" + DimLineScore.Format(Proximity)
-            + " w" + DimLineScore.Format(OwnWall)
-            + " t" + DimLineScore.Format(DensityRows) + " f" + DimLineScore.Format(TextMargin)
-            + " v" + DimLineScore.Format(Collinearity) + " b" + DimLineScore.Format(SharedFaces)
-            + " wb" + DimLineScore.Format(WallBetween)
+        => "Rooms" + DimLineScore.Format(Rooms)
+            + " Proportion" + DimLineScore.Format(Proportion) + " Unique" + DimLineScore.Format(Unique) + " Overlap" + DimLineScore.Format(Overlap)
+            + " Shift" + DimLineScore.Format(Shift) + " Length" + DimLineScore.Format(Length)
+            + " Proximity" + DimLineScore.Format(Proximity)
+            + " OwnWall" + DimLineScore.Format(OwnWall)
+            + " DensityRows" + DimLineScore.Format(DensityRows) + " TextMargin" + DimLineScore.Format(TextMargin)
+            + " Collinearity" + DimLineScore.Format(Collinearity) + " SharedFaces" + DimLineScore.Format(SharedFaces)
+            + " WallBetween" + DimLineScore.Format(WallBetween)
             + " ReachShare=" + DimLineScore.Format(ReachShare);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";

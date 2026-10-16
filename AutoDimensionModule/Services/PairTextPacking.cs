@@ -104,8 +104,8 @@ internal sealed class PairTextPacking
         return new Result(rows, density);
     }
 
-    // f пары: запас готовой цепочки против худшего из родителей с подписями, в целых мм.
-    // Больше — 1, столько же — 0, меньше — коэффициент рядов готовой цепочки (t).
+    // TextMargin пары: запас готовой цепочки против худшего из родителей с подписями, в целых мм.
+    // Больше — 1, столько же — 0, меньше — коэффициент рядов готовой цепочки (DensityRows).
     internal static double MarginShare(Result joined, Result left, Result right)
     {
         if (GapMm(joined) is not double gap || (left.Rows == 0 && right.Rows == 0))
@@ -128,7 +128,9 @@ internal sealed class PairTextPacking
         }
 
         double capMm = Math.Max(DimensionThresholds.PairWallBufferMaxMm, DimensionThresholds.PairWallBufferMinMm);
-        return double.IsPositiveInfinity(result.Space.DepthFt) ? capMm : Math.Min(capMm, UnitManager.FootToWholeMm(result.Space.GapFt));
+        double gapMm = double.IsPositiveInfinity(result.Space.DepthFt) ? capMm : Math.Min(capMm, UnitManager.FootToMm(result.Space.GapFt));
+        // Дробный предел и замер округляются одинаково; шум футов на половине мм уже снят.
+        return Math.Round(gapMm, MidpointRounding.AwayFromZero);
     }
 
     // Рамки подписей по рядам и полоса средней глубины до препятствий — последнего Evaluate. Для слоя 14 Analysis.

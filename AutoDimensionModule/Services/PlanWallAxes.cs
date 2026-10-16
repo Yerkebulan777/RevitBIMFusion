@@ -111,7 +111,19 @@ internal static class PlanWallAxes
         return blocking;
     }
 
-    // Стены строго между осями, которые вместе перекрывают линию вдоль больше WallBetweenMaxMm (целые мм): факт для штрафа wb.
+    // Факт для WallBetween между исходными осями: −1 — с любой стороны стены между осями вместе перекрывают линию вдоль больше WallBetweenMaxMm;
+    // +1 — строго между осями нет ни одной параллельной стены; иначе 0. Расстояние до стены не важно.
+    internal static double WallBetweenShare(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
+    {
+        if (WallBetween(first, second, walls) is not null || WallBetween(second, first, walls) is not null)
+        {
+            return -1;
+        }
+
+        return WallsBetween(first, second, walls).Any() || WallsBetween(second, first, walls).Any() ? 0 : 1;
+    }
+
+    // Стены строго между осями, которые вместе перекрывают линию вдоль больше WallBetweenMaxMm (целые мм).
     // Линия на месте — null (между нет стен). Расстояние до стены не важно. Возвращает первую такую стену для лога.
     internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {

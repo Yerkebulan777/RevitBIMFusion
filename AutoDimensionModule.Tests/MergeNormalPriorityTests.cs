@@ -44,7 +44,7 @@ public sealed class MergeNormalPriorityTests
         }
     }
 
-    // Общая грань двух линий (b = 1), как у отрезков одной стены: без неё пара не набирает минимум 5.
+    // Общая грань двух линий (SharedFaces = 1), как у отрезков одной стены: без неё пара не набирает минимум 5.
     private static DimLine Line(int trace, XYZ direction, XYZ normal, int fromMm, int toMm)
         => new(direction, normal, Mm(fromMm), Mm(toMm), 0, [])
         {

@@ -57,8 +57,8 @@ internal static class RoomLineMerger
     {
         const string style = DimLineStyles.CrossMerge;
         DimLineJournal.Note(style, "Коэффициенты (больше — лучше): линия g=зазор a=площадь c=центр d=плотность k=коллизии; "
-            + "пара r=комнаты h=пропорция u=уникальность o=перекрытие s=нормали l=длина p=близость w=свои стены "
-            + "t=ряды (вне суммы) f=запас текста v=коллинеарность b=общие грани wb=стены между (-1/0) ReachShare=охват");
+            + "пара Rooms=комнаты Proportion=пропорция Unique=уникальность Overlap=перекрытие Shift=нормали Length=длина Proximity=близость OwnWall=свои стены "
+            + "DensityRows=ряды (вне суммы) TextMargin=запас текста Collinearity=коллинеарность SharedFaces=общие грани WallBetween=стены между (+1 нет, 0, -1 перекрытие больше порога) ReachShare=охват");
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
@@ -204,7 +204,7 @@ internal static class RoomLineMerger
         }
 
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
-        // Свой ящик стены давал ложный f = 0; жёсткие стеновые правила уже проверили полные стены.
+        // Свой ящик стены давал ложный TextMargin = 0; жёсткие стеновые правила уже проверили полные стены.
         // Родители — при тех же препятствиях, что склейка: стена партнёра не теснит родителя. Запас сравнивается с худшим из них.
         // Попытки одной пары дают те же Id (направление и объединение Id общие), поэтому родители меряются один раз на кандидата.
         HashSet<long> ids = joined.BoundaryRawIds;
@@ -317,7 +317,7 @@ internal static class RoomLineMerger
     // Запасная граница пары (без своих стен Ids) и раскладка родителей при ней — общие для попыток одного кандидата.
     private readonly record struct ParentText(HashSet<long> Ids, PairTextPacking.Segment[] Boundary, PairTextPacking.Result Left, PairTextPacking.Result Right);
 
-    // Коэффициенты пары по геометрии и граням родителей; бонусы склейки (l h u t f) добавляет вызывающий.
+    // Коэффициенты пары по геометрии и граням родителей; бонусы склейки (Length Proportion Unique DensityRows TextMargin) добавляет вызывающий.
     private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
@@ -329,8 +329,7 @@ internal static class RoomLineMerger
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
             SharedFaces = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces),
-            WallBetween = (PlanWallAxes.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
-                ?? PlanWallAxes.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is null ? 0 : -1,
+            WallBetween = PlanWallAxes.WallBetweenShare(pair.Frame.Span, pair.ItemSpan, walls),
         };
     }
 
@@ -382,7 +381,7 @@ internal static class RoomLineMerger
 
     // Запасная граница для запаса текста: ящики стен по осям и полутолщине.
     // Исключение своих Id обязательно: грань своего ящика спереди на полутолщине —
-    // ложный f = 0, линия стоит на этой стене. Чужие стены не исключаем никогда.
+    // ложный TextMargin = 0, линия стоит на этой стене. Чужие стены не исключаем никогда.
     private static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<PlanWallAxes.Axis> walls, HashSet<long> excludeIds)
     {
         var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);

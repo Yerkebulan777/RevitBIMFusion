@@ -48,7 +48,7 @@ public sealed class OwnWallScoreTests
     {
         DimPairScore pair = new(1, 1, 1) { OwnWall = -0.5 };
         Assert.Equal(2.5, pair.Total, 9);
-        Assert.Contains(" w-0.5 ", pair.Factors());
+        Assert.Contains(" OwnWall-0.5 ", pair.Factors());
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class OwnWallScoreTests
         DimLineJournal.Lines.Clear();
 
         Assert.Single(RoomLineMerger.Merge([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" w1 t"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" OwnWall1 DensityRows"));
     }
     [Theory]
     [InlineData(600, 6000, 3300, 0)]
