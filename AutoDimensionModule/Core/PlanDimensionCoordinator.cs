@@ -209,59 +209,61 @@ public static class PlanDimensionCoordinator
             return Failure("Не найден наружный периметр.");
         }
 
-        // До подтверждения периметра сохраняем прошлый прогон: неудачная подготовка не должна удалять размеры.
-        List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
-            "Удаление прошлых авторазмеров",
-            () => TransactionHelper.CreateTransaction(
-                doc,
-                "Delete Previous AUTODIM",
-                () =>
-                {
-                    DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
-                    return ExistingLinearDimensionPolicy.Apply(view, run.CutZ);
-                }));
-
-        List<DimLine> roomLines;
-        var prepared = new Dictionary<int, PreparedDimensionReferences>();
-        // После отбора остаются только выбранные привязки; полный кэш не нужен размерам и тексту.
-        using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
-        {
-            foreach (DimStepState step in algorithm.StepsOf(StageGroup.Preparation))
-            {
-                if (step.Enabled)
-                {
-                    DimensionRunProfile.Time(DimensionSettingsCatalog.Title(step.Step), () => geometry.LoadWalls(doc, hosts));
-                    DimLineJournal.Snap(DimLineStyles.Faces, rooms: null, perimeterLines);
-                }
-            }
-
-            (roomLines, perimeterLines) = DimensionRunProfile.Time(
-                "Обработка линий помещений",
-                () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
-            (roomLines, perimeterLines) = DimensionRunProfile.Time(
-                DimensionSettingsCatalog.Title(DimStep.DupRef),
-                () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
-        }
-        DimLineJournal.Snap(DimLineStyles.Lines, roomLines, perimeterLines);
-        LogLinesFingerprint(roomLines, perimeterLines);
-        // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
-        hosts.DropSolids();
-        if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
-            {
-                DimLineJournal.Draw(doc, view, roomLines, traceIds, run);
-                DimStyleToggle.ShowLayers(doc, view, algorithm);
-            }))
-        {
-            return Failure("Не удалось зафиксировать линии этапов.");
-        }
-
+        string failure = "Не удалось зафиксировать транзакцию размеров.";
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
         List<(DimLine Source, Dimension Dimension)> created = [];
         Dictionary<ElementId, List<LabelFact>> labels = [];
         int textContourLineCount = 0;
 
+        // После проверки периметра любой сбой группы возвращает размеры и отладочные линии прошлого прогона.
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
+                List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
+                    "Удаление прошлых авторазмеров",
+                    () => TransactionHelper.CreateTransaction(
+                        doc,
+                        "Delete Previous AUTODIM",
+                        () =>
+                        {
+                            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
+                            return ExistingLinearDimensionPolicy.Apply(view, run.CutZ);
+                        }));
+
+                List<DimLine> roomLines;
+                var prepared = new Dictionary<int, PreparedDimensionReferences>();
+                // После отбора остаются только выбранные привязки; полный кэш не нужен размерам и тексту.
+                using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
+                {
+                    foreach (DimStepState step in algorithm.StepsOf(StageGroup.Preparation))
+                    {
+                        if (step.Enabled)
+                        {
+                            DimensionRunProfile.Time(DimensionSettingsCatalog.Title(step.Step), () => geometry.LoadWalls(doc, hosts));
+                            DimLineJournal.Snap(DimLineStyles.Faces, rooms: null, perimeterLines);
+                        }
+                    }
+
+                    (roomLines, perimeterLines) = DimensionRunProfile.Time(
+                        "Обработка линий помещений",
+                        () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
+                    (roomLines, perimeterLines) = DimensionRunProfile.Time(
+                        DimensionSettingsCatalog.Title(DimStep.DupRef),
+                        () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
+                }
+                DimLineJournal.Snap(DimLineStyles.Lines, roomLines, perimeterLines);
+                LogLinesFingerprint(roomLines, perimeterLines);
+                // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
+                hosts.DropSolids();
+                if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
+                    {
+                        DimLineJournal.Draw(doc, view, roomLines, traceIds, run);
+                        DimStyleToggle.ShowLayers(doc, view, algorithm);
+                    }))
+                {
+                    failure = "Не удалось зафиксировать линии этапов.";
+                    return false;
+                }
+
                 DimensionTextLayoutSession layout = DimensionRunProfile.Time(
                     "Создание размеров",
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
@@ -327,7 +329,6 @@ public static class PlanDimensionCoordinator
             return ToDimensionResult(layoutResult);
         }
 
-        const string failure = "Не удалось зафиксировать транзакцию размеров.";
         // Сбой записи текста уже записан в Apply; повторную Error не создаём.
         return layoutResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
     }
