@@ -27,7 +27,7 @@ public sealed class CornerBoundaryIdsTests
             Assert.Equal(Corner.Y, point.Y, 9);
             Assert.Equal(17, point.Z);
             XYZ direction = (points[1] - points[0]).Normalize();
-            return [new ElementId(direction.Y == 0 ? 1 : 2), new ElementId(99)];
+            return [new ElementId(direction.Y == 0 ? 1 : 2)];
         });
 
         Assert.Equal(2, calls);
@@ -35,6 +35,27 @@ public sealed class CornerBoundaryIdsTests
         Assert.Equal(new long[] { 1, 2 }, Ids(result[1]));
         Assert.Equal("corner", result[0].Adopted[2]);
         Assert.Equal("corner", result[1].Adopted[1]);
+    }
+
+    [Fact]
+    public void BothCornerLinesReceiveEveryProbedIdWithoutDuplicates()
+    {
+        DimLine first = Line(1, XYZ.Zero, Corner).WithAdopted([new ElementId(3)], "reach");
+        DimLine second = Angled(2, 45, Corner);
+
+        List<DimLine> result = RoomLineCornerJoin.AttachIds([first, second], 0, (_, points) =>
+            (points[1] - points[0]).Y == 0
+                ? [new ElementId(3), new ElementId(3), ElementId.InvalidElementId]
+                : [new ElementId(4), new ElementId(3), new ElementId(0)]);
+
+        Assert.Equal(new long[] { 1, 3, 4 }, Ids(result[0]));
+        Assert.Equal(new long[] { 2, 3, 4 }, Ids(result[1]));
+        Assert.Equal("reach", result[0].Adopted[3]);
+        Assert.Equal("corner", result[0].Adopted[4]);
+        Assert.Equal("corner", result[1].Adopted[3]);
+        Assert.Equal("corner", result[1].Adopted[4]);
+        Assert.DoesNotContain(1L, result[0].Adopted.Keys);
+        Assert.DoesNotContain(2L, result[1].Adopted.Keys);
     }
 
     [Fact]
@@ -54,8 +75,8 @@ public sealed class CornerBoundaryIdsTests
         });
 
         Assert.Equal(2, calls);
-        Assert.Equal(new long[] { 1, 2 }, Ids(result[0]));
-        Assert.Equal(new long[] { 1, 2 }, Ids(result[1]));
+        Assert.Equal(new long[] { 1, 2, 99 }, Ids(result[0]));
+        Assert.Equal(new long[] { 1, 2, 99 }, Ids(result[1]));
         Assert.Equal(Mm(1000), result[0].AlongMax, 9);
     }
 

@@ -178,7 +178,6 @@ internal static class RoomLineCornerJoin
         DimensionLineIds.BoundSegment[] segments = [.. lines.Select(line => new DimensionLineIds.BoundSegment(
             PointAt(line.Span, line.AlongMin, cutZ), PointAt(line.Span, line.AlongMax, cutZ)))];
         var neighbors = new DimensionLineIds.NeighborEndIndex(segments);
-        HashSet<long>[] hosts = [.. lines.Select(static line => new HashSet<long>(line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw)))];
         HashSet<ElementId>[] adopted = [.. lines.Select(static _ => new HashSet<ElementId>())];
         var probed = new Dictionary<(int Line, long X, long Y), IReadOnlyList<ElementId>>();
         bool log = DimLineJournal.IsDebugEnabled(DimStep.CornerJoin);
@@ -214,15 +213,8 @@ internal static class RoomLineCornerJoin
                                 continue;
                             }
 
-                            long raw = ElementIdHelper.GetRaw(id);
-                            if (hosts[hit].Contains(raw))
-                            {
-                                adopted[own].Add(id);
-                            }
-                            if (hosts[own].Contains(raw))
-                            {
-                                adopted[hit].Add(id);
-                            }
+                            adopted[own].Add(id);
+                            adopted[hit].Add(id);
                         }
                     }
                 });
