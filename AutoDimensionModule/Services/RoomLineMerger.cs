@@ -697,16 +697,7 @@ internal static class RoomLineMerger
         string? oppose = null;
         if (pair.Item.ShiftOpposes(pair.Frame))
         {
-            int front = PlanWallAxes.AxisGapMm(middle, walls);
-            int back = PlanWallAxes.AxisGapMm(middle.Reversed, walls);
-            if (back > front)
-            {
-                side = -1;
-            }
-
-            oppose = side < 0
-                ? OpposeNote(middle.ShiftNormal, front, middle.Reversed.ShiftNormal, back, "<")
-                : OpposeNote(middle.Reversed.ShiftNormal, back, middle.ShiftNormal, front, "<=");
+            (side, oppose) = RoomMergePair.OpposeSide(pair, walls);
         }
 
         double far = side > 0 ? Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset) : Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
@@ -745,11 +736,6 @@ internal static class RoomLineMerger
 
         yield return Join.Miss(why);
     }
-
-    private static string OpposeNote(XYZ loser, int loserGap, XYZ winner, int winnerGap, string cmp)
-        => DimLineLogText.NormalLabel(loser) + ":" + FormatGap(loserGap) + cmp + DimLineLogText.NormalLabel(winner) + ":" + FormatGap(winnerGap);
-
-    private static string FormatGap(int gapMm) => gapMm == int.MaxValue ? "max" : gapMm.ToString();
 
     // Замеры и счёт склейки: ось стены, затем полный замер (снятие стен, вес, зазоры, DimLineScore) — без близости, помещений и стены между линиями пары.
     private static Join Measure(Join join, DimLineContext context)

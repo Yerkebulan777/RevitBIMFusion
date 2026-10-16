@@ -301,8 +301,11 @@ internal sealed record DimLine(
     // Приоритет у нормали сдвига вверх (+Y) или влево (−X). У наклонной — разность Y − X.
     // > 0 — sibling предпочтительнее line, < 0 — line, 0 — нормали в одну сторону.
     internal static int CompareShiftDirection(DimLine line, DimLine sibling)
+        => CompareShiftDirection(line.ShiftNormal, sibling.ShiftNormal);
+
+    internal static int CompareShiftDirection(XYZ line, XYZ sibling)
     {
-        double difference = (sibling.ShiftNormal.Y - sibling.ShiftNormal.X) - (line.ShiftNormal.Y - line.ShiftNormal.X);
+        double difference = (sibling.Y - sibling.X) - (line.Y - line.X);
         return Math.Abs(difference) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(difference);
     }
 

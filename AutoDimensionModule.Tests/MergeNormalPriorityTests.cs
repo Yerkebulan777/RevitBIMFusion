@@ -12,11 +12,13 @@ public sealed class MergeNormalPriorityTests
     [Theory]
     [InlineData(1499, 4000, false)]
     [InlineData(1500, 4000, false)]
-    [InlineData(1501, 4000, false)]
+    [InlineData(1501, 4000, true)]
+    [InlineData(1501, 1501, true)]
     [InlineData(1499, 1000, true)]
     [InlineData(1500, 1500, true)]
     [InlineData(0, 0, true)]
-    public void OpposingMergeUsesLargerMidpointGapAndFrameNormalOnTie(int preferredDepthMm, int otherDepthMm, bool prefers)
+    // Вверх/влево глубже 1500 мм — туда; иначе больший зазор, равенство — нормаль рамы. Стен нет — глубина ∞, вверх/влево.
+    public void OpposingMergePrefersUpLeftWhenDeepElseLargerMidpointGap(int preferredDepthMm, int otherDepthMm, bool prefers)
     {
         using var pairMin = new PairMinScoreScope();
         foreach (bool vertical in new[] { false, true })
@@ -36,7 +38,8 @@ public sealed class MergeNormalPriorityTests
 
                 DimLine merged = Assert.Single(RoomLineMerger.Merge(reverse ? [second, first] : [first, second], context));
 
-                bool tied = preferredDepthMm == otherDepthMm;
+                bool priority = preferredDepthMm == 0 || preferredDepthMm > 1500;
+                bool tied = !priority && preferredDepthMm == otherDepthMm;
                 Assert.Equal(tied ? (reverse ? -1 : 1) : prefers ? 1 : -1, merged.ShiftNormal.DotProduct(preferred), 6);
                 Assert.Equal(0, merged.PerpOffset, 6);
                 Assert.Equal(2000, UnitManager.FootToWholeMm(merged.Length));

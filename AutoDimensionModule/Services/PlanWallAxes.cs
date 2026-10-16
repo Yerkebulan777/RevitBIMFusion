@@ -289,6 +289,25 @@ internal static class PlanWallAxes
     // Целые мм: минимум по стыкам равных частей около AlongProbeStepMm.
     // Начало и конец не пробуются. Пока частей не больше двух — середина. Нет попадания — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+        => AxisStationHits(line, walls).Min() is double nearest ? (int)UnitManager.FootToWholeMm(nearest) : int.MaxValue;
+
+    // Средняя глубина до оси стены, целые мм: те же пробы, что AxisGapMm. Проба без стены и дальше MaxFaceGapMm — MaxFaceGapMm.
+    // Ни одна проба стены не видит — int.MaxValue.
+    internal static int AxisMeanGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    {
+        double?[] hits = AxisStationHits(line, walls);
+        if (hits.All(hit => hit is null))
+        {
+            return int.MaxValue;
+        }
+
+        double capMm = DimLineScore.MaxFaceGapMm;
+        double sumMm = hits.Sum(hit => hit is double ft ? Math.Min(UnitManager.FootToMm(ft), capMm) : capMm);
+        return (int)Math.Round(sumMm / hits.Length, MidpointRounding.AwayFromZero);
+    }
+
+    // Стыки равных частей около AlongProbeStepMm, концы не пробуются; пока частей не больше двух — середина. Луч — по нормали сдвига.
+    private static double?[] AxisStationHits(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double lengthFt = line.Length;
         int pieces = DimensionThresholds.FinishProbePieceCount(
@@ -296,20 +315,8 @@ internal static class PlanWallAxes
             DimensionThresholds.AlongProbeStepMm);
         int stations = Math.Max(pieces, 2);
         double pieceFt = lengthFt / stations;
-        double? nearest = null;
-
-        for (int index = 1; index < stations; index++)
-        {
-            double? hit = NearestAxisHit(line, line.AlongMin + (index * pieceFt), line.ShiftNormal, walls);
-            if (hit is null || (nearest is not null && hit >= nearest))
-            {
-                continue;
-            }
-
-            nearest = hit;
-        }
-
-        return nearest is null ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Value);
+        return [.. Enumerable.Range(1, stations - 1)
+            .Select(index => NearestAxisHit(line, line.AlongMin + (index * pieceFt), line.ShiftNormal, walls))];
     }
 
     // Счёт DimLineScore: целые мм. Пробы в серединах равных частей около AlongProbeStepMm, лучи только вперёд по нормали сдвига.
