@@ -72,11 +72,13 @@ public sealed class DimensionVisibilityTests
     public void DefaultOrderPreservesVisibilityAndRestoresExecutionDefaults()
     {
         List<DimStep> defaultOrder = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
-        List<StepRow> rows = [new(DimStep.Contour, string.Empty), .. defaultOrder.Select(static step => new StepRow(step, string.Empty)), new(DimStep.Analysis, string.Empty)];
+        List<StepRow> rows = [new(DimStep.Contour, string.Empty), .. defaultOrder.Select(static step => new StepRow(step, string.Empty)), new(DimStep.DupRef, string.Empty), new(DimStep.Lines, string.Empty), new(DimStep.Analysis, string.Empty)];
         int finishAt = 1 + DimensionSettingsCatalog.PreparationSteps.Length;
         rows.Insert(finishAt, new StepRow(DimStep.Finish, string.Empty));
         rows[^1].Enabled = !DimensionAlgorithmSettings.AnalysisThisSession;
         rows[1].Enabled = false;
+        rows[^3].Enabled = false;
+        rows[^2].Enabled = false;
         StepRow lastDebug = rows.Single(static row => row.Step == DimStep.CrossMerge);
         lastDebug.DebugEnabled = true;
         lastDebug.Shown = true;
@@ -104,6 +106,8 @@ public sealed class DimensionVisibilityTests
         Assert.All(rows, row => Assert.Same(original[row.Step], row));
         Assert.Equal(DimensionAlgorithmSettings.AnalysisThisSession, rows[^1].Enabled);
         Assert.True(rows[1].Enabled);
+        Assert.True(rows[^3].Enabled);
+        Assert.True(rows[^2].Enabled);
         Assert.True(lastDebug.DebugEnabled);
         Assert.True(lastDebug.Shown);
         Assert.True(categories.Rooms);
@@ -118,16 +122,16 @@ public sealed class DimensionVisibilityTests
         string path = Path.Combine(temp.Create(), "settings.xml");
         foreach (DimStep step in Enum.GetValues<DimStep>())
         {
-            var row = new StepRow(step, string.Empty) { DebugEnabled = true, Shown = true };
             DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+            var row = new StepRow(step, string.Empty) { Enabled = settings.IsEnabled(step), DebugEnabled = true, Shown = true };
             settings.DebugEnabled[step] = true;
             settings.Shown[step] = true;
             settings.RoomCategoryShown = true;
             Assert.True(settings.TrySave(path));
             DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-            Assert.Equal(step != DimStep.Faces, loaded.Shown[step]);
+            Assert.Equal(step != DimStep.Faces && loaded.IsEnabled(step), loaded.Shown[step]);
             Assert.Equal(row.Shown, loaded.Shown[step]);
-            Assert.True(loaded.RoomCategoryShown);
+            Assert.Equal(loaded.IsEnabled(step), loaded.RoomCategoryShown);
             Assert.False(loaded.DimensionsCategoryShown);
 
             settings.DebugEnabled[step] = false;

@@ -7,6 +7,45 @@ namespace AutoDimensionModule.Tests;
 // Apply не вызывается: он пишет в общие статические пороги, а тесты идут параллельно.
 public sealed class DimensionAlgorithmSettingsTests : IDisposable
 {
+    [Fact]
+    public void DisabledStagesClearDependentFlagsOnLoadAndSave()
+    {
+        string path = Path.Combine(_temp.Create(), "disabled.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <DupRef Enabled="false"/><Lines Enabled="false"/>
+              <Steps><Step Name="CrossMerge" Enabled="false"/></Steps>
+              <Debug><Step Name="DupRef"/><Step Name="Lines"/><Step Name="CrossMerge"/><Step Name="Analysis"/></Debug>
+              <Shown><Layer Name="DupRef"/><Layer Name="Lines"/><Layer Name="CrossMerge"/><Layer Name="Analysis"/><RoomCategory/></Shown>
+              <DimensionsCategory/>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
+        Assert.False(settings.IsEnabled(DimStep.DupRef));
+        Assert.False(settings.IsEnabled(DimStep.Lines));
+        Assert.All(settings.DebugEnabled.Values, Assert.False);
+        Assert.All(settings.Shown.Values, Assert.False);
+        Assert.False(settings.RoomCategoryShown);
+        Assert.False(settings.DimensionsCategoryShown);
+        settings.DebugEnabled[DimStep.Lines] = true;
+        settings.Shown[DimStep.Lines] = true;
+        Assert.True(settings.TrySave(path));
+        Assert.False(settings.DebugEnabled[DimStep.Lines]);
+        string saved = File.ReadAllText(path);
+        Assert.Contains("<DupRef Enabled=\"false\"", saved);
+        Assert.Contains("<Lines Enabled=\"false\"", saved);
+        Assert.All(DimensionAlgorithmSettings.Load(path).DebugEnabled.Values, Assert.False);
+        settings.LineSelectionEnabled = true;
+        settings.LinesEnabled = true;
+        Assert.True(settings.TrySave(path));
+        DimensionAlgorithmSettings enabled = DimensionAlgorithmSettings.Load(path);
+        Assert.True(enabled.IsEnabled(DimStep.DupRef));
+        Assert.True(enabled.IsEnabled(DimStep.Lines));
+        Assert.DoesNotContain("<DupRef", File.ReadAllText(path));
+        Assert.DoesNotContain("<Lines", File.ReadAllText(path));
+    }
+
     private readonly TempDirectory _temp = new();
 
     public void Dispose() => _temp.Dispose();
@@ -138,7 +177,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(DimStep.Offset, loaded.Steps[1].Step);
         Assert.True(loaded.Steps[1].Enabled); // этап комнаты выполняется всегда
         Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^1]);
-        Assert.True(loaded.DebugEnabled[DimStep.Faces]);
+        Assert.False(loaded.DebugEnabled[DimStep.Faces]);
         Assert.False(loaded.Shown[DimStep.Faces]);
         Assert.True(loaded.TrySave(path));
         Assert.Equal(loaded.Steps, DimensionAlgorithmSettings.Load(path).Steps);

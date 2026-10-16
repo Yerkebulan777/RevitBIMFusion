@@ -17,7 +17,7 @@ public class PairPackingMergeTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
         // Препятствий нет ни у склейки, ни у родителей: запас не изменился — f0.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f0 v1 b0 ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f0 v1 b0 wb0 ReachShare=0)"));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class PairPackingMergeTests
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
         // Перегородка между подписями запас не съедает: он тот же, что у родителей.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f0 v1 b0 ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" t1 f0 v1 b0 wb0 ReachShare=0)"));
     }
 
     [Fact]

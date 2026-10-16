@@ -55,6 +55,18 @@ internal sealed class DimensionAlgorithmSettings
     // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 12 (Shown[Dimensions]).
     public bool DimensionsCategoryShown { get; set; }
 
+    public bool LineSelectionEnabled { get; set; } = true;
+
+    public bool LinesEnabled { get; set; } = true;
+
+    internal bool IsEnabled(DimStep step) => step switch
+    {
+        DimStep.DupRef => LineSelectionEnabled,
+        DimStep.Lines => LinesEnabled,
+        DimStep.Analysis => AnalysisEnabled,
+        _ => Steps.All(state => state.Step != step || state.Enabled),
+    };
+
     // Отчёт в AutoDimensionAnalysis.md после раскладки. В файл не пишется: включает пользователь
     // в Settings, держится до закрытия Revit (AnalysisThisSession).
     public bool AnalysisEnabled { get; set; } = AnalysisThisSession;
@@ -139,6 +151,8 @@ internal sealed class DimensionAlgorithmSettings
 
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
+        settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || FlagOn(selection, "Enabled");
+        settings.LinesEnabled = root.Element(nameof(DimStep.Lines)) is not { } lines || FlagOn(lines, "Enabled");
         // Старый файл без своего элемента: категория «Размеры» была привязана к слою этапа 12, видимому только при его отладке.
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
             ? FlagOn(dimensionsCategory)
@@ -201,6 +215,14 @@ internal sealed class DimensionAlgorithmSettings
 
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
         var root = new XElement(RootName);
+        if (!LineSelectionEnabled)
+        {
+            root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));
+        }
+        if (!LinesEnabled)
+        {
+            root.Add(new XElement(nameof(DimStep.Lines), new XAttribute("Enabled", false)));
+        }
         if (!Steps.SequenceEqual(DefaultSteps()))
         {
             root.Add(steps);
@@ -264,6 +286,10 @@ internal sealed class DimensionAlgorithmSettings
 
     private void NormalizeVisibility()
     {
+        foreach (DimStep step in DebugEnabled.Keys.ToArray())
+        {
+            DebugEnabled[step] &= IsEnabled(step);
+        }
         var categories = DimensionVisibility.Categories(DebugEnabled.Values, RoomCategoryShown, DimensionsCategoryShown);
         RoomCategoryShown = categories.Rooms;
         DimensionsCategoryShown = categories.Dimensions;

@@ -6,6 +6,45 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DimensionStepRowTests
 {
+    [Theory]
+    [InlineData(DimStep.Faces)]
+    [InlineData(DimStep.CrossMerge)]
+    [InlineData(DimStep.DupRef)]
+    [InlineData(DimStep.Lines)]
+    [InlineData(DimStep.Analysis)]
+    internal void DisablingStageClearsDebugAndVisibility(DimStep step)
+    {
+        var row = new StepRow(step, string.Empty) { DebugEnabled = true, Shown = true };
+        var notifications = new List<string?>();
+        row.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
+
+        Assert.True(row.CanToggle);
+        row.Enabled = false;
+        Assert.False(row.Enabled);
+        Assert.False(row.DebugEnabled);
+        Assert.False(row.CanShow);
+        Assert.False(row.Shown);
+        Assert.Contains(nameof(StepRow.DebugEnabled), notifications);
+        Assert.Contains(nameof(StepRow.CanShow), notifications);
+        Assert.Contains(nameof(StepRow.Shown), notifications);
+
+        row.DebugEnabled = true;
+        row.Shown = true;
+        Assert.False(row.DebugEnabled);
+        Assert.False(row.Shown);
+        row.Enabled = true;
+        Assert.False(row.DebugEnabled);
+        Assert.False(row.Shown);
+    }
+
+    [Fact]
+    public void UiNumbersFollowExecutionOrderWithoutChangingLayerIds()
+    {
+        DimStep[] steps = [DimStep.DupRef, DimStep.Lines, DimStep.Dimensions, DimStep.Text, DimStep.Analysis];
+        Assert.Equal(new[] { "11", "12", "13", "14", "15" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
+        Assert.Equal(16, (int)DimStep.Lines);
+    }
+
     [Fact]
     public void RoomStepsStayEnabledAndLockedInSettings()
     {

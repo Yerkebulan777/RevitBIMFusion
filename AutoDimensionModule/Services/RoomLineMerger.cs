@@ -56,6 +56,9 @@ internal static class RoomLineMerger
     private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, DimLineContext context)
     {
         const string style = DimLineStyles.CrossMerge;
+        DimLineJournal.Note(style, "Коэффициенты (больше — лучше): линия g=зазор a=площадь c=центр d=плотность k=коллизии; "
+            + "пара r=комнаты h=пропорция u=уникальность o=перекрытие s=нормали l=длина p=близость w=свои стены "
+            + "t=ряды (вне суммы) f=запас текста v=коллинеарность b=общие грани wb=стены между (-1/0) ReachShare=охват");
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
@@ -218,7 +221,7 @@ internal static class RoomLineMerger
         PairTextPacking.Result text = context.References.Packing(joined, packing, boundary, dimensionLines);
         PairTextPacking.Result leftText = cached.Left;
         PairTextPacking.Result rightText = cached.Right;
-        DimPairScore pairScore = PairScore(left, right) with
+        DimPairScore pairScore = PairScore(left, right, walls) with
         {
             DensityRows = text.DensityRows,
             TextMargin = PairTextPacking.MarginShare(text, leftText, rightText),
@@ -315,7 +318,7 @@ internal static class RoomLineMerger
     private readonly record struct ParentText(HashSet<long> Ids, PairTextPacking.Segment[] Boundary, PairTextPacking.Result Left, PairTextPacking.Result Right);
 
     // Коэффициенты пары по геометрии и граням родителей; бонусы склейки (l h u t f) добавляет вызывающий.
-    private static DimPairScore PairScore(DimLine left, DimLine right)
+    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
@@ -326,6 +329,8 @@ internal static class RoomLineMerger
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
             SharedFaces = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces),
+            WallBetween = (PlanWallAxes.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
+                ?? PlanWallAxes.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is null ? 0 : -1,
         };
     }
 

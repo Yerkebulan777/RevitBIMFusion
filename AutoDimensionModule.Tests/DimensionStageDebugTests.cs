@@ -41,9 +41,10 @@ public sealed class DimensionStageDebugTests : IDisposable
             Assert.True(settings.TrySave(path));
             DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-            bool expectedShown = shown && DimensionAlgorithmSettings.CanShowLayer(step, debugEnabled);
-            Assert.Equal(debugEnabled, loaded.DebugEnabled[step]);
-            Assert.Equal(debugEnabled, loaded.AnyDebugEnabled);
+            bool expectedDebug = debugEnabled && loaded.IsEnabled(step);
+            bool expectedShown = shown && DimensionAlgorithmSettings.CanShowLayer(step, expectedDebug);
+            Assert.Equal(expectedDebug, loaded.DebugEnabled[step]);
+            Assert.Equal(expectedDebug, loaded.AnyDebugEnabled);
             Assert.Equal(expectedShown, loaded.Shown[step]);
             Assert.All(loaded.DebugEnabled.Where(pair => pair.Key != step), pair => Assert.False(pair.Value));
         }
@@ -86,7 +87,7 @@ public sealed class DimensionStageDebugTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.Equal(Enum.GetValues<DimStep>().Length, loaded.DebugEnabled.Count);
-        Assert.True(loaded.DebugEnabled[DimStep.Analysis]);
+        Assert.False(loaded.DebugEnabled[DimStep.Analysis]);
         Assert.True(loaded.DebugEnabled[DimStep.SmallRoom]);
         Assert.True(loaded.AnyDebugEnabled);
         Assert.False(loaded.DebugEnabled[DimStep.Contour]);

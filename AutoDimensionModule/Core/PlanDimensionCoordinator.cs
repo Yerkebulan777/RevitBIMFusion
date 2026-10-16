@@ -89,7 +89,8 @@ public static class PlanDimensionCoordinator
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts,
         PlanViewRun run,
-        Dictionary<int, PreparedDimensionReferences> prepared)
+        Dictionary<int, PreparedDimensionReferences> prepared,
+        bool filterEnabled)
     {
         DimLine[] lines = [.. rooms, .. perimeter];
         CollectedReferences[] collected = CollectDuplicateCandidates(view, lines, cache, hosts, run);
@@ -118,7 +119,8 @@ public static class PlanDimensionCoordinator
                 DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: исключено кандидатов граней " + decision.References.ExcludedFaces.Length);
             }
 
-            if (decision.Removal is DuplicateLineFilter.Removal removal)
+            // Подготовленные грани нужны созданию размеров и при выключенном отборе линий.
+            if (filterEnabled && decision.Removal is DuplicateLineFilter.Removal removal)
             {
                 NoteDuplicateRemoval(lines, i, removal);
             }
@@ -248,7 +250,7 @@ public static class PlanDimensionCoordinator
                         () => RoomBoundaryPipeline.Build(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
                     (roomLines, perimeterLines) = DimensionRunProfile.Time(
                         DimensionSettingsCatalog.Title(DimStep.DupRef),
-                        () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
+                        () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
                 }
                 DimLineJournal.Snap(DimLineStyles.Lines, roomLines, perimeterLines);
                 LogLinesFingerprint(roomLines, perimeterLines);

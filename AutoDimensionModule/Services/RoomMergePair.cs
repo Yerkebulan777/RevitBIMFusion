@@ -115,7 +115,7 @@ internal static class RoomMergePair
             ? pair.LoserAxis().Span
             : pair.SpanAt(pair.AxisPerp);
 
-    // Стеновые правила одни для всех склеек (07, 09, 10): стена между линиями, свои стены, пол 300 мм, ось на линии, сдвиг.
+    // Стеновые правила одни для всех склеек (07, 09, 10): свои стены, пол 300 мм, ось на линии, сдвиг.
     // preferred — ось этапа (PreferredInside / PreferredPlan). Возвращает ось (сдвинута ли) или причину отказа.
     internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) WallRuledAxis(
         MergeFrame pair,
@@ -124,14 +124,6 @@ internal static class RoomMergePair
         ILookup<long, PlanWallAxes.Axis> own,
         bool allowShift)
     {
-        // Стена между линиями, которая перекрывает линию вдоль больше WallBetweenMaxMm: пары нет при любой оси, в том числе на самой стене.
-        // Для коллинеарных пар тоже: правило «в любом случае».
-        if ((PlanWallAxes.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
-                ?? PlanWallAxes.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is PlanWallAxes.Axis between)
-        {
-            return (null, false, "wall-between " + between.HostId);
-        }
-
         // Коллинеарные в пределах 50 мм: ось не сдвигается, свои стены и пол не проверяются.
         if (pair.ParallelWithin(CollinearSameLineMm))
         {
@@ -220,15 +212,7 @@ internal static class RoomMergePair
     // На 10 проверяется заданная ось: запасная ось не участвует в сравнении трёх позиций.
     internal static string? PlanAxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis,
         IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
-    {
-        if ((PlanWallAxes.WallBetween(pair.Frame.Span, pair.ItemSpan, walls)
-                ?? PlanWallAxes.WallBetween(pair.ItemSpan, pair.Frame.Span, walls)) is PlanWallAxes.Axis between)
-        {
-            return "wall-between " + between.HostId;
-        }
-
-        return pair.ParallelWithin(CollinearSameLineMm) ? null : AxisMiss(pair, axis, walls, own);
-    }
+        => pair.ParallelWithin(CollinearSameLineMm) ? null : AxisMiss(pair, axis, walls, own);
 
     internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) ShiftPlanAxis(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan middle, IReadOnlyList<PlanWallAxes.Axis> walls,
@@ -310,7 +294,6 @@ internal static class RoomMergePair
     }
 
     // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. null — обе нельзя.
-    // Стену между линиями здесь не ищем: пара целиком уже проверена в WallRuledAxis, а между осью на линии и самой линией стен нет.
     private static RoomLineCornerJoin.AxisSpan? AxisOnLine(
         MergeFrame pair,
         IReadOnlyList<PlanWallAxes.Axis> walls,
@@ -339,8 +322,7 @@ internal static class RoomMergePair
         return PlanWallAxes.AxisGapMm(mid.Reversed, walls) > PlanWallAxes.AxisGapMm(mid, walls) ? -1 : 1;
     }
 
-    // Почему ось не годится: свои стены, стена у оси или стена между ней и линиями пары. null — годится.
-    // Стена между осью и линией проверяется для любой оси, но на осях линий пара уже отсечена; здесь её видит только сдвинутая ось.
+    // Почему ось не годится: свои стены или стена у оси. null — годится.
     private static string? AxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
     {
         if (OwnWallMiss(pair, axis.PerpOffset, own) is string ownMiss)
@@ -353,10 +335,7 @@ internal static class RoomMergePair
             return NearWallText(block);
         }
 
-        // Стена между новой осью и линией, которая не на этой оси: у линии на оси диапазон пустой, поэтому проверяем обе.
-        PlanWallAxes.Axis? direct = PlanWallAxes.WallBetween(axis, pair.Frame.Span, walls)
-            ?? PlanWallAxes.WallBetween(axis, pair.ItemSpan, walls);
-        return direct is null ? null : "wall-between " + direct.Value.HostId;
+        return null;
     }
 
     private static string NearWallText(PlanWallAxes.ParallelWallBlock block)

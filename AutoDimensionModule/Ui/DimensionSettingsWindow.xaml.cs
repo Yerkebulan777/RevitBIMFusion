@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок и включение шагов 03, 05–10, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок шагов, выполнение 03, 10–12 и 15, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
@@ -138,7 +138,7 @@ public partial class DimensionSettingsWindow : Window
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
-        => _steps.Add(new StepRow(step, section) { DebugEnabled = settings.DebugEnabled[step], Shown = settings.Shown[step] });
+        => _steps.Add(new StepRow(step, section) { Enabled = settings.IsEnabled(step), DebugEnabled = settings.DebugEnabled[step], Shown = settings.Shown[step] });
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
 
@@ -317,6 +317,14 @@ public partial class DimensionSettingsWindow : Window
             else if (step.Step == DimStep.Analysis)
             {
                 settings.AnalysisEnabled = step.Enabled;
+            }
+            else if (step.Step == DimStep.DupRef)
+            {
+                settings.LineSelectionEnabled = step.Enabled;
+            }
+            else if (step.Step == DimStep.Lines)
+            {
+                settings.LinesEnabled = step.Enabled;
             }
         }
 

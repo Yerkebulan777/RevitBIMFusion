@@ -69,10 +69,11 @@ public sealed class MergeAxisWallTests
     }
 
     [Fact]
-    public void FiftyMillimetreExceptionStillForbidsWallBetweenParents()
+    public void FiftyMillimetrePairCanMergeWithWallBetweenPenalty()
     {
-        Assert.Equal(2, RoomLineMerger.Merge([Line(1, 0, length: 2000), Line(2, 40, length: 2000)],
-            Context(new DimensionReferenceCounter { PackingResult = line => F(line, 1) }, [Wall(20, 100)])).Count);
+        using var pairMin = new PairMinScoreScope();
+        Assert.Single(RoomLineMerger.Merge([Line(1, 0, length: 2000), Line(2, 40, length: 2000)],
+            Context(new DimensionReferenceCounter { PackingResult = line => F(line, 1) }, [Wall(20, 100)])));
     }
 
     [Theory]

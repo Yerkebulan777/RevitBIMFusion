@@ -109,6 +109,7 @@
               <CheckBox IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
                         IsEnabled="{Binding CanToggle}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
               <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
+                        IsEnabled="{Binding Enabled}"
                         VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
               <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
                         IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"

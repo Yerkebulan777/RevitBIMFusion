@@ -252,12 +252,12 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
-    // Шаг 06: стена между линиями, которая перекрывает линию вдоль больше WallBetweenMaxMm (1000 мм), — пары нет, как у 10.
+    // Стена между линиями не запрещает склейку внутри помещения; прижим по-прежнему проверяется.
     [Theory]
     [InlineData(500, 1)]
     [InlineData(1000, 1)]
-    [InlineData(1500, 2)]
-    public void InsideRoomMergeBlocksPairWhenWallCoversAboveMaxMm(int wallLengthMm, int expectedCount)
+    [InlineData(1500, 1)]
+    public void InsideRoomMergeAllowsWallBetween(int wallLengthMm, int expectedCount)
     {
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
@@ -338,23 +338,28 @@ public sealed class MergeInsideRoomTests
     }
 
     // Линии по разные стороны стены (y = 0): первая на +250 мм (0…3000), вторая на −250 мм (3000…4000), обе нормалями вверх.
-    // Стена идёт вдоль первой линии на wallLengthMm. Перекрытие больше WallBetweenMaxMm (1000 мм) — пары нет при любой оси;
-    // 1000 мм и меньше — склейка идёт (ось уезжает от стены до 300 мм).
+    // Стена идёт вдоль первой линии на wallLengthMm. Пара может склеиться и со штрафом wb = −1; ось отступает от стены до 300 мм.
     [Theory]
     [InlineData(500, 1)]
     [InlineData(1000, 1)]
     [InlineData(1500, 2)]
     [InlineData(3000, 2)]
-    public void WallBetweenPairBlocksOnlyAboveMaxMm(int wallLengthMm, int expectedCount)
+    public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallLengthMm, int expectedCount)
     {
         using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
+        DimLineJournal.Lines.Clear();
         List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(wall));
 
         Assert.Equal(expectedCount, merged.Count);
+        Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
+        if (expectedCount == 2)
+        {
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" wb-1 "));
+        }
     }
 
     // Параллельная стена ближе 500 мм к сдвинутой оси, но пары вдоль не перекрывает (далеко по длине): сдвиг проходит, ось на 300 мм.

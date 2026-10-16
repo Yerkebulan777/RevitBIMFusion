@@ -13,7 +13,7 @@ public sealed class RoomMergePairTests
     private const long Room = 10;
 
     [Fact]
-    public void WallBetweenAboveMaxMmRejectsPair()
+    public void WallBetweenDoesNotRejectAxis()
     {
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250);
@@ -23,9 +23,10 @@ public sealed class RoomMergePairTests
         (RoomLineCornerJoin.AxisSpan? axis, bool shifted, string why) = RoomMergePair.WallRuledAxis(
             pair, pair.SpanAt(pair.AxisPerp), [wall], NoOwn(), allowShift: true);
 
-        Assert.Null(axis);
-        Assert.False(shifted);
-        Assert.Equal("wall-between 1", why);
+        Assert.NotNull(axis);
+        Assert.True(shifted);
+        Assert.Empty(why);
+        Assert.Null(RoomMergePair.PlanAxisMiss(pair, pair.SpanAt(Mm(500)), [wall], NoOwn()));
     }
 
     [Fact]

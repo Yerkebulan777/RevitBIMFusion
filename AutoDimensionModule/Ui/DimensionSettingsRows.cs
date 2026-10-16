@@ -23,8 +23,7 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Section { get; }
 
-    // Номер слоя «NN DIM …». При перестановке строки не меняется.
-    public string Order => ((int)Step).ToString("00");
+    public string Order => DimensionSettingsCatalog.Number(Step);
 
     public string Name => DimensionSettingsCatalog.Title(Step);
 
@@ -49,8 +48,8 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
-    // Анализ не переставляется, но выключается. Этапы комнаты выполняются всегда: флажок заблокирован включённым.
-    public bool CanToggle => (IsMovable || Step == DimStep.Analysis) && !DimensionSettingsCatalog.IsRoomStep(Step);
+    // Отбор, итоговые линии и анализ выключаются без перестановки; этапы комнаты выполняются всегда.
+    public bool CanToggle => (IsMovable || Step is DimStep.DupRef or DimStep.Lines or DimStep.Analysis) && !DimensionSettingsCatalog.IsRoomStep(Step);
 
     public bool CanShow => _visibility.CanShow;
 
@@ -59,7 +58,7 @@ public sealed class StepRow : INotifyPropertyChanged
         get => _visibility.DebugEnabled;
         set
         {
-            _visibility = _visibility.WithDebug(value);
+            _visibility = _visibility.WithDebug(value && Enabled);
             if (!CanShow)
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
@@ -81,6 +80,10 @@ public sealed class StepRow : INotifyPropertyChanged
             }
 
             _enabled = value;
+            if (!value && DebugEnabled)
+            {
+                DebugEnabled = false;
+            }
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Enabled)));
         }
     }
@@ -118,9 +121,9 @@ public sealed class StepRow : INotifyPropertyChanged
                 row.Enabled = true;
                 rows[i] = row;
             }
-            else if (rows[i].Step == DimStep.Analysis)
+            else if (rows[i].CanToggle)
             {
-                rows[i].Enabled = defaults.AnalysisEnabled;
+                rows[i].Enabled = defaults.IsEnabled(rows[i].Step);
             }
         }
     }
@@ -206,7 +209,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         }
     }
 
-    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => ((int)step).ToString("00") + " " + DimensionSettingsCatalog.Title(step)));
+    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => DimensionSettingsCatalog.Number(step) + " " + DimensionSettingsCatalog.Title(step)));
 
     public string RangeText
     {

@@ -163,9 +163,8 @@ internal static class DimensionThresholds
     // Прежний зазор пары и сторона сдвига его не ослабляют.
     // Коллинеарные в пределах RoomMergePair.CollinearSameLineMm (50 мм) пол не проверяют: ось не сдвигается.
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
-    // 07, 09, 10: стена строго между осями пары блокирует склейку,
-    // только если перекрывает линию вдоль больше порога (целые мм, от каждой линии отдельно).
-    // Ровно порог и меньше — не блокирует.
+    // 10: перекрытие стенами строго между исходными осями больше порога — штраф пары wb = −1.
+    // Целые мм, от каждой линии отдельно; ровно порог и меньше — wb = 0.
     public static double WallBetweenMaxMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
