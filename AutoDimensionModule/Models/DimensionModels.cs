@@ -50,6 +50,9 @@ internal sealed record DimLine(
     // Номер в логе прогона. Склейка в помещение получает новый; родителей помнит DimLineJournal.
     public int TraceId { get; init; }
 
+    // Число успешных склеек в истории линии; копии record сохраняют счётчик.
+    public int MergeCount { get; init; } = 0;
+
     // Шаг 12: число общих граней и TraceId партнёров; в логе dup=N #партнёры.
     internal int DuplicateFaces { get; init; }
 

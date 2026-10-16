@@ -188,7 +188,7 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    // 11: минимумы проверяются без ReachShare (сумма до 17); при выборе охват добавляет до 1 балла.
+    // 11: минимумы проверяются без MergeCoefficient (сумма до 17); при выборе коэффициент числа склеек родителей добавляет до 1 балла.
     public static double MergeMinScore { get; set; } = 4;
 
     // 11: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.

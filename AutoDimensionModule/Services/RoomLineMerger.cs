@@ -48,9 +48,9 @@ internal static class RoomLineMerger
     }
 
     // Очередь — большая изопериметрическая площадь первыми (средняя по помещениям, нет помещений — 0); при равной площади — менее плотные. Дальше порядок входа.
-    // Голова сравнивает полный счёт допустимых осей и соседей, включая ReachShare. Склейка встаёт в конец очереди.
+    // Голова сравнивает полный счёт допустимых осей и соседей с коэффициентом склеек родителей. Склейка встаёт в конец очереди.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
-    // TryJoin проверяет геометрию и стены без замеров; Reach использует только эту проверку.
+    // TryJoin проверяет геометрию и стены без замеров.
     // Счёт: линия ≥ MergeLineMinScore, пара ≥ MergePairMinScore, сумма ≥ MergeMinScore. В options попадают только прошедшие.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, DimLineContext context)
@@ -58,7 +58,7 @@ internal static class RoomLineMerger
         const string style = DimLineStyles.CrossMerge;
         DimLineJournal.Note(style, "Коэффициенты (больше — лучше): линия g=зазор a=площадь c=центр d=плотность k=коллизии; "
             + "пара Rooms=комнаты Overlap=перекрытие Shift=нормали Proximity=близость Collinearity=коллинеарность SharedFaces=общие грани WallBetween=стены между (+1 нет, 0, -1 перекрытие больше порога); "
-            + "результат Proportion=пропорция Unique=уникальность Length=длина OwnWall=свои стены DensityRows=ряды (вне суммы) TextMargin=запас текста; ReachShare=охват");
+            + "результат Proportion=пропорция Unique=уникальность Length=длина OwnWall=свои стены DensityRows=ряды (вне суммы) TextMargin=запас текста; MergeCoefficient=число склеек родителей / 10, не больше 1, после минимумов");
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
@@ -110,7 +110,8 @@ internal static class RoomLineMerger
                             attempt, lines[head], lines[candidate], pairScore, context, faceUsage, packing, dimensionLines, ref parents);
                         if (join.Line is DimLine joined)
                         {
-                            options.Add(new JoinOption(candidate, joined, join.Kind, 0, pairScore, mergeScore, join.Oppose));
+                            double coefficient = Math.Min((lines[head].MergeCount + lines[candidate].MergeCount) / 10.0, 1.0);
+                            options.Add(new JoinOption(candidate, joined, join.Kind, coefficient, pairScore, mergeScore, join.Oppose));
                         }
                         else if (join.Why.Length > 0)
                         {
@@ -119,7 +120,7 @@ internal static class RoomLineMerger
                     }
                 }
 
-                found = Best(options, lines, context, shift);
+                found = Best(options, lines);
                 if (found is not null)
                 {
                     break;
@@ -156,8 +157,8 @@ internal static class RoomLineMerger
             DimLineJournal.Note(style, "#" + lines[head].TraceId + "+#" + lines[partner].TraceId
                 + "→#" + merged.TraceId + " " + best.Kind
                 + (best.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
-                + " reach " + ReachText(best.Reach) + " score " + DimLineScore.Format(best.Total)
-                + " (" + best.Line.Score + " + " + best.Pair + " + " + best.Merge + " ReachShare=" + DimLineScore.Format(best.ReachShare) + ")"
+                + " merges " + merged.MergeCount + " score " + DimLineScore.Format(best.Total)
+                + " (" + best.Line.Score + " + " + best.Pair + " + " + best.Merge + " MergeCoefficient=" + DimLineScore.Format(best.Coefficient) + ")"
                 + AlternativesText(options, partner, lines) + MissText(misses));
         }
 
@@ -291,7 +292,7 @@ internal static class RoomLineMerger
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
     // Прежний минимум пары относится к сумме DimPairScore и DimMergeScore.
-    // Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи прошли правило как пара с головой.
+    // Ровно порог берётся. Коэффициент склеек добавляется только после всех минимумов.
     internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, DimMergeScore merge, double minScore)
     {
         double lineMin = DimensionThresholds.MergeLineMinScore;
@@ -339,29 +340,19 @@ internal static class RoomLineMerger
     }
 
     // Pair — исходные линии; Merge и Line.Score — результат в выбранной позиции.
-    // Reach — сколько ещё соседей головы эта склейка возьмёт.
-    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimPairScore Pair, DimMergeScore Merge, string? Oppose = null)
+    // Coefficient — история успешных склеек родителей, без новой склейки.
+    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, double Coefficient, DimPairScore Pair, DimMergeScore Merge, string? Oppose = null)
     {
-        public double ReachShare => Reach / 5.0;
+        public double BaseScore => Line.Score!.Value.Total + Pair.Total + Merge.Total;
 
-        public double Total => Line.Score!.Value.Total + Pair.Total + Merge.Total + ReachShare;
+        public double Total => BaseScore + Coefficient;
     }
 
     // Сначала полный счёт осей каждой пары; в допуске от максимума — первая ось, затем меньший TraceId соседа.
     private static JoinOption? Best(
         List<JoinOption> options,
-        List<DimLine> lines,
-        DimLineContext context,
-        bool shift)
+        List<DimLine> lines)
     {
-        int[] partners = [.. options.Select(static option => option.Partner).Distinct()];
-        for (int i = 0; i < options.Count; i++)
-        {
-            JoinOption option = options[i];
-            int reach = Reach(option, partners, lines, context, shift);
-            options[i] = option with { Reach = reach };
-        }
-
         List<JoinOption> chosen = [];
         foreach (IGrouping<int, JoinOption> positions in options.GroupBy(static option => option.Partner))
         {
@@ -413,40 +404,13 @@ internal static class RoomLineMerger
         return [.. boundary];
     }
 
-    // Сколько других допустимых соседей головы склейка ещё возьмёт. Только да/нет: склейка не меряется и не считается.
-    private static int Reach(
-        JoinOption option,
-        IReadOnlyList<int> partners,
-        List<DimLine> lines,
-        DimLineContext context,
-        bool shift)
-    {
-        int reach = 0;
-        foreach (int partner in partners)
-        {
-            if (partner != option.Partner
-                && TryJoin(option.Line, lines[partner], context.GapWalls, context.Own, shift).Any(static join => join.Line is not null))
-            {
-                reach++;
-                if (reach == 5)
-                {
-                    break;
-                }
-            }
-        }
-
-        return reach;
-    }
-
-    private static string ReachText(int reach) => reach >= 5 ? "5+" : reach.ToString(CultureInfo.InvariantCulture);
-
     private static string AlternativesText(List<JoinOption> options, int partner, List<DimLine> lines)
     {
         string[] alternatives = [.. options
             .Where(option => option.Partner != partner)
             .Select(option => "#" + lines[option.Partner].TraceId + " " + option.Kind
                 + (option.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
-                + " reach " + ReachText(option.Reach) + " ReachShare=" + DimLineScore.Format(option.ReachShare)
+                + " MergeCoefficient=" + DimLineScore.Format(option.Coefficient)
                 + " score " + DimLineScore.Format(option.Total))];
         return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
     }
@@ -785,6 +749,7 @@ internal static class RoomLineMerger
 
         return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, DimLine.UnionRooms(frame, item))
         {
+            MergeCount = frame.MergeCount + item.MergeCount + 1,
             Weight = weightSource.Weight,
             HostId = weightSource.HostId,
             WeightWhy = weightSource.WeightWhy,
