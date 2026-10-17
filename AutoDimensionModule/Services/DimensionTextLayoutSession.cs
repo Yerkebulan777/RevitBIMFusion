@@ -190,9 +190,10 @@ internal sealed class DimensionTextLayoutSession(
         double segMm = UnitManager.FootToMm(label.Length);
         double widthMm = UnitManager.FootToMm(label.Width);
         string role = $"{trace.Role.Kind} к={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" столбик={trace.Role.StackGroupId}" : string.Empty);
-        // У коротких пометки «уехал вдоль» нет — только Fit.
+        // У коротких пометки «уехал вдоль» нет — только Fit, сдвинутый на линии.
         bool fitAlong = LabelClassifier.IsFit(label)
             && chosen is not null
+            && chosen.Row == 0
             && Math.Abs(chosen.AlongShift) > LabelLayoutConfig.GeometryTolerance;
         string place = chosen is null
             ? "места нет, штатная позиция"

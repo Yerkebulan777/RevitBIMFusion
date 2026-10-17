@@ -41,11 +41,12 @@ public sealed class LabelPlacementProbeTests
     {
         var label = Label() with { Length = length, Width = width, Height = height };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
-        Assert.Equal(expectedMaxStep, candidates.Max(candidate => candidate.Step));
-        Assert.Equal(1 + (2 * expectedMaxStep), candidates.Count);
-        Assert.All(candidates.Where(candidate => candidate.Step > 0), candidate =>
+        LabelCandidate[] onLine = [.. candidates.Where(candidate => candidate.Row == 0)];
+        Assert.Equal(expectedMaxStep, onLine.Max(candidate => candidate.Step));
+        Assert.Equal(1 + (2 * expectedMaxStep), onLine.Length);
+        Assert.All(onLine.Where(candidate => candidate.Step > 0), candidate =>
             Assert.True(Math.Abs(candidate.AlongShift) + (width / 2) + (0.5 * height) <= (length / 2) + 1e-9));
-        Assert.Equal(label.DefaultPosition, Assert.Single(candidates, candidate => candidate.Step == 0).Position);
+        Assert.Equal(label.DefaultPosition, Assert.Single(onLine, candidate => candidate.Step == 0).Position);
     }
 
     [Theory]
@@ -67,7 +68,7 @@ public sealed class LabelPlacementProbeTests
             DefaultPosition = origin + (along * initialAlong) + along.Perp,
         };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
-        LabelCandidate[] moved = [.. candidates.Where(candidate => candidate.Step > 0)];
+        LabelCandidate[] moved = [.. candidates.Where(candidate => candidate.Step > 0 && candidate.Row == 0)];
         Assert.NotEmpty(moved);
         Assert.All(moved, candidate =>
         {

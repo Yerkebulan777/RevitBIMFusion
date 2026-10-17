@@ -300,7 +300,7 @@ internal static class LabelBatchLayout
             }
         }
 
-        // Fit: вдоль занято — штатная всё равно в модели; держим её препятствием для следующих.
+        // Fit: места нет ни на линии, ни в рядах — штатная всё равно в модели; держим её препятствием для следующих.
         if (LabelClassifier.IsFit(label))
         {
             batch.Placements[i] = batch.Defaults[i];

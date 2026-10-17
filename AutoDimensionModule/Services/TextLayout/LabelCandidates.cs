@@ -137,12 +137,15 @@ internal static class LabelCandidates
                 {
                     slots.Add(new Slot(0, step, -1, 1));
                 }
-
                 if (Math.Abs(defaultAlong + shift) <= maxShift + LabelLayoutConfig.GeometryTolerance)
                 {
                     slots.Add(new Slot(0, step, 1, 1));
                 }
             }
+
+            // Линия занята (коллизия): ряды обеих сторон, как у одиночного короткого.
+            AddRaised(slots, AlongDirection.Both, 1);
+            AddRaised(slots, AlongDirection.Both, -1);
             return;
         }
 

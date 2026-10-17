@@ -8,21 +8,24 @@ namespace AutoDimensionModule.Tests;
 public class LabelBatchLayoutTests
 {
     [Fact]
-    public void FitPoolIsStaffThenAlongWithinSegmentNoRows()
+    public void FitPoolIsStaffThenAlongWithinSegmentThenRaisedRows()
     {
         var label = Label(0, 0, 0, 10);
         var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
         Assert.Equal(LabelCandidates.Default(label), candidates[0]);
         Assert.False(candidates[0].HasLeader);
         double maxShift = label.Length * 0.5;
-        Assert.All(candidates, c =>
+        Assert.All(candidates.Where(c => c.Row == 0), c =>
         {
-            Assert.Equal(0, c.Row);
             Assert.Equal(1, c.Side);
             Assert.True(Math.Abs(c.AlongShift) <= maxShift + LabelLayoutConfig.GeometryTolerance);
         });
-        Assert.Contains(candidates, c => c.AlongShift < 0);
-        Assert.Contains(candidates, c => c.AlongShift > 0);
+        Assert.Contains(candidates, c => c.AlongShift < 0 && c.Row == 0);
+        Assert.Contains(candidates, c => c.AlongShift > 0 && c.Row == 0);
+        Assert.Contains(candidates, c => c.Row == 1 && c.Side == 1);
+        Assert.Contains(candidates, c => c.Row == 1 && c.Side == -1);
+        int lastLine = candidates.Select((candidate, index) => (candidate, index)).Last(pair => pair.candidate.Row == 0).index;
+        Assert.All(candidates.Skip(lastLine + 1), c => Assert.True(c.Row > 0));
     }
 
     [Fact]
@@ -58,6 +61,17 @@ public class LabelBatchLayoutTests
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(LabelCandidates.Default(fit), result.Placements[0]);
         Assert.False(result.Placements[0]!.HasLeader);
+    }
+
+    [Fact]
+    public void FitRisesToRowsWhenLineIsBlocked()
+    {
+        LayoutLabel fit = Label(0, 0, 0, 10);
+        var wall = LabelQuad.FromBox(new XyBox(-10, -0.6, 10, 0.6));
+        LabelLayoutResult result = LabelBatchLayout.Run([fit], [[wall]]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.True(result.Placements[0]!.Row > 0);
+        Assert.True(result.Placements[0]!.HasLeader);
     }
 
     [Fact]
