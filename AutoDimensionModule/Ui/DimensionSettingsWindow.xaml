@@ -92,7 +92,6 @@
           <Style TargetType="ListBoxItem">
             <Setter Property="Padding" Value="4,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="ToolTip" Value="{Binding Description}"/>
           </Style>
         </ListBox.ItemContainerStyle>
         <ListBox.ItemTemplate>
@@ -187,14 +186,16 @@
           <TextBlock x:Name="ParamTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
 
-      <!-- Подсказка по параметру в фокусе -->
+      <!-- Описание выбранного этапа или параметра -->
       <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
-              BorderThickness="1" Padding="10,8" Margin="0,8,0,0" MinHeight="58">
-        <StackPanel>
-          <TextBlock x:Name="HintTitle" FontWeight="SemiBold" Text="Выберите параметр"/>
-          <TextBlock x:Name="HintText" TextWrapping="Wrap" Margin="0,2,0,0"/>
-          <TextBlock x:Name="HintRange" Style="{StaticResource Caption}" Margin="0,2,0,0"/>
-        </StackPanel>
+              BorderThickness="1" Padding="10,8" Margin="0,8,0,0" Height="168">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <TextBlock x:Name="HintTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="HintText" TextWrapping="Wrap" Margin="0,2,0,0"/>
+            <TextBlock x:Name="HintRange" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+          </StackPanel>
+        </ScrollViewer>
       </Border>
 
       <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">

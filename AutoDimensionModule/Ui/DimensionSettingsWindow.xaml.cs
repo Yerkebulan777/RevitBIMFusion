@@ -159,7 +159,10 @@ public partial class DimensionSettingsWindow : Window
         }
 
         ParamTitle.Text = step.Order + "  " + step.Name;
-        ParamTitle.ToolTip = step.Description;
+        HintTitle.Text = ParamTitle.Text;
+        HintText.Text = step.Description;
+        HintText.ToolTip = null;
+        HintRange.Text = string.Empty;
         List<ThresholdRow> shown = [.. _rows.Where(row => Array.IndexOf(row.Info.Steps, step.Step) >= 0)];
         ParamList.ItemsSource = shown;
         EmptyText.Visibility = shown.Count == 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
