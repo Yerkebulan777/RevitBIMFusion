@@ -17,7 +17,7 @@ public sealed class DimensionTextMetricsTests
 
         Assert.Equal(first, metrics.Get(type));
         Assert.Equal(first, metrics.Get(sameId));
-        Assert.Equal(2, type.ParameterReads);
+        Assert.Equal(3, type.ParameterReads);
         Assert.Equal(0, sameId.ParameterReads);
         Assert.Equal(LabelLayoutConfig.ReferenceHeightFactor, first.Height, 9);
         Assert.Equal(0.8 * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, first.Width, 9);
@@ -55,6 +55,25 @@ public sealed class DimensionTextMetricsTests
         Assert.IsType<InvalidOperationException>(error.InnerException);
         type.Parameters[BuiltInParameter.TEXT_SIZE] = 0.01;
         Assert.True(metrics.Get(type).Height > 0);
-        Assert.Equal(4, type.ParameterReads);
+        Assert.Equal(6, type.ParameterReads);
+    }
+
+    [Fact]
+    public void TypeTextOffsetExtendsReferenceDownwardsWithoutRaisingTop()
+    {
+        var metrics = new DimensionTextMetrics(100);
+        LabelMetrics plain = metrics.Get(new DimensionType(new ElementId(1), 0.01, 1));
+        LabelMetrics shifted = metrics.Get(new DimensionType(new ElementId(2), 0.01, 1, textOffset: 0.02));
+        double offset = 0.02 * 100;
+
+        Assert.Equal(plain.Height + offset, shifted.Height, 9);
+        Assert.Equal(plain.BottomOffset + offset, shifted.BottomOffset, 9);
+        Assert.Equal(plain.TopPad, shifted.TopPad, 9);
+        // Верх эталона (низ глифа плюс верхний пад) остаётся на месте.
+        Assert.Equal(plain.TextOffset, shifted.TextOffset, 9);
+        Assert.Equal(
+            plain.TextOffset - plain.BottomOffset + plain.Height,
+            shifted.TextOffset - shifted.BottomOffset + shifted.Height,
+            9);
     }
 }

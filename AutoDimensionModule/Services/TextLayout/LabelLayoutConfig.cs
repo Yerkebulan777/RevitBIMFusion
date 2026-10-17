@@ -50,9 +50,9 @@ internal static class LabelLayoutConfig
     internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
     // По бокам — ReferencePadFactor; снизу глифа — ReferenceVerticalPadFactor, сверху — ReferenceTopPadFactor.
-    internal const double ReferencePadFactor = 0.015;
-    internal const double ReferenceTopPadFactor = 0.015;
-    internal const double ReferenceVerticalPadFactor = 0.15;
+    internal const double ReferencePadFactor = 0.03;
+    internal const double ReferenceTopPadFactor = 0.03;
+    internal const double ReferenceVerticalPadFactor = 0.3;
     internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceVerticalPadFactor;
 
     // Центр рамки считается в помещении, если оно ближе этого расстояния (проба по кругу).
@@ -109,7 +109,7 @@ internal static class LabelLayoutConfig
     internal static double ReferenceWidth(double sampleWidth, VisibleText text, double pad) =>
         (sampleWidth * SampleChars(text) / SampleCharCount) + (2 * pad);
 
-    internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1)
+    internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1, double typeOffset = 0)
     {
         if (!(glyphHeight > 0) || double.IsInfinity(glyphHeight))
         {
@@ -123,7 +123,8 @@ internal static class LabelLayoutConfig
 
         double side = glyphHeight * ReferencePadFactor;
         double top = glyphHeight * ReferenceTopPadFactor;
-        double bottom = glyphHeight * ReferenceVerticalPadFactor;
+        // Отступ текста типа входит в нижний пад и высоту поровну: верх эталона стоит, низ опускается.
+        double bottom = (glyphHeight * ReferenceVerticalPadFactor) + Math.Max(0, typeOffset);
         return new LabelMetrics(glyphHeight + top + bottom, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, bottom) { SidePad = side, TopPad = top };
     }
 

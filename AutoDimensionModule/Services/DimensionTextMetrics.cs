@@ -24,9 +24,10 @@ internal sealed class DimensionTextMetrics(int viewScale)
         double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;
         Parameter widthParameter = dimensionType.get_Parameter(BuiltInParameter.TEXT_WIDTH_SCALE)
             ?? throw new InvalidOperationException($"Не читается TEXT_WIDTH_SCALE у типа размера «{dimensionType.Name}».");
+        double typeOffset = (dimensionType.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE)?.AsDouble() ?? 0) * viewScale;
         try
         {
-            LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, widthParameter.AsDouble());
+            LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, widthParameter.AsDouble(), typeOffset);
             return metrics with { TextOffset = glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor };
         }
         catch (InvalidOperationException ex)

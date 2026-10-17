@@ -4,6 +4,7 @@ internal enum BuiltInParameter
 {
     TEXT_SIZE,
     TEXT_WIDTH_SCALE,
+    TEXT_DIST_TO_LINE,
 }
 
 internal sealed class Parameter(double value)
@@ -11,7 +12,7 @@ internal sealed class Parameter(double value)
     internal double AsDouble() => value;
 }
 
-internal sealed class DimensionType(ElementId id, double glyphHeight, double widthFactor)
+internal sealed class DimensionType(ElementId id, double glyphHeight, double widthFactor, double textOffset = 0)
 {
     internal ElementId Id { get; } = id;
     internal string Name { get; } = "Test dimension";
@@ -20,6 +21,7 @@ internal sealed class DimensionType(ElementId id, double glyphHeight, double wid
     {
         [BuiltInParameter.TEXT_SIZE] = glyphHeight,
         [BuiltInParameter.TEXT_WIDTH_SCALE] = widthFactor,
+        [BuiltInParameter.TEXT_DIST_TO_LINE] = textOffset,
     };
 
     internal Parameter? get_Parameter(BuiltInParameter parameter)

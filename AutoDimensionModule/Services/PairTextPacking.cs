@@ -146,7 +146,8 @@ internal sealed class PairTextPacking
             double start = _starts[k] + _halfPitch;
             double end = _ends[k] - _halfPitch;
             double top = _metrics.TextOffset - _metrics.BottomOffset + _metrics.Height + _packedRows[k] * rowPitch;
-            quads.Add(Quad(start, end, top - _metrics.Height, top));
+            // Отступ текста типа удлиняет низ эталона вниз; прогноз рисует рамки только от оси.
+            quads.Add(Quad(start, end, Math.Max(0, top - _metrics.Height), top));
             min = Math.Min(min, start);
             max = Math.Max(max, end);
         }

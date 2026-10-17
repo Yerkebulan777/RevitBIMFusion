@@ -298,6 +298,20 @@ public class PairTextPackingTests
         Assert.Equal(500, GapMm(result), 6);
     }
 
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.5)]
+    public void ForecastStripsNeverStartBelowTheAxis(double typeOffset)
+    {
+        // Как PackingMetrics: отступ типа в нижнем паде эталона плюс подъём TextOffset.
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 1, typeOffset: typeOffset).WithTextOffset(typeOffset);
+        var scorer = new PairTextPacking();
+        _ = scorer.Evaluate([0, 10], Frame, metrics, [], [3]);
+        LabelQuad[] quads = scorer.Forecast();
+        Assert.NotEmpty(quads);
+        Assert.All(quads, quad => Assert.True(quad.Center.Y - quad.HalfHeight >= -1e-9, $"низ {quad.Center.Y - quad.HalfHeight} ниже оси"));
+    }
+
     [Fact]
     public void PackedChainCanCheckSeveralRoomBoundaries()
     {

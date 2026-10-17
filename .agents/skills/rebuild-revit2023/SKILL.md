@@ -3,27 +3,27 @@ name: rebuild-revit2023
 description: Rebuild Debug.R23, launch Revit 2023, refresh GitNexus, then commit all changes with a timestamp and push. Use when asked to rebuild this add-in and launch Revit 2023.
 ---
 
-Из корня репозитория выполни:
+From the repository root, run:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/rebuild-revit2023.ps1
 ```
 
-Дождись завершения. При ошибке остановись и сообщи причину. Скрипт сам запускает Revit 2023 после успешной сборки; повторно запускать его не нужно. Если Revit 2023 открыт, попроси пользователя сохранить документы и закрыть его, затем повтори команду после подтверждения закрытия. Другие версии Revit не мешают выполнению команды. Не завершай Revit принудительно.
+Wait for it to finish. On error, stop and report the reason. The script launches Revit 2023 itself after a successful build; do not run it a second time. If Revit 2023 is open, ask the user to save documents and close it, then rerun the command after confirmation. Other Revit versions do not block the command. Never terminate Revit forcefully.
 
-После запуска Revit скрипт выполняет `node .gitnexus/run.cjs analyze --index-only`. Дождись результата индексации. Если она завершилась ошибкой, сообщи, что Revit уже запущен; повторно сборку и запуск не выполняй.
+After launching Revit, the script runs `node .gitnexus/run.cjs analyze --index-only`. Wait for indexing to finish. If it fails, report that Revit is already launched; do not rebuild or relaunch.
 
-После успешного завершения скрипта сохрани все изменения репозитория, включая новые неигнорируемые файлы, и отправь их в настроенную upstream-ветку. Вызов навыка разрешает этот коммит и push без дополнительного подтверждения.
+After the script completes successfully, save all repository changes, including new non-ignored files, and push them to the configured upstream branch. Invoking this skill authorizes that commit and push without extra confirmation.
 
-1. Выполни `git status --short --branch` и `git rev-parse --abbrev-ref '@{upstream}'`. При отсутствии upstream или detached HEAD остановись и сообщи причину.
-2. Если есть изменения, выполни `git add --all`, затем GitNexus `detect_changes({scope: "all"})`. При `partial: true` или `truncated: true` повтори проверку; если результат снова неполный, остановись без коммита и push. При ошибке также остановись.
-3. Создай коммит только при наличии staged-изменений:
+1. Run `git status --short --branch` and `git rev-parse --abbrev-ref '@{upstream}'`. If there is no upstream or HEAD is detached, stop and report the reason.
+2. If there are changes, run `git add --all`, then GitNexus `detect_changes({scope: "all"})`. If `partial: true` or `truncated: true`, retry; if still incomplete, stop without committing or pushing. On error, also stop.
+3. Create a commit only if there are staged changes:
 
    ```powershell
    git commit -m ("chore: snapshot " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
    if ($LASTEXITCODE -ne 0) { throw 'Git commit failed; push skipped.' }
    ```
 
-4. Выполни `git push`. Отправь уже существующие локальные коммиты и при чистом рабочем дереве. При отказе остановись: локальный коммит сохранён, повторять сборку и запуск Revit не нужно. Force-push не использовать.
+4. Run `git push`. Push existing local commits even with a clean working tree. On refusal, stop: the local commit is saved and there is no need to rebuild or relaunch Revit. Never force-push.
 
-Для скорости достаточно проверки графа после выполненной сборки: дополнительные сборки, тесты и повторная индексация для коммита не нужны. Сообщи результат сборки, индексации и push, а также хеш нового коммита, если он создан.
+For speed, a graph check after the build is enough: no extra builds, tests, or re-indexing for the commit. Report the build, indexing, and push results, plus the new commit hash if one was created.
