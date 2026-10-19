@@ -23,6 +23,9 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string PairScoreVersion = "1";
 
+    // 2 — счёт результата из трёх коэффициентов (Unique ушёл в пару): старый MergeResultMinScore заменяется новым умолчанием.
+    private const string ResultScoreVersion = "2";
+
     private const string RoomScope = "Room";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
@@ -150,6 +153,13 @@ internal sealed class DimensionAlgorithmSettings
             {
                 continue;
             }
+
+            if (name == nameof(DimensionThresholds.MergeResultMinScore)
+                && (string?)root.Attribute(nameof(ResultScoreVersion)) != ResultScoreVersion)
+            {
+                continue;
+            }
+
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
@@ -229,7 +239,7 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
-        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion));
+        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(ResultScoreVersion), ResultScoreVersion));
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));

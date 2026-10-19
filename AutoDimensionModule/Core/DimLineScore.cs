@@ -3,7 +3,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт одной линии: сумма пяти коэффициентов ∈ [0; 1] (g a c d k), больше — лучше.
+// Счёт одной линии: сумма пяти коэффициентов (w a c d k; w ∈ [−0,5; 1] — среднее Gap и OwnWall, остальные ∈ [0; 1]), больше — лучше.
 // Пишется в DimLine.Score; 10 сравнивает линии; 12 — только одинаковые наборы граней по точному Total. Пару двух линий оценивает DimPairScore.
 // CrowdedCount — тесные размеры (DimensionReferenceDensity), больше нуля — линия критически плотная. Счёт без граней — 0.
 internal readonly record struct DimLineScore(
@@ -26,6 +26,9 @@ internal readonly record struct DimLineScore(
     internal const double Neutral = 0.5;
     // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
+    private const double ShortLineMm = 1000;
+    private const double LongLineMm = 10000;
+    private static readonly double GoldenRatioLn = Math.Log((1 + Math.Sqrt(5)) / 2);
 
     // Плотность граней: только 0 или 1. Критически плотная (IsCritical — тесные размеры есть) — 0, иначе 1.
     public double Density => IsCritical ? 0 : 1;
@@ -36,7 +39,48 @@ internal readonly record struct DimLineScore(
     // Коллизии: 1 при 1 и меньше, 0 при WorstCollisions и больше, между — линейно.
     public double Collision => 1 - Ramp(CollisionCount, 1, WorstCollisions);
 
-    public double Total => Gap + Area + Center + Density + Collision;
+    // Своя стена: близость к самой дальней своей параллельной стене, −1…1. null — своих стен нет, WallFit = Gap.
+    internal double? OwnWall { get; init; }
+
+    // WallFit — положение относительно стен: среднее Gap (простор вперёд) и OwnWall (близость к своей стене).
+    public double WallFit => OwnWall is double own ? (Gap + own) / 2 : Gap;
+
+    // Total — пять базовых коэффициентов (w a c d k) и коэффициенты результата склейки: по нему идут пороги и сравнения 10/12.
+    // Результат у линий вне склейки 11 равен 0, поэтому там Total — только базовые пять.
+    public double Total => WallFit + Area + Center + Density + Collision + TextMargin + Proportion + Length;
+
+    // Коэффициенты результата склейки 11: считаются для готовой линии в выбранной позиции оси, у остальных линий 0.
+    internal double Proportion { get; init; }
+
+    internal double Length { get; init; }
+
+    // Ряды — только журнал и штраф TextMargin при ухудшении запаса.
+    internal double DensityRows { get; init; }
+
+    // Запас текста результата против худшего родителя при тех же препятствиях.
+    internal double TextMargin { get; init; }
+
+    internal static double OwnWallShare(double gapMm)
+    {
+        double best = DimensionThresholds.PairOwnWallBestGapMm;
+        double penalty = DimensionThresholds.PairOwnWallPenaltyGapMm;
+        return penalty <= best ? gapMm <= best ? 1 : -1 : 1 - 2 * Ramp(gapMm, best, penalty);
+    }
+
+    internal static double LengthShare(double lengthMm) => Ramp(lengthMm, ShortLineMm, LongLineMm);
+
+    // Расстояния от линии до стен по обе стороны; единицы и порядок сторон не влияют.
+    internal static double ProportionShare(double forwardGap, double backwardGap)
+    {
+        if (forwardGap <= 0 || backwardGap <= 0)
+        {
+            return 0;
+        }
+
+        double ratioLn = Math.Log(Math.Max(forwardGap, backwardGap) / Math.Min(forwardGap, backwardGap));
+        // При равных глубинах отклонение равно ln(φ): центр получает половину балла.
+        return 1 - Math.Min(1, Math.Abs(ratioLn - GoldenRatioLn) / (2 * GoldenRatioLn));
+    }
 
     // Зазор до оси стены (WallAxisGapMm): int.MaxValue — стены по лучу нет, считается как MaxFaceGapMm. Зазор для счёта (ScoreGapMm) идёт мимо — в Of.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MaxFaceGapMm : wallGapMm;
@@ -78,11 +122,36 @@ internal readonly record struct DimLineScore(
 
     // Отказ по порогу склейки: те же пять букв, без шага плотности.
     internal string Factors()
-        => "g=" + Format(Gap) + " + a=" + Format(Area)
+        => "w=" + Format(WallFit) + (OwnWall is double own ? "(g=" + Format(Gap) + ",o=" + Format(own) + ")" : "") + " + a=" + Format(Area)
             + " + c=" + Format(Center) + " + d=" + Format(Density)
             + " + k=" + Format(Collision);
 
-    // Длины в логе — для сверки; в счёт линии длина не входит (Length — у DimMergeScore).
+    // Коэффициенты результата склейки; DensityRows — вне суммы.
+    internal string ResultFactors()
+        => "Proportion=" + Format(Proportion)
+            + " + Length=" + Format(Length)
+            + " + TextMargin=" + Format(TextMargin)
+            + "; DensityRows=" + Format(DensityRows) + " (вне суммы)";
+
+    // Текстовая часть результата в выбранной позиции оси: ряды (журнал) и запас против худшего родителя (PairTextPacking.MarginShare).
+    internal DimLineScore WithText(double densityRows, double textMargin)
+        => this with { DensityRows = densityRows, TextMargin = textMargin };
+
+    // Геометрическая часть результата: длина линии и положение между стенами (нет стены по одному из лучей — Proportion 0).
+    internal DimLineScore WithGeometry(double lengthMm, int forwardMm, int backwardMm)
+        => this with
+        {
+            Length = LengthShare(lengthMm),
+            Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : ProportionShare(forwardMm, backwardMm),
+        };
+
+    // Базовый счёт без коэффициентов результата: так линия идёт дальше после склейки.
+    internal DimLineScore WithoutResult() => this with { Proportion = 0, Length = 0, TextMargin = 0, DensityRows = 0 };
+
+    // Сумма коэффициентов результата и их разбор для DIM.log.
+    internal string ResultText() => Format(TextMargin + Proportion + Length) + " (" + ResultFactors() + ")";
+
+    // Длины в логе — для сверки; это геометрия линий, не коэффициент Length.
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
     {
         int sign = Compare(left, right);

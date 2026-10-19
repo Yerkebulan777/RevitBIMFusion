@@ -123,13 +123,13 @@ public sealed class SharedSupportsScoreTests
     {
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
         var below = new DimPairScore(3, 0, 0);
-        DimPairScore enough = below with { SharedSupports = 0.5 };
-        var goodMerge = new DimMergeScore { Length = 2.5 };
+        DimPairScore enough = below with { Common = 0.5 };
+        DimLineScore goodMerge = line with { Length = 2.5 };
 
-        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(line, below, goodMerge, 0));
+        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(goodMerge, below, 0));
         Assert.Equal(3.5, enough.Total);
-        Assert.Null(RoomLineMerger.ScoreMiss(line, enough, goodMerge, 0));
-        Assert.StartsWith("merge-score", RoomLineMerger.ScoreMiss(line, enough, default, 0));
+        Assert.Null(RoomLineMerger.ScoreMiss(goodMerge, enough, 0));
+        Assert.StartsWith("merge-score", RoomLineMerger.ScoreMiss(line, enough, 0));
     }
 
     [Fact]
@@ -148,8 +148,8 @@ public sealed class SharedSupportsScoreTests
         Assert.Single(merged);
         string[] joins = [.. DimLineJournal.Lines.Where(static text => text.Contains("→"))];
         Assert.Equal(2, joins.Length);
-        Assert.Contains("SharedSupports=0.67 supports=[10:3] evidence=2", joins[0]);
-        Assert.Contains("SharedSupports=0.5 supports=[10:2] evidence=1", joins[1]);
+        Assert.Contains("Common=1 faces=1 bonus=0.67 supports=[10:3] evidence=2", joins[0]);
+        Assert.Contains("Common=1 faces=1 bonus=0.5 supports=[10:2] evidence=1", joins[1]);
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class SharedSupportsScoreTests
 
         string first = DimLineJournal.Lines.First(static text => text.Contains("→"));
         Assert.Contains("#1+#3", first);
-        Assert.Contains("SharedSupports=0.5 supports=[10:2] evidence=1", first);
+        Assert.Contains("Common=0.5 faces=0 bonus=0.5 supports=[10:2] evidence=1", first);
     }
     private static DimLine Line(int id, XYZ direction, params long[] hosts)
         => new(direction, XYZ.BasisZ.CrossProduct(direction), 0, 10, 0, [])

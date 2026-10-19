@@ -197,8 +197,8 @@ internal static class DimensionThresholds
     // 11: восемь коэффициентов исходной пары, отдельно от результата склейки.
     public static double MergePairMinScore { get; set; } = 3.5;
 
-    // 11: пять коэффициентов результата, отдельно от линии и исходной пары.
-    public static double MergeResultMinScore { get; set; } = 2.5;
+    // 11: три коэффициента результата, отдельно от линии и исходной пары.
+    public static double MergeResultMinScore { get; set; } = 1.5;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
     // Склейки 10 плотность не режет: критическая линия (тесных > 0) только получает коэффициент плотности DimLineScore 0, иначе 1.

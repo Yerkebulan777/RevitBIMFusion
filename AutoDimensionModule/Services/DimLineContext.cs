@@ -42,7 +42,11 @@ internal sealed class DimLineContext(
     // Оба зазора — по оси.
     // Параллельную стену, принятую после шага 10, снимаем до счёта: он видит те же Id, что дойдут до размера.
     internal DimLine Fresh(DimLine line)
-        => References.Scored(Settle(line).WithWallAxisGap(GapWalls));
+        => Score(Settle(line).WithWallAxisGap(GapWalls));
+
+    // Единственный путь к счёту: OwnWall всегда пересчитывается по текущей оси и Id, поэтому WallFit у всех линий одного смысла.
+    internal DimLine Score(DimLine line)
+        => References.Scored(line with { OwnWall = RoomMergePair.OwnWallOrNull(line, Own) });
 
     // После каждого шага плана: дописанные Id — вес и снятие параллельных стен у PerpendicularOnly. Счёт не трогает.
     internal DimLine Settle(DimLine line)
@@ -50,5 +54,5 @@ internal sealed class DimLineContext(
 
     // Выход конвейера: выключенные шаги могли оставить линию без счёта.
     internal DimLine EnsureScored(DimLine line)
-        => line.Score is null ? References.Scored(line) : line;
+        => line.Score is null ? Score(line) : line;
 }

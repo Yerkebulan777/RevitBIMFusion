@@ -44,6 +44,9 @@ internal sealed record DimLine(
     // Зазор для счёта: средняя глубина вперёд до грани стены, взвешенная по длине перекрытия, с пределом MeanGapCapMm; нет стены — int.MaxValue (g = 1). Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
+    // Близость к самой дальней своей параллельной стене (DimLineScore.OwnWallShare); null — таких стен нет. Ставит DimLineContext.Score, читает WithScore.
+    internal double? OwnWall { get; init; }
+
     // Только периметр: отступ и склейка 11. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
@@ -269,7 +272,7 @@ internal sealed record DimLine(
             ScoreGapMm,
             scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
             scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount };
+            DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall };
         return this with { Score = score };
     }
 

@@ -3,7 +3,7 @@ using AutoDimensionModule.Models;
 namespace AutoDimensionModule.Core;
 
 // Исходная пара на 11: восемь коэффициентов, не зависящих от выбранной оси склейки; больше — лучше.
-// Качество результата — DimMergeScore. На DimLine счёт пары не пишется.
+// Качество результата — коэффициенты результата в DimLineScore. На DimLine счёт пары не пишется.
 internal readonly record struct DimPairScore(
     double Proximity,
     double Rooms,
@@ -22,17 +22,22 @@ internal readonly record struct DimPairScore(
     // Collinearity: поперечная близость осей; продольный зазор только допускает бонус, перекрытие его не уменьшает.
     internal double Collinearity { get; init; }
 
-    internal double SharedFaces { get; init; }
+    // Common: общие опоры двух исходных линий — max(доля общих граней SharedFacesShare, бонус общих элементов SupportUsage.Shared = W / (W + 1)),
+    // W = сумма (число живых параллельных линий с общей опорой − 1). Каждая из двух величин — вход, в журнале видны обе (CommonDetails).
+    internal double Common { get; init; }
 
-    // W = сумма (число живых параллельных линий с общей опорой − 1); бонус W / (W + 1).
-    internal double SharedSupports { get; init; }
-
-    internal string? SharedSupportsDetails { get; init; }
+    internal string? CommonDetails { get; init; }
 
     // WallBetween: стены между исходными линиями перекрывают хотя бы одну вдоль больше WallBetweenMaxMm — −1; стен между нет вообще — +1; иначе 0.
     internal double WallBetween { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + SharedFaces + SharedSupports + WallBetween;
+    // Unique: доля граней готовой линии (ReferenceFaces результата в выбранной позиции оси), которых нет у остальных живых линий без обоих родителей (FaceUsage.UniqueShare): 1 — все, 0,5 — половина, 0 — ни одной.
+    // В отличие от остальных коэффициентов пары задаётся для каждой оси отдельно.
+    internal double Unique { get; init; }
+
+    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique;
+
+    internal static double CommonShare(double facesShare, double supportsShare) => Math.Max(facesShare, supportsShare);
 
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
@@ -84,9 +89,9 @@ internal readonly record struct DimPairScore(
             + " + Shift=" + DimLineScore.Format(Shift)
             + " + Proximity=" + DimLineScore.Format(Proximity)
             + " + Collinearity=" + DimLineScore.Format(Collinearity)
-            + " + SharedSupports=" + DimLineScore.Format(SharedSupports) + " " + (SharedSupportsDetails ?? "supports=[] evidence=0")
-            + " + SharedFaces=" + DimLineScore.Format(SharedFaces)
-            + " + WallBetween=" + DimLineScore.Format(WallBetween);
+            + " + Common=" + DimLineScore.Format(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
+            + " + WallBetween=" + DimLineScore.Format(WallBetween)
+            + " + Unique=" + DimLineScore.Format(Unique);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
 }

@@ -121,9 +121,9 @@ public class PairTextPackingTests
     [Fact]
     public void RowsAreOnlyLoggedAndBufferIsAdditive()
     {
-        var merge = new DimMergeScore { DensityRows = 0.5, TextMargin = 0.25 };
-        Assert.Equal(0.25, merge.Total);
-        Assert.Contains("TextMargin=0.25; DensityRows=0.5 (вне суммы)", merge.Factors());
+        var merge = new DimLineScore(0, 0, 0, 0) with { DensityRows = 0.5, TextMargin = 0.25 };
+        Assert.Equal(0.25, merge.Total - merge.WithoutResult().Total);
+        Assert.Contains("TextMargin=0.25; DensityRows=0.5 (вне суммы)", merge.ResultFactors());
     }
 
     // f: запас готовой цепочки против худшего родителя в целых мм. Больше — 1, столько же — 0, меньше — t готовой.

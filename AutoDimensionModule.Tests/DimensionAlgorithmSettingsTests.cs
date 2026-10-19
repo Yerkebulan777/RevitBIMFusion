@@ -156,6 +156,24 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.DoesNotContain("LongMerge", File.ReadAllText(path));
     }
 
+    [Fact]
+    public void LegacyResultMinimumMigratesOnceAndKeepsCustomValueAfterSave()
+    {
+        string path = Path.Combine(_temp.Create(), "result-migration.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="MergeResultMinScore" Value="2.5"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+        DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(1.5, migrated.Values[nameof(DimensionThresholds.MergeResultMinScore)]);
+        migrated.Values[nameof(DimensionThresholds.MergeResultMinScore)] = 3;
+        Assert.True(migrated.TrySave(path));
+        Assert.Equal(3, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergeResultMinScore)]);
+    }
+
     [Theory]
     [InlineData(3)]
     [InlineData(8)]

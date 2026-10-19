@@ -103,11 +103,11 @@ public sealed class CombinedMergeTests
             var pair = new DimPairScore(1, 1, 1);
             DimensionThresholds.MergeLineMinScore = 3;
             DimensionThresholds.MergePairMinScore = 3;
-            Assert.StartsWith("line-score 2.5<3", RoomLineMerger.ScoreMiss(line, pair, default, 0));
+            Assert.StartsWith("line-score 2.5<3", RoomLineMerger.ScoreMiss(line, pair, 0));
             DimensionThresholds.MergeLineMinScore = 2;
-            Assert.Null(RoomLineMerger.ScoreMiss(line, pair, default, 0));
+            Assert.Null(RoomLineMerger.ScoreMiss(line, pair, 0));
             DimensionThresholds.MergePairMinScore = 4;
-            Assert.StartsWith("pair-score 3<4", RoomLineMerger.ScoreMiss(line, pair, default, 0));
+            Assert.StartsWith("pair-score 3<4", RoomLineMerger.ScoreMiss(line, pair, 0));
         }
         finally
         {

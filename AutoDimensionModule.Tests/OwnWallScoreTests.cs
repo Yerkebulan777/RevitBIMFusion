@@ -19,7 +19,7 @@ public sealed class OwnWallScoreTests
     [InlineData(3000, -1)]
     [InlineData(5000, -1)]
     public void DistanceFallsLinearlyBetweenLimits(double gapMm, double expected)
-        => Assert.Equal(expected, DimMergeScore.OwnWallShare(gapMm), 9);
+        => Assert.Equal(expected, DimLineScore.OwnWallShare(gapMm), 9);
 
     [Fact]
     public void OnlyOwnParallelAxesCountAndTheFarthestWins()
@@ -36,19 +36,21 @@ public sealed class OwnWallScoreTests
             new(new XYZ(0, Mm(10000), 0), XYZ.BasisY, 10, 0, 2),
             new(new XYZ(0, Mm(10000), 0), XYZ.BasisX, 10, 0, 4),
         ];
-        Assert.Equal(0, RoomMergePair.OwnWallScore(line, walls.ToLookup(wall => wall.HostId)), 9);
-        Assert.Equal(0, RoomMergePair.OwnWallScore(line, walls.Where(wall => wall.HostId == 2).ToLookup(wall => wall.HostId)), 9);
-        Assert.Equal(0, RoomMergePair.OwnWallScore(line, Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId)), 9);
+        Assert.Equal(0, RoomMergePair.OwnWallOrNull(line, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
+        Assert.Equal(0, RoomMergePair.OwnWallOrNull(line, walls.Where(wall => wall.HostId == 2).ToLookup(wall => wall.HostId)) ?? 0, 9);
+        Assert.Null(RoomMergePair.OwnWallOrNull(line, Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId)));
         DimLine flipped = line with { ShiftNormal = new XYZ(0, -1, 0), PerpOffset = -line.PerpOffset };
-        Assert.Equal(0, RoomMergePair.OwnWallScore(flipped, walls.ToLookup(wall => wall.HostId)), 9);
+        Assert.Equal(0, RoomMergePair.OwnWallOrNull(flipped, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
     }
 
     [Fact]
-    public void MergeIncludesOwnWallInTotalAndLog()
+    public void WallFitAveragesGapAndOwnWallOrFallsBackToGap()
     {
-        DimMergeScore merge = new() { OwnWall = -0.5 };
-        Assert.Equal(-0.5, merge.Total, 9);
-        Assert.Contains(" + OwnWall=-0.5 ", merge.Factors());
+        var withOwn = new DimLineScore(1, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10) { OwnWall = -0.5 };
+        Assert.Equal(0.25, withOwn.WallFit, 9);
+        Assert.Equal(0.25, withOwn.Total, 9);
+        Assert.Contains("w=0.25(g=1,o=-0.5)", withOwn.Factors());
+        Assert.Equal(1, (withOwn with { OwnWall = null }).WallFit, 9);
     }
 
     [Fact]
@@ -66,8 +68,8 @@ public sealed class OwnWallScoreTests
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());
         DimLineJournal.Lines.Clear();
 
-        Assert.Single(RoomLineMerger.Merge([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + OwnWall=1 + TextMargin="));
+        DimLine merged = Assert.Single(RoomLineMerger.Merge([first, second], context));
+        Assert.Equal(1, merged.Score!.Value.OwnWall);
     }
     [Theory]
     [InlineData(600, 6000, 3300, 0)]
@@ -82,7 +84,7 @@ public sealed class OwnWallScoreTests
         {
             DimensionThresholds.PairOwnWallBestGapMm = best;
             DimensionThresholds.PairOwnWallPenaltyGapMm = penalty;
-            Assert.Equal(expected, DimMergeScore.OwnWallShare(gap), 9);
+            Assert.Equal(expected, DimLineScore.OwnWallShare(gap), 9);
         }
         finally
         {

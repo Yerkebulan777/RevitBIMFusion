@@ -2,7 +2,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// В скольких живых линиях встречается каждая грань: коэффициент Unique результата (DimMergeScore.Unique).
+// В скольких живых линиях встречается каждая грань: коэффициент Unique исходной пары (DimPairScore.Unique).
 // Один на проход склейки 11: линии входят через Add и выходят через Remove; грани линии различны (DimLine.ReferenceFaces).
 internal sealed class FaceUsage
 {
@@ -12,7 +12,7 @@ internal sealed class FaceUsage
 
     internal void Remove(IReadOnlyList<FaceKey> faces) => Shift(faces, -1);
 
-    // Уникальность среди живых линий без родителей left/right: 1 — все свои, −1 — все повторяются. Граней нет — 0.
+    // Уникальность среди живых линий без родителей left/right: доля граней, которых нет у остальных. 1 — все свои, 0,5 — половина, 0 — ни одной (или граней нет).
     internal double UniqueShare(IReadOnlyList<FaceKey> faces, IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
         int unique = 0;
@@ -24,7 +24,7 @@ internal sealed class FaceUsage
             }
         }
 
-        return faces.Count == 0 ? 0 : 2.0 * unique / faces.Count - 1;
+        return faces.Count == 0 ? 0 : (double)unique / faces.Count;
     }
 
     private void Shift(IReadOnlyList<FaceKey> faces, int delta)

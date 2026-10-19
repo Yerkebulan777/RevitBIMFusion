@@ -31,7 +31,18 @@ public sealed class SharedFacesScoreTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, left), Line(2, right)], context);
 
         Assert.Single(merged);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + SharedFaces=" + expected + " + WallBetween=1)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" faces=" + expected + " ") && text.Contains(" + WallBetween=1 + Unique="));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(0.5, 0, 0.5)]
+    [InlineData(0.25, 0.8, 0.8)]
+    [InlineData(1, 0.5, 1)]
+    public void CommonIsTheStrongerOfFacesAndSupportsInAnyOrder(double faces, double supports, double expected)
+    {
+        Assert.Equal(expected, DimPairScore.CommonShare(faces, supports));
+        Assert.Equal(expected, DimPairScore.CommonShare(supports, faces));
     }
 
     [Fact]
@@ -39,11 +50,11 @@ public sealed class SharedFacesScoreTests
     {
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
         var below = new DimPairScore(3, 0, 0);
-        DimPairScore enough = below with { SharedFaces = 0.5 };
+        DimPairScore enough = below with { Common = 0.5 };
 
-        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(line, below, new DimMergeScore { Length = 2.5 }, 0));
+        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(line with { Length = 2.5 }, below, 0));
         Assert.Equal(3.5, enough.Total);
-        Assert.Null(RoomLineMerger.ScoreMiss(line, enough, new DimMergeScore { Length = 2.5 }, 0));
+        Assert.Null(RoomLineMerger.ScoreMiss(line with { Length = 2.5 }, enough, 0));
     }
 
     [Fact]

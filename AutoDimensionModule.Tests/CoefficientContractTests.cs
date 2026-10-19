@@ -50,8 +50,7 @@ public sealed class CoefficientContractTests
     [InlineData("Shift", 0.25)]
     [InlineData("Overlap", 0.25)]
     [InlineData("Collinearity", 0.25)]
-    [InlineData("SharedFaces", 0.25)]
-    [InlineData("SharedSupports", 0.25)]
+    [InlineData("Common", 0.25)]
     [InlineData("WallBetween", -1)]
     public void EachPairCoefficientContributesExactlyOnce(string factor, double expected)
     {
@@ -63,8 +62,7 @@ public sealed class CoefficientContractTests
             "Shift" => zero with { Shift = 0.25 },
             "Overlap" => zero with { Overlap = 0.25 },
             "Collinearity" => zero with { Collinearity = 0.25 },
-            "SharedFaces" => zero with { SharedFaces = 0.25 },
-            "SharedSupports" => zero with { SharedSupports = 0.25 },
+            "Common" => zero with { Common = 0.25 },
             "WallBetween" => zero with { WallBetween = -1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
@@ -117,19 +115,19 @@ public sealed class CoefficientContractTests
         Assert.Equal(DimPairScore.CollinearityShare(distance, -2000), DimPairScore.CollinearityShare(-distance, -2000));
         Assert.InRange(DimPairScore.ProximityShare(distance), -1, 1);
         Assert.InRange(DimPairScore.CollinearityShare(distance, -2000), 0, 1);
-        Assert.InRange(DimMergeScore.LengthShare(distance), 0, 1);
-        Assert.InRange(DimMergeScore.OwnWallShare(distance), -1, 1);
-        double proportion = DimMergeScore.ProportionShare(distance, 3000);
+        Assert.InRange(DimLineScore.LengthShare(distance), 0, 1);
+        Assert.InRange(DimLineScore.OwnWallShare(distance), -1, 1);
+        double proportion = DimLineScore.ProportionShare(distance, 3000);
         Assert.InRange(proportion, 0, 1);
-        Assert.Equal(proportion, DimMergeScore.ProportionShare(3000, distance), 9);
-        Assert.Equal(proportion, DimMergeScore.ProportionShare(distance * 3, 9000), 9);
+        Assert.Equal(proportion, DimLineScore.ProportionShare(3000, distance), 9);
+        Assert.Equal(proportion, DimLineScore.ProportionShare(distance * 3, 9000), 9);
     }
 
     [Theory]
-    [InlineData(0, -1)]
-    [InlineData(1, -0.5)]
-    [InlineData(2, 0)]
-    [InlineData(3, 0.5)]
+    [InlineData(0, 0)]
+    [InlineData(1, 0.25)]
+    [InlineData(2, 0.5)]
+    [InlineData(3, 0.75)]
     [InlineData(4, 1)]
     public void UniqueShareExcludesBothParentsAndTracksOtherLiveLines(int unique, double expected)
     {
@@ -290,9 +288,8 @@ public sealed class CoefficientContractTests
     {
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
-        var merge = new DimMergeScore { Length = 1 };
         Assert.Equal(4 + wallBetween, pair.Total);
-        Assert.Equal(rejected, RoomLineMerger.ScoreMiss(line, pair, new DimMergeScore { Length = 2.5 }, 0) is not null);
+        Assert.Equal(rejected, RoomLineMerger.ScoreMiss(line with { Length = 2.5 }, pair, 0) is not null);
     }
     private static PairTextPacking.Result Text(double gapMm, int rows, double density)
         => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };

@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- AutoDIM: `Unique` перенесён из результата в `DimPairScore` (по граням результата в каждой позиции оси, родители исключены): `уникальные / все`, половина — 0,5, ни одной — 0 (раньше −1…1). Пара до 8, результат до 3; `MergeResultMinScore` по умолчанию 1,5 (маркер `ResultScoreVersion="2"`).
+- AutoDIM: `Gap` и `OwnWall` слиты в базовый `WallFit = (Gap + OwnWall) / 2`; `OwnWall` считается для каждой линии на `Fresh` (своих стен нет — `WallFit = Gap`). В журнале `w=…(g=…,o=…)`. Результат склейки теперь 4 коэффициента (до 4), `MergeResultMinScore` по умолчанию 2.
+- AutoDIM: SharedFaces и SharedSupports в `DimPairScore` слиты в `Common = max(faces, bonus)`; максимум пары 7, минимум 3,5 прежний. Журнал: `Common=… faces=… bonus=… supports=[…] evidence=N`.
+- AutoDIM: `DimMergeScore` объединён с `DimLineScore` (коэффициенты результата — свойства линии, входят в `Total`; результат оси считают `WithText`/`WithGeometry`); пороги и поведение прежние. Варианты слияния остальных — [в Model.md](Docs/AutoDimension-Model.md#почему-коэффициенты-раздельны).
 - AutoDIM: DimPairScore разделён на свойства исходной пары (до 7) и DimMergeScore результата (до 5, включая TextMargin; DensityRows — только диагностика). Свойства пары считаются один раз на перебор осей; ReachShare относится к выбору кандидата. Действующие суммы и пороги сохранены. Объединение DimLineScore с DimMergeScore (до 9), перенос Unique в исходную пару (до 8), абсолютный TextMargin и минимумы 4,5 / 4 без общего минимума описаны как [согласованная схема, ещё не реализованная в коде](Docs/AutoDimension-Model.md#планируемое-объединение-оценки-линии-и-результата).
 
 - AutoDIM: средняя глубина до осей/граней стен и запас текста унифицированы в `MeanDepthProfile.Measure`. Общий расчёт взвешивает ближайшую глубину по длине, учитывает пересечения наклонных границ и ограничивает глубину до усреднения; отдельные реализации удалены.

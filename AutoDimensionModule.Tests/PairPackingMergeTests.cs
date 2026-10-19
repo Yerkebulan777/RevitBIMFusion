@@ -158,7 +158,7 @@ public class PairPackingMergeTests
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.Merge([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=" + expected + " + Unique="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=" + expected + " + Length="));
     }
 
     [Theory]
@@ -185,7 +185,7 @@ public class PairPackingMergeTests
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.Merge([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=1 + Unique="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=1 + Length="));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 
