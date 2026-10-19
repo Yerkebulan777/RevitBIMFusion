@@ -716,7 +716,7 @@ internal static class RoomLineMerger
             RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perp);
             if (RoomMergePair.PlanAxisMiss(pair, axis, walls, own) is string miss)
             {
-                why = miss;
+                why += (why.Length == 0 ? string.Empty : "; ") + "axis " + DimLineLogText.WholeMm(perp) + " [" + miss + "]";
                 continue;
             }
 

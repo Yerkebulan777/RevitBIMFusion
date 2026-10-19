@@ -24,7 +24,8 @@ public sealed class RoomMergePairTests
             pair, pair.SpanAt(pair.AxisPerp), [wall], NoOwn(), allowShift: true);
 
         Assert.NotNull(axis);
-        Assert.True(shifted);
+        Assert.False(shifted);
+        Assert.Equal(250, UnitManager.FootToWholeMm(axis.Value.PerpOffset));
         Assert.Empty(why);
         Assert.Null(RoomMergePair.PlanAxisMiss(pair, pair.SpanAt(Mm(500)), [wall], NoOwn()));
     }

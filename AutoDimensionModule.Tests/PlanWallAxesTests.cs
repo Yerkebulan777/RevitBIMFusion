@@ -285,19 +285,31 @@ public class PlanWallAxesTests
         Assert.Equal(100, UnitManager.FootToWholeMm(block!.Value.Gap));
     }
 
-    [Fact]
-    public void HardFloorBlocksAxisWhereLineAlreadyStood()
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(150, false)]
+    [InlineData(99, true)]
+    [InlineData(-100, true)]
+    public void ExistingGapBelowFloorCanBePreservedButNotReduced(int target, bool blocked)
     {
-        // Сосед уже в 100 мм от стены, ось на его месте: без пола — можно, с полом 300 мм — нельзя.
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
-            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 500));
-
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
-            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300);
+            Span(0, 5000, target), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300);
+        Assert.Equal(blocked, block is not null);
+    }
 
-        Assert.Equal(7, block?.Wall.HostId);
-        Assert.Equal(300, block?.BoundMm);
-        Assert.Equal(100, UnitManager.FootToWholeMm(block!.Value.Gap));
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(500)]
+    public void AxisClearanceDoesNotSubtractWallHalfWidth(int halfWidthMm)
+    {
+        PlanWallAxes.Axis wall = LongParallelWall(0) with { HalfWidth = UnitManager.MmToFoot(halfWidthMm) };
+        Assert.Null(PlanWallAxes.BlockingParallelWall(
+            Span(0, 5000, 350), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500, 300));
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+            Span(0, 5000, 250), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500, 300);
+        Assert.Equal(250, UnitManager.FootToWholeMm(block!.Value.Gap));
+        Assert.Equal(350, block.Value.BoundMm);
     }
 
     [Fact]
@@ -315,22 +327,20 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void HardFloorBlocksMovingAwayThatStaysInsideTheFloor()
+    public void MovingAwayBelowFloorIsAllowed()
     {
-        // Обе линии уходят от стены (100 и 150 мм), но ось на 150 мм всё ещё ближе пола.
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
-            Span(0, 5000, 150), Span(0, 3000, 100), Span(3000, 5000, 150), [LongParallelWall(0)], 500, 300);
-
-        Assert.Equal(300, block?.BoundMm);
-        Assert.Equal(150, UnitManager.FootToWholeMm(block!.Value.Gap));
+        Assert.Null(PlanWallAxes.BlockingParallelWall(
+            Span(0, 5000, 150), Span(0, 3000, 100), Span(3000, 5000, 150), [LongParallelWall(0)], 500, 300));
     }
 
     [Fact]
     public void FloorAboveLimitRaisesTheBoundAndTheCrossingBound()
     {
-        // Пол 700 мм выше порога 500 мм: ось на 600 мм от стены уже не проходит, переход через ось стены — тоже 700.
+        // Пол 700 мм выше порога 500 мм: новый отступ не меньше 700, прежние 600 сохраняются, переход через стену — тоже 700.
+        Assert.Null(PlanWallAxes.BlockingParallelWall(
+            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 600), [ParallelWall(0)], 500, 700));
         Assert.Equal(700, PlanWallAxes.BlockingParallelWall(
-            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 600), [ParallelWall(0)], 500, 700)?.BoundMm);
+            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 800), [ParallelWall(0)], 500, 700)?.BoundMm);
         Assert.Equal(700, PlanWallAxes.BlockingParallelWall(
             Span(0, 3000, -600), Span(0, 3000, 200), Span(0, 3000, -600), [ParallelWall(0)], 500, 700)?.BoundMm);
     }
