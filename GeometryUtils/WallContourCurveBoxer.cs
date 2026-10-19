@@ -39,26 +39,10 @@ public static class WallContourCurveBoxer
             return segments;
         }
 
-        var bySource = new Dictionary<long, List<WallContourSourceSegment>>();
-        var order = new List<long>();
-
-        foreach (WallContourSourceSegment segment in segments)
-        {
-            if (!bySource.TryGetValue(segment.SourceId, out List<WallContourSourceSegment>? run))
-            {
-                run = [];
-                bySource[segment.SourceId] = run;
-                order.Add(segment.SourceId);
-            }
-
-            run.Add(segment);
-        }
-
         var result = new List<WallContourSourceSegment>(segments.Count);
-
-        foreach (long sourceId in order)
+        foreach (IGrouping<long, WallContourSourceSegment> group in segments.GroupBy(static segment => segment.SourceId))
         {
-            List<WallContourSourceSegment> run = bySource[sourceId];
+            List<WallContourSourceSegment> run = [.. group];
 
             if (run.Count < 2 || !IsConnectedChain(run, tolerance))
             {

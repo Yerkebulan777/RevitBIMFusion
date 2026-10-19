@@ -58,7 +58,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
                     new BatchFailureSpec("Сбой экспорта DWG", "экспортировано", "экспорт остановлен"),
                     batch.SuccessCount,
                     batch.TotalCount,
-                    errors: batch.Errors);
+                    error: batch.Error);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

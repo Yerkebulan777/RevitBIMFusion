@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using RevitUtils.Hosting;
 using RevitUtils.Models;
-using System.Text;
 
 using SysPaperSize = System.Drawing.Printing.PaperSize;
 
@@ -36,8 +35,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         if (queue is not null)
         {
-            int errorCount = 0;
-            var errors = new StringBuilder();
+            string? error = null;
 
             VirtualPrinterBase printer = queue.Printer;
 
@@ -54,7 +52,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 foreach (SheetFormatGroup group in groups)
                 {
                     // Первая ошибка группы — конец выполнения: остальные группы не печатаем, merge не вызываем.
-                    if (!TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, errors, ref errorCount, request))
+                    error = TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, request);
+                    if (error is not null)
                     {
                         break;
                     }
@@ -76,14 +75,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                             printed.Count,
                             sheets.Count,
                             details: BuildMissingSheetsDetails(sheets),
-                            errors));
+                            error: error));
                 }
-                else
-                {
-
-                    // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
-                    return MergeAndReturn(request, printed, errors, errorCount, printed.Count, sheets.Count);
-                }
+                return MergeAndReturn(request, printed);
             }
             finally
             {
@@ -116,26 +110,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private bool TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, StringBuilder errors, ref int errorCount, ExportRequest request)
+    private string? TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, ExportRequest request)
     {
         if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
-            SheetExportService.AppendError(errors, ref errorCount, "Format {0}: paper size unavailable.", group.Format.Name);
             logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
-            return false;
+            return $"Format {group.Format.Name}: paper size unavailable.";
         }
 
         PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, request.IsColorEnabled);
 
         SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath, request.SectionName));
 
-        if (!result.IsFailed)
-        {
-            return true;
-        }
-
-        SheetExportService.AppendError(errors, ref errorCount, "Format {0}: {1} error(s): {2}", group.Format.Name, result.ErrorCount, result.Errors);
-        return false;
+        return result.Error is null ? null : $"Format {group.Format.Name}: 1 error(s): {result.Error}";
     }
 
 
@@ -170,7 +157,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered, StringBuilder errors, int errorCount, int printedCount, int totalCount)
+    private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered)
     {
         string finalPath = request.OutputFilePath!;
 
@@ -178,21 +165,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets, out string? mergeFailure))
         {
-            logger.LogInformation("PDF done: {Merged}/{Total} sheets", mergedSheets, totalCount);
+            logger.LogInformation("PDF done: {Merged}/{Total} sheets", mergedSheets, ordered.Count);
             return ExportResult.Success(finalPath);
         }
 
         string reason = string.IsNullOrWhiteSpace(mergeFailure) ? "Слияние не удалось" : mergeFailure!;
-        return ExportResult.Failure(
-            FormatErrors(
-                errors,
-                errorCount,
-                $"Сбой слияния PDF — напечатано {printedCount} из {totalCount}, слито {mergedSheets}: {reason}"));
+        return ExportResult.Failure($"Сбой слияния PDF — напечатано {ordered.Count} из {ordered.Count}, слито {mergedSheets}: {reason}");
     }
-
-
-    private static string FormatErrors(StringBuilder errors, int errorCount, string summary) =>
-        errorCount == 0 ? summary : summary + Environment.NewLine + errors;
 
 
     /// <summary>Список ненапечатанных листов (до 30 + «и ещё N») — вокабулярий печати, только у PDF.</summary>
