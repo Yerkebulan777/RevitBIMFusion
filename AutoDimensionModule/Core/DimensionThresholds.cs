@@ -188,13 +188,13 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    // 11: минимумы проверяются без ReachShare (сумма до 17); при выборе охват добавляет до 1 балла.
+    // 11: минимумы проверяются без ReachShare (сумма до 18); при выборе охват добавляет до 1 балла.
     public static double MergeMinScore { get; set; } = 8.5;
 
     // 11: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.
     public static double MergeLineMinScore { get; set; } = 2.5;
 
-    // 11: семь коэффициентов исходной пары, отдельно от результата склейки.
+    // 11: восемь коэффициентов исходной пары, отдельно от результата склейки.
     public static double MergePairMinScore { get; set; } = 3.5;
 
     // 11: пять коэффициентов результата, отдельно от линии и исходной пары.

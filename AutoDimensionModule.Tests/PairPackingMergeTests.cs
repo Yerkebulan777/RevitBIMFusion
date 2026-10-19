@@ -16,8 +16,8 @@ public class PairPackingMergeTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        // Препятствий нет ни у склейки, ни у родителей: запас не изменился — TextMargin0.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" DensityRows1 TextMargin0) ReachShare=0)"));
+        // Препятствий нет ни у склейки, ни у родителей: запас не изменился — TextMargin=0.
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + TextMargin=0; DensityRows=1 (вне суммы)) ReachShare=0)"));
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class PairPackingMergeTests
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
         // Перегородка между подписями запас не съедает: он тот же, что у родителей.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" DensityRows1 TextMargin0) ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + TextMargin=0; DensityRows=1 (вне суммы)) ReachShare=0)"));
     }
 
     [Fact]
@@ -88,8 +88,8 @@ public class PairPackingMergeTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([first, second], Context(references));
 
-        // Без контура второй комнаты склейка была бы свободной (TextMargin1); с ним — как второй родитель.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" TextMargin0)"));
+        // Без контура второй комнаты склейка была бы свободной (TextMargin=1); с ним — как второй родитель.
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=0;"));
     }
 
     // Склейка 10 меряется полностью: параллельные стены PerpendicularOnly сняты внутри этапа (Fresh), а не только Settle после него. Порядок внутри Fresh — DimLineContextTests.
@@ -123,7 +123,7 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
 
         Assert.Equal(2, merged.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("merge-score") && text.Contains(" TextMargin0 ")
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("merge-score") && text.Contains(" + TextMargin=0;")
             && text.Contains("packing rows 1 depth max") && text.Contains("parents gap max/max"));
     }
 
@@ -135,6 +135,57 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000), other], Context(new DimensionReferenceCounter()));
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("#2 merge-score")
             && text.Contains("depth 200") && text.Contains("dimline #3") && text.Contains("parents gap"));
+    }
+    [Theory]
+    [InlineData(false, 1, 2000, 1000, 1618, "1")]
+    [InlineData(false, -1, 2000, 1000, 1618, "1")]
+    [InlineData(true, 1, 2000, 1000, 1618, "1")]
+    [InlineData(true, -1, 2000, 1000, 1618, "1")]
+    [InlineData(false, 1, 4000, 1000, 1618, "1")]
+    [InlineData(false, 1, 2000, 1618, 1000, "1")]
+    [InlineData(false, 1, 2000, 1000, 1000, "0.5")]
+    [InlineData(false, 1, 2000, 1000, 0, "0")]
+    public void MergeProportionUsesPositionBetweenWalls(bool vertical, int side, double lengthMm, double forwardMm, double backwardMm, string expected)
+    {
+        using var pairMin = new PairMinScoreScope();
+        XYZ direction = vertical ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0);
+        XYZ normal = vertical ? new XYZ(side, 0, 0) : new XYZ(0, side, 0);
+        PlanWallAxes.Axis Wall(double offsetMm) => new(direction * -10 + normal * UnitManager.MmToFoot(offsetMm), direction, 100, 0);
+        PlanWallAxes.Axis[] walls = backwardMm > 0 ? [Wall(forwardMm), Wall(-backwardMm)] : [Wall(forwardMm)];
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
+        DimLine first = Line(1, 0, lengthMm / 2) with { Direction = direction, ShiftNormal = normal };
+        DimLine second = Line(2, lengthMm / 2, lengthMm) with { Direction = direction, ShiftNormal = normal };
+
+        DimLineJournal.Lines.Clear();
+        Assert.Single(RoomLineMerger.Merge([first, second], context));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=" + expected + " + Unique="));
+    }
+
+    [Theory]
+    [InlineData(false, 1, false)]
+    [InlineData(false, -1, false)]
+    [InlineData(true, 1, false)]
+    [InlineData(true, -1, false)]
+    [InlineData(false, 1, true)]
+    public void MergeProportionUsesMeanDepthOverWholeLine(bool vertical, int side, bool openHalf)
+    {
+        using var pairMin = new PairMinScoreScope();
+        XYZ direction = vertical ? XYZ.BasisY : XYZ.BasisX;
+        XYZ normal = vertical ? new XYZ(side, 0, 0) : new XYZ(0, side, 0);
+        PlanWallAxes.Axis Wall(double fromMm, double toMm, double depthMm) => new(
+            direction * UnitManager.MmToFoot(fromMm) + normal * UnitManager.MmToFoot(depthMm),
+            direction, UnitManager.MmToFoot(toMm - fromMm), 0);
+        // Спереди средняя глубина 1000 мм; при открытой половине — (500 + 5000) / 2 = 2750 мм.
+        PlanWallAxes.Axis[] walls = openHalf
+            ? [Wall(0, 1000, 500), Wall(0, 2000, -4450)]
+            : [Wall(0, 1000, 500), Wall(1000, 2000, 1500), Wall(0, 2000, -1618)];
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
+        DimLine first = Line(1, 0, 1000) with { Direction = direction, ShiftNormal = normal };
+        DimLine second = Line(2, 1000, 2000) with { Direction = direction, ShiftNormal = normal };
+
+        DimLineJournal.Lines.Clear();
+        Assert.Single(RoomLineMerger.Merge([first, second], context));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=1 + Unique="));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 

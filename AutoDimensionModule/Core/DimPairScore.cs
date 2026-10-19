@@ -2,7 +2,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Исходная пара на 11: семь коэффициентов, не зависящих от выбранной оси склейки; больше — лучше.
+// Исходная пара на 11: восемь коэффициентов, не зависящих от выбранной оси склейки; больше — лучше.
 // Качество результата — DimMergeScore. На DimLine счёт пары не пишется.
 internal readonly record struct DimPairScore(
     double Proximity,
@@ -24,10 +24,15 @@ internal readonly record struct DimPairScore(
 
     internal double SharedFaces { get; init; }
 
+    // W = сумма (число живых параллельных линий с общей опорой − 1); бонус W / (W + 1).
+    internal double SharedSupports { get; init; }
+
+    internal string? SharedSupportsDetails { get; init; }
+
     // WallBetween: стены между исходными линиями перекрывают хотя бы одну вдоль больше WallBetweenMaxMm — −1; стен между нет вообще — +1; иначе 0.
     internal double WallBetween { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + SharedFaces + WallBetween;
+    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + SharedFaces + SharedSupports + WallBetween;
 
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
@@ -74,12 +79,14 @@ internal readonly record struct DimPairScore(
         => shortLength <= 0 ? 0 : DimLineScore.Ramp(overlap, 0, shortLength);
 
     internal string Factors()
-        => "Rooms" + DimLineScore.Format(Rooms)
-            + " Overlap" + DimLineScore.Format(Overlap)
-            + " Shift" + DimLineScore.Format(Shift)
-            + " Proximity" + DimLineScore.Format(Proximity)
-            + " Collinearity" + DimLineScore.Format(Collinearity) + " SharedFaces" + DimLineScore.Format(SharedFaces)
-            + " WallBetween" + DimLineScore.Format(WallBetween);
+        => "Rooms=" + DimLineScore.Format(Rooms)
+            + " + Overlap=" + DimLineScore.Format(Overlap)
+            + " + Shift=" + DimLineScore.Format(Shift)
+            + " + Proximity=" + DimLineScore.Format(Proximity)
+            + " + Collinearity=" + DimLineScore.Format(Collinearity)
+            + " + SharedSupports=" + DimLineScore.Format(SharedSupports) + " " + (SharedSupportsDetails ?? "supports=[] evidence=0")
+            + " + SharedFaces=" + DimLineScore.Format(SharedFaces)
+            + " + WallBetween=" + DimLineScore.Format(WallBetween);
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
 }

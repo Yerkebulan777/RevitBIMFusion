@@ -73,14 +73,14 @@ internal readonly record struct DimLineScore(
 
     // DIM.log: сумма, пять коэффициентов, шаг плотности; тесные — если есть.
     public override string ToString()
-        => Format(Total) + " (" + Factors() + " densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
+        => Format(Total) + " (" + Factors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
 
     // Отказ по порогу склейки: те же пять букв, без шага плотности.
     internal string Factors()
-        => "g" + Format(Gap) + " a" + Format(Area)
-            + " c" + Format(Center) + " d" + Format(Density)
-            + " k" + Format(Collision);
+        => "g=" + Format(Gap) + " + a=" + Format(Area)
+            + " + c=" + Format(Center) + " + d=" + Format(Density)
+            + " + k=" + Format(Collision);
 
     // Длины в логе — для сверки; в счёт линии длина не входит (Length — у DimMergeScore).
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)

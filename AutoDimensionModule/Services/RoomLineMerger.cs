@@ -57,12 +57,13 @@ internal static class RoomLineMerger
     {
         const string style = DimLineStyles.CrossMerge;
         DimLineJournal.Note(style, "Коэффициенты (больше — лучше): линия g=зазор a=площадь c=центр d=плотность k=коллизии; "
-            + "пара Rooms=комнаты Overlap=перекрытие Shift=нормали Proximity=близость Collinearity=коллинеарность SharedFaces=общие грани WallBetween=стены между (+1 нет, 0, -1 перекрытие больше порога); "
-            + "результат Proportion=пропорция Unique=уникальность Length=длина OwnWall=свои стены DensityRows=ряды (вне суммы) TextMargin=запас текста; ReachShare=охват");
+            + "пара Rooms=комнаты Overlap=перекрытие Shift=нормали Proximity=близость Collinearity=коллинеарность SharedSupports=общие элементы опор (W/(W+1), W=сумма(n-1), n=живые параллельные линии) SharedFaces=общие грани WallBetween=стены между (+1 нет, 0, -1 перекрытие больше порога); "
+            + "результат Proportion=золотое сечение просвета Unique=уникальность Length=длина OwnWall=свои стены DensityRows=ряды (вне суммы) TextMargin=запас текста; ReachShare=охват");
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
         var faceUsage = new FaceUsage();
+        var supportUsage = new SupportUsage();
         var queue = new Queue<int>();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -102,7 +103,7 @@ internal static class RoomLineMerger
                         if (!boundaryCollected && attempt.Line is not null)
                         {
                             CollectDimLineBoundary(lines, alive, head, candidate, dimensionLines);
-                            pairScore = PairScore(lines[head], lines[candidate], context.GapWalls);
+                            pairScore = PairScore(lines[head], lines[candidate], context.GapWalls, supportUsage);
                             boundaryCollected = true;
                         }
 
@@ -148,6 +149,8 @@ internal static class RoomLineMerger
             alive[partner] = false;
             faceUsage.Remove(lines[head].ReferenceFaces);
             faceUsage.Remove(lines[partner].ReferenceFaces);
+            supportUsage.Remove(lines[head]);
+            supportUsage.Remove(lines[partner]);
             index.Remove(head);
             index.Remove(partner);
             lines.Add(merged);
@@ -186,6 +189,7 @@ internal static class RoomLineMerger
         {
             index.Add(i, RoomLineCornerJoin.PaddedEnvelope(lines[i].Span, padFt));
             faceUsage.Add(lines[i].ReferenceFaces);
+            supportUsage.Add(lines[i]);
             queue.Enqueue(i);
         }
     }
@@ -235,10 +239,13 @@ internal static class RoomLineMerger
         if (joined.Score!.Value.Total >= DimensionThresholds.MergeLineMinScore)
         {
             double lengthMm = UnitManager.FootToWholeMm(joined.Length);
+            int forwardMm = PlanWallAxes.AxisMeanGapMm(joined.Span, walls);
+            int backwardMm = PlanWallAxes.AxisMeanGapMm(joined.Span.Reversed, walls);
             mergeScore = mergeScore with
             {
                 Length = DimMergeScore.LengthShare(lengthMm),
-                Proportion = DimMergeScore.ProportionShare(lengthMm, joined.TransverseSpanMm(walls)),
+                Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue
+                    ? 0 : DimMergeScore.ProportionShare(forwardMm, backwardMm),
                 Unique = faceUsage.UniqueShare(joined.ReferenceFaces, left.ReferenceFaces, right.ReferenceFaces),
             };
         }
@@ -331,17 +338,20 @@ internal static class RoomLineMerger
     private readonly record struct ParentText(HashSet<long> Ids, PairTextPacking.Segment[] Boundary, PairTextPacking.Result Left, PairTextPacking.Result Right);
 
     // Родители и стены одни для всех позиций новой оси.
-    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
+    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls, SupportUsage supportUsage)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
+        (double supportShare, string supportDetails) = supportUsage.Shared(left, right);
         return DimPairScore.Of(gapMm, rooms, shift) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
             SharedFaces = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces),
+            SharedSupports = supportShare,
+            SharedSupportsDetails = supportDetails,
             WallBetween = PlanWallAxes.WallBetweenShare(pair.Frame.Span, pair.ItemSpan, walls),
         };
     }

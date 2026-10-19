@@ -51,6 +51,7 @@ public sealed class CoefficientContractTests
     [InlineData("Overlap", 0.25)]
     [InlineData("Collinearity", 0.25)]
     [InlineData("SharedFaces", 0.25)]
+    [InlineData("SharedSupports", 0.25)]
     [InlineData("WallBetween", -1)]
     public void EachPairCoefficientContributesExactlyOnce(string factor, double expected)
     {
@@ -63,6 +64,7 @@ public sealed class CoefficientContractTests
             "Overlap" => zero with { Overlap = 0.25 },
             "Collinearity" => zero with { Collinearity = 0.25 },
             "SharedFaces" => zero with { SharedFaces = 0.25 },
+            "SharedSupports" => zero with { SharedSupports = 0.25 },
             "WallBetween" => zero with { WallBetween = -1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };

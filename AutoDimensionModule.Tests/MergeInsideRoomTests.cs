@@ -376,7 +376,7 @@ public sealed class MergeInsideRoomTests
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
         if (expectedCount == 2)
         {
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" WallBetween-1"));
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + WallBetween=-1"));
         }
     }
 

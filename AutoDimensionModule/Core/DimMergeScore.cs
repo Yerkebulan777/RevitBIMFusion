@@ -5,9 +5,7 @@ internal readonly record struct DimMergeScore
 {
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
-    private const double ProportionToleranceLn = 0.15;
-    // Логарифмы отношений: квадрат, A-формат, золотое сечение, двойной квадрат.
-    private static readonly double[] ProportionsLn = [0, Math.Log(Math.Sqrt(2)), Math.Log((1 + Math.Sqrt(5)) / 2), Math.Log(2)];
+    private static readonly double GoldenRatioLn = Math.Log((1 + Math.Sqrt(5)) / 2);
 
     internal double Proportion { get; init; }
 
@@ -34,28 +32,24 @@ internal readonly record struct DimMergeScore
 
     internal static double LengthShare(double lengthMm) => DimLineScore.Ramp(lengthMm, ShortLineMm, LongLineMm);
 
-    // spanMm — просвет между стенами; без него пропорция не оценивается.
-    internal static double ProportionShare(double lengthMm, double spanMm)
+    // Расстояния от линии до стен по обе стороны; единицы и порядок сторон не влияют.
+    internal static double ProportionShare(double forwardGap, double backwardGap)
     {
-        if (lengthMm <= 0 || spanMm <= 0)
+        if (forwardGap <= 0 || backwardGap <= 0)
         {
             return 0;
         }
 
-        double ratioLn = Math.Log(Math.Max(lengthMm, spanMm) / Math.Min(lengthMm, spanMm));
-        double nearest = double.MaxValue;
-        foreach (double proportionLn in ProportionsLn)
-        {
-            nearest = Math.Min(nearest, Math.Abs(ratioLn - proportionLn));
-        }
-
-        return 1 - Math.Min(1, nearest / ProportionToleranceLn);
+        double ratioLn = Math.Log(Math.Max(forwardGap, backwardGap) / Math.Min(forwardGap, backwardGap));
+        // При равных глубинах отклонение равно ln(φ): центр получает половину балла.
+        return 1 - Math.Min(1, Math.Abs(ratioLn - GoldenRatioLn) / (2 * GoldenRatioLn));
     }
 
     internal string Factors()
-        => "Proportion" + DimLineScore.Format(Proportion) + " Unique" + DimLineScore.Format(Unique)
-            + " Length" + DimLineScore.Format(Length) + " OwnWall" + DimLineScore.Format(OwnWall)
-            + " DensityRows" + DimLineScore.Format(DensityRows) + " TextMargin" + DimLineScore.Format(TextMargin);
+        => "Proportion=" + DimLineScore.Format(Proportion) + " + Unique=" + DimLineScore.Format(Unique)
+            + " + Length=" + DimLineScore.Format(Length) + " + OwnWall=" + DimLineScore.Format(OwnWall)
+            + " + TextMargin=" + DimLineScore.Format(TextMargin)
+            + "; DensityRows=" + DimLineScore.Format(DensityRows) + " (вне суммы)";
 
     public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
 }

@@ -38,7 +38,7 @@ public sealed class MergeAxisWallTests
         }
         var references = new DimensionReferenceCounter
         {
-            PackingResult = line => F(line, Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y) - target) < 1 ? 1 : 0),
+            PackingResult = line => F(line, Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y) - target) < 1 ? 1 : -1),
         };
         DimLine first = Line(1, 0, length: 9000);
         DimLine second = Line(2, -1000, -1, length: 9000);

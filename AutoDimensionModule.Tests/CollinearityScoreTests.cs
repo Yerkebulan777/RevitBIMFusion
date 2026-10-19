@@ -27,6 +27,6 @@ public sealed class CollinearityScoreTests
     {
         var pair = new DimPairScore(0, 0, 0) { Collinearity = 0.75 };
         Assert.Equal(0.75, pair.Total);
-        Assert.Contains(" Collinearity0.75", pair.Factors());
+        Assert.Contains(" + Collinearity=0.75", pair.Factors());
     }
 }

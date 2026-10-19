@@ -164,14 +164,6 @@ internal sealed record DimLine(
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
-    // Просвет между стенами поперёк линии, мм: WallAxisGapMm вперёд плюс тот же замер назад (нужен WithWallAxisGap).
-    // Стены с одной из сторон нет — 0.
-    internal double TransverseSpanMm(IReadOnlyList<PlanWallAxes.Axis> walls)
-    {
-        int backMm = PlanWallAxes.AxisGapMm(Span.Reversed, walls);
-        return WallAxisGapMm == int.MaxValue || backMm == int.MaxValue ? 0 : (double)WallAxisGapMm + backMm;
-    }
-
     // Один раз. Дальше отступ периметра и склейка 11 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
