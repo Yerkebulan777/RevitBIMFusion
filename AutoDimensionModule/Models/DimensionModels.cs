@@ -78,6 +78,9 @@ internal sealed record DimLine(
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
     internal string? Oppose { get; init; }
 
+    // Причина сдвига 07: "(база500+зазор150+форма100)"; пишется в строке рядом с Δperp. Пусто — 07 не сдвигал.
+    internal string OffsetWhy { get; init; } = string.Empty;
+
     internal double Length => AlongMax - AlongMin;
 
     internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible

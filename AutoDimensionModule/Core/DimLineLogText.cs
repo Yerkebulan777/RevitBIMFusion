@@ -80,6 +80,28 @@ internal static class DimLineLogText
 
     internal static string Mm(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
 
+    // Причина сдвига 07: база и ненулевые поправки; сумма совпадает с Δperp той же строки.
+    internal static string OffsetWhy(double baseMm, double gapMm, double shapeMm, double shortMm)
+    {
+        string why = "база" + Mm(baseMm);
+        if (gapMm != 0)
+        {
+            why += "+зазор" + Mm(gapMm);
+        }
+
+        if (shapeMm != 0)
+        {
+            why += "+форма" + Mm(shapeMm);
+        }
+
+        if (shortMm != 0)
+        {
+            why += "-короткая" + Mm(-shortMm);
+        }
+
+        return "(" + why + ")";
+    }
+
     // Свой Id линии важнее принятого: стена уже принадлежит комнате этой грани.
     internal static string HostWhy(bool own, string? adopted)
         => own ? "segment" : adopted is { Length: > 0 } why ? why : "?";

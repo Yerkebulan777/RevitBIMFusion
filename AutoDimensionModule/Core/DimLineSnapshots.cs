@@ -186,6 +186,11 @@ internal sealed class DimLineSnapshots
             parts.Add("Δperp=" + perpMm.ToString("+0;-0") + "мм");
         }
 
+        if (line.OffsetWhy.Length > 0 && previous.OffsetWhy != line.OffsetWhy)
+        {
+            parts.Add(line.OffsetWhy);
+        }
+
         double minMm = UnitManager.FootToWholeMm(line.AlongMin - previous.AlongMin);
         double maxMm = UnitManager.FootToWholeMm(line.AlongMax - previous.AlongMax);
         if (Math.Abs(minMm) >= ChangeMinMm || Math.Abs(maxMm) >= ChangeMinMm)
