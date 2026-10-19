@@ -156,6 +156,35 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.DoesNotContain("LongMerge", File.ReadAllText(path));
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(8)]
+    [InlineData(12.5)]
+    public void LegacyPairMinimumMigratesOnceAndKeepsOtherSettings(double oldMinimum)
+    {
+        string path = Path.Combine(_temp.Create(), "pair-migration.xml");
+        File.WriteAllText(path, $"""
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="MergePairMinScore" Value="{ThresholdInfo.Format(oldMinimum)}"/>
+                <Threshold Name="MergeLineMinScore" Value="3"/>
+                <Threshold Name="BrickworkMergePerpMm" Value="4000"/>
+              </Thresholds>
+              <HorizontalType>Custom H</HorizontalType><VerticalType>Custom V</VerticalType>
+            </AutoDimensionAlgorithm>
+            """);
+        DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(3.5, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(3, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
+        Assert.Equal("Custom H", migrated.HorizontalTypeName);
+        Assert.Equal("Custom V", migrated.VerticalTypeName);
+        Assert.True(migrated.TrySave(path));
+        Assert.Equal(3.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 4.5;
+        Assert.True(migrated.TrySave(path));
+        Assert.Equal(4.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+    }
     // Старый потолок (MergeMinScore ≤ 18, MergePairMinScore ≤ 13): значение выше нового максимума (16 и 11 — t не в сумме) зажимается, а не сбрасывается на умолчание.
     [Fact]
     public void LegacyCapValuesClampToNewMaximumInsteadOfResettingToDefault()
@@ -172,7 +201,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(16, loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
-        Assert.Equal(11, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(3.5, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]

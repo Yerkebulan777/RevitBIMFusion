@@ -123,7 +123,7 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
 
         Assert.Equal(2, merged.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" TextMargin0 ")
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("merge-score") && text.Contains(" TextMargin0 ")
             && text.Contains("packing rows 1 depth max") && text.Contains("parents gap max/max"));
     }
 
@@ -133,7 +133,7 @@ public class PairPackingMergeTests
         DimLine other = Line(3, 0, 2000) with { PerpOffset = UnitManager.MmToFoot(200) };
         DimLineJournal.Lines.Clear();
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000), other], Context(new DimensionReferenceCounter()));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("#2 pair-score")
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("#2 merge-score")
             && text.Contains("depth 200") && text.Contains("dimline #3") && text.Contains("parents gap"));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());

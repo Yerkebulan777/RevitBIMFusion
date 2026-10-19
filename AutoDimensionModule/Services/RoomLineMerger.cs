@@ -51,7 +51,7 @@ internal static class RoomLineMerger
     // Голова сравнивает полный счёт допустимых осей и соседей, включая ReachShare. Склейка встаёт в конец очереди.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
     // TryJoin проверяет геометрию и стены без замеров; Reach использует только эту проверку.
-    // Счёт: линия ≥ MergeLineMinScore, пара ≥ MergePairMinScore, сумма ≥ MergeMinScore. В options попадают только прошедшие.
+    // Каждый счёт проходит свой минимум: линия, исходная пара, результат; затем проверяется общая сумма.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, DimLineContext context)
     {
@@ -244,7 +244,9 @@ internal static class RoomLineMerger
         }
 
         return ScoreMiss(joined.Score!.Value, pairScore, mergeScore, DimensionThresholds.MergeMinScore) is string why
-            ? (Join.Miss(why + " " + PackingText(text) + " parents gap " + GapText(leftText) + "/" + GapText(rightText)), default)
+            ? (Join.Miss(why.StartsWith("line-score", StringComparison.Ordinal) || why.StartsWith("pair-score", StringComparison.Ordinal)
+                ? why
+                : why + " " + PackingText(text) + " parents gap " + GapText(leftText) + "/" + GapText(rightText)), default)
             : (join, mergeScore);
     }
 
@@ -290,7 +292,7 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // Прежний минимум пары относится к сумме DimPairScore и DimMergeScore.
+    // Каждый счёт проходит собственный минимум, без компенсации другими счетами.
     // Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи прошли правило как пара с головой.
     internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, DimMergeScore merge, double minScore)
     {
@@ -301,14 +303,20 @@ internal static class RoomLineMerger
         }
 
         double pairMin = DimensionThresholds.MergePairMinScore;
-        double pairTotal = pair.Total + merge.Total;
+        double pairTotal = pair.Total;
         if (pairTotal < pairMin)
         {
-            return "pair-score " + DimLineScore.Format(pairTotal) + "<" + DimLineScore.Format(pairMin) + " " + pair.Factors() + " " + merge.Factors();
+            return "pair-score " + DimLineScore.Format(pairTotal) + "<" + DimLineScore.Format(pairMin) + " " + pair.Factors();
         }
 
-        return line.Total + pairTotal < minScore
-            ? "score " + DimLineScore.Format(line.Total + pairTotal) + "<" + DimLineScore.Format(minScore) + " " + line.Factors() + " " + pair.Factors() + " " + merge.Factors()
+        double mergeMin = DimensionThresholds.MergeResultMinScore;
+        if (merge.Total < mergeMin)
+        {
+            return "merge-score " + DimLineScore.Format(merge.Total) + "<" + DimLineScore.Format(mergeMin) + " " + merge.Factors();
+        }
+
+        return line.Total + pairTotal + merge.Total < minScore
+            ? "score " + DimLineScore.Format(line.Total + pairTotal + merge.Total) + "<" + DimLineScore.Format(minScore) + " " + line.Factors() + " " + pair.Factors() + " " + merge.Factors()
             : null;
     }
 

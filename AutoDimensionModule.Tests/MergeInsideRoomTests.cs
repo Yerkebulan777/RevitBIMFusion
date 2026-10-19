@@ -198,6 +198,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void CollinearWithinFiftyMmMergesDespiteNearWall()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 3, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
@@ -375,7 +376,7 @@ public sealed class MergeInsideRoomTests
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
         if (expectedCount == 2)
         {
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" WallBetween-1 "));
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" WallBetween-1"));
         }
     }
 

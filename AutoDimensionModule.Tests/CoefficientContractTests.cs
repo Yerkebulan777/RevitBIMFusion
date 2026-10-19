@@ -11,11 +11,11 @@ namespace AutoDimensionModule.Tests;
 public sealed class CoefficientContractTests
 {
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(26.909776041774304, 0)]
+    [InlineData(0, 1)]
+    [InlineData(26.909776041774304, 1)]
     [InlineData(148.00376822975866, 0.5)]
-    [InlineData(269.097760417743, 1)]
-    [InlineData(1076.391041670972, 1)]
+    [InlineData(269.097760417743, 0)]
+    [InlineData(1076.391041670972, 0)]
     public void AreaUsesPhysicalSquareFeetRatherThanItsOwnConversionForExpectedValues(double squareFeet, double expected)
     {
         DimLineScore score = DimLineScore.Of(500, Math.PI / 4 * squareFeet, 0.5, new(double.PositiveInfinity, 0));
@@ -289,8 +289,8 @@ public sealed class CoefficientContractTests
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
         var merge = new DimMergeScore { Length = 1 };
-        Assert.Equal(5 + wallBetween, pair.Total + merge.Total);
-        Assert.Equal(rejected, RoomLineMerger.ScoreMiss(line, pair, merge, 0) is not null);
+        Assert.Equal(4 + wallBetween, pair.Total);
+        Assert.Equal(rejected, RoomLineMerger.ScoreMiss(line, pair, new DimMergeScore { Length = 2.5 }, 0) is not null);
     }
     private static PairTextPacking.Result Text(double gapMm, int rows, double density)
         => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };

@@ -31,19 +31,16 @@ public sealed class DimMergeScoreTests
     }
 
     [Theory]
-    [InlineData(-0.25, 0, "pair-score")]
-    [InlineData(0, 10, null)]
-    [InlineData(0, 10.01, "score")]
-    [InlineData(0.25, 10.25, null)]
-    [InlineData(0.25, 10.26, "score")]
-    public void TextMarginCountsInBothExistingMergeThresholds(double margin, double minimum, string? rejection)
+    [InlineData(2.49, 7, 5, "line-score")]
+    [InlineData(5, 3.49, 5, "pair-score")]
+    [InlineData(5, 7, 2.49, "merge-score")]
+    [InlineData(2.5, 3.5, 2.5, null)]
+    public void EachScorePassesItsOwnHalfCoefficientMinimum(double lineTotal, double pairTotal, double mergeTotal, string? rejection)
     {
-        var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
-        var pair = new DimPairScore(1, 1, 1);
-        var merge = new DimMergeScore { Length = 1, Proportion = 1, TextMargin = margin, DensityRows = -1 };
-
-        string? why = RoomLineMerger.ScoreMiss(line, pair, merge, minimum);
-
+        var line = new DimLineScore(lineTotal, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10);
+        var pair = new DimPairScore(pairTotal, 0, 0);
+        var merge = new DimMergeScore { Length = mergeTotal };
+        string? why = RoomLineMerger.ScoreMiss(line, pair, merge, 0);
         if (rejection is null)
         {
             Assert.Null(why);
@@ -51,7 +48,6 @@ public sealed class DimMergeScoreTests
         else
         {
             Assert.StartsWith(rejection + " ", why);
-            Assert.Contains("TextMargin", why);
         }
     }
 }

@@ -19,7 +19,7 @@ internal readonly record struct DimLineScore(
     private const double BestGapMm = 3000;
     private const double BestCenterMm = 1000;
     private const double MaxCenterMm = 10000;
-    // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 0, 25 м² — 1.
+    // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 1, 25 м² — 0.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
     // Помещений нет — середина шкалы для площади и центра.
@@ -59,7 +59,7 @@ internal readonly record struct DimLineScore(
     internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);
 
     private static double AreaShare(double isoFtSq)
-        => Ramp(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
+        => 1 - Ramp(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
 
     internal static double Ramp(double value, double zeroAt, double oneAt)
         => Math.Max(0, Math.Min(1, (value - zeroAt) / (oneAt - zeroAt)));

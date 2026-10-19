@@ -132,7 +132,7 @@ public sealed class MergeAxisWallTests
         {
             PackingResult = line => F(line, UnitManager.FootToWholeMm(line.PerpOffset) == 300 ? 1 : -1),
         };
-        Assert.Equal(2, RoomLineMerger.Merge([Line(1, 160), Line(2, 500)], Context(references, [Wall(0, 100)])).Count);
+        Assert.Equal(2, RoomLineMerger.Merge([Line(1, 160), Line(2, 660)], Context(references, [Wall(0, 100)])).Count);
     }
 
     [Fact]

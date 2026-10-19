@@ -21,6 +21,8 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
+    private const string PairScoreVersion = "1";
+
     private const string RoomScope = "Room";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
@@ -142,6 +144,12 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
+            // Старый порог ограничивал сумму пары и результата; для отдельной пары берём новое умолчание.
+            if (name == nameof(DimensionThresholds.MergePairMinScore)
+                && (string?)root.Attribute(nameof(PairScoreVersion)) != PairScoreVersion)
+            {
+                continue;
+            }
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
@@ -221,7 +229,7 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
-        var root = new XElement(RootName);
+        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion));
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));

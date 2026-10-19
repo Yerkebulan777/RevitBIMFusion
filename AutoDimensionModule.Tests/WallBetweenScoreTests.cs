@@ -31,10 +31,11 @@ public sealed class WallBetweenScoreTests
     [InlineData(1001, 2)]
     public void PenaltyCountsBeforePairMinimum(int overlapMm, int expectedCount)
     {
+        using var pairMin = new PairMinScoreScope();
         double saved = DimensionThresholds.MergePairMinScore;
         try
         {
-            DimensionThresholds.MergePairMinScore = 5;
+            DimensionThresholds.MergePairMinScore = 3.5;
             DimLineJournal.Lines.Clear();
             PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
             var references = new DimensionReferenceCounter { PackingResult = line => F(line, 1) };
@@ -43,7 +44,7 @@ public sealed class WallBetweenScoreTests
             Assert.True(expectedCount == count, string.Join("\n", DimLineJournal.Lines));
             if (expectedCount == 2)
             {
-                Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" WallBetween-1 "));
+                Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" WallBetween-1"));
             }
         }
         finally

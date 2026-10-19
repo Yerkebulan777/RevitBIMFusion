@@ -35,6 +35,7 @@ public sealed class CombinedMergeTests
     [Fact]
     public void CollinearAndWiderPairsCompeteInTheSameQueue()
     {
+        using var pairMin = new PairMinScoreScope();
         double saved = DimensionThresholds.MergeMinScore;
         double savedLineMin = DimensionThresholds.MergeLineMinScore;
         double savedPairMin = DimensionThresholds.MergePairMinScore;
@@ -66,6 +67,7 @@ public sealed class CombinedMergeTests
     [Fact]
     public void StackedNeighbourBeatsEndToEndNeighbourByOverlap()
     {
+        using var pairMin = new PairMinScoreScope();
         double savedMin = DimensionThresholds.MergeMinScore;
         double savedLine = DimensionThresholds.MergeLineMinScore;
         double savedPair = DimensionThresholds.MergePairMinScore;
@@ -92,6 +94,7 @@ public sealed class CombinedMergeTests
     [Fact]
     public void LineAndPairMinimumsAreIndependent()
     {
+        using var pairMin = new PairMinScoreScope();
         double savedLine = DimensionThresholds.MergeLineMinScore;
         double savedPair = DimensionThresholds.MergePairMinScore;
         try

@@ -12,7 +12,9 @@ internal readonly record struct DimPairScore(
     private const double BestPairGapMm = 150;
     private const double MaxPairGapMm = 1500;
     private const double PenaltyPairGapMm = 3000;
-    private const double CollinearityMaxGapMm = 300;
+    private const double CollinearityBestGapMm = 50;
+    private const double CollinearityMaxGapMm = 500;
+    private const double CollinearityAlongGapMm = 300;
 
     // Overlap: какая часть короткой линии лежит над длинной вдоль (OverlapShare): 1 — целиком, 0 — не перекрываются.
     internal double Overlap { get; init; }
@@ -48,9 +50,9 @@ internal readonly record struct DimPairScore(
     }
 
     internal static double CollinearityShare(double perpGapMm, double alongGapMm)
-        => alongGapMm > CollinearityMaxGapMm
+        => alongGapMm > CollinearityAlongGapMm
             ? 0
-            : 1 - DimLineScore.Ramp(Math.Abs(perpGapMm), 0, CollinearityMaxGapMm);
+            : 1 - DimLineScore.Ramp(Math.Abs(perpGapMm), CollinearityBestGapMm, CollinearityMaxGapMm);
 
     // gapMm — |Δperp| пары.
     internal static DimPairScore Of(double gapMm, double rooms, double shift)
