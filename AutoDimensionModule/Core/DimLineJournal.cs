@@ -12,7 +12,8 @@ namespace AutoDimensionModule.Core;
 // #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    internal const string Dimensions = "Общие грани и размеры";
+    // Секция этапа без слоя на снимках: имя берётся из каталога, чтобы не расходиться с Settings.
+    internal static readonly string Dimensions = DimensionSettingsCatalog.Title(DimStep.Dimensions);
 
     // Штрих от середины — по нормали сдвига, от грани к размерной линии.
     private const double DirectionMarkMm = 50;
