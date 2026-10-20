@@ -252,7 +252,7 @@ internal static class DimLineJournal
             null);
     }
 
-    // ElementId линии на ближайшем слое строго раньше section. «Общие грани» идут последними.
+    // ElementId линии на ближайшем слое строго раньше section. «Общие грани и размеры» идут последними.
     private static long? Earlier(int trace, string section)
     {
         int index = section == Dimensions ? DimLineStyles.All.Length : Array.IndexOf(DimLineStyles.All, section);

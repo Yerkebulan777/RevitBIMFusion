@@ -7,17 +7,16 @@ namespace AutoDimensionModule.Tests;
 // Apply не вызывается: он пишет в общие статические пороги, а тесты идут параллельно.
 public sealed class DimensionAlgorithmSettingsTests : IDisposable
 {
-    // Файл со снятым этапом «Lines» (13 до объединения с «Общие грани и размеры») грузится без ошибок и ключ не пишется заново.
     [Fact]
     public void DisabledStagesClearDependentFlagsOnLoadAndSave()
     {
         string path = Path.Combine(_temp.Create(), "disabled.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
-              <DupRef Enabled="false"/><Lines Enabled="false"/>
+              <DupRef Enabled="false"/>
               <Steps><Step Name="CrossMerge" Enabled="false"/></Steps>
-              <Debug><Step Name="DupRef"/><Step Name="Lines"/><Step Name="CrossMerge"/><Step Name="Analysis"/></Debug>
-              <Shown><Layer Name="DupRef"/><Layer Name="Lines"/><Layer Name="CrossMerge"/><Layer Name="Analysis"/><RoomCategory/></Shown>
+              <Debug><Step Name="DupRef"/><Step Name="CrossMerge"/><Step Name="Analysis"/></Debug>
+              <Shown><Layer Name="DupRef"/><Layer Name="CrossMerge"/><Layer Name="Analysis"/><RoomCategory/></Shown>
               <DimensionsCategory/>
             </AutoDimensionAlgorithm>
             """);
@@ -34,13 +33,33 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(settings.DebugEnabled[DimStep.CrossMerge]);
         string saved = File.ReadAllText(path);
         Assert.Contains("<DupRef Enabled=\"false\"", saved);
-        Assert.DoesNotContain("<Lines", saved);
         Assert.All(DimensionAlgorithmSettings.Load(path).DebugEnabled.Values, Assert.False);
         settings.LineSelectionEnabled = true;
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings enabled = DimensionAlgorithmSettings.Load(path);
         Assert.True(enabled.IsEnabled(DimStep.DupRef));
         Assert.DoesNotContain("<DupRef", File.ReadAllText(path));
+    }
+
+    // Этап «Lines» (бывший 13 «Размерные линии») удалён: его элементы в старом файле игнорируются и заново не пишутся.
+    [Fact]
+    public void LoadIgnoresRetiredLinesStage()
+    {
+        string path = Path.Combine(_temp.Create(), "retired-lines.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Lines Enabled="false"/>
+              <Debug><Step Name="Lines" Value="true"/></Debug>
+              <Shown><Layer Name="Lines" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
+
+        Assert.All(settings.DebugEnabled.Values, Assert.False);
+        Assert.All(settings.Shown.Values, Assert.False);
+        Assert.True(settings.TrySave(path));
+        Assert.DoesNotContain("Lines", File.ReadAllText(path));
     }
 
     private readonly TempDirectory _temp = new();
