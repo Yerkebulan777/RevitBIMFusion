@@ -129,7 +129,7 @@ internal sealed class PairTextPacking
         return Math.Round(gapMm, MidpointRounding.AwayFromZero);
     }
 
-    // Рамки подписей по рядам и полоса средней глубины до препятствий — последнего Evaluate. Для слоя 16 Analysis.
+    // Рамки подписей по рядам и полоса средней глубины до препятствий — последнего Evaluate. Для слоя 15 Analysis.
     internal LabelQuad[] Forecast()
     {
         if (_textCount == 0)

@@ -145,7 +145,7 @@
       <Expander Header="Справка" Margin="0,8,0,0">
         <StackPanel Margin="0,8,0,0">
           <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                     Text="Отладка — линии и журнал. Видимость включается отдельно.&#10;03 — только журнал.&#10;11 — отбор дублей; отладка показывает и удаляемые линии."/>
+                     Text="Отладка — линии и журнал. Видимость включается отдельно.&#10;03 — только журнал.&#10;12 — отбор дублей; отладка показывает и удаляемые линии."/>
           <TextBlock x:Name="OrderHint" Style="{StaticResource Caption}" TextWrapping="Wrap"
                      Text="▲ ▼ — порядок внутри группы для отладки алгоритма."/>
         </StackPanel>
@@ -164,7 +164,7 @@
             <CheckBox x:Name="RoomCategoryBox" Content="Помещения" Margin="4,0,0,8"
                       ToolTip="Показывать помещения. Доступно при отладке. Границы — в этапе 04." ToolTipService.ShowOnDisabled="True"/>
             <CheckBox x:Name="DimensionsCategoryBox" Content="Размеры" Margin="4,0,0,0"
-                      ToolTip="Показывать размеры. Доступно при отладке. Линии общих граней — в этапе 12." ToolTipService.ShowOnDisabled="True"/>
+                      ToolTip="Показывать размеры. Доступно при отладке. Линии общих граней — в этапе 13." ToolTipService.ShowOnDisabled="True"/>
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="Типы размеров" FontWeight="SemiBold" Margin="0,0,0,8"/>

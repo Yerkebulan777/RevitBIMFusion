@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomOffsetLineBuilder
 {
-    // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси.
+    // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси. Причина — в OffsetWhy для лога.
     public static List<DimLine> ApplyOffset(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -20,22 +20,20 @@ internal static class RoomOffsetLineBuilder
             {
                 WallAxisGapMm = PlanWallAxes.AxisGapMm(line.Span, walls),
             };
-            double next = measured.PerpOffset + UnitManager.MmToFoot(OffsetMm(measured));
-            DimLine shifted = measured with { PerpOffset = next };
+            double baseMm = DimensionThresholds.ResolveRoomOffsetMm(measured.ShiftNormal.X, measured.ShiftNormal.Y);
+            double gapMm = DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(
+                UnitManager.FootSqToMeterSq(measured.Rooms.Max(static room => room.IsoperimetricAreaFtSq)),
+                measured.WallAxisGapMm);
+            double shapeMm = measured.Rooms.Max(room => DimensionThresholds.ResolveRoomOffsetShapeCorrectionMm(
+                UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq), measured.WallAxisGapMm, room.ShapeComplexity));
+            double shortMm = DimensionThresholds.ResolveRoomOffsetShortLineMm(UnitManager.FootToWholeMm(measured.Length));
+            DimLine shifted = measured with
+            {
+                PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(baseMm + gapMm + shapeMm + shortMm),
+                OffsetWhy = DimLineLogText.OffsetWhy(baseMm, gapMm, shapeMm, shortMm),
+            };
             return shifted with { WallAxisGapMm = PlanWallAxes.AxisGapMm(shifted.Span, walls) };
         })];
-    }
-
-    internal static double OffsetMm(DimLine line)
-    {
-        double maxIsoperimetricAreaFtSq = line.Rooms.Max(static room => room.IsoperimetricAreaFtSq);
-        double isoperimetricAreaM2 = UnitManager.FootSqToMeterSq(maxIsoperimetricAreaFtSq);
-        XYZ shiftNormal = line.ShiftNormal;
-        return DimensionThresholds.ResolveRoomOffsetMm(shiftNormal.X, shiftNormal.Y)
-            + DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(isoperimetricAreaM2, line.WallAxisGapMm)
-            + line.Rooms.Max(room => DimensionThresholds.ResolveRoomOffsetShapeCorrectionMm(
-                UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq), line.WallAxisGapMm, room.ShapeComplexity))
-            + DimensionThresholds.ResolveRoomOffsetShortLineMm(UnitManager.FootToWholeMm(line.Length));
     }
 
     // Части хорды остаются на одной линии. Отсева линий по весу нет: дыра в ряду — разрыв, склейка его не всегда закрывает.

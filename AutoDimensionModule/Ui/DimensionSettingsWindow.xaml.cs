@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок шагов, выполнение 03, 11–13 и 16, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок шагов, выполнение 03, 11, 12 и 15, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
 /// </summary>
 public partial class DimensionSettingsWindow : Window
@@ -88,7 +88,6 @@ public partial class DimensionSettingsWindow : Window
         AddSteps(StageGroup.Room, RoomSection, settings);
         AddSteps(StageGroup.Plan, PlanSection, settings);
         AddFixed(DimStep.DupRef, PlanSection, settings);
-        AddFixed(DimStep.Lines, PlanSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection)
@@ -331,10 +330,6 @@ public partial class DimensionSettingsWindow : Window
             else if (step.Step == DimStep.DupRef)
             {
                 settings.LineSelectionEnabled = step.Enabled;
-            }
-            else if (step.Step == DimStep.Lines)
-            {
-                settings.LinesEnabled = step.Enabled;
             }
         }
 

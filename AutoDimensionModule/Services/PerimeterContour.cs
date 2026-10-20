@@ -130,7 +130,6 @@ internal static class PerimeterContour
             [.. wallSegments, .. columnAxisSegments],
             CollinearPerp,
             CollinearGap,
-            GeometryTolerance,
             GuideMinWidth);
     }
 

@@ -25,7 +25,7 @@ internal static class DimensionAnalysisReport
         - Секция — «файл — вид»; повторный Run её заменяет. [A]…[D] — шаги в Docs/AutoDimension-Analysis.md.
         - ρ — Σ ширин адаптированных рамок / длина цепочки; больше 1 означает превышение суммарной ширины над длиной, а не отказ солвера.
         - Линия — #TraceId в DIM.log. Шаг пл. — шаг плотности, мм: наименьшее по рядам размеров подряд среднее / n; меньше CriticalDensityStepMm — плотная, размеров нет — ∞.
-        - Счёт — DimLineScore, счёт одной линии: Σ и коэффициенты 0…1. В DIM.log: Зазор g, Площ. a, Центр c, Плотн. d, Элем. k. Счёт пары склейки (Rooms Proportion Unique Overlap Shift Length Proximity OwnWall DensityRows TextMargin Collinearity SharedFaces WallBetween ReachShare) — только в DIM.log.
+        - Счёт — DimLineScore, счёт одной линии: Σ и коэффициенты 0…1. В DIM.log: Стены w, Площ. a, Центр c, Плотн. d, Элем. k. Счёт пары склейки (Rooms Proportion Unique Overlap Shift Length Proximity DensityRows TextMargin Collinearity Common WallBetween ReachShare) — только в DIM.log.
         - Элем. — стены и колонны, которые режет линия: 1 при ≤ 1, 0 при ≥ 10.
         - Коллизии — места, отклонённые раскладкой подписи: всего / макс на подпись.
         - Ряд солвера — максимальный фактически применённый ряд (0 — линия); занятость и пересечения — по адаптированным рамкам и правилам солвера. Неприменённая компонента проверяется в штатных позициях.
@@ -36,7 +36,7 @@ internal static class DimensionAnalysisReport
     private const int MaxExamples = 3;
 
     private static readonly string[] ScoreColumns =
-        ["Размер", "Линия", "Помещение", "Шаг пл.", "Σ", "Зазор", "Площ.", "Центр", "Плотн.", "Элем.", "Коллизии"];
+        ["Размер", "Линия", "Помещение", "Шаг пл.", "Σ", "Стены", "Площ.", "Центр", "Плотн.", "Элем.", "Коллизии"];
 
     // Выравнивание колонок: L — текст влево, R — числа вправо.
     private const string SummaryAlign = "LLRRRRRRRRRRRR";
@@ -225,7 +225,7 @@ internal static class DimensionAnalysisReport
         foreach (ChainFact chain in chains)
         {
             string[] score = chain.Score is DimLineScore known
-                ? [DimensionReferenceDensity.FormatMm(known.DensityStepMm), .. new[] { known.Total, known.Gap, known.Area, known.Center, known.Density, known.Collision }.Select(Ratio)]
+                ? [DimensionReferenceDensity.FormatMm(known.DensityStepMm), .. new[] { known.Total, known.WallFit, known.Area, known.Center, known.Density, known.Collision }.Select(Ratio)]
                 : [.. Enumerable.Repeat("—", ScoreColumns.Length - 4)];
             MarkdownTable.AppendRow(builder, [chain.DimensionId, Line(chain), chain.Room, .. score, Collisions(chain)]);
         }
@@ -271,7 +271,7 @@ internal static class DimensionAnalysisReport
                 static verdict => verdict.Duplicates.Any(static duplicate => duplicate.Yields)),
             (Of(Metric.Unresolved),
                 "Текст не разложен: " + Of(Metric.Unresolved),
-                "смотреть отказы реализованного солвера в DIM.log и рамки занятой зоны на 16 DIM Analysis",
+                "смотреть отказы реализованного солвера в DIM.log и рамки занятой зоны на 15 DIM Analysis",
                 "[B] [C.3]",
                 static verdict => verdict.Chain.UnresolvedCount > 0),
             (Of(Metric.Obstacles),

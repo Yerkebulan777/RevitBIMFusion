@@ -19,10 +19,9 @@ public static class DimLineStyles
     public const string Faces = "03 DIM Faces";
     public const string CrossMerge = "11 DIM CrossMerge";
     public const string DupRef = "12 DIM LineSelection";
-    public const string References = "14 DIM References";
-    public const string Text = "15 DIM Text";
-    public const string Analysis = "16 DIM Analysis";
-    public const string Lines = "13 DIM Lines";
+    public const string References = "13 DIM References";
+    public const string Text = "14 DIM Text";
+    public const string Analysis = "15 DIM Analysis";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -38,7 +37,6 @@ public static class DimLineStyles
         SmallRoom,
         CrossMerge,
         DupRef,
-        Lines,
         References,
     ];
 
@@ -58,6 +56,9 @@ public static class DimLineStyles
         "13 DIM Text",
         "14 DIM Analysis",
         "16 DIM Lines",
+        "13 DIM Lines",
+        "14 DIM References",
+        "16 DIM Analysis",
         "03 DIM Finish",
         "04 DIM Weight",
         "05 DIM Offset",
@@ -70,7 +71,6 @@ public static class DimLineStyles
         "09 DIM Extend",
         "11 DIM Winner",
         "12 DIM DupRef",
-        "14 DIM Text",
         "07 DIM Faces",
         "08 DIM LongMerge",
         "09 DIM LongMerge",
@@ -162,7 +162,6 @@ public static class DimLineStyles
             DimStep.CrossMerge => CrossMerge,
             DimStep.Extend => Extend,
             DimStep.DupRef => DupRef,
-            DimStep.Lines => Lines,
             DimStep.Dimensions => References,
             DimStep.Text => Text,
             DimStep.Analysis => Analysis,
@@ -185,7 +184,7 @@ public static class DimLineStyles
         return false;
     }
 
-    // Имя этапа в логе — подпись из Settings, без номера слоя. Не слой этапа («Общие грани», «Веса») — как есть.
+    // Имя этапа в логе — подпись из Settings, без номера слоя. Не слой этапа («Общие грани и размеры», «Веса») — как есть.
     internal static string StageName(string section)
         => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.Title(step) : section;
 
@@ -202,7 +201,6 @@ public static class DimLineStyles
             Faces => new Color(80, 70, 170),
             Extend => new Color(140, 40, 190),
             DupRef => new Color(40, 90, 140),
-            Lines => new Color(0, 130, 100),
             References => new Color(150, 80, 20),
             CrossMerge => new Color(190, 0, 120),
             SmallRoom => new Color(70, 130, 180),

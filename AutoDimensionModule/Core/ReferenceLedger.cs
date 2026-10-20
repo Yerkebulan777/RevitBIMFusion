@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Core;
 // Грань Witness цепочки Chain (индексы во входном списке).
 internal readonly record struct LedgerOwner(int Chain, int Witness);
 
-// Отбор общей грани перед NewDimension; те же правила использует анализ 16.
+// Отбор общей грани перед NewDimension; те же правила использует анализ 15.
 // Углы, пересечение и защита Insulation важнее крайности, веса и места для текста.
 internal static class ReferenceLedger
 {

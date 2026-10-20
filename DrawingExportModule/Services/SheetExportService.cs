@@ -1,12 +1,10 @@
 using Microsoft.Extensions.Logging;
 using RevitUtils.Models;
-using System.Globalization;
-using System.Text;
 
 namespace DrawingExportModule.Services;
 
 /// <summary>Результат пакетного экспорта листов.</summary>
-public sealed record SheetExportBatchResult(int TotalCount, int SuccessCount, bool IsFailed, StringBuilder Errors, int ErrorCount);
+public sealed record SheetExportBatchResult(int TotalCount, int SuccessCount, string? Error);
 
 /// <summary>Словоформы действия для сообщения о неполном пакете листов (морфология PDF/DWG разная).</summary>
 public sealed record BatchFailureSpec(string ActionLabel, string Verb, string DeferredAction);
@@ -16,44 +14,35 @@ public sealed record BatchFailureSpec(string ActionLabel, string Verb, string De
 /// </summary>
 public sealed class SheetExportService(ILogger<SheetExportService> logger)
 {
-    /// <summary>Экспортирует листы и собирает ошибки. При первой ошибке — прерывание (нет частичного успеха).</summary>
+    /// <summary>Экспортирует листы до первой ошибки (нет частичного успеха).</summary>
     public SheetExportBatchResult ExportSheets(IReadOnlyCollection<SheetModel> sheets, Func<SheetModel, bool> exportSheet)
     {
-        int errorCount = 0;
         int successCount = 0;
-        bool isFailed = false;
-        int total = sheets.Count;
-        var errors = new StringBuilder();
-
         foreach (SheetModel sheet in sheets)
         {
             try
             {
                 if (!exportSheet(sheet))
                 {
-                    AppendError(errors, ref errorCount, "Sheet '{0}': export failed", sheet.SheetNumber);
                     logger.LogWarning("Sheet {SheetNumber}: export failed", sheet.SheetNumber);
-                    isFailed = true;
-                    break;
+                    return new SheetExportBatchResult(sheets.Count, successCount, $"Sheet '{sheet.SheetNumber}': export failed");
                 }
 
                 successCount++;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                AppendError(errors, ref errorCount, "Sheet '{0}': {1}", sheet.SheetNumber, ex.Message);
                 logger.LogError(ex, "Ошибка экспорта листа '{SheetNumber}'", sheet.SheetNumber);
-                isFailed = true;
-                break;
+                return new SheetExportBatchResult(sheets.Count, successCount, $"Sheet '{sheet.SheetNumber}': {ex.Message}");
             }
         }
 
-        return new SheetExportBatchResult(total, successCount, isFailed, errors, errorCount);
+        return new SheetExportBatchResult(sheets.Count, successCount, null);
     }
 
 
     /// <summary>Сообщение «X из Y валидных листов» + details + причины (merge/перенос не выполняются).</summary>
-    public static string BuildIncompleteBatchMessage(BatchFailureSpec spec, int successCount, int totalCount, string? details = null, StringBuilder? errors = null)
+    public static string BuildIncompleteBatchMessage(BatchFailureSpec spec, int successCount, int totalCount, string? details = null, string? error = null)
     {
         string summary = $"{spec.ActionLabel} — {spec.Verb} {successCount} из {totalCount} валидных листов ({spec.DeferredAction}).";
 
@@ -62,14 +51,7 @@ public sealed class SheetExportService(ILogger<SheetExportService> logger)
             summary += details;
         }
 
-        return errors is { Length: > 0 } ? summary + Environment.NewLine + errors : summary;
+        return error is { Length: > 0 } ? summary + Environment.NewLine + error : summary;
     }
 
-
-    internal static void AppendError(StringBuilder errors, ref int errorCount, string format, params object?[] args)
-    {
-        _ = errors.AppendFormat(CultureInfo.InvariantCulture, format, args);
-        _ = errors.AppendLine();
-        errorCount++;
-    }
 }

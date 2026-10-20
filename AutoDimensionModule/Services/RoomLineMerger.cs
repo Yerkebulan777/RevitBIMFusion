@@ -51,18 +51,19 @@ internal static class RoomLineMerger
     // Голова сравнивает полный счёт допустимых осей и соседей, включая ReachShare. Склейка встаёт в конец очереди.
     // Плотные входят в проход наравне; плотность — коэффициент d счёта (0 или 1), отдельного отказа нет.
     // TryJoin проверяет геометрию и стены без замеров; Reach использует только эту проверку.
-    // Счёт: линия ≥ MergeLineMinScore, пара ≥ MergePairMinScore, сумма ≥ MergeMinScore. В options попадают только прошедшие.
+    // Каждый счёт проходит свой минимум: линия, исходная пара, результат; затем проверяется общая сумма.
     // Лог: у каждой головы — выбор и другие допустимые склейки. Отказ стены — в строке, затем каждый perp/along с номером линии.
     private static List<DimLine> Greedy(IEnumerable<DimLine> scored, double padFt, DimLineContext context)
     {
         const string style = DimLineStyles.CrossMerge;
-        DimLineJournal.Note(style, "Коэффициенты (больше — лучше): линия g=зазор a=площадь c=центр d=плотность k=коллизии; "
-            + "пара Rooms=комнаты Overlap=перекрытие Shift=нормали Proximity=близость Collinearity=коллинеарность SharedFaces=общие грани WallBetween=стены между (+1 нет, 0, -1 перекрытие больше порога); "
-            + "результат Proportion=пропорция Unique=уникальность Length=длина OwnWall=свои стены DensityRows=ряды (вне суммы) TextMargin=запас текста; ReachShare=охват");
+        DimLineJournal.Note(style, "Коэффициенты (больше — лучше): линия w=стены (среднее g=зазор вперёд и o=близость к своей стене) a=площадь c=центр d=плотность k=коллизии; "
+            + "пара Rooms=комнаты Overlap=перекрытие Shift=нормали Proximity=близость Collinearity=коллинеарность Common=общие опоры, max(faces=доля общих граней, bonus=общие элементы W/(W+1); W=сумма(n-1), n=живые параллельные линии) WallBetween=стены между (+1 нет, 0, -1 перекрытие больше порога) Unique=уникальность граней результата (доля, нет уникальных — 0); "
+            + "результат Proportion=золотое сечение просвета Length=длина DensityRows=ряды (вне суммы) TextMargin=запас текста; ReachShare=охват");
         List<DimLine> lines = [.. QueueOrder(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
         var faceUsage = new FaceUsage();
+        var supportUsage = new SupportUsage();
         var queue = new Queue<int>();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -102,15 +103,15 @@ internal static class RoomLineMerger
                         if (!boundaryCollected && attempt.Line is not null)
                         {
                             CollectDimLineBoundary(lines, alive, head, candidate, dimensionLines);
-                            pairScore = PairScore(lines[head], lines[candidate], context.GapWalls);
+                            pairScore = PairScore(lines[head], lines[candidate], context.GapWalls, supportUsage);
                             boundaryCollected = true;
                         }
 
-                        (Join join, DimMergeScore mergeScore) = Evaluate(
-                            attempt, lines[head], lines[candidate], pairScore, context, faceUsage, packing, dimensionLines, ref parents);
+                        Join join = Evaluate(
+                            attempt, lines[head], lines[candidate], pairScore, context, faceUsage, packing, dimensionLines, ref parents, out DimPairScore attemptPair);
                         if (join.Line is DimLine joined)
                         {
-                            options.Add(new JoinOption(candidate, joined, join.Kind, 0, pairScore, mergeScore, join.Oppose));
+                            options.Add(new JoinOption(candidate, joined, join.Kind, 0, attemptPair, join.Oppose));
                         }
                         else if (join.Why.Length > 0)
                         {
@@ -143,11 +144,17 @@ internal static class RoomLineMerger
             }
 
             int partner = best.Partner;
-            DimLine merged = best.Line with { TraceId = context.TraceIds.Next(lines[head].TraceId, lines[partner].TraceId) };
+            DimLine merged = best.Line with
+            {
+                TraceId = context.TraceIds.Next(lines[head].TraceId, lines[partner].TraceId),
+                Score = best.Score.WithoutResult(),
+            };
             alive[head] = false;
             alive[partner] = false;
             faceUsage.Remove(lines[head].ReferenceFaces);
             faceUsage.Remove(lines[partner].ReferenceFaces);
+            supportUsage.Remove(lines[head]);
+            supportUsage.Remove(lines[partner]);
             index.Remove(head);
             index.Remove(partner);
             lines.Add(merged);
@@ -157,7 +164,7 @@ internal static class RoomLineMerger
                 + "→#" + merged.TraceId + " " + best.Kind
                 + (best.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
                 + " reach " + ReachText(best.Reach) + " score " + DimLineScore.Format(best.Total)
-                + " (" + best.Line.Score + " + " + best.Pair + " + " + best.Merge + " ReachShare=" + DimLineScore.Format(best.ReachShare) + ")"
+                + " (" + best.Score + " + " + best.Pair + " + " + best.Score.ResultText() + " ReachShare=" + DimLineScore.Format(best.ReachShare) + ")"
                 + AlternativesText(options, partner, lines) + MissText(misses));
         }
 
@@ -186,11 +193,12 @@ internal static class RoomLineMerger
         {
             index.Add(i, RoomLineCornerJoin.PaddedEnvelope(lines[i].Span, padFt));
             faceUsage.Add(lines[i].ReferenceFaces);
+            supportUsage.Add(lines[i]);
             queue.Enqueue(i);
         }
     }
 
-    private static (Join Join, DimMergeScore Merge) Evaluate(
+    private static Join Evaluate(
         Join join,
         DimLine left,
         DimLine right,
@@ -199,12 +207,14 @@ internal static class RoomLineMerger
         FaceUsage faceUsage,
         PairTextPacking packing,
         IReadOnlyList<PairTextPacking.Segment> dimensionLines,
-        ref ParentText? parents)
+        ref ParentText? parents,
+        out DimPairScore scoredPair)
     {
+        scoredPair = pairScore;
         join = Measure(join, context);
         if (join.Line is not DimLine joined)
         {
-            return (join, default);
+            return join;
         }
 
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
@@ -225,27 +235,23 @@ internal static class RoomLineMerger
         PairTextPacking.Result text = context.References.Packing(joined, packing, boundary, dimensionLines);
         PairTextPacking.Result leftText = cached.Left;
         PairTextPacking.Result rightText = cached.Right;
-        var mergeScore = new DimMergeScore
-        {
-            DensityRows = text.DensityRows,
-            TextMargin = PairTextPacking.MarginShare(text, leftText, rightText),
-            OwnWall = RoomMergePair.OwnWallScore(joined, context.Own),
-        };
+        DimLineScore mergeScore = joined.Score!.Value.WithText(text.DensityRows, PairTextPacking.MarginShare(text, leftText, rightText));
         // Бонусы l, h и u — только если линия сама проходит минимум: иначе ScoreMiss откажет по line-score раньше.
+        // Unique — по граням результата в этой позиции оси; оба родителя из учёта исключены.
+        scoredPair = pairScore with { Unique = faceUsage.UniqueShare(joined.ReferenceFaces, left.ReferenceFaces, right.ReferenceFaces) };
         if (joined.Score!.Value.Total >= DimensionThresholds.MergeLineMinScore)
         {
-            double lengthMm = UnitManager.FootToWholeMm(joined.Length);
-            mergeScore = mergeScore with
-            {
-                Length = DimMergeScore.LengthShare(lengthMm),
-                Proportion = DimMergeScore.ProportionShare(lengthMm, joined.TransverseSpanMm(walls)),
-                Unique = faceUsage.UniqueShare(joined.ReferenceFaces, left.ReferenceFaces, right.ReferenceFaces),
-            };
+            mergeScore = mergeScore.WithGeometry(
+                UnitManager.FootToWholeMm(joined.Length),
+                PlanWallAxes.AxisMeanGapMm(joined.Span, walls),
+                PlanWallAxes.AxisMeanGapMm(joined.Span.Reversed, walls));
         }
 
-        return ScoreMiss(joined.Score!.Value, pairScore, mergeScore, DimensionThresholds.MergeMinScore) is string why
-            ? (Join.Miss(why + " " + PackingText(text) + " parents gap " + GapText(leftText) + "/" + GapText(rightText)), default)
-            : (join, mergeScore);
+        return ScoreMiss(mergeScore, scoredPair, DimensionThresholds.MergeMinScore) is string why
+            ? Join.Miss(why.StartsWith("line-score", StringComparison.Ordinal) || why.StartsWith("pair-score", StringComparison.Ordinal)
+                ? why
+                : why + " " + PackingText(text) + " parents gap " + GapText(leftText) + "/" + GapText(rightText))
+            : join with { Line = joined with { Score = mergeScore } };
     }
 
     private static void CollectDimLineBoundary(IReadOnlyList<DimLine> lines, IReadOnlyList<bool> alive, int left, int right, List<PairTextPacking.Segment> boundary)
@@ -290,25 +296,33 @@ internal static class RoomLineMerger
             .OrderByDescending(static line => line.MeanIsoperimetricAreaFtSq() ?? 0)
             .ThenByDescending(static line => line.Score!.Value.DensityStepMm);
 
-    // Прежний минимум пары относится к сумме DimPairScore и DimMergeScore.
+    // Каждый счёт проходит собственный минимум, без компенсации другими счетами.
     // Ровно порог берётся. Охват (Reach) счёт не перепроверяет: соседи прошли правило как пара с головой.
-    internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, DimMergeScore merge, double minScore)
+    internal static string? ScoreMiss(DimLineScore line, DimPairScore pair, double minScore)
     {
         double lineMin = DimensionThresholds.MergeLineMinScore;
-        if (line.Total < lineMin)
+        double baseTotal = line.WithoutResult().Total;
+        if (baseTotal < lineMin)
         {
-            return "line-score " + DimLineScore.Format(line.Total) + "<" + DimLineScore.Format(lineMin) + " " + line.Factors();
+            return "line-score " + DimLineScore.Format(baseTotal) + "<" + DimLineScore.Format(lineMin) + " " + line.Factors();
         }
 
         double pairMin = DimensionThresholds.MergePairMinScore;
-        double pairTotal = pair.Total + merge.Total;
+        double pairTotal = pair.Total;
         if (pairTotal < pairMin)
         {
-            return "pair-score " + DimLineScore.Format(pairTotal) + "<" + DimLineScore.Format(pairMin) + " " + pair.Factors() + " " + merge.Factors();
+            return "pair-score " + DimLineScore.Format(pairTotal) + "<" + DimLineScore.Format(pairMin) + " " + pair.Factors();
+        }
+
+        double mergeMin = DimensionThresholds.MergeResultMinScore;
+        double result = line.TextMargin + line.Proportion + line.Length;
+        if (result < mergeMin)
+        {
+            return "merge-score " + DimLineScore.Format(result) + "<" + DimLineScore.Format(mergeMin) + " " + line.ResultFactors();
         }
 
         return line.Total + pairTotal < minScore
-            ? "score " + DimLineScore.Format(line.Total + pairTotal) + "<" + DimLineScore.Format(minScore) + " " + line.Factors() + " " + pair.Factors() + " " + merge.Factors()
+            ? "score " + DimLineScore.Format(line.Total + pairTotal) + "<" + DimLineScore.Format(minScore) + " " + line.Factors() + " " + pair.Factors() + " " + line.ResultFactors()
             : null;
     }
 
@@ -323,28 +337,33 @@ internal static class RoomLineMerger
     private readonly record struct ParentText(HashSet<long> Ids, PairTextPacking.Segment[] Boundary, PairTextPacking.Result Left, PairTextPacking.Result Right);
 
     // Родители и стены одни для всех позиций новой оси.
-    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
+    private static DimPairScore PairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls, SupportUsage supportUsage)
     {
         MergeFrame pair = MergeFrame.Of(left, right);
         double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double shift = DimPairScore.ShiftShare(left.ShiftOpposes(right));
+        (double supportShare, string supportDetails) = supportUsage.Shared(left, right);
+        double facesShare = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces);
         return DimPairScore.Of(gapMm, rooms, shift) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
-            SharedFaces = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces),
+            Common = DimPairScore.CommonShare(facesShare, supportShare),
+            CommonDetails = "faces=" + DimLineScore.Format(facesShare) + " bonus=" + DimLineScore.Format(supportShare) + " " + supportDetails,
             WallBetween = PlanWallAxes.WallBetweenShare(pair.Frame.Span, pair.ItemSpan, walls),
         };
     }
 
-    // Pair — исходные линии; Merge и Line.Score — результат в выбранной позиции.
+    // Pair — исходные линии; Line.Score — результат в выбранной позиции (с коэффициентами склейки).
     // Reach — сколько ещё соседей головы эта склейка возьмёт.
-    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimPairScore Pair, DimMergeScore Merge, string? Oppose = null)
+    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimPairScore Pair, string? Oppose = null)
     {
+        public DimLineScore Score => Line.Score!.Value;
+
         public double ReachShare => Reach / 5.0;
 
-        public double Total => Line.Score!.Value.Total + Pair.Total + Merge.Total + ReachShare;
+        public double Total => Score.Total + Pair.Total + ReachShare;
     }
 
     // Сначала полный счёт осей каждой пары; в допуске от максимума — первая ось, затем меньший TraceId соседа.
@@ -663,7 +682,7 @@ internal static class RoomLineMerger
             HostId = source.HostId,
             WeightWhy = source.WeightWhy,
         }, walls);
-        return smallRoom ? context.References.Scored(merged) : merged;
+        return smallRoom ? context.Score(merged) : merged;
     }
 
     // Все пары проходят общий поперечный допуск и минимумы счёта; близкие оси получают бонус v.
@@ -716,7 +735,7 @@ internal static class RoomLineMerger
             RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perp);
             if (RoomMergePair.PlanAxisMiss(pair, axis, walls, own) is string miss)
             {
-                why = miss;
+                why += (why.Length == 0 ? string.Empty : "; ") + "axis " + DimLineLogText.WholeMm(perp) + " [" + miss + "]";
                 continue;
             }
 

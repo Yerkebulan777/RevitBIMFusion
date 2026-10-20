@@ -10,12 +10,7 @@ public static class WallContourSegmentMerger
 {
     /// maxPerpendicularGap — max |Δperp| от опорного сегмента слоя; maxAxialGap — max зазор проекций
     /// вдоль оси (мост через колонну); minGuideWidth — направление и SourceId слоя у стены ≥ порога.
-    public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(
-        IReadOnlyList<WallContourSourceSegment> segments,
-        double maxPerpendicularGap,
-        double maxAxialGap,
-        double tolerance,
-        double minGuideWidth)
+    public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(IReadOnlyList<WallContourSourceSegment> segments, double maxPerpendicularGap, double maxAxialGap, double minGuideWidth)
     {
         if (segments is null)
         {
@@ -28,22 +23,9 @@ public static class WallContourSegmentMerger
         }
 
         var result = new List<WallContourSourceSegment>(segments.Count);
-        var buckets = new Dictionary<long, List<WallContourSourceSegment>>();
-
-        foreach (WallContourSourceSegment segment in segments)
+        foreach (IGrouping<long, WallContourSourceSegment> group in segments.GroupBy(static segment => GetDirectionKey(segment.WallDirection)))
         {
-            long key = GetDirectionKey(segment.WallDirection);
-            if (!buckets.TryGetValue(key, out List<WallContourSourceSegment>? bucket))
-            {
-                bucket = [];
-                buckets[key] = bucket;
-            }
-
-            bucket.Add(segment);
-        }
-
-        foreach (List<WallContourSourceSegment> bucket in buckets.Values)
-        {
+            WallContourSourceSegment[] bucket = [.. group];
             MergeBucket(bucket, maxPerpendicularGap, maxAxialGap, minGuideWidth, result);
         }
 

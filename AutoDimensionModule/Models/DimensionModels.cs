@@ -44,6 +44,9 @@ internal sealed record DimLine(
     // Зазор для счёта: средняя глубина вперёд до грани стены, взвешенная по длине перекрытия, с пределом MeanGapCapMm; нет стены — int.MaxValue (g = 1). Ставится вместе с WallAxisGapMm.
     internal int ScoreGapMm { get; init; }
 
+    // Близость к самой дальней своей параллельной стене (DimLineScore.OwnWallShare); null — таких стен нет. Ставит DimLineContext.Score, читает WithScore.
+    internal double? OwnWall { get; init; }
+
     // Только периметр: отступ и склейка 11. null — ось параллельной стены ещё не искали. Пусто — стены нет, отступ не запрещён.
     internal IReadOnlyList<double>? WallAxes { get; init; }
 
@@ -72,11 +75,14 @@ internal sealed record DimLine(
     // Те же грани ключами, без повторов и без Grid: грани, повторяющиеся у других линий, склейка 11 учитывает в u. Обновляются вместе со счётом.
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
-    // Прогноз текста склейки 11 (рамки по рядам + полоса средней глубины) — только при отладке 16 Analysis, рисуется там.
+    // Прогноз текста склейки 11 (рамки по рядам + полоса средней глубины) — только при отладке 15 Analysis, рисуется там.
     internal IReadOnlyList<Services.TextLayout.LabelQuad> TextForecast { get; init; } = [];
 
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
     internal string? Oppose { get; init; }
+
+    // Причина сдвига 07: "(база500+зазор150+форма100)"; пишется в строке рядом с Δperp. Пусто — 07 не сдвигал.
+    internal string OffsetWhy { get; init; } = string.Empty;
 
     internal double Length => AlongMax - AlongMin;
 
@@ -160,14 +166,6 @@ internal sealed record DimLine(
 
     // Скалярное произведение < 0. Ноль и совпадение — не пара.
     internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
-
-    // Просвет между стенами поперёк линии, мм: WallAxisGapMm вперёд плюс тот же замер назад (нужен WithWallAxisGap).
-    // Стены с одной из сторон нет — 0.
-    internal double TransverseSpanMm(IReadOnlyList<PlanWallAxes.Axis> walls)
-    {
-        int backMm = PlanWallAxes.AxisGapMm(Span.Reversed, walls);
-        return WallAxisGapMm == int.MaxValue || backMm == int.MaxValue ? 0 : (double)WallAxisGapMm + backMm;
-    }
 
     // Один раз. Дальше отступ периметра и склейка 11 читают числа, список стен не обходят.
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -274,7 +272,7 @@ internal sealed record DimLine(
             ScoreGapMm,
             scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
             scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount };
+            DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall };
         return this with { Score = score };
     }
 

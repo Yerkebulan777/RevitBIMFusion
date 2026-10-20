@@ -70,8 +70,8 @@
         <Compile Include="..\AutoDimensionModule\Services\PairTextPacking.cs" Link="Services\PairTextPacking.cs" />
         <Compile Include="..\AutoDimensionModule\Services\MeanDepthProfile.cs" Link="Services\MeanDepthProfile.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimPairScore.cs" Link="Core\DimPairScore.cs" />
-        <Compile Include="..\AutoDimensionModule\Core\DimMergeScore.cs" Link="Core\DimMergeScore.cs" />
         <Compile Include="..\AutoDimensionModule\Core\FaceUsage.cs" Link="Core\FaceUsage.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\SupportUsage.cs" Link="Core\SupportUsage.cs" />
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferenceDensity.cs" Link="Core\DimensionReferenceDensity.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysis.cs" Link="Core\DimensionAnalysis.cs" />
@@ -86,6 +86,8 @@
         <Compile Include="..\ElementInfoModule\Core\ElementInfoText.cs" Link="ElementInfo\ElementInfoText.cs" />
         <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\DrawingExportModule\Services\FopSerializer.cs" Link="DrawingExportModule\FopSerializer.cs" />
+        <Compile Include="..\DrawingExportModule\Services\SheetExportService.cs" Link="DrawingExportModule\SheetExportService.cs" />
+        <Compile Include="..\RevitUtils\Models\SheetModel.cs" Link="RevitUtils\SheetModel.cs" />
         <Compile Include="..\DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="DrawingExportModule\FamilyTypeDataCategoryReader.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionReferenceSelection.cs" Link="Services\DimensionReferenceSelection.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineMeasurement.cs" Link="Services\DimLineMeasurement.cs" />

@@ -198,6 +198,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void CollinearWithinFiftyMmMergesDespiteNearWall()
     {
+        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 3, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
@@ -207,7 +208,7 @@ public sealed class MergeInsideRoomTests
         Assert.Single(merged);
     }
 
-    // Линии в 160 и 260 мм от стены, обе ближе 500 мм: ось на любой из линий закрыта полом 300, ось уходит от стены до 300 — склейка со сдвигом.
+    // Линии в 160 и 260 мм от стены: прежний отступ ниже 300 мм разрешён, дальняя ось не требует сдвига.
     [Fact]
     public void NearWallPairShiftsAxisToFloor()
     {
@@ -219,10 +220,10 @@ public sealed class MergeInsideRoomTests
         List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall));
 
         DimLine line = Assert.Single(merged);
-        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
+        Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
-    // Шаг 06 (склейка в помещение): стеновые правила те же, что у 10 — пол 300 мм и сдвиг до 300 мм.
+    // Склейка в помещение также сохраняет прежний отступ ниже 300 мм.
     [Fact]
     public void InsideRoomMergeShiftsAxisToFloorLikeLongMerge()
     {
@@ -233,7 +234,7 @@ public sealed class MergeInsideRoomTests
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], GapWallsOnly(nearWall), 1000, 500);
 
         DimLine line = Assert.Single(merged);
-        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
+        Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
     // Шаг 07, встречные: новая линия берёт нормаль проигравшего (здесь вторая, по TraceId). Ось, которую дала стена, строится в нормали рамы,
@@ -249,7 +250,7 @@ public sealed class MergeInsideRoomTests
 
         DimLine line = Assert.Single(merged);
         Assert.True(line.ShiftNormal.Y < 0);
-        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
+        Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
     // Стена между линиями не запрещает склейку внутри помещения; прижим по-прежнему проверяется.
@@ -344,15 +345,14 @@ public sealed class MergeInsideRoomTests
     [InlineData(-200, 1)]
     public void NearWallShiftNeedsFiveHundredFromFacingParallelWall(int otherWallMm, int expectedCount)
     {
-        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         PlanWallAxes.Axis otherWall = new(new XYZ(0, Mm(otherWallMm), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall, otherWall));
-
-        Assert.Equal(expectedCount, merged.Count);
+        var shifted = RoomMergePair.ShiftFromWall(MergeFrame.Of(first, second),
+            new(nearWall, Mm(160), 300), [nearWall, otherWall], NoOwn(), shiftSide: 1);
+        Assert.Equal(expectedCount == 1, shifted.Axis is not null);
     }
 
     // Линии по разные стороны стены (y = 0): первая на +250 мм (0…3000), вторая на −250 мм (3000…4000), обе нормалями вверх.
@@ -376,7 +376,7 @@ public sealed class MergeInsideRoomTests
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
         if (expectedCount == 2)
         {
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" WallBetween-1 "));
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + WallBetween=-1"));
         }
     }
 
@@ -390,10 +390,10 @@ public sealed class MergeInsideRoomTests
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         PlanWallAxes.Axis farWall = new(new XYZ(Mm(5000), Mm(350), 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall, farWall));
-
-        DimLine line = Assert.Single(merged);
-        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
+        var shifted = RoomMergePair.ShiftFromWall(MergeFrame.Of(first, second),
+            new(nearWall, Mm(160), 300), [nearWall, farWall], NoOwn(), shiftSide: 1);
+        Assert.NotNull(shifted.Axis);
+        Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Axis.Value.PerpOffset));
     }
 
     // Вторая стена на той же линии (y = 0), что и отброшенная, перекрывает пару вдоль (от −500): это та же стена, от которой ушли,
@@ -407,10 +407,10 @@ public sealed class MergeInsideRoomTests
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
         PlanWallAxes.Axis sameLine = new(new XYZ(Mm(-500), 0, 0), new XYZ(1, 0, 0), 77, 0, 2);
 
-        List<DimLine> merged = RoomLineMerger.Merge([first, second], GapWallsOnly(nearWall, sameLine));
-
-        DimLine line = Assert.Single(merged);
-        Assert.Equal(300d, UnitManager.FootToWholeMm(line.PerpOffset));
+        var shifted = RoomMergePair.ShiftFromWall(MergeFrame.Of(first, second),
+            new(nearWall, Mm(160), 300), [nearWall, sameLine], NoOwn(), shiftSide: 1);
+        Assert.NotNull(shifted.Axis);
+        Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Axis.Value.PerpOffset));
     }
 
     // Горизонтальная 0…900 и вторая линия, начинающаяся в offset мм от пересечения осей (1000, 0).

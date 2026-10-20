@@ -13,37 +13,53 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         string path = Path.Combine(_temp.Create(), "disabled.xml");
         File.WriteAllText(path, """
             <AutoDimensionAlgorithm>
-              <DupRef Enabled="false"/><Lines Enabled="false"/>
+              <DupRef Enabled="false"/>
               <Steps><Step Name="CrossMerge" Enabled="false"/></Steps>
-              <Debug><Step Name="DupRef"/><Step Name="Lines"/><Step Name="CrossMerge"/><Step Name="Analysis"/></Debug>
-              <Shown><Layer Name="DupRef"/><Layer Name="Lines"/><Layer Name="CrossMerge"/><Layer Name="Analysis"/><RoomCategory/></Shown>
+              <Debug><Step Name="DupRef"/><Step Name="CrossMerge"/><Step Name="Analysis"/></Debug>
+              <Shown><Layer Name="DupRef"/><Layer Name="CrossMerge"/><Layer Name="Analysis"/><RoomCategory/></Shown>
               <DimensionsCategory/>
             </AutoDimensionAlgorithm>
             """);
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
         Assert.False(settings.IsEnabled(DimStep.DupRef));
-        Assert.False(settings.IsEnabled(DimStep.Lines));
         Assert.All(settings.DebugEnabled.Values, Assert.False);
         Assert.All(settings.Shown.Values, Assert.False);
         Assert.False(settings.RoomCategoryShown);
         Assert.False(settings.DimensionsCategoryShown);
-        settings.DebugEnabled[DimStep.Lines] = true;
-        settings.Shown[DimStep.Lines] = true;
+        settings.DebugEnabled[DimStep.CrossMerge] = true;
+        settings.Shown[DimStep.CrossMerge] = true;
         Assert.True(settings.TrySave(path));
-        Assert.False(settings.DebugEnabled[DimStep.Lines]);
+        Assert.False(settings.DebugEnabled[DimStep.CrossMerge]);
         string saved = File.ReadAllText(path);
         Assert.Contains("<DupRef Enabled=\"false\"", saved);
-        Assert.Contains("<Lines Enabled=\"false\"", saved);
         Assert.All(DimensionAlgorithmSettings.Load(path).DebugEnabled.Values, Assert.False);
         settings.LineSelectionEnabled = true;
-        settings.LinesEnabled = true;
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings enabled = DimensionAlgorithmSettings.Load(path);
         Assert.True(enabled.IsEnabled(DimStep.DupRef));
-        Assert.True(enabled.IsEnabled(DimStep.Lines));
         Assert.DoesNotContain("<DupRef", File.ReadAllText(path));
-        Assert.DoesNotContain("<Lines", File.ReadAllText(path));
+    }
+
+    // Этап «Lines» (бывший 13 «Размерные линии») удалён: его элементы в старом файле игнорируются и заново не пишутся.
+    [Fact]
+    public void LoadIgnoresRetiredLinesStage()
+    {
+        string path = Path.Combine(_temp.Create(), "retired-lines.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Lines Enabled="false"/>
+              <Debug><Step Name="Lines" Value="true"/></Debug>
+              <Shown><Layer Name="Lines" Value="true"/></Shown>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
+
+        Assert.All(settings.DebugEnabled.Values, Assert.False);
+        Assert.All(settings.Shown.Values, Assert.False);
+        Assert.True(settings.TrySave(path));
+        Assert.DoesNotContain("Lines", File.ReadAllText(path));
     }
 
     private readonly TempDirectory _temp = new();
@@ -156,6 +172,53 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.DoesNotContain("LongMerge", File.ReadAllText(path));
     }
 
+    [Fact]
+    public void LegacyResultMinimumMigratesOnceAndKeepsCustomValueAfterSave()
+    {
+        string path = Path.Combine(_temp.Create(), "result-migration.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="MergeResultMinScore" Value="2.5"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+        DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(1.5, migrated.Values[nameof(DimensionThresholds.MergeResultMinScore)]);
+        migrated.Values[nameof(DimensionThresholds.MergeResultMinScore)] = 3;
+        Assert.True(migrated.TrySave(path));
+        Assert.Equal(3, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergeResultMinScore)]);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(8)]
+    [InlineData(12.5)]
+    public void LegacyPairMinimumMigratesOnceAndKeepsOtherSettings(double oldMinimum)
+    {
+        string path = Path.Combine(_temp.Create(), "pair-migration.xml");
+        File.WriteAllText(path, $"""
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="MergePairMinScore" Value="{ThresholdInfo.Format(oldMinimum)}"/>
+                <Threshold Name="MergeLineMinScore" Value="3"/>
+                <Threshold Name="BrickworkMergePerpMm" Value="4000"/>
+              </Thresholds>
+              <HorizontalType>Custom H</HorizontalType><VerticalType>Custom V</VerticalType>
+            </AutoDimensionAlgorithm>
+            """);
+        DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(3.5, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(3, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
+        Assert.Equal("Custom H", migrated.HorizontalTypeName);
+        Assert.Equal("Custom V", migrated.VerticalTypeName);
+        Assert.True(migrated.TrySave(path));
+        Assert.Equal(3.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 4.5;
+        Assert.True(migrated.TrySave(path));
+        Assert.Equal(4.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+    }
     // Старый потолок (MergeMinScore ≤ 18, MergePairMinScore ≤ 13): значение выше нового максимума (16 и 11 — t не в сумме) зажимается, а не сбрасывается на умолчание.
     [Fact]
     public void LegacyCapValuesClampToNewMaximumInsteadOfResettingToDefault()
@@ -172,7 +235,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(16, loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
-        Assert.Equal(11, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(3.5, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]

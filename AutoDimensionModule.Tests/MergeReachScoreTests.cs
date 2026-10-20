@@ -20,6 +20,7 @@ public sealed class MergeReachScoreTests
     [InlineData(6, "5+", "1")]
     public void ReachCountsDistinctOtherPartnersAndSaturates(int continuations, string reach, string share)
     {
+        using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         List<DimLine> result = RoomLineMerger.Merge(Enumerable.Range(1, continuations + 2).Select(id => Line(id, 0)).ToArray(),
             Context(new DimensionReferenceCounter { PackingResult = line => F(line, 1) }));

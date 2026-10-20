@@ -53,10 +53,10 @@ internal static class PlanWallAxes
         WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
 
     // Сдвигаемая линия и параллельная стена вдоль её прежнего отрезка. Обе линии пары на месте — не проверяется.
-    // От стены — можно (но не ближе жёсткого пола). К стене: граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
+    // От стены — можно, в том числе ниже пола при сохранении прежнего зазора. К стене: граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
     // Уже ближе порога — новая ось не ближе этого зазора; иначе не ближе порога. На оси стены prior не ослабляет порог.
     // Через ось стены сдвинутой линией — полный порог. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
-    // hardMinMm — жёсткий пол: стена перекрывает вдоль хоть одну линию пары — ось не ближе пола; прежний зазор и сторона сдвига его не ослабляют.
+    // hardMinMm — пол для нового отступа; прежний меньший положительный зазор с той же стороны его ослабляет.
     // Обе линии на месте — пол, как и остальное, не проверяется.
     // BoundMm — нарушенная граница. frame и item — прежние отрезки в базисе axis. Сторона нормали на ответ не влияет.
     internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
@@ -96,10 +96,11 @@ internal static class PlanWallAxes
             }
 
             (double wallMin, double wallMax) = WallAlong(axis, wall);
-            int boundMm = PairWallBoundMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, limitBound);
-            if (OverlapsAnyLine(frame, item, wallMin, wallMax))
+            int boundMm = PairWallBoundMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, reachBound);
+            // Прежний положительный зазор с той же стороны сохраняется даже ниже пола.
+            if (boundMm == 0 && OverlapsAnyLine(frame, item, wallMin, wallMax))
             {
-                boundMm = Math.Max(boundMm, hardBound);
+                boundMm = hardBound;
             }
 
             if (gapMm < boundMm)

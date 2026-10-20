@@ -21,6 +21,11 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
+    private const string PairScoreVersion = "1";
+
+    // 2 — счёт результата из трёх коэффициентов (Unique ушёл в пару): старый MergeResultMinScore заменяется новым умолчанием.
+    private const string ResultScoreVersion = "2";
+
     private const string RoomScope = "Room";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
@@ -59,17 +64,14 @@ internal sealed class DimensionAlgorithmSettings
     // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 04 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
 
-    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 14 (Shown[Dimensions]).
+    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 13 (Shown[Dimensions]).
     public bool DimensionsCategoryShown { get; set; }
 
     public bool LineSelectionEnabled { get; set; } = true;
 
-    public bool LinesEnabled { get; set; } = true;
-
     internal bool IsEnabled(DimStep step) => step switch
     {
         DimStep.DupRef => LineSelectionEnabled,
-        DimStep.Lines => LinesEnabled,
         DimStep.Analysis => AnalysisEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
@@ -142,6 +144,19 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
+            // Старый порог ограничивал сумму пары и результата; для отдельной пары берём новое умолчание.
+            if (name == nameof(DimensionThresholds.MergePairMinScore)
+                && (string?)root.Attribute(nameof(PairScoreVersion)) != PairScoreVersion)
+            {
+                continue;
+            }
+
+            if (name == nameof(DimensionThresholds.MergeResultMinScore)
+                && (string?)root.Attribute(nameof(ResultScoreVersion)) != ResultScoreVersion)
+            {
+                continue;
+            }
+
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
@@ -159,7 +174,6 @@ internal sealed class DimensionAlgorithmSettings
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || FlagOn(selection, "Enabled");
-        settings.LinesEnabled = root.Element(nameof(DimStep.Lines)) is not { } lines || FlagOn(lines, "Enabled");
         // Старый файл без своего элемента: категория «Размеры» была привязана к слою этапа 12, видимому только при его отладке.
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
             ? FlagOn(dimensionsCategory)
@@ -221,14 +235,10 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
-        var root = new XElement(RootName);
+        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(ResultScoreVersion), ResultScoreVersion));
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));
-        }
-        if (!LinesEnabled)
-        {
-            root.Add(new XElement(nameof(DimStep.Lines), new XAttribute("Enabled", false)));
         }
         if (!Steps.SequenceEqual(DefaultSteps()))
         {

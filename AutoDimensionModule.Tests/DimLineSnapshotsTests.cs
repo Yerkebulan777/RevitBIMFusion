@@ -168,6 +168,23 @@ public class DimLineSnapshotsTests
         Assert.Contains("Δids=+20:segment -10", change);
     }
 
+    [Fact]
+    public void OffsetReasonPrintsOnceNextToPerpDelta()
+    {
+        var snapshots = new DimLineSnapshots();
+        var traces = new TraceIds();
+        DimLine line = Line(traces.Next());
+        DimLine shifted = line with { PerpOffset = Mm(300), OffsetWhy = "(база250+зазор50)" };
+        snapshots.Snap("before", [line]);
+        snapshots.Snap("offset", [shifted]);
+        snapshots.Snap("after", [shifted]);
+
+        DimLineSnapshots.Batch[] batches = snapshots.Drain(traces).ToArray();
+
+        Assert.Equal(" Δperp=+300мм (база250+зазор50)", Assert.Single(batches[1].Lines).Change);
+        Assert.Empty(Assert.Single(batches[2].Lines).Change);
+    }
+
     private static DimLine Line(int trace)
         => new(XYZ.BasisX, XYZ.BasisY, 0, Mm(1000), 0, [])
         {

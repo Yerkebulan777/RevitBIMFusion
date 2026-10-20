@@ -276,7 +276,8 @@ internal static class RoomMergePair
     private static IEnumerable<PlanWallAxes.Axis> WallsOf(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
         => line.BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)]);
 
-    internal static double OwnWallScore(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
+    // null — своих параллельных стен нет: в WallFit идёт один Gap.
+    internal static double? OwnWallOrNull(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
         double? farthest = null;
         foreach (PlanWallAxes.Axis wall in WallsOf(line, own))
@@ -290,7 +291,7 @@ internal static class RoomMergePair
             farthest = Math.Max(farthest ?? 0, gap);
         }
 
-        return farthest is double distance ? DimMergeScore.OwnWallShare(UnitManager.FootToWholeMm(distance)) : 0;
+        return farthest is double distance ? DimLineScore.OwnWallShare(UnitManager.FootToWholeMm(distance)) : null;
     }
 
     // Ось по одной из линий: сначала дальняя по нормали рамы, потом другая. null — обе нельзя.

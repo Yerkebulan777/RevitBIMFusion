@@ -42,8 +42,11 @@ public class DimLineScoreTests
     public void AreaRampsBetweenSquaresAndIsHalfWithoutRooms()
     {
         Assert.Equal(0.5, Of().Area);
-        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(2.5)).Area, 9);
-        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(25)).Area, 9);
+        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(2.5)).Area, 9);
+        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(25)).Area, 9);
+        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(0)).Area, 9);
+        Assert.Equal(0.5, Of(isoFtSq: SquareIsoFtSq(13.75)).Area, 9);
+        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(100)).Area, 9);
     }
 
     [Fact]
@@ -102,7 +105,7 @@ public class DimLineScoreTests
     [InlineData(10000, 1)]
     [InlineData(12000, 1)]
     public void LineLengthIsZeroUpTo1000AndOneFrom10000(double lengthMm, double expected) =>
-        Assert.Equal(expected, DimMergeScore.LengthShare(lengthMm), 9);
+        Assert.Equal(expected, DimLineScore.LengthShare(lengthMm), 9);
 
     // Коллизии (стены и колонны, которые режет линия): 1 — до 1 включительно, 0 — от 10, между — линейно.
     [Theory]
@@ -144,23 +147,23 @@ public class DimLineScoreTests
         DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1);
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(3, pair.Total, 9);
-        Assert.Equal("3 (Rooms1 Overlap0 Shift1 Proximity1 Collinearity0 SharedFaces0 WallBetween0)", pair.ToString());
+        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0)", pair.ToString());
     }
 
-    // Линия проходит минимум 2,5, пара — минимум 5, каждая отдельно; затем проверяется общий порог склейки.
+    // Линия проходит минимум 2,5, пара — минимум 3,5, каждая отдельно; затем проверяется общий порог склейки.
     [Theory]
-    [InlineData(2.49, 7, 5, "line-score 2.49<2.5 g2.49 a0 c0 d0 k0")]
-    [InlineData(7, 4.99, 5, "pair-score 4.99<5 Rooms0 Overlap0 Shift0 Proximity4.99 Collinearity0 SharedFaces0 WallBetween0 Proportion0 Unique0 Length0 OwnWall0 DensityRows0 TextMargin0")]
-    [InlineData(0, 7, 0, "line-score 0<2.5 g0 a0 c0 d0 k0")]
-    [InlineData(7, 0, 0, "pair-score 0<5 Rooms0 Overlap0 Shift0 Proximity0 Collinearity0 SharedFaces0 WallBetween0 Proportion0 Unique0 Length0 OwnWall0 DensityRows0 TextMargin0")]
+    [InlineData(2.49, 7, 5, "line-score 2.49<2.5 w=2.49 + a=0 + c=0 + d=0 + k=0")]
+    [InlineData(7, 3.49, 5, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
+    [InlineData(0, 7, 0, "line-score 0<2.5 w=0 + a=0 + c=0 + d=0 + k=0")]
+    [InlineData(7, 0, 0, "pair-score 0<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=0 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
     [InlineData(2.5, 5, 7, null)]
     [InlineData(2.5, 5, 7.5, null)]
-    [InlineData(2.5, 5, 7.51, "score 7.5<7.51 g2.5 a0 c0 d0 k0 Rooms0 Overlap0 Shift0 Proximity5 Collinearity0 SharedFaces0 WallBetween0 Proportion0 Unique0 Length0 OwnWall0 DensityRows0 TextMargin0")]
+    [InlineData(2.5, 5, 10.01, "score 10<10.01 w=2.5 + a=0 + c=0 + d=0 + k=0 Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0 Proportion=0 + Length=2.5 + TextMargin=0; DensityRows=0 (вне суммы)")]
     public void MergeScoreBelowMinimumIsRefused(double line, double pair, double minScore, string? why)
     {
         // CollisionCount: 10 — k = 0, сумма линии как раньше.
         DimLineScore score = new(line, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10);
-        Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), default, minScore));
+        Assert.Equal(why, RoomLineMerger.ScoreMiss(score with { Length = 2.5 }, Pair(proximity: pair), minScore));
     }
 
     // Пара без коэффициентов: все 0.
@@ -173,26 +176,32 @@ public class DimLineScoreTests
     public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
         Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
 
-    // Пропорция длины линии к просвету: квадрат, √2, золотое сечение, 1:2 — 1; в сторону уходит за ±16 % — 0; порядок сторон не важен; просвета нет — 0.
+    // Только положение между стенами: максимум у золотого сечения с любой стороны.
     [Theory]
-    [InlineData(3000, 3000, 1)]
-    [InlineData(3000, 4242.640687119285, 1)]
+    [InlineData(3000, 3000, 0.5)]
+    [InlineData(3000, 4242.640687119285, 0.8601050226)]
     [InlineData(4854.101966249685, 3000, 1)]
-    [InlineData(3000, 6000, 1)]
-    [InlineData(6000, 3000, 1)]
-    [InlineData(3000, 9000, 0)]
-    [InlineData(3000, 3600, 0)]
+    [InlineData(3000, 4854.101966249685, 1)]
+    [InlineData(3000, 6000, 0.7797899548)]
+    [InlineData(6000, 3000, 0.7797899548)]
+    [InlineData(3000, 9000, 0.3584940857)]
     [InlineData(0, 3000, 0)]
     [InlineData(3000, 0, 0)]
-    public void ProportionIsOneAtArchitecturalRatios(double lengthMm, double spanMm, double expected) =>
-        Assert.Equal(expected, DimMergeScore.ProportionShare(lengthMm, spanMm), 9);
+    [InlineData(-1, 3000, 0)]
+    [InlineData(1, 2.618033988749895, 0.5)]
+    [InlineData(2.618033988749895, 1, 0.5)]
+    [InlineData(1, 4.23606797749979, 0)]
+    [InlineData(4.23606797749979, 1, 0)]
+    [InlineData(1, 10, 0)]
+    public void ProportionScoresGoldenDivisionOfWallDistances(double forward, double backward, double expected) =>
+        Assert.Equal(expected, DimLineScore.ProportionShare(forward, backward), 9);
 
     [Fact]
-    public void MergeTotalAndFactorsIncludeProportionUniqueAndLength()
+    public void MergeTotalAndFactorsIncludeProportionAndLength()
     {
-        DimMergeScore merge = new() { Proportion = 0.5, Unique = 0.25, Length = 0.5 };
-        Assert.Equal(1.25, merge.Total, 9);
-        Assert.Equal("1.25 (Proportion0.5 Unique0.25 Length0.5 OwnWall0 DensityRows0 TextMargin0)", merge.ToString());
+        DimLineScore merge = new DimLineScore(0, 0, 0, 0) with { Proportion = 0.5, Length = 0.5 };
+        Assert.Equal(1, merge.Total - merge.WithoutResult().Total, 9);
+        Assert.Equal("Proportion=0.5 + Length=0.5 + TextMargin=0; DensityRows=0 (вне суммы)", merge.ResultFactors());
     }
 
     // Доля короткой линии над длинной: целиком — 1, половина — 0,5, не перекрываются или зазор вдоль — 0.
@@ -210,13 +219,18 @@ public class DimLineScoreTests
     {
         DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1) with { Overlap = 0.5 };
         Assert.Equal(3.5, pair.Total, 9);
-        Assert.Contains(" Overlap0.5 ", pair.ToString());
+        Assert.Contains(" + Overlap=0.5 ", pair.ToString());
     }
 
-    // Между √2 и золотым сечением — линейный спад по логарифму: 1,5 ближе к √2.
-    [Fact]
-    public void ProportionFallsLinearlyInLogBetweenRatios() =>
-        Assert.Equal(1 - Math.Abs(Math.Log(1.5 / Math.Sqrt(2))) / 0.15, DimMergeScore.ProportionShare(4500, 3000), 9);
+    [Theory]
+    [InlineData(1)]
+    [InlineData(304.8)]
+    [InlineData(1000)]
+    public void ProportionIsIndependentOfUnitsAndWallSide(double scale)
+    {
+        Assert.Equal(0.9212958691, DimLineScore.ProportionShare(1.5 * scale, scale), 9);
+        Assert.Equal(0.9212958691, DimLineScore.ProportionShare(scale, 1.5 * scale), 9);
+    }
 
     // Родители склейки (голова и сосед) общую грань не создают; нужна ещё одна живая линия. Ушедшая линия грань отдаёт.
     [Fact]
@@ -228,13 +242,13 @@ public class DimLineScoreTests
         usage.Add(head);
         usage.Add(partner);
         usage.Add(third);
-        Assert.Equal(0, usage.UniqueShare([a, b], head, partner));
-        Assert.Equal(-1, usage.UniqueShare([a], head, partner));
-        Assert.Equal(0, usage.UniqueShare([c, new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(0.5, usage.UniqueShare([a, b], head, partner));
+        Assert.Equal(0, usage.UniqueShare([a], head, partner));
+        Assert.Equal(0.5, usage.UniqueShare([c, new(9, 0, 0, 0)], head, partner));
         Assert.Equal(1, usage.UniqueShare([new(9, 0, 0, 0)], head, partner));
         Assert.Equal(0, usage.UniqueShare([], head, partner));
-        Assert.Equal(0.5, usage.UniqueShare([a, b, new(9, 0, 0, 0), new(10, 0, 0, 0)], head, partner));
-        Assert.Equal(-0.5, usage.UniqueShare([a, c, d, new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(0.75, usage.UniqueShare([a, b, new(9, 0, 0, 0), new(10, 0, 0, 0)], head, partner));
+        Assert.Equal(0.25, usage.UniqueShare([a, c, d, new(9, 0, 0, 0)], head, partner));
         usage.Remove(third);
         Assert.Equal(1, usage.UniqueShare([a, b], head, partner));
     }
@@ -297,12 +311,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.6 (g0.6 a0.5 c0.5 d1 k1 densityStep ∞) / 3.5 (g0.5 a0.5 c0.5 d1 k1 densityStep ∞) len 6000/3000",
+            "#3>#8 winner 3.6 (w=0.6 + a=0.5 + c=0.5 + d=1 + k=1; densityStep ∞) / 3.5 (w=0.5 + a=0.5 + c=0.5 + d=1 + k=1; densityStep ∞) len 6000/3000",
             DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.5 (g0.5 a0.5 c0.5 d1 k1 densityStep ∞) / 3.5 (g0.5 a0.5 c0.5 d1 k1 densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3.5 (w=0.5 + a=0.5 + c=0.5 + d=1 + k=1; densityStep ∞) / 3.5 (w=0.5 + a=0.5 + c=0.5 + d=1 + k=1; densityStep ∞) len 3000/3000",
             DimLineScore.Trace(3, 8, "winner", Base, Base, 3000, 3000));
 }

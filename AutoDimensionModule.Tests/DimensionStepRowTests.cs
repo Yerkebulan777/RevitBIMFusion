@@ -10,7 +10,6 @@ public sealed class DimensionStepRowTests
     [InlineData(DimStep.Faces)]
     [InlineData(DimStep.CrossMerge)]
     [InlineData(DimStep.DupRef)]
-    [InlineData(DimStep.Lines)]
     [InlineData(DimStep.Analysis)]
     internal void DisablingStageClearsDebugAndVisibility(DimStep step)
     {
@@ -38,11 +37,11 @@ public sealed class DimensionStepRowTests
     }
 
     [Fact]
-    public void UiNumbersFollowExecutionOrderWithoutChangingLayerIds()
+    public void UiNumbersFollowExecutionOrderAndKeepStepKeys()
     {
-        DimStep[] steps = [DimStep.DupRef, DimStep.Lines, DimStep.Dimensions, DimStep.Text, DimStep.Analysis];
-        Assert.Equal(new[] { "12", "13", "14", "15", "16" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
-        Assert.Equal(16, (int)DimStep.Lines);
+        DimStep[] steps = [DimStep.DupRef, DimStep.Dimensions, DimStep.Text, DimStep.Analysis];
+        Assert.Equal(new[] { "12", "13", "14", "15" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
+        Assert.Equal(12, (int)DimStep.Dimensions);
     }
 
     [Fact]

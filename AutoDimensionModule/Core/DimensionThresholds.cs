@@ -165,9 +165,9 @@ internal static class DimensionThresholds
     // Граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
     // Сторона, длина и «своя» не важны.
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
-    // 11: жёсткий пол. Новая ось склейки не ближе порога к оси параллельной стены, перекрывающей вдоль хоть одну линию пары.
+    // 11: пол нового отступа до оси параллельной стены, перекрывающей вдоль хоть одну линию пары.
     // Ближе — сначала пробуем ось линии, затем сдвиг до порога (см. RoomMergePair.ShiftFromWall и Docs/AutoDimension-Rooms.md). Не вышло — отказ near-wall.
-    // Прежний зазор пары и сторона сдвига его не ослабляют.
+    // Прежний меньший положительный зазор с той же стороны можно сохранить или увеличить.
     // Коллинеарные в пределах RoomMergePair.CollinearSameLineMm (50 мм) пол не проверяют: ось не сдвигается.
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
     // 11: перекрытие стенами строго между исходными осями больше порога — штраф пары WallBetween = −1; стен строго между осями нет вообще — бонус WallBetween = +1.
@@ -188,14 +188,17 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    // 11: минимумы проверяются без ReachShare (сумма до 17); при выборе охват добавляет до 1 балла.
-    public static double MergeMinScore { get; set; } = 4;
+    // 11: минимумы проверяются без ReachShare (сумма до 18); при выборе охват добавляет до 1 балла.
+    public static double MergeMinScore { get; set; } = 8.5;
 
     // 11: счёт линии склейки (до 5) отдельно проходит минимум, высокий счёт пары его не компенсирует.
     public static double MergeLineMinScore { get; set; } = 2.5;
 
-    // 11: сумма DimPairScore и DimMergeScore (до 12), высокий DimLineScore её не компенсирует.
-    public static double MergePairMinScore { get; set; } = 5;
+    // 11: восемь коэффициентов исходной пары, отдельно от результата склейки.
+    public static double MergePairMinScore { get; set; } = 3.5;
+
+    // 11: три коэффициента результата, отдельно от линии и исходной пары.
+    public static double MergeResultMinScore { get; set; } = 1.5;
 
     // Критический шаг плотности S: ряд размеров подряд со средней длиной короче n · S — плотный (правило — DimensionReferenceDensity).
     // Склейки 10 плотность не режет: критическая линия (тесных > 0) только получает коэффициент плотности DimLineScore 0, иначе 1.

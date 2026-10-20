@@ -12,7 +12,8 @@ namespace AutoDimensionModule.Core;
 // #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    internal const string Dimensions = "Общие грани";
+    // Секция этапа без слоя на снимках: имя берётся из каталога, чтобы не расходиться с Settings.
+    internal static readonly string Dimensions = DimensionSettingsCatalog.Title(DimStep.Dimensions);
 
     // Штрих от середины — по нормали сдвига, от грани к размерной линии.
     private const double DirectionMarkMm = 50;
@@ -103,14 +104,12 @@ internal static class DimLineJournal
 
         foreach (DimLineSnapshots.Batch batch in _snapshots.Drain(traceIds))
         {
-            // 03 и 15 не рисуют линии снимка: 03 — только журнал, 15 — только контуры эталона (DrawTextContours).
+            // 03 и 14 не рисуют линии снимка: 03 — только журнал, 14 — только контуры эталона (DrawTextContours).
             bool journalOnly = DimLineStyles.TryGetStep(batch.Style, out DimStep step) && DimensionSettingsCatalog.IsJournalOnly(step);
             bool draw = !journalOnly && batch.Style != DimLineStyles.Text;
             bool duplicateStage = batch.Style == DimLineStyles.DupRef;
             // 06 рисует все оставшиеся, 12 — все полные дубли, независимо от прошлого снимка.
-            // 13 — как 06, но каждая строка полная и с prev: ElementId той же линии на более раннем слое.
-            bool fullRows = batch.Style == DimLineStyles.Lines;
-            bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage || fullRows;
+            bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);
             var same = new List<(string Detail, string Rooms)>();
@@ -153,7 +152,7 @@ internal static class DimLineJournal
                     Drawn(batch.Style)[line.TraceId] = ElementIdHelper.GetRaw(detailId);
                 }
 
-                if (change.Length == 0 && !fullRows)
+                if (change.Length == 0)
                 {
                     same.Add(("#" + line.TraceId + (detailId is null ? "=nodraw" : string.Empty), DimLineSnapshots.Rooms(line)));
                 }
@@ -161,8 +160,7 @@ internal static class DimLineJournal
                 {
                     string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
                     string row = change.Length > 0 ? change : " " + DimLineSnapshots.Facts(line);
-                    string previous = fullRows && Earlier(line.TraceId, batch.Style) is long before ? " prev=" + before : string.Empty;
-                    _log.Add((batch.Style, Format(line, stage, row) + previous + nodraw));
+                    _log.Add((batch.Style, Format(line, stage, row) + nodraw));
                 }
 
                 NoteWeight(doc, line);
@@ -255,7 +253,7 @@ internal static class DimLineJournal
             null);
     }
 
-    // ElementId линии на ближайшем слое строго раньше section. «Общие грани» идут последними.
+    // ElementId линии на ближайшем слое строго раньше section. «Общие грани и размеры» идут последними.
     private static long? Earlier(int trace, string section)
     {
         int index = section == Dimensions ? DimLineStyles.All.Length : Array.IndexOf(DimLineStyles.All, section);

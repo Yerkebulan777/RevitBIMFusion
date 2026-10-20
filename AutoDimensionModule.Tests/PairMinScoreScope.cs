@@ -2,12 +2,25 @@ using AutoDimensionModule.Core;
 
 namespace AutoDimensionModule.Tests;
 
-// Порог пары на 2 ниже: t в сумму не входит, f при неизменном запасе — 0. Для тестов другого правила склейки, не счёта.
+// Геометрические тесты изолированы от минимумов результата и общей суммы.
 internal sealed class PairMinScoreScope : IDisposable
 {
     private readonly double _saved = DimensionThresholds.MergePairMinScore;
 
-    internal PairMinScoreScope() => DimensionThresholds.MergePairMinScore = _saved - 2;
+    private readonly double _savedResult = DimensionThresholds.MergeResultMinScore;
+    private readonly double _savedTotal = DimensionThresholds.MergeMinScore;
 
-    public void Dispose() => DimensionThresholds.MergePairMinScore = _saved;
+    internal PairMinScoreScope()
+    {
+        DimensionThresholds.MergePairMinScore = 2;
+        DimensionThresholds.MergeResultMinScore = -5;
+        DimensionThresholds.MergeMinScore = 0;
+    }
+
+    public void Dispose()
+    {
+        DimensionThresholds.MergePairMinScore = _saved;
+        DimensionThresholds.MergeResultMinScore = _savedResult;
+        DimensionThresholds.MergeMinScore = _savedTotal;
+    }
 }

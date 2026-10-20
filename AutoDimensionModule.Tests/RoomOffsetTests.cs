@@ -56,6 +56,15 @@ public class RoomOffsetTests
         Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetMm(x, y));
     }
 
+    // Причина сдвига в логе: база всегда, нулевые поправки не пишутся.
+    [Fact]
+    public void OffsetReasonNamesBaseAndNonZeroCorrections()
+    {
+        Assert.Equal("(база250)", DimLineLogText.OffsetWhy(250, 0, 0, 0));
+        Assert.Equal("(база500+зазор150+форма100)", DimLineLogText.OffsetWhy(500, 150, 100, 0));
+        Assert.Equal("(база250+зазор50-короткая150)", DimLineLogText.OffsetWhy(250, 50, 0, -150));
+    }
+
     // Тот же путь, что у хорды отделки: направление с шумом по X и нормаль сдвига из него. Нормаль (-1, -1e-9) — левая грань.
     [Fact]
     public void FinishLineNoiseKeepsLeftFaceBase()

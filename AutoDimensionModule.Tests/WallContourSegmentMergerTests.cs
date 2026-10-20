@@ -25,7 +25,6 @@ public class WallContourSegmentMergerTests
             [cladding, core],
             maxPerpendicularGap: 0.5,
             maxAxialGap: 1,
-            tolerance: 1e-9,
             minGuideWidth: 0.3);
 
         WallContourSourceSegment layer = Assert.Single(merged);

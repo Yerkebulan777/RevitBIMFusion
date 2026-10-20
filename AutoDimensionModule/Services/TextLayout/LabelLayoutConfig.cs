@@ -33,7 +33,7 @@ internal static class LabelLayoutConfig
 
     // TEXT_DIST_TO_LINE уже в TextPosition.
     internal const double TextLineGapHeightFactor = 0.3;
-    internal const double FirstAlongHeightFactor = 1.5;
+    internal const double FirstAlongHeightFactor = 1.25;
     internal const double AlongPitchHeightFactor = 0.5;
     internal const double SegmentEndGapHeightFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
