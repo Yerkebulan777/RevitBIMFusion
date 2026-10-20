@@ -1,8 +1,0 @@
----
-description: "PRIMARY coding rule: Clear → simple → efficient; one pass; proven algorithms"
-alwaysApply: true
----
-
-# Primary coding rule
-
-Эталон: `STYLEGUIDE.md` → **Primary coding rule**. **Clear → simple → efficient.** One pass с локальными условиями. Не усложнять логику, которую пользователь уже упростил.

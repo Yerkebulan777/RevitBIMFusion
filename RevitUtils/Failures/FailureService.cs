@@ -86,7 +86,7 @@ public static class FailureService
         output = string.Empty;
         Document document = failuresAccessor.GetDocument();
 
-        if (failures.Any())
+        if (failures.Count > 0)
         {
             StringBuilder outputBuilder = new();
             try
