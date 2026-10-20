@@ -306,7 +306,7 @@ public class PairTextPackingTests
         // Как PackingMetrics: отступ типа в нижнем паде эталона плюс подъём TextOffset.
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 1, typeOffset: typeOffset).WithTextOffset(typeOffset);
         var scorer = new PairTextPacking();
-        LabelQuad[] quads = scorer.Evaluate([0, 10], Frame, metrics, [], [3], includeForecast: true).Forecast;
+        LabelQuad[] quads = scorer.Evaluate([0, 10], Frame, metrics, [Wall(10)], [3], includeForecast: true).Forecast;
         Assert.NotEmpty(quads);
         Assert.All(quads, quad => Assert.True(quad.Center.Y - quad.HalfHeight >= -1e-9, $"низ {quad.Center.Y - quad.HalfHeight} ниже оси"));
     }
@@ -343,7 +343,7 @@ public class PairTextPackingTests
         var scorer = new PairTextPacking();
         var first = scorer.Evaluate([0, 10], Frame, Metrics, [Wall(10)], [3], includeForecast: true);
         var otherFrame = Frame with { Offset = 20 };
-        var second = scorer.Evaluate([0, 10], otherFrame, Metrics, [], [3], includeForecast: true);
+        var second = scorer.Evaluate([0, 10], otherFrame, Metrics, [Wall(30)], [3], includeForecast: true);
         var empty = scorer.Evaluate([], Frame, Metrics, [], [], includeForecast: true);
 
         Assert.NotEmpty(first.Forecast);
@@ -358,13 +358,24 @@ public class PairTextPackingTests
     public void ForecastIsOnlyCreatedWhenRequested()
     {
         var scorer = new PairTextPacking();
-        var debug = scorer.Evaluate([0, 10], Frame, Metrics, [], [3], includeForecast: true);
-        var regular = scorer.Evaluate([0, 10], Frame, Metrics, [], [3]);
+        var debug = scorer.Evaluate([0, 10], Frame, Metrics, [Wall(10)], [3], includeForecast: true);
+        var regular = scorer.Evaluate([0, 10], Frame, Metrics, [Wall(10)], [3]);
 
         Assert.NotEmpty(debug.Forecast);
         Assert.Empty(regular.Forecast);
         Assert.Equal(debug.Rows, regular.Rows);
         Assert.Equal(debug.Space, regular.Space);
+    }
+
+    [Fact]
+    public void EarlyForecastContainsOnlyReserveBandWithoutApproximateTextFrames()
+    {
+        var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, [Wall(10)], [3, 3], includeForecast: true);
+
+        LabelQuad band = Assert.Single(result.Forecast);
+        Assert.Equal(result.Space.DepthFt, band.HalfHeight * 2, 9);
+        Assert.Equal(0, band.Center.Y - band.HalfHeight, 9);
+        Assert.Empty(new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [], [3], includeForecast: true).Forecast);
     }
 
     [Theory]

@@ -207,6 +207,7 @@ public static class PlanDimensionCoordinator
         LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
         List<(DimLine Source, Dimension Dimension)> created = [];
         Dictionary<ElementId, List<LabelFact>> labels = [];
+        LabelQuad[] forecast = [];
         int textContourLineCount = 0;
 
         int foreign = ExistingLinearDimensionPolicy.CountForeign(view);
@@ -290,6 +291,11 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", layout.Solve);
+                if (algorithm.DebugEnabled[DimStep.Analysis])
+                {
+                    forecast = layout.Forecast(solved);
+                }
+
                 layoutResult = DimensionRunProfile.Time(
                     "Применение позиций текста",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
@@ -321,7 +327,7 @@ public static class PlanDimensionCoordinator
             if (algorithm.AnalysisEnabled)
             {
                 DimensionRunProfile.Time("Анализ размеров", () => DimensionAnalysisCollector.Write(
-                    view, new DimensionAnalysisCollector.RunData(created, labels, run.CutZ,
+                    view, new DimensionAnalysisCollector.RunData(created, labels, forecast, run.CutZ,
                         algorithm.DebugEnabled[DimStep.Analysis], algorithm.Shown[DimStep.Analysis])));
             }
 

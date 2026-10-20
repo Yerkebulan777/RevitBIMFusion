@@ -70,7 +70,7 @@ internal sealed class PairTextPacking
         Result packing = Pack(sortedReferences, frame, metrics, textCharacters);
         BufferSpace space = MeasureSpace(frame, metrics, boundary, packing.Rows);
         packing = packing with { Space = space };
-        return includeForecast && packing.Rows > 0 ? packing with { Forecast = Forecast(frame, metrics, space) } : packing;
+        return includeForecast && packing.Rows > 0 ? packing with { Forecast = Forecast(frame, space) } : packing;
     }
 
     private Result Pack(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
@@ -122,43 +122,26 @@ internal sealed class PairTextPacking
         return Math.Round(gapMm, MidpointRounding.AwayFromZero);
     }
 
-    // Снимок буферов текущего замера для слоя 15 Analysis; следующие замеры его не меняют.
-    private LabelQuad[] Forecast(Frame frame, LabelMetrics metrics, BufferSpace space)
+    // Только полоса ранней оценки запаса; рамки подписей прогнозируются общим солвером перед Apply.
+    private LabelQuad[] Forecast(Frame frame, BufferSpace space)
     {
-        if (_textCount == 0)
+        if (_textCount == 0 || double.IsPositiveInfinity(space.DepthFt) || space.DepthFt <= Tolerance)
         {
             return [];
         }
 
-        double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
-        var quads = new List<LabelQuad>(_textCount + 1);
         double min = double.PositiveInfinity;
         double max = double.NegativeInfinity;
         for (int k = 0; k < _textCount; k++)
         {
             double start = _starts[k] + _halfPitch;
             double end = _ends[k] - _halfPitch;
-            double top = metrics.TextOffset - metrics.BottomOffset + metrics.Height + _packedRows[k] * rowPitch;
-            // Отступ текста типа удлиняет низ эталона вниз; прогноз рисует рамки только от оси.
-            quads.Add(Quad(start, end, Math.Max(0, top - metrics.Height), top));
             min = Math.Min(min, start);
             max = Math.Max(max, end);
         }
 
-        if (!double.IsPositiveInfinity(space.DepthFt) && space.DepthFt > Tolerance)
-        {
-            quads.Add(Quad(min, max, 0, space.DepthFt));
-        }
-
-        return [.. quads];
-
-        // along — в мировой проекции на Along; depth — от оси по Normal.
-        LabelQuad Quad(double alongStart, double alongEnd, double depthLow, double depthHigh)
-        {
-            double offset = frame.Offset + (depthLow + depthHigh) / 2;
-            LabelPoint center = frame.Along * ((alongStart + alongEnd) / 2) + frame.Normal * offset;
-            return new LabelQuad(center, frame.Along, (alongEnd - alongStart) / 2, (depthHigh - depthLow) / 2);
-        }
+        LabelPoint center = frame.Along * ((min + max) / 2) + frame.Normal * (frame.Offset + space.DepthFt / 2);
+        return [new LabelQuad(center, frame.Along, (max - min) / 2, space.DepthFt / 2)];
     }
 
     // Средняя глубина до препятствий и высота текста по полосам подписей. Нет подписей — default.

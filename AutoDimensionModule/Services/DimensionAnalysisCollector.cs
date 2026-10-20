@@ -10,12 +10,13 @@ using System.IO;
 
 namespace AutoDimensionModule.Services;
 
-// Шаг 15: факты солвера → отчёт; отладка рисует прогноз склейки 11. Размеры не меняет.
+// Шаг 15: факты → отчёт; прогноз до Apply и полоса запаса склейки 11 → отладка. Размеры не меняет.
 internal static class DimensionAnalysisCollector
 {
     internal sealed record RunData(
         IReadOnlyList<(DimLine Source, Dimension Dimension)> Created,
         IReadOnlyDictionary<ElementId, List<LabelFact>> Labels,
+        IReadOnlyList<LabelQuad> Forecast,
         double CutZ,
         bool DebugEnabled,
         bool Shown);
@@ -54,6 +55,11 @@ internal static class DimensionAnalysisCollector
                 int created = 0;
                 double minLength = doc.Application.ShortCurveTolerance;
                 // Итоговые рамки рисует только этап 14; здесь — прогноз и полоса запаса.
+                foreach (LabelQuad quad in run.Forecast)
+                {
+                    created += DimensionTextLayoutSession.DrawFrame(doc, view, quad, run.CutZ, minLength, appearance);
+                }
+
                 foreach ((DimLine source, _) in run.Created)
                 {
                     foreach (LabelQuad quad in source.TextForecast)

@@ -96,6 +96,9 @@ internal sealed class DimensionTextLayoutSession(
         return LabelBatchLayout.Run(labels, obstacles);
     }
 
+    internal LabelQuad[] Forecast(LabelLayoutResult result) =>
+        LabelForecast.Frames(result.Plans, _pending.ConvertAll(static pending => pending.Snapshot));
+
     // Шаг 15 Анализ: подписи по размерам. Placements идут в порядке _pending.
     internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result, LabelViewApplyResult applied)
     {
