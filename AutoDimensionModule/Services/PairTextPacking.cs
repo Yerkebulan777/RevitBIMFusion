@@ -18,7 +18,9 @@ internal sealed class PairTextPacking
 
     internal readonly record struct Result(int Rows, double DensityRows)
     {
+        private readonly LabelQuad[]? _forecast;
         internal BufferSpace Space { get; init; }
+        internal LabelQuad[] Forecast { get => _forecast ?? []; init => _forecast = value; }
     }
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
@@ -31,21 +33,12 @@ internal sealed class PairTextPacking
     private int[] _edgeSteps = [];
     private int _textCount;
     private double _halfPitch;
-    private BufferSpace _space;
-    private Frame _frame;
-    private LabelMetrics _metrics;
     private readonly MeanDepthProfile _depthProfile = new();
     private readonly List<MeanDepthProfile.Span> _depthBoundary = [];
 
     private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
 
-    internal Result Evaluate(
-        DimLine line,
-        LabelMetrics metrics,
-        IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries,
-        IReadOnlyList<Segment> fallback,
-        IReadOnlyList<Segment> dimensionLines,
-        IReadOnlyList<int> textCharacters)
+    internal Result Evaluate(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, IReadOnlyList<Segment> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters, bool includeForecast = false)
     {
         // Одно место выноса должно подходить всем помещениям одновременно.
         _packingBoundary.Clear();
@@ -69,15 +62,15 @@ internal sealed class PairTextPacking
             new(line.Direction.X, line.Direction.Y),
             new(line.ShiftNormal.X, line.ShiftNormal.Y),
             line.PerpOffset);
-        return Evaluate(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters);
+        return Evaluate(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters, includeForecast);
     }
 
-    internal Result Evaluate(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters)
+    internal Result Evaluate(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters, bool includeForecast = false)
     {
-        _frame = frame;
-        _metrics = metrics;
         Result packing = Pack(sortedReferences, frame, metrics, textCharacters);
-        return packing with { Space = MeasureSpace(frame, metrics, boundary, packing.Rows) };
+        BufferSpace space = MeasureSpace(frame, metrics, boundary, packing.Rows);
+        packing = packing with { Space = space };
+        return includeForecast && packing.Rows > 0 ? packing with { Forecast = Forecast(frame, metrics, space) } : packing;
     }
 
     private Result Pack(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
@@ -129,15 +122,15 @@ internal sealed class PairTextPacking
         return Math.Round(gapMm, MidpointRounding.AwayFromZero);
     }
 
-    // Рамки подписей по рядам и полоса средней глубины до препятствий — последнего Evaluate. Для слоя 15 Analysis.
-    internal LabelQuad[] Forecast()
+    // Снимок буферов текущего замера для слоя 15 Analysis; следующие замеры его не меняют.
+    private LabelQuad[] Forecast(Frame frame, LabelMetrics metrics, BufferSpace space)
     {
         if (_textCount == 0)
         {
             return [];
         }
 
-        double rowPitch = LabelLayoutConfig.DefaultRowPitch(_metrics.Height);
+        double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
         var quads = new List<LabelQuad>(_textCount + 1);
         double min = double.PositiveInfinity;
         double max = double.NegativeInfinity;
@@ -145,16 +138,16 @@ internal sealed class PairTextPacking
         {
             double start = _starts[k] + _halfPitch;
             double end = _ends[k] - _halfPitch;
-            double top = _metrics.TextOffset - _metrics.BottomOffset + _metrics.Height + _packedRows[k] * rowPitch;
+            double top = metrics.TextOffset - metrics.BottomOffset + metrics.Height + _packedRows[k] * rowPitch;
             // Отступ текста типа удлиняет низ эталона вниз; прогноз рисует рамки только от оси.
-            quads.Add(Quad(start, end, Math.Max(0, top - _metrics.Height), top));
+            quads.Add(Quad(start, end, Math.Max(0, top - metrics.Height), top));
             min = Math.Min(min, start);
             max = Math.Max(max, end);
         }
 
-        if (!double.IsPositiveInfinity(_space.DepthFt) && _space.DepthFt > Tolerance)
+        if (!double.IsPositiveInfinity(space.DepthFt) && space.DepthFt > Tolerance)
         {
-            quads.Add(Quad(min, max, 0, _space.DepthFt));
+            quads.Add(Quad(min, max, 0, space.DepthFt));
         }
 
         return [.. quads];
@@ -162,19 +155,18 @@ internal sealed class PairTextPacking
         // along — в мировой проекции на Along; depth — от оси по Normal.
         LabelQuad Quad(double alongStart, double alongEnd, double depthLow, double depthHigh)
         {
-            double offset = _frame.Offset + (depthLow + depthHigh) / 2;
-            LabelPoint center = _frame.Along * ((alongStart + alongEnd) / 2) + _frame.Normal * offset;
-            return new LabelQuad(center, _frame.Along, (alongEnd - alongStart) / 2, (depthHigh - depthLow) / 2);
+            double offset = frame.Offset + (depthLow + depthHigh) / 2;
+            LabelPoint center = frame.Along * ((alongStart + alongEnd) / 2) + frame.Normal * offset;
+            return new LabelQuad(center, frame.Along, (alongEnd - alongStart) / 2, (depthHigh - depthLow) / 2);
         }
     }
 
     // Средняя глубина до препятствий и высота текста по полосам подписей. Нет подписей — default.
     internal BufferSpace MeasureSpace(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
     {
-        _space = default;
         if (_textCount == 0 || rows == 0)
         {
-            return _space;
+            return default;
         }
 
         double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
@@ -229,8 +221,7 @@ internal sealed class PairTextPacking
             }
         }
 
-        _space = new BufferSpace(nearest is null ? double.PositiveInfinity : depthSum / width, heightSum / width, nearest);
-        return _space;
+        return new BufferSpace(nearest is null ? double.PositiveInfinity : depthSum / width, heightSum / width, nearest);
     }
 
     private void BuildIntervals(IReadOnlyList<double> references, LabelMetrics metrics, IReadOnlyList<int> textCharacters)

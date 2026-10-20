@@ -234,10 +234,10 @@ public sealed class DimensionReferenceSelectionTests
         var removal = Assert.IsType<DuplicateLineFilter.Removal>(decisions[0].Removal);
         Assert.Equal([1], removal.CoveringLines);
         Assert.Null(decisions[1].Removal);
-        Assert.All(decisions, decision => Assert.Equal(2, decision.ReferenceFaceCount));
-        Assert.All(decisions, decision => Assert.Equal(2, decision.DuplicateFaces));
-        Assert.Equal([10], decisions[0].DuplicateWith);
-        Assert.Equal([20], decisions[1].DuplicateWith);
+        Assert.All(decisions, decision => Assert.Equal(2, decision.Line.ReferenceFaceCount));
+        Assert.All(decisions, decision => Assert.Equal(2, decision.Line.DuplicateFaces));
+        Assert.Equal([10], decisions[0].Line.DuplicateWith);
+        Assert.Equal([20], decisions[1].Line.DuplicateWith);
     }
 
     [Fact]
@@ -260,9 +260,9 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(["shared"], decisions[0].References.ExcludedFaces);
         Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
-        Assert.All(decisions, decision => Assert.Equal(2, decision.ReferenceFaceCount));
-        Assert.All(decisions, decision => Assert.Equal(1, decision.DuplicateFaces));
-        Assert.Equal([2], decisions[0].DuplicateWith);
+        Assert.All(decisions, decision => Assert.Equal(2, decision.Line.ReferenceFaceCount));
+        Assert.All(decisions, decision => Assert.Equal(1, decision.Line.DuplicateFaces));
+        Assert.Equal([2], decisions[0].Line.DuplicateWith);
     }
     private readonly record struct Face(string Key, long Id, double Along);
 
@@ -345,8 +345,8 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Null(result[1].Removal);
         Assert.All(result, decision =>
         {
-            Assert.Equal(2, decision.ReferenceFaceCount);
-            Assert.Equal(2, decision.DuplicateFaces);
+            Assert.Equal(2, decision.Line.ReferenceFaceCount);
+            Assert.Equal(2, decision.Line.DuplicateFaces);
             Assert.Equal(3, decision.References.Selected.Faces.Count);
         });
 
@@ -369,9 +369,9 @@ public sealed class DimensionReferenceSelectionTests
         Assert.All(result, decision =>
         {
             Assert.Null(decision.Removal);
-            Assert.Equal(0, decision.ReferenceFaceCount);
-            Assert.Equal(0, decision.DuplicateFaces);
-            Assert.Empty(decision.DuplicateWith);
+            Assert.Equal(0, decision.Line.ReferenceFaceCount);
+            Assert.Equal(0, decision.Line.DuplicateFaces);
+            Assert.Empty(decision.Line.DuplicateWith);
             Assert.Single(decision.References.Selected.Faces);
         });
     }
@@ -399,6 +399,80 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(!extraIsGrid, result[0].Removal is not null);
         Assert.Null(result[1].Removal);
         Assert.Null(result[2].Removal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BatchKeepsRemovedLinesInSnapshotAndPreparesBothGroups(bool filterEnabled)
+    {
+        var room = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            PerpendicularOnly = true,
+            StrippedIds = [2],
+            Score = new DimLineScore(0, 0, 0, 1000),
+        };
+        var perimeter = room with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(room, [1], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(perimeter, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.Select(inputs, roomCount: 1, filterEnabled);
+
+        Assert.Equal([20, 10], batch.Lines.Select(item => item.Line.TraceId));
+        Assert.Equal(filterEnabled ? [] : new[] { 20 }, batch.Rooms.Select(line => line.TraceId));
+        Assert.Equal([10], batch.Perimeter.Select(line => line.TraceId));
+        Assert.All(batch.Lines, item =>
+        {
+            Assert.Equal([0, 1], item.References.Selected.Faces);
+            Assert.Equal(2, item.Line.DuplicateFaces);
+            Assert.Equal(2, item.Line.ReferenceFaceCount);
+        });
+        Assert.True(batch.Lines[0].References.Selected.UsesParallelFallback);
+        Assert.NotNull(batch.Lines[0].Removal);
+        Assert.Equal([10], batch.Lines[0].Line.DuplicateWith);
+    }
+
+    [Fact]
+    public void PreparedMissingReasonsFollowSelectedHostsAndDoNotChangeInput()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            Score = new DimLineScore(0, 0, 0, 1000),
+        };
+        var miss = new Dictionary<long, string> { [1] = "noface", [4] = "thin", [99] = "gone" };
+        var input = new DimensionReferenceSelection.Input(line, [1, 2, 3, 4],
+            [Candidate("a", 1, 0), Candidate("near", 2, 10, thickness: 200), Candidate("b", 3, 1000)]) { Miss = miss };
+
+        var result = Assert.Single(DimensionReferenceSelection.Select([input], 1, false).Lines);
+
+        Assert.Equal([0, 2], result.References.Selected.Faces);
+        Assert.Equal("near", result.Miss[2]);
+        Assert.Equal("thin", result.Miss[4]);
+        Assert.False(result.Miss.ContainsKey(1));
+        Assert.False(result.Miss.ContainsKey(99));
+        Assert.Equal(3, miss.Count);
+        Assert.Equal("noface", miss[1]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingEndsReasonWinsRegardlessOfFaceOrderAndSelectedHostClearsReasons(bool endsFirst)
+    {
+        long[] hosts = [1, 1, 2, 2, 3, 4];
+        string?[] dropped = [null, "ends", endsFirst ? "ends" : "near", endsFirst ? "near" : "ends", null, "near"];
+        var miss = new Dictionary<long, string> { [1] = "noface", [2] = "near", [3] = "gone", [4] = "thin" };
+
+        DimensionReferenceSelection.UpdateMissing(hosts, [0], dropped, miss, static id => id);
+
+        Assert.False(miss.ContainsKey(1));
+        Assert.Equal("ends", miss[2]);
+        Assert.Equal("gone", miss[3]);
+        Assert.Equal("thin", miss[4]);
     }
 
     private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100)

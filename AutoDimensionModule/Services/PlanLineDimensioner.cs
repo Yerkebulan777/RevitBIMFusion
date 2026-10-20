@@ -131,7 +131,12 @@ internal static class PlanLineDimensioner
         IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
         string?[]? dropped = miss is null ? null : new string?[candidates.Count];
         IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
-        return ResolveReferences(candidates, kept, dropped, miss);
+        if (miss is not null)
+        {
+            DimensionReferenceSelection.UpdateMissing(candidates, kept, dropped, miss, static candidate => candidate.RawId);
+        }
+
+        return [.. kept.Select(index => candidates[index].Face)];
     }
 
     // Без конкуренции близких граней: шаг 12 сначала снимает общие грани непересекающих линий.
@@ -172,41 +177,6 @@ internal static class PlanLineDimensioner
         }
 
         return candidates;
-    }
-
-    internal static List<PickedFace> ResolveReferences(
-        IReadOnlyList<FaceCandidate> candidates, IReadOnlyList<int> kept, string?[]? dropped, Dictionary<long, string>? miss)
-    {
-        if (miss is not null)
-        {
-            var keptHosts = new HashSet<long>();
-            foreach (int index in kept)
-            {
-                _ = keptHosts.Add(candidates[index].RawId);
-                _ = miss.Remove(candidates[index].RawId);
-            }
-
-            for (int index = 0; index < candidates.Count; index++)
-            {
-                long rawId = candidates[index].RawId;
-                if (keptHosts.Contains(rawId))
-                {
-                    continue;
-                }
-
-                string? reason = dropped?[index];
-                if (reason is null)
-                {
-                    continue;
-                }
-                if (!miss.TryGetValue(rawId, out string? previous) || (reason == "ends" && previous != "ends"))
-                {
-                    miss[rawId] = reason;
-                }
-            }
-        }
-
-        return [.. kept.Select(index => candidates[index].Face)];
     }
 
     private static string? Witness(

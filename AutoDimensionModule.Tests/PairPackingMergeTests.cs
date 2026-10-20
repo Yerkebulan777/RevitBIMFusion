@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
+using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -10,6 +11,28 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public class PairPackingMergeTests
 {
+    [Fact]
+    public void AnalysisUsesForecastFromTheReturnedMeasurementAndKeepsEmptyResultsEmpty()
+    {
+        LabelQuad[] forecast = [new(new(5, 42), new(1, 0), 1, 1)];
+        var references = new DimensionReferenceCounter
+        {
+            PackingResult = line => line.TraceId == 1 ? new(1, 1) { Forecast = forecast } : default,
+        };
+        DimLineJournal.AnalysisDebugEnabled = true;
+        try
+        {
+            var result = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 100000, 101000)], Context(references));
+
+            Assert.Same(forecast, result.Single(line => line.TraceId == 1).TextForecast);
+            Assert.Empty(result.Single(line => line.TraceId == 2).TextForecast);
+        }
+        finally
+        {
+            DimLineJournal.AnalysisDebugEnabled = false;
+        }
+    }
+
     [Fact]
     public void MergeLogIncludesPackingBonuses()
     {

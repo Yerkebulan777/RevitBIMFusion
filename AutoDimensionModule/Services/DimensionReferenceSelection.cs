@@ -8,13 +8,33 @@ internal static class DimensionReferenceSelection
     internal readonly record struct Result<T>(IReadOnlyList<long> Ids, List<T> Faces, bool UsesParallelFallback);
 
     internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine);
-    internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces);
+    internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces)
+    {
+        internal IReadOnlyDictionary<long, string>? Miss { get; init; }
+    }
     internal sealed record Decision(Result<int> Original, Result<int> Selected, string[] CrossingFaces, string[] ExcludedFaces, string?[] Dropped)
     {
         internal string[] CornerFaces { get; init; } = [];
     }
 
-    internal sealed record LineDecision(Decision References, DuplicateLineFilter.Removal? Removal, int ReferenceFaceCount, int DuplicateFaces, int[] DuplicateWith);
+    internal sealed record LineDecision(DimLine Line, Decision References, DuplicateLineFilter.Removal? Removal, Dictionary<long, string> Miss);
+    internal sealed record Batch(LineDecision[] Lines, List<DimLine> Rooms, List<DimLine> Perimeter);
+
+    internal static Batch Select(IReadOnlyList<Input> inputs, int roomCount, bool filterEnabled)
+    {
+        LineDecision[] lines = Evaluate(inputs);
+        var rooms = new List<DimLine>();
+        var perimeter = new List<DimLine>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (!filterEnabled || lines[i].Removal is null)
+            {
+                (i < roomCount ? rooms : perimeter).Add(lines[i].Line);
+            }
+        }
+
+        return new Batch(lines, rooms, perimeter);
+    }
 
     // Удаление читает выбранные грани, диагностика — исходный снимок до исключений.
     internal static LineDecision[] Evaluate(IReadOnlyList<Input> inputs)
@@ -40,9 +60,52 @@ internal static class DimensionReferenceSelection
 
         DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
         var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces);
-        return [.. Enumerable.Range(0, inputs.Count).Select(i => new LineDecision(
-            references[i], decisions[i].Removal, originalFaces[i].Length, diagnostics.Counts[i],
-            [.. diagnostics.Partners[i].Select(index => inputs[index].Line.TraceId).OrderBy(static id => id)]))];
+        var result = new LineDecision[inputs.Count];
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            Input input = inputs[i];
+            Decision reference = references[i];
+            Dictionary<long, string> miss = input.Miss is null ? [] : input.Miss
+                .Where(pair => reference.Selected.Ids.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+            UpdateMissing(input.Faces, reference.Selected.Faces, reference.Dropped, miss, static face => face.RawId);
+            DimLine marked = input.Line with
+            {
+                ReferenceFaceCount = originalFaces[i].Length,
+                DuplicateFaces = diagnostics.Counts[i],
+                DuplicateWith = [.. diagnostics.Partners[i].Select(index => inputs[index].Line.TraceId).OrderBy(static id => id)],
+                CrossingFaceReferences = references[i].CrossingFaces,
+                CornerFaceReferences = references[i].CornerFaces,
+            };
+            result[i] = new LineDecision(marked, reference, decisions[i].Removal, miss);
+        }
+
+        return result;
+    }
+
+    internal static void UpdateMissing<T>(IReadOnlyList<T> candidates, IReadOnlyList<int> kept, string?[]? dropped, Dictionary<long, string> miss, Func<T, long> rawIdOf)
+    {
+        var keptHosts = new HashSet<long>();
+        foreach (int index in kept)
+        {
+            long rawId = rawIdOf(candidates[index]);
+            _ = keptHosts.Add(rawId);
+            _ = miss.Remove(rawId);
+        }
+
+        for (int index = 0; index < candidates.Count; index++)
+        {
+            long rawId = rawIdOf(candidates[index]);
+            if (keptHosts.Contains(rawId))
+            {
+                continue;
+            }
+
+            string? reason = dropped?[index];
+            if (reason is not null && (!miss.TryGetValue(rawId, out string? previous) || (reason == "ends" && previous != "ends")))
+            {
+                miss[rawId] = reason;
+            }
+        }
     }
 
     internal static Decision[] Prepare(IReadOnlyList<Input> inputs)

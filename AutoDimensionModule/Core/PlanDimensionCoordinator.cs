@@ -95,53 +95,35 @@ public static class PlanDimensionCoordinator
         DimLine[] lines = [.. rooms, .. perimeter];
         CollectedReferences[] collected = CollectDuplicateCandidates(view, lines, cache, hosts, run);
         DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
-        DimensionReferenceSelection.LineDecision[] decisions = DimensionReferenceSelection.Evaluate(inputs);
-        var marked = new DimLine[lines.Length];
-        var keptRooms = new List<DimLine>();
-        var keptPerimeter = new List<DimLine>();
+        DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.Select(inputs, rooms.Count, filterEnabled);
         for (int i = 0; i < lines.Length; i++)
         {
-            DimensionReferenceSelection.LineDecision decision = decisions[i];
+            DimensionReferenceSelection.LineDecision decision = selection.Lines[i];
             CollectedReferences item = collected[i];
             DimensionReferenceSelection.Decision reference = decision.References;
-            var miss = item.Miss.Where(pair => reference.Selected.Ids.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
-            List<PlanLineDimensioner.PickedFace> selected = PlanLineDimensioner.ResolveReferences(item.Faces, reference.Selected.Faces, reference.Dropped, miss);
-            prepared[lines[i].TraceId] = new PreparedDimensionReferences(selected, miss, reference.Selected.UsesParallelFallback);
-            marked[i] = lines[i] with
-            {
-                DuplicateFaces = decision.DuplicateFaces,
-                ReferenceFaceCount = decision.ReferenceFaceCount,
-                DuplicateWith = decision.DuplicateWith,
-                CrossingFaceReferences = decision.References.CrossingFaces,
-                CornerFaceReferences = decision.References.CornerFaces,
-            };
+            List<PlanLineDimensioner.PickedFace> selected = [.. reference.Selected.Faces.Select(index => item.Faces[index].Face)];
+            prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss, reference.Selected.UsesParallelFallback);
             if (decision.References.ExcludedFaces.Length > 0)
             {
                 DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: исключено кандидатов граней " + decision.References.ExcludedFaces.Length);
             }
 
-            // Подготовленные грани нужны созданию размеров и при выключенном отборе линий.
             if (filterEnabled && decision.Removal is DuplicateLineFilter.Removal removal)
             {
                 NoteDuplicateRemoval(lines, i, removal);
             }
-            else
-            {
-                (i < rooms.Count ? keptRooms : keptPerimeter).Add(marked[i]);
-            }
         }
 
         // Снимок сохраняет удалённые линии; в размеры идут только оставшиеся.
-        List<DimLine> markedRooms = [.. marked.Take(rooms.Count)];
-        List<DimLine> markedPerimeter = [.. marked.Skip(rooms.Count)];
+        List<DimLine> markedRooms = [.. selection.Lines.Take(rooms.Count).Select(static item => item.Line)];
+        List<DimLine> markedPerimeter = [.. selection.Lines.Skip(rooms.Count).Select(static item => item.Line)];
         DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
-        return (keptRooms, keptPerimeter);
+        return (selection.Rooms, selection.Perimeter);
     }
 
     private sealed record CollectedReferences(
         DimensionReferenceSelection.Input Input,
-        List<PlanLineDimensioner.FaceCandidate> Faces,
-        Dictionary<long, string> Miss);
+        List<PlanLineDimensioner.FaceCandidate> Faces);
 
     private static CollectedReferences[] CollectDuplicateCandidates(
         View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
@@ -164,8 +146,8 @@ public static class PlanDimensionCoordinator
                 bool crosses = crossingIds.Contains(face.Face.HostId);
                 return new DimensionReferenceSelection.Face(key, face.RawId, face.Pick, crosses);
             })];
-            var input = new DimensionReferenceSelection.Input(line, bound, faces);
-            collected[i] = new CollectedReferences(input, all, miss);
+            var input = new DimensionReferenceSelection.Input(line, bound, faces) { Miss = miss };
+            collected[i] = new CollectedReferences(input, all);
         }
 
         return collected;

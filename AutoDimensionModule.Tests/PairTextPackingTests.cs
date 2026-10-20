@@ -306,8 +306,7 @@ public class PairTextPackingTests
         // Как PackingMetrics: отступ типа в нижнем паде эталона плюс подъём TextOffset.
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 1, typeOffset: typeOffset).WithTextOffset(typeOffset);
         var scorer = new PairTextPacking();
-        _ = scorer.Evaluate([0, 10], Frame, metrics, [], [3]);
-        LabelQuad[] quads = scorer.Forecast();
+        LabelQuad[] quads = scorer.Evaluate([0, 10], Frame, metrics, [], [3], includeForecast: true).Forecast;
         Assert.NotEmpty(quads);
         Assert.All(quads, quad => Assert.True(quad.Center.Y - quad.HalfHeight >= -1e-9, $"низ {quad.Center.Y - quad.HalfHeight} ниже оси"));
     }
@@ -336,6 +335,36 @@ public class PairTextPackingTests
         var packing = scorer.Evaluate([0, 10], invalid, Metrics, [], [3]);
         Assert.Equal(default, packing);
         Assert.Equal(default, scorer.MeasureSpace(Frame, Metrics, [], packing.Rows));
+    }
+
+    [Fact]
+    public void ForecastBelongsToItsEvaluationWhenScorerIsReused()
+    {
+        var scorer = new PairTextPacking();
+        var first = scorer.Evaluate([0, 10], Frame, Metrics, [Wall(10)], [3], includeForecast: true);
+        var otherFrame = Frame with { Offset = 20 };
+        var second = scorer.Evaluate([0, 10], otherFrame, Metrics, [], [3], includeForecast: true);
+        var empty = scorer.Evaluate([], Frame, Metrics, [], [], includeForecast: true);
+
+        Assert.NotEmpty(first.Forecast);
+        Assert.NotEmpty(second.Forecast);
+        Assert.All(first.Forecast, quad => Assert.True(quad.Center.Y < 20));
+        Assert.All(second.Forecast, quad => Assert.True(quad.Center.Y >= 20));
+        Assert.Empty(empty.Forecast);
+        Assert.Empty(default(PairTextPacking.Result).Forecast);
+    }
+
+    [Fact]
+    public void ForecastIsOnlyCreatedWhenRequested()
+    {
+        var scorer = new PairTextPacking();
+        var debug = scorer.Evaluate([0, 10], Frame, Metrics, [], [3], includeForecast: true);
+        var regular = scorer.Evaluate([0, 10], Frame, Metrics, [], [3]);
+
+        Assert.NotEmpty(debug.Forecast);
+        Assert.Empty(regular.Forecast);
+        Assert.Equal(debug.Rows, regular.Rows);
+        Assert.Equal(debug.Space, regular.Space);
     }
 
     [Theory]

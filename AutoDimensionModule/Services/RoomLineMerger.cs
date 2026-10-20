@@ -180,9 +180,8 @@ internal static class RoomLineMerger
                 if (alive[i])
                 {
                     CollectDimLineBoundary(lines, alive, i, i, dimensionLines);
-                    PairTextPacking.Result text = context.References.Packing(lines[i], packing, PackingBoundary(context.GapWalls, lines[i].BoundaryRawIds), dimensionLines);
-                    // Без опор Packing не меряет: Forecast вернул бы рамки предыдущей линии.
-                    lines[i] = lines[i] with { TextForecast = text.Rows > 0 ? packing.Forecast() : [] };
+                    PairTextPacking.Result text = context.References.Packing(lines[i], packing, PackingBoundary(context.GapWalls, lines[i].BoundaryRawIds), dimensionLines, includeForecast: true);
+                    lines[i] = lines[i] with { TextForecast = text.Forecast };
                 }
             }
         }
