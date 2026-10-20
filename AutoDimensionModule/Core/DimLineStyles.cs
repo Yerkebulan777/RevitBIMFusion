@@ -204,8 +204,8 @@ public static class DimLineStyles
             References => new Color(150, 80, 20),
             CrossMerge => new Color(190, 0, 120),
             SmallRoom => new Color(70, 130, 180),
-            Text => new Color(0, 255, 0),
-            Analysis => new Color(0, 170, 220),
+            Text => new Color(0, 170, 220),
+            Analysis => new Color(230, 120, 0),
             _ => new Color(200, 0, 0),
         };
 

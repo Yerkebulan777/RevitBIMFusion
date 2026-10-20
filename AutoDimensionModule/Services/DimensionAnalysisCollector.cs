@@ -10,7 +10,7 @@ using System.IO;
 
 namespace AutoDimensionModule.Services;
 
-// Шаг 15: факты солвера → отчёт и отладочные рамки. Размеры не меняет.
+// Шаг 15: факты солвера → отчёт; отладка рисует прогноз склейки 11. Размеры не меняет.
 internal static class DimensionAnalysisCollector
 {
     internal sealed record RunData(
@@ -48,28 +48,17 @@ internal static class DimensionAnalysisCollector
         try
         {
             Document doc = view.Document;
-            int count = TransactionHelper.CreateTransaction(doc, "DIM analysis text zones", () =>
+            int count = TransactionHelper.CreateTransaction(doc, "DIM analysis text forecast", () =>
             {
                 DebugLineHelper.PlanDebugLineAppearance appearance = DimLineJournal.StageAppearance(view, DimLineStyles.Analysis);
                 int created = 0;
                 double minLength = doc.Application.ShortCurveTolerance;
-                // Прогноз склейки 11 рядом с итоговыми рамками: тот же слой.
+                // Итоговые рамки рисует только этап 14; здесь — прогноз и полоса запаса.
                 foreach ((DimLine source, _) in run.Created)
                 {
                     foreach (LabelQuad quad in source.TextForecast)
                     {
                         created += DimensionTextLayoutSession.DrawFrame(doc, view, quad, run.CutZ, minLength, appearance);
-                    }
-                }
-
-                foreach (List<LabelFact> chain in run.Labels.Values)
-                {
-                    foreach (LabelFact label in chain)
-                    {
-                        if (label.Placement is { } placement)
-                        {
-                            created += DimensionTextLayoutSession.DrawFrame(doc, view, placement.Frame, run.CutZ, minLength, appearance);
-                        }
                     }
                 }
 
@@ -84,12 +73,12 @@ internal static class DimensionAnalysisCollector
 
                 return created;
             });
-            DimensionRunProfile.Note("Линии занятой зоны текста (" + DimLineStyles.Analysis + "): " + count);
+            DimensionRunProfile.Note("Линии прогноза текста и полосы запаса (" + DimLineStyles.Analysis + "): " + count);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
             CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector))
-                .LogWarning(ex, "Не удалось нарисовать занятую зону размерного текста.");
+                .LogWarning(ex, "Не удалось нарисовать прогноз размерного текста и полосу запаса.");
         }
     }
 
