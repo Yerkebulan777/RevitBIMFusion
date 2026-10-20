@@ -218,6 +218,12 @@ public static class PlanDimensionCoordinator
         Dictionary<ElementId, List<LabelFact>> labels = [];
         int textContourLineCount = 0;
 
+        int foreign = ExistingLinearDimensionPolicy.CountForeign(view);
+        if (foreign > 0 && !ConfirmDeleteForeign(foreign))
+        {
+            return Failure($"Отменено: на виде {foreign} линейных размеров не от AUTODIM.");
+        }
+
         // После проверки периметра любой сбой группы возвращает размеры и отладочные линии прошлого прогона.
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
@@ -341,6 +347,18 @@ public static class PlanDimensionCoordinator
     {
         uint hash = DimLineLogText.Fingerprint(rooms.Concat(perimeter));
         _logger.LogInformation("Линии после отбора: помещения {Rooms}, периметр {Perimeter}, отпечаток {Hash:X8}.", rooms.Count, perimeter.Count, hash);
+    }
+
+    private static bool ConfirmDeleteForeign(int count)
+    {
+        var dialog = new Autodesk.Revit.UI.TaskDialog("AUTODIM")
+        {
+            MainInstruction = $"Удалить {count} линейных размеров, созданных не AUTODIM?",
+            MainContent = "Размеры вида (и основного вида, если вид зависимый), кроме заблокированных и по осям, будут заменены новыми. Отменить можно через Undo.",
+            CommonButtons = Autodesk.Revit.UI.TaskDialogCommonButtons.Yes | Autodesk.Revit.UI.TaskDialogCommonButtons.No,
+            DefaultButton = Autodesk.Revit.UI.TaskDialogResult.No,
+        };
+        return dialog.Show() == Autodesk.Revit.UI.TaskDialogResult.Yes;
     }
 
     private static DimensionResult Failure(string message, Exception? exception = null)

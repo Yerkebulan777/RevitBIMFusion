@@ -46,9 +46,10 @@ public sealed class Application : ExternalApplication
 
 
     /// <summary>
-    /// Останавливает Revit, если рядом с add-in не хватает сборок. Неполный деплой раньше
-    /// проявлялся только в рантайме (PDF merge падал на itextsharp после минут печати),
-    /// а headless-воркер отдавал Failed вместо результата. Лучше упасть на старте.
+    /// Проверяет, что рядом с add-in есть нужные сборки. Неполный деплой раньше проявлялся только
+    /// в рантайме (PDF merge падал на itextsharp после минут печати), а headless-воркер отдавал
+    /// Failed вместо результата. Headless: пишет Failed и завершает процесс. Интерактив: только
+    /// пишет в журнал — PDF сам вернёт понятную ошибку, остальные команды работают.
     /// </summary>
     private static void AbortOnIncompleteDeploy()
     {
@@ -73,21 +74,18 @@ public sealed class Application : ExternalApplication
             return;
         }
 
-        string message = $"RevitBIMFusion: неполная установка add-in.\n\n"
-            + $"Не найдены сборки: {string.Join(", ", missing)}\n\n"
-            + "Пересоберите и переустановите add-in (при закрытом Revit). Revit будет закрыт.";
-
         logger.LogCritical("Deploy incomplete in {Dir}, missing: {Missing}", addinDir, string.Join(", ", missing));
 
-        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        if (!TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
         {
-            WriteHeadlessFailure(taskFilePath!, message, logger);
-        }
-        else
-        {
-            _ = TaskDialog.Show("RevitBIMFusion", message);
+            return;
         }
 
+        string message = $"RevitBIMFusion: неполная установка add-in.\n\n"
+            + $"Не найдены сборки: {string.Join(", ", missing)}\n\n"
+            + "Пересоберите и переустановите add-in (при закрытом Revit).";
+
+        WriteHeadlessFailure(taskFilePath!, message, logger);
         LogManager.Shutdown();
         RevitFileHelper.CloseRevitApplication(null);
     }

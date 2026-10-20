@@ -26,17 +26,16 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
 
         LogManager.Initialize(request.RevitFileName, exportType.ToString());
 
-        IReadOnlyList<string> linkWarnings;
         ExportResult result;
 
         // WHY: монитор должен сняться до диалога с итогом — иначе автоклик через 5 с.
+        // Связи не чистим: в открытой модели пользователя удаление уйдёт при синхронизации; это только у воркера, на отсоединённой копии.
         using (var dialogMonitor = new RevitDialogMonitor(commandData.Application, logger))
         {
-            linkWarnings = LinkHelper.ManageDocumentLinks(uidoc.Document, request.SectionName, logger);
             result = exportCoordinator.Export(uidoc, request);
         }
 
-        ResultFile outcome = ResultFileMapper.FromExport(result, FilePathHelper.GetCentralModelPath(uidoc.Document), linkWarnings);
+        ResultFile outcome = ResultFileMapper.FromExport(result, FilePathHelper.GetCentralModelPath(uidoc.Document), []);
         (Result revitResult, message) = Present(outcome);
         LogManager.ShutdownAndDiscardIfClean();
         return revitResult;

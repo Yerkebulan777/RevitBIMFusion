@@ -106,14 +106,7 @@ public sealed class MarkdownDocument
         try
         {
             File.WriteAllText(temp, ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            if (File.Exists(path))
-            {
-                File.Replace(temp, path, null);
-            }
-            else
-            {
-                File.Move(temp, path);
-            }
+            FileCleaner.MoveOver(temp, path);
         }
         finally
         {

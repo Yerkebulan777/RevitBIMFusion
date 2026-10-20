@@ -6,6 +6,15 @@ namespace DrawingExportModule.Infrastructure.Printers;
 internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 {
     private const string ServiceRoot = @"SOFTWARE\PDF24\Services\";
+    // Значения, которые Initialize/ResetToDefaults трогают: Reset возвращает их к виду до экспорта.
+    private static readonly string[] _managedValues =
+    [
+        "Handler", "AutoSaveDir", "AutoSaveShowProgress", "AutoSaveOverwriteFile", "AutoSaveUseFileChooser",
+        "AutoSaveOpenDir", "AutoSaveProfile", "AutoSaveFilename", "ShellCmd", "AutoSaveUseFileCmd",
+    ];
+
+    private Dictionary<string, (object Value, RegistryValueKind Kind)>? _original;
+
     public override string VirtualPrinterName { get; }
     internal string RegistryPath { get; }
 
@@ -26,6 +35,11 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
     {
         using RegistryKey key = OpenKeyOrThrow(RegistryPath);
 
+        // shortcut: снимок живёт в объекте — после падения процесса до Reset прежние значения не вернуть.
+        _original ??= _managedValues
+            .Where(name => key.GetValue(name) is not null)
+            .ToDictionary(name => name, name => (key.GetValue(name)!, key.GetValueKind(name)));
+
         key.SetValue("Handler", "autoSave");
         key.SetValue("AutoSaveDir", outputDirectory);
         key.SetValue("AutoSaveShowProgress", 0, RegistryValueKind.DWord);
@@ -41,12 +55,26 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 
     public override void ResetToDefaults()
     {
-        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        if (_original is null)
+        {
+            return;
+        }
+
         using RegistryKey key = OpenKeyOrThrow(RegistryPath);
 
-        key.SetValue("AutoSaveDir", desktop);
-        key.SetValue("ShellCmd", string.Empty);
-        key.SetValue("AutoSaveUseFileCmd", 0, RegistryValueKind.DWord);
+        foreach (string name in _managedValues)
+        {
+            if (_original.TryGetValue(name, out (object Value, RegistryValueKind Kind) saved))
+            {
+                key.SetValue(name, saved.Value, saved.Kind);
+            }
+            else
+            {
+                key.DeleteValue(name, throwOnMissingValue: false);
+            }
+        }
+
+        _original = null;
     }
 
 

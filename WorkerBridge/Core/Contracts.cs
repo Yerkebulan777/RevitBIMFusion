@@ -11,9 +11,6 @@ public enum ResultStatus
 /// <summary>Входной task-файл XML-контракта.</summary>
 public sealed record TaskFile
 {
-    /// <summary>Уникальный ID команды.</summary>
-    public int CommandId { get; init; }
-
     /// <summary>Код команды: PDF, DWG, NWC, IFC, DATA.</summary>
     public string CommandText { get; init; } = string.Empty;
 
@@ -23,8 +20,6 @@ public sealed record TaskFile
     /// <summary>Путь, по которому исполнитель обязан записать ResultFile.</summary>
     public string ResultFilePath { get; init; } = string.Empty;
 
-    /// <summary>Расширяемые параметры команды.</summary>
-    public IReadOnlyDictionary<string, string> Options { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Выходной result-файл BIM-Worker контракта. Пишется атомарно в TaskFile.ResultFilePath.</summary>

@@ -9,6 +9,21 @@ namespace AutoDimensionModule.Services;
 
 internal static class ExistingLinearDimensionPolicy
 {
+    // Метка в «Комментариях» созданного размера: так прошлый прогон отличим от чужих размеров вида.
+    private const string Marker = "AUTODIM";
+
+    internal static void Mark(Dimension dimension)
+        => dimension.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set(Marker);
+
+    // Размеры, которые Apply удалит, хотя AUTODIM их не создавал (ручные или прошлых версий без метки).
+    internal static int CountForeign(View view)
+        => LinearDimensions(view).Count(static dimension => !IsKept(dimension) && !IsMarked(dimension));
+
+    private static bool IsMarked(Dimension dimension)
+        => dimension.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString() == Marker;
+
+    private static bool IsKept(Dimension dimension) => TryReadLocked(dimension) || HasMoreGridReferences(dimension);
+
     internal static List<TextOutline> Apply(View view, double cutZ)
     {
         var keptOutlines = new List<TextOutline>();
@@ -16,7 +31,7 @@ internal static class ExistingLinearDimensionPolicy
         var metrics = new DimensionTextMetrics(view.Scale);
         foreach (Dimension dimension in LinearDimensions(view))
         {
-            if (TryReadLocked(dimension) || HasMoreGridReferences(dimension))
+            if (IsKept(dimension))
             {
                 CollectOutlines(dimension, cutZ, metrics, keptOutlines);
                 continue;

@@ -71,6 +71,7 @@ internal static class DimensionPlacement
             using Line dimensionLine = WithOverhang(geometry, extendStart, extendEnd);
             if (PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId) is Dimension dimension)
             {
+                ExistingLinearDimensionPolicy.Mark(dimension);
                 bool[] landed = dimension.References.Size == references.Count ? keep : Landed(view.Document, placement.Faces, keep, dimension);
                 referencesChanged |= !landed.SequenceEqual(keep);
                 if (ledger.IsOwner(index))

@@ -25,11 +25,9 @@ public static class TaskFileParser
 
         var task = new TaskFile
         {
-            CommandId = ReadInt(root, "commandId"),
             CommandText = ReadString(root, "commandText"),
             FilePath = ReadString(root, "filePath"),
             ResultFilePath = ReadString(root, "resultFilePath"),
-            Options = ReadOptions(root),
         };
 
         EnsureRequiredFields(task);
@@ -39,38 +37,12 @@ public static class TaskFileParser
             : task;
     }
 
-    private static int ReadInt(XElement root, string name)
-    {
-        string value = ReadOptionalString(root, name) ?? "0";
-        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int result)
-            ? result
-            : throw new InvalidDataException($"TaskFile.{name} must be an integer.");
-    }
-
     private static string ReadString(XElement root, string name) => ReadOptionalString(root, name) ?? string.Empty;
 
     private static string? ReadOptionalString(XElement root, string name)
     {
         XElement? element = FindElement(root, name);
         return element?.Value.Trim();
-    }
-
-    private static IReadOnlyDictionary<string, string> ReadOptions(XElement root)
-    {
-        XElement? options = FindElement(root, "options");
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        if (options is null)
-        {
-            return values;
-        }
-
-        foreach (XElement option in options.Elements())
-        {
-            values[option.Name.LocalName] = option.Value.Trim();
-        }
-
-        return values;
     }
 
     private static XElement? FindElement(XElement root, string name) => root.Elements().FirstOrDefault(element => element.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -110,10 +82,7 @@ public static class ResultFileWriter
 
         document.Save(tmpPath);
 
-        // Move работает на всех TFM; overwrite: true есть только в .NET 5+.
-        CommonUtils.FileSystem.FileCleaner.DeleteExistsFile(resultFilePath);
-
-        File.Move(tmpPath, resultFilePath);
+        FileCleaner.MoveOver(tmpPath, resultFilePath);
     }
 
     /// <summary>Записывает ResultFile по заданному пути без выброса исключений.</summary>

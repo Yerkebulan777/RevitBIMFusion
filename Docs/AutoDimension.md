@@ -136,7 +136,7 @@
 |---|---|---|
 | Подготовка | Settings, типы H/V, CutZ и ShortCurveTolerance | — |
 | Геометрия плана | `PlanHostSnapshot`, видимые элементы, оси стен, построение и проверка периметра | Вычисления до группы AUTODIM |
-| Очистка | `DimLineStyles.Previous`; `ExistingLinearDimensionPolicy.Apply`: locked/Grid сохранить вместе с Outline, остальные линейные удалить, в том числе скрытые категорией, фильтром или вручную (сбор по `OwnedByView`, не по видимости) | `Delete Previous AUTODIM`, в группе AUTODIM |
+| Очистка | `DimLineStyles.Previous`; `ExistingLinearDimensionPolicy.Apply`: locked/Grid сохранить вместе с Outline, остальные линейные удалить (размеры без метки «AUTODIM» в «Комментариях» — чужие: перед группой диалог Yes/No с числом), в том числе скрытые категорией, фильтром или вручную (сбор по `OwnedByView`, не по видимости) | `Delete Previous AUTODIM`, в группе AUTODIM |
 | Линии | Грани 03 → каждое помещение → шаг плана 11 → Id → 12 → освобождение кэша | Вычисления без TX, внутри группы |
 | Снимки | Отладочные линии 01–12 и флажки слоёв | `AutoDIM lines`, в группе AUTODIM |
 | Создание | Включить категорию «Размеры» и `DIM_LEADER`; отбор общей грани → `CreateDimensionsInOrder` → изменённые линии 13 → Snapshot; эталон 14 пишет только контуры и журнал | `Create Dimensions`, в группе AUTODIM |

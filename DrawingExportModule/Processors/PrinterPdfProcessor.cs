@@ -41,14 +41,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             string tempDir = DirectoryLocator.CreateTempDirectory();
 
-            SetupPrintManager(uidoc.Document, printer, tempDir);
-
-            logger.LogInformation("PDF temp: {TempDir}", tempDir);
-
-            IReadOnlyCollection<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
-
             try
             {
+                SetupPrintManager(uidoc.Document, printer, tempDir);
+
+                logger.LogInformation("PDF temp: {TempDir}", tempDir);
+
+                IReadOnlyCollection<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
+
                 foreach (SheetFormatGroup group in groups)
                 {
                     // Первая ошибка группы — конец выполнения: остальные группы не печатаем, merge не вызываем.

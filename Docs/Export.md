@@ -12,7 +12,7 @@ Ribbon «EXPORT» (PDF, DWG, NWC, IFC, DATA) или Worker TaskFile → `ExportC
 
 | Точка | Описание |
 |---|---|
-| **Интерактивный экспорт** | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile). Успех — `TaskDialog` с перечнем файлов; сбой — сообщение об ошибке `{путь к .rvt}: {причина}`. |
+| **Интерактивный экспорт** | Ribbon pulldown «EXPORT» → `ExportCommandHandler` (без записи ResultFile; связи модели не чистятся). Успех — `TaskDialog` с перечнем файлов; сбой — сообщение об ошибке `{путь к .rvt}: {причина}`. |
 | **Headless (Worker)** | Протокол XML и TEMP — [`BimPluginContract.md`](BimPluginContract.md). Экспорт идёт через `TaskExecutor` → `ExportCoordinator`. |
 | **Fresh skip (только Worker)** | Повторный экспорт пропускается (`status=done`), если выход новее исходного RVT из `TaskFile.filePath` и создан не более 30 дней назад. Временный RVT в проверке не участвует и при пропуске не создаётся. PDF/NWC/IFC — единственный файл `{RevitFileName}.{ext}`; DATA — `{RevitFileName}.md` и соседний ФОП `{RevitFileName}.txt`; DWG — все `*.dwg` в `{Base}/02_DWG/{relative}/{RevitFileName}/` (`outputFiles` = этот каталог). Не применяется к `RESAVE`. |
 

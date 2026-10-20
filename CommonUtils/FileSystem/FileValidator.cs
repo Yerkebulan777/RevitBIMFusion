@@ -17,12 +17,12 @@ public static class FileValidator
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            Thread.Sleep(delayMs);
-
             if (IsFileReady(filePath, logger))
             {
                 return true;
             }
+
+            Thread.Sleep(delayMs);
         }
 
         logger.LogWarning("Recent files in temp dir: {Recent}", ListRecentFiles(filePath));
@@ -43,7 +43,7 @@ public static class FileValidator
             using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.None);
             return stream.Length > 0;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug(ex, "File is locked during: {Message}", ex.Message);
             return false;

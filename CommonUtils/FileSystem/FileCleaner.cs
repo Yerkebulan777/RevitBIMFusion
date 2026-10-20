@@ -27,6 +27,19 @@ public static class FileCleaner
         }
     }
 
+    /// <summary>Подставляет готовый временный файл на место целевого без окна, когда целевого файла нет.</summary>
+    public static void MoveOver(string tempPath, string destination)
+    {
+        if (File.Exists(destination))
+        {
+            File.Replace(tempPath, destination, null);
+        }
+        else
+        {
+            File.Move(tempPath, destination);
+        }
+    }
+
     /// <summary>Удаляет файлы в директории, которые не изменялись дольше указанного числа дней.
     /// searchPattern — опциональный фильтр имён (например "*.log").</summary>
     public static void CleanupFilesByAge(string directory, int maxAgeDays, string searchPattern = "*")

@@ -7,7 +7,7 @@ public static class DirectoryLocator
         "_AR", "_AS", "_APT",
         "_KJ", "_KR", "_KG",
         "_EOM", "_EM", "_PS", "_SS",
-        "_OV", "_VK", "_OViK", "_OVIK",
+        "_OV", "_VK", "_OVIK",
         "_BIM"
     ];
 
@@ -77,7 +77,7 @@ public static class DirectoryLocator
         return FindSectionKey(sectionName) switch
         {
             "_AR" or "_AS" or "_APT" => "ARC",              // Architectural 
-            "_OV" or "_VK" or "_OViK" or "_OVIK" => "MEP",  // Mechanical & Plumbing 
+            "_OV" or "_VK" or "_OVIK" => "MEP",  // Mechanical & Plumbing 
             "_KJ" or "_KR" or "_KG" => "STR",               // Structural
             "_EOM" or "_EM" => "ELE",                       // Electrical 
             "_PS" or "_SS" => "ELV",                        // Extra-Low Voltage 
