@@ -28,7 +28,7 @@ internal sealed record DimensionPlacementResult(
 // Create только TryCreateDimension. Транзакция, политика и раскладка — у координатора.
 internal static class DimensionPlacement
 {
-    // Созданные размеры и их линии — для шага 16 Анализ.
+    // Созданные размеры и их линии — для шага 15 Анализ.
     internal static DimensionPlacementResult CreateDimensionsInOrder(
         ViewPlan view,
         DimensionTextLayoutSession layout,

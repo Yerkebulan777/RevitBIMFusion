@@ -48,8 +48,8 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
-    // Отбор, итоговые линии и анализ выключаются без перестановки; этапы комнаты выполняются всегда.
-    public bool CanToggle => (IsMovable || Step is DimStep.DupRef or DimStep.Lines or DimStep.Analysis) && !DimensionSettingsCatalog.IsRoomStep(Step);
+    // Отбор дублей и анализ выключаются без перестановки; этапы комнаты выполняются всегда.
+    public bool CanToggle => (IsMovable || Step is DimStep.DupRef or DimStep.Analysis) && !DimensionSettingsCatalog.IsRoomStep(Step);
 
     public bool CanShow => _visibility.CanShow;
 

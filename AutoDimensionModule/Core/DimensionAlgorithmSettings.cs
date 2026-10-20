@@ -64,17 +64,14 @@ internal sealed class DimensionAlgorithmSettings
     // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 04 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
 
-    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 14 (Shown[Dimensions]).
+    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 13 (Shown[Dimensions]).
     public bool DimensionsCategoryShown { get; set; }
 
     public bool LineSelectionEnabled { get; set; } = true;
 
-    public bool LinesEnabled { get; set; } = true;
-
     internal bool IsEnabled(DimStep step) => step switch
     {
         DimStep.DupRef => LineSelectionEnabled,
-        DimStep.Lines => LinesEnabled,
         DimStep.Analysis => AnalysisEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
@@ -177,7 +174,6 @@ internal sealed class DimensionAlgorithmSettings
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || FlagOn(selection, "Enabled");
-        settings.LinesEnabled = root.Element(nameof(DimStep.Lines)) is not { } lines || FlagOn(lines, "Enabled");
         // Старый файл без своего элемента: категория «Размеры» была привязана к слою этапа 12, видимому только при его отладке.
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
             ? FlagOn(dimensionsCategory)
@@ -243,10 +239,6 @@ internal sealed class DimensionAlgorithmSettings
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));
-        }
-        if (!LinesEnabled)
-        {
-            root.Add(new XElement(nameof(DimStep.Lines), new XAttribute("Enabled", false)));
         }
         if (!Steps.SequenceEqual(DefaultSteps()))
         {

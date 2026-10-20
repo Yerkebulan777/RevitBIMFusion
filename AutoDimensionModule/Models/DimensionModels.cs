@@ -75,7 +75,7 @@ internal sealed record DimLine(
     // Те же грани ключами, без повторов и без Grid: грани, повторяющиеся у других линий, склейка 11 учитывает в u. Обновляются вместе со счётом.
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
-    // Прогноз текста склейки 11 (рамки по рядам + полоса средней глубины) — только при отладке 16 Analysis, рисуется там.
+    // Прогноз текста склейки 11 (рамки по рядам + полоса средней глубины) — только при отладке 15 Analysis, рисуется там.
     internal IReadOnlyList<Services.TextLayout.LabelQuad> TextForecast { get; init; } = [];
 
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.

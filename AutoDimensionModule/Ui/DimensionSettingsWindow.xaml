@@ -164,7 +164,7 @@
             <CheckBox x:Name="RoomCategoryBox" Content="Помещения" Margin="4,0,0,8"
                       ToolTip="Показывать помещения. Доступно при отладке. Границы — в этапе 04." ToolTipService.ShowOnDisabled="True"/>
             <CheckBox x:Name="DimensionsCategoryBox" Content="Размеры" Margin="4,0,0,0"
-                      ToolTip="Показывать размеры. Доступно при отладке. Линии общих граней — в этапе 14." ToolTipService.ShowOnDisabled="True"/>
+                      ToolTip="Показывать размеры. Доступно при отладке. Линии общих граней — в этапе 13." ToolTipService.ShowOnDisabled="True"/>
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="Типы размеров" FontWeight="SemiBold" Margin="0,0,0,8"/>

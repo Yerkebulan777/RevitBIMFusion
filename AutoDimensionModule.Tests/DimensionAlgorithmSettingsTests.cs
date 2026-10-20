@@ -7,6 +7,7 @@ namespace AutoDimensionModule.Tests;
 // Apply не вызывается: он пишет в общие статические пороги, а тесты идут параллельно.
 public sealed class DimensionAlgorithmSettingsTests : IDisposable
 {
+    // Файл со снятым этапом «Lines» (13 до объединения с «Общие грани и размеры») грузится без ошибок и ключ не пишется заново.
     [Fact]
     public void DisabledStagesClearDependentFlagsOnLoadAndSave()
     {
@@ -23,27 +24,23 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
         Assert.False(settings.IsEnabled(DimStep.DupRef));
-        Assert.False(settings.IsEnabled(DimStep.Lines));
         Assert.All(settings.DebugEnabled.Values, Assert.False);
         Assert.All(settings.Shown.Values, Assert.False);
         Assert.False(settings.RoomCategoryShown);
         Assert.False(settings.DimensionsCategoryShown);
-        settings.DebugEnabled[DimStep.Lines] = true;
-        settings.Shown[DimStep.Lines] = true;
+        settings.DebugEnabled[DimStep.CrossMerge] = true;
+        settings.Shown[DimStep.CrossMerge] = true;
         Assert.True(settings.TrySave(path));
-        Assert.False(settings.DebugEnabled[DimStep.Lines]);
+        Assert.False(settings.DebugEnabled[DimStep.CrossMerge]);
         string saved = File.ReadAllText(path);
         Assert.Contains("<DupRef Enabled=\"false\"", saved);
-        Assert.Contains("<Lines Enabled=\"false\"", saved);
+        Assert.DoesNotContain("<Lines", saved);
         Assert.All(DimensionAlgorithmSettings.Load(path).DebugEnabled.Values, Assert.False);
         settings.LineSelectionEnabled = true;
-        settings.LinesEnabled = true;
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings enabled = DimensionAlgorithmSettings.Load(path);
         Assert.True(enabled.IsEnabled(DimStep.DupRef));
-        Assert.True(enabled.IsEnabled(DimStep.Lines));
         Assert.DoesNotContain("<DupRef", File.ReadAllText(path));
-        Assert.DoesNotContain("<Lines", File.ReadAllText(path));
     }
 
     private readonly TempDirectory _temp = new();

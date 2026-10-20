@@ -8,7 +8,7 @@
 - [Где менять правила](#где-менять-правила)
 - [От своих стен](#от-своих-стен)
 
-Различия этапов, пороги и выбор пары описаны один раз: [08](AutoDimension-Rooms.md#08-склейка-в-помещение), [10](AutoDimension-Rooms.md#10-проход-пар-в-помещении), [11](AutoDimension-Rooms.md#11-комбинированная-склейка). Проход пар 10 поглощает линию; отбор 12 удаляет кандидатов. Это отдельные операции, которым не передаётся весь стеновой шлюз склеек.
+Различия этапов, пороги и выбор пары описаны один раз: [08](AutoDimension-Rooms.md#08-склейка-линий-помещения), [10](AutoDimension-Rooms.md#10-пары-малого-помещения), [11](AutoDimension-Rooms.md#11-склейка-по-всему-плану). Проход пар 10 поглощает линию; отбор 12 удаляет кандидатов. Это отдельные операции, которым не передаётся весь стеновой шлюз склеек.
 
 ## Геометрия пары
 
@@ -91,8 +91,8 @@
 
 | Изменение | Код | Описание |
 |---|---|---|
-| Пара и склейка 08/10 | `RoomLineMerger.TryMergeInside`, `RoomBoundaryFilter` | [08](AutoDimension-Rooms.md#08-склейка-в-помещение), [10](AutoDimension-Rooms.md#10-проход-пар-в-помещении) |
-| Допуск, вид и сосед на 11 | `RoomLineMerger.GapMiss`, `MergePerpLimit`, `TryJoin`, `Merge` | [11](AutoDimension-Rooms.md#11-комбинированная-склейка) |
+| Пара и склейка 08/10 | `RoomLineMerger.TryMergeInside`, `RoomBoundaryFilter` | [08](AutoDimension-Rooms.md#08-склейка-линий-помещения), [10](AutoDimension-Rooms.md#10-пары-малого-помещения) |
+| Допуск, вид и сосед на 11 | `RoomLineMerger.GapMiss`, `MergePerpLimit`, `TryJoin`, `Merge` | [11](AutoDimension-Rooms.md#11-склейка-по-всему-плану) |
 | Исходная и запасная ось | `RoomMergePair.PreferredInside`, `WallRuledAxis` (08/10); `PlanAxisMiss`, `ShiftPlanAxis` (11) | [Ось](AutoDimension-Rooms.md#ось-и-нормаль-результата), [стеновой шлюз](#не-ближе-стены-вдоль-линии) |
 | Коэффициенты линии/пары и упаковка текста | `DimLineScore`, `DimPairScore`, `PairTextPacking` | [Счёт](AutoDimension-Model.md#счёт-dimlinescore) |
 | Порог или его подпись в Settings | `DimensionThresholds`, `DimensionSettingsCatalog.Items` | Порог рядом с соответствующим правилом; [порядок обновления](AutoDimension.md#как-обновлять-документацию) |

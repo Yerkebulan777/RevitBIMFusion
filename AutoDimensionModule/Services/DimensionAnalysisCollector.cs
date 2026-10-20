@@ -10,7 +10,7 @@ using System.IO;
 
 namespace AutoDimensionModule.Services;
 
-// Шаг 16: факты солвера → отчёт и отладочные рамки. Размеры не меняет.
+// Шаг 15: факты солвера → отчёт и отладочные рамки. Размеры не меняет.
 internal static class DimensionAnalysisCollector
 {
     internal sealed record RunData(

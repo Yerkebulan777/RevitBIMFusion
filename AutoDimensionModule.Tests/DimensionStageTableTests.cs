@@ -9,10 +9,10 @@ public class DimensionStageTableTests
     public void DisplayOrderHasSeparateCornerStageAndContiguousNumbers()
     {
         StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.Number(stage.Step))];
-        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "CrossMerge", "DupRef", "Lines", "Dimensions", "Text", "Analysis"];
+        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "CrossMerge", "DupRef", "Dimensions", "Text", "Analysis"];
 
         Assert.Equal(expected, ordered.Select(static stage => stage.Step.ToString()));
-        Assert.Equal(Enumerable.Range(1, 16).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.Number(stage.Step)));
+        Assert.Equal(Enumerable.Range(1, 15).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.Number(stage.Step)));
         Assert.Equal("CornerJoin", DimensionSettingsCatalog.RoomSteps[0].ToString());
     }
 
@@ -39,12 +39,12 @@ public class DimensionStageTableTests
         Assert.Equal(steps.Length, DimensionSettingsCatalog.Stages.Select(static stage => stage.Title).Distinct().Count());
     }
 
-    // Номер — имя слоя в сохранённых моделях: 15 удалён и не переиспользуется.
+    // Значение DimStep — ключ в сохранённых настройках: 15 и 16 удалены и не переиспользуются.
     [Fact]
-    public void StepNumbersSkipRetiredFifteen()
+    public void StepKeysSkipRetiredFifteenAndSixteen()
     {
         DimStep[] steps = [.. Enum.GetValues(typeof(DimStep)).Cast<DimStep>()];
-        int[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17];
+        int[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17];
 
         Assert.Equal(expected, steps.Select(static step => (int)step));
     }
