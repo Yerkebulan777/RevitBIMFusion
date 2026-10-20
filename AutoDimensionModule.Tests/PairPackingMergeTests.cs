@@ -11,6 +11,76 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public class PairPackingMergeTests
 {
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(6.000001, false)]
+    public void PairUpperBoundEqualToMinimumStillMeasuresEveryAllowedAxis(double minimum, bool measured)
+    {
+        double previous = DimensionThresholds.MergePairMinScore;
+        int mergedMeasurements = 0;
+        var references = new DimensionReferenceCounter
+        {
+            Faces = line =>
+            {
+                if (line.OwnBoundaryElementIds.Count > 1)
+                {
+                    mergedMeasurements++;
+                }
+
+                return [];
+            },
+        };
+        DimensionThresholds.MergePairMinScore = minimum;
+        try
+        {
+            RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 0, 1000)], Context(references));
+
+            Assert.Equal(measured, mergedMeasurements > 0);
+        }
+        finally
+        {
+            DimensionThresholds.MergePairMinScore = previous;
+        }
+    }
+
+    [Fact]
+    public void ImpossiblePairScoreSkipsMergedGeometryAndTextMeasurements()
+    {
+        double previous = DimensionThresholds.MergePairMinScore;
+        int mergedMeasurements = 0;
+        int textMeasurements = 0;
+        var references = new DimensionReferenceCounter
+        {
+            Faces = line =>
+            {
+                if (line.OwnBoundaryElementIds.Count > 1)
+                {
+                    mergedMeasurements++;
+                }
+
+                return [];
+            },
+            PackingResult = _ =>
+            {
+                textMeasurements++;
+                return default;
+            },
+        };
+        DimensionThresholds.MergePairMinScore = 8;
+        try
+        {
+            var result = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(references));
+
+            Assert.Equal(2, result.Count);
+            Assert.Equal(0, mergedMeasurements);
+            Assert.Equal(0, textMeasurements);
+        }
+        finally
+        {
+            DimensionThresholds.MergePairMinScore = previous;
+        }
+    }
+
     [Fact]
     public void AnalysisUsesForecastFromTheReturnedMeasurementAndKeepsEmptyResultsEmpty()
     {

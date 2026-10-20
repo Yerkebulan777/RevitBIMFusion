@@ -4,6 +4,7 @@ using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using CommonUtils.Helpers;
 using CommonUtils.Logging;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using System.Globalization;
@@ -96,6 +97,7 @@ public static class PlanDimensionCoordinator
         CollectedReferences[] collected = CollectDuplicateCandidates(view, lines, cache, hosts, run);
         DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
         DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.Select(inputs, rooms.Count, filterEnabled);
+        lines = [.. selection.Lines.Select(static item => item.Line)];
         for (int i = 0; i < lines.Length; i++)
         {
             DimensionReferenceSelection.LineDecision decision = selection.Lines[i];
@@ -140,12 +142,19 @@ public static class PlanDimensionCoordinator
                 ? []
                 : PlanLineDimensioner.CollectCandidates(view, segment, ids, cache, miss);
             HashSet<long> crossingIds = segment is null ? [] : hosts.CrossingIds(segment);
-            DimensionReferenceSelection.Face[] faces = [.. all.Select(face =>
+            var faces = new DimensionReferenceSelection.Face[all.Count];
+            for (int index = 0; index < all.Count; index++)
             {
-                string key = face.Face.Reference.ConvertToStableRepresentation(view.Document);
+                PlanLineDimensioner.FaceCandidate face = all[index];
+                string key = cache.StableKey(face.Face.Reference, view.Document);
+                all[index] = face with { Face = face.Face with { StableKey = key } };
                 bool crosses = crossingIds.Contains(face.Face.HostId);
-                return new DimensionReferenceSelection.Face(key, face.RawId, face.Pick, crosses);
-            })];
+                XYZ center = VectorHelper.CalculateCentroid(face.Face.Corners);
+                faces[index] = new DimensionReferenceSelection.Face(key, face.RawId, face.Pick, crosses)
+                {
+                    AlongMm = UnitManager.FootToMm((center - segment!.GetEndPoint(0)).DotProduct(segment.Direction)),
+                };
+            }
             var input = new DimensionReferenceSelection.Input(line, bound, faces) { Miss = miss };
             collected[i] = new CollectedReferences(input, all);
         }

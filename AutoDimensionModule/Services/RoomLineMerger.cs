@@ -102,8 +102,18 @@ internal static class RoomLineMerger
                     {
                         if (!boundaryCollected && attempt.Line is not null)
                         {
-                            CollectDimLineBoundary(lines, alive, head, candidate, dimensionLines);
                             pairScore = PairScore(lines[head], lines[candidate], context.GapWalls, supportUsage);
+                            // Даже все уникальные грани не компенсируют недобор пары; оси и текст мерять незачем.
+                            DimPairScore bestPair = pairScore with { Unique = 1 };
+                            if (bestPair.Total < DimensionThresholds.MergePairMinScore)
+                            {
+                                misses.Add("#" + lines[candidate].TraceId + " pair-score upper-bound "
+                                    + DimLineScore.Format(bestPair.Total) + "<" + DimLineScore.Format(DimensionThresholds.MergePairMinScore)
+                                    + " " + bestPair.Factors());
+                                break;
+                            }
+
+                            CollectDimLineBoundary(lines, alive, head, candidate, dimensionLines);
                             boundaryCollected = true;
                         }
 

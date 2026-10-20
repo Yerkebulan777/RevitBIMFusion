@@ -32,7 +32,10 @@ internal static class PlanLineDimensioner
         long HostId);
 
     // Грань, ушедшая в размер: углы — для фактов цепочки (Grid — концы оси), HostId — как у DimensionFacePick.
-    internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host);
+    internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host)
+    {
+        internal string StableKey { get; init; } = string.Empty;
+    }
 
     internal readonly record struct FaceCandidate(PickedFace Face, DimensionFacePick Pick, long RawId);
 
@@ -43,8 +46,20 @@ internal static class PlanLineDimensioner
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
         private readonly Dictionary<ElementId, Reference?> _gridReferences = [];
+        private readonly Dictionary<Reference, string> _stableKeys = [];
 
         internal double CutZ { get; } = cutZ;
+
+        internal string StableKey(Reference reference, Document doc)
+        {
+            if (!_stableKeys.TryGetValue(reference, out string? key))
+            {
+                key = reference.ConvertToStableRepresentation(doc);
+                _stableKeys.Add(reference, key);
+            }
+
+            return key;
+        }
 
         // Ось вида читается один раз за прогон: счёт граней в склейке и выборе победителя спрашивает её на каждую пару.
         internal Reference? GridReference(Grid grid, View view)
@@ -114,6 +129,7 @@ internal static class PlanLineDimensioner
             _sideFaces.Clear();
             _solidFaces.Clear();
             _gridReferences.Clear();
+            _stableKeys.Clear();
             _options.Dispose();
         }
     }

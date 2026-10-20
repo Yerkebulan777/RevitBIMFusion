@@ -7,7 +7,11 @@ internal static class DimensionReferenceSelection
 {
     internal readonly record struct Result<T>(IReadOnlyList<long> Ids, List<T> Faces, bool UsesParallelFallback);
 
-    internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine);
+    internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine)
+    {
+        // Плотность меряется по центру грани, а отбор — по обрезанной проекции Pick.Along.
+        internal double AlongMm { get; init; } = Pick.Along;
+    }
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces)
     {
         internal IReadOnlyDictionary<long, string>? Miss { get; init; }
@@ -41,15 +45,19 @@ internal static class DimensionReferenceSelection
     {
         Decision[] references = Prepare(inputs);
         var candidates = new DuplicateLineFilter.Candidate[inputs.Count];
+        var scores = new DimLineScore[inputs.Count];
         var originalIds = new long[inputs.Count][];
         var originalFaces = new string[inputs.Count][];
         for (int i = 0; i < inputs.Count; i++)
         {
             Input input = inputs[i];
             Decision reference = references[i];
+            double[] alongMm = [.. reference.Selected.Faces.Select(index => input.Faces[index].AlongMm)];
+            DimensionReferenceDensity.Profile density = DimensionReferenceDensity.Measure(alongMm);
+            scores[i] = input.Line.Score!.Value with { DensityStepMm = density.StepMm, CrowdedCount = density.CrowdedCount };
             string[] faces = [.. reference.Selected.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
                 .Select(index => input.Faces[index].Key).Distinct()];
-            candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, input.Line.Score!.Value.Total, input.Line.TraceId)
+            candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, scores[i].Total, input.Line.TraceId)
             {
                 CrossingFaces = reference.CrossingFaces,
             };
@@ -70,6 +78,7 @@ internal static class DimensionReferenceSelection
             UpdateMissing(input.Faces, reference.Selected.Faces, reference.Dropped, miss, static face => face.RawId);
             DimLine marked = input.Line with
             {
+                Score = scores[i],
                 ReferenceFaceCount = originalFaces[i].Length,
                 DuplicateFaces = diagnostics.Counts[i],
                 DuplicateWith = [.. diagnostics.Partners[i].Select(index => inputs[index].Line.TraceId).OrderBy(static id => id)],

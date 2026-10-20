@@ -39,7 +39,7 @@ internal static class DimensionPlacement
     {
         DimLineJournal.Note(DimLineJournal.Dimensions, "miss: gone=нет элемента, level=не на GenLevel, skip=не стена и не ось, curtain=витраж, skew=ось не ||/⊥, grid=ось мимо, z=грань мимо CutZ, clip=проекция мимо отрезка, coplanar=та же плоскость, noface=нет граней, near=задавлена соседней гранью (порог NearbyParallelFaceMm), ends=оба торца, ledger=отдана другой цепочке");
         List<DimensionPlacementRequest> requests = Build(perimeterLines, roomLines, prepared, run);
-        ChainFact[] facts = [.. requests.Select((request, index) => Fact(view.Document, layout, request, index))];
+        ChainFact[] facts = [.. requests.Select((request, index) => Fact(layout, request, index))];
         var ledger = new ReferenceLedger.Placement(facts);
         var created = new List<(DimLine Source, Dimension Dimension)>();
         var survivors = new DimLine?[requests.Count];
@@ -134,7 +134,7 @@ internal static class DimensionPlacement
     }
 
     // DimensionId — индекс запроса: при равенстве уступает поздняя. Зазор спереди — WallAxisGapMm линии.
-    private static ChainFact Fact(Document doc, DimensionTextLayoutSession layout, DimensionPlacementRequest request, int index)
+    private static ChainFact Fact(DimensionTextLayoutSession layout, DimensionPlacementRequest request, int index)
     {
         XYZ direction = request.Line.Direction;
         XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
@@ -142,7 +142,7 @@ internal static class DimensionPlacement
         List<WitnessFact> witnesses = [.. request.References.Faces.Select(face =>
         {
             WitnessFact fact = DimensionAnalysisCollector.Fact(face.Corners, along, normal, face.HostId, face.Host);
-            string key = face.Reference.ConvertToStableRepresentation(doc);
+            string key = face.StableKey;
             return fact with
             {
                 CrossesLine = request.Source.CrossingFaceReferences.Contains(key),
@@ -240,7 +240,7 @@ internal static class DimensionPlacement
     private static bool[] Landed(Document doc, List<PlanLineDimensioner.PickedFace> faces, bool[] keep, Dimension dimension)
     {
         HashSet<string> references = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
-        return [.. faces.Select((face, k) => keep[k] && references.Contains(face.Reference.ConvertToStableRepresentation(doc)))];
+        return [.. faces.Select((face, k) => keep[k] && references.Contains(face.StableKey))];
     }
 
     private static Line WithOverhang(Line line, bool extendStart, bool extendEnd)

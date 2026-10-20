@@ -8,6 +8,50 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DimensionReferenceSelectionTests
 {
+    [Fact]
+    public void DensityUsesFaceCentersInsteadOfClippedSelectionPositions()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            Score = new DimLineScore(0.4, 0.5, 0.6, 1000, CollisionCount: 4) { OwnWall = -0.2 },
+        };
+        DimensionReferenceSelection.Input input = new(line, [1, 2],
+            [Candidate("a", 1, 0) with { AlongMm = 100.25 }, Candidate("b", 2, 1000) with { AlongMm = 130.25 }]);
+
+        var result = Assert.Single(DimensionReferenceSelection.Evaluate([input]));
+        DimLineScore score = result.Line.Score!.Value;
+
+        Assert.Equal(30, score.DensityStepMm);
+        Assert.Equal(1, score.CrowdedCount);
+        Assert.Equal(line.Score!.Value with { DensityStepMm = 30, CrowdedCount = 1 }, score);
+        Assert.Equal(1000, input.Line.Score!.Value.DensityStepMm);
+    }
+
+    [Fact]
+    public void SelectedFacesRefreshDensityBeforeComparingIdenticalFaceSets()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 1,
+            Score = new DimLineScore(0, 0, 0, 10, CrowdedCount: 1, CollisionCount: 4),
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(line with { TraceId = 2, Score = line.Score!.Value with { CrowdedCount = 0, CollisionCount = 5 } },
+                [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var decisions = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.Null(decisions[0].Removal);
+        Assert.Equal([0], decisions[1].Removal!.Value.CoveringLines);
+        Assert.All(decisions, decision => Assert.Equal(1000, decision.Line.Score!.Value.DensityStepMm));
+        Assert.All(decisions, decision => Assert.Equal(0, decision.Line.Score!.Value.CrowdedCount));
+        Assert.Equal(4, decisions[0].Line.Score!.Value.CollisionCount);
+        Assert.Equal(5, decisions[1].Line.Score!.Value.CollisionCount);
+    }
+
     [Theory]
     [InlineData(true, 0, true)]
     [InlineData(true, 1, true)]
@@ -258,6 +302,7 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Equal([1], decisions[0].References.Selected.Faces);
         Assert.Equal(["shared"], decisions[0].References.ExcludedFaces);
+        Assert.True(double.IsPositiveInfinity(decisions[0].Line.Score!.Value.DensityStepMm));
         Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
         Assert.All(decisions, decision => Assert.Equal(2, decision.Line.ReferenceFaceCount));
