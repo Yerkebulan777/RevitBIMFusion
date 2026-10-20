@@ -2,7 +2,7 @@
   <!-- Global NuGet configuration.
        CentralPackageFloatingVersionsEnabled stays ON so the Nice3point.Revit.*
        floating versions ($(RevitVersion).*) keep working. The
-       Microsoft.Extensions.* family is pinned to 8.0.x via
+       Microsoft.Extensions.* abstractions are pinned to 10.0.x via
        PackageVersion entries below. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
