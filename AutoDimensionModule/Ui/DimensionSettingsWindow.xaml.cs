@@ -12,7 +12,7 @@ using System.Windows.Media;
 namespace AutoDimensionModule.Ui;
 
 /// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок шагов, выполнение 03, 11, 12 и 15, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
+/// Окно AUTODIM → Settings: типы H/V, порядок шагов, выполнение 11, 12 и 15, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
 /// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
 /// </summary>
 public partial class DimensionSettingsWindow : Window

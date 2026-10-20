@@ -409,8 +409,8 @@ internal sealed class DimensionAlgorithmSettings
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step))
             {
-                // Этапы комнаты выполняются всегда: их флажок в Settings заблокирован включённым.
-                read.Add(new DimStepState(step, FlagOn(stepElement, "Enabled") || DimensionSettingsCatalog.IsRoomStep(step)));
+                // Подготовка граней и этапы комнаты всегда включены, в том числе в старом XML.
+                read.Add(new DimStepState(step, FlagOn(stepElement, "Enabled") || step == DimStep.Faces || DimensionSettingsCatalog.IsRoomStep(step)));
             }
         }
 

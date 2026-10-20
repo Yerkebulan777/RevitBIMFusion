@@ -7,7 +7,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionStepRowTests
 {
     [Theory]
-    [InlineData(DimStep.Faces)]
     [InlineData(DimStep.CrossMerge)]
     [InlineData(DimStep.DupRef)]
     [InlineData(DimStep.Analysis)]
@@ -47,7 +46,7 @@ public sealed class DimensionStepRowTests
     [Fact]
     public void RoomStepsStayEnabledAndLockedInSettings()
     {
-        foreach (DimStep step in DimensionSettingsCatalog.RoomSteps)
+        foreach (DimStep step in DimensionSettingsCatalog.PreparationSteps.Concat(DimensionSettingsCatalog.RoomSteps))
         {
             var row = new StepRow(step, string.Empty) { Enabled = false };
 
