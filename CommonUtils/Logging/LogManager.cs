@@ -34,7 +34,25 @@ public static class LogManager
         // Старый writer закрывается до удаления файла в конструкторе AppLogger.
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();
+        Archive(logPath);
         _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
+    }
+
+    // Прошлый прогон той же задачи — рядом с временем последней записи в имени; удаляет его CleanupFilesByAge.
+    private static void Archive(string logPath)
+    {
+        try
+        {
+            if (File.Exists(logPath))
+            {
+                string stamp = File.GetLastWriteTime(logPath).ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                File.Move(logPath, Path.Combine(Path.GetDirectoryName(logPath)!, $"{Path.GetFileNameWithoutExtension(logPath)} {stamp}.log"));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Архив — удобство: при неудаче AppLogger начнёт файл заново, как раньше.
+        }
     }
 
 

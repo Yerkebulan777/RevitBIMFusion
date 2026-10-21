@@ -6,11 +6,11 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 
 Собираются все цели. Рабочая — **Revit 2023** (`Debug.R23`, локально и в `npm run typecheck`). CI (`build.yml`) — R19 / R23 / R26 с `-warnaserror` и SDK 10: код на C# 14, на SDK 8 R19/R23 не собираются. Раннер облачный или свой ([`CONTRIBUTING.md`](CONTRIBUTING.md#ci-runner)).
 
-| Конфигурация | Revit | TFM |
-|---|---|---|
-| `Debug.R19` | 2019 | net47 |
-| `Debug.R23` | 2023–2024 | net48 |
-| `Debug.R26` | 2025–2026 | net8.0-windows |
+| Конфигурация | Revit     | TFM            |
+| ------------ | --------- | -------------- |
+| `Debug.R19`  | 2019      | net47          |
+| `Debug.R23`  | 2023–2024 | net48          |
+| `Debug.R26`  | 2025–2026 | net8.0-windows |
 
 `Debug|Release.Rxx` задаёт `REVIT20xx`. Сборка: `dotnet build -c "Debug.R23"`.
 
@@ -25,19 +25,19 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 
 ## Projects
 
-| Project | Role | Guide |
-|---|---|---|
-| `RevitBIMFusion` | Host: entry, ribbon, `AppServices` | [AGENTS](RevitBIMFusion/AGENTS.md) |
-| `CommonUtils` | Logging, filesystem | [AGENTS](CommonUtils/AGENTS.md) |
-| `GeometryUtils` | Planar 2D on `XYZ` | [AGENTS](GeometryUtils/AGENTS.md) |
-| `RevitUtils` | Revit API helpers. Хелперы авторазмера правятся на месте; остальное — frozen zone | [AGENTS](RevitUtils/AGENTS.md) |
-| `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA | [AGENTS](DrawingExportModule/AGENTS.md) · [Export](Docs/Export.md) |
-| `WorkerBridge` | TaskFile/ResultFile | [AGENTS](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md) |
-| `AutoDimensionModule` | AutoDIM ribbon | [AGENTS](AutoDimensionModule/AGENTS.md) |
-| `ElementInfoModule` | INFO → clipboard | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
-| `Installer` | WiX 4 per-user MSI | [AGENTS](Installer/AGENTS.md) |
+| Project               | Role                                                                              | Guide                                                                      |
+| --------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `RevitBIMFusion`      | Host: entry, ribbon, `AppServices`                                                | [AGENTS](RevitBIMFusion/AGENTS.md)                                         |
+| `CommonUtils`         | Logging, filesystem                                                               | [AGENTS](CommonUtils/AGENTS.md)                                            |
+| `GeometryUtils`       | Planar 2D on `XYZ`                                                                | [AGENTS](GeometryUtils/AGENTS.md)                                          |
+| `RevitUtils`          | Revit API helpers. Хелперы авторазмера правятся на месте; остальное — frozen zone | [AGENTS](RevitUtils/AGENTS.md)                                             |
+| `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA                                                              | [AGENTS](DrawingExportModule/AGENTS.md) · [Export](Docs/Export.md)         |
+| `WorkerBridge`        | TaskFile/ResultFile                                                               | [AGENTS](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md)   |
+| `AutoDimensionModule` | AutoDIM ribbon                                                                    | [AGENTS](AutoDimensionModule/AGENTS.md)                                    |
+| `ElementInfoModule`   | INFO → clipboard                                                                  | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
+| `Installer`           | WiX 4 per-user MSI                                                                | [AGENTS](Installer/AGENTS.md)                                              |
 
-Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText}.log` (задача).
+Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText}.log` (задача; прошлый прогон — `… {CommandText} {yyyyMMdd-HHmmss}.log`, 3 дня).
 
 ## Development
 
@@ -48,6 +48,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 - Реализованное не откатывать без подтверждения; критичную ошибку — сначала объяснить.
 
 <!-- gitnexus:start -->
+
 # GitNexus — Code Intelligence
 
 This project is indexed by GitNexus as **RevitBIMFusion** (3879 symbols, 13527 relationships, 322 execution flows).
@@ -68,12 +69,12 @@ This project is indexed by GitNexus as **RevitBIMFusion** (3879 symbols, 13527 r
 
 ## Resources
 
-| Resource | Use for |
-| --- | --- |
-| `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/RevitBIMFusion/clusters` | All functional areas |
-| `gitnexus://repo/RevitBIMFusion/processes` | All execution flows |
-| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace |
+| Resource                                        | Use for                                  |
+| ----------------------------------------------- | ---------------------------------------- |
+| `gitnexus://repo/RevitBIMFusion/context`        | Codebase overview, check index freshness |
+| `gitnexus://repo/RevitBIMFusion/clusters`       | All functional areas                     |
+| `gitnexus://repo/RevitBIMFusion/processes`      | All execution flows                      |
+| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace             |
 
 <!-- gitnexus:end -->
 
