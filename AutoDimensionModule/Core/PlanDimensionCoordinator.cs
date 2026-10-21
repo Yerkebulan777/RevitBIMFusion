@@ -276,7 +276,8 @@ public static class PlanDimensionCoordinator
                             view.Scale,
                             hosts,
                             lockedOutlines,
-                            logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions));
+                            logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
+                            verifyRooms: algorithm.AnalysisEnabled);
                         DimensionPlacementResult placement = DimensionRunProfile.Time(
                             "Размерные цепочки",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
@@ -294,6 +295,7 @@ public static class PlanDimensionCoordinator
                 if (algorithm.AnalysisEnabled)
                 {
                     DimensionRunProfile.Time("Раскладка по полосам (замер)", textLayout.MeasureBands);
+                    DimensionRunProfile.Time("Сверка помещений", textLayout.VerifyRooms);
                 }
 
                 if (algorithm.DebugEnabled[DimStep.Analysis])

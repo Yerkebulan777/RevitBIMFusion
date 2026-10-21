@@ -10,12 +10,19 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 // logLayoutDetail — галочка этапа 13 (Общие грани и размеры): Information и debug-trace. Warning/Error всегда.
+// verifyRooms — анализ 15: запросы помещения запоминаются для сверки с GetRoomAtPoint (VerifyRooms).
 internal sealed class DimensionTextLayoutSession(
     int viewScale,
     PlanHostSnapshot hosts,
     List<TextOutline> placedTextOutlines,
-    bool logLayoutDetail)
+    bool logLayoutDetail,
+    bool verifyRooms = false)
 {
+    // Сверка: каждый запрос помещения сегмента и каждая ProbeSampleStep-я проба.
+    private const int ProbeSampleStep = 50;
+    private readonly List<(LabelPoint Point, ElementId? Indexed, bool Segment)> _roomSamples = [];
+    private Document? _document;
+
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
@@ -391,11 +398,12 @@ internal sealed class DimensionTextLayoutSession(
         int[] order = LabelChainKeys.OrderByAlong(textPositions, alongPoint);
         string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, textPositions, order);
         Document document = dimension.Document;
+        _document = document;
         // Помещение центра каждого сегмента — один запрос на сегмент.
         ElementId?[] homes = [.. handles.ConvertAll(handle =>
         {
             XYZ at = handle is null ? dimension.Origin : handle.Origin;
-            return RoomAt(new LabelPoint(at.X, at.Y));
+            return RoomAt(new LabelPoint(at.X, at.Y), segment: true);
         })];
         bool[] inRoom = [.. homes.Select(static home => home is not null)];
 
@@ -477,14 +485,69 @@ internal sealed class DimensionTextLayoutSession(
     }
 
     // Контуры finish-границы помещений уровня вида (RoomBoundaryCollector) вместо GetRoomAtPoint: тот на каждый вызов ходит в Revit.
-    private ElementId? RoomAt(LabelPoint point)
+    private ElementId? RoomAt(LabelPoint point, bool segment = false)
     {
         _rooms ??= RoomIndex();
         _roomQueries++;
         _roomQueryTime.Start();
         ElementId? id = _rooms.At(point);
         _roomQueryTime.Stop();
+        if (verifyRooms && (segment || _roomQueries % ProbeSampleStep == 0))
+        {
+            _roomSamples.Add((point, id, segment));
+        }
+
         return id;
+    }
+
+    // Анализ 15: RoomPointIndex против GetRoomAtPoint на тех же точках, после раскладки — время поиска не искажает.
+    internal void VerifyRooms()
+    {
+        if (_document is null || _roomSamples.Count == 0)
+        {
+            return;
+        }
+
+        int segments = 0, segmentMisses = 0, probes = 0, probeMisses = 0, indexOnly = 0, revitOnly = 0, different = 0;
+        var examples = new List<string>();
+        foreach ((LabelPoint point, ElementId? indexed, bool segment) in _roomSamples)
+        {
+            ElementId? revit = null;
+            try
+            {
+                revit = _document.GetRoomAtPoint(new XYZ(point.X, point.Y, hosts.CutElevation))?.Id;
+            }
+            catch (Autodesk.Revit.Exceptions.ArgumentException)
+            {
+                // GetRoomAtPoint бросает ArgumentException на NaN/Inf.
+            }
+
+            segments += segment ? 1 : 0;
+            probes += segment ? 0 : 1;
+            if (indexed == revit)
+            {
+                continue;
+            }
+
+            segmentMisses += segment ? 1 : 0;
+            probeMisses += segment ? 0 : 1;
+            indexOnly += revit is null ? 1 : 0;
+            revitOnly += indexed is null ? 1 : 0;
+            different += indexed is not null && revit is not null ? 1 : 0;
+            if (examples.Count < 8)
+            {
+                examples.Add($"{(segment ? "сегмент" : "проба")} ({Mm(point.X)}, {Mm(point.Y)}) индекс={Id(indexed)} Revit={Id(revit)}");
+            }
+        }
+
+        string message = $"Сверка помещений с GetRoomAtPoint: сегментов {segments}, расхождений {segmentMisses}; " +
+            $"проб {probes} (каждая {ProbeSampleStep}-я), расхождений {probeMisses}; " +
+            $"только индекс {indexOnly}, только Revit {revitOnly}, разные помещения {different}" +
+            (examples.Count == 0 ? string.Empty : "; примеры, мм: " + string.Join("; ", examples));
+        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
+
+        static string Mm(double feet) => UnitManager.FootToMm(feet).ToString("0", CultureInfo.InvariantCulture);
+        static string Id(ElementId? id) => id is null ? "нет" : ElementIdHelper.GetRaw(id).ToString(CultureInfo.InvariantCulture);
     }
 
     private static RoomPointIndex<ElementId> RoomIndex()
