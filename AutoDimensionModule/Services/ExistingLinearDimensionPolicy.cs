@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
 using CommonUtils.Logging;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
@@ -38,8 +39,16 @@ internal static class ExistingLinearDimensionPolicy
     private static bool IsMarked(Dimension dimension)
         => Schema.Lookup(MarkSchemaId) is { } schema && dimension.GetEntity(schema).IsValid();
 
-    // Свой размер прошлого прогона удаляется всегда, даже по осям: иначе Grid-цепочка копится с каждым Run.
-    private static bool IsKept(Dimension dimension) => !IsMarked(dimension) && (TryReadLocked(dimension) || HasMoreGridReferences(dimension));
+    private static bool IsKept(Dimension dimension)
+    {
+        if (IsMarked(dimension))
+        {
+            return false;
+        }
+
+        (int grid, int other) = CountReferences(dimension);
+        return ExistingDimensionRule.IsKept(marked: false, TryReadLocked(dimension), grid, other);
+    }
 
     private static Schema MarkSchema()
     {
@@ -170,7 +179,7 @@ internal static class ExistingLinearDimensionPolicy
         // В окружение входят только proxy-box; вымышленный elbow не строить.
     }
 
-    private static bool HasMoreGridReferences(Dimension dimension)
+    private static (int Grid, int Other) CountReferences(Dimension dimension)
     {
         int grid = 0;
         int other = 0;
@@ -187,7 +196,7 @@ internal static class ExistingLinearDimensionPolicy
             }
         }
 
-        return grid > other;
+        return (grid, other);
     }
 
     // WHY: у цепочки getter IsLocked бросает InvalidOperationException — API не отдаёт lock;

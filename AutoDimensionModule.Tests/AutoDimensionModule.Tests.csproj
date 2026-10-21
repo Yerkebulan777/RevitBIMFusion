@@ -81,6 +81,7 @@
         <Compile Include="..\AutoDimensionModule\Core\ReferenceLedger.cs" Link="Core\ReferenceLedger.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanSearch.cs" Link="Core\PlanSearch.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DuplicateLineFilter.cs" Link="Core\DuplicateLineFilter.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\ExistingDimensionRule.cs" Link="Core\ExistingDimensionRule.cs" />
         <Compile Include="..\CommonUtils\Helpers\MarkdownTable.cs" Link="CommonUtils\MarkdownTable.cs" />
         <Compile Include="..\CommonUtils\FileSystem\MarkdownDocument.cs" Link="CommonUtils\MarkdownDocument.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />

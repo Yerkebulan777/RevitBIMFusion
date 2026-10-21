@@ -13,7 +13,6 @@ namespace AutoDimensionModule.Services;
 internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;
-    private const int NewDimensionAttempts = 3;
     private const int RejectZ = 1;
     private const int RejectClip = 2;
     private const int RejectCoplanar = 4;
@@ -239,7 +238,7 @@ internal static class PlanLineDimensioner
             return null;
         }
 
-        if (TryNewDimensionAttempts(view, dimensionLine, references, type, NewDimensionAttempts, _logger) is Dimension accepted)
+        if (TryNewDimension(view, dimensionLine, references, type, _logger) is Dimension accepted)
         {
             return accepted;
         }
@@ -247,27 +246,26 @@ internal static class PlanLineDimensioner
         for (int drop = 0; drop < references.Count; drop++)
         {
             List<Reference> without = [.. references.Where((_, index) => index != drop)];
-            if (TryNewDimensionAttempts(view, dimensionLine, without, type, attempts: 1, failureLogger: null) is Dimension kept)
+            if (TryNewDimension(view, dimensionLine, without, type, failureLogger: null) is Dimension kept)
             {
                 return kept;
             }
         }
 
         _logger.LogWarning(
-            "Цепочка #{Trace} не создана: {Attempts} попыток и исключение каждой привязки. Привязок: {Count} ({Hosts}).",
+            "Цепочка #{Trace} не создана: исключение каждой привязки не помогло. Привязок: {Count} ({Hosts}).",
             traceId,
-            NewDimensionAttempts,
             references.Count,
             FailureService.DescribeReferences(view.Document, references));
         return null;
     }
 
-    private static Dimension? TryNewDimensionAttempts(
+    // NewDimension детерминирован: повтор с теми же привязками ничего не меняет, поэтому одна попытка.
+    private static Dimension? TryNewDimension(
         View view,
         Line dimensionLine,
         List<Reference> references,
         DimensionType type,
-        int attempts,
         ILogger? failureLogger)
     {
         if (references.Count < 2)
@@ -275,44 +273,35 @@ internal static class PlanLineDimensioner
             return null;
         }
 
-        for (int attempt = 1; attempt <= attempts; attempt++)
+        using SubTransaction sub = new(view.Document);
+        if (sub.Start() != TransactionStatus.Started)
         {
-            ILogger? logger = attempt == attempts ? failureLogger : null;
-            using SubTransaction sub = new(view.Document);
-            if (sub.Start() != TransactionStatus.Started)
-            {
-                continue;
-            }
-
-            Dimension? created = DimensionHelper.CreateDimension(
-                view,
-                dimensionLine,
-                references,
-                type,
-                offset: null,
-                logger);
-            if (created is null)
-            {
-                continue;
-            }
-
-            if (HasNonPositiveValue(created))
-            {
-                if (DimLineJournal.IsDebugEnabled(DimStep.Dimensions))
-                {
-                    failureLogger?.LogDebug("Попытка отклонена: нулевой или отрицательный размер. Привязок: {Count}.", references.Count);
-                }
-
-                return null;
-            }
-
-            if (sub.Commit() == TransactionStatus.Committed)
-            {
-                return created;
-            }
+            return null;
         }
 
-        return null;
+        Dimension? created = DimensionHelper.CreateDimension(
+            view,
+            dimensionLine,
+            references,
+            type,
+            offset: null,
+            failureLogger);
+        if (created is null)
+        {
+            return null;
+        }
+
+        if (HasNonPositiveValue(created))
+        {
+            if (DimLineJournal.IsDebugEnabled(DimStep.Dimensions))
+            {
+                failureLogger?.LogDebug("Попытка отклонена: нулевой или отрицательный размер. Привязок: {Count}.", references.Count);
+            }
+
+            return null;
+        }
+
+        return sub.Commit() == TransactionStatus.Committed ? created : null;
     }
 
     private static bool HasNonPositiveValue(Dimension dimension)
