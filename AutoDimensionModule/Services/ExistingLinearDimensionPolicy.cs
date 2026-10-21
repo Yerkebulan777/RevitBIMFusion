@@ -1,7 +1,10 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.ExtensibleStorage;
+using CommonUtils.Logging;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
+using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
@@ -9,20 +12,49 @@ namespace AutoDimensionModule.Services;
 
 internal static class ExistingLinearDimensionPolicy
 {
-    // Метка в «Комментариях» созданного размера: так прошлый прогон отличим от чужих размеров вида.
-    private const string Marker = "AUTODIM";
+    // Метка созданного размера — Extensible Storage: у размеров нет «Комментариев» (параметр null, метка не писалась).
+    private static readonly Guid MarkSchemaId = new("6F1C2B7E-3A54-4D8E-9C1A-8E2F4B0D7A31");
+    private const string MarkField = "Version";
 
     internal static void Mark(Dimension dimension)
-        => dimension.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set(Marker);
+    {
+        try
+        {
+            var entity = new Entity(MarkSchema());
+            entity.Set(MarkField, 1);
+            dimension.SetEntity(entity);
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            // Без метки размер лишь попадёт в «чужие» при следующем Run; создание размеров не прерываем.
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(ExistingLinearDimensionPolicy), $"Метка AUTODIM не записана на размер {dimension.Id}: {ex.Message}", null);
+        }
+    }
 
     // Размеры, которые Apply удалит, хотя AUTODIM их не создавал (ручные или прошлых версий без метки).
     internal static int CountForeign(View view)
-        => LinearDimensions(view).Count(static dimension => !IsKept(dimension) && !IsMarked(dimension));
+        => LinearDimensions(view).Count(static dimension => !IsMarked(dimension) && !IsKept(dimension));
 
     private static bool IsMarked(Dimension dimension)
-        => dimension.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString() == Marker;
+        => Schema.Lookup(MarkSchemaId) is { } schema && dimension.GetEntity(schema).IsValid();
 
-    private static bool IsKept(Dimension dimension) => TryReadLocked(dimension) || HasMoreGridReferences(dimension);
+    // Свой размер прошлого прогона удаляется всегда, даже по осям: иначе Grid-цепочка копится с каждым Run.
+    private static bool IsKept(Dimension dimension) => !IsMarked(dimension) && (TryReadLocked(dimension) || HasMoreGridReferences(dimension));
+
+    private static Schema MarkSchema()
+    {
+        if (Schema.Lookup(MarkSchemaId) is { } schema)
+        {
+            return schema;
+        }
+
+        var builder = new SchemaBuilder(MarkSchemaId);
+        builder.SetSchemaName("RevitBIMFusionAutoDim");
+        builder.SetReadAccessLevel(AccessLevel.Public);
+        builder.SetWriteAccessLevel(AccessLevel.Public);
+        builder.AddSimpleField(MarkField, typeof(int));
+        return builder.Finish();
+    }
 
     internal static List<TextOutline> Apply(View view, double cutZ)
     {
