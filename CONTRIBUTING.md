@@ -47,16 +47,18 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 
 ## Проверки перед коммитом
 
-Git-хуков в репозитории нет. Для локальной проверки нужны Node.js 22.22.1 или новее, npm, .NET SDK 10 и targeting packs .NET Framework 4.7/4.8. Из корня репозитория:
+Нужны Node.js 22.22.1 или новее, npm, .NET SDK 10 и targeting packs .NET Framework 4.7/4.8. После клонирования из корня репозитория:
 
 ```powershell
 npm ci
-npm run typecheck
-npm test
 ```
 
-1. `npm run typecheck`: сборка решения в `Debug.R23` с `-warnaserror`, без запуска и деплоя Revit.
-2. `npm test`: все тесты `AutoDimensionModule.Tests`.
+`prepare` подключает Husky. Перед коммитом хук выполняет:
+
+1. `npx lint-staged`: Prettier форматирует подготовленные файлы поддерживаемых типов; C# пропускается.
+2. `npm run typecheck`: сборка решения в `Debug.R23` с `-warnaserror`, без запуска и деплоя Revit.
+
+`npm test` пока запускается вручную: в наборе есть предсуществующие падения. Любая ошибка хука останавливает коммит.
 
 ## CI Runner
 
