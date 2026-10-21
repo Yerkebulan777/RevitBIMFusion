@@ -122,9 +122,18 @@ internal sealed class DimensionTextLayoutSession(
                 facts.Add(pending.Dimension.Id, chain);
             }
 
-            LabelFact fact = LabelFact.FromLayout(pending.Snapshot, chosen,
-                appliedKeys.Contains(pending.Snapshot.TextKey),
-                result.Traces is { } traces && i < traces.Count ? traces[i].RejectedCount : 0);
+            LabelTrace? trace = result.Traces is { } traces && i < traces.Count ? traces[i] : null;
+            bool isApplied = appliedKeys.Contains(pending.Snapshot.TextKey);
+            (double mismatchMm, bool unread) = PositionCheck(pending, chosen, isApplied);
+            LabelFact fact = LabelFact.FromLayout(
+                pending.Snapshot,
+                chosen,
+                isApplied,
+                trace?.RejectedCount ?? 0,
+                trace?.ByObstacle ?? 0,
+                trace?.ByPlaced ?? 0,
+                mismatchMm,
+                unread);
             LabelQuad frame = fact.Placement!.Frame;
             chain.Add(fact with { ObstacleConflicts = pending.Obstacles.Frames.Count(obstacle => frame.Intersects(obstacle)) });
         }
@@ -405,6 +414,27 @@ internal sealed class DimensionTextLayoutSession(
 
         _roomAtPoint.Add(point, id);
         return id;
+    }
+
+    // Проверка правильности Apply: записанная позиция должна совпасть с планом. Нечитаемая позиция — отдельный факт.
+    private static (double MismatchMm, bool Unread) PositionCheck(PendingText pending, LabelCandidate? chosen, bool applied)
+    {
+        if (!applied
+            || chosen is not { HasLeader: true }
+            || (chosen.Position - pending.Snapshot.Position).Length <= LabelLayoutConfig.ApplyTolerance)
+        {
+            return (0, false);
+        }
+
+        if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ actual))
+        {
+            return (0, true);
+        }
+
+        double dx = actual.X - chosen.Position.X;
+        double dy = actual.Y - chosen.Position.Y;
+        double distance = Math.Sqrt((dx * dx) + (dy * dy));
+        return distance <= LabelLayoutConfig.ApplyTolerance ? (0, false) : (UnitManager.FootToMm(distance), false);
     }
 
     private LabelCandidate? GetSnapshot(string key) => _byKey.TryGetValue(key, out PendingText? pending) ? pending.Snapshot : null;

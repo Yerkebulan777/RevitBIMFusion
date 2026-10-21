@@ -2,20 +2,8 @@ namespace AutoDimensionModule.Services;
 
 internal readonly record struct XyBox(double MinX, double MinY, double MaxX, double MaxY)
 {
-    internal static XyBox FromUnordered(double minX, double minY, double maxX, double maxY)
-    {
-        if (minX > maxX)
-        {
-            (minX, maxX) = (maxX, minX);
-        }
-
-        if (minY > maxY)
-        {
-            (minY, maxY) = (maxY, minY);
-        }
-
-        return new XyBox(minX, minY, maxX, maxY);
-    }
+    internal static XyBox FromUnordered(double minX, double minY, double maxX, double maxY) =>
+        new(Math.Min(minX, maxX), Math.Min(minY, maxY), Math.Max(minX, maxX), Math.Max(minY, maxY));
 
     internal static XyBox FromCorners(double x0, double y0, double x1, double y1, double pad = 0)
     {

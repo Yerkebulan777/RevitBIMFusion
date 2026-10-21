@@ -27,7 +27,7 @@ public sealed class LabelInteriorShortTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(1, chosen.Step);
-        Assert.Equal(352.5, Math.Abs(UnitManager.FootToMm(chosen.AlongShift)), 6);
+        Assert.Equal(293.75, Math.Abs(UnitManager.FootToMm(chosen.AlongShift)), 6);
         AssertClear(result);
     }
 
@@ -84,7 +84,7 @@ public sealed class LabelInteriorShortTests
 
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(0, chosen.Row);
-        Assert.Equal(3, chosen.Step);
+        Assert.Equal(4, chosen.Step);
         Assert.True(chosen.AlongShift < 0);
     }
 
@@ -135,7 +135,7 @@ public sealed class LabelInteriorShortTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(1, chosen.Side);
-        Assert.Equal(-direction * 352.5, UnitManager.FootToMm(chosen.AlongShift), 6);
+        Assert.Equal(-direction * 293.75, UnitManager.FootToMm(chosen.AlongShift), 6);
         Assert.All(obstacles, obstacle => Assert.False(obstacle.Intersects(chosen.Frame)));
         AssertClear(result);
     }

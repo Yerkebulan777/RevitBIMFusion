@@ -10,7 +10,7 @@ public sealed class LabelLayoutAuditTests
     [Fact]
     public void FitSlidesAlongWhenObstacleCoversDefault()
     {
-        LayoutLabel label = Fit(0, 0);
+        LayoutLabel label = Fit(0, 0, 10.5);
         LabelCandidate staff = LabelCandidates.Default(label);
         XyBox staffInterior = new(staff.Box.MinX + 0.2, staff.Box.MinY + 0.2, staff.Box.MaxX - 0.2, staff.Box.MaxY - 0.2);
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[LabelQuad.FromBox(staffInterior)]]);

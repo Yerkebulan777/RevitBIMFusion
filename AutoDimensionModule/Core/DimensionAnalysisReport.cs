@@ -29,6 +29,9 @@ internal static class DimensionAnalysisReport
         - Элем. — стены и колонны, которые режет линия: 1 при ≤ 1, 0 при ≥ 10.
         - Коллизии — места, отклонённые раскладкой подписи: всего / макс на подпись.
         - Ряд солвера — максимальный фактически применённый ряд (0 — линия); занятость и пересечения — по адаптированным рамкам и правилам солвера. Неприменённая компонента проверяется в штатных позициях.
+        - Дефицит зазора — оценка `ряды × 1,5H + H` против зазора до оси стены; консервативен, потому что зазор измерен до оси, а не до грани.
+        - Перекрытие — максимум одновременно перекрывающихся цепочек в полосе; Общая ось — пары ближе 50 мм; Текст — цепочки с пересечением рамок или выносок.
+        - Отказы текст/преп. — отклонённые места солвером: из-за уже стоящей подписи / из-за стены, колонны или сохранённого текста.
 
         </details>
         """;
@@ -168,6 +171,8 @@ internal static class DimensionAnalysisReport
         _ = builder.AppendLine("### Что исправить");
         _ = builder.AppendLine();
         AppendInstructions(builder, counts, predicate => Examples(verdicts, predicate));
+        AppendBottlenecks(builder, verdicts);
+        AppendHypotheses(builder, verdicts);
 
         // Критично: текст не встал ни в одно место. Остальные проблемные — в «Счёт проблемных линий»; цепочка — в одной из двух.
         AppendScores(builder, "Критично: текст не разложен", verdicts.Where(static verdict => verdict.Chain.UnresolvedCount > 0));
@@ -182,8 +187,8 @@ internal static class DimensionAnalysisReport
             _ = builder.AppendLine();
             AppendHeader(
                 builder,
-                "LLRRRRRLL",
-                "Размер", "Помещение", "S, м²", "L, мм", "ρ", "Ряд солвера: макс.", "× выносная", "Дубли", "Совет");
+                "LLRRRRRRLLL",
+                "Размер", "Помещение", "S, м²", "L, мм", "ρ", "Ряд солвера: макс.", "Дефицит зазора, мм", "× выносная", "Дубли", "Отказы текст/преп.", "Совет");
             foreach (ChainVerdict verdict in flagged)
             {
                 ChainFact chain = verdict.Chain;
@@ -195,8 +200,10 @@ internal static class DimensionAnalysisReport
                     Math.Round(chain.LengthMm),
                     Ratio(verdict.Density),
                     verdict.RowsUsed,
+                    GapShortfall(verdict),
                     verdict.WitnessCrossings,
                     Lines(verdict.Duplicates.Select(Duplicate)),
+                    Rejects(verdict),
                     Lines(DimensionAnalysis.Advice(verdict)));
             }
         }
@@ -207,6 +214,183 @@ internal static class DimensionAnalysisReport
             verdicts.Where(static verdict => verdict.Chain.UnresolvedCount == 0 && (verdict.HasIssue || verdict.HeavyLayout)));
         AppendCrowdedRooms(builder, verdicts);
         return builder.ToString();
+    }
+
+    // Полосы с наибольшим риском: перекрытие, общая ось, нехватка зазора, неразложенный текст.
+    private static void AppendBottlenecks(StringBuilder builder, IReadOnlyList<ChainVerdict> verdicts)
+    {
+        List<BandFact> bands = DimensionAnalysis.Bands(verdicts);
+        if (bands.Count == 0)
+        {
+            return;
+        }
+
+        const int MaxBands = 15;
+        _ = builder.AppendLine();
+        _ = builder.AppendLine("### Узкие места");
+        _ = builder.AppendLine();
+        AppendHeader(
+            builder,
+            "LLRRRRRRRRRR",
+            "Помещение", "Ось", "Цепочек", "Перекрытие", "Осей", "Общая ось", "Рядов", "Текст",
+            "Не разложено", "× выносная", "Мин. зазор, мм", "Дефицит зазора");
+        int shown = 0;
+        foreach (BandFact band in bands.Take(MaxBands))
+        {
+            shown++;
+            MarkdownTable.AppendRow(
+                builder,
+                band.Room,
+                band.Direction,
+                band.Chains,
+                band.MaxOverlap,
+                band.Axes,
+                band.SharedAxes,
+                band.Rows,
+                band.TextChains,
+                band.Unresolved,
+                band.WitnessCrossings,
+                band.MinGapMm == int.MaxValue ? "—" : band.MinGapMm.ToString(CultureInfo.InvariantCulture),
+                band.GapShortfall);
+        }
+
+        if (bands.Count > shown)
+        {
+            _ = builder.AppendLine();
+            _ = builder.AppendLine("Показаны " + shown + " из " + bands.Count + " полос по severity.");
+        }
+    }
+
+    // Гипотезы о причине узких мест. Это не доказательство, а срез фактов текущего прогона.
+    private static void AppendHypotheses(StringBuilder builder, IReadOnlyList<ChainVerdict> verdicts)
+    {
+        if (verdicts.Count == 0)
+        {
+            return;
+        }
+
+        List<BandFact> bands = DimensionAnalysis.Bands(verdicts);
+        int gapChains = verdicts.Count(static verdict => verdict.GapShortfallMm > 0);
+        double gapSum = verdicts.Sum(static verdict => verdict.GapShortfallMm);
+        // Пара видна с двух сторон; для гипотез считаем её один раз.
+        var duplicates = verdicts
+            .SelectMany(static verdict => verdict.DiagnosticDuplicates.Select(duplicate => (
+                Owner: verdict.Chain.DimensionId,
+                duplicate.PartnerId,
+                duplicate.Cause,
+                duplicate.Kind)))
+            .Select(static item => (
+                Low: Math.Min(item.Owner, item.PartnerId),
+                High: Math.Max(item.Owner, item.PartnerId),
+                item.Cause,
+                item.Kind))
+            .Distinct()
+            .ToList();
+        int notNeighbour = duplicates.Count(static duplicate => duplicate.Cause == DuplicateCause.NotNeighbour);
+        int ownerMissing = duplicates.Count(static duplicate => duplicate.Cause == DuplicateCause.OwnerNotLanded);
+        int protectedOrUnassigned = duplicates.Count(static duplicate => duplicate.Cause is DuplicateCause.Protected or DuplicateCause.NoOwner);
+        int unresolved = verdicts.Sum(static verdict => verdict.Chain.UnresolvedCount);
+        int rejectedByPlaced = verdicts.Sum(static verdict => verdict.Chain.RejectedByPlaced);
+        int rejectedByObstacle = verdicts.Sum(static verdict => verdict.Chain.RejectedByObstacle);
+        int positionMismatches = verdicts.Sum(static verdict => verdict.Chain.PositionMismatchCount);
+        int positionUnread = verdicts.Sum(static verdict => verdict.Chain.PositionUnreadCount);
+        double maxPositionMismatch = verdicts.Count == 0 ? 0 : verdicts.Max(static verdict => verdict.Chain.MaxPositionMismatchMm);
+        int overlappingBands = bands.Count(static band => band.MaxOverlap > 1);
+        int underTrackedBands = bands.Count(static band => band.Axes < band.MaxOverlap);
+        int sharedAxisBands = bands.Count(static band => band.SharedAxes > 0);
+        int leaderCrossings = bands.Sum(static band => band.WitnessCrossings);
+
+        _ = builder.AppendLine();
+        _ = builder.AppendLine("### Проверка гипотез");
+        _ = builder.AppendLine();
+        _ = builder.AppendLine("«Подтверждается» — в этом прогоне есть факты за гипотезу; «нет данных» — метрика не набрана.");
+        AppendHeader(builder, "LLL", "Гипотеза", "Факт", "Вывод");
+        MarkdownTable.AppendRow(
+            builder,
+            "H1. Не хватает поперечного зазора под ряды текста",
+            "цепочек " + gapChains + ", суммарный дефицит " + Math.Round(gapSum).ToString("0", CultureInfo.InvariantCulture) + " мм",
+            gapChains > 0 ? "подтверждается — приоритет C.3" : "не подтверждается");
+        MarkdownTable.AppendRow(
+            builder,
+            "H2. Дубли остаются после постфактум-отбора",
+            "вне соседства " + notNeighbour + ", владелец не подтвердил " + ownerMissing + ", защищено/без владельца " + protectedOrUnassigned,
+            notNeighbour + ownerMissing > 0 ? "подтверждается — приоритет A/C.1" : protectedOrUnassigned > 0 ? "частично — защита или цикл" : "не подтверждается");
+        MarkdownTable.AppendRow(
+            builder,
+            "H3. Параллельные цепочки не разведены по трекам",
+            "полос с перекрытием " + overlappingBands + ", осей меньше перекрытия " + underTrackedBands + ", с общей осью " + sharedAxisBands + ", пересечений выносных " + leaderCrossings,
+            overlappingBands > 0 && (underTrackedBands > 0 || sharedAxisBands > 0 || leaderCrossings > 0) ? "подтверждается — приоритет C.2" : "не подтверждается");
+        MarkdownTable.AppendRow(
+            builder,
+            "H4. Жадная раскладка и конкуренция за места",
+            "не разложено " + unresolved + ", отказы: текст " + rejectedByPlaced + ", препятствие " + rejectedByObstacle,
+            unresolved == 0 ? "нет неразложенных" : rejectedByPlaced > rejectedByObstacle ? "подтверждается — места/порядок" : rejectedByObstacle > rejectedByPlaced ? "скорее препятствия или зазор" : "нет данных");
+        MarkdownTable.AppendRow(
+            builder,
+            "H5. План раскладки расходится с Apply",
+            "позиций не совпало " + positionMismatches + " (макс. "
+                + Math.Round(maxPositionMismatch).ToString("0", CultureInfo.InvariantCulture) + " мм), не прочитано " + positionUnread,
+            positionMismatches > 0 ? "подтверждается — фактическая позиция отличается от плана" : positionUnread > 0 ? "позиция не прочитана — нужен контроль" : "совпадает или запись не выполнялась");
+
+        _ = builder.AppendLine();
+        _ = builder.AppendLine("**Следующий шаг:** " + NextStep(overlappingBands, underTrackedBands, sharedAxisBands, leaderCrossings, gapChains, notNeighbour + ownerMissing, positionMismatches, unresolved, rejectedByPlaced, rejectedByObstacle) + ".");
+    }
+
+    private static string NextStep(
+        int overlappingBands,
+        int underTrackedBands,
+        int sharedAxisBands,
+        int leaderCrossings,
+        int gapChains,
+        int duplicateMisses,
+        int positionMismatches,
+        int unresolved,
+        int rejectedByPlaced,
+        int rejectedByObstacle)
+    {
+        if (overlappingBands > 0 && (underTrackedBands > 0 || sharedAxisBands > 0 || leaderCrossings > 0))
+        {
+            return "проверить план полос и треков (C.2) на полосах выше";
+        }
+
+        if (gapChains > 0)
+        {
+            return "проверить адаптивный отступ под ряды текста (C.3)";
+        }
+
+        if (duplicateMisses > 0)
+        {
+            return "проверить назначение граней и сторону общей стены (A/C.1)";
+        }
+
+        if (positionMismatches > 0)
+        {
+            return "проверить запись TextPosition и обратное чтение рамки";
+        }
+
+        if (unresolved > 0 && rejectedByPlaced > rejectedByObstacle)
+        {
+            return "проверить порядок и возврат в раскладке текста (B)";
+        }
+
+        if (unresolved > 0)
+        {
+            return "проверить препятствия и зазор до стены";
+        }
+
+        return "узких мест по текущим метрикам нет";
+    }
+
+    private static string GapShortfall(ChainVerdict verdict)
+        => verdict.GapShortfallMm <= 0.5
+            ? "—"
+            : Math.Round(verdict.GapShortfallMm).ToString("0", CultureInfo.InvariantCulture);
+
+    private static string Rejects(ChainVerdict verdict)
+    {
+        int placed = verdict.Chain.RejectedByPlaced;
+        int obstacle = verdict.Chain.RejectedByObstacle;
+        return placed == 0 && obstacle == 0 ? "—" : placed + " / " + obstacle;
     }
 
     // DimLineScore по коэффициентам — для сверки с DIM.log по #TraceId.

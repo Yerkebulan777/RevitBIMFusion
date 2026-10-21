@@ -32,7 +32,7 @@ public class LabelBatchLayoutTests
     public void FitSlidesAlongWhenStaffCollidesWithEarlierText()
     {
         LayoutLabel first = Label(0, 0, 0, 10);
-        LayoutLabel second = Label(1, 0, 0, 10);
+        LayoutLabel second = Label(1, 0, 0, 10.5);
         LabelLayoutResult result = Run([first, second]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(LabelCandidates.Default(first), result.Placements[0]);

@@ -44,6 +44,21 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
+    public void DuplicateBeyondNeighbourThresholdIsReportedAsDiagnostic()
+    {
+        ChainFact first = Horizontal(1, 0, Labels(1, 500), Jamb(1000), Jamb(2000));
+        ChainFact second = Horizontal(2, 4000, Labels(1, 500), Jamb(1000), Jamb(2000));
+
+        List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([first, second]);
+
+        Assert.All(verdicts, static verdict => Assert.Empty(verdict.Duplicates));
+        DuplicateCauseFact diagnostic = Assert.Single(verdicts[0].DiagnosticDuplicates);
+        Assert.Equal(DuplicateCause.NotNeighbour, diagnostic.Cause);
+        Assert.Equal(DuplicateKind.Opening, diagnostic.Kind);
+        Assert.InRange(diagnostic.PerpMm, 3999, 4001);
+    }
+
+    [Fact]
     public void SparserChainKeepsCommonOpeningWhateverRoomArea()
     {
         // Большое помещение (30 м², ρ 0,9) против малого (10 м², ρ 0,6): площадь не важна — малое, тексту там свободнее.

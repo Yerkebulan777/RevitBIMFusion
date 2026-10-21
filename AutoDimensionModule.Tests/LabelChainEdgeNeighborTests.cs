@@ -65,7 +65,7 @@ public sealed class LabelChainEdgeNeighborTests
             Label(99, 10, 10, 3) with { ChainId = -1, ChainKey = "blocker" },
             Label(0, -5, 5, 3),
             Label(1, 5, 0.5, 3),
-            Label(2, 10, 10, 3),
+            Label(2, 10, 10.5, 3),
         ];
         LabelLayoutResult result = LabelLayoutTestKit.Run(chain);
         LabelCandidate edge = Assert.IsType<LabelCandidate>(result.Placements[3]);

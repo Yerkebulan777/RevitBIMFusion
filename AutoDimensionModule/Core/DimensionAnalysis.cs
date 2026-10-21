@@ -24,19 +24,41 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
 }
 
 // Подпись сегмента после раскладки, мм. Collisions — места, отклонённые раскладкой (препятствие или подпись).
+// RejectedByObstacle / RejectedByPlaced — разбивка отказов солвера: стена/колонна против уже стоящей подписи.
 internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved, int Collisions = 0)
 {
     internal LabelCandidate? Placement { get; init; }
     internal int ObstacleConflicts { get; init; }
+    internal int RejectedByObstacle { get; init; }
+    internal int RejectedByPlaced { get; init; }
 
-    internal static LabelFact FromLayout(LabelCandidate snapshot, LabelCandidate? chosen, bool applied, int collisions)
+    // Расхождение фактического TextPosition с планом после Apply; 0 — совпало.
+    internal double PositionMismatchMm { get; init; }
+    internal bool PositionUnread { get; init; }
+
+    internal static LabelFact FromLayout(
+        LabelCandidate snapshot,
+        LabelCandidate? chosen,
+        bool applied,
+        int collisions,
+        int rejectedByObstacle = 0,
+        int rejectedByPlaced = 0,
+        double positionMismatchMm = 0,
+        bool positionUnread = false)
     {
         LabelCandidate actual = applied && chosen is not null ? chosen : snapshot;
         return new LabelFact(
             UnitManager.FootToMm(actual.Frame.HalfWidth * 2),
             UnitManager.FootToMm(actual.Frame.HalfHeight * 2),
             !applied || chosen is null,
-            collisions) { Placement = actual };
+            collisions)
+        {
+            Placement = actual,
+            RejectedByObstacle = rejectedByObstacle,
+            RejectedByPlaced = rejectedByPlaced,
+            PositionMismatchMm = positionMismatchMm,
+            PositionUnread = positionUnread,
+        };
     }
 }
 
@@ -71,6 +93,27 @@ internal sealed record ChainFact(
 
     // Σ ширин рамок / длина цепочки. Больше 1 — текст в один ряд не помещается.
     internal double Density => LengthMm <= 0 ? 0 : Labels.Sum(static label => label.WidthMm) / LengthMm;
+
+    internal int MaxRow => Labels.Count == 0 ? 0 : Labels.Max(static label => label.Placement?.Row ?? 0);
+
+    internal double MaxLabelHeightMm => Labels.Count == 0 ? 0 : Labels.Max(static label => label.HeightMm);
+
+    // Оценка поперечного запаса, нужного под фактическое число рядов: ряд × 1,5H плюс высота рамки.
+    internal double RequiredGapMm => (MaxRow * 1.5 * MaxLabelHeightMm) + MaxLabelHeightMm;
+
+    // Стена дальше, чем нужно под текст. FrontGapMm — до оси стены, поэтому дефицит консервативен.
+    internal double GapShortfallMm
+        => FrontGapMm == int.MaxValue ? 0 : Math.Max(0, RequiredGapMm - FrontGapMm);
+
+    internal int RejectedByObstacle => Labels.Sum(static label => label.RejectedByObstacle);
+
+    internal int RejectedByPlaced => Labels.Sum(static label => label.RejectedByPlaced);
+
+    internal int PositionMismatchCount => Labels.Count(static label => label.PositionMismatchMm > 0);
+
+    internal double MaxPositionMismatchMm => Labels.Count == 0 ? 0 : Labels.Max(static label => label.PositionMismatchMm);
+
+    internal int PositionUnreadCount => Labels.Count(static label => label.PositionUnread);
 }
 
 internal enum DuplicateKind
@@ -82,6 +125,46 @@ internal enum DuplicateKind
 
 // Привязки цепочки, которые уже есть у Partner. Yields — уступает именно эта цепочка.
 internal readonly record struct ChainDuplicate(long PartnerId, bool PartnerIsPerimeter, int Witnesses, DuplicateKind Kind, bool Yields);
+
+// Почему дубль остался: отбор не увидел пару, владелец не подтвердил грань, грань защищена или не назначена.
+internal enum DuplicateCause
+{
+    None,
+    NotNeighbour,
+    OwnerNotLanded,
+    Protected,
+    NoOwner,
+}
+
+internal readonly record struct DuplicateCauseFact(
+    long PartnerId,
+    bool PartnerIsPerimeter,
+    DuplicateKind Kind,
+    DuplicateCause Cause,
+    int Witnesses,
+    double PerpMm);
+
+// Узкое место: параллельные цепочки одного помещения/направления.
+internal sealed record BandFact(
+    string Room,
+    string Direction,
+    int Chains,
+    int MaxOverlap,
+    int Axes,
+    int SharedAxes,
+    int TextChains,
+    int Rows,
+    int Unresolved,
+    int WitnessCrossings,
+    int GapShortfall,
+    int MinGapMm)
+{
+    internal int Severity => (Unresolved * 100)
+        + (TextChains * 10)
+        + (SharedAxes * 5)
+        + WitnessCrossings
+        + GapShortfall;
+}
 
 internal sealed record ChainVerdict(
     ChainFact Chain,
@@ -97,6 +180,15 @@ internal sealed record ChainVerdict(
 
     // Подпись перебрала не меньше HeavyCollisions мест.
     internal bool HeavyLayout => Chain.Labels.Any(static label => label.Collisions >= DimensionAnalysis.HeavyCollisions);
+
+    // Диагностика дублей, включая пары вне AdjacentPerpMm: для проверки гипотезы о постфактум-отборе.
+    internal IReadOnlyList<DuplicateCauseFact> DiagnosticDuplicates { get; init; } = [];
+
+    internal double GapShortfallMm { get; init; }
+
+    internal int FrameConflicts { get; init; }
+
+    internal int LeaderConflicts { get; init; }
 }
 
 /// <summary>
@@ -126,8 +218,9 @@ internal static class DimensionAnalysis
             ChainFact chain = chains[i];
             int dimensionCrossings = 0;
             int witnessCrossings = 0;
-            int tight = TextConflicts(chain, chain);
+            (int frameConflicts, int leaderConflicts) = TextConflicts(chain, chain);
             var duplicates = new List<ChainDuplicate>();
+            var diagnostics = new List<DuplicateCauseFact>();
             for (int j = 0; j < chains.Count; j++)
             {
                 if (j == i)
@@ -136,7 +229,9 @@ internal static class DimensionAnalysis
                 }
 
                 ChainFact other = chains[j];
-                tight += TextConflicts(chain, other);
+                (int otherFrames, int otherLeaders) = TextConflicts(chain, other);
+                frameConflicts += otherFrames;
+                leaderConflicts += otherLeaders;
                 bool parallel = IsParallel(chain, other);
                 witnessCrossings += WitnessCrossings(chain, other, parallel);
                 if (!parallel)
@@ -150,25 +245,139 @@ internal static class DimensionAnalysis
                     continue;
                 }
 
-                if (AreNeighbours(chain, other) && Duplicate(chain, other) is (int count, DuplicateKind kind))
+                if (Duplicate(chain, other) is (int count, DuplicateKind kind))
                 {
+                    bool neighbour = AreNeighbours(chain, other);
                     // Уступает — по тому же отбору, что до NewDimension: отдаёт other хоть одну грань.
-                    bool yields = owners[i].Any(owner => owner?.Chain == j);
-                    duplicates.Add(new ChainDuplicate(other.DimensionId, other.IsPerimeter, count, kind, yields));
+                    bool yields = neighbour && owners[i].Any(owner => owner?.Chain == j);
+                    if (neighbour)
+                    {
+                        duplicates.Add(new ChainDuplicate(other.DimensionId, other.IsPerimeter, count, kind, yields));
+                    }
+
+                    DuplicateCause cause = !neighbour
+                        ? DuplicateCause.NotNeighbour
+                        : IsProtected(chain, other)
+                            ? DuplicateCause.Protected
+                            : yields || owners[j].Any(owner => owner?.Chain == i)
+                                ? DuplicateCause.OwnerNotLanded
+                                : DuplicateCause.NoOwner;
+                    diagnostics.Add(new DuplicateCauseFact(
+                        other.DimensionId,
+                        other.IsPerimeter,
+                        kind,
+                        cause,
+                        count,
+                        Math.Abs(chain.PerpMm - other.PerpMm)));
                 }
             }
 
             verdicts.Add(new ChainVerdict(
                 chain,
                 density[i],
-                chain.Labels.Count == 0 ? 0 : chain.Labels.Max(static label => label.Placement?.Row ?? 0),
+                chain.MaxRow,
                 dimensionCrossings,
                 witnessCrossings,
-                tight,
-                duplicates));
+                frameConflicts + leaderConflicts,
+                duplicates)
+            {
+                DiagnosticDuplicates = diagnostics,
+                GapShortfallMm = chain.GapShortfallMm,
+                FrameConflicts = frameConflicts,
+                LeaderConflicts = leaderConflicts,
+            });
         }
 
         return verdicts;
+    }
+
+    // Полосы для проверки гипотезы: в одном помещении и направлении видно, сколько цепочек
+    // реально делят поперечное пространство, сколько осей занято и где текст уже не влезает.
+    internal static List<BandFact> Bands(IReadOnlyList<ChainVerdict> verdicts)
+    {
+        var bands = new List<BandFact>();
+        foreach (var group in verdicts.GroupBy(static verdict => (verdict.Chain.Room, DirectionOf(verdict.Chain))))
+        {
+            List<ChainVerdict> chains = [.. group];
+            int maxOverlap = MaxOverlap(chains);
+            int axes = chains.Select(static verdict => (int)Math.Round(verdict.Chain.PerpMm)).Distinct().Count();
+            int sharedAxes = SharedAxes(chains);
+            int minGap = chains.Min(static verdict => verdict.Chain.FrontGapMm);
+            bands.Add(new BandFact(
+                group.Key.Room,
+                group.Key.Item2,
+                chains.Count,
+                maxOverlap,
+                axes,
+                sharedAxes,
+                chains.Count(static verdict => verdict.Tight > 0),
+                chains.Max(static verdict => verdict.RowsUsed),
+                chains.Sum(static verdict => verdict.Chain.UnresolvedCount),
+                chains.Sum(static verdict => verdict.WitnessCrossings),
+                chains.Count(static verdict => verdict.GapShortfallMm > 0),
+                minGap));
+        }
+
+        return [.. bands
+            .OrderByDescending(static band => band.Severity)
+            .ThenBy(static band => band.Room, StringComparer.Ordinal)
+            .ThenBy(static band => band.Direction, StringComparer.Ordinal)];
+    }
+
+    private static string DirectionOf(ChainFact chain)
+    {
+        double alongX = Math.Abs(chain.Dx);
+        double alongY = Math.Abs(chain.Dy);
+        if (Math.Min(alongX, alongY) < 1e-6)
+        {
+            return alongX > alongY ? "H" : "V";
+        }
+
+        return "наклон";
+    }
+
+    // Максимум одновременно перекрывающихся интервалов; конец раньше начала на одной координате.
+    private static int MaxOverlap(IReadOnlyList<ChainVerdict> chains)
+    {
+        var events = new List<(double At, int Delta)>(chains.Count * 2);
+        foreach (ChainVerdict verdict in chains)
+        {
+            events.Add((verdict.Chain.AlongMinMm, 1));
+            events.Add((verdict.Chain.AlongMaxMm, -1));
+        }
+
+        events.Sort(static (left, right) => left.At != right.At ? left.At.CompareTo(right.At) : left.Delta.CompareTo(right.Delta));
+        int current = 0;
+        int maximum = 0;
+        foreach (var (_, delta) in events)
+        {
+            current += delta;
+            maximum = Math.Max(maximum, current);
+        }
+
+        return maximum;
+    }
+
+    // Пары на одной оси: расстояние 50 мм и меньше при перекрытии вдоль.
+    private static int SharedAxes(IReadOnlyList<ChainVerdict> chains)
+    {
+        int count = 0;
+        for (int i = 0; i < chains.Count; i++)
+        {
+            for (int j = i + 1; j < chains.Count; j++)
+            {
+                ChainFact left = chains[i].Chain;
+                ChainFact right = chains[j].Chain;
+                if (Math.Abs(left.PerpMm - right.PerpMm) <= 50
+                    && IsParallel(left, right)
+                    && AlongOverlapMm(left, right) > DimensionThresholds.CornerJoinMm)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     // Советы по цепочке, каждый отдельно; пусто — замечаний нет.
@@ -202,9 +411,11 @@ internal static class DimensionAnalysis
         return parts;
     }
 
-    private static int TextConflicts(ChainFact chain, ChainFact other)
+    // Пересечение рамок и пересечение только выносных считаются отдельно: это разные узкие места.
+    private static (int Frames, int Leaders) TextConflicts(ChainFact chain, ChainFact other)
     {
-        int conflicts = 0;
+        int frames = 0;
+        int leaders = 0;
         for (int i = 0; i < chain.Labels.Count; i++)
         {
             if (chain.Labels[i].Placement is not { } first)
@@ -214,15 +425,28 @@ internal static class DimensionAnalysis
 
             for (int j = ReferenceEquals(chain, other) ? i + 1 : 0; j < other.Labels.Count; j++)
             {
-                if (other.Labels[j].Placement is { } second && LabelGeometry.Conflicts(first, second))
+                if (other.Labels[j].Placement is not { } second || !LabelGeometry.Conflicts(first, second))
                 {
-                    conflicts++;
+                    continue;
+                }
+
+                if (first.Frame.Intersects(second.Frame))
+                {
+                    frames++;
+                }
+                else
+                {
+                    leaders++;
                 }
             }
         }
 
-        return conflicts;
+        return (frames, leaders);
     }
+
+    // Insulation без помещений или с меньшим их числом защищён от отдачи грани.
+    private static bool IsProtected(ChainFact chain, ChainFact other)
+        => chain.Weight == BoundaryWeight.Insulation && (chain.RoomCount == 0 || chain.RoomCount < other.RoomCount);
 
     // Кому оставить общую привязку — где тексту больше места: сначала где влезает (ρ ≤ 1), затем среднее долей
     // «ρ меньше» и «зазор до стены больше». Помещение, его площадь и назначение не важны. > 0 — оставить первой, < 0 — второй.

@@ -17,12 +17,7 @@ public static class ElementInfoText
             return "";
         }
 
-        var ordered = new ElementInfoRecord[elements.Count];
-        for (int i = 0; i < elements.Count; i++)
-        {
-            ordered[i] = elements[i];
-        }
-
+        ElementInfoRecord[] ordered = elements.ToArray();
         Array.Sort(ordered, Compare);
 
         var builder = new StringBuilder();
@@ -38,23 +33,14 @@ public static class ElementInfoText
     /// <summary>Число элементов и число по каждой категории. Категории — в том же порядке, что сортировка текста.</summary>
     public static string Summary(IReadOnlyList<ElementInfoRecord> elements)
     {
-        var counts = new Dictionary<string, int>();
-        foreach (ElementInfoRecord record in elements)
-        {
-            counts.TryGetValue(record.Category, out int count);
-            counts[record.Category] = count + 1;
-        }
-
-        var categories = new string[counts.Count];
-        counts.Keys.CopyTo(categories, 0);
-        Array.Sort(categories, StringComparer.CurrentCultureIgnoreCase);
-
         var builder = new StringBuilder();
         builder.Append("Выбрано: ").Append(elements.Count.ToString(CultureInfo.InvariantCulture));
-        for (int i = 0; i < categories.Length; i++)
+        foreach (IGrouping<string, ElementInfoRecord> category in elements
+                     .GroupBy(record => record.Category)
+                     .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
         {
             builder.AppendLine();
-            builder.Append(categories[i]).Append(": ").Append(counts[categories[i]].ToString(CultureInfo.InvariantCulture));
+            builder.Append(category.Key).Append(": ").Append(category.Count().ToString(CultureInfo.InvariantCulture));
         }
 
         return builder.ToString();

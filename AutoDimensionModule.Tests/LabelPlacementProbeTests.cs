@@ -10,7 +10,7 @@ public sealed class LabelPlacementProbeTests
     [InlineData(3, 0.5)]
     [InlineData(3, 2)]
     [InlineData(6, 1)]
-    public void EveryMovedCandidateStartsAtOneAndHalfHeightThenHalfHeightPitch(double width, double height)
+    public void EveryMovedCandidateStartsAtOneAndQuarterHeightThenHalfHeightPitch(double width, double height)
     {
         var label = Label() with { Width = width, Height = height, Length = 4 * (width + height) };
         Assert.Equal(0.5 * height, label.AlongPitch, 9);
@@ -20,11 +20,11 @@ public sealed class LabelPlacementProbeTests
             Assert.All(
                 candidates.Where(candidate => candidate.Step > 0),
                 candidate => Assert.Equal(
-                    (1.5 * height) + ((candidate.Step - 1) * height * 0.5),
+                    (1.25 * height) + ((candidate.Step - 1) * height * 0.5),
                     Math.Abs(candidate.AlongShift),
                     9));
-            Assert.Contains(candidates, candidate => candidate.AlongShift == -1.5 * height);
-            Assert.Contains(candidates, candidate => candidate.AlongShift == 1.5 * height);
+            Assert.Contains(candidates, candidate => candidate.AlongShift == -1.25 * height);
+            Assert.Contains(candidates, candidate => candidate.AlongShift == 1.25 * height);
         }
     }
 
@@ -34,8 +34,8 @@ public sealed class LabelPlacementProbeTests
     [InlineData(10, 3, 0.5, 9)]
     [InlineData(3, 3, 2, 0)]
     [InlineData(40, 3, 1, 9)]
-    [InlineData(7, 3, 1, 1)]
-    [InlineData(6.999, 3, 1, 0)]
+    [InlineData(6.5, 3, 1, 1)]
+    [InlineData(6.499, 3, 1, 0)]
     [InlineData(10, 6, 1, 1)]
     public void FitSearchLimitUsesHeightBasedFirstShift(double length, double width, double height, int expectedMaxStep)
     {

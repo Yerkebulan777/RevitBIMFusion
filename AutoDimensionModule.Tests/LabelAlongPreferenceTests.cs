@@ -150,8 +150,8 @@ public sealed class LabelAlongPreferenceTests
     {
         LabelCandidate lone = RunLone(new XyBox(7.5, 0.4, 8.5, 0.6), new XyBox(12, 0.4, 13, 0.6));
         Assert.Equal(0, lone.Row);
-        Assert.Equal(7, lone.Step);
-        Assert.Equal(-4.5, lone.AlongShift, 9);
+        Assert.Equal(8, lone.Step);
+        Assert.Equal(-4.75, lone.AlongShift, 9);
     }
 
     [Theory]

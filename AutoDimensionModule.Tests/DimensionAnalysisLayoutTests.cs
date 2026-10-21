@@ -112,6 +112,57 @@ public sealed class DimensionAnalysisLayoutTests
     }
 
     [Fact]
+    public void BandReportsOverlapSharedAxisAndGapShortfall()
+    {
+        ChainFact first = Chain(1, [Placed(3)]) with { FrontGapMm = 400 };
+        ChainFact second = Chain(2, [Placed(3)]) with { FrontGapMm = 400 };
+
+        BandFact band = Assert.Single(DimensionAnalysis.Bands(DimensionAnalysis.Analyze([first, second])));
+
+        Assert.Equal("1", band.Room);
+        Assert.Equal("H", band.Direction);
+        Assert.Equal(2, band.Chains);
+        Assert.Equal(2, band.MaxOverlap);
+        Assert.Equal(1, band.Axes);
+        Assert.Equal(1, band.SharedAxes);
+        Assert.Equal(3, band.Rows);
+        Assert.Equal(2, band.GapShortfall);
+        Assert.Equal(400, band.MinGapMm);
+    }
+
+    [Fact]
+    public void AppliedFactKeepsRejectedSlotBreakdown()
+    {
+        LayoutLabel label = Label();
+        LabelCandidate snapshot = LabelCandidates.Default(label);
+        LabelCandidate chosen = LabelCandidates.ColumnCandidate(label, snapshot, 3);
+        LabelFact fact = LabelFact.FromLayout(snapshot, chosen, applied: true, collisions: 9, rejectedByObstacle: 4, rejectedByPlaced: 5);
+
+        Assert.Equal(4, fact.RejectedByObstacle);
+        Assert.Equal(5, fact.RejectedByPlaced);
+    }
+
+    [Fact]
+    public void ReportShowsBottlenecksAndHypothesisEvidence()
+    {
+        var document = new CommonUtils.FileSystem.MarkdownDocument();
+        LabelFact fact = Placed(3) with { RejectedByObstacle = 1, RejectedByPlaced = 3 };
+        ChainFact first = Chain(1, [fact]) with { FrontGapMm = 400 };
+        ChainFact second = Chain(2, [Placed(3)]) with { FrontGapMm = 400 };
+
+        DimensionAnalysisReport.Upsert(document, "model — plan", DateTime.Today, 100, DimensionAnalysis.Analyze([first, second]));
+        string section = document.Sections[0].Value;
+
+        Assert.Contains("### Узкие места", section);
+        Assert.Contains("### Проверка гипотез", section);
+        Assert.Contains("H1. Не хватает поперечного зазора", section);
+        Assert.Contains("H3. Параллельные цепочки не разведены по трекам", section);
+        Assert.Contains("H5. План раскладки расходится с Apply", section);
+        Assert.Contains("Дефицит зазора", section);
+        Assert.Contains("подтверждается", section);
+    }
+
+    [Fact]
     public void OldSummaryHeuristicsAreNotReinterpretedAsSolverConflicts()
     {
         var document = new CommonUtils.FileSystem.MarkdownDocument();

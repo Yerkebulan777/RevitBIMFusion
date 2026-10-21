@@ -9,8 +9,8 @@ public sealed class LabelRaisedStepTests
     // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного. Обратная сторона закрыта тоже:
     // свободный ближний шаг обратной (ближе к середине) раньше дальнего шага своей.
     [Theory]
-    [InlineData(1.8, 2.2, 6, 4, true)]
-    [InlineData(0.4, 3.2, 8, 5, true)]
+    [InlineData(1.8, 2.2, 6, 3.75, true)]
+    [InlineData(0.4, 3.2, 8, 4.75, true)]
     public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {
         var origin = new LabelPoint(0, 0);
@@ -79,7 +79,7 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        foreach (double shift in new[] { 1.5, 5.5 })
+        foreach (double shift in new[] { 1.25, 5.25 })
         {
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);

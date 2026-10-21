@@ -120,7 +120,7 @@ public sealed class PairTextMeanDepthTests
     public void OutwardSearchCannotUseExcessDepthToHideBlockedNeighbor()
     {
         PairTextPacking.Segment[] boundary = [new(new(-100, 10), new(100, 10)),
-            new(new(-0.35, 2.6), new(2.425, 2.6)), new(new(2.425, 0.5), new(100, 0.5))];
+            new(new(-0.375, 2.6), new(2.4125, 2.6)), new(new(2.4125, 0.5), new(100, 0.5))];
         var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
         double height = Metrics.TextOffset + Metrics.Height;
         double expectedGapMm = (750 + (0.5 - height) * 304.8) / 2;
@@ -175,11 +175,12 @@ public sealed class PairTextMeanDepthTests
     public void LaterOutwardSlotWithBetterMeanIsUsed()
     {
         PairTextPacking.Segment[] boundary = [new(new(-100, 10), new(100, 10)),
-            new(new(-0.35, 2), new(2.425, 2)), new(new(2.425, 0.5), new(100, 0.5))];
+            new(new(-0.375, 2), new(2.4125, 2)), new(new(2.4125, 0.5), new(100, 0.5))];
         var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
         double height = Metrics.TextOffset + Metrics.Height;
         double limit = height + 750 / 304.8;
-        double edgeDepth = (0.3 * limit + 2.475 * 2) / 2.775;
+        // Полоса края [-0.375; 2.4125] сдвигается наружу ещё на 0.25 до последнего шага.
+        double edgeDepth = (0.25 * limit + 2.5375 * 2) / 2.7875;
         double expectedGapMm = ((edgeDepth + 0.5) / 2 - height) * 304.8;
 
         Assert.Equal(expectedGapMm, GapMm(result), 6);
