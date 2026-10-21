@@ -413,6 +413,23 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
+    public void PlanningIsOffByDefaultAndRoundTrips()
+    {
+        string path = Path.Combine(_temp.Create(), "planning.xml");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
+        Assert.False(settings.PlanningEnabled);
+
+        settings.PlanningEnabled = true;
+        Assert.True(settings.TrySave(path));
+        Assert.True(DimensionAlgorithmSettings.Load(path).PlanningEnabled);
+
+        settings.PlanningEnabled = false;
+        Assert.True(settings.TrySave(path));
+        Assert.DoesNotContain("Planning", File.ReadAllText(path));
+        Assert.False(DimensionAlgorithmSettings.Load(path).PlanningEnabled);
+    }
+
+    [Fact]
     public void DimensionsCategoryFallsBackToStage12LayerInOldFiles()
     {
         string path = Path.Combine(_temp.Create(), "legacy.xml");

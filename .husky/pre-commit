@@ -1,2 +1,3 @@
+export PATH="/usr/bin:/bin:$PATH"
 npx lint-staged --hide-unstaged
 npm run typecheck

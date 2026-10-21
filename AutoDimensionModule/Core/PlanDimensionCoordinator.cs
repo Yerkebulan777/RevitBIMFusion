@@ -254,6 +254,21 @@ public static class PlanDimensionCoordinator
                 LogLinesFingerprint(roomLines, perimeterLines);
                 // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
                 hosts.DropSolids();
+                var session = new DimensionTextLayoutSession(
+                    view.Scale,
+                    hosts,
+                    lockedOutlines,
+                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
+                    verifyRooms: algorithm.AnalysisEnabled);
+                PlanKey? planForecast = null;
+                if (algorithm.PlanningEnabled)
+                {
+                    (roomLines, perimeterLines, PlanKey forecastKey) = DimensionRunProfile.Time(
+                        "План размещения",
+                        () => DimensionPlan.Run(doc, session, perimeterLines, roomLines, prepared, run));
+                    planForecast = forecastKey;
+                }
+
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
                     {
                         DimLineJournal.Draw(doc, view, roomLines, traceIds, run);
@@ -272,12 +287,6 @@ public static class PlanDimensionCoordinator
                         _ = TextShiftHelper.TryEnableTypeLeader(run.HorizontalType);
                         _ = TextShiftHelper.TryEnableTypeLeader(run.VerticalType);
 
-                        var session = new DimensionTextLayoutSession(
-                            view.Scale,
-                            hosts,
-                            lockedOutlines,
-                            logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
-                            verifyRooms: algorithm.AnalysisEnabled);
                         DimensionPlacementResult placement = DimensionRunProfile.Time(
                             "Размерные цепочки",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
@@ -292,6 +301,14 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", textLayout.Solve);
+                if (planForecast is PlanKey expected)
+                {
+                    // Раздел 8.3 Planning: прогноз плана против факта той же раскладки после NewDimension.
+                    _logger.LogInformation(
+                        "План размещения, сверка: прогноз U {ForecastU} H {ForecastH}, факт U {FactU} H {FactH}{Regress}.",
+                        expected.U, expected.H, solved.UnresolvedCount, solved.Placements.Length,
+                        solved.UnresolvedCount > expected.U || solved.Placements.Length != expected.H ? " — расхождение (plan-regress)" : string.Empty);
+                }
                 if (algorithm.AnalysisEnabled)
                 {
                     DimensionRunProfile.Time("Раскладка по полосам (замер)", textLayout.MeasureBands);

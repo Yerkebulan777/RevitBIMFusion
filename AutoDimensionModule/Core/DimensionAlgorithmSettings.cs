@@ -73,6 +73,9 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool LineSelectionEnabled { get; set; } = true;
 
+    // План размещения осей перед 13 (Docs/AutoDimension-Planning.md). Выключен — конвейер как раньше; в XML пишется только включённый.
+    public bool PlanningEnabled { get; set; }
+
     internal bool IsEnabled(DimStep step) => step switch
     {
         DimStep.DupRef => LineSelectionEnabled,
@@ -185,6 +188,7 @@ internal sealed class DimensionAlgorithmSettings
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || FlagOn(selection, "Enabled");
+        settings.PlanningEnabled = root.Element(PlanningElement) is { } planning && FlagOn(planning, "Enabled");
         // Старый файл без своего элемента: категория «Размеры» была привязана к слою этапа 12, видимому только при его отладке.
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
             ? FlagOn(dimensionsCategory)
@@ -250,6 +254,10 @@ internal sealed class DimensionAlgorithmSettings
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));
+        }
+        if (PlanningEnabled)
+        {
+            root.Add(new XElement(PlanningElement, new XAttribute("Enabled", true)));
         }
         if (!Steps.SequenceEqual(DefaultSteps()))
         {
@@ -370,6 +378,8 @@ internal sealed class DimensionAlgorithmSettings
         XElement? roomCategory = element.Element("RoomCategory");
         settings.RoomCategoryShown = roomCategory is not null && FlagOn(roomCategory);
     }
+
+    private const string PlanningElement = "Planning";
 
     private static bool FlagOn(XElement element, string attribute = "Value")
         => !string.Equals((string?)element.Attribute(attribute), "false", StringComparison.OrdinalIgnoreCase);

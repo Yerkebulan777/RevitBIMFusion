@@ -41,6 +41,21 @@ public class PlanSearchTests
     }
 
     [Fact]
+    public void LargeGroupIsSplitIntoConnectedPiecesWithNeighborContext()
+    {
+        // Цепочка из 5 зон: 0–1–2–3–4, соседние перекрываются.
+        XyBox[] zones = [.. Enumerable.Range(0, 5).Select(static i => new XyBox(i * 10, 0, (i * 10) + 12, 5))];
+        int[] group = [0, 1, 2, 3, 4];
+
+        int[][] pieces = PlanGroups.Split(group, zones, max: 2);
+
+        Assert.Equal([[0, 1], [2, 3], [4]], pieces);
+        Assert.Equal([2], PlanGroups.Context(pieces[0], zones, group));
+        Assert.Equal([1, 4], PlanGroups.Context(pieces[1], zones, group));
+        Assert.Equal([group], PlanGroups.Split(group, zones, max: 5));
+    }
+
+    [Fact]
     public void CleanBaselineIsSkipped()
     {
         PlanResult result = Run([Chain(1, 0, 100)], static _ => new PlanKey(0, 0, 3, 0));

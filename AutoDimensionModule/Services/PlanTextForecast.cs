@@ -14,7 +14,7 @@ internal static class PlanTextForecast
     private const int WorstCount = 5;
 
     // Точки — фт в плане; Width/Height — как у LayoutLabel.
-    internal readonly record struct Label(LabelPoint Origin, LabelPoint DefaultPosition, int CharCount, double Width, double Height);
+    internal readonly record struct Label(LabelPoint Origin, LabelPoint DefaultPosition, int CharCount, double Width, double Height, double Length);
 
     // Сегмент — между соседними гранями вдоль; нулевое значение в мм подписи не даёт (как ReferenceLedger.Labels).
     // Штатный текст — над серединой сегмента на TEXT_DIST_TO_LINE по Perp канонической оси.
@@ -35,7 +35,7 @@ internal static class PlanTextForecast
             LabelPoint origin = new LabelPoint(chain.Dx, chain.Dy) * UnitManager.MmToFoot(midMm) + normal * UnitManager.MmToFoot(chain.PerpMm);
             int chars = value.ToString(CultureInfo.InvariantCulture).Length;
             LabelMetrics text = glyph.ForText(new VisibleText(chars, Overridden: false));
-            labels.Add(new Label(origin, origin + (normal * glyph.TextToLineDistance), chars, text.Width, text.Height));
+            labels.Add(new Label(origin, origin + (normal * glyph.TextToLineDistance), chars, text.Width, text.Height, UnitManager.MmToFoot(along[k] - along[k - 1])));
         }
 
         return labels;

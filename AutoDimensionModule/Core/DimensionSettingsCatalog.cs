@@ -269,6 +269,10 @@ internal static class DimensionSettingsCatalog
 
         // 13 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
+        new(nameof(DimensionThresholds.PlanAxisRows), "План: рядов сдвига оси", Count, [DimStep.Dimensions], "При включённом плане размещения ось цепочки пробуется на 1…N шагов ряда от своей стены.") { Min = 0, Integer = true },
+        new(nameof(DimensionThresholds.PlanMaxPasses), "План: проходов поиска", Count, [DimStep.Dimensions], "Проходов одиночных и парных ходов на группу; проход без улучшения останавливает поиск.") { Min = 1, Integer = true },
+        new(nameof(DimensionThresholds.PlanMaxGroup), "План: макс. цепочек в группе", Count, [DimStep.Dimensions], "Группа больше порога не ищется и остаётся как есть.") { Min = 1, Integer = true },
+        new(nameof(DimensionThresholds.PlanMaxSimulations), "План: пробных раскладок на вид", Count, [DimStep.Dimensions], "Общий бюджет раскладок текста на поиск; исчерпан — сохраняется лучший найденный план.") { Min = 1, Integer = true },
         new(nameof(DimensionThresholds.NearbyParallelFaceMm), "Близкие параллельные грани", Mm, [DimStep.Dimensions], "Грани ближе порога — остаётся одна по приоритету. Ось Grid в том же зазоре снимается, если рядом стена."),
         new(nameof(DimensionThresholds.ParallelWallAxisMaxMm), "Макс. от оси параллельной стены", Mm, [DimStep.Perim, DimStep.Dimensions], "Поперечный отступ периметра дальше порога от оси параллельной стены не делается. Грань размера дальше порога от линии не берётся. Склейку ограничивают попутные и встречные пороги.") { Summary = "Максимальный поперечный отступ от оси параллельной стены для периметра и граней размера." },
 

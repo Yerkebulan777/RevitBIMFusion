@@ -48,6 +48,48 @@ internal static class PlanGroups
 
         return [.. Enumerable.Range(0, zones.Count).GroupBy(Root).OrderBy(static g => g.Key).Select(static g => g.ToArray())];
     }
+
+    // Группа крупнее max — куски обходом в ширину от меньшего индекса: соседи по зонам попадают в один кусок.
+    internal static int[][] Split(int[] group, IReadOnlyList<XyBox> zones, int max)
+    {
+        if (group.Length <= max)
+        {
+            return [group];
+        }
+
+        var left = new SortedSet<int>(group);
+        var pieces = new List<int[]>();
+        while (left.Count > 0)
+        {
+            var piece = new List<int>();
+            var queue = new Queue<int>([left.Min]);
+            _ = left.Remove(left.Min);
+            while (queue.Count > 0 && piece.Count < max)
+            {
+                int current = queue.Dequeue();
+                piece.Add(current);
+                foreach (int next in left.Where(next => zones[current].Overlaps(zones[next])).ToArray())
+                {
+                    _ = left.Remove(next);
+                    queue.Enqueue(next);
+                }
+            }
+
+            // Не вошедшие в кусок возвращаются в обход.
+            left.UnionWith(queue);
+            piece.Sort();
+            pieces.Add([.. piece]);
+        }
+
+        return [.. pieces];
+    }
+
+    // Цепочки вне куска, чьи зоны задевают кусок: их подписи участвуют в раскладке на текущих осях.
+    internal static int[] Context(int[] piece, IReadOnlyList<XyBox> zones, int[] group)
+    {
+        var inside = new HashSet<int>(piece);
+        return [.. group.Where(other => !inside.Contains(other) && piece.Any(i => zones[i].Overlaps(zones[other])))];
+    }
 }
 
 // Поиск осей одной группы (раздел 7 Planning). Чистый: simulate — раскладка варианта, screen — ключ без раскладки.

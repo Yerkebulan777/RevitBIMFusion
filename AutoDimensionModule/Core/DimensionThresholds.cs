@@ -214,6 +214,16 @@ internal static class DimensionThresholds
 
     // Вынос каждого конца перед NewDimension. Merge, отсев линий по весу и Id не меняет.
     public static double DimensionLineOverhangMm { get; set; } = 150.0;
+
+    // План размещения (флаг PlanningEnabled): оси p0 + k·шаг ряда, k = 0…PlanAxisRows; группы крупнее PlanMaxGroup не ищутся.
+    public static int PlanAxisRows { get; set; } = 3;
+
+    public static int PlanMaxPasses { get; set; } = 5;
+
+    public static int PlanMaxGroup { get; set; } = 24;
+
+    // Предохранитель: бюджет пробных раскладок на вид (пробу получает каждый ход). Исчерпан — лучший найденный план.
+    public static int PlanMaxSimulations { get; set; } = 3000;
     public static double TextLineMinNeighborLengthMm { get; set; } = 3000.0;
     // Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
     // Выемка той же стены: Δalong + порог < max(Thickness). Два торца короче Thickness + порог снимаются оба.

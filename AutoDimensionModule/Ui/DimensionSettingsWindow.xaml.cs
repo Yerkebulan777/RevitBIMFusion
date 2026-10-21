@@ -139,6 +139,7 @@ public partial class DimensionSettingsWindow : Window
     {
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
         DimensionsCategoryBox.IsChecked = settings.DimensionsCategoryShown;
+        PlanningBox.IsChecked = settings.PlanningEnabled;
         UpdateCategoryLocks();
     }
 
@@ -335,6 +336,7 @@ public partial class DimensionSettingsWindow : Window
 
         settings.RoomCategoryShown = RoomCategoryBox.IsChecked == true;
         settings.DimensionsCategoryShown = DimensionsCategoryBox.IsChecked == true;
+        settings.PlanningEnabled = PlanningBox.IsChecked == true;
 
         foreach (ThresholdRow row in _rows)
         {

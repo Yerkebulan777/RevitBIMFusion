@@ -397,64 +397,97 @@ internal sealed class DimensionTextLayoutSession(
 
         int[] order = LabelChainKeys.OrderByAlong(textPositions, alongPoint);
         string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, textPositions, order);
-        Document document = dimension.Document;
-        _document = document;
-        // Помещение центра каждого сегмента — один запрос на сегмент.
-        ElementId?[] homes = [.. handles.ConvertAll(handle =>
+        _document = dimension.Document;
+        LabelMetrics typeMetrics = Metrics.Get(dimension.DimensionType);
+        SegmentText[] segments = [.. order.Select(index =>
         {
-            XYZ at = handle is null ? dimension.Origin : handle.Origin;
-            return RoomAt(new LabelPoint(at.X, at.Y), segment: true);
+            XYZ origin = handles[index] is { } handle ? handle.Origin : dimension.Origin;
+            TextLayoutSegment layout = layoutSegments[index];
+            return new SegmentText(layout.Length, new LabelPoint(origin.X, origin.Y), textPositions[index], typeMetrics.ForText(layout.Text), layout.Text.CharCount);
         })];
-        bool[] inRoom = [.. homes.Select(static home => home is not null)];
-
-        for (int sequence = 0; sequence < order.Length; sequence++)
+        (List<LayoutLabel> labels, ElementId?[] homes) = BuildLabels(_document, _pending.Count, chainId, chainKey, alongPoint, new LabelPoint(normal.X, normal.Y), segments, sampleSegments: true);
+        for (int sequence = 0; sequence < labels.Count; sequence++)
         {
-            int index = order[sequence];
-            DimensionSegment? segment = handles[index];
-            LabelMetrics typeMetrics = Metrics.Get(dimension.DimensionType);
-            LabelMetrics metrics = typeMetrics.ForText(layoutSegments[index].Text);
-            XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            var segmentOrigin = new LabelPoint(origin.X, origin.Y);
-            ElementId? home = homes[index];
-            AlongDirection roomAlong = AlongDirection.None;
-            // Центр сегмента и центры двух его соседей по цепочке вне помещений: подпись «без помещения» (StaysInRoom = null) — пробы вдоль нет.
-            if (home is null && HasRooms(document) && LabelRoomAlongProbe.RoomNearby(inRoom, order, sequence))
-            {
-                (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
-                    segmentOrigin,
-                    alongPoint,
-                    UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm),
-                    UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm) * LabelRoomAlongProbe.MaxAlongProbeMultiples,
-                    point => RoomAt(point));
-            }
-
-            var label = new LayoutLabel(
-                _pending.Count,
-                chainId,
-                sequence,
-                layoutSegments[index].Length,
-                new LabelPoint(origin.X, origin.Y),
-                textPositions[index],
-                alongPoint,
-                new LabelPoint(normal.X, normal.Y),
-                metrics.Width,
-                metrics.Height,
-                metrics.BottomPad,
-                chainKey,
-                layoutSegments[index].Text.CharCount)
-            {
-                GlyphLift = metrics.GlyphLift,
-                RoomAlong = roomAlong,
-                StaysInRoom = home is not null ? point => NearRoom(point, home)
-                    : HasRooms(document) ? null
-                    : LayoutLabel.AnyPoint,
-            };
-            LabelCandidate snapshot = LabelCandidates.Default(label);
-            var pending = new PendingText(dimension, segment, label, obstacles, snapshot, home) { Contour = snapshot.Frame };
+            LabelCandidate snapshot = LabelCandidates.Default(labels[sequence]);
+            var pending = new PendingText(dimension, handles[order[sequence]], labels[sequence], obstacles, snapshot, homes[sequence]) { Contour = snapshot.Frame };
             _pending.Add(pending);
             _byKey[snapshot.TextKey] = pending;
         }
     }
+
+    // Сегмент цепочки в порядке вдоль: длина, центр на оси, штатный текст, метрика текста.
+    private readonly record struct SegmentText(double Length, LabelPoint Origin, LabelPoint Text, LabelMetrics Metrics, int CharCount);
+
+    // Общая часть Place и прогноза плана: помещение центра каждого сегмента, проба вдоль, правило StaysInRoom.
+    // Homes — помещение подписи после пробы (по sequence).
+    private (List<LayoutLabel> Labels, ElementId?[] Homes) BuildLabels(
+        Document document, int firstId, int chainId, string chainKey, LabelPoint along, LabelPoint normal, IReadOnlyList<SegmentText> segments, bool sampleSegments)
+    {
+        // Помещение центра каждого сегмента — один запрос на сегмент.
+        ElementId?[] homes = [.. segments.Select(segment => RoomAt(segment.Origin, segment: sampleSegments))];
+        bool[] inRoom = [.. homes.Select(static home => home is not null)];
+        int[] order = [.. Enumerable.Range(0, segments.Count)];
+        bool hasRooms = HasRooms(document);
+        var labels = new List<LayoutLabel>(segments.Count);
+        for (int sequence = 0; sequence < segments.Count; sequence++)
+        {
+            SegmentText segment = segments[sequence];
+            ElementId? home = homes[sequence];
+            AlongDirection roomAlong = AlongDirection.None;
+            // Центр сегмента и центры двух его соседей по цепочке вне помещений: подпись «без помещения» (StaysInRoom = null) — пробы вдоль нет.
+            if (home is null && hasRooms && LabelRoomAlongProbe.RoomNearby(inRoom, order, sequence))
+            {
+                (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
+                    segment.Origin,
+                    along,
+                    UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm),
+                    UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm) * LabelRoomAlongProbe.MaxAlongProbeMultiples,
+                    point => RoomAt(point));
+                homes[sequence] = home;
+            }
+
+            labels.Add(new LayoutLabel(
+                firstId + sequence,
+                chainId,
+                sequence,
+                segment.Length,
+                segment.Origin,
+                segment.Text,
+                along,
+                normal,
+                segment.Metrics.Width,
+                segment.Metrics.Height,
+                segment.Metrics.BottomPad,
+                chainKey,
+                segment.CharCount)
+            {
+                GlyphLift = segment.Metrics.GlyphLift,
+                RoomAlong = roomAlong,
+                StaysInRoom = home is not null ? point => NearRoom(point, home)
+                    : hasRooms ? null
+                    : LayoutLabel.AnyPoint,
+            });
+        }
+
+        return (labels, homes);
+    }
+
+    // План размещения: подписи цепочки по прогнозу на оси fact.PerpMm — до NewDimension, те же правила помещения, что у Place.
+    internal List<LayoutLabel> ForecastLabels(Document document, ChainFact fact, DimensionType type, XYZ shiftNormal, int firstId, int chainId)
+    {
+        LabelMetrics glyph = Metrics.Get(type);
+        var along = new LabelPoint(fact.Dx, fact.Dy);
+        XYZ shift = shiftNormal.IsZeroLength() ? new XYZ(-fact.Dy, fact.Dx, 0) : shiftNormal.Normalize();
+        SegmentText[] segments = [.. PlanTextForecast.Labels(fact, glyph).Select(label =>
+            new SegmentText(label.Length, label.Origin, label.DefaultPosition, glyph.ForText(new VisibleText(label.CharCount, Overridden: false)), label.CharCount))];
+        return BuildLabels(document, firstId, chainId, "plan#" + fact.TraceId, along, new LabelPoint(shift.X, shift.Y), segments, sampleSegments: false).Labels;
+    }
+
+    // Препятствия подписей оси along — тот же кэш, что у Place.
+    internal LabelObstacles ObstaclesAlong(XYZ along) => CollectObstacles(VectorHelper.CanonicalPlanAxis(along));
+
+    // Помещение точки плана — RoomPointIndex (план размещения: фильтр оси по помещению).
+    internal ElementId? RoomOf(LabelPoint point) => RoomAt(point);
 
     // В модели нет размещённых помещений — правила помещений не действуют.
     private bool HasRooms(Document document) =>

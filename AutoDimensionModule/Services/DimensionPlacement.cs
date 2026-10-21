@@ -38,8 +38,12 @@ internal static class DimensionPlacement
         PlanViewRun run)
     {
         DimLineJournal.Note(DimLineJournal.Dimensions, "miss: gone=нет элемента, level=не на GenLevel, skip=не стена и не ось, curtain=витраж, skew=ось не ||/⊥, grid=ось мимо, z=грань мимо CutZ, clip=проекция мимо отрезка, coplanar=та же плоскость, noface=нет граней, near=задавлена соседней гранью (порог NearbyParallelFaceMm), ends=оба торца, ledger=отдана другой цепочке");
-        List<DimensionPlacementRequest> requests = Build(perimeterLines, roomLines, prepared, run);
-        ChainFact[] facts = [.. requests.Select((request, index) => Fact(textLayout, request, index))];
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = Prepare(textLayout, perimeterLines, roomLines, prepared, run);
+        foreach (DimensionPlacementRequest request in requests.Where(static request => request.References.UsesParallelFallback))
+        {
+            DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " parallel-fallback " + request.References.Faces.Count);
+        }
+
         var ledger = new ReferenceLedger.Placement(facts);
         var created = new List<(DimLine Source, Dimension Dimension)>();
         var survivors = new DimLine?[requests.Count];
@@ -104,6 +108,18 @@ internal static class DimensionPlacement
         return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()]);
     }
 
+    // Запросы и факты цепочек без Revit-транзакции: их же читает план размещения до NewDimension.
+    internal static (List<DimensionPlacementRequest> Requests, ChainFact[] Facts) Prepare(
+        DimensionTextLayoutSession textLayout,
+        IReadOnlyList<DimLine> perimeterLines,
+        IReadOnlyList<DimLine> roomLines,
+        IReadOnlyDictionary<int, PreparedDimensionReferences> prepared,
+        PlanViewRun run)
+    {
+        List<DimensionPlacementRequest> requests = Build(perimeterLines, roomLines, prepared, run);
+        return (requests, [.. requests.Select((request, index) => Fact(textLayout, request, index))]);
+    }
+
     private static List<DimensionPlacementRequest> Build(
         IReadOnlyList<DimLine> perimeterLines,
         IReadOnlyList<DimLine> roomLines,
@@ -120,11 +136,6 @@ internal static class DimensionPlacement
             }
 
             PreparedDimensionReferences selected = prepared[line.TraceId];
-            if (selected.UsesParallelFallback)
-            {
-                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + line.TraceId + " parallel-fallback " + selected.Faces.Count);
-            }
-
             XYZ direction = geometry.Direction;
             requests.Add(new DimensionPlacementRequest(
                 geometry,

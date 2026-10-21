@@ -559,7 +559,7 @@ internal static class DimensionAnalysis
     }
 
     // Выносные линии other, которые режут размерную линию chain. Совпавшая с выносной chain не считается.
-    private static int WitnessCrossings(ChainFact chain, ChainFact other, bool parallel)
+    internal static int WitnessCrossings(ChainFact chain, ChainFact other, bool parallel)
     {
         if (chain.Witnesses.Count < 2)
         {
@@ -586,7 +586,7 @@ internal static class DimensionAnalysis
         return crossings;
     }
 
-    private static bool IsParallel(ChainFact chain, ChainFact other)
+    internal static bool IsParallel(ChainFact chain, ChainFact other)
         => Math.Abs((chain.Dx * other.Dy) - (chain.Dy * other.Dx)) < ParallelSin;
 
     private static double AlongOverlapMm(ChainFact chain, ChainFact other)
