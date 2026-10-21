@@ -375,7 +375,7 @@ public static class PlanDimensionCoordinator
         var dialog = new Autodesk.Revit.UI.TaskDialog("AUTODIM")
         {
             MainInstruction = $"Удалить {count} линейных размеров, созданных не AUTODIM?",
-            MainContent = "Размеры вида (и основного вида, если вид зависимый), кроме заблокированных и по осям, будут заменены новыми. Отменить можно через Undo.",
+            MainContent = "Размеры вида (на зависимом виде — в его рамке), кроме заблокированных и по осям, будут заменены новыми. Отменить можно через Undo.",
             CommonButtons = Autodesk.Revit.UI.TaskDialogCommonButtons.Yes | Autodesk.Revit.UI.TaskDialogCommonButtons.No,
             DefaultButton = Autodesk.Revit.UI.TaskDialogResult.No,
         };

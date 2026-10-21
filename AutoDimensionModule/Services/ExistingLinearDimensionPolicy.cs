@@ -94,10 +94,42 @@ internal static class ExistingLinearDimensionPolicy
             dimensions.AddRange(collector
                 .OfClass(typeof(Dimension))
                 .Cast<Dimension>()
-                .Where(static dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear));
+                .Where(dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear
+                    && (owner.Id == view.Id || InCrop(dimension, view))));
         }
 
         return dimensions;
+    }
+
+    // Размеры зависимых видов принадлежат основному: берём только свой участок, иначе Run стирает соседние.
+    // shortcut: прямоугольник рамки (+ отступы рамки аннотаций), не её контур; при фигурной рамке — проверять по GetCropShape.
+    private static bool InCrop(Dimension dimension, View view)
+    {
+        if (!view.CropBoxActive)
+        {
+            return true;
+        }
+
+        BoundingBoxXYZ crop = view.CropBox;
+        XYZ min = crop.Min;
+        XYZ max = crop.Max;
+        if (view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE)?.AsInteger() == 1)
+        {
+            ViewCropRegionShapeManager shape = view.GetCropRegionShapeManager();
+            min -= new XYZ(shape.LeftAnnotationCropOffset, shape.BottomAnnotationCropOffset, 0);
+            max += new XYZ(shape.RightAnnotationCropOffset, shape.TopAnnotationCropOffset, 0);
+        }
+
+        XYZ local = crop.Transform.Inverse.OfPoint(Middle(dimension));
+        return local.X >= min.X && local.X <= max.X && local.Y >= min.Y && local.Y <= max.Y;
+    }
+
+    private static XYZ Middle(Dimension dimension)
+    {
+        DimensionSegmentArray segments = dimension.Segments;
+        return segments.Size == 0
+            ? dimension.Origin
+            : (segments.get_Item(0).Origin + segments.get_Item(segments.Size - 1).Origin) / 2;
     }
 
     private static void CollectOutlines(Dimension dimension, double cutZ, DimensionTextMetrics metrics, List<TextOutline> outlines)
