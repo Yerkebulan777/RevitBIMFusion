@@ -14,6 +14,10 @@ public static class GeometryHelper
     public static void ClearRoomPolygonCache() => _roomPolygonCache.Clear();
 
 
+    /// <summary>Зарегистрированные контуры помещений в порядке регистрации.</summary>
+    public static IReadOnlyDictionary<ElementId, List<List<XYZ>>> RoomPolygons => _roomPolygonCache;
+
+
     /// <summary>
     /// Регистрирует контуры finish-границы: внешний контур + внутренние «дыры» (колонны и т.п.).
     /// Внешний (наибольшая площадь) нормализуется в CCW, внутренние — в CW —

@@ -60,6 +60,7 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextMetrics.cs" Link="Services\DimensionTextMetrics.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanTextForecast.cs" Link="Services\PlanTextForecast.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\TextLayout\RoomPointIndex.cs" Link="Services\TextLayout\RoomPointIndex.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanOutline.cs" Link="Services\PlanOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionResult.cs" Link="Core\DimensionResult.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />

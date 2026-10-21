@@ -291,6 +291,11 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", textLayout.Solve);
+                if (algorithm.AnalysisEnabled)
+                {
+                    DimensionRunProfile.Time("Раскладка по полосам (замер)", textLayout.MeasureBands);
+                }
+
                 if (algorithm.DebugEnabled[DimStep.Analysis])
                 {
                     forecast = textLayout.Forecast(solved);

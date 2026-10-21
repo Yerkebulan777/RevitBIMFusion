@@ -1,3 +1,4 @@
+using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Services.TextLayout;
@@ -19,8 +20,13 @@ internal sealed class DimensionTextLayoutSession(
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
-    private readonly Dictionary<LabelPoint, ElementId?> _roomAtPoint = [];
+    private RoomPointIndex<ElementId>? _rooms;
     private bool? _hasRooms;
+
+    // Замер к шагу 1: запросы помещения точки и их время; счётчики полной раскладки.
+    private readonly System.Diagnostics.Stopwatch _roomQueryTime = new();
+    private int _roomQueries;
+    private string _solveCost = string.Empty;
 
     // Тот же кэш читает ReferenceLedger до NewDimension.
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
@@ -31,7 +37,8 @@ internal sealed class DimensionTextLayoutSession(
 
     // Landed — цепочка с гранями, принятыми NewDimension: по ней Snapshot сверяет прогноз подписей.
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes TextAxes, ChainFact? Landed);
-    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot)
+    // Home — помещение центра сегмента (или найденное пробой вдоль); null — вне помещений.
+    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot, ElementId? Home)
     {
         internal LabelQuad Contour { get; set; }
     }
@@ -108,7 +115,66 @@ internal sealed class DimensionTextLayoutSession(
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
-        return LabelBatchLayout.Run(labels, obstacles);
+        (int queries, double roomMs) = (_roomQueries, _roomQueryTime.Elapsed.TotalMilliseconds);
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles);
+        _solveCost = Cost(result.ObstacleChecks, result.PlacedConflictChecks, result.CandidateCount, _roomQueries - queries, _roomQueryTime.Elapsed.TotalMilliseconds - roomMs);
+        return result;
+    }
+
+    private static string Cost(long obstacleRejects, long placedChecks, long candidates, int roomQueries, double roomMs) =>
+        $"отказов по препятствию {obstacleRejects}, проверок с текстом {placedChecks}, кандидатов {candidates}, " +
+        $"запросов помещения {roomQueries} ({roomMs.ToString("0", CultureInfo.InvariantCulture)} мс)";
+
+    // Замер к шагу 1 планирования: та же раскладка, но отдельно по полосам «помещение × ось».
+    // Полоса цепочки — помещение большинства её подписей; результат не применяется.
+    internal void MeasureBands()
+    {
+        var bands = _pending
+            .Select(static (pending, index) => (pending, index))
+            .GroupBy(static item => item.pending.Label.ChainId)
+            .GroupBy(static chain => (
+                Room: chain.GroupBy(static item => item.pending.Home is { } home ? ElementIdHelper.GetRaw(home) : -1)
+                    .OrderByDescending(static room => room.Count())
+                    .ThenBy(static room => room.Key)
+                    .First().Key,
+                Axis: Math.Abs(chain.First().pending.Label.Along.X) >= Math.Abs(chain.First().pending.Label.Along.Y) ? "H" : "V"))
+            .Select(static band => (band.Key, Indexes: band.SelectMany(static chain => chain).Select(static item => item.index).ToArray()))
+            .ToList();
+        if (bands.Count == 0)
+        {
+            return;
+        }
+
+        var times = new List<(double Ms, string Band, int Labels, int Unresolved)>(bands.Count);
+        var stopwatch = new System.Diagnostics.Stopwatch();
+        (int queries, double roomMs) = (_roomQueries, _roomQueryTime.Elapsed.TotalMilliseconds);
+        long obstacleRejects = 0, placedChecks = 0, candidates = 0;
+        foreach (var band in bands)
+        {
+            IReadOnlyList<LayoutLabel> labels = Array.ConvertAll(band.Indexes, index => _pending[index].Label);
+            IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = Array.ConvertAll(band.Indexes, index => (IReadOnlyList<LabelQuad>)_pending[index].Obstacles.Frames);
+            stopwatch.Restart();
+            LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles);
+            stopwatch.Stop();
+            obstacleRejects += result.ObstacleChecks;
+            placedChecks += result.PlacedConflictChecks;
+            candidates += result.CandidateCount;
+            string name = (band.Key.Room < 0 ? "вне помещений" : band.Key.Room.ToString(CultureInfo.InvariantCulture)) + "/" + band.Key.Axis;
+            times.Add((stopwatch.Elapsed.TotalMilliseconds, name, labels.Count, result.UnresolvedCount));
+        }
+
+        double[] sorted = [.. times.Select(static time => time.Ms).OrderBy(static ms => ms)];
+        double Percentile(double share) => sorted[Math.Max(0, (int)Math.Ceiling(share * sorted.Length) - 1)];
+        string slowest = string.Join("; ", times.OrderByDescending(static time => time.Ms).Take(5)
+            .Select(static time => $"{time.Band} {Format(time.Ms)} мс ({time.Labels} подп., не разложено {time.Unresolved})"));
+        string message = $"Раскладка по полосам (к шагу 1): полос {times.Count}, подписей {times.Sum(static time => time.Labels)}, " +
+            $"не разложено {times.Sum(static time => time.Unresolved)}; мс на полосу: медиана {Format(Percentile(0.5))}, p90 {Format(Percentile(0.9))}, " +
+            $"макс {Format(sorted[^1])}, сумма {Format(sorted.Sum())}; самые медленные: {slowest}";
+        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
+        string bandCost = Cost(obstacleRejects, placedChecks, candidates, _roomQueries - queries, _roomQueryTime.Elapsed.TotalMilliseconds - roomMs);
+        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), $"Стоимость раскладки: весь вид — {_solveCost}; сумма полос — {bandCost}", null);
+
+        static string Format(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
 
     internal LabelQuad[] Forecast(LabelLayoutResult result) =>
@@ -329,7 +395,7 @@ internal sealed class DimensionTextLayoutSession(
         ElementId?[] homes = [.. handles.ConvertAll(handle =>
         {
             XYZ at = handle is null ? dimension.Origin : handle.Origin;
-            return RoomAt(document, new LabelPoint(at.X, at.Y));
+            return RoomAt(new LabelPoint(at.X, at.Y));
         })];
         bool[] inRoom = [.. homes.Select(static home => home is not null)];
 
@@ -351,7 +417,7 @@ internal sealed class DimensionTextLayoutSession(
                     alongPoint,
                     UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm),
                     UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm) * LabelRoomAlongProbe.MaxAlongProbeMultiples,
-                    point => RoomAt(document, point));
+                    point => RoomAt(point));
             }
 
             var label = new LayoutLabel(
@@ -371,12 +437,12 @@ internal sealed class DimensionTextLayoutSession(
             {
                 GlyphLift = metrics.GlyphLift,
                 RoomAlong = roomAlong,
-                StaysInRoom = home is not null ? point => NearRoom(document, point, home)
+                StaysInRoom = home is not null ? point => NearRoom(point, home)
                     : HasRooms(document) ? null
                     : LayoutLabel.AnyPoint,
             };
             LabelCandidate snapshot = LabelCandidates.Default(label);
-            var pending = new PendingText(dimension, segment, label, obstacles, snapshot) { Contour = snapshot.Frame };
+            var pending = new PendingText(dimension, segment, label, obstacles, snapshot, home) { Contour = snapshot.Frame };
             _pending.Add(pending);
             _byKey[snapshot.TextKey] = pending;
         }
@@ -391,9 +457,9 @@ internal sealed class DimensionTextLayoutSession(
             .Any(static room => room.Area > 0);
 
     // В помещении: центр рамки в нём или помещение ближе RoomProbeMm (проба по кругу).
-    private bool NearRoom(Document document, LabelPoint point, ElementId home)
+    private bool NearRoom(LabelPoint point, ElementId home)
     {
-        if (RoomAt(document, point) == home)
+        if (RoomAt(point) == home)
         {
             return true;
         }
@@ -401,7 +467,7 @@ internal sealed class DimensionTextLayoutSession(
         double reach = UnitManager.MmToFoot(LabelLayoutConfig.RoomProbeMm);
         foreach ((double x, double y) in RoomProbes)
         {
-            if (RoomAt(document, new LabelPoint(point.X + (reach * x), point.Y + (reach * y))) == home)
+            if (RoomAt(new LabelPoint(point.X + (reach * x), point.Y + (reach * y))) == home)
             {
                 return true;
             }
@@ -410,25 +476,26 @@ internal sealed class DimensionTextLayoutSession(
         return false;
     }
 
-    private ElementId? RoomAt(Document document, LabelPoint point)
+    // Контуры finish-границы помещений уровня вида (RoomBoundaryCollector) вместо GetRoomAtPoint: тот на каждый вызов ходит в Revit.
+    private ElementId? RoomAt(LabelPoint point)
     {
-        if (_roomAtPoint.TryGetValue(point, out ElementId? cached))
-        {
-            return cached;
-        }
-
-        ElementId? id = null;
-        try
-        {
-            id = document.GetRoomAtPoint(new XYZ(point.X, point.Y, hosts.CutElevation))?.Id;
-        }
-        catch (Autodesk.Revit.Exceptions.ArgumentException)
-        {
-            // GetRoomAtPoint бросает ArgumentException на NaN/Inf.
-        }
-
-        _roomAtPoint.Add(point, id);
+        _rooms ??= RoomIndex();
+        _roomQueries++;
+        _roomQueryTime.Start();
+        ElementId? id = _rooms.At(point);
+        _roomQueryTime.Stop();
         return id;
+    }
+
+    private static RoomPointIndex<ElementId> RoomIndex()
+    {
+        var rooms = new RoomPointIndex<ElementId>();
+        foreach (KeyValuePair<ElementId, List<List<XYZ>>> room in GeometryHelper.RoomPolygons)
+        {
+            rooms.Add(room.Key, room.Value.Select(static loop => loop.Select(static point => new LabelPoint(point.X, point.Y))));
+        }
+
+        return rooms;
     }
 
     // Проверка правильности Apply: записанная позиция должна совпасть с планом. Нечитаемая позиция — отдельный факт.
