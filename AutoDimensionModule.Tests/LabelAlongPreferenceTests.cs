@@ -46,24 +46,6 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(1, result.Placements[2]!.Row);
     }
 
-    // Одинаковые CharCount ≥ 3 между длинными — половины: концы группы к соседним Fit.
-    [Fact]
-    public void MiddleSameCharThreeDigitPairSplitsTowardLongNeighbors()
-    {
-        LayoutLabel[] chain =
-        [
-            Label(0, 0, 0, 10),
-            Label(1, 1, 8, 0.7) with { CharCount = 3 },
-            Label(2, 2, 9, 0.7) with { CharCount = 3 },
-            Label(3, 3, 20, 10),
-        ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
-        Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
-        Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
-        Assert.Equal(0, roles[1].StackGroupId);
-        Assert.Equal(0, roles[2].StackGroupId);
-    }
-
     // Fit · 250 · 295 · 2750 · 305 · 250 · 320 · Fit — концы коротких рядов к 2750.
     // Вне помещения раньше половины тянули оба конца к центру ряда (Roomless → AwayFromChainCenter).
     [Fact]

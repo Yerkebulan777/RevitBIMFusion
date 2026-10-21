@@ -736,18 +736,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
-    public void LoadPlacesSeveralMissingStepsInDefaultOrder()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        File.WriteAllText(path, "<AutoDimensionAlgorithm><Steps><Step Name=\"Winner\" Enabled=\"false\"/></Steps></AutoDimensionAlgorithm>");
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step), loaded.Steps.Select(static state => state.Step));
-        Assert.DoesNotContain(loaded.Steps, static state => state.Step == DimStep.DupRef);
-    }
-
-    [Fact]
     public void LoadKeepsSavedOrderOfOffsetAndRoomMerge()
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");

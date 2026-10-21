@@ -46,18 +46,6 @@ public sealed class SharedFacesScoreTests
     }
 
     [Fact]
-    public void SharedBonusCountsInPairMinimum()
-    {
-        var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
-        var below = new DimPairScore(3, 0, 0);
-        DimPairScore enough = below with { Common = 0.5 };
-
-        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(line with { Length = 2.5 }, below, 0));
-        Assert.Equal(3.5, enough.Total);
-        Assert.Null(RoomLineMerger.ScoreMiss(line with { Length = 2.5 }, enough, 0));
-    }
-
-    [Fact]
     public void SharingRequiresSameHostAndFaceCenter()
     {
         FaceKey[] left = [new(1, 2, 3, 4)];

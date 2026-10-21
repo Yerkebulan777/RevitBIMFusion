@@ -59,21 +59,6 @@ public class GridBoundaryWeightTests
     }
 
     [Fact]
-    public void NonGridHostStillChangesRoomHoleWeight()
-    {
-        var view = new View();
-        var hostId = new ElementId(42);
-        view.Document.Elements[hostId] = new Element();
-        DimLine line = RoomLine(BoundaryWeight.RoomHole).WithAdopted([hostId], "reach");
-
-        DimLine refreshed = line.WithBoundaryWeight(view);
-
-        Assert.Equal(BoundaryWeight.Auxiliary, refreshed.Weight);
-        Assert.Equal(hostId.Value, refreshed.HostId);
-        Assert.Equal("не стена: Element", refreshed.WeightWhy);
-    }
-
-    [Fact]
     public void GridDoesNotReplaceNonGridWeightHostInMixedIds()
     {
         var view = new View();

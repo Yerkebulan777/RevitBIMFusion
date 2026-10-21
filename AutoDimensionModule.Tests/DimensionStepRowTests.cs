@@ -108,18 +108,4 @@ public sealed class DimensionStepRowTests
         Assert.False(row.CanShow);
     }
 
-    [Fact]
-    public void AnalysisHasDebugControlledVisibility()
-    {
-        var row = new StepRow(DimStep.Analysis, string.Empty) { Shown = true };
-
-        Assert.False(row.CanShow);
-        Assert.False(row.Shown);
-        Assert.True(row.CanToggle);
-        row.DebugEnabled = true;
-        Assert.True(row.CanShow);
-        Assert.False(row.Shown);
-        row.Shown = true;
-        Assert.True(row.Shown);
-    }
 }

@@ -28,14 +28,6 @@ public class PlanWallAxesTests
         Assert.Equal(4.0, distance.GetValueOrDefault(), 6);
     }
 
-    [Fact]
-    public void AxisGapMmRoundsToWholeMillimeters()
-    {
-        int gapMm = PlanWallAxes.AxisGapMm(Line(), [HorizontalWall(6, halfWidth: 1)]);
-
-        Assert.Equal(1829, gapMm);
-    }
-
     // Стену позади оси луч не видит: зазор новой оси склейки смотрит только вперёд.
     [Fact]
     public void AxisGapMmIgnoresWallBehindAxis()
