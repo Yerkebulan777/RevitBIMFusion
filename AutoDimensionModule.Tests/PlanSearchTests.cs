@@ -143,6 +143,20 @@ public class PlanSearchTests
     }
 
     [Fact]
+    public void MoveWorseInXOrOtherCoverageIsNotSimulated()
+    {
+        var simulated = new List<int>();
+        PlanKey Key(int[] c) => new(U: c[0] == 0 ? 3 : 0, C: 0, H: c[0] == 2 ? 4 : 5, X: c[0] == 1 ? 1 : 0);
+        PlanResult result = Run([Chain(1, 0, 100, 200, 300)], c => { simulated.Add(c[0]); return Key(c); }, trialMoves: int.MaxValue, screen: Key);
+
+        Assert.Equal([3], result.Choice);
+        Assert.DoesNotContain(1, simulated);
+        Assert.DoesNotContain(2, simulated);
+        Assert.Equal(4, result.Pruned); // оси 1 и 2 в обоих проходах
+        Assert.Equal(0, result.WinnerRank);
+    }
+
+    [Fact]
     public void RepeatedChoiceIsNotSimulatedTwice()
     {
         int calls = 0;

@@ -28,6 +28,8 @@ internal sealed class DimensionTextLayoutSession(
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private RoomPointIndex<ElementId>? _rooms;
+    // План размещения раскладывает те же подписи сотни раз: кандидаты дают те же точки.
+    private readonly Dictionary<(ElementId Home, double X, double Y), bool> _nearRoom = [];
     private bool? _hasRooms;
 
     // Замер к шагу 1: запросы помещения точки и их время; счётчики полной раскладки.
@@ -486,6 +488,9 @@ internal sealed class DimensionTextLayoutSession(
     // Препятствия подписей оси along — тот же кэш, что у Place.
     internal LabelObstacles ObstaclesAlong(XYZ along) => CollectObstacles(VectorHelper.CanonicalPlanAxis(along));
 
+    // Запросы помещения точки с начала сессии и их время: план размещения пишет свою долю.
+    internal (int Queries, double Ms) RoomCost => (_roomQueries, _roomQueryTime.Elapsed.TotalMilliseconds);
+
     // Помещение точки плана — RoomPointIndex (план размещения: фильтр оси по помещению).
     internal ElementId? RoomOf(LabelPoint point) => RoomAt(point);
 
@@ -499,6 +504,16 @@ internal sealed class DimensionTextLayoutSession(
 
     // В помещении: центр рамки в нём или помещение ближе RoomProbeMm (проба по кругу).
     private bool NearRoom(LabelPoint point, ElementId home)
+    {
+        if (!_nearRoom.TryGetValue((home, point.X, point.Y), out bool near))
+        {
+            near = _nearRoom[(home, point.X, point.Y)] = ProbeRoom(point, home);
+        }
+
+        return near;
+    }
+
+    private bool ProbeRoom(LabelPoint point, ElementId home)
     {
         if (RoomAt(point) == home)
         {

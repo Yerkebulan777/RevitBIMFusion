@@ -69,6 +69,8 @@ internal static class DimensionPlan
         int simulations = 0, screens = 0;
         var moved = new Dictionary<int, double>();
         var layoutTime = new System.Diagnostics.Stopwatch();
+        (int Queries, double Ms) roomsBefore = session.RoomCost;
+        int pruned = 0, winnerRank = -1;
         int[][] components = PlanGroups.Build(zones);
         // Связную группу крупнее PlanMaxGroup режем на куски; соседи куска раскладываются на уже выбранных осях.
         var pieces = components.SelectMany(group => PlanGroups.Split(group, zones, DimensionThresholds.PlanMaxGroup)
@@ -93,6 +95,8 @@ internal static class DimensionPlan
                 TrialMoves);
             simulations += result.Simulations;
             screens += result.Screens;
+            pruned += result.Pruned;
+            winnerRank = Math.Max(winnerRank, result.WinnerRank);
             Count(stops, result.Stop);
             for (int j = 0; j < group.Length; j++)
             {
@@ -123,9 +127,12 @@ internal static class DimensionPlan
         int[] sizes = [.. pieces.Select(static piece => piece.Piece.Length).OrderBy(static size => size)];
         string groups = sizes.Length == 0 ? "0" : $"{components.Length} → кусков {sizes.Length} (цепочек: медиана {sizes[sizes.Length / 2]}, макс {sizes[^1]}; соседей макс {pieces.Max(static piece => piece.Context.Length)})";
         string perLayout = simulations == 0 ? "—" : Format(layoutTime.Elapsed.TotalMilliseconds / simulations);
+        (int Queries, double Ms) rooms = session.RoomCost;
         string message = $"План размещения: цепочек {chains.Count}, групп {groups}, сдвинуто осей {moved.Count}, " +
-            $"пробных раскладок {simulations} из {budget} (мс на раскладку {perLayout}), отсевов {screens}; весь вид {Describe(viewBefore)} → {Describe(viewAfter)}, план {verdict}; " +
-            "остановки: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value));
+            $"пробных раскладок {simulations} из {budget} (мс на раскладку {perLayout}), отсевов {screens}, из них без раскладки по X/H {pruned}, худшее место принятого хода в отсеве {winnerRank}; " +
+            $"весь вид {Describe(viewBefore)} → {Describe(viewAfter)}, план {verdict}; " +
+            "остановки: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value)) +
+            $"; время ключа, мс: {simulator.Times}, помещения точки {rooms.Queries - roomsBefore.Queries} запросов {Format(rooms.Ms - roomsBefore.Ms)}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         int forecastLabels = simulator.LastLabels;
         if (moved.Count == 0)
@@ -218,6 +225,12 @@ internal static class DimensionPlan
     private sealed class Simulator(Document document, DimensionTextLayoutSession session, IReadOnlyList<Chain> chains)
     {
         private readonly Dictionary<(int Chain, int Axis, string Keep), List<LayoutLabel>> _labels = [];
+        private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
+        private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
+
+        // Доли ключа по всем вызовам (раскладка и отсев): где тратится время пробы.
+        internal string Times => $"грани {Format(_ledger.Elapsed.TotalMilliseconds)}, подписи {Format(_build.Elapsed.TotalMilliseconds)}, " +
+            $"пересечения {Format(_crossings.Elapsed.TotalMilliseconds)}, раскладка {Format(_layout.Elapsed.TotalMilliseconds)}, конфликты {Format(_conflicts.Elapsed.TotalMilliseconds)}";
 
         // Выбранная ось каждой цепочки (индекс в AxesMm): соседи куска и остальной вид — на ней.
         internal int[] Current { get; } = new int[chains.Count];
@@ -246,6 +259,7 @@ internal static class DimensionPlan
                 axes[group[j]] = choice[j];
             }
 
+            _ledger.Start();
             ChainFact[] facts = [.. chains.Select((chain, i) => chain.Fact with { PerpMm = chain.AxesMm[axes[i]] })];
             var ledger = new ReferenceLedger.Placement(facts);
             int[] rank = new int[chains.Count];
@@ -258,7 +272,9 @@ internal static class DimensionPlan
             ChainFact[] kept = [.. facts.Select((fact, i) => fact with { Witnesses = [.. fact.Witnesses.Where((_, k) => keep[i][k])] })];
             int coverage = kept.SelectMany(static fact => fact.Witnesses.Select(witness =>
                 (witness.HostId, Math.Round(witness.AlongMm), Math.Abs(fact.Dx) >= Math.Abs(fact.Dy)))).Distinct().Count();
+            _ledger.Stop();
 
+            _build.Start();
             var inGroup = new HashSet<int>(group);
             int[] members = [.. group.Concat(context).OrderBy(m => rank[m])];
             var labels = new List<LayoutLabel>();
@@ -275,6 +291,8 @@ internal static class DimensionPlan
                 }
             }
 
+            _build.Stop();
+            _crossings.Start();
             int crossings = 0;
             foreach (int a in members)
             {
@@ -284,12 +302,14 @@ internal static class DimensionPlan
                 }
             }
 
+            _crossings.Stop();
+            _layout.Start();
             LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.Default)];
             LabelQuad[] frames = [.. snapshots.Select(static snapshot => snapshot.Frame)];
             int unresolved = 0;
             if (layout && labels.Count > 0)
             {
-                LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles);
+                LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, _indexes);
                 unresolved = result.UnresolvedCount;
                 frames = LabelForecast.Frames(result.Plans, snapshots);
                 for (int i = 0; i < labels.Count && i < result.Placements.Length; i++)
@@ -301,8 +321,12 @@ internal static class DimensionPlan
                 }
             }
 
+            _layout.Stop();
             LastLabels = labels.Count;
-            return new PlanKey(unresolved, Conflicts(frames, owners), coverage, crossings, M: shift);
+            _conflicts.Start();
+            int conflicts = Conflicts(frames, owners);
+            _conflicts.Stop();
+            return new PlanKey(unresolved, conflicts, coverage, crossings, M: shift);
         }
 
         // Уникальные пары пересекающихся рамок + рамка × препятствие своей оси.

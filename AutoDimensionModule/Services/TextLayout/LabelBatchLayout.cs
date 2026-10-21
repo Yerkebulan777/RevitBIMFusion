@@ -6,7 +6,7 @@ internal static class LabelBatchLayout
 {
     private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow, int LockedIndex);
 
-    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, LabelRole[] roles)
+    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, LabelRole[] roles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> indexes)
     {
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
         internal readonly IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles = obstacles;
@@ -14,7 +14,7 @@ internal static class LabelBatchLayout
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal readonly LabelRole[] Roles = roles;
         internal readonly LabelTrace[] Traces = [.. labels.Select(static _ => new LabelTrace())];
-        internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = [];
+        internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = indexes;
         internal readonly Dictionary<string, LabelCandidate>[] Created = new Dictionary<string, LabelCandidate>[labels.Count];
         internal readonly Dictionary<int, StackColumn> StackColumns = [];
         internal readonly Dictionary<int, int[]> EdgeAnchors = [];
@@ -24,7 +24,8 @@ internal static class LabelBatchLayout
         internal int OversizedObstacleCount;
     }
 
-    internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles)
+    // indexes — индексы препятствий между вызовами (план размещения раскладывает те же списки сотни раз); сетка влияет только на скорость.
+    internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null)
     {
         if (labels.Count == 0)
         {
@@ -33,7 +34,7 @@ internal static class LabelBatchLayout
 
         LabelRole[] roles = LabelClassifier.Classify(labels);
         LayoutLabel[] released = [.. labels.Select((label, i) => roles[i].IgnoresRoom ? label with { StaysInRoom = LayoutLabel.AnyPoint } : label)];
-        var batch = new Batch(released, obstacles, roles);
+        var batch = new Batch(released, obstacles, roles, indexes ?? []);
         Prepare(batch);
         Place(batch);
         return BuildResult(batch);

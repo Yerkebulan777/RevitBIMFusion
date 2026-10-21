@@ -18,7 +18,8 @@ internal readonly record struct PlanKey(int U, int C, int H, int X, double S = 1
 // Цепочка для поиска: оси-кандидаты в мм (индекс 0 — baseline) и шаг ряда. Отсев осей — до поиска.
 internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm);
 
-internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, string Stop, int Simulations, int Screens);
+// Pruned — ходы, отсеянные без раскладки по X/H; WinnerRank — худшее место принятого хода в порядке отсева (−1 — ходов не было).
+internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, string Stop, int Simulations, int Screens, int Pruned = 0, int WinnerRank = -1);
 
 // Зоны влияния цепочек → группы. Группа — индексы цепочек по возрастанию; группы — по первому индексу.
 internal static class PlanGroups
@@ -93,6 +94,7 @@ internal static class PlanGroups
 }
 
 // Поиск осей одной группы (раздел 7 Planning). Чистый: simulate — раскладка варианта, screen — ключ без раскладки.
+// X и H у screen те же, что у simulate (от раскладки не зависят): ход с X хуже baseline или другим H не раскладывается.
 // Выбор — индекс оси в AxesMm для каждой цепочки группы.
 internal static class PlanSearch
 {
@@ -109,7 +111,7 @@ internal static class PlanSearch
         int[]? stack = null)
     {
         var simulated = new Dictionary<string, PlanKey>();
-        int screens = 0;
+        int screens = 0, pruned = 0, winnerRank = -1;
         int[] current = new int[chains.Count];
         PlanKey? Simulate(int[] choice)
         {
@@ -129,7 +131,7 @@ internal static class PlanSearch
 
         PlanKey baseline = Simulate(current) ?? default;
         PlanKey best = baseline;
-        PlanResult Done(string stop) => new([.. current], best, baseline, stop, simulated.Count, screens);
+        PlanResult Done(string stop) => new([.. current], best, baseline, stop, simulated.Count, screens, pruned, winnerRank);
         if (simulated.Count == 0)
         {
             return Done("budget");
@@ -182,14 +184,19 @@ internal static class PlanSearch
             {
                 var screened = candidates.Select(choice => (Choice: choice, Key: screen(choice))).ToList();
                 screens += screened.Count;
-                List<int[]> trials = [.. screened
+                // Точно: Keeps требует X ≤ baseline и тот же H, а их раскладка не меняет.
+                var allowed = screened.Where(move => move.Key.X <= baseline.X && move.Key.H == baseline.H).ToList();
+                pruned += screened.Count - allowed.Count;
+                List<int[]> trials = [.. allowed
                     .OrderByDescending(static move => move.Key)
                     .Take(trialMoves)
                     .Select(static move => move.Choice)];
                 int[]? winner = null;
+                int rank = -1;
                 PlanKey winnerKey = best;
-                foreach (int[] choice in trials)
+                for (int t = 0; t < trials.Count; t++)
                 {
+                    int[] choice = trials[t];
                     if (Simulate(choice) is not PlanKey key)
                     {
                         return "budget";
@@ -199,6 +206,7 @@ internal static class PlanSearch
                     {
                         winner = choice;
                         winnerKey = key;
+                        rank = t;
                     }
                 }
 
@@ -207,6 +215,7 @@ internal static class PlanSearch
                     current = winner;
                     best = winnerKey;
                     moved = true;
+                    winnerRank = Math.Max(winnerRank, rank);
                 }
 
                 return null;
