@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public class PairTextPackingTests
 {
-    private static readonly LabelMetrics Metrics = new(0.1, 0.3) { TextOffset = 0.03 };
+    private static readonly LabelMetrics Metrics = new(0.1, 0.3) { GlyphLift = 0.03 };
     private static readonly PairTextPacking.Frame Frame = new(new LabelPoint(1, 0), new LabelPoint(0, 1), 0);
 
     [Fact]
@@ -56,7 +56,7 @@ public class PairTextPackingTests
     [InlineData(750)]
     public void GapIsMeasuredAfterTextStack(double gapMm)
     {
-        double y = Metrics.TextOffset - Metrics.BottomOffset + Metrics.Height + gapMm / 304.8;
+        double y = Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height + gapMm / 304.8;
         var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [Wall(y)]);
         Assert.Equal(gapMm, GapMm(result), 6);
     }
@@ -99,7 +99,7 @@ public class PairTextPackingTests
         var along = new LabelPoint(alongX, alongY);
         LabelPoint normal = along.Perp;
         var frame = new PairTextPacking.Frame(along, normal, 8);
-        double y = 8 + Metrics.TextOffset - Metrics.BottomOffset + Metrics.Height + 500 / 304.8;
+        double y = 8 + Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height + 500 / 304.8;
         LabelPoint start = along * -10 + normal * y;
         LabelPoint end = along * 30 + normal * y;
         var wall = new PairTextPacking.Segment(start, end);
@@ -209,7 +209,7 @@ public class PairTextPackingTests
         {
             DimensionThresholds.PairWallBufferMinMm = 0;
             DimensionThresholds.PairWallBufferMaxMm = 0;
-            double y = Metrics.TextOffset - Metrics.BottomOffset + Metrics.Height;
+            double y = Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height;
             var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [Wall(y)]);
             Assert.Equal(0, result.Space.GapFt, 9);
         }
@@ -285,9 +285,9 @@ public class PairTextPackingTests
     [InlineData(0.1, 0.1)]
     public void TypeOffsetUsesLargerGapWithoutAddingIt(double typeOffset, double expectedOffset)
     {
-        LabelMetrics metrics = Metrics.WithTextOffset(typeOffset);
-        Assert.Equal(expectedOffset, metrics.TextOffset, 9);
-        double wallY = expectedOffset - Metrics.BottomOffset + Metrics.Height + 500 / 304.8;
+        LabelMetrics metrics = Metrics.AnchoredAtLine(typeOffset);
+        Assert.Equal(expectedOffset, metrics.GlyphLift, 9);
+        double wallY = expectedOffset - Metrics.BottomPad + Metrics.Height + 500 / 304.8;
         var result = Evaluate(new PairTextPacking(), [0, 10], Frame, metrics, [Wall(wallY)]);
         Assert.Equal(500, GapMm(result), 6);
     }
@@ -297,8 +297,8 @@ public class PairTextPackingTests
     [InlineData(0.5)]
     public void ForecastStripsNeverStartBelowTheAxis(double typeOffset)
     {
-        // Как PackingMetrics: отступ типа в нижнем паде эталона плюс подъём TextOffset.
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 1, typeOffset: typeOffset).WithTextOffset(typeOffset);
+        // Как PackingMetrics: отступ типа в нижнем паде эталона плюс подъём GlyphLift.
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 1, typeOffset: typeOffset).AnchoredAtLine(typeOffset);
         var scorer = new PairTextPacking();
         LabelQuad[] quads = scorer.Evaluate([0, 10], Frame, metrics, [Wall(10)], [3], includeForecast: true).Forecast;
         Assert.NotEmpty(quads);
@@ -312,7 +312,7 @@ public class PairTextPackingTests
         var packing = scorer.Evaluate([0, 1, 10], Frame, Metrics, [], [3, 3]);
         var partition = new PairTextPacking.Segment(new(1, -1), new(1, 10));
         PairTextPacking.BufferSpace openRoom = scorer.MeasureSpace(Frame, Metrics, [partition, Wall(-0.5)], packing.Rows);
-        double wallY = Metrics.TextOffset - Metrics.BottomOffset + Metrics.Height + 500 / 304.8;
+        double wallY = Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height + 500 / 304.8;
         PairTextPacking.BufferSpace limitedRoom = scorer.MeasureSpace(Frame, Metrics, [partition, Wall(wallY)], packing.Rows);
         Assert.Equal(1, packing.Rows);
         Assert.Equal(1, packing.DensityRows);
@@ -430,7 +430,7 @@ public class PairTextPackingTests
     [Fact]
     public void GapUsesHeightOfTheTextUnderThatWall()
     {
-        double height = Metrics.TextOffset + Metrics.Height - Metrics.BottomOffset;
+        double height = Metrics.GlyphLift + Metrics.Height - Metrics.BottomPad;
         double wallY = height + 500 / 304.8;
         var wall = new PairTextPacking.Segment(new(5, wallY), new(15, wallY));
         var result = Evaluate(new PairTextPacking(), [0, 0.1, 0.2, 0.3, 20], Frame, Metrics, [wall]);
@@ -442,7 +442,7 @@ public class PairTextPackingTests
     [Fact]
     public void TwoRowsOfTwoPointFiveMillimetreTextFitWithin2500Millimetres()
     {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(250 / 304.8) with { TextOffset = 75 / 304.8 };
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(250 / 304.8) with { GlyphLift = 75 / 304.8 };
         double[] references = [0, 900 / 304.8, 950 / 304.8, 4000 / 304.8];
         var result = new PairTextPacking().Evaluate(references, Frame, metrics, [Wall(2500 / 304.8)], [3, 2, 4]);
         Assert.Equal(2, result.Rows);
@@ -458,7 +458,7 @@ public class PairTextPackingTests
     [InlineData(750)]
     public void RaisedTextGapUsesTopOfItsOwnFrame(double gapMm)
     {
-        double top = Metrics.TextOffset + Metrics.Height + LabelLayoutConfig.DefaultRowPitch(Metrics.Height);
+        double top = Metrics.GlyphLift + Metrics.Height + LabelLayoutConfig.DefaultRowPitch(Metrics.Height);
         var wall = new PairTextPacking.Segment(new(9, top + gapMm / 304.8), new(11, top + gapMm / 304.8));
         var result = Evaluate(new PairTextPacking(), [0, 10, 10.1, 20], Frame, Metrics, [wall]);
         // Стена занимает 2 фута из области длиной 10,35 фута; остальная область свободна.

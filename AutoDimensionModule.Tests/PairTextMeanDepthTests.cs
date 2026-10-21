@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class PairTextMeanDepthTests
 {
-    private static readonly LabelMetrics Metrics = new(0.1, 0.3) { TextOffset = 0.03 };
+    private static readonly LabelMetrics Metrics = new(0.1, 0.3) { GlyphLift = 0.03 };
     private static readonly PairTextPacking.Frame Frame = new(new(1, 0), new(0, 1), 0);
 
     [Theory]
@@ -21,7 +21,7 @@ public sealed class PairTextMeanDepthTests
         var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, reverse ? [far, near, near] : [near, far], [3]);
 
         Assert.Equal(1.85, result.Space.DepthFt, 9);
-        Assert.Equal(1.85 - Metrics.TextOffset - Metrics.Height, result.Space.GapFt, 9);
+        Assert.Equal(1.85 - Metrics.GlyphLift - Metrics.Height, result.Space.GapFt, 9);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class PairTextMeanDepthTests
     {
         var near = new PairTextPacking.Segment(new(4.985, 0.5), new(5.015, 0.5));
         var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [near], [3]);
-        double openDepth = Metrics.TextOffset + Metrics.Height + 750 / 304.8;
+        double openDepth = Metrics.GlyphLift + Metrics.Height + 750 / 304.8;
 
         Assert.Equal(0.1 * 0.5 + 0.9 * openDepth, result.Space.DepthFt, 9);
         Assert.True(GapMm(result) < 750);
@@ -122,7 +122,7 @@ public sealed class PairTextMeanDepthTests
         PairTextPacking.Segment[] boundary = [new(new(-100, 10), new(100, 10)),
             new(new(-0.375, 2.6), new(2.4125, 2.6)), new(new(2.4125, 0.5), new(100, 0.5))];
         var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
-        double height = Metrics.TextOffset + Metrics.Height;
+        double height = Metrics.GlyphLift + Metrics.Height;
         double expectedGapMm = (750 + (0.5 - height) * 304.8) / 2;
 
         Assert.Equal(expectedGapMm, GapMm(result), 6);
@@ -140,7 +140,7 @@ public sealed class PairTextMeanDepthTests
         }
 
         var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [slope], [3]);
-        double limit = Metrics.TextOffset + Metrics.Height + 750 / 304.8;
+        double limit = Metrics.GlyphLift + Metrics.Height + 750 / 304.8;
         double expected = limit - (limit - 0.5) * (limit - 0.5) / (2 * 4.5);
 
         Assert.Equal(expected, result.Space.DepthFt, 9);
@@ -157,7 +157,7 @@ public sealed class PairTextMeanDepthTests
         {
             DimensionThresholds.PairWallBufferMinMm = 0;
             DimensionThresholds.PairWallBufferMaxMm = 0;
-            double y = Metrics.TextOffset + Metrics.Height + gap;
+            double y = Metrics.GlyphLift + Metrics.Height + gap;
             var wall = new PairTextPacking.Segment(new(0, y), new(10, y));
             var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [wall], [3]);
 
@@ -177,7 +177,7 @@ public sealed class PairTextMeanDepthTests
         PairTextPacking.Segment[] boundary = [new(new(-100, 10), new(100, 10)),
             new(new(-0.375, 2), new(2.4125, 2)), new(new(2.4125, 0.5), new(100, 0.5))];
         var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
-        double height = Metrics.TextOffset + Metrics.Height;
+        double height = Metrics.GlyphLift + Metrics.Height;
         double limit = height + 750 / 304.8;
         // Полоса края [-0.375; 2.4125] сдвигается наружу ещё на 0.25 до последнего шага.
         double edgeDepth = (0.25 * limit + 2.5375 * 2) / 2.7875;

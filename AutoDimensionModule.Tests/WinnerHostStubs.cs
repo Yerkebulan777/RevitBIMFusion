@@ -78,7 +78,7 @@ namespace AutoDimensionModule.Services
                 return PackingResult(line);
             }
 
-            var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
+            var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
             int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
             return scorer.Evaluate(line, metrics, RoomBoundaries, fallback, [], characters, includeForecast);
         }

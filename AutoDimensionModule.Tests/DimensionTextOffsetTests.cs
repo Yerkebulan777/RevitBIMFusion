@@ -18,7 +18,7 @@ public sealed class DimensionTextOffsetTests
     {
         double height = UnitManager.MmToFoot(2.5 * scale);
         double offset = UnitManager.MmToFoot(0.8 * scale);
-        var metrics = new LabelMetrics(height, 3) { TextOffset = offset };
+        var metrics = new LabelMetrics(height, 3) { GlyphLift = offset };
         var point = new XYZ(10, 20, 0);
         TextOutline outline = metrics.CreateProxyOutline(point, new XYZ(x, y, 0));
         XyBox box = outline.ToQuad().Bounds;
@@ -27,7 +27,7 @@ public sealed class DimensionTextOffsetTests
         var normal = new LabelPoint(-along.Y, along.X);
         var label = new LayoutLabel(0, 0, 0, 10, position, position, along, normal, metrics.Width, metrics.Height)
         {
-            TextOffset = offset,
+            GlyphLift = offset,
         };
         LabelCandidate candidate = LabelCandidates.Default(label);
 
@@ -57,7 +57,7 @@ public sealed class DimensionTextOffsetTests
         var label = new LayoutLabel(0, 0, 0, 0.7, position, position, new LabelPoint(1, 0), new LabelPoint(0, -1), 3, 1);
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
         var original = LabelCandidates.Build(label, role);
-        var shifted = LabelCandidates.Build(label with { TextOffset = 0.4 }, role);
+        var shifted = LabelCandidates.Build(label with { GlyphLift = 0.4 }, role);
         Assert.NotEmpty(original);
         Assert.Equal(original.Count, shifted.Count);
         for (int i = 0; i < original.Count; i++)

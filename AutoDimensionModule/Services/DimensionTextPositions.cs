@@ -43,8 +43,8 @@ internal static class DimensionTextPositions
                 continue;
             }
 
-            XYZ segmentCenter = new(position.X, position.Y, cutZ);
-            segments.Add(new TextLayoutSegment(segment.Value.Value, segmentCenter, text));
+            XYZ textPosition = new(position.X, position.Y, cutZ);
+            segments.Add(new TextLayoutSegment(segment.Value.Value, textPosition, text));
             handles.Add(segment);
         }
 
@@ -67,8 +67,8 @@ internal static class DimensionTextPositions
             return false;
         }
 
-        XYZ wholeCenter = new(whole.X, whole.Y, cutZ);
-        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeCenter, wholeText));
+        XYZ wholeTextPosition = new(whole.X, whole.Y, cutZ);
+        segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeTextPosition, wholeText));
         handles.Add(null);
         return true;
     }

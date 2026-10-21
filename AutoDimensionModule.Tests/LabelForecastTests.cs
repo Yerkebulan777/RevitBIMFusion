@@ -14,7 +14,7 @@ public sealed class LabelForecastTests
         LabelPoint normal = along.Perp;
         LayoutLabel Label(int id) => new(id, id, 0, 10, default, default, along, normal, 4 + id, 1.3, 0.3, "chain" + id, 4)
         {
-            TextOffset = 0.3,
+            GlyphLift = 0.3,
         };
         LayoutLabel[] labels = [Label(0), Label(1)];
         LabelQuad wall = new(default, along, 20, 0.6);

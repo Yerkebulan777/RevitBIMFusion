@@ -165,7 +165,7 @@ internal sealed class PairTextPacking
         double alongPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height);
         for (int k = 0; k < _textCount; k++)
         {
-            double height = metrics.TextOffset - metrics.BottomOffset + metrics.Height + _packedRows[k] * rowPitch;
+            double height = metrics.GlyphLift - metrics.BottomPad + metrics.Height + _packedRows[k] * rowPitch;
             double limit = height + (maxGap > minGap ? maxGap : minGap + Tolerance);
             int firstStep = Math.Abs(_edgeSteps[k]);
             int lastStep = firstStep == 0 ? 0 : LabelLayoutConfig.MaxAlongSteps;

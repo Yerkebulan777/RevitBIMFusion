@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PairTextPackingBoundaryTests
 {
-    private static readonly LabelMetrics Metrics = new(0.1, 0.3) { TextOffset = 0.03 };
+    private static readonly LabelMetrics Metrics = new(0.1, 0.3) { GlyphLift = 0.03 };
 
     [Theory]
     [InlineData(false)]

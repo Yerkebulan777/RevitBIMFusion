@@ -273,7 +273,7 @@ internal static class LabelCandidates
         label.StaysInRoom is { } stays && !stays(FrameCenter(label, position)) ? 1 : 0;
 
     private static LabelPoint FrameCenter(LayoutLabel label, LabelPoint position) =>
-        position + (label.Along.Perp * (label.TextOffset - label.BottomOffset + (label.Height / 2)));
+        position + (label.Along.Perp * (label.GlyphLift - label.BottomPad + (label.Height / 2)));
 
     private static int AgainstPreferred(int sign, AlongDirection preferred)
     {

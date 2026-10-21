@@ -4,18 +4,20 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal readonly record struct LabelMetrics(double Height, double Width, double BottomOffset = 0)
+// Рамка подписи одного типа размера, фт. Опорная точка — TextPosition (или ось размера после AnchoredAtLine).
+// Поперёк вверх от опоры: GlyphLift до низа глифа; рамка = BottomPad + глиф + TopPad = Height, низ рамки на GlyphLift − BottomPad.
+internal readonly record struct LabelMetrics(double Height, double Width, double BottomPad = 0)
 {
-    internal double TextOffset { get; init; }
+    // Подъём низа глифа над опорной точкой.
+    internal double GlyphLift { get; init; }
+    // TEXT_DIST_TO_LINE × масштаб, ≥ 0: расстояние от оси размера до штатного TextPosition.
+    internal double TextToLineDistance { get; init; }
     internal double SidePad { get; init; }
     internal double TopPad { get; init; }
 
-    internal LabelMetrics WithTextOffset(double typeOffset)
-    {
-        double nonNegativeTypeOffset = Math.Max(0, typeOffset);
-        double textOffset = Math.Max(TextOffset, nonNegativeTypeOffset);
-        return this with { TextOffset = textOffset };
-    }
+    // Опора — ось размера, а не TextPosition: подъём не меньше отступа текста типа.
+    internal LabelMetrics AnchoredAtLine(double textToLineDistance)
+        => this with { GlyphLift = Math.Max(GlyphLift, Math.Max(0, textToLineDistance)) };
 }
 
 
@@ -31,8 +33,8 @@ internal static class LabelLayoutConfig
     internal const double FontAspectRatio = 0.65;
     internal const double SampleCharCount = 3;
 
-    // TEXT_DIST_TO_LINE уже в TextPosition.
-    internal const double TextLineGapHeightFactor = 0.3;
+    // GlyphLift от TextPosition: TEXT_DIST_TO_LINE уже в TextPosition.
+    internal const double GlyphLiftHeightFactor = 0.3;
     internal const double FirstAlongHeightFactor = 1.25;
     internal const double AlongPitchHeightFactor = 0.5;
     internal const double SegmentEndGapHeightFactor = 0.5;
@@ -125,7 +127,7 @@ internal static class LabelLayoutConfig
         double top = glyphHeight * ReferenceTopPadFactor;
         // Отступ текста типа входит в нижний пад и высоту поровну: верх эталона стоит, низ опускается.
         double bottom = (glyphHeight * ReferenceVerticalPadFactor) + Math.Max(0, typeOffset);
-        return new LabelMetrics(glyphHeight + top + bottom, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, bottom) { SidePad = side, TopPad = top };
+        return new LabelMetrics(glyphHeight + top + bottom, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, bottom) { SidePad = side, TopPad = top, TextToLineDistance = Math.Max(0, typeOffset) };
     }
 
 }

@@ -100,7 +100,7 @@ public sealed class DimensionAnalysisLayoutTests
         {
             Id = i, Sequence = i, Length = 0.05,
             Origin = new LabelPoint(i * 0.05, 0), DefaultPosition = new LabelPoint(i * 0.05, 0),
-            Width = metrics.Width, Height = metrics.Height, BottomOffset = metrics.BottomOffset,
+            Width = metrics.Width, Height = metrics.Height, BottomPad = metrics.BottomPad,
         })];
         LabelLayoutResult solved = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)Array.Empty<LabelQuad>())]);
         Assert.Equal(0, solved.UnresolvedCount);

@@ -17,7 +17,7 @@ internal sealed record PreparedDimensionReferences(
 internal readonly record struct DimensionPlacementRequest(
     Line Line,
     DimensionType Type,
-    TextLayoutChainAxes Layout,
+    TextLayoutChainAxes TextAxes,
     DimLine Source,
     PreparedDimensionReferences References);
 
@@ -31,7 +31,7 @@ internal static class DimensionPlacement
     // Созданные размеры и их линии — для шага 15 Анализ.
     internal static DimensionPlacementResult CreateDimensionsInOrder(
         ViewPlan view,
-        DimensionTextLayoutSession layout,
+        DimensionTextLayoutSession textLayout,
         IReadOnlyList<DimLine> perimeterLines,
         IReadOnlyList<DimLine> roomLines,
         IReadOnlyDictionary<int, PreparedDimensionReferences> prepared,
@@ -39,7 +39,7 @@ internal static class DimensionPlacement
     {
         DimLineJournal.Note(DimLineJournal.Dimensions, "miss: gone=нет элемента, level=не на GenLevel, skip=не стена и не ось, curtain=витраж, skew=ось не ||/⊥, grid=ось мимо, z=грань мимо CutZ, clip=проекция мимо отрезка, coplanar=та же плоскость, noface=нет граней, near=задавлена соседней гранью (порог NearbyParallelFaceMm), ends=оба торца, ledger=отдана другой цепочке");
         List<DimensionPlacementRequest> requests = Build(perimeterLines, roomLines, prepared, run);
-        ChainFact[] facts = [.. requests.Select((request, index) => Fact(layout, request, index))];
+        ChainFact[] facts = [.. requests.Select((request, index) => Fact(textLayout, request, index))];
         var ledger = new ReferenceLedger.Placement(facts);
         var created = new List<(DimLine Source, Dimension Dimension)>();
         var survivors = new DimLine?[requests.Count];
@@ -47,12 +47,12 @@ internal static class DimensionPlacement
         foreach (int index in ledger.Order)
         {
             DimensionPlacementRequest request = requests[index];
-            PreparedDimensionReferences placement = request.References;
+            PreparedDimensionReferences chainReferences = request.References;
             bool[] keep = ledger.Keep(index);
             bool referencesChanged = keep.Any(static kept => !kept);
             NoteGiven(requests, request.Source, keep, ledger.Owners[index]);
-            List<Reference> references = [.. placement.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
-            string miss = MissText(placement, keep);
+            List<Reference> references = [.. chainReferences.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
+            string miss = MissText(chainReferences, keep);
             DimLine? source = Trim(request.Source, facts[index], keep);
             if (source is null)
             {
@@ -72,7 +72,7 @@ internal static class DimensionPlacement
             if (PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId) is Dimension dimension)
             {
                 ExistingLinearDimensionPolicy.Mark(dimension);
-                bool[] landed = dimension.References.Size == references.Count ? keep : Landed(view.Document, placement.Faces, keep, dimension);
+                bool[] landed = dimension.References.Size == references.Count ? keep : Landed(view.Document, chainReferences.Faces, keep, dimension);
                 referencesChanged |= !landed.SequenceEqual(keep);
                 if (ledger.IsOwner(index))
                 {
@@ -80,7 +80,11 @@ internal static class DimensionPlacement
                 }
 
                 source = Trim(request.Source, facts[index], landed)!;
-                layout.Remember(dimension, request.Layout);
+                textLayout.Remember(dimension, request.TextAxes, facts[index] with
+                {
+                    TraceId = request.Source.TraceId,
+                    Witnesses = [.. facts[index].Witnesses.Where((_, k) => landed[k])],
+                });
                 created.Add((source, dimension));
                 DimLineJournal.NoteDimension(request.Source, ElementIdHelper.GetRaw(dimension.Id), miss);
             }
@@ -134,7 +138,7 @@ internal static class DimensionPlacement
     }
 
     // DimensionId — индекс запроса: при равенстве уступает поздняя. Зазор спереди — WallAxisGapMm линии.
-    private static ChainFact Fact(DimensionTextLayoutSession layout, DimensionPlacementRequest request, int index)
+    private static ChainFact Fact(DimensionTextLayoutSession textLayout, DimensionPlacementRequest request, int index)
     {
         XYZ direction = request.Line.Direction;
         XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
@@ -149,11 +153,11 @@ internal static class DimensionPlacement
                 IsCorner = request.Source.CornerFaceReferences.Contains(key),
             };
         })];
-        LabelMetrics glyph = layout.Metrics.Get(request.Type);
+        LabelMetrics typeMetrics = textLayout.Metrics.Get(request.Type);
         List<LabelFact> labels = ReferenceLedger.Labels(
             witnesses,
-            chars => UnitManager.FootToMm(glyph.ForText(new VisibleText(chars, Overridden: false)).Width),
-            UnitManager.FootToMm(glyph.Height));
+            chars => UnitManager.FootToMm(typeMetrics.ForText(new VisibleText(chars, Overridden: false)).Width),
+            UnitManager.FootToMm(typeMetrics.Height));
         return new ChainFact(
             index,
             request.Source.IsPerimeter,
@@ -208,13 +212,13 @@ internal static class DimensionPlacement
     }
 
     // Грань не дошла до NewDimension. ledger — отдана другой цепочке и там встала.
-    private static string MissText(PreparedDimensionReferences placement, bool[] keep)
+    private static string MissText(PreparedDimensionReferences prepared, bool[] keep)
     {
-        var parts = new SortedDictionary<long, string>(placement.Miss);
+        var parts = new SortedDictionary<long, string>(prepared.Miss);
         var keptHosts = new HashSet<long>();
-        for (int index = 0; index < placement.Faces.Count; index++)
+        for (int index = 0; index < prepared.Faces.Count; index++)
         {
-            long hostId = placement.Faces[index].HostId;
+            long hostId = prepared.Faces[index].HostId;
             if (hostId == 0)
             {
                 continue;

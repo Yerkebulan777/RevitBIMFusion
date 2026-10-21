@@ -21,7 +21,7 @@ public sealed class DimensionTextMetricsTests
         Assert.Equal(0, sameId.ParameterReads);
         Assert.Equal(LabelLayoutConfig.ReferenceHeightFactor, first.Height, 9);
         Assert.Equal(0.8 * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, first.Width, 9);
-        Assert.Equal(LabelLayoutConfig.TextLineGapHeightFactor, first.TextOffset, 9);
+        Assert.Equal(LabelLayoutConfig.GlyphLiftHeightFactor, first.GlyphLift, 9);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class DimensionTextMetricsTests
         Assert.Equal(firstMetrics.Height * 2, secondMetrics.Height, 9);
         Assert.Equal(firstMetrics.Width * 1.6, secondMetrics.Width, 9);
         Assert.Equal(firstMetrics.Height / 2, scaledMetrics.Height, 9);
-        Assert.Equal(firstMetrics.TextOffset / 2, scaledMetrics.TextOffset, 9);
+        Assert.Equal(firstMetrics.GlyphLift / 2, scaledMetrics.GlyphLift, 9);
     }
 
     [Fact]
@@ -67,13 +67,13 @@ public sealed class DimensionTextMetricsTests
         double offset = 0.02 * 100;
 
         Assert.Equal(plain.Height + offset, shifted.Height, 9);
-        Assert.Equal(plain.BottomOffset + offset, shifted.BottomOffset, 9);
+        Assert.Equal(plain.BottomPad + offset, shifted.BottomPad, 9);
         Assert.Equal(plain.TopPad, shifted.TopPad, 9);
         // Верх эталона (низ глифа плюс верхний пад) остаётся на месте.
-        Assert.Equal(plain.TextOffset, shifted.TextOffset, 9);
+        Assert.Equal(plain.GlyphLift, shifted.GlyphLift, 9);
         Assert.Equal(
-            plain.TextOffset - plain.BottomOffset + plain.Height,
-            shifted.TextOffset - shifted.BottomOffset + shifted.Height,
+            plain.GlyphLift - plain.BottomPad + plain.Height,
+            shifted.GlyphLift - shifted.BottomPad + shifted.Height,
             9);
     }
 }

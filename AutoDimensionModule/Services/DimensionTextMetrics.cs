@@ -28,7 +28,7 @@ internal sealed class DimensionTextMetrics(int viewScale)
         try
         {
             LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight, widthParameter.AsDouble(), typeOffset);
-            return metrics with { TextOffset = glyphHeight * LabelLayoutConfig.TextLineGapHeightFactor };
+            return metrics with { GlyphLift = glyphHeight * LabelLayoutConfig.GlyphLiftHeightFactor };
         }
         catch (InvalidOperationException ex)
         {

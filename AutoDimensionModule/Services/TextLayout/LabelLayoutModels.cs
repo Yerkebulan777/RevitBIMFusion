@@ -3,7 +3,8 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal readonly record struct TextLayoutSegment(double Length, XYZ Center, VisibleText Text);
+// Подпись созданного размера: значение, фт; TextPosition на CutZ; видимый текст.
+internal readonly record struct TextLayoutSegment(double Length, XYZ TextPosition, VisibleText Text);
 
 internal readonly record struct LabelPoint(double X, double Y)
 {
@@ -87,9 +88,9 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
     internal int GroupPartnerIndex { get; init; } = -1;
 }
 
-internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomOffset = 0, string ChainKey = "", int CharCount = 0)
+internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomPad = 0, string ChainKey = "", int CharCount = 0)
 {
-    internal double TextOffset { get; init; }
+    internal double GlyphLift { get; init; }
     // Точка в помещении размера. AnyPoint — помещения не учитываются; null — центр сегмента вне помещения.
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; } = AnyPoint;
 

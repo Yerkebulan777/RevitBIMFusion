@@ -29,13 +29,14 @@ internal sealed class DimensionTextLayoutSession(
     private static readonly (double X, double Y)[] RoomProbes = [.. Enumerable.Range(0, 8).Select(static i =>
         (Math.Cos(Math.PI / 4 * i), Math.Sin(Math.PI / 4 * i)))];
 
-    private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes Layout);
+    // Landed — цепочка с гранями, принятыми NewDimension: по ней Snapshot сверяет прогноз подписей.
+    private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes TextAxes, ChainFact? Landed);
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot)
     {
         internal LabelQuad Contour { get; set; }
     }
 
-    internal void Remember(Dimension dimension, TextLayoutChainAxes layout) => _created.Add(new CreatedChain(dimension, layout));
+    internal void Remember(Dimension dimension, TextLayoutChainAxes textAxes, ChainFact? landed = null) => _created.Add(new CreatedChain(dimension, textAxes, landed));
 
     internal int DrawTextContours(ViewPlan view, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
@@ -57,6 +58,7 @@ internal sealed class DimensionTextLayoutSession(
         var handles = new List<DimensionSegment?>();
         int skippedLabels = 0;
         int skippedChains = 0;
+        var calibration = new PlanTextForecast.Calibration();
         for (int i = 0; i < _created.Count; i++)
         {
             CreatedChain chain = _created[i];
@@ -75,12 +77,25 @@ internal sealed class DimensionTextLayoutSession(
                 continue;
             }
 
-            Place(chain.Dimension, chain.Layout, layoutSegments, handles);
+            int placed = _pending.Count;
+            Place(chain.Dimension, chain.TextAxes, layoutSegments, handles);
+            if (chain.Landed is ChainFact landed)
+            {
+                calibration.Add(
+                    landed.TraceId,
+                    PlanTextForecast.Labels(landed, Metrics.Get(chain.Dimension.DimensionType)),
+                    [.. _pending.Skip(placed).Select(static pending => pending.Label)]);
+            }
         }
 
         if (skippedLabels > 0)
         {
             LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), $"Раскладка: пропущено {skippedLabels} подписей в {skippedChains} размерах — недоступны TextPosition или Value.", null);
+        }
+
+        if (calibration.Chains > 0)
+        {
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), calibration.Summary(), null);
         }
     }
 
@@ -148,24 +163,24 @@ internal sealed class DimensionTextLayoutSession(
             return LabelApply.Summarize([], abortTransaction: false);
         }
 
-        LabelViewApplyResult layout = LabelApply.Run(result.Plans, GetSnapshot, TryWriteTextPosition);
+        LabelViewApplyResult applied = LabelApply.Run(result.Plans, GetSnapshot, TryWriteTextPosition);
 
         // Error — сбой записи TextPosition / ApplyFailure; Partial («места нет») — Warning, не HadError.
-        LogLevel level = layout.Succeeded
+        LogLevel level = applied.Succeeded
             ? LogLevel.Information
-            : layout.AbortTransaction
-                || layout.Components.Any(static c => c.Status == LabelApplyStatus.ApplyFailure)
+            : applied.AbortTransaction
+                || applied.Components.Any(static c => c.Status == LabelApplyStatus.ApplyFailure)
                 ? LogLevel.Error
                 : LogLevel.Warning;
         if (level == LogLevel.Information && !logLayoutDetail)
         {
-            return layout;
+            return applied;
         }
 
-        string message = DescribeStationary(result, layout);
-        if (layout.Message.Length > 0)
+        string message = DescribeStationary(result, applied);
+        if (applied.Message.Length > 0)
         {
-            message += " " + layout.Message;
+            message += " " + applied.Message;
         }
         string body = "## Раскладка текста (" + _pending.Count + ")\n" + message;
         if (logLayoutDetail && LogManager.IsEnabled(LogLevel.Debug))
@@ -179,7 +194,7 @@ internal sealed class DimensionTextLayoutSession(
             nameof(DimensionTextLayoutSession),
             body,
             null);
-        return layout;
+        return applied;
     }
 
     // По строке на текст: роль, выбранное место, чем отклонены первые места. Без места — первыми.
@@ -266,13 +281,13 @@ internal sealed class DimensionTextLayoutSession(
         return parts.Count == 0 ? string.Empty : "; соседи: " + string.Join(", ", parts);
     }
 
-    private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult layout)
+    private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult applied)
     {
         int writes = 0;
         for (int p = 0; p < result.Plans.Count; p++)
         {
             LabelComponentPlan plan = result.Plans[p];
-            LabelApplyComponentResult applied = layout.Components[p];
+            LabelApplyComponentResult component = applied.Components[p];
             for (int i = 0; i < plan.TextKeys.Count; i++)
             {
                 if (!_byKey.TryGetValue(plan.TextKeys[i], out PendingText? pending))
@@ -282,7 +297,7 @@ internal sealed class DimensionTextLayoutSession(
 
                 LabelCandidate? candidate = plan.Chosen[i];
                 double shift = candidate is null ? 0 : (candidate.Position - pending.Snapshot.Position).Length;
-                if (!layout.AbortTransaction && applied.Status == LabelApplyStatus.AppliedValidated
+                if (!applied.AbortTransaction && component.Status == LabelApplyStatus.AppliedValidated
                     && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyTolerance)
                 {
                     writes++;
@@ -290,7 +305,7 @@ internal sealed class DimensionTextLayoutSession(
             }
         }
 
-        return $"Перемещено: {writes}; не размещено: {layout.UnresolvedCount}.";
+        return $"Перемещено: {writes}; не размещено: {applied.UnresolvedCount}.";
     }
 
     private void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
@@ -305,10 +320,10 @@ internal sealed class DimensionTextLayoutSession(
         LabelObstacles obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
         var alongPoint = new LabelPoint(along.X, along.Y);
-        List<LabelPoint> centers = layoutSegments.ConvertAll(segment => new LabelPoint(segment.Center.X, segment.Center.Y));
+        List<LabelPoint> textPositions = layoutSegments.ConvertAll(segment => new LabelPoint(segment.TextPosition.X, segment.TextPosition.Y));
 
-        int[] order = LabelChainKeys.OrderByAlong(centers, alongPoint);
-        string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, centers, order);
+        int[] order = LabelChainKeys.OrderByAlong(textPositions, alongPoint);
+        string chainKey = LabelChainKeys.FromSource(dimension.UniqueId, alongPoint, textPositions, order);
         Document document = dimension.Document;
         // Помещение центра каждого сегмента — один запрос на сегмент.
         ElementId?[] homes = [.. handles.ConvertAll(handle =>
@@ -322,17 +337,17 @@ internal sealed class DimensionTextLayoutSession(
         {
             int index = order[sequence];
             DimensionSegment? segment = handles[index];
-            LabelMetrics glyphs = Metrics.Get(dimension.DimensionType);
-            LabelMetrics metrics = glyphs.ForText(layoutSegments[index].Text);
+            LabelMetrics typeMetrics = Metrics.Get(dimension.DimensionType);
+            LabelMetrics metrics = typeMetrics.ForText(layoutSegments[index].Text);
             XYZ origin = segment is null ? dimension.Origin : segment.Origin;
-            var segmentCenter = new LabelPoint(origin.X, origin.Y);
+            var segmentOrigin = new LabelPoint(origin.X, origin.Y);
             ElementId? home = homes[index];
             AlongDirection roomAlong = AlongDirection.None;
             // Центр сегмента и центры двух его соседей по цепочке вне помещений: подпись «без помещения» (StaysInRoom = null) — пробы вдоль нет.
             if (home is null && HasRooms(document) && LabelRoomAlongProbe.RoomNearby(inRoom, order, sequence))
             {
                 (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
-                    segmentCenter,
+                    segmentOrigin,
                     alongPoint,
                     UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm),
                     UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm) * LabelRoomAlongProbe.MaxAlongProbeMultiples,
@@ -345,16 +360,16 @@ internal sealed class DimensionTextLayoutSession(
                 sequence,
                 layoutSegments[index].Length,
                 new LabelPoint(origin.X, origin.Y),
-                centers[index],
+                textPositions[index],
                 alongPoint,
                 new LabelPoint(normal.X, normal.Y),
                 metrics.Width,
                 metrics.Height,
-                metrics.BottomOffset,
+                metrics.BottomPad,
                 chainKey,
                 layoutSegments[index].Text.CharCount)
             {
-                TextOffset = metrics.TextOffset,
+                GlyphLift = metrics.GlyphLift,
                 RoomAlong = roomAlong,
                 StaysInRoom = home is not null ? point => NearRoom(document, point, home)
                     : HasRooms(document) ? null

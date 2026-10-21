@@ -66,9 +66,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private LabelMetrics PackingMetrics(DimensionType type)
     {
         LabelMetrics metrics = DimensionTextMetrics.FromDimensionType(type, view.Scale);
-        using Parameter? parameter = type.get_Parameter(BuiltInParameter.TEXT_DIST_TO_LINE);
-        double offset = (parameter?.AsDouble() ?? 0) * view.Scale;
-        return metrics.WithTextOffset(offset);
+        return metrics.AnchoredAtLine(metrics.TextToLineDistance);
     }
 
     private void PrepareCharacters(IReadOnlyList<double> references, DimensionType type)

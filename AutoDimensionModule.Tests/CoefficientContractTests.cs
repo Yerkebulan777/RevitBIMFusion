@@ -220,7 +220,7 @@ public sealed class CoefficientContractTests
             DimensionThresholds.PairWallBufferMaxMm = maximum;
             double[] references = [-10, 0, 0.01, 0.02, 0.03, 0.04, 10];
             var frame = new PairTextPacking.Frame(new(1, 0), new(0, 1), 0);
-            var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
+            var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
             int[] characters = [3, 3, 3, 3, 3, 3];
             var packing = new PairTextPacking();
             PairTextPacking.Result open = packing.Evaluate(references, frame, metrics, [], characters);

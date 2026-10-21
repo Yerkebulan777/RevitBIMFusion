@@ -204,7 +204,7 @@ public static class PlanDimensionCoordinator
         }
 
         string failure = "Не удалось зафиксировать транзакцию размеров.";
-        LabelViewApplyResult layoutResult = LabelApply.Summarize([], abortTransaction: false);
+        LabelViewApplyResult textResult = LabelApply.Summarize([], abortTransaction: false);
         List<(DimLine Source, Dimension Dimension)> created = [];
         Dictionary<ElementId, List<LabelFact>> labels = [];
         LabelQuad[] forecast = [];
@@ -264,7 +264,7 @@ public static class PlanDimensionCoordinator
                     return false;
                 }
 
-                DimensionTextLayoutSession layout = DimensionRunProfile.Time(
+                DimensionTextLayoutSession textLayout = DimensionRunProfile.Time(
                     "Создание размеров",
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
@@ -290,31 +290,31 @@ public static class PlanDimensionCoordinator
                         return session;
                     }));
 
-                LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", layout.Solve);
+                LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", textLayout.Solve);
                 if (algorithm.DebugEnabled[DimStep.Analysis])
                 {
-                    forecast = layout.Forecast(solved);
+                    forecast = textLayout.Forecast(solved);
                 }
 
-                layoutResult = DimensionRunProfile.Time(
+                textResult = DimensionRunProfile.Time(
                     "Применение позиций текста",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
-                        LabelViewApplyResult applied = layout.Apply(solved);
+                        LabelViewApplyResult applied = textLayout.Apply(solved);
                         if (algorithm.DebugEnabled[DimStep.Text])
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);
-                            textContourLineCount = layout.DrawTextContours(view, text);
+                            textContourLineCount = textLayout.DrawTextContours(view, text);
                         }
 
                         if (algorithm.AnalysisEnabled)
                         {
-                            labels = layout.LabelFacts(solved, applied);
+                            labels = textLayout.LabelFacts(solved, applied);
                         }
 
                         return applied;
                     }));
-                return !layoutResult.AbortTransaction;
+                return !textResult.AbortTransaction;
             }))
         {
             if (textContourLineCount > 0)
@@ -331,11 +331,11 @@ public static class PlanDimensionCoordinator
                         algorithm.DebugEnabled[DimStep.Analysis], algorithm.Shown[DimStep.Analysis])));
             }
 
-            return ToDimensionResult(layoutResult);
+            return ToDimensionResult(textResult);
         }
 
         // Сбой записи текста уже записан в Apply; повторную Error не создаём.
-        return layoutResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
+        return textResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
     }
 
     // Информационная строка (не Debug): прогоны с разной отладкой и видимостью должны давать один отпечаток.
@@ -405,6 +405,6 @@ public static class PlanDimensionCoordinator
             .OrderBy(type => type.Name, NaturalStringComparer.Instance)
             .ToList();
 
-    private static DimensionResult ToDimensionResult(LabelViewApplyResult layout)
-        => new(layout.Succeeded || layout.Partial, layout.Message);
+    private static DimensionResult ToDimensionResult(LabelViewApplyResult applied)
+        => new(applied.Succeeded || applied.Partial, applied.Message);
 }
