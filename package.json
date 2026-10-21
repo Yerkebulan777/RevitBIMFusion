@@ -3,9 +3,12 @@
   "private": true,
   "scripts": {
     "typecheck": "dotnet build RevitBIMFusion.sln -c Debug.R23 -warnaserror -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false",
-    "test": "dotnet test AutoDimensionModule.Tests"
+    "test": "dotnet test AutoDimensionModule.Tests",
+    "prepare": "husky"
   },
   "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0",
     "prettier": "^3.9.10"
   },
   "engines": {
