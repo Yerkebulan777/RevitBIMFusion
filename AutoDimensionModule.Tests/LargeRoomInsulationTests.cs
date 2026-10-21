@@ -30,7 +30,13 @@ public sealed class LargeRoomInsulationTests
         Assert.Equal(3L, cleaned.HostId);
         Assert.Equal("кладка", cleaned.WeightWhy);
         Assert.NotNull(cleaned.Score);
-        Assert.Equal(cleaned.WithScore([], 0).Score, cleaned.Score);
+        DimLineScore expected = cleaned.WithScore([], 0).Score!.Value;
+        Assert.Equal(expected.Gap, cleaned.Score!.Value.Gap);
+        Assert.Equal(expected.OwnWall, cleaned.Score!.Value.OwnWall);
+        Assert.Equal(expected.Area, cleaned.Score!.Value.Area);
+        Assert.Equal(expected.Center, cleaned.Score!.Value.Center);
+        Assert.Equal(expected.Density, cleaned.Score!.Value.Density);
+        Assert.Equal(expected.Collision, cleaned.Score!.Value.Collision);
         Assert.Equal([3L, 4L], cleaned.DimensionElementIds);
         Assert.Equal([3L, 4L], cleaned.StrippedIds);
         Assert.Equal(line.Span, cleaned.Span);

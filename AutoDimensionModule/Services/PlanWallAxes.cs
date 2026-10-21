@@ -16,6 +16,33 @@ internal static class PlanWallAxes
 
     internal readonly record struct AxisHit(double Distance, long HostId);
 
+    // Запасная граница для запаса текста: ящики стен по осям и полутолщине.
+    // Исключение своих Id обязательно: грань своего ящика спереди на полутолщине —
+    // ложный TextMargin = 0, линия стоит на этой стене. Чужие стены не исключаем никогда.
+    internal static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<Axis> walls, HashSet<long> excludeIds)
+    {
+        var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);
+        foreach (Axis wall in walls)
+        {
+            if (excludeIds.Contains(wall.HostId))
+            {
+                continue;
+            }
+
+            XYZ end = wall.Start + wall.Direction * wall.Length;
+            XYZ side = XYZ.BasisZ.CrossProduct(wall.Direction) * wall.HalfWidth;
+            XYZ[] corners = [wall.Start + side, end + side, end - side, wall.Start - side];
+            for (int i = 0; i < corners.Length; i++)
+            {
+                XYZ start = corners[i];
+                XYZ next = corners[(i + 1) % corners.Length];
+                boundary.Add(new(new(start.X, start.Y), new(next.X, next.Y)));
+            }
+        }
+
+        return [.. boundary];
+    }
+
     // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
         => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;

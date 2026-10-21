@@ -71,7 +71,7 @@ namespace AutoDimensionModule.Services
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, IReadOnlyList<PairTextPacking.Segment> boundary, IReadOnlyList<PairTextPacking.Segment> dimensionLines, bool includeForecast = false)
+        internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback, bool includeForecast = false)
         {
             if (PackingResult is not null)
             {
@@ -80,7 +80,7 @@ namespace AutoDimensionModule.Services
 
             var metrics = new LabelMetrics(0.1, 0.3) { TextOffset = 0.03 };
             int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
-            return scorer.Evaluate(line, metrics, RoomBoundaries, boundary, dimensionLines, characters, includeForecast);
+            return scorer.Evaluate(line, metrics, RoomBoundaries, fallback, [], characters, includeForecast);
         }
     }
 

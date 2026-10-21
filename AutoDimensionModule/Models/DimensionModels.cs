@@ -78,6 +78,9 @@ internal sealed record DimLine(
     // Полоса средней глубины склейки 11; точные прогнозные рамки строятся отдельно перед Apply. Только отладка 15.
     internal IReadOnlyList<Services.TextLayout.LabelQuad> TextForecast { get; init; } = [];
 
+    // Снимок упаковки подписей последнего счёта: ряды, запас (TextMargin), прогноз полосы для отладки 15 и журнала отказов.
+    internal PairTextPacking.Result? TextPacking { get; init; }
+
     // Исход сравнения встречных нормалей при склейке: loser:gap<=winner:gap. В логе oppose=.
     internal string? Oppose { get; init; }
 

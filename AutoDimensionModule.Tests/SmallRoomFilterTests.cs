@@ -316,10 +316,11 @@ public sealed class SmallRoomFilterTests
     public void RoomHoleOwnWallsCheckedOnLoserAxis()
     {
         DimLineJournal.Lines.Clear();
-        // При равном счёте побеждает линия с нормалью вверх (11, y = 0); проигравшая (22, y = 1000) смотрит вниз.
-        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
+        // 11 (y = 0) выигрывает счёт близостью к своей стене (500 мм); проигравшая (22, y = 1000)
+        // смотрит вниз, её стена — в 1000 мм от её оси и в 2000 мм от оси победителя.
+        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost, WinnerHost], MidIsoFtSq);
         DimLine second = Line(22, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(2000, LoserHost), PerpWall(2000, PerpHost, 0)];
+        PlanWallAxes.Axis[] extendAxes = [Wall(500, WinnerHost), Wall(2000, LoserHost), PerpWall(2000, PerpHost, 0)];
 
         DimLine winner = Assert.Single(RoomBoundaryFilter.ApplySmallRoom(
             [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds())));

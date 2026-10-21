@@ -60,9 +60,13 @@ public class PairPackingMergeTests
 
                 return [];
             },
-            PackingResult = _ =>
+            PackingResult = line =>
             {
-                textMeasurements++;
+                if (line.OwnBoundaryElementIds.Count > 1)
+                {
+                    textMeasurements++;
+                }
+
                 return default;
             },
         };
@@ -109,8 +113,8 @@ public class PairPackingMergeTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        // Препятствий нет ни у склейки, ни у родителей: запас не изменился — TextMargin=0.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + TextMargin=0; DensityRows=1 (вне суммы)) ReachShare=0)"));
+        // Препятствий нет: запас за текстом полный — TextMargin=1.
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
     }
 
     [Fact]
@@ -126,7 +130,7 @@ public class PairPackingMergeTests
     }
 
     [Fact]
-    public void NearlyEqualOptionsChooseAgainstMaximumScoreInEveryInputOrder()
+    public void DifferentPackingMarginsChooseBestNeighborInEveryInputOrder()
     {
         using var pairMin = new PairMinScoreScope();
         int[][] orders = [[2, 3, 4], [2, 4, 3], [3, 2, 4], [3, 4, 2], [4, 2, 3], [4, 3, 2]];
@@ -134,18 +138,17 @@ public class PairPackingMergeTests
         {
             var references = new DimensionReferenceCounter
             {
-                // Склейка теснее родителей: TextMargin = DensityRows, а DensityRows отличается на доли миллиардной.
+                // Склейка с разными соседями даёт разный запас текста: сосед 2 — 250 мм (−1), 3 — 500 мм (0), 4 — 750 мм (1).
                 PackingResult = line =>
                 {
                     long maxId = line.OwnBoundaryElementIds.Max(id => id.Value);
-                    double density = (maxId - 2) * 0.75e-9;
-                    double depth = line.OwnBoundaryElementIds.Count > 1 ? 1 : 2;
-                    return new(1, density) { Space = new(depth, 1, null) };
+                    double gapMm = maxId <= 2 ? 250 : maxId == 3 ? 500 : 750;
+                    return new(1, 1) { Space = new(1 + gapMm / 304.8, 1, null) };
                 },
             };
             DimLineJournal.Lines.Clear();
             RoomLineMerger.Merge([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(references));
-            Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
+            Assert.Contains("#1+#4", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
     }
     [Fact]
@@ -164,8 +167,8 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
-        // Перегородка между подписями запас не съедает: он тот же, что у родителей.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + TextMargin=0; DensityRows=1 (вне суммы)) ReachShare=0)"));
+        // Перегородка между подписями запас не съедает: он полный — TextMargin=1.
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
     }
 
     [Fact]
@@ -181,8 +184,8 @@ public class PairPackingMergeTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([first, second], Context(references));
 
-        // Без контура второй комнаты склейка была бы свободной (TextMargin=1); с ним — как второй родитель.
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=0;"));
+        // Без контура второй комнаты склейка была бы свободной (TextMargin=1); контур в 200 мм даёт −1.
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=-1;"));
     }
 
     // Склейка 10 меряется полностью: параллельные стены PerpendicularOnly сняты внутри этапа (Fresh), а не только Settle после него. Порядок внутри Fresh — DimLineContextTests.
@@ -216,19 +219,10 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
 
         Assert.Equal(2, merged.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("merge-score") && text.Contains(" + TextMargin=0;")
-            && text.Contains("packing rows 1 depth max") && text.Contains("parents gap max/max"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("merge-score") && text.Contains(" + TextMargin=1;")
+            && text.Contains("packing rows 1 depth max"));
     }
 
-    [Fact]
-    public void NearbyLiveDimLineLimitsTextBufferOfAnotherPair()
-    {
-        DimLine other = Line(3, 0, 2000) with { PerpOffset = UnitManager.MmToFoot(200) };
-        DimLineJournal.Lines.Clear();
-        List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000), other], Context(new DimensionReferenceCounter()));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("#2 merge-score")
-            && text.Contains("depth 200") && text.Contains("dimline #3") && text.Contains("parents gap"));
-    }
     [Theory]
     [InlineData(false, 1, 2000, 1000, 1618, "1")]
     [InlineData(false, -1, 2000, 1000, 1618, "1")]
@@ -251,7 +245,7 @@ public class PairPackingMergeTests
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.Merge([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=" + expected + " + Length="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("Proportion=" + expected + " + Length="));
     }
 
     [Theory]
@@ -278,7 +272,7 @@ public class PairPackingMergeTests
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.Merge([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("(Proportion=1 + Length="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("Proportion=1 + Length="));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 

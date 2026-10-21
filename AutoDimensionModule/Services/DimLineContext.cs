@@ -1,5 +1,7 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -14,6 +16,7 @@ internal sealed class DimLineContext(
     TraceIds traceIds)
 {
     private ILookup<long, PlanWallAxes.Axis>? _byId;
+    private readonly PairTextPacking _packing = new();
 
     internal View View { get; } = view;
 
@@ -44,9 +47,32 @@ internal sealed class DimLineContext(
     internal DimLine Fresh(DimLine line)
         => Score(Settle(line).WithWallAxisGap(GapWalls));
 
-    // Единственный путь к счёту: OwnWall всегда пересчитывается по текущей оси и Id, поэтому WallFit у всех линий одного смысла.
+    // Единственный путь к счёту: все девять коэффициентов считаются вместе, по текущей оси, Id, стенам и подписям.
     internal DimLine Score(DimLine line)
-        => References.Scored(line with { OwnWall = RoomMergePair.OwnWallOrNull(line, Own) });
+    {
+        DimLine scored = References.Scored(line with { OwnWall = RoomMergePair.OwnWallOrNull(line, Own) });
+        return FullScore(scored);
+    }
+
+    // Полные коэффициенты DimLineScore: базовые шесть ставит References.Scored; Proportion и Length — по стенам
+    // с двух сторон и длине линии; TextMargin и DensityRows — по упаковке подписей против препятствий
+    // (контуры помещений и запасная граница стен, без живых размерных линий). Снимок упаковки — на линии.
+    private DimLine FullScore(DimLine line)
+    {
+        DimLineScore baseScore = line.Score!.Value;
+        int forwardMm = PlanWallAxes.AxisMeanGapMm(line.Span, GapWalls);
+        int backwardMm = PlanWallAxes.AxisMeanGapMm(line.Span.Reversed, GapWalls);
+        PairTextPacking.Result text = References.Packing(
+            line, _packing, () => PlanWallAxes.PackingBoundary(GapWalls, line.BoundaryRawIds), includeForecast: true);
+        DimLineScore score = baseScore with
+        {
+            Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : DimLineScore.ProportionShare(forwardMm, backwardMm),
+            Length = DimLineScore.LengthShare(UnitManager.FootToWholeMm(line.Length)),
+            TextMargin = PairTextPacking.AbsoluteMargin(text),
+            DensityRows = text.DensityRows,
+        };
+        return line with { Score = score, TextPacking = text };
+    }
 
     // После каждого шага плана: дописанные Id — вес и снятие параллельных стен у PerpendicularOnly. Счёт не трогает.
     internal DimLine Settle(DimLine line)

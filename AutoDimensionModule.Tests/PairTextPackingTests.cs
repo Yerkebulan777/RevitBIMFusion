@@ -122,40 +122,34 @@ public class PairTextPackingTests
     public void RowsAreOnlyLoggedAndBufferIsAdditive()
     {
         var merge = new DimLineScore(0, 0, 0, 0) with { DensityRows = 0.5, TextMargin = 0.25 };
-        Assert.Equal(0.25, merge.Total - merge.WithoutResult().Total);
-        Assert.Contains("TextMargin=0.25; DensityRows=0.5 (вне суммы)", merge.ResultFactors());
+        Assert.Equal(2.25, merge.Total);
+        Assert.Contains("TextMargin=0.25; DensityRows=0.5 (вне суммы)", merge.Factors());
     }
 
-    // f: запас готовой цепочки против худшего родителя в целых мм. Больше — 1, столько же — 0, меньше — t готовой.
+    // t: абсолютный запас перед подписями линии. ≤ 250 мм — −1, ≥ 750 мм или без препятствий — 1, между — линейно.
     [Theory]
-    [InlineData(600, 400, 500, 0, 1)]
-    [InlineData(400, 400, 500, 0, 0)]
-    [InlineData(400.4, 400, 500, 0, 0)]
-    [InlineData(300, 400, 500, 0, 1)]
-    [InlineData(300, 400, 500, 1, 0.5)]
-    [InlineData(300, 400, 500, 3, -0.5)]
-    [InlineData(300, 400, 500, 6, -1)]
-    public void MarginShareComparesWithWorseParent(double joinedMm, double leftMm, double rightMm, int extraRows, double expected)
+    [InlineData(0, -1)]
+    [InlineData(100, -1)]
+    [InlineData(250, -1)]
+    [InlineData(375, -0.5)]
+    [InlineData(500, 0)]
+    [InlineData(625, 0.5)]
+    [InlineData(750, 1)]
+    [InlineData(1000, 1)]
+    [InlineData(3000, 1)]
+    public void AbsoluteMarginClampsBetweenBufferLimits(double gapMm, double expected)
     {
-        int rows = 1 + extraRows;
-        double density = Math.Max(-1, 1 - (rows - 1) / 2.0);
-        Assert.Equal(expected, PairTextPacking.MarginShare(Margin(joinedMm, rows, density), Margin(leftMm), Margin(rightMm)), 9);
+        Assert.Equal(expected, PairTextPacking.AbsoluteMargin(Margin(gapMm)), 9);
     }
 
     [Fact]
-    public void MarginShareSkipsParentWithoutTextAndCapsOpenSpace()
+    public void AbsoluteMarginIsZeroWithoutTextAndOpenSpaceIsFullBonus()
     {
-        PairTextPacking.Result open = Margin(double.PositiveInfinity);
-        Assert.Equal(1, PairTextPacking.MarginShare(Margin(500), default, Margin(400)));
-        Assert.Equal(0, PairTextPacking.MarginShare(Margin(500), default, default));
-        Assert.Equal(0, PairTextPacking.MarginShare(default, Margin(400), Margin(400)));
-        Assert.Equal(0, PairTextPacking.MarginShare(open, open, open));
-        Assert.Equal(1, PairTextPacking.MarginShare(open, open, Margin(400)));
-        Assert.Equal(-1, PairTextPacking.MarginShare(Margin(400, rows: 5, density: -1), open, open));
+        Assert.Equal(0, PairTextPacking.AbsoluteMargin(default));
+        Assert.Equal(1, PairTextPacking.AbsoluteMargin(Margin(double.PositiveInfinity)));
         // Дальняя стена за пределом PairWallBufferMaxMm (750) равна свободному месту.
-        Assert.Equal(0, PairTextPacking.MarginShare(Margin(3000), open, open));
-        Assert.Equal(0, PairTextPacking.MarginShare(open, Margin(750), Margin(2000)));
-        Assert.Equal(-1, PairTextPacking.MarginShare(Margin(749, rows: 5, density: -1), open, open));
+        Assert.Equal(1, PairTextPacking.AbsoluteMargin(Margin(3000)));
+        Assert.Equal(-1, PairTextPacking.AbsoluteMargin(Margin(249.6, rows: 5, density: -1)));
     }
 
     private static PairTextPacking.Result Margin(double gapMm, int rows = 1, double density = 1)

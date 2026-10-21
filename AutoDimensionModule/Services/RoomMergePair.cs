@@ -276,7 +276,7 @@ internal static class RoomMergePair
     private static IEnumerable<PlanWallAxes.Axis> WallsOf(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
         => line.BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)]);
 
-    // null — своих параллельных стен нет: в WallFit идёт один Gap.
+    // null — своих параллельных стен нет: в счёт идёт o = 0.
     internal static double? OwnWallOrNull(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
         double? farthest = null;

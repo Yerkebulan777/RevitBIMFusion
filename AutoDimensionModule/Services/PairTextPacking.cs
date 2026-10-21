@@ -38,7 +38,9 @@ internal sealed class PairTextPacking
 
     private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
 
-    internal Result Evaluate(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, IReadOnlyList<Segment> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters, bool includeForecast = false)
+    // fallback — запасная граница стен: нужна только линиям без зарегистрированного контура помещения,
+    // поэтому отдаётся фабрикой и строится по требованию.
+    internal Result Evaluate(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters, bool includeForecast = false)
     {
         // Одно место выноса должно подходить всем помещениям одновременно.
         _packingBoundary.Clear();
@@ -54,7 +56,7 @@ internal sealed class PairTextPacking
 
         if (!hasBoundary)
         {
-            _packingBoundary.AddRange(fallback);
+            _packingBoundary.AddRange(fallback());
         }
 
         _packingBoundary.AddRange(dimensionLines);
@@ -93,33 +95,33 @@ internal sealed class PairTextPacking
         return new Result(rows, density);
     }
 
-    // TextMargin пары: запас готовой цепочки против худшего из родителей с подписями, в целых мм.
-    // Больше — 1, столько же — 0, меньше — коэффициент рядов готовой цепочки (DensityRows).
-    internal static double MarginShare(Result joined, Result left, Result right)
+    // TextMargin линии: абсолютный запас перед её подписями. Нет подписей — 0.
+    // Запас ограничен тем же пределом, что глубина участка: нет препятствий и дальняя стена равны (+1);
+    // запас PairWallBufferMinMm и меньше — −1, между порогами линейно. Пределы равны — шкалы нет, 0.
+    internal static double AbsoluteMargin(Result result)
     {
-        if (GapMm(joined) is not double gap || (left.Rows == 0 && right.Rows == 0))
+        if (result.Rows == 0)
         {
             return 0;
         }
 
-        double baseline = Math.Min(GapMm(left) ?? double.PositiveInfinity, GapMm(right) ?? double.PositiveInfinity);
-
-        int change = gap.CompareTo(baseline);
-        return change > 0 ? 1 : change == 0 ? 0 : joined.DensityRows;
-    }
-
-    // Нет подписей — запаса нет. Запас ограничен тем же пределом, что глубина участка: нет препятствий и дальняя стена равны.
-    private static double? GapMm(Result result)
-    {
-        if (result.Rows == 0)
+        double min = DimensionThresholds.PairWallBufferMinMm;
+        double max = DimensionThresholds.PairWallBufferMaxMm;
+        if (max <= min)
         {
-            return null;
+            return 0;
         }
 
-        double capMm = Math.Max(DimensionThresholds.PairWallBufferMaxMm, DimensionThresholds.PairWallBufferMinMm);
+        double capMm = max;
         double gapMm = double.IsPositiveInfinity(result.Space.DepthFt) ? capMm : Math.Min(capMm, UnitManager.FootToMm(result.Space.GapFt));
         // Дробный предел и замер округляются одинаково; шум футов на половине мм уже снят.
-        return Math.Round(gapMm, MidpointRounding.AwayFromZero);
+        gapMm = Math.Round(gapMm, MidpointRounding.AwayFromZero);
+        if (double.IsNaN(gapMm))
+        {
+            return 0;
+        }
+
+        return Math.Max(-1, Math.Min(1, 2 * (gapMm - min) / (max - min) - 1));
     }
 
     // Только полоса ранней оценки запаса; рамки подписей прогнозируются общим солвером перед Apply.

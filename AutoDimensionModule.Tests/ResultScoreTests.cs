@@ -23,20 +23,19 @@ public sealed class ResultScoreTests
             "DensityRows" => zero with { DensityRows = -1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
-        Assert.Equal(expected, score.Total - score.WithoutResult().Total);
+        Assert.Equal(expected, score.Total - zero.Total);
     }
 
     [Fact]
-    public void TotalIncludesResultOnceAndWithoutResultStripsIt()
+    public void TotalIncludesResultOnce()
     {
         var line = new DimLineScore(0, 0, 0, 0) with { Proportion = 0.25, Length = 0.5, TextMargin = -0.25, DensityRows = 1 };
         double baseTotal = new DimLineScore(0, 0, 0, 0).Total;
         Assert.Equal(baseTotal + 0.5, line.Total);
-        Assert.Equal(baseTotal, line.WithoutResult().Total);
     }
 
     [Theory]
-    [InlineData(2.49, 7, 5, "line-score")]
+    [InlineData(2.49, 7, 0, "line-score")]
     [InlineData(5, 3.49, 5, "pair-score")]
     [InlineData(5, 7, 1.49, "merge-score")]
     [InlineData(2.5, 3.5, 1.5, null)]

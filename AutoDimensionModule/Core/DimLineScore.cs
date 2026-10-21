@@ -3,8 +3,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт одной линии: сумма пяти коэффициентов (w a c d k; w ∈ [−0,5; 1] — среднее Gap и OwnWall, остальные ∈ [0; 1]), больше — лучше.
-// Пишется в DimLine.Score; 10 сравнивает линии; 12 — только одинаковые наборы граней по точному Total. Пару двух линий оценивает DimPairScore.
+// Счёт одной линии: сумма девяти коэффициентов (g o a c d k Proportion Length TextMargin; g ∈ [0; 1], o ∈ [−1; 1] или 0 без своих стен, остальные ∈ [0; 1]), больше — лучше.
+// Все девять считаются вместе на Score: DimLineContext.Score — единственный путь. Пишется в DimLine.Score; 10 сравнивает линии; 12 — только одинаковые наборы граней по точному Total. Пару двух линий оценивает DimPairScore.
 // CrowdedCount — тесные размеры (DimensionReferenceDensity), больше нуля — линия критически плотная. Счёт без граней — 0.
 internal readonly record struct DimLineScore(
     double Gap,
@@ -39,25 +39,22 @@ internal readonly record struct DimLineScore(
     // Коллизии: 1 при 1 и меньше, 0 при WorstCollisions и больше, между — линейно.
     public double Collision => 1 - Ramp(CollisionCount, 1, WorstCollisions);
 
-    // Своя стена: близость к самой дальней своей параллельной стене, −1…1. null — своих стен нет, WallFit = Gap.
+    // Своя стена: близость к самой дальней своей параллельной стене, −1…1. null — своих стен нет, вклад в Total 0.
     internal double? OwnWall { get; init; }
 
-    // WallFit — положение относительно стен: среднее Gap (простор вперёд) и OwnWall (близость к своей стене).
-    public double WallFit => OwnWall is double own ? (Gap + own) / 2 : Gap;
+    // Total — все девять коэффициентов: по нему идут пороги и сравнения 10/12.
+    public double Total => Gap + (OwnWall ?? 0) + Area + Center + Density + Collision + TextMargin + Proportion + Length;
 
-    // Total — пять базовых коэффициентов (w a c d k) и коэффициенты результата склейки: по нему идут пороги и сравнения 10/12.
-    // Результат у линий вне склейки 11 равен 0, поэтому там Total — только базовые пять.
-    public double Total => WallFit + Area + Center + Density + Collision + TextMargin + Proportion + Length;
-
-    // Коэффициенты результата склейки 11: считаются для готовой линии в выбранной позиции оси, у остальных линий 0.
+    // Положение линии между стенами по средним глубинам с двух сторон (нет стены по одной — 0).
     internal double Proportion { get; init; }
 
+    // Длина линии: 1 — 10 000 мм и длиннее, 0 — 1000 мм и короче.
     internal double Length { get; init; }
 
-    // Ряды — только журнал и штраф TextMargin при ухудшении запаса.
+    // Ряды подписей — только журнал, в сумму не входят.
     internal double DensityRows { get; init; }
 
-    // Запас текста результата против худшего родителя при тех же препятствиях.
+    // Абсолютный запас перед подписями линии против препятствий (PairTextPacking.AbsoluteMargin); нет подписей — 0.
     internal double TextMargin { get; init; }
 
     internal static double OwnWallShare(double gapMm)
@@ -115,41 +112,18 @@ internal readonly record struct DimLineScore(
         return Math.Abs(total) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(total);
     }
 
-    // DIM.log: сумма, пять коэффициентов, шаг плотности; тесные — если есть.
+    // DIM.log: сумма, девять коэффициентов, шаг плотности; тесные — если есть.
     public override string ToString()
         => Format(Total) + " (" + Factors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
 
-    // Отказ по порогу склейки: те же пять букв, без шага плотности.
+    // Отказ по порогу склейки: девять коэффициентов, без шага плотности. DensityRows — диагностика, вне суммы.
     internal string Factors()
-        => "w=" + Format(WallFit) + (OwnWall is double own ? "(g=" + Format(Gap) + ",o=" + Format(own) + ")" : "") + " + a=" + Format(Area)
+        => "g=" + Format(Gap) + " + o=" + Format(OwnWall ?? 0) + " + a=" + Format(Area)
             + " + c=" + Format(Center) + " + d=" + Format(Density)
-            + " + k=" + Format(Collision);
-
-    // Коэффициенты результата склейки; DensityRows — вне суммы.
-    internal string ResultFactors()
-        => "Proportion=" + Format(Proportion)
-            + " + Length=" + Format(Length)
-            + " + TextMargin=" + Format(TextMargin)
+            + " + k=" + Format(Collision)
+            + " + Proportion=" + Format(Proportion) + " + Length=" + Format(Length) + " + TextMargin=" + Format(TextMargin)
             + "; DensityRows=" + Format(DensityRows) + " (вне суммы)";
-
-    // Текстовая часть результата в выбранной позиции оси: ряды (журнал) и запас против худшего родителя (PairTextPacking.MarginShare).
-    internal DimLineScore WithText(double densityRows, double textMargin)
-        => this with { DensityRows = densityRows, TextMargin = textMargin };
-
-    // Геометрическая часть результата: длина линии и положение между стенами (нет стены по одному из лучей — Proportion 0).
-    internal DimLineScore WithGeometry(double lengthMm, int forwardMm, int backwardMm)
-        => this with
-        {
-            Length = LengthShare(lengthMm),
-            Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : ProportionShare(forwardMm, backwardMm),
-        };
-
-    // Базовый счёт без коэффициентов результата: так линия идёт дальше после склейки.
-    internal DimLineScore WithoutResult() => this with { Proportion = 0, Length = 0, TextMargin = 0, DensityRows = 0 };
-
-    // Сумма коэффициентов результата и их разбор для DIM.log.
-    internal string ResultText() => Format(TextMargin + Proportion + Length) + " (" + ResultFactors() + ")";
 
     // Длины в логе — для сверки; это геометрия линий, не коэффициент Length.
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)

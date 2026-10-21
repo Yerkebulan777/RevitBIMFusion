@@ -24,6 +24,7 @@ public sealed class CoefficientContractTests
 
     [Theory]
     [InlineData("Gap")]
+    [InlineData("OwnWall")]
     [InlineData("Area")]
     [InlineData("Center")]
     [InlineData("Density")]
@@ -34,6 +35,7 @@ public sealed class CoefficientContractTests
         DimLineScore score = factor switch
         {
             "Gap" => zero with { Gap = 1 },
+            "OwnWall" => zero with { OwnWall = 1 },
             "Area" => zero with { Area = 1 },
             "Center" => zero with { Center = 1 },
             "Density" => zero with { CrowdedCount = 0 },
@@ -92,7 +94,10 @@ public sealed class CoefficientContractTests
         Assert.Equal(0.5, score.Center, 9);
         Assert.Equal(1, score.Density);
         Assert.Equal(0, score.Collision);
-        Assert.Equal(expectedGap + 2, score.Total, 9);
+        Assert.Equal(2048d / 9000, score.Length, 9);
+        Assert.Equal(0, score.Proportion, 9);
+        Assert.Equal(0, score.TextMargin, 9);
+        Assert.Equal(expectedGap + 2 + 2048d / 9000, score.Total, 9);
     }
 
     [Theory]
@@ -166,27 +171,23 @@ public sealed class CoefficientContractTests
     }
 
     [Theory]
-    [InlineData(100, 100, 100, 0)]
-    [InlineData(101, 100, 200, 1)]
-    [InlineData(99, 100, 200, -0.5)]
-    [InlineData(100, 200, 100, 0)]
-    [InlineData(749, double.PositiveInfinity, double.PositiveInfinity, -0.5)]
-    [InlineData(750, double.PositiveInfinity, double.PositiveInfinity, 0)]
-    [InlineData(751, double.PositiveInfinity, double.PositiveInfinity, 0)]
-    public void TextMarginComparesWholeMillimetersAgainstWorseParent(double joinedGap, double leftGap, double rightGap, double expected)
+    [InlineData(250, -1)]
+    [InlineData(250.4, -1)]
+    [InlineData(250.6, -0.996)]
+    [InlineData(499.4, -0.004)]
+    [InlineData(500.5, 0.004)]
+    [InlineData(750, 1)]
+    public void AbsoluteMarginUsesWholeMillimeters(double gapMm, double expected)
     {
-        PairTextPacking.Result joined = Text(joinedGap, 4, -0.5);
-        PairTextPacking.Result left = Text(leftGap, 1, 1), right = Text(rightGap, 1, 1);
-        Assert.Equal(expected, PairTextPacking.MarginShare(joined, left, right));
-        Assert.Equal(expected, PairTextPacking.MarginShare(joined, right, left));
+        Assert.Equal(expected, PairTextPacking.AbsoluteMargin(Text(gapMm, 1, 1)), 9);
     }
 
     [Theory]
     [InlineData(0, 0, 0)]
-    [InlineData(250, 0, 0)]
-    [InlineData(750.4, 250, 0)]
-    [InlineData(750.5, 250, 0)]
-    [InlineData(750.6, 250, 0)]
+    [InlineData(250, 250, 0)]
+    [InlineData(750.4, 250, 0.9984012789768)]
+    [InlineData(750.5, 250, 1)]
+    [InlineData(750.6, 250, 1)]
     [InlineData(250, 750.4, 0)]
     public void TextAtBufferCapEqualsOpenSpaceWithNonDefaultSettings(double maximum, double minimum, double expected)
     {
@@ -197,9 +198,8 @@ public sealed class CoefficientContractTests
             DimensionThresholds.PairWallBufferMinMm = minimum;
             DimensionThresholds.PairWallBufferMaxMm = maximum;
             double cap = Math.Max(minimum, maximum);
-            PairTextPacking.Result joined = Text(cap, 5, -1);
-            PairTextPacking.Result open = Text(double.PositiveInfinity, 1, 1);
-            Assert.Equal(expected, PairTextPacking.MarginShare(joined, open, open));
+            PairTextPacking.Result capped = Text(cap, 5, -1);
+            Assert.Equal(expected, PairTextPacking.AbsoluteMargin(capped), 9);
         }
         finally
         {
@@ -228,8 +228,9 @@ public sealed class CoefficientContractTests
 
             Assert.Equal(5, capped.Rows);
             Assert.Equal(-1, capped.DensityRows);
-            Assert.Equal(0, PairTextPacking.MarginShare(capped, open, open));
-            Assert.Equal(0, PairTextPacking.MarginShare(open, capped, capped));
+            // Запас у предела равен свободному месту: и то и другое — полный бонус шкалы (целые мм предела).
+            Assert.Equal(PairTextPacking.AbsoluteMargin(open), PairTextPacking.AbsoluteMargin(capped), 9);
+            Assert.InRange(PairTextPacking.AbsoluteMargin(capped), 0.99, 1);
         }
         finally
         {

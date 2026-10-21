@@ -26,6 +26,10 @@ internal sealed class DimensionAlgorithmSettings
     // 2 — счёт результата из трёх коэффициентов (Unique ушёл в пару): старый MergeResultMinScore заменяется новым умолчанием.
     private const string ResultScoreVersion = "2";
 
+    // 3 — счёт линии из девяти коэффициентов (WallFit разделён, Proportion Length TextMargin перестали быть отдельной порцией):
+    // старые MergeLineMinScore и MergeMinScore заменяются новыми умолчаниями.
+    private const string LineScoreVersion = "3";
+
     private const string RoomScope = "Room";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
@@ -157,6 +161,13 @@ internal sealed class DimensionAlgorithmSettings
                 continue;
             }
 
+            // Счёт линии стал из девяти коэффициентов: старые значения порогов считают другую шкалу.
+            if ((name == nameof(DimensionThresholds.MergeLineMinScore) || name == nameof(DimensionThresholds.MergeMinScore))
+                && (string?)root.Attribute(nameof(LineScoreVersion)) != LineScoreVersion)
+            {
+                continue;
+            }
+
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
@@ -235,7 +246,7 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
-        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(ResultScoreVersion), ResultScoreVersion));
+        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(ResultScoreVersion), ResultScoreVersion), new XAttribute(nameof(LineScoreVersion), LineScoreVersion));
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));

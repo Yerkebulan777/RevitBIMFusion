@@ -37,8 +37,8 @@ public sealed class MergeAxisScoreTests
     [Theory]
     [InlineData(0, 0, 0, 100)]
     [InlineData(-0.1, 0, 0, 50)]
-    [InlineData(0, 0.75e-9, 1.5e-9, 50)]
-    [InlineData(0, 0, 2e-9, 0)]
+    [InlineData(-0.1, 0, -0.1, 50)]
+    [InlineData(0, 0, -0.1, 100)]
     public void PositionTiesUseOrderRelativeToTrueMaximum(double far, double middle, double near, int expected)
     {
         using var pairMin = new PairMinScoreScope();
@@ -55,10 +55,13 @@ public sealed class MergeAxisScoreTests
         Assert.Equal(expected, UnitManager.FootToWholeMm(merged.PerpOffset));
     }
 
-    // Упаковка с заданным f: запас 1/n фута при n своих Id. Склейка собирает Id обоих родителей —
-    // она всегда теснее их, поэтому TextMargin = DensityRows = value (PairTextPacking.MarginShare).
+    // Упаковка с заданным f: запас g мм зависит от f, TextMargin = f (шкала 250…750 мм). Оси с равным запасом
+    // разрешает порядок перебора: в допуске от максимума — первая ось.
     internal static PairTextPacking.Result F(DimLine line, double value)
-        => new(1, value) { Space = new(1 + 1.0 / line.OwnBoundaryElementIds.Count, 1, null) };
+    {
+        double gapMm = 250 + (Math.Max(-1, Math.Min(1, value)) + 1) * 250;
+        return new(1, value) { Space = new(1 + gapMm / 304.8, 1, null) };
+    }
 
     internal static DimLine Line(int id, double offset, int sign = 1, double length = 900)
         => new(XYZ.BasisX, new XYZ(0, sign, 0), 0, Mm(length), Mm(offset), [new(new ElementId(100), 100, XYZ.Zero)])

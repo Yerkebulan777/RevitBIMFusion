@@ -44,13 +44,14 @@ public sealed class OwnWallScoreTests
     }
 
     [Fact]
-    public void WallFitAveragesGapAndOwnWallOrFallsBackToGap()
+    public void GapAndOwnWallContributeSeparatelyAndWithoutWallsOwnWallIsZero()
     {
         var withOwn = new DimLineScore(1, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10) { OwnWall = -0.5 };
-        Assert.Equal(0.25, withOwn.WallFit, 9);
-        Assert.Equal(0.25, withOwn.Total, 9);
-        Assert.Contains("w=0.25(g=1,o=-0.5)", withOwn.Factors());
-        Assert.Equal(1, (withOwn with { OwnWall = null }).WallFit, 9);
+        Assert.Equal(0.5, withOwn.Total, 9);
+        Assert.Contains("g=1 + o=-0.5", withOwn.Factors());
+        var withoutOwn = withOwn with { OwnWall = null };
+        Assert.Equal(1, withoutOwn.Total, 9);
+        Assert.Contains("g=1 + o=0", withoutOwn.Factors());
     }
 
     [Fact]
