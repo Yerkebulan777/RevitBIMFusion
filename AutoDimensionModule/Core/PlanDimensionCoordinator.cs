@@ -260,13 +260,13 @@ public static class PlanDimensionCoordinator
                     lockedOutlines,
                     logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
                     verifyRooms: algorithm.AnalysisEnabled);
-                PlanKey? planForecast = null;
+                (PlanKey Key, int Labels)? planForecast = null;
                 if (algorithm.PlanningEnabled)
                 {
-                    (roomLines, perimeterLines, PlanKey forecastKey) = DimensionRunProfile.Time(
+                    (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels) = DimensionRunProfile.Time(
                         "План размещения",
                         () => DimensionPlan.Run(doc, session, perimeterLines, roomLines, prepared, run));
-                    planForecast = forecastKey;
+                    planForecast = (forecastKey, forecastLabels);
                 }
 
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
@@ -301,13 +301,13 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", textLayout.Solve);
-                if (planForecast is PlanKey expected)
+                if (planForecast is (PlanKey expected, int expectedLabels))
                 {
                     // Раздел 8.3 Planning: прогноз плана против факта той же раскладки после NewDimension.
                     _logger.LogInformation(
-                        "План размещения, сверка: прогноз U {ForecastU} H {ForecastH}, факт U {FactU} H {FactH}{Regress}.",
-                        expected.U, expected.H, solved.UnresolvedCount, solved.Placements.Length,
-                        solved.UnresolvedCount > expected.U || solved.Placements.Length != expected.H ? " — расхождение (plan-regress)" : string.Empty);
+                        "План размещения, сверка: прогноз U {ForecastU}, подписей {ForecastLabels}; факт U {FactU}, подписей {FactLabels}{Regress}.",
+                        expected.U, expectedLabels, solved.UnresolvedCount, solved.Placements.Length,
+                        solved.UnresolvedCount != expected.U || solved.Placements.Length != expectedLabels ? " — расхождение (plan-regress)" : string.Empty);
                 }
                 if (algorithm.AnalysisEnabled)
                 {

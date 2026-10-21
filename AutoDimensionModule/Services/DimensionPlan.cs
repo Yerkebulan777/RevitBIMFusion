@@ -26,8 +26,8 @@ internal static class DimensionPlan
         internal int Shift(int axis) => (int)Math.Round(Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm);
     }
 
-    // Forecast — ключ прогноза всего вида на итоговых осях: после Solve сверяется с фактом.
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast) Run(
+    // Forecast — ключ прогноза всего вида на итоговых осях, Labels — число подписей прогноза: после Solve сверяются с фактом.
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels) Run(
         Document document,
         DimensionTextLayoutSession session,
         List<DimLine> perimeterLines,
@@ -36,20 +36,13 @@ internal static class DimensionPlan
         PlanViewRun run)
     {
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionPlacement.Prepare(session, perimeterLines, roomLines, prepared, run);
-        var ledger = new ReferenceLedger.Placement(facts);
         var indexes = new Dictionary<LabelObstacles, PlanXyIndex>();
+        // Цепочка — каждый запрос, индекс цепочки = индекс запроса: общие грани ReferenceLedger делит между всеми.
         List<Chain> chains = [];
         for (int i = 0; i < requests.Count; i++)
         {
             DimensionPlacementRequest request = requests[i];
-            // Отданная грань встанет у владельца: прогноз — без неё.
-            WitnessFact[] kept = [.. facts[i].Witnesses.Where((_, k) => ledger.Owners[i][k] is null)];
-            if (kept.Length < 2)
-            {
-                continue;
-            }
-
-            ChainFact fact = facts[i] with { TraceId = request.Source.TraceId, Witnesses = kept };
+            ChainFact fact = facts[i] with { TraceId = request.Source.TraceId };
             LabelMetrics glyph = session.Metrics.Get(request.Type);
             double rowPitchMm = UnitManager.FootToMm(LabelLayoutConfig.DefaultRowPitch(glyph.Height));
             double sign = Math.Sign(request.Source.ShiftNormal.X * -fact.Dy + request.Source.ShiftNormal.Y * fact.Dx);
@@ -69,7 +62,6 @@ internal static class DimensionPlan
             chains.Add(chain with { AxesMm = Axes(session, chain) });
         }
 
-        chains.Sort(static (a, b) => a.Line.TraceId.CompareTo(b.Line.TraceId));
         var simulator = new Simulator(document, session, chains);
         XyBox[] zones = [.. chains.Select((_, i) => simulator.Zone(i))];
         int budget = DimensionThresholds.PlanMaxSimulations;
@@ -135,7 +127,14 @@ internal static class DimensionPlan
             $"пробных раскладок {simulations} из {budget} (мс на раскладку {perLayout}), отсевов {screens}; весь вид {Describe(viewBefore)} → {Describe(viewAfter)}, план {verdict}; " +
             "остановки: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value));
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
-        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter);
+        int forecastLabels = simulator.LastLabels;
+        if (moved.Count == 0)
+        {
+            _ = simulator.Key(all, new int[chains.Count], [], layout: false);
+            forecastLabels = simulator.LastLabels;
+        }
+
+        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, forecastLabels);
     }
 
     // Сдвиг вдоль ShiftNormal на (p − p0)·знак мм: от своей стены; зазор до стены впереди уменьшается на столько же.
@@ -214,12 +213,17 @@ internal static class DimensionPlan
     private static string Format(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
     // Ключ варианта группы. layout: false — отсев: рамки в штатной позиции, U не считается.
+    // Как в настоящем прогоне: общие грани заново делит ReferenceLedger на осях варианта (сосед по AdjacentPerpMm зависит от оси),
+    // подписи идут в порядке создания размеров (Placement.Order) — раскладка от порядка зависит.
     private sealed class Simulator(Document document, DimensionTextLayoutSession session, IReadOnlyList<Chain> chains)
     {
-        private readonly Dictionary<(int Chain, int Axis), List<LayoutLabel>> _labels = [];
+        private readonly Dictionary<(int Chain, int Axis, string Keep), List<LayoutLabel>> _labels = [];
 
-        // Выбранная ось каждой цепочки (индекс в AxesMm): соседи куска раскладываются на ней.
+        // Выбранная ось каждой цепочки (индекс в AxesMm): соседи куска и остальной вид — на ней.
         internal int[] Current { get; } = new int[chains.Count];
+
+        // Подписей в последнем варианте.
+        internal int LastLabels { get; private set; }
 
         // Зона влияния: вдоль ± самая широкая подпись, поперёк — оси-кандидаты ± один ряд.
         // (MaxRows + 1) рядов раздела 6 связывали весь план в одну группу; дальние подписи учитывает раскладка соседей.
@@ -227,40 +231,56 @@ internal static class DimensionPlan
         {
             Chain chain = chains[index];
             ChainFact fact = chain.Fact;
-            double widthMm = Labels(index, 0).Select(static label => UnitManager.FootToMm(label.Width)).DefaultIfEmpty().Max();
+            double widthMm = Labels(index, 0, [.. fact.Witnesses.Select(static _ => true)]).Select(static label => UnitManager.FootToMm(label.Width)).DefaultIfEmpty().Max();
             double depthMm = chain.RowPitchMm;
             return PlanGroups.Zone(fact.Dx, fact.Dy, fact.AlongMinMm - widthMm, fact.AlongMaxMm + widthMm, chain.AxesMm.Min() - depthMm, chain.AxesMm.Max() + depthMm);
         }
 
         // Соседи context — на Current, в ключ входят их подписи и выносные; X — пары, где есть цепочка куска.
+        // H — охват: различные грани (элемент, положение вдоль, ось H/V), оставшиеся хоть у одной цепочки вида.
         internal PlanKey Key(int[] group, int[] choice, int[] context, bool layout)
         {
+            int[] axes = [.. Current];
+            for (int j = 0; j < group.Length; j++)
+            {
+                axes[group[j]] = choice[j];
+            }
+
+            ChainFact[] facts = [.. chains.Select((chain, i) => chain.Fact with { PerpMm = chain.AxesMm[axes[i]] })];
+            var ledger = new ReferenceLedger.Placement(facts);
+            int[] rank = new int[chains.Count];
+            for (int r = 0; r < ledger.Order.Length; r++)
+            {
+                rank[ledger.Order[r]] = r;
+            }
+
+            bool[][] keep = [.. ledger.Owners.Select(static row => row.Select(static owner => owner is null).ToArray())];
+            ChainFact[] kept = [.. facts.Select((fact, i) => fact with { Witnesses = [.. fact.Witnesses.Where((_, k) => keep[i][k])] })];
+            int coverage = kept.SelectMany(static fact => fact.Witnesses.Select(witness =>
+                (witness.HostId, Math.Round(witness.AlongMm), Math.Abs(fact.Dx) >= Math.Abs(fact.Dy)))).Distinct().Count();
+
+            var inGroup = new HashSet<int>(group);
+            int[] members = [.. group.Concat(context).OrderBy(m => rank[m])];
             var labels = new List<LayoutLabel>();
             var obstacles = new List<IReadOnlyList<LabelQuad>>();
             var owners = new List<Chain>();
-            int[] members = [.. group, .. context];
-            var facts = new ChainFact[members.Length];
-            double shift = 0;
-            for (int j = 0; j < members.Length; j++)
+            double shift = group.Sum(g => chains[g].Shift(axes[g]));
+            foreach (int m in members)
             {
-                Chain chain = chains[members[j]];
-                int axis = j < group.Length ? choice[j] : Current[members[j]];
-                facts[j] = chain.Fact with { PerpMm = chain.AxesMm[axis] };
-                shift += j < group.Length ? chain.Shift(axis) : 0;
-                foreach (LayoutLabel label in Labels(members[j], axis))
+                foreach (LayoutLabel label in Labels(m, axes[m], keep[m]))
                 {
-                    labels.Add(label with { Id = labels.Count, ChainId = j });
-                    obstacles.Add(chain.Obstacles.Frames);
-                    owners.Add(chain);
+                    labels.Add(label with { Id = labels.Count, ChainId = rank[m] });
+                    obstacles.Add(chains[m].Obstacles.Frames);
+                    owners.Add(chains[m]);
                 }
             }
 
             int crossings = 0;
-            for (int a = 0; a < facts.Length; a++)
+            foreach (int a in members)
             {
-                for (int b = 0; b < facts.Length; b++)
+                foreach (int b in members)
                 {
-                    crossings += a == b || (a >= group.Length && b >= group.Length) ? 0 : DimensionAnalysis.WitnessCrossings(facts[a], facts[b], DimensionAnalysis.IsParallel(facts[a], facts[b]));
+                    crossings += a == b || (!inGroup.Contains(a) && !inGroup.Contains(b)) ? 0 : DimensionAnalysis.WitnessCrossings(kept[a], kept[b], DimensionAnalysis.IsParallel(kept[a], kept[b]));
                 }
             }
 
@@ -281,7 +301,8 @@ internal static class DimensionPlan
                 }
             }
 
-            return new PlanKey(unresolved, Conflicts(frames, owners), labels.Count, crossings, M: shift);
+            LastLabels = labels.Count;
+            return new PlanKey(unresolved, Conflicts(frames, owners), coverage, crossings, M: shift);
         }
 
         // Уникальные пары пересекающихся рамок + рамка × препятствие своей оси.
@@ -303,13 +324,15 @@ internal static class DimensionPlan
             return conflicts;
         }
 
-        private List<LayoutLabel> Labels(int chain, int axis)
+        private List<LayoutLabel> Labels(int chain, int axis, bool[] keep)
         {
-            if (!_labels.TryGetValue((chain, axis), out List<LayoutLabel>? labels))
+            string mask = new([.. keep.Select(static kept => kept ? '1' : '0')]);
+            if (!_labels.TryGetValue((chain, axis, mask), out List<LayoutLabel>? labels))
             {
                 Chain item = chains[chain];
-                labels = session.ForecastLabels(document, item.Fact with { PerpMm = item.AxesMm[axis] }, item.Type, item.Line.ShiftNormal, 0, 0);
-                _labels.Add((chain, axis), labels);
+                ChainFact fact = item.Fact with { PerpMm = item.AxesMm[axis], Witnesses = [.. item.Fact.Witnesses.Where((_, k) => keep[k])] };
+                labels = fact.Witnesses.Count < 2 ? [] : session.ForecastLabels(document, fact, item.Type, item.Line.ShiftNormal, 0, 0);
+                _labels.Add((chain, axis, mask), labels);
             }
 
             return labels;

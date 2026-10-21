@@ -1,3 +1,7 @@
 export PATH="/usr/bin:/bin:$PATH"
-npx lint-staged --hide-unstaged
-npm run typecheck
+npm=npm
+if [ "${OS-}" = Windows_NT ]; then
+  npm=npm.cmd
+fi
+"$npm" exec --no -- lint-staged --hide-unstaged
+"$npm" run typecheck
