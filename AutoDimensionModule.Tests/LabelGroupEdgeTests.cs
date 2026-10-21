@@ -31,10 +31,10 @@ public sealed class LabelGroupEdgeTests
         Assert.All(slots, candidate => Assert.True(candidate.AlongShift > 0));
         Assert.All(slots.Take(5), candidate => Assert.Equal((1, 1), (candidate.Row, candidate.Side)));
         Assert.Equal(5, slots.Take(5).Select(candidate => candidate.Step).Distinct().Count());
-        // Ряды 1…3 своей стороны, затем 1…3 обратной, затем 4…7 своей, затем 4…7 обратной.
+        // Ряды 1…3 своей стороны, затем 1…3 обратной, затем 4…MaxRows своей, затем 4…MaxRows обратной.
         Assert.Equal((1, -1), (slots[15].Row, slots[15].Side));
         Assert.Equal((4, 1), (slots[30].Row, slots[30].Side));
-        Assert.Equal((4, -1), (slots[50].Row, slots[50].Side));
+        Assert.Equal((4, -1), (slots[30 + ((LabelLayoutConfig.MaxRows - 3) * 5)].Row, slots[30 + ((LabelLayoutConfig.MaxRows - 3) * 5)].Side));
     }
 
     [Fact]

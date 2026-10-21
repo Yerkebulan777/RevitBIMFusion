@@ -9,8 +9,8 @@ public sealed class LabelRaisedStepTests
     // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного. Обратная сторона закрыта тоже:
     // свободный ближний шаг обратной (ближе к середине) раньше дальнего шага своей.
     [Theory]
-    [InlineData(1.8, 2.2, 6, 3.75, true)]
-    [InlineData(0.4, 3.2, 8, 4.75, true)]
+    [InlineData(1.3, 1.7, 5, 3.25, true)]
+    [InlineData(0.4, 1.2, 4, 2.75, true)]
     public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {
         var origin = new LabelPoint(0, 0);
@@ -50,12 +50,12 @@ public sealed class LabelRaisedStepTests
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-20, 1.1, 3.7, 20),
+            new(-20, 1.1, 1.7, 20),
         ];
 
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
-        LabelCandidate farOwn = Assert.Single(candidates, candidate => candidate.Row == 1 && candidate.Side == 1 && candidate.Step == 9 && candidate.AlongShift > 0);
+        LabelCandidate farOwn = Assert.Single(candidates, candidate => candidate.Row == 1 && candidate.Side == 1 && candidate.Step == LabelLayoutConfig.MaxAlongSteps && candidate.AlongShift > 0);
         Assert.All(obstacles, obstacle => Assert.False(farOwn.Box.Intersects(obstacle)));
 
         LabelLayoutResult result = LabelBatchLayout.Run([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
@@ -79,7 +79,7 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        foreach (double shift in new[] { 1.25, 5.25 })
+        foreach (double shift in new[] { 1.25, 3.25 })
         {
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);

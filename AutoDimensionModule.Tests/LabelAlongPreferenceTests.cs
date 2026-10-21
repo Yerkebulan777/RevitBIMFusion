@@ -148,10 +148,10 @@ public sealed class LabelAlongPreferenceTests
     [Fact]
     public void LoneShortEqualFreeStepsKeepTheLongerSide()
     {
-        LabelCandidate lone = RunLone(new XyBox(7.5, 0.4, 8.5, 0.6), new XyBox(12, 0.4, 13, 0.6));
+        LabelCandidate lone = RunLone(new XyBox(9.5, 0.4, 10.5, 0.6), new XyBox(10, 0.4, 11, 0.6));
         Assert.Equal(0, lone.Row);
-        Assert.Equal(8, lone.Step);
-        Assert.Equal(-4.75, lone.AlongShift, 9);
+        Assert.Equal(4, lone.Step);
+        Assert.Equal(-2.75, lone.AlongShift, 9);
     }
 
     [Theory]

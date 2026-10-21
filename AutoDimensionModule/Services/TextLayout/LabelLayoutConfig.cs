@@ -70,8 +70,8 @@ internal static class LabelLayoutConfig
 
     internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
-    internal const int MaxAlongSteps = 9;
-    internal const int MaxRows = 7;
+    internal const int MaxAlongSteps = 5;
+    internal const int MaxRows = 5;
 
     // Край группы у длинного: шагов вдоль в каждом ряду, рядов до обратной стороны, шагов на линии к длинному.
     internal const int EdgeAlongSteps = 5;

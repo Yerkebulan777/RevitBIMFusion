@@ -21,11 +21,11 @@ public class PairTextPackingTests
     }
 
     [Fact]
-    public void DenseChainSaturatesAtEighthRow()
+    public void DenseChainSaturatesPastLastRow()
     {
         double[] refs = [.. Enumerable.Range(0, 10).Select(i => i * 0.001)];
         var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics, []);
-        Assert.Equal(8, result.Rows);
+        Assert.Equal(LabelLayoutConfig.MaxRows + 1, result.Rows);
         Assert.Equal(-1, result.DensityRows);
     }
 
@@ -164,7 +164,6 @@ public class PairTextPackingTests
     [InlineData(4)]
     [InlineData(5)]
     [InlineData(6)]
-    [InlineData(7)]
     public void RowScaleDropsHalfPerRowToMinusOne(int rows)
     {
         int referenceCount = rows;
@@ -417,8 +416,8 @@ public class PairTextPackingTests
     [Fact]
     public void ChainEdgeTriesFurtherOutwardSlotsAgainstAllWallsTogether()
     {
-        var near = new PairTextPacking.Segment(new(-0.2, -1), new(-0.2, 10));
-        var far = new PairTextPacking.Segment(new(-0.45, -1), new(-0.45, 10));
+        var near = new PairTextPacking.Segment(new(-0.1, -1), new(-0.1, 10));
+        var far = new PairTextPacking.Segment(new(-0.3, -1), new(-0.3, 10));
         var scorer = new PairTextPacking();
         var free = Evaluate(scorer, [0, 0.1, 10], Frame, Metrics, [near]);
         var blocked = Evaluate(scorer, [0, 0.1, 10], Frame, Metrics, [near, far]);
