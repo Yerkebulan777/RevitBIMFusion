@@ -239,8 +239,8 @@ public class ReferenceLedgerRulesTests
         Assert.Equal([(0, 1, "грань 10@1000 пересекает свою линию, но не линию соседа")], ReferenceLedger.CoverNotes([crossing, large]));
         Assert.Equal([(0, 1, "не сосед: поперёк 4850 мм")], ReferenceLedger.CoverNotes([far, large]));
         ChainFact shifted = small with { Witnesses = [small.Witnesses[0] with { AlongMm = 1200 }, small.Witnesses[1]] };
-        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 300 мм")], ReferenceLedger.CoverNotes([shifted, large]));
-        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 4850 мм, не сосед")], ReferenceLedger.CoverNotes([shifted with { PerpMm = 5000 }, large]));
+        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 300 мм; своя: линия -150, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.CoverNotes([shifted, large]));
+        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 4850 мм, не сосед; своя: линия 5000, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.CoverNotes([shifted with { PerpMm = 5000 }, large]));
     }
 
     private static ChainFact Corners(ChainFact chain)

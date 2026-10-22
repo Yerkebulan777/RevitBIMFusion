@@ -277,10 +277,11 @@ internal static class ReferenceLedger
             {
                 if (DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId) < 0)
                 {
-                    double shift = other.Witnesses.Where(found => found.HostId == witness.HostId)
-                        .Select(found => found.AlongMm - witness.AlongMm).OrderBy(Math.Abs).First();
-                    return "грань " + Face(witness) + " у соседа сдвинута вдоль на " + Mm(shift) + " мм, поперёк "
-                        + Mm(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм" + (DimensionAnalysis.AreNeighbours(chain, other) ? "" : ", не сосед");
+                    WitnessFact near = other.Witnesses.Where(found => found.HostId == witness.HostId)
+                        .OrderBy(found => Math.Abs(found.AlongMm - witness.AlongMm)).First();
+                    return "грань " + Face(witness) + " у соседа сдвинута вдоль на " + Mm(near.AlongMm - witness.AlongMm) + " мм, поперёк "
+                        + Mm(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм" + (DimensionAnalysis.AreNeighbours(chain, other) ? "" : ", не сосед")
+                        + "; своя: " + Side(chain, witness) + "; соседа: " + Side(other, near);
                 }
             }
 
@@ -310,6 +311,12 @@ internal static class ReferenceLedger
         }
 
         static string Face(WitnessFact witness) => witness.HostId + "@" + Mm(witness.AlongMm);
+
+        // По линии, протяжённости грани поперёк и помещению видно, с какой стороны стены грань.
+        static string Side(ChainFact chain, WitnessFact witness)
+            => "линия " + Mm(chain.PerpMm) + ", грань поперёк " + Mm(witness.PerpMinMm) + ".." + Mm(witness.PerpMaxMm)
+                + (witness.CrossesLine ? ", пересекает линию" : "") + (witness.IsCorner ? ", угол" : "")
+                + (chain.Room.Length == 0 ? "" : ", помещение " + chain.Room);
 
         static string Mm(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
     }
