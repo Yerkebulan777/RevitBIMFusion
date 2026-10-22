@@ -15,12 +15,7 @@ internal static class DimensionPlan
     private const double BodyHalfThicknessMm = 1;
     private const double ObstacleCellFt = 5;
 
-    // Ось, ушедшая за край элемента грани не дальше допуска, выносную линию почти не меняет.
-    private const double CrossesToleranceMm = 60;
-
-    private const int TrialMoves = int.MaxValue;
-
-    private sealed record Chain(int Request, DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
+    private sealed record Chain(DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
         internal double Shift(int axis) => Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm;
 
@@ -63,7 +58,7 @@ internal static class DimensionPlan
                 indexes.Add(obstacles, index);
             }
 
-            var chain = new Chain(i, request.Source, request.Type, fact, rowPitchMm, sign == 0 ? 1 : sign, [], obstacles, index);
+            var chain = new Chain(request.Source, request.Type, fact, rowPitchMm, sign == 0 ? 1 : sign, [], obstacles, index);
             chains.Add(chain with { AxesMm = Axes(session, chain) });
         }
 
@@ -95,8 +90,7 @@ internal static class DimensionPlan
                 },
                 choice => simulator.Key(group, choice, context, layout: false),
                 Math.Max(0, budget - simulations),
-                DimensionThresholds.PlanMaxPasses,
-                TrialMoves);
+                DimensionThresholds.PlanMaxPasses);
             simulations += result.Simulations;
             screens += result.Screens;
             pruned += result.Pruned;
@@ -264,7 +258,7 @@ internal static class DimensionPlan
                 {
                     double edge = new[] { witness.PerpMinMm, witness.PerpMaxMm }.First(bound => (bound - p0) * (bound - p) <= 0);
                     double exitMm = Math.Abs(p - edge);
-                    if (exitMm > CrossesToleranceMm)
+                    if (exitMm > DimensionThresholds.CrossesToleranceMm)
                     {
                         return $"crosses — грань {witness.HostId}@{Format(witness.AlongMm)}, выход {Format(exitMm)} мм";
                     }

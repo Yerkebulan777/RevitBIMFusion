@@ -168,6 +168,8 @@ internal static class DimensionThresholds
     public static int PlanMaxGroup { get; set; } = 24;
 
     public static int PlanMaxSimulations { get; set; } = 3000;
+
+    public static double CrossesToleranceMm { get; set; } = 60.0;
     public static double TextLineMinNeighborLengthMm { get; set; } = 3000.0;
     public static double NearbyParallelFaceMm { get; set; } = 30.0;
     public static double OwnWallMaxMm { get; set; } = 1500.0;

@@ -14,15 +14,13 @@ public class PlanSearchTests
         (int, int)[]? pairs = null,
         int budget = 100,
         int maxPasses = 5,
-        int trialMoves = 2,
         Func<int[], PlanKey>? screen = null) =>
-        PlanSearch.Run(chains, pairs ?? [], simulate, screen ?? simulate, budget, maxPasses, trialMoves);
+        PlanSearch.Run(chains, pairs ?? [], simulate, screen ?? simulate, budget, maxPasses);
 
     [Fact]
     public void KeyIsLexicographic()
     {
         Assert.True(new PlanKey(U: 0, C: 0, H: 5, X: 3).CompareTo(new PlanKey(U: 2, C: 4, H: 5, X: 6)) > 0);
-        Assert.True(new PlanKey(0, 0, 5, 0, S: 0.9, Q: 0.6).CompareTo(new PlanKey(0, 0, 5, 0, S: 0.4, Q: 0.9)) > 0);
         Assert.True(new PlanKey(0, 1, 5, 0).CompareTo(new PlanKey(1, 0, 5, 0)) > 0);
         Assert.True(new PlanKey(0, 0, 5, 0, M: 1).CompareTo(new PlanKey(0, 0, 5, 0, M: 2)) > 0);
         Assert.Equal(0, new PlanKey(1, 2, 3, 4).CompareTo(new PlanKey(1, 2, 3, 4)));
@@ -133,7 +131,7 @@ public class PlanSearchTests
         PlanChain[] chains = [Chain(1, 0, 100, 200, 300)];
         static PlanKey Simulate(int[] c) => new(0, 3 - c[0], 1, 0);
 
-        PlanResult result = Run(chains, Simulate, budget: 2, trialMoves: 3);
+        PlanResult result = Run(chains, Simulate, budget: 2);
 
         Assert.Equal("budget", result.Stop);
         Assert.Equal([3], result.Choice);
@@ -155,7 +153,7 @@ public class PlanSearchTests
     [Fact]
     public void MoveThatWorsensXAgainstBaselineIsRejected()
     {
-        PlanResult result = Run([Chain(1, 0, 100)], choice => choice[0] == 0 ? new PlanKey(1, 0, 3, 0) : new PlanKey(0, 0, 3, 1, S: 1));
+        PlanResult result = Run([Chain(1, 0, 100)], choice => choice[0] == 0 ? new PlanKey(1, 0, 3, 0) : new PlanKey(0, 0, 3, 1));
 
         Assert.Equal([0], result.Choice);
         Assert.Equal("no-gain", result.Stop);
@@ -170,7 +168,7 @@ public class PlanSearchTests
     }
 
     [Fact]
-    public void ScreenDecidesWhichMovesAreSimulated()
+    public void ScreenOrdersWhichMoveIsSimulatedFirst()
     {
         var simulated = new List<int>();
         PlanKey Simulate(int[] c)
@@ -179,10 +177,10 @@ public class PlanSearchTests
             return new PlanKey(0, c[0] == 0 ? 5 : 5 - c[0], 1, 0);
         }
 
-        PlanResult result = Run([Chain(1, 0, 100, 200, 300, 400)], Simulate, trialMoves: 1, screen: c => new PlanKey(0, c[0] == 2 ? 0 : 9, 1, 0));
+        PlanResult result = Run([Chain(1, 0, 100, 200, 300, 400)], Simulate, screen: c => new PlanKey(0, c[0] == 2 ? 0 : 9, 1, 0));
 
-        Assert.Equal([2], result.Choice);
-        Assert.DoesNotContain(4, simulated);
+        Assert.Equal(2, simulated[1]);
+        Assert.Equal([4], result.Choice);
         Assert.Equal(simulated.Count, result.Simulations);
         Assert.True(result.Screens >= 4);
     }
@@ -192,7 +190,7 @@ public class PlanSearchTests
     {
         var simulated = new List<int>();
         PlanKey Key(int[] c) => new(U: c[0] == 0 ? 3 : 0, C: 0, H: c[0] == 2 ? 4 : 5, X: c[0] == 1 ? 1 : 0);
-        PlanResult result = Run([Chain(1, 0, 100, 200, 300)], c => { simulated.Add(c[0]); return Key(c); }, trialMoves: int.MaxValue, screen: Key);
+        PlanResult result = Run([Chain(1, 0, 100, 200, 300)], c => { simulated.Add(c[0]); return Key(c); }, screen: Key);
 
         Assert.Equal([3], result.Choice);
         Assert.DoesNotContain(1, simulated);

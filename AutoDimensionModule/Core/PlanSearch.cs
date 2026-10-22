@@ -2,12 +2,12 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-internal readonly record struct PlanKey(int U, int C, int H, int X, double S = 1, double Q = 0, double M = 0) : IComparable<PlanKey>
+internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0) : IComparable<PlanKey>
 {
-    internal bool IsClean => U == 0 && C == 0 && X == 0 && S >= 1;
+    internal bool IsClean => U == 0 && C == 0 && X == 0;
 
     public int CompareTo(PlanKey other) =>
-        (other.U, other.C, H, other.X, S, Q, other.M).CompareTo((U, C, other.H, X, other.S, other.Q, M));
+        (other.U, other.C, H, other.X, other.M).CompareTo((U, C, other.H, X, M));
 
     internal bool Keeps(PlanKey baseline) => U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
 }
@@ -159,9 +159,7 @@ internal static class PlanSearch
         Func<int[], PlanKey> simulate,
         Func<int[], PlanKey> screen,
         int budget,
-        int maxPasses,
-        int trialMoves,
-        int[]? stack = null)
+        int maxPasses)
     {
         var simulated = new Dictionary<string, PlanKey>();
         int screens = 0, pruned = 0, winnerRank = -1;
@@ -198,12 +196,6 @@ internal static class PlanSearch
         bool Accept(int[] choice, PlanKey key) =>
             key.Keeps(baseline) && (key.CompareTo(best) > 0 || (key.CompareTo(best) == 0 && Shift(chains, choice) < Shift(chains, current)));
 
-        if (stack is not null && Simulate(stack) is PlanKey stacked && Accept(stack, stacked))
-        {
-            current = [.. stack];
-            best = stacked;
-        }
-
         for (int pass = 0; pass < maxPasses; pass++)
         {
             bool moved = false;
@@ -239,7 +231,6 @@ internal static class PlanSearch
                 pruned += screened.Count - allowed.Count;
                 List<int[]> trials = [.. allowed
                     .OrderByDescending(static move => move.Key)
-                    .Take(trialMoves)
                     .Select(static move => move.Choice)];
                 int[]? winner = null;
                 int rank = -1;

@@ -8,7 +8,7 @@
 
 1. **Исходное состояние.** После этапа 12 у каждой цепочки есть исходная ось на отступе 07. Подписи раскладываются по всему виду; считаются U (не размещено), C (пересечения подписей, выносок и препятствий), X (выносные режут чужие размеры) и R0 (пары соседних граней, которые должны остаться измеренными).
 2. **Оси-кандидаты.** От своей стены: исходная ось, затем +1, +2, +3 ряда (ряд — шаг строки текста, около 544 мм при 1:100). Перебор останавливается на первой отвергнутой оси. Причины отказа:
-   - `crosses` — ось вышла за край пересекаемого элемента больше чем на 60 мм;
+   - `crosses` — ось вышла за край пересекаемого элемента больше чем на `CrossesToleranceMm` (60 мм);
    - `body` — ось режет больше стен и колонн, чем исходная;
    - `wall` — до стены впереди меньше «отступ 07 + полряда»;
    - `room` — середина оси вне своего помещения.
@@ -204,7 +204,7 @@
 
 ## 11. Настройки
 
-Через `DimensionThresholds` + строку `DimensionSettingsCatalog.Items` (тест `CatalogCoversEveryThresholdPropertyOnce`): `PlanAxisRows = 3`, `PlanMaxPasses = 5`, `PlanMaxGroup = 24`, `PlanMaxSimulations = 3000` (предохранитель); пробную раскладку получает каждый ход с `X` не хуже baseline и тем же `H` (`DimensionPlan.TrialMoves`). Флаг `PlanningEnabled` — в `DimensionAlgorithmSettings` (XML) и окне Settings. Пороги статичны по [ADR 0001](adr/0001-dimension-thresholds-stay-static.md).
+Через `DimensionThresholds` + строку `DimensionSettingsCatalog.Items` (тест `CatalogCoversEveryThresholdPropertyOnce`): `PlanAxisRows = 3`, `PlanMaxPasses = 5`, `PlanMaxGroup = 24` (бо́льшая группа делится на куски, соседи вне куска — неподвижный контекст), `PlanMaxSimulations = 3000` (предохранитель), `CrossesToleranceMm = 60`; пробную раскладку получает каждый ход с `X` не хуже baseline и тем же `H`, в порядке предварительной оценки без раскладки. Флаг `PlanningEnabled` — в `DimensionAlgorithmSettings` (XML) и окне Settings. Пороги статичны по [ADR 0001](adr/0001-dimension-thresholds-stay-static.md).
 
 ## 12. Риски
 
