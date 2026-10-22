@@ -88,7 +88,7 @@ internal static class DuplicateLineFilter
                     continue;
                 }
 
-                if (!protectedTies[partner] && faceSets[partner].IsSubsetOf(faceSets[i]) && Similar(candidates[i], candidates[partner]))
+                if (!protectedTies[partner] && Beats(i, partner) && faceSets[partner].IsSubsetOf(faceSets[i]) && Similar(candidates[i], candidates[partner]))
                 {
                     // shortcut: при уникальных гранях проигравшая остаётся целиком, без сокращения остатка; сокращать — когда появится перенос граней между цепочками.
                     removals[partner] = new Removal(false, [i]) { Similar = true };
@@ -104,6 +104,16 @@ internal static class DuplicateLineFilter
                 .ThenBy(partner => candidates[partner].TraceId)];
 
         bool SameHost(int index, int partner) => candidates[index].Line.HostId == candidates[partner].Line.HostId;
+
+        bool Beats(int index, int partner)
+        {
+            double first = candidates[index].Score;
+            double second = candidates[partner].Score;
+            return first > second
+                || (first == second
+                    && (TextMargin(index) > TextMargin(partner)
+                        || (TextMargin(index) == TextMargin(partner) && candidates[index].TraceId < candidates[partner].TraceId)));
+        }
 
         double TextMargin(int index) => candidates[index].Line.Score?.TextMargin ?? 0;
 
@@ -144,9 +154,10 @@ internal static class DuplicateLineFilter
 
         int shared = firstFaces.Count(secondFaces.Contains);
         double share = DimensionThresholds.SimilarLineSharedShare;
+        // Деление, а не умножение: граница ровно 7 из 25 при доле 0,28 иначе промахивается на округлении.
         return shared > 0
-            && shared >= firstFaces.Count * share
-            && shared >= secondFaces.Count * share
+            && (double)shared / firstFaces.Count >= share
+            && (double)shared / secondFaces.Count >= share
             && SimilarGeometry(first.Line, second.Line);
     }
 

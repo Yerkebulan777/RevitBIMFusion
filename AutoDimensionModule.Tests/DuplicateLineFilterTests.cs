@@ -166,6 +166,23 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
+    public void LowerScoreSupersetDoesNotRemoveHigherScoreSubset()
+    {
+        DuplicateLineFilter.Candidate[] candidates = [Line(1, 3, "a", "b"), Line(2, 2, "a", "b", "c")];
+        var result = DuplicateLineFilter.Apply(candidates);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
+    }
+
+    [Fact]
+    public void SmallerTextMarginSupersetDoesNotRemoveHigherMarginSubset()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 1, "a", "b") with { Line = Margin(1) }, Line(2, 1, "a", "b", "c") with { Line = Margin(0) }];
+        var result = DuplicateLineFilter.Apply(candidates);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
+    }
+
+    [Fact]
     public void SimilarRemovalIsPermutationStable()
     {
         DuplicateLineFilter.Candidate[] original = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b")];
@@ -359,6 +376,23 @@ public sealed class DuplicateLineFilterTests
         DuplicateLineFilter.Candidate first = new([1], Generated("a", firstCount, shared), 1, 1, TestLine);
         DuplicateLineFilter.Candidate second = new([1], Generated("b", secondCount, shared), 1, 2, TestLine);
         Assert.Equal(expected, DuplicateLineFilter.Similar(first, second));
+    }
+
+    [Fact]
+    public void SimilarShareBoundaryHoldsForNonHalfShare()
+    {
+        double saved = DimensionThresholds.SimilarLineSharedShare;
+        try
+        {
+            DimensionThresholds.SimilarLineSharedShare = 0.28;
+            DuplicateLineFilter.Candidate first = new([1], Generated("a", 25, 7), 1, 1, TestLine);
+            DuplicateLineFilter.Candidate second = new([1], Generated("b", 25, 7), 1, 2, TestLine);
+            Assert.True(DuplicateLineFilter.Similar(first, second));
+        }
+        finally
+        {
+            DimensionThresholds.SimilarLineSharedShare = saved;
+        }
     }
 
     [Fact]
