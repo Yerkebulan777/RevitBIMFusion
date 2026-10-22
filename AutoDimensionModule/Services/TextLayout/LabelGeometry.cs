@@ -30,6 +30,24 @@ internal static class LabelGeometry
             || LeadersConflict(first.Elbow, first.End, second.Elbow, second.End, sharedOrigin);
     }
 
+    internal static int ConflictCount(IReadOnlyList<LabelCandidate> labels, Func<int, LabelCandidate, int> obstacleHits)
+    {
+        int conflicts = 0;
+        for (int i = 0; i < labels.Count; i++)
+        {
+            for (int j = i + 1; j < labels.Count; j++)
+            {
+                conflicts += Conflicts(labels[i], labels[j]) ? 1 : 0;
+            }
+
+            conflicts += obstacleHits(i, labels[i]);
+        }
+
+        return conflicts;
+    }
+
+    internal static int ObstacleHits(LabelQuad frame, IEnumerable<LabelQuad> obstacles) => obstacles.Count(frame.Intersects);
+
     internal static bool SegmentsIntersect(LabelPoint firstStart, LabelPoint firstEnd, LabelPoint secondStart, LabelPoint secondEnd)
     {
         if (!XyBox.FromCorners(firstStart.X, firstStart.Y, firstEnd.X, firstEnd.Y).Expand(Tolerance)

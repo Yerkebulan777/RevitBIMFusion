@@ -48,6 +48,28 @@ public sealed class LabelGeometryTests
         Assert.Equal(0, (frame.Center - origin).Dot(frame.Axis), 9);
     }
 
+    [Fact]
+    public void ConflictCountTakesEachLabelPairOnceIncludingLeaders()
+    {
+        LabelCandidate first = Box(0, 0, 2, 1);
+        LabelCandidate overlapping = Box(1, 0, 3, 1);
+        LabelCandidate leaderA = Box(10, 2, 11, 3) with { HasLeader = true, Origin = new LabelPoint(10, 0), Elbow = new LabelPoint(12, 2), End = new LabelPoint(11, 2) };
+        LabelCandidate leaderB = Box(13, 2, 14, 3) with { HasLeader = true, Origin = new LabelPoint(12, 0), Elbow = new LabelPoint(10, 2), End = new LabelPoint(13, 2) };
+
+        Assert.False(leaderA.Frame.Intersects(leaderB.Frame));
+        Assert.Equal(2, LabelGeometry.ConflictCount([first, overlapping, leaderA, leaderB], static (_, _) => 0));
+    }
+
+    [Fact]
+    public void ConflictCountAddsEachLabelObstaclePairOnce()
+    {
+        LabelQuad[] obstacles = [LabelQuad.FromBox(new XyBox(0.5, 0, 0.6, 5)), LabelQuad.FromBox(new XyBox(0.7, 0, 0.8, 5)), LabelQuad.FromBox(new XyBox(9, 9, 10, 10))];
+        LabelCandidate label = Box(0, 0, 1, 1);
+
+        Assert.Equal(2, LabelGeometry.ObstacleHits(label.Frame, obstacles));
+        Assert.Equal(2, LabelGeometry.ConflictCount([label], (_, candidate) => LabelGeometry.ObstacleHits(candidate.Frame, obstacles)));
+    }
+
     private static LabelCandidate Box(double minX, double minY, double maxX, double maxY)
     {
         var box = new XyBox(minX, minY, maxX, maxY);

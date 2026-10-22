@@ -177,6 +177,11 @@ internal sealed class DimensionTextLayoutSession(
         static string Format(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
 
+    internal int Conflicts(LabelLayoutResult result) =>
+        LabelGeometry.ConflictCount(
+            LabelForecast.Candidates(result.Plans, _pending.ConvertAll(static pending => pending.Snapshot)),
+            (i, candidate) => LabelGeometry.ObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames));
+
     internal LabelQuad[] Forecast(LabelLayoutResult result) =>
         LabelForecast.Frames(result.Plans, _pending.ConvertAll(static pending => pending.Snapshot));
 
@@ -215,7 +220,7 @@ internal sealed class DimensionTextLayoutSession(
                 mismatchMm,
                 unread);
             LabelQuad frame = fact.Placement!.Frame;
-            chain.Add(fact with { ObstacleConflicts = pending.Obstacles.Frames.Count(obstacle => frame.Intersects(obstacle)) });
+            chain.Add(fact with { ObstacleConflicts = LabelGeometry.ObstacleHits(frame, pending.Obstacles.Frames) });
         }
 
         return facts;

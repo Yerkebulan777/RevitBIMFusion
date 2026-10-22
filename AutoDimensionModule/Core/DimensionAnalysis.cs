@@ -379,6 +379,12 @@ internal static class DimensionAnalysis
         return parts;
     }
 
+    internal static int Conflicts(IEnumerable<ChainFact> chains)
+    {
+        LabelFact[] labels = [.. chains.SelectMany(static chain => chain.Labels).Where(static label => label.Placement is not null)];
+        return LabelGeometry.ConflictCount([.. labels.Select(static label => label.Placement!)], (i, _) => labels[i].ObstacleConflicts);
+    }
+
     private static (int Frames, int Leaders) TextConflicts(ChainFact chain, ChainFact other)
     {
         int frames = 0;

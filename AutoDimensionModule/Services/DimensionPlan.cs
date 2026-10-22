@@ -295,13 +295,13 @@ internal static class DimensionPlan
             _crossings.Stop();
             _layout.Start();
             LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.Default)];
-            LabelQuad[] frames = [.. snapshots.Select(static snapshot => snapshot.Frame)];
+            LabelCandidate[] final = snapshots;
             int unresolved = 0;
             if (layout && labels.Count > 0)
             {
                 LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, _indexes);
                 unresolved = result.UnresolvedCount;
-                frames = LabelForecast.Frames(result.Plans, snapshots);
+                final = LabelForecast.Candidates(result.Plans, snapshots);
                 for (int i = 0; i < labels.Count && i < result.Placements.Length; i++)
                 {
                     if (result.Placements[i] is { } placed)
@@ -314,27 +314,16 @@ internal static class DimensionPlan
             _layout.Stop();
             LastLabels = labels.Count;
             _conflicts.Start();
-            int conflicts = Conflicts(frames, owners);
+            int conflicts = LabelGeometry.ConflictCount(final, (i, candidate) => ObstacleHits(owners[i], candidate.Frame));
             _conflicts.Stop();
             return new PlanKey(unresolved, conflicts, coverage, crossings, M: shift);
         }
 
-        private static int Conflicts(LabelQuad[] frames, List<Chain> owners)
+        private static int ObstacleHits(Chain owner, LabelQuad frame)
         {
-            int conflicts = 0;
-            for (int i = 0; i < frames.Length; i++)
-            {
-                XyBox box = frames[i].Bounds;
-                for (int j = i + 1; j < frames.Length; j++)
-                {
-                    conflicts += box.Overlaps(frames[j].Bounds) && frames[i].Intersects(frames[j]) ? 1 : 0;
-                }
-
-                Chain owner = owners[i];
-                owner.ObstacleIndex.Visit(box, k => conflicts += frames[i].Intersects(owner.Obstacles.Frames[k]) ? 1 : 0);
-            }
-
-            return conflicts;
+            var near = new List<LabelQuad>();
+            owner.ObstacleIndex.Visit(frame.Bounds, k => near.Add(owner.Obstacles.Frames[k]));
+            return LabelGeometry.ObstacleHits(frame, near);
         }
 
         private List<LayoutLabel> Labels(int chain, int axis, bool[] keep)

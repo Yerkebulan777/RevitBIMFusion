@@ -30,6 +30,7 @@ internal static class DimensionAnalysisReport
         - Дефицит зазора — оценка `ряды × 1,5H + H` против зазора до оси стены; консервативен, потому что зазор измерен до оси, а не до грани.
         - Перекрытие — максимум одновременно перекрывающихся цепочек в полосе; Общая ось — пары ближе 50 мм; Текст — цепочки с пересечением рамок или выносок.
         - Отказы текст/преп. — отклонённые места солвером: из-за уже стоящей подписи / из-за стены, колонны или сохранённого текста.
+        - C — единый счёт конфликтов, как в плане осей: каждая пара подписей с пересечением рамок или выносок (LabelGeometry.Conflicts) — один раз, плюс пары подпись × препятствие.
 
         </details>
         """;
@@ -39,7 +40,7 @@ internal static class DimensionAnalysisReport
     private static readonly string[] ScoreColumns =
         ["Размер", "Линия", "Помещение", "Шаг пл.", "Σ", "Зазор", "Свои", "Пропорц.", "Длина", "Запас", "Площ.", "Центр", "Плотн.", "Элем.", "Коллизии"];
 
-    private const string SummaryAlign = "LLRRRRRRRRRRRR";
+    private const string SummaryAlign = "LLRRRRRRRRRRRRR";
     private static readonly string ScoreAlign = "LLL" + new string('R', ScoreColumns.Length - 3);
 
     private enum Metric
@@ -56,12 +57,13 @@ internal static class DimensionAnalysisReport
         Tight,
         Incomplete,
         Obstacles,
+        Conflicts,
     }
 
     private static readonly string[] SummaryColumns =
     [
         "Файл — вид", "Прогон", "Цепочек", "Подписей", "ρ > 1", "Не разложено", "Дубли проём", "Дубли полн", "Дубли част",
-        "× выносная", "× размер", "Цепочек с пересечениями текста / выносок", "Неприменённых цепочек", "Текст × препятствие",
+        "× выносная", "× размер", "Цепочек с пересечениями текста / выносок", "Неприменённых цепочек", "Текст × препятствие", "C",
     ];
 
     private static readonly Regex CellSeparator = new(@"(?<!\\)\|", RegexOptions.CultureInvariant);
@@ -131,7 +133,7 @@ internal static class DimensionAnalysisReport
             for (int i = 0; i < rows.Count; i++)
             {
                 string[] cells = CellSeparator.Split(rows[i].Trim().Trim('|'));
-                rows[i] = "|" + string.Join("|", cells.Take(cells.Length - 3)) + "| — | — | — |";
+                rows[i] = "|" + string.Join("|", cells.Take((int)Metric.Tight + 2)) + "| — | — | — |";
             }
         }
 
@@ -532,6 +534,7 @@ internal static class DimensionAnalysisReport
         counts[(int)Metric.Tight] = verdicts.Count(static verdict => verdict.Tight > 0);
         counts[(int)Metric.Incomplete] = verdicts.Count(static verdict => verdict.Chain.UnresolvedCount > 0);
         counts[(int)Metric.Obstacles] = labels.Sum(static label => label.ObstacleConflicts);
+        counts[(int)Metric.Conflicts] = DimensionAnalysis.Conflicts(verdicts.Select(static verdict => verdict.Chain));
         return counts;
     }
 

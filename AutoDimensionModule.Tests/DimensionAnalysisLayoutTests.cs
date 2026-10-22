@@ -174,6 +174,16 @@ public sealed class DimensionAnalysisLayoutTests
         Assert.EndsWith("| — | — | — |", oldRow.TrimEnd());
         Assert.DoesNotContain("**Цепочек с пересечениями текста / выносок:", document.Preamble);
     }
+    [Fact]
+    public void UnifiedConflictsCountCrossChainPairOnce()
+    {
+        ChainFact first = Chain(1, [Placed(0)]);
+        ChainFact second = Chain(2, [Placed(0)]);
+
+        Assert.Equal(1, DimensionAnalysis.Conflicts([first, second]));
+        Assert.All(DimensionAnalysis.Analyze([first, second]), static verdict => Assert.Equal(1, verdict.FrameConflicts));
+    }
+
     private static LayoutLabel Label() => new(0, 0, 0, 1, new LabelPoint(0, 0), new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 2, 0.3, 0.04);
     private static LabelFact Placed(int row, double x = 0)
     {

@@ -297,8 +297,8 @@ public static class PlanDimensionCoordinator
                 {
                     PlanMeasure[] lost = PlanCoverage.Lost(r0Expected, PlanCoverage.Measures(textLayout.Landed));
                     _logger.LogInformation(
-                        "План размещения, сверка: прогноз U {ForecastU}, подписей {ForecastLabels}, R0 {ForecastR0}; факт U {FactU}, подписей {FactLabels}, R0 {FactR0}{Regress}.",
-                        expected.U, expectedLabels, expected.H, solved.UnresolvedCount, solved.Placements.Length, r0Expected.Count - lost.Length,
+                        "План размещения, сверка: прогноз U {ForecastU}, C {ForecastC}, подписей {ForecastLabels}, R0 {ForecastR0}; факт U {FactU}, C {FactC}, подписей {FactLabels}, R0 {FactR0}{Regress}.",
+                        expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, textLayout.Conflicts(solved), solved.Placements.Length, r0Expected.Count - lost.Length,
                         solved.UnresolvedCount != expected.U || solved.Placements.Length != expectedLabels || lost.Length > 0 ? " — расхождение (plan-regress)" : string.Empty);
                     if (lost.Length > 0)
                     {
