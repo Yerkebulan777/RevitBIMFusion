@@ -104,6 +104,31 @@ public class PlanSearchTests
     }
 
     [Fact]
+    public void BudgetStopMidTrialsKeepsBestCheckedMove()
+    {
+        PlanChain[] chains = [Chain(1, 0, 100, 200, 300)];
+        static PlanKey Simulate(int[] c) => new(0, 3 - c[0], 1, 0);
+
+        PlanResult result = Run(chains, Simulate, budget: 2, trialMoves: 3);
+
+        Assert.Equal("budget", result.Stop);
+        Assert.Equal([3], result.Choice);
+        Assert.Equal(0, result.Key.C);
+    }
+
+    [Fact]
+    public void ZeroBudgetIsUncheckedNotClean()
+    {
+        PlanChain[] chains = [Chain(1, 0, 100)];
+
+        PlanResult result = Run(chains, static c => new(0, 1, 1, 0), budget: 0);
+
+        Assert.Equal("unchecked", result.Stop);
+        Assert.Equal([0], result.Choice);
+        Assert.Equal(0, result.Simulations);
+    }
+
+    [Fact]
     public void MoveThatWorsensXAgainstBaselineIsRejected()
     {
         PlanResult result = Run([Chain(1, 0, 100)], choice => choice[0] == 0 ? new PlanKey(1, 0, 3, 0) : new PlanKey(0, 0, 3, 1, S: 1));

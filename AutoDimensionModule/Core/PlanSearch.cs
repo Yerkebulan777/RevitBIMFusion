@@ -121,7 +121,7 @@ internal static class PlanSearch
         PlanResult Done(string stop) => new([.. current], best, baseline, stop, simulated.Count, screens, pruned, winnerRank);
         if (simulated.Count == 0)
         {
-            return Done("budget");
+            return Done("unchecked");
         }
 
         if (baseline.IsClean)
@@ -178,12 +178,14 @@ internal static class PlanSearch
                 int[]? winner = null;
                 int rank = -1;
                 PlanKey winnerKey = best;
+                string? stop = null;
                 for (int t = 0; t < trials.Count; t++)
                 {
                     int[] choice = trials[t];
                     if (Simulate(choice) is not PlanKey key)
                     {
-                        return "budget";
+                        stop = "budget";
+                        break;
                     }
 
                     if (Accept(choice, key) && (winner is null || key.CompareTo(winnerKey) > 0))
@@ -202,7 +204,7 @@ internal static class PlanSearch
                     winnerRank = Math.Max(winnerRank, rank);
                 }
 
-                return null;
+                return stop;
             }
         }
 
