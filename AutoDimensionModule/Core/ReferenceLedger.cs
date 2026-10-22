@@ -13,6 +13,7 @@ internal static class ReferenceLedger
     {
         private readonly bool[]?[] _landed;
         private readonly bool[] _owns;
+        private readonly bool[][] _expected;
 
         internal LedgerOwner?[][] Owners { get; }
 
@@ -60,6 +61,14 @@ internal static class ReferenceLedger
             }
 
             Order = [.. order];
+            _expected = new bool[chains.Count][];
+            var expectedLanded = new bool[]?[chains.Count];
+            foreach (int chain in Order)
+            {
+                bool[] keep = [.. Owners[chain].Select(owner => owner is not LedgerOwner found || expectedLanded[found.Chain]?[found.Witness] != true)];
+                _expected[chain] = keep;
+                expectedLanded[chain] = keep.Count(static kept => kept) >= 2 ? keep : null;
+            }
         }
 
         internal bool IsOwner(int chain) => _owns[chain];
@@ -67,8 +76,7 @@ internal static class ReferenceLedger
         internal bool[] Keep(int chain)
             => [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
 
-        internal bool[] Expected(int chain)
-            => [.. Owners[chain].Select(owner => owner is not LedgerOwner found || Array.IndexOf(Order, found.Chain) > Array.IndexOf(Order, chain))];
+        internal bool[] Expected(int chain) => (bool[])_expected[chain].Clone();
 
         internal void Confirm(int chain, bool[] landed)
         {

@@ -155,6 +155,42 @@ public class ReferenceLedgerTests
     }
 
     [Fact]
+    public void FacePassedOnByOwnerReturnsToFirstChainInForecastAsInFact()
+    {
+        ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(3000, -3000, -1000, 1));
+        ChainFact middle = Horizontal(1, 0, Cross(700, -500, 500, 2), Jamb(1000), Cross(1300, -500, 500, 3));
+        ChainFact last = Horizontal(2, 1500, Cross(0, 1000, 2000, 4), Jamb(1000), Cross(2000, 1000, 2000, 5));
+        var placement = new ReferenceLedger.Placement([first, middle, last]);
+        Assert.Equal(new LedgerOwner(1, 1), placement.Owners[0][0]);
+        Assert.Equal(new LedgerOwner(2, 1), placement.Owners[1][1]);
+        Assert.Equal([2, 1, 0], placement.Order);
+
+        foreach (int chain in placement.Order)
+        {
+            bool[] keep = placement.Keep(chain);
+            Assert.Equal(keep, placement.Expected(chain));
+            placement.Confirm(chain, keep);
+        }
+
+        Assert.Equal([true, false, true], placement.Expected(1));
+        Assert.Equal([true, true], placement.Expected(0));
+    }
+
+    [Fact]
+    public void FaceStaysWhenOwnerGivesAwayAllItsFacesAndCreatesNoDimension()
+    {
+        ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(3000, -3000, -1000, 1));
+        ChainFact middle = Horizontal(1, 0, Cross(700, -500, 500, 2), Jamb(1000), Cross(1300, -500, 500, 3));
+        ChainFact last = Horizontal(2, 1500, Cross(0, 1000, 2000, 4), Cross(700, 1000, 2000, 2), Jamb(1000), Cross(1300, 1000, 2000, 3), Cross(2000, 1000, 2000, 5));
+        var placement = new ReferenceLedger.Placement([first, middle, last]);
+        Assert.Equal(new LedgerOwner(1, 1), placement.Owners[0][0]);
+        Assert.DoesNotContain(null, placement.Owners[1]);
+
+        Assert.Equal([false, false, false], placement.Expected(1));
+        Assert.Equal([true, true], placement.Expected(0));
+    }
+
+    [Fact]
     public void ConfirmationRejectsWrongWitnessCountWithoutReleasingDonor()
     {
         ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
