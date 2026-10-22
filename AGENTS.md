@@ -82,4 +82,4 @@ This project is indexed by GitNexus as **RevitBIMFusion** (3879 symbols, 13527 r
 
 - Issues — GitHub Issues Yerkebulan777/RevitBIMFusion: `docs/agents/issue-tracker.md`.
 - Triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): `docs/agents/triage-labels.md`.
-- Domain docs (single-context, root `CONTEXT.md` и `docs/adr/`): `docs/agents/domain.md`.
+- Domain docs (single-context, root `GLOSSARY.md` и `docs/adr/`): `docs/agents/domain.md`.

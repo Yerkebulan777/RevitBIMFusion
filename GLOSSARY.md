@@ -1,4 +1,4 @@
-# CONTEXT.md — Domain vocabulary
+# GLOSSARY.md — Domain vocabulary
 
 Глоссарий AutoDIM. Алгоритмы описаны в [`Docs/`](Docs).
 
