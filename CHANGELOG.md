@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - AutoDIM: этапы 01–15; 01–10 и 13–14 выполняются всегда, 12 можно выключить; перестановка 05–10 только в Debug. Слои совпадают с этапами, прежние имена очищаются при Run. [Алгоритм](Docs/AutoDimension.md).
 - AutoDIM: счёт линии — девять коэффициентов `Gap`, `OwnWall`, `Area`, `Center`, `Density`, `Collision`, `Proportion`, `Length`, `TextMargin`; все считаются вместе. Шкалы и пороги — [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
-- AutoDIM: раскладка текста — роли, слоты, столбик и ёлочка; первый шаг вдоль 1,25H, ряды 1,5H. [TextLayout](Docs/AutoDimension-TextLayout.md).
+- AutoDIM: раскладка текста — роли, слоты, столбик и ёлочка; первый шаг вдоль 1H, последующие добавляют 0,5H, ряды 1,5H. [TextLayout](Docs/AutoDimension-TextLayout.md).
 - AutoDIM: анализ 15 — полосы, «Узкие места», H1–H5, причины дублей и отказы. [Analysis](Docs/AutoDimension-Analysis.md), [Improvement](Docs/AutoDimension-Improvement.md).
 
 - Export **DATA** writes FOP `{RevitFileName}.txt` into `08_DATA` before Markdown (Worker fresh-skip needs both). FOP lives in `DrawingExportModule`; the standalone `ProjectParametersExportModule` project is gone. `DataExportProcessor` owns FOP and Markdown construction.

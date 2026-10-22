@@ -290,6 +290,7 @@ public sealed class LabelStackColumnTests
             Short(4, 10.1, 4, charCount: 2),
             Fit(5, 20, 10),
         ];
+        chain = [.. chain.Select(label => label with { Width = 2.5 })];
         LabelRole[] roles = LabelClassifier.Classify(chain);
         Assert.Equal(roles[1].StackGroupId, roles[2].StackGroupId);
         Assert.Equal(roles[3].StackGroupId, roles[4].StackGroupId);

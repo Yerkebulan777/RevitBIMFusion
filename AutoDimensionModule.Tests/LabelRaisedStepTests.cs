@@ -7,8 +7,8 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelRaisedStepTests
 {
     [Theory]
-    [InlineData(1.3, 1.7, 5, 3.25, true)]
-    [InlineData(0.4, 1.2, 4, 2.75, true)]
+    [InlineData(1.05, 1.45, 5, 3, true)]
+    [InlineData(0.15, 0.95, 4, 2.5, true)]
     public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {
         var origin = new LabelPoint(0, 0);
@@ -47,7 +47,7 @@ public sealed class LabelRaisedStepTests
             new(-0.1, 0.4, 0.1, 0.6),
             new(-20, 0.1, -1.6, 0.2),
             new(1.6, 0.1, 20, 0.2),
-            new(-20, 1.1, 1.7, 20),
+            new(-20, 1.1, 1.45, 20),
         ];
 
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
@@ -76,7 +76,7 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
 
-        foreach (double shift in new[] { 1.25, 3.25 })
+        foreach (double shift in new[] { 1.0, 3.0 })
         {
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);

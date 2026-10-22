@@ -158,14 +158,14 @@ public sealed class LabelLayoutMetricsTests
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Row == 0 && candidate.Step == 1);
         LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate raisedNext = Assert.Single(terminals, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
-        Assert.Equal(1.25 * metrics.Height, staff.Position.X, 9);
-        Assert.Equal(1.25 * metrics.Height, raised.Position.X, 9);
+        Assert.Equal(metrics.Height, staff.Position.X, 9);
+        Assert.Equal(metrics.Height, raised.Position.X, 9);
         Assert.Equal(label.RowPitch, raised.Position.Y, 9);
         Assert.Equal(LabelLayoutConfig.RowOffset(2, label.RowPitch), raisedNext.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.RowShort, AlongDirection.None);
         IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
         LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
-        Assert.Equal(1.25 * metrics.Height, shifted.Position.X, 9);
+        Assert.Equal(metrics.Height, shifted.Position.X, 9);
     }
 }

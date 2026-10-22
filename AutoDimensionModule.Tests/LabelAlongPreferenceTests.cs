@@ -129,7 +129,7 @@ public sealed class LabelAlongPreferenceTests
         LabelCandidate lone = RunLone(new XyBox(9.5, 0.4, 10.5, 0.6), new XyBox(10, 0.4, 11, 0.6));
         Assert.Equal(0, lone.Row);
         Assert.Equal(4, lone.Step);
-        Assert.Equal(-2.75, lone.AlongShift, 9);
+        Assert.Equal(-2.5, lone.AlongShift, 9);
     }
 
     [Theory]
@@ -199,7 +199,7 @@ public sealed class LabelAlongPreferenceTests
         for (int i = 0; i < segments.Length; i++)
         {
             (double length, int chars) = segments[i];
-            chain[i] = Label(i, i, start + (length * 0.5), length) with { CharCount = chars };
+            chain[i] = Label(i, i, start + (length * 0.5), length) with { CharCount = chars, Width = 2.5 };
             start += length;
         }
 

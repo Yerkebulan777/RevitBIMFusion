@@ -341,6 +341,14 @@ public static class PlanDimensionCoordinator
                             inputDiffs, string.Concat(inputLines.Select(static line => Environment.NewLine + line)));
                     }
 
+                    (int placementDiffs, string[] placementLines) = LabelGeometry.PlacementDiff(expectedConflicts, factConflicts, max: 10);
+                    if (placementDiffs > 0)
+                    {
+                        _logger.LogInformation(
+                            "План размещения, позиции прогноз/факт различаются у {Count} подписей (первые по порядку прогноза):{Labels}",
+                            placementDiffs, string.Concat(placementLines.Select(static line => Environment.NewLine + line)));
+                    }
+
                     string[] onlyPlanned = LabelGeometry.PlacedOnlyInForecast(expectedConflicts, factConflicts);
                     if (onlyPlanned.Length > 0)
                     {

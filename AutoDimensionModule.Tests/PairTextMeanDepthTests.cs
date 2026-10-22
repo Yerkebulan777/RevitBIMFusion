@@ -178,8 +178,8 @@ public sealed class PairTextMeanDepthTests
         var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
         double height = Metrics.GlyphLift + Metrics.Height;
         double limit = height + 750 / 304.8;
-        double extra = (LabelLayoutConfig.MaxAlongSteps - 4) * 0.05;
-        double edgeDepth = (extra * limit + (2.7875 - extra) * 2) / 2.7875;
+        double extra = 0.025;
+        double edgeDepth = (extra * limit + (2.775 - extra) * 2) / 2.775;
         double expectedGapMm = ((edgeDepth + 0.5) / 2 - height) * 304.8;
 
         Assert.Equal(expectedGapMm, GapMm(result), 6);

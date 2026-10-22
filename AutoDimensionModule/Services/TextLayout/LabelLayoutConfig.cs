@@ -27,7 +27,7 @@ internal static class LabelLayoutConfig
     internal const double SampleCharCount = 3;
 
     internal const double GlyphLiftHeightFactor = 0.3;
-    internal const double FirstAlongHeightFactor = 1.25;
+    internal const double FirstAlongHeightFactor = 1;
     internal const double AlongPitchHeightFactor = 0.5;
     internal const double SegmentEndGapHeightFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;

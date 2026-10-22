@@ -59,7 +59,7 @@ public sealed class LabelRoomAlongTests
         LayoutLabel[] chain =
         [
             Short(0, 0, 1) with { StaysInRoom = RightRoom },
-            Short(1, 1, 1.7) with { StaysInRoom = RightRoom },
+            Short(1, 1, 1.45) with { StaysInRoom = RightRoom },
             Short(2, 2, 2.4) with { StaysInRoom = RightRoom },
             Short(3, 3, 3.1) with { StaysInRoom = RightRoom },
         ];
@@ -164,7 +164,7 @@ public sealed class LabelRoomAlongTests
             RoomAlong = AlongDirection.Positive,
             StaysInRoom = point => point.X > 3,
         };
-        var wall = LabelQuad.FromBox(new XyBox(-2, -0.6, 2, 0.6));
+        var wall = LabelQuad.FromBox(new XyBox(-1.75, -0.6, 1.75, 0.6));
         LabelLayoutResult result = LabelBatchLayout.Run([left, right], [[wall], [wall]]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.Row > 0);

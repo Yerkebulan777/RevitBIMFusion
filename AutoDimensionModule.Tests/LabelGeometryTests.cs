@@ -166,6 +166,25 @@ public sealed class LabelGeometryTests
     }
 
     [Fact]
+    public void PlacementDiffShowsFirstDivergenceEvenWhenBothLabelsWerePlaced()
+    {
+        var origin = new LabelPoint(0, 0);
+        var label = new LayoutLabel(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+        LabelCandidate planned = LabelCandidates.Default(label);
+        LabelCandidate changed = planned with { Position = new LabelPoint(1, 2), Row = 1, Step = 1 };
+        var forecast = new ConflictReport([], new Dictionary<string, string>(), ["#2@20", "#1@10", "#3@30"], [planned, planned, planned], [true, true, true], [[], [], []], [label, label, label], [new LabelTrace { Rank = 2 }, new LabelTrace { Rank = 0 }, new LabelTrace { Rank = 1 }]);
+        var fact = new ConflictReport([], new Dictionary<string, string>(), ["#1@10", "#3@30", "#2@20"], [changed, planned with { Position = new LabelPoint(1e-10, 0) }, changed], [true, true, true], [[], [], []], [label, label, label], [new LabelTrace { Rank = 0 }, new LabelTrace { Rank = 1 }, new LabelTrace { Rank = 2 }]);
+
+        (int count, string[] lines) = LabelGeometry.PlacementDiff(forecast, fact, max: 1);
+
+        Assert.Equal(2, count);
+        Assert.StartsWith("#1@10: порядок прогноз 0, факт 0;", Assert.Single(lines));
+        Assert.Contains("ряд 0 шаг 0", lines[0]);
+        Assert.Contains("ряд 1 шаг 1", lines[0]);
+        Assert.Contains("отказ факта в прогнозном слоте: слот не проверялся", lines[0]);
+    }
+
+    [Fact]
     public void PlacementTextGivesDefaultAndChosenInLabelAxesWithRowStepSide()
     {
         var origin = new LabelPoint(0, 0);

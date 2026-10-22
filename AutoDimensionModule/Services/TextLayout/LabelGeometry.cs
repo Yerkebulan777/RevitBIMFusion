@@ -158,6 +158,40 @@ internal static class LabelGeometry
         return (lines.Count, [.. lines.OrderBy(static line => line.Rank).Take(max).Select(static line => line.Line)]);
     }
 
+    internal static (int Count, string[] Lines) PlacementDiff(ConflictReport forecast, ConflictReport fact, int max)
+    {
+        var lines = new List<(int Rank, string Line)>();
+        foreach ((int i, int f) in Matches(forecast, fact))
+        {
+            LabelCandidate planned = forecast.Final[i], actual = fact.Final[f];
+            if (forecast.Placed[i] == fact.Placed[f]
+                && LabelTrace.Slot(planned) == LabelTrace.Slot(actual)
+                && (planned.Position - actual.Position).Length <= LabelLayoutConfig.GeometryTolerance)
+            {
+                continue;
+            }
+
+            string before = forecast.Placed[i] ? Placement(forecast.Inputs[i], LabelCandidates.Default(forecast.Inputs[i]), planned) : "не размещена";
+            string after = fact.Placed[f] ? Placement(fact.Inputs[f], LabelCandidates.Default(fact.Inputs[f]), actual) : "не размещена";
+            lines.Add((forecast.Traces[i]?.Rank ?? int.MaxValue,
+                forecast.Names[i] + ": порядок прогноз " + Rank(forecast, i) + ", факт " + Rank(fact, f)
+                + "; прогноз " + before + "; факт " + after
+                + "; входы Δ, мм: " + GeometryDelta(forecast.Inputs[i], fact.Inputs[f])
+                + "; отказ факта в прогнозном слоте: " + SlotRejection(fact, f, planned)));
+        }
+
+        return (lines.Count, [.. lines.OrderBy(static line => line.Rank).Take(max).Select(static line => line.Line)]);
+    }
+
+    private static string GeometryDelta(LayoutLabel forecast, LayoutLabel fact)
+    {
+        double[] values = [(fact.Origin - forecast.Origin).Length, (fact.DefaultPosition - forecast.DefaultPosition).Length,
+            fact.Length - forecast.Length, fact.Width - forecast.Width, fact.Height - forecast.Height,
+            fact.BottomPad - forecast.BottomPad, fact.GlyphLift - forecast.GlyphLift];
+        return "origin/text/длина/ширина/высота/низ/подъём "
+            + string.Join("/", values.Select(static value => UnitManager.FootToMm(value).ToString("G6", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
     private static IEnumerable<(int Forecast, int Fact)> Matches(ConflictReport forecast, ConflictReport fact)
     {
         var factIndexes = new Dictionary<string, Queue<int>>(StringComparer.Ordinal);

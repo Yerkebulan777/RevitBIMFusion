@@ -57,7 +57,7 @@ public sealed class LabelSlotSidePreferenceTests
     [Fact]
     public void NearOutsideBeatsLastStepInside()
     {
-        LayoutLabel label = RowShortLabel() with { StaysInRoom = point => Math.Abs(point.X) > 3 };
+        LayoutLabel label = RowShortLabel() with { StaysInRoom = point => Math.Abs(point.X) > 2.75 };
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
 
