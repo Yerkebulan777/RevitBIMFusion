@@ -277,6 +277,52 @@ internal static class PlanSearch
         return Done("passes");
     }
 
+    // Все сочетания осей пары; принимается лучший ключ, не хуже начального по U, C, X и с тем же H.
+    internal static PlanResult Pair(PlanChain first, PlanChain second, int[] start, Func<int[], PlanKey> simulate, int budget)
+    {
+        int simulations = 0;
+        PlanKey Simulate(int[] choice)
+        {
+            simulations++;
+            return simulate(choice);
+        }
+
+        if (budget <= 0)
+        {
+            return new([.. start], default, default, "budget", 0, 0);
+        }
+
+        PlanKey baseline = Simulate(start);
+        PlanKey best = baseline;
+        int[] current = [.. start];
+        string stop = "no-gain";
+        for (int a = 0; a < first.AxesMm.Length; a++)
+        {
+            for (int b = 0; b < second.AxesMm.Length; b++)
+            {
+                if ((a == start[0] && b == start[1]) || baseline.IsClean)
+                {
+                    continue;
+                }
+
+                if (simulations >= budget)
+                {
+                    return new(current, best, baseline, "budget", simulations, 0);
+                }
+
+                PlanKey key = Simulate([a, b]);
+                if (key.Keeps(baseline) && key.CompareTo(best) > 0)
+                {
+                    best = key;
+                    current = [a, b];
+                    stop = "pair-gain";
+                }
+            }
+        }
+
+        return new(current, best, baseline, stop, simulations, 0);
+    }
+
     private static IEnumerable<int[]> PairMoves(IReadOnlyList<PlanChain> chains, int[] current, int a, int b)
     {
         int swapA = Find(chains[a], chains[b].AxesMm[current[b]]);

@@ -29,6 +29,30 @@ public class PlanSearchTests
     }
 
     [Fact]
+    public void PairTriesEveryAxisCombinationAndKeepsBaselineGuards()
+    {
+        PlanChain first = Chain(1, 0, 100, 200), second = Chain(2, 0, 100);
+        var seen = new List<string>();
+        PlanResult result = PlanSearch.Pair(first, second, [0, 0], choice =>
+        {
+            seen.Add(string.Join(",", choice));
+            return choice switch
+            {
+                [2, 1] => new PlanKey(U: 1, C: 2, H: 5, X: 0),
+                [1, 1] => new PlanKey(U: 0, C: 9, H: 5, X: 0),
+                [1, 0] => new PlanKey(U: 0, C: 0, H: 4, X: 0),
+                _ => new PlanKey(U: 3, C: 3, H: 5, X: 0),
+            };
+        }, budget: 100);
+
+        Assert.Equal(6, seen.Count);
+        Assert.Equal([2, 1], result.Choice);
+        Assert.Equal("pair-gain", result.Stop);
+        Assert.Equal([0, 0], PlanSearch.Pair(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 100).Choice);
+        Assert.Equal(3, PlanSearch.Pair(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 3).Simulations);
+    }
+
+    [Fact]
     public void FarChainsAreSeparateGroupsAndCornerIsOne()
     {
         XyBox horizontal = PlanGroups.Zone(1, 0, 0, 1000, 0, 300);

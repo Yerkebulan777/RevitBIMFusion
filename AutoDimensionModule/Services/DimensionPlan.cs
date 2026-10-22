@@ -116,6 +116,55 @@ internal static class DimensionPlan
         }
 
         int[] all = [.. Enumerable.Range(0, chains.Count)];
+        // Пары «цепочка с неразмещённой подписью — блокер»: все сочетания осей, которых нет среди ходов основного поиска.
+        _ = simulator.Key(all, [.. simulator.Current], [], layout: true);
+        var tried = new HashSet<(int, int)>();
+        foreach ((int a, int b) in simulator.LastBlockedPairs)
+        {
+            if (!tried.Add((Math.Min(a, b), Math.Max(a, b))) || chains[a].AxesMm.Length * chains[b].AxesMm.Length < 2)
+            {
+                continue;
+            }
+
+            int[] pair = [a, b];
+            int[] context = PlanGroups.Context(pair, zones, all);
+            PlanResult result = PlanSearch.Pair(
+                new PlanChain(chains[a].Line.TraceId, chains[a].AxesMm, chains[a].RowPitchMm),
+                new PlanChain(chains[b].Line.TraceId, chains[b].AxesMm, chains[b].RowPitchMm),
+                [simulator.Current[a], simulator.Current[b]],
+                choice =>
+                {
+                    layoutTime.Start();
+                    PlanKey key = simulator.Key(pair, choice, context, layout: true);
+                    layoutTime.Stop();
+                    return key;
+                },
+                Math.Max(0, budget - simulations));
+            simulations += result.Simulations;
+            Count(stops, "pair " + result.Stop);
+            if (result.Stop != "pair-gain")
+            {
+                continue;
+            }
+
+            for (int j = 0; j < pair.Length; j++)
+            {
+                Chain chain = chains[pair[j]];
+                simulator.Current[pair[j]] = result.Choice[j];
+                double shiftMm = chain.ShiftMm(result.Choice[j]);
+                if (result.Choice[j] == 0)
+                {
+                    _ = moved.Remove(chain.Line.TraceId);
+                }
+                else
+                {
+                    moved[chain.Line.TraceId] = shiftMm;
+                }
+
+                DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan pair: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм) с #{chains[pair[1 - j]].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}");
+            }
+        }
+
         PlanKey viewBefore = simulator.Key(all, new int[chains.Count], [], layout: true);
         PlanKey viewAfter = moved.Count == 0 ? viewBefore : simulator.Key(all, [.. simulator.Current], [], layout: true);
         string verdict = moved.Count == 0 ? "без изменений" : "принят";
@@ -269,6 +318,8 @@ internal static class DimensionPlan
 
         internal string[] LastBlocked { get; private set; } = [];
 
+        internal (int Chain, int Blocker)[] LastBlockedPairs { get; private set; } = [];
+
         internal ConflictReport LastConflicts { get; private set; } = new([], new Dictionary<string, string>());
 
         private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = Baseline(chains);
@@ -418,6 +469,8 @@ internal static class DimensionPlan
 
                 byChain[chain] = (count + 1, blockers);
             }
+
+            LastBlockedPairs = [.. byChain.SelectMany(static item => item.Value.Blockers.Select(blocker => (Chain: item.Key, Blocker: blocker)))];
 
             return [.. byChain.OrderByDescending(static item => item.Value.Count).ThenBy(item => chains[item.Key].Line.TraceId)
                 .Select(item => $"{Name(item.Key)} подписей {item.Value.Count} ← {(item.Value.Blockers.Count == 0 ? "—" : string.Join(", ", item.Value.Blockers.Select(Name)))}")];
