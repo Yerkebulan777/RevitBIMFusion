@@ -162,7 +162,7 @@ internal static class ReferenceLedger
         int CoverOf(int i, List<int> neighbours)
         {
             ChainFact chain = chains[i];
-            if (chain.Witnesses.Count < 2 || chain.Witnesses.Any(static witness => witness.CrossesLine))
+            if (chain.Witnesses.Count < 2)
             {
                 return -1;
             }
@@ -171,8 +171,7 @@ internal static class ReferenceLedger
             foreach (int j in neighbours)
             {
                 ChainFact other = chains[j];
-                int shared = chain.Witnesses.Count(witness => DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId) >= 0
-                    && !DimensionAnalysis.CrossesBoth(witness, chain, other));
+                int shared = chain.Witnesses.Count(witness => InCover(witness, chain, other));
                 if (shared > 0 && Protected(chain, other))
                 {
                     return -1;
@@ -288,21 +287,15 @@ internal static class ReferenceLedger
                 return "не сосед: поперёк " + Mm(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм";
             }
 
-            WitnessFact[] crossing = [.. chain.Witnesses.Where(static witness => witness.CrossesLine)];
+            WitnessFact[] crossing = [.. chain.Witnesses.Where(witness => !InCover(witness, chain, other))];
             if (crossing.Length > 0)
             {
-                return "грань " + Face(crossing[0]) + " пересекает свою линию";
+                return "грань " + Face(crossing[0]) + " пересекает свою линию, но не линию соседа";
             }
 
             if (Protected(chain, other))
             {
                 return "защищённый периметр";
-            }
-
-            WitnessFact[] both = [.. chain.Witnesses.Where(witness => DimensionAnalysis.CrossesBoth(witness, chain, other))];
-            if (both.Length > 0)
-            {
-                return "грань " + Face(both[0]) + " проходит через обе линии";
             }
 
             if (other.Witnesses.Count == chain.Witnesses.Count
@@ -317,6 +310,13 @@ internal static class ReferenceLedger
         static string Face(WitnessFact witness) => witness.HostId + "@" + Mm(witness.AlongMm);
 
         static string Mm(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static bool InCover(WitnessFact witness, ChainFact chain, ChainFact other)
+    {
+        int index = DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId);
+        return index >= 0
+            && (!witness.CrossesLine || other.Witnesses[index].CrossesLine || DimensionAnalysis.CrossesBoth(witness, chain, other));
     }
 
     private static bool Protected(ChainFact chain, ChainFact other)
