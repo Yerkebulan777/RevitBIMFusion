@@ -186,6 +186,47 @@ public class ReferenceLedgerRulesTests
         Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
     }
 
+    [Fact]
+    public void ChainCoveredByNeighbourGivesAllFacesIncludingCornersAndIsDropped()
+    {
+        ChainFact small = Corners(Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 1000, 2000));
+        ChainFact large = Corners(Chain(1, 150, 10000, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000));
+        var placement = new ReferenceLedger.Placement([small, large]);
+
+        Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], placement.Owners[0]);
+        Assert.All(placement.Owners[1], static owner => Assert.Null(owner));
+        Assert.Equal([1, 0], placement.Order);
+        placement.Confirm(1, [true, true, true, true]);
+        Assert.Null(ReferenceLedger.Trim(small, placement.Keep(0), 500, 2500));
+    }
+
+    [Fact]
+    public void EqualCornerChainsKeepOnlyStrongerOne()
+    {
+        ChainFact crowded = Corners(Chain(0, -150, 10000, 1, BoundaryWeight.Brickwork, 1000, 1900));
+        ChainFact roomy = Corners(Chain(1, 150, 10, 1, BoundaryWeight.Brickwork, 1000, 1900));
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([crowded, roomy]);
+
+        Assert.Equal([new LedgerOwner(1, 0), new LedgerOwner(1, 1)], owners[0]);
+        Assert.All(owners[1], static owner => Assert.Null(owner));
+    }
+
+    [Fact]
+    public void CoveringNeighbourStopsGivingFacesToCoveredChain()
+    {
+        ChainFact covered = Chain(0, -500, 10, 1, BoundaryWeight.RoomHole, 1000, 2000, 3000);
+        ChainFact cover = Chain(1, 500, 10, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 3000, 4000);
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([covered, cover]);
+
+        Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2), new LedgerOwner(1, 3)], owners[0]);
+        Assert.All(owners[1], static owner => Assert.Null(owner));
+    }
+
+    private static ChainFact Corners(ChainFact chain)
+        => chain with { Witnesses = [.. chain.Witnesses.Select(static witness => witness with { IsCorner = true })] };
+
     private static ChainFact Chain(long id, double perp, double textWidth, int rooms, BoundaryWeight weight, params double[] positions)
         => new(id, rooms == 0, 1, 0, perp,
             [.. positions.Select(p => new WitnessFact(p, -100, 100, 10, WitnessHost.Along))],

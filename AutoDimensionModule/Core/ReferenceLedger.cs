@@ -103,16 +103,17 @@ internal static class ReferenceLedger
             alongMax[i] = chain.AlongMaxMm;
         }
 
+        var neighbours = new List<int>[count];
         var owners = new LedgerOwner?[count][];
         for (int i = 0; i < count; i++)
         {
             ChainFact chain = chains[i];
-            var neighbours = new List<int>();
+            neighbours[i] = [];
             for (int j = 0; j < count; j++)
             {
                 if (j != i && DimensionAnalysis.AreNeighbours(chain, chains[j]))
                 {
-                    neighbours.Add(j);
+                    neighbours[i].Add(j);
                 }
             }
 
@@ -121,14 +122,78 @@ internal static class ReferenceLedger
             for (int k = 0; k < witnesses.Count; k++)
             {
                 WitnessFact witness = witnesses[k];
-                row[k] = witness.IsCorner || witness.CrossesLine ? null : OwnerOf(i, neighbours, witness);
+                row[k] = witness.IsCorner || witness.CrossesLine ? null : OwnerOf(i, neighbours[i], witness);
             }
 
             owners[i] = row;
         }
 
+        var covered = new bool[count];
+        for (int i = 0; i < count; i++)
+        {
+            int cover = CoverOf(i, neighbours[i]);
+            if (cover < 0)
+            {
+                continue;
+            }
+
+            covered[i] = true;
+            IReadOnlyList<WitnessFact> witnesses = chains[i].Witnesses;
+            for (int k = 0; k < witnesses.Count; k++)
+            {
+                owners[i][k] = new LedgerOwner(cover, DimensionAnalysis.WitnessIndex(chains[cover], witnesses[k].AlongMm, witnesses[k].HostId));
+            }
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            for (int k = 0; k < owners[i].Length; k++)
+            {
+                if (!covered[i] && owners[i][k] is LedgerOwner owner && covered[owner.Chain])
+                {
+                    owners[i][k] = null;
+                }
+            }
+        }
+
         RemoveCycles(owners);
         return owners;
+
+        int CoverOf(int i, List<int> neighbours)
+        {
+            ChainFact chain = chains[i];
+            if (chain.Witnesses.Count < 2 || chain.Witnesses.Any(static witness => witness.CrossesLine))
+            {
+                return -1;
+            }
+
+            int best = -1;
+            foreach (int j in neighbours)
+            {
+                ChainFact other = chains[j];
+                int shared = chain.Witnesses.Count(witness => DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId) >= 0
+                    && !DimensionAnalysis.CrossesBoth(witness, chain, other));
+                if (shared > 0 && Protected(chain, other))
+                {
+                    return -1;
+                }
+
+                if (shared < chain.Witnesses.Count
+                    || (other.Witnesses.Count == shared && !DimensionAnalysis.Weaker(chain, density[i], other, density[j])))
+                {
+                    continue;
+                }
+
+                if (best < 0
+                    || other.Witnesses.Count > chains[best].Witnesses.Count
+                    || (other.Witnesses.Count == chains[best].Witnesses.Count && DimensionAnalysis.Weaker(chains[best], density[best], other, density[j])))
+                {
+                    best = j;
+                }
+            }
+
+            return best;
+        }
 
         bool IsEnd(int chain, WitnessFact witness) => DimensionAnalysis.IsEnd(witness, alongMin[chain], alongMax[chain]);
 
