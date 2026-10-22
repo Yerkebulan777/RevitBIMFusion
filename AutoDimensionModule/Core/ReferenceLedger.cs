@@ -67,6 +67,9 @@ internal static class ReferenceLedger
         internal bool[] Keep(int chain)
             => [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
 
+        internal bool[] Expected(int chain)
+            => [.. Owners[chain].Select(owner => owner is not LedgerOwner found || Array.IndexOf(Order, found.Chain) > Array.IndexOf(Order, chain))];
+
         internal void Confirm(int chain, bool[] landed)
         {
             if (landed.Length != Owners[chain].Length)

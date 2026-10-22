@@ -249,7 +249,7 @@ internal static class DimensionPlan
                 rank[ledger.Order[r]] = r;
             }
 
-            bool[][] keep = [.. ledger.Owners.Select(static row => row.Select(static owner => owner is null).ToArray())];
+            bool[][] keep = [.. Enumerable.Range(0, chains.Count).Select(ledger.Expected)];
             ChainFact[] kept = [.. facts.Select((fact, i) => fact with { Witnesses = [.. fact.Witnesses.Where((_, k) => keep[i][k])] })];
             return (kept, keep, rank);
         }

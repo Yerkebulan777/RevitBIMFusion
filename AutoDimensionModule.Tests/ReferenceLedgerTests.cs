@@ -136,6 +136,25 @@ public class ReferenceLedgerTests
         Assert.Equal([1, 2, 0], placement.Order);
     }
     [Fact]
+    public void MutualGiversExpectFaceToStayWhenOwnerIsPlacedLater()
+    {
+        ChainFact right = Horizontal(0, -500, Jamb(1000), Jamb(2000), Cross(3000, -3000, -100, 1));
+        ChainFact left = Horizontal(1, 500, Cross(0, 100, 3000, 2), Jamb(1000), Jamb(2000));
+        var placement = new ReferenceLedger.Placement([right, left]);
+        Assert.Equal(new LedgerOwner(1, 1), placement.Owners[0][0]);
+        Assert.Equal(new LedgerOwner(0, 1), placement.Owners[1][2]);
+
+        foreach (int chain in placement.Order)
+        {
+            Assert.Equal(placement.Expected(chain), placement.Keep(chain));
+            placement.Confirm(chain, [true, true, true]);
+        }
+
+        Assert.Contains(false, placement.Expected(placement.Order[1]));
+        Assert.DoesNotContain(false, placement.Expected(placement.Order[0]));
+    }
+
+    [Fact]
     public void ConfirmationRejectsWrongWitnessCountWithoutReleasingDonor()
     {
         ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
