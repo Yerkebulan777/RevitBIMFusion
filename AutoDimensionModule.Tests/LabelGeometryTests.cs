@@ -184,6 +184,23 @@ public sealed class LabelGeometryTests
         Assert.Contains("отказ факта в прогнозном слоте: слот не проверялся", lines[0]);
     }
 
+    [Theory]
+    [InlineData(1e-12)]
+    [InlineData(-1e-12)]
+    public void PlacementDiffIgnoresAlongShiftNoiseAtTheSamePosition(double shift)
+    {
+        var origin = new LabelPoint(0, 0);
+        var label = new LayoutLabel(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+        LabelCandidate planned = LabelCandidates.Default(label);
+        var forecast = new ConflictReport([], new Dictionary<string, string>(), ["#1@0"], [planned], [true], [[]], [label], [null]);
+        var fact = forecast with { Final = [planned with { AlongShift = shift }] };
+
+        (int count, string[] lines) = LabelGeometry.PlacementDiff(forecast, fact, max: 10);
+
+        Assert.Equal(0, count);
+        Assert.Empty(lines);
+    }
+
     [Fact]
     public void PlacementTextGivesDefaultAndChosenInLabelAxesWithRowStepSide()
     {

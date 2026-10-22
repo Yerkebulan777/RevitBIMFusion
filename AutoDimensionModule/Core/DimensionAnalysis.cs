@@ -1,5 +1,6 @@
 using AutoDimensionModule.Services.TextLayout;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
@@ -446,6 +447,20 @@ internal static class DimensionAnalysis
         => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
             && IsParallel(chain, other)
             && AlongOverlapMm(chain, other) > DimensionThresholds.CornerJoinMm;
+
+    internal static bool AreNeighbours(DimLine chain, DimLine other)
+    {
+        if (!SegmentMergePredicate.AreParallel(chain.Direction, other.Direction, ParallelSin))
+        {
+            return false;
+        }
+
+        var projected = other.ProjectInto(chain);
+        double perpMm = UnitManager.FootToMm(Math.Abs(chain.PerpOffset - projected.PerpOffset));
+        double overlapMm = UnitManager.FootToMm(Math.Min(chain.AlongMax, projected.AlongMax))
+            - UnitManager.FootToMm(Math.Max(chain.AlongMin, projected.AlongMin));
+        return perpMm <= AdjacentPerpMm && overlapMm > DimensionThresholds.CornerJoinMm;
+    }
 
     internal static bool CrossesBoth(WitnessFact witness, ChainFact chain, ChainFact other)
         => witness.Spans(chain.PerpMm) && witness.Spans(other.PerpMm);

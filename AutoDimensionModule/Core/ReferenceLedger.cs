@@ -223,7 +223,7 @@ internal static class ReferenceLedger
 
         bool IsEnd(int chain, WitnessFact witness) => DimensionAnalysis.IsEnd(witness, alongMin[chain], alongMax[chain]);
 
-        // Общая грань периметра и помещения остаётся у периметра: любая, на любом расстоянии поперёк, включая угловые и пересекающие.
+        // Общая грань соседних периметра и помещения остаётся у периметра, включая угловые и пересекающие.
         LedgerOwner? PerimeterOwner(int i, WitnessFact witness)
         {
             ChainFact chain = chains[i];
@@ -234,10 +234,10 @@ internal static class ReferenceLedger
 
             LedgerOwner? owner = null;
             double nearest = double.PositiveInfinity;
-            for (int j = 0; j < count; j++)
+            foreach (int j in neighbours[i])
             {
                 ChainFact other = chains[j];
-                int index = other.IsPerimeter && DimensionAnalysis.IsParallel(chain, other)
+                int index = other.IsPerimeter
                     ? DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId)
                     : -1;
                 double perp = Math.Abs(chain.PerpMm - other.PerpMm);
@@ -455,9 +455,7 @@ internal static class ReferenceLedger
         return labels;
     }
 
-    internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(
-        IReadOnlyList<long[]> ids,
-        IReadOnlyList<string[]> faces)
+    internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(IReadOnlyList<long[]> ids, IReadOnlyList<string[]> faces, IReadOnlyList<DimLine> lines)
     {
         var byFace = new Dictionary<string, List<int>>();
         for (int i = 0; i < faces.Count; i++)
@@ -480,6 +478,7 @@ internal static class ReferenceLedger
         }
 
         HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
+        var sharedPairs = new Dictionary<(int, int), bool>();
         var counts = new int[faces.Count];
         var partnerSets = new HashSet<int>?[faces.Count];
         for (int i = 0; i < faces.Count; i++)
@@ -494,7 +493,7 @@ internal static class ReferenceLedger
                 bool shared = false;
                 foreach (int other in owners)
                 {
-                    if (other != i && sets[i].Overlaps(sets[other]))
+                    if (other != i && Shares(i, other))
                     {
                         HashSet<int> partners = partnerSets[i] ??= [];
                         _ = partners.Add(other);
@@ -510,5 +509,17 @@ internal static class ReferenceLedger
         }
 
         return (counts, [.. partnerSets.Select(static set => set is null ? [] : set.ToArray())]);
+
+        bool Shares(int i, int other)
+        {
+            var pair = i < other ? (i, other) : (other, i);
+            if (!sharedPairs.TryGetValue(pair, out bool shared))
+            {
+                shared = DimensionAnalysis.AreNeighbours(lines[i], lines[other]) && sets[i].Overlaps(sets[other]);
+                sharedPairs.Add(pair, shared);
+            }
+
+            return shared;
+        }
     }
 }

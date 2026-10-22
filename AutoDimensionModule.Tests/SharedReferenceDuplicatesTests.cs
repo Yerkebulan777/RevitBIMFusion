@@ -7,12 +7,66 @@ namespace AutoDimensionModule.Tests;
 
 public class SharedReferenceDuplicatesTests
 {
+    private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+
+    [Theory]
+    [InlineData(0, false, false, 3000, 1)]
+    [InlineData(90, false, false, 3000, 1)]
+    [InlineData(37, true, true, 2000, 1)]
+    [InlineData(0, false, true, 3001, 0)]
+    [InlineData(90, true, true, 3001, 0)]
+    public void NeighbourGeometryUsesACommonFrame(double angleDegrees, bool reverseDirection, bool reverseNormal, double gapMm, int duplicates)
+    {
+        double angle = angleDegrees * Math.PI / 180;
+        var direction = new XYZ(Math.Cos(angle), Math.Sin(angle), 0);
+        var normal = new XYZ(-Math.Sin(angle), Math.Cos(angle), 0);
+        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
+        var first = TestLine with { Direction = direction, ShiftNormal = normal };
+        var second = first with
+        {
+            Direction = reverseDirection ? direction.Negate() : direction,
+            ShiftNormal = reverseNormal ? normal.Negate() : normal,
+            AlongMin = reverseDirection ? -10 : 0,
+            AlongMax = reverseDirection ? 0 : 10,
+            PerpOffset = reverseNormal ? -gap : gap,
+        };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["a"], ["a"]], [first, second]);
+
+        Assert.Equal([duplicates, duplicates], result.Counts);
+    }
+
+    [Fact]
+    public void PerpendicularLinesCannotDuplicateFaces()
+    {
+        var other = TestLine with { Direction = XYZ.BasisY, ShiftNormal = XYZ.BasisX };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["a"], ["a"]], [TestLine, other]);
+
+        Assert.Equal([0, 0], result.Counts);
+        Assert.All(result.Partners, static partners => Assert.Empty(partners));
+    }
+
+    [Fact]
+    public void NeighbourhoodDoesNotSpreadThroughAnIntermediateLine()
+    {
+        double step = RevitUtils.Helpers.UnitManager.MmToFoot(2000);
+        DimLine[] lines = [TestLine, TestLine with { PerpOffset = step }, TestLine with { PerpOffset = step * 2 }];
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [1], [1]], [["a"], ["a"], ["a"]], lines);
+
+        Assert.Equal([1, 1, 1], result.Counts);
+        Assert.Equal([1], result.Partners[0]);
+        Assert.Equal([0, 2], result.Partners[1]);
+        Assert.Equal([1], result.Partners[2]);
+    }
+
     [Fact]
     public void SharedFaceOnSharedElementCountsOnBothLines()
     {
         (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
             [[1, 2], [2]],
-            [["face-a", "face-b"], ["face-b", "face-c"]]);
+            [["face-a", "face-b"], ["face-b", "face-c"]], [TestLine, TestLine]);
 
         Assert.Equal([1, 1], counts);
         Assert.Equal([1], partners[0].OrderBy(static i => i));
@@ -24,7 +78,7 @@ public class SharedReferenceDuplicatesTests
     {
         (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
             [[1], [2]],
-            [["face-a"], ["face-a"]]);
+            [["face-a"], ["face-a"]], [TestLine, TestLine]);
 
         Assert.Equal([0, 0], counts);
         Assert.Empty(partners[0]);
@@ -36,7 +90,7 @@ public class SharedReferenceDuplicatesTests
     {
         (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
             [[7], [7]],
-            [["a", "a", "b"], ["a", "b"]]);
+            [["a", "a", "b"], ["a", "b"]], [TestLine, TestLine]);
 
         Assert.Equal([2, 2], counts);
         Assert.Equal([1], partners[0].OrderBy(static i => i));
@@ -48,7 +102,7 @@ public class SharedReferenceDuplicatesTests
     {
         (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
             [[1], [1], [9]],
-            [["face"], ["face"], ["face"]]);
+            [["face"], ["face"], ["face"]], [TestLine, TestLine, TestLine]);
 
         Assert.Equal([1, 1, 0], counts);
         Assert.Equal([1], partners[0].OrderBy(static i => i));
@@ -78,7 +132,7 @@ public class SharedReferenceDuplicatesTests
     {
         long[][] ids = [[1, 2], [1], [2]];
         string[][] faces = [["a", "a", "b"], ["a"], ["b"]];
-        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(ids, faces, [TestLine, TestLine, TestLine]);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
         {
             DuplicateFaces = counts[0],

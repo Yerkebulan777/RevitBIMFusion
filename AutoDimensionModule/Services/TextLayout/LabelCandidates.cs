@@ -38,10 +38,28 @@ internal static class LabelCandidates
 
     internal static IEnumerable<LabelCandidate> Enumerate(LayoutLabel label, LabelRole role, Dictionary<string, LabelCandidate>? created)
     {
-        var slots = new List<Slot>();
-        CollectSlots(slots, label, role);
         string textKey = TextKey(label);
         AlongDirection preferred = role.AlongPreference;
+        bool defaultFirst = false;
+        if (role.Kind == LabelKind.Fit)
+        {
+            var staff = new Slot(0, 0, 0, 1);
+            SlotScore score = Score(label, staff, preferred, role);
+            // Нулевые вылет и выход из помещения делают штатный слот лучшим без сортировки остальных.
+            defaultFirst = score.Reach == 0 && score.RoomTier == 0;
+            if (defaultFirst)
+            {
+                yield return GetOrCreate(label, textKey, staff, created, preferred, score.Reach, false, false, role.DirectionOverRoom);
+            }
+        }
+
+        var slots = new List<Slot>();
+        CollectSlots(slots, label, role);
+        if (defaultFirst)
+        {
+            slots.RemoveAt(0);
+        }
+
         var order = new int[slots.Count];
         var scores = new SlotScore[slots.Count];
         for (int i = 0; i < slots.Count; i++)

@@ -104,7 +104,7 @@ internal static class DimensionPlan
                 {
                     double shiftMm = chain.ShiftMm(result.Choice[j]);
                     moved[chain.Line.TraceId] = shiftMm;
-                    DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм); группа {Describe(result.Baseline)} → {Describe(result.Key)}, stop={result.Stop}");
+                    DimLineJournal.Note(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм); группа {Describe(result.Baseline)} → {Describe(result.Key)}, stop={result.Stop}");
                 }
             }
         }
@@ -151,7 +151,7 @@ internal static class DimensionPlan
             if (!viewKey.Keeps(viewCurrent) || viewKey.CompareTo(viewCurrent) <= 0)
             {
                 Count(stops, "pair view-reject");
-                DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chains[a].Line.TraceId} plan pair: отказ по виду с #{chains[b].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}, вид {Describe(viewCurrent)} → {Describe(viewKey)}");
+                DimLineJournal.Note(DimLineStyles.Planning, $"#{chains[a].Line.TraceId} plan pair: отказ по виду с #{chains[b].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}, вид {Describe(viewCurrent)} → {Describe(viewKey)}");
                 continue;
             }
 
@@ -171,7 +171,7 @@ internal static class DimensionPlan
                     moved[chain.Line.TraceId] = shiftMm;
                 }
 
-                DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan pair: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм) с #{chains[pair[1 - j]].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}, вид → {Describe(viewKey)}");
+                DimLineJournal.Note(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan pair: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм) с #{chains[pair[1 - j]].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}, вид → {Describe(viewKey)}");
             }
         }
 
@@ -183,7 +183,7 @@ internal static class DimensionPlan
             verdict = "откат (plan-regress)";
             PlanMeasure[] lost = simulator.Lost([.. simulator.Current]);
             string lostText = lost.Length == 0 ? string.Empty : $"; потеряно R0 {lost.Length}: {string.Join(", ", lost.Take(3))}";
-            DimLineJournal.Note(DimLineJournal.Dimensions, $"plan-regress: весь вид {Describe(viewBefore)} → {Describe(viewAfter)}{lostText}, оси не меняются");
+            DimLineJournal.Note(DimLineStyles.Planning, $"plan-regress: весь вид {Describe(viewBefore)} → {Describe(viewAfter)}{lostText}, оси не меняются");
             moved.Clear();
             viewAfter = simulator.Key(all, new int[chains.Count], [], layout: true);
         }
@@ -200,7 +200,7 @@ internal static class DimensionPlan
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         foreach (string blocked in simulator.LastBlocked)
         {
-            DimLineJournal.Note(DimLineJournal.Dimensions, "plan не размещено: " + blocked);
+            DimLineJournal.Note(DimLineStyles.Planning, "plan не размещено: " + blocked);
         }
         return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, simulator.LastLabels, simulator.R0Chains, simulator.LastConflicts);
     }
@@ -229,12 +229,12 @@ internal static class DimensionPlan
             double shiftMm = k * chain.RowPitchMm;
             if (Reject(shiftMm) is { } why)
             {
-                DimLineJournal.Note(DimLineJournal.Dimensions, $"#{line.TraceId} plan axis +{k}: {why}");
+                DimLineJournal.Note(DimLineStyles.Planning, $"#{line.TraceId} plan axis +{k}: {why}");
                 if (k == 1)
                 {
                     // Полшага — когда целый ряд запрещён: те же проверки, подписи встают между рядами соседей.
                     string? half = Reject(shiftMm / 2);
-                    DimLineJournal.Note(DimLineJournal.Dimensions, $"#{line.TraceId} plan axis +0.5: {half ?? "принята"}");
+                    DimLineJournal.Note(DimLineStyles.Planning, $"#{line.TraceId} plan axis +0.5: {half ?? "принята"}");
                     if (half is null)
                     {
                         axes.Add(p0 + (chain.Sign * shiftMm / 2));

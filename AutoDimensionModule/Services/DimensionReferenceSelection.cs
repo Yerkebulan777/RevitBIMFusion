@@ -55,7 +55,7 @@ internal static class DimensionReferenceSelection
             scores[i] = input.Line.Score!.Value with { DensityStepMm = density.StepMm, CrowdedCount = density.CrowdedCount };
             string[] faces = [.. reference.Selected.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
                 .Select(index => input.Faces[index].Key).Distinct()];
-            candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, scores[i].Total, input.Line.TraceId)
+            candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, scores[i].Total, input.Line.TraceId, input.Line)
             {
                 CrossingFaces = reference.CrossingFaces,
             };
@@ -65,7 +65,8 @@ internal static class DimensionReferenceSelection
         }
 
         DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces);
+        DimLine[] lines = [.. inputs.Select(static input => input.Line)];
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces, lines);
         var result = new LineDecision[inputs.Count];
         for (int i = 0; i < inputs.Count; i++)
         {
@@ -130,7 +131,7 @@ internal static class DimensionReferenceSelection
             owned[i] = [.. original[i].Faces.Where(index => input.Faces[index].CrossesLine).Select(index => input.Faces[index].Key)];
             long[] ids = input.Line.PerpendicularOnly ? [.. input.BoundIds.Union(input.Line.StrippedIds)] : [.. input.BoundIds];
             string[] keys = [.. input.Faces.Select(static face => face.Key).Distinct()];
-            raw[i] = new DuplicateLineFilter.Candidate(ids, keys, 0, i)
+            raw[i] = new DuplicateLineFilter.Candidate(ids, keys, 0, i, input.Line)
             {
                 CrossingFaces = [.. input.Faces.Where(static face => face.CrossesLine).Select(static face => face.Key).Distinct()],
                 CornerFaces = [.. input.Faces.Where(face => input.Line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner")

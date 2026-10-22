@@ -165,7 +165,7 @@ internal static class LabelGeometry
         {
             LabelCandidate planned = forecast.Final[i], actual = fact.Final[f];
             if (forecast.Placed[i] == fact.Placed[f]
-                && LabelTrace.Slot(planned) == LabelTrace.Slot(actual)
+                && planned.Row == actual.Row && planned.Step == actual.Step && planned.Side == actual.Side
                 && (planned.Position - actual.Position).Length <= LabelLayoutConfig.GeometryTolerance)
             {
                 continue;
@@ -176,6 +176,7 @@ internal static class LabelGeometry
             lines.Add((forecast.Traces[i]?.Rank ?? int.MaxValue,
                 forecast.Names[i] + ": порядок прогноз " + Rank(forecast, i) + ", факт " + Rank(fact, f)
                 + "; прогноз " + before + "; факт " + after
+                + "; Δ позиции, мм " + UnitManager.FootToMm((actual.Position - planned.Position).Length).ToString("G6", System.Globalization.CultureInfo.InvariantCulture)
                 + "; входы Δ, мм: " + GeometryDelta(forecast.Inputs[i], fact.Inputs[f])
                 + "; отказ факта в прогнозном слоте: " + SlotRejection(fact, f, planned)));
         }

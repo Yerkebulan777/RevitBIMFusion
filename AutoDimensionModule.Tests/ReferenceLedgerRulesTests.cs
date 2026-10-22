@@ -6,6 +6,22 @@ namespace AutoDimensionModule.Tests;
 
 public class ReferenceLedgerRulesTests
 {
+
+    [Theory]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
+    public void PerimeterOwnershipRequiresNearbyLines(double gapMm, bool gives)
+    {
+        ChainFact room = Chain(0, 0, 10, 1, BoundaryWeight.Auxiliary, 1000, 2000);
+        ChainFact perimeter = Chain(1, gapMm, 10, 0, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
+
+        LedgerOwner?[][] owners = ReferenceLedger.Assign([room, perimeter]);
+
+        Assert.Equal(gives, owners[0][0] is not null);
+        Assert.Equal(gives, owners[0][1] is not null);
+        Assert.All(owners[1], static owner => Assert.Null(owner));
+    }
+
     [Theory]
     [InlineData(3000, true)]
     [InlineData(3001, false)]
@@ -150,7 +166,7 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void PerimeterKeepsFacesSharedWithRoomAtAnyDistanceAndWeight()
+    public void FarPerimeterDoesNotTakeRoomFaces()
     {
         ChainFact perimeter = Chain(0, -500, 10, 0, BoundaryWeight.Brickwork, 1000, 2000);
         ChainFact room = Chain(1, 5000, 10, 1, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
@@ -160,7 +176,7 @@ public class ReferenceLedgerRulesTests
         Assert.Equal([0, 1], placement.Order);
         Assert.Equal([true, true], placement.Keep(0));
         placement.Confirm(0, [true, true]);
-        Assert.Equal([true, false, false, true], placement.Keep(1));
+        Assert.Equal([true, true, true, true], placement.Keep(1));
     }
 
     [Theory]

@@ -5,6 +5,43 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelCandidatesPoolTests
 {
+    [Fact]
+    public void FreeFittingTextDoesNotProbeAlternativePositions()
+    {
+        int roomChecks = 0;
+        LayoutLabel label = Label(LabelKind.Fit) with
+        {
+            StaysInRoom = _ => { roomChecks++; return true; },
+        };
+
+        LabelCandidate candidate = LabelCandidates.Enumerate(label, new LabelRole(LabelKind.Fit, AlongDirection.None), null).First();
+
+        Assert.Equal(label.DefaultPosition, candidate.Position);
+        Assert.False(candidate.HasLeader);
+        Assert.True(roomChecks <= 2, $"Probed {roomChecks} rooms before returning the free default position");
+    }
+
+    [Theory]
+    [InlineData(0, -100)]
+    [InlineData(0, 1)]
+    [InlineData(2, -100)]
+    [InlineData(-2, -100)]
+    public void FittingPoolPreservesPriorityWhenDefaultIsShiftedOrOutsideRoom(double shift, double roomStart)
+    {
+        LayoutLabel label = Label(LabelKind.Fit) with
+        {
+            DefaultPosition = new LabelPoint(shift, 0),
+            StaysInRoom = point => point.X >= roomStart,
+        };
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+
+        Assert.Single(pool, candidate => candidate.Row == 0 && candidate.Step == 0);
+        for (int i = 1; i < pool.Count; i++)
+        {
+            Assert.True(LabelCandidates.ComparePreference(pool[i - 1], pool[i]) <= 0);
+        }
+    }
+
     [Theory]
     [InlineData("Fit", 0)]
     [InlineData("RowShort", 0)]

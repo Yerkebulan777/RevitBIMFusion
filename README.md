@@ -4,9 +4,11 @@ Revit add-in for Revit 2019–2026. It exports drawings, exchanges tasks with Wo
 
 | Revit | TFM | Config |
 |-------|-----|--------|
-| 2019 | net47 | R19 |
-| 2023–2024 | net48 | R23 / R24 |
-| 2025–2026 | net8.0-windows | R25 / R26 |
+| 2019 | net47 | `Debug.R19` |
+| 2023 | net48 | `Debug.R23` |
+| 2024 | net48 | `Debug.R24` |
+| 2025 | net8.0-windows | `Debug.R25` |
+| 2026 | net8.0-windows | `Debug.R26` |
 
 Build for Revit 2023 with `dotnet build -c Debug.R23`. Build the release MSI with `dotnet build RevitBIMFusion.sln -c Release.R23`; find it in `Output/ru-RU/`.
 

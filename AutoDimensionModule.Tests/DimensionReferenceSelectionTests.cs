@@ -8,6 +8,63 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DimensionReferenceSelectionTests
 {
+    [Theory]
+    [InlineData(3000, 0, true)]
+    [InlineData(-3000, 0, true)]
+    [InlineData(3001, 0, false)]
+    [InlineData(-3001, 0, false)]
+    [InlineData(0, 3996, true)]
+    [InlineData(0, 3997, false)]
+    [InlineData(0, 4000, false)]
+    [InlineData(0, 5000, false)]
+    public void DuplicateRemovalAndDiagnosticsRequireNearbyOverlappingLines(double gapMm, double startMm, bool neighbours)
+    {
+        double end = RevitUtils.Helpers.UnitManager.MmToFoot(4000);
+        double start = RevitUtils.Helpers.UnitManager.MmToFoot(startMm);
+        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, end, 0, [])
+        {
+            TraceId = 1,
+            Score = new DimLineScore(0, 0, 0, 1000),
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(line with { AlongMin = start, AlongMax = start + end, PerpOffset = gap, TraceId = 2,
+                Score = new DimLineScore(1, 0, 0, 1000) },
+                [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var decisions = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.Equal(neighbours, decisions[0].Removal is not null);
+        Assert.All(decisions, decision => Assert.Equal(neighbours ? 2 : 0, decision.Line.DuplicateFaces));
+        Assert.Equal(neighbours ? [2] : Array.Empty<int>(), decisions[0].Line.DuplicateWith);
+    }
+
+    [Theory]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
+    public void CrossingExclusionRequiresNearbyLines(double gapMm, bool excluded)
+    {
+        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            Score = new DimLineScore(0, 0, 0, 1000),
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2], [Candidate("shared", 1, 0), Candidate("own", 2, 1000)]),
+            new(line with { PerpOffset = gap }, [1, 3],
+                [Candidate("shared", 1, 0, true), Candidate("cross", 3, 2000)]),
+        ];
+
+        var decisions = DimensionReferenceSelection.Evaluate(inputs);
+
+        Assert.Equal(excluded ? ["shared"] : Array.Empty<string>(), decisions[0].References.ExcludedFaces);
+        Assert.Equal(excluded ? 1 : 2, decisions[0].References.Selected.Faces.Count);
+    }
+
     [Fact]
     public void DensityUsesFaceCentersInsteadOfClippedSelectionPositions()
     {
@@ -119,7 +176,7 @@ public sealed class DimensionReferenceSelectionTests
         DimensionReferenceSelection.Result<string> selected = DimensionReferenceSelection.Collect(line, [1], Collect);
         long[][] ids = [[.. selected.Ids], [1]];
         string[][] faces = [[.. selected.Faces], ["a"]];
-        var (counts, _) = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        var (counts, _) = ReferenceLedger.CountSharedDuplicates(ids, faces, [line, line]);
         DimLine marked = line with { DuplicateFaces = counts[0], ReferenceFaceCount = selected.Faces.Count };
 
         Assert.True(selected.UsesParallelFallback);
@@ -144,7 +201,7 @@ public sealed class DimensionReferenceSelectionTests
         DimensionReferenceSelection.Result<string> selected = DimensionReferenceSelection.Collect(line, [1], Collect);
         long[][] ids = [[.. selected.Ids], [2]];
         string[][] faces = [[.. selected.Faces], ["a", "b"]];
-        var (counts, _) = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        var (counts, _) = ReferenceLedger.CountSharedDuplicates(ids, faces, [line, line]);
         DimLine marked = line with { DuplicateFaces = counts[0], ReferenceFaceCount = selected.Faces.Count };
 
         Assert.True(selected.UsesParallelFallback);
@@ -229,12 +286,13 @@ public sealed class DimensionReferenceSelectionTests
     [Fact]
     public void FallbackUsesCrossingExclusionsAndProtectionOfAllCollectedFaces()
     {
+        var geometry = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         Face[] faces = [new("x", 1, 0), new("u", 2, 1000), new("y", 3, 2000), new("z", 4, 3000)];
         DuplicateLineFilter.Candidate[] raw =
         [
-            new([1, 2, 3, 4], ["x", "u", "y", "z"], 1, 1) { CrossingFaces = ["z"] },
-            new([1, 5], ["x", "b"], 1, 2) { CrossingFaces = ["x"] },
-            new([3, 6], ["y", "c"], 1, 3) { CrossingFaces = ["y"] },
+            new([1, 2, 3, 4], ["x", "u", "y", "z"], 1, 1, geometry) { CrossingFaces = ["z"] },
+            new([1, 5], ["x", "b"], 1, 2, geometry) { CrossingFaces = ["x"] },
+            new([3, 6], ["y", "c"], 1, 3, geometry) { CrossingFaces = ["y"] },
         ];
         string[][] owners = [.. raw.Select(static candidate => candidate.CrossingFaces)];
         string[][] excluded = DuplicateLineFilter.CrossingExclusions(raw, owners);

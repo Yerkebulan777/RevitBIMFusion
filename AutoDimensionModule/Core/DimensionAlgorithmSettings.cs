@@ -66,6 +66,7 @@ internal sealed class DimensionAlgorithmSettings
     internal bool IsEnabled(DimStep step) => step switch
     {
         DimStep.DupRef => LineSelectionEnabled,
+        DimStep.Planning => PlanningEnabled,
         DimStep.Analysis => AnalysisEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
@@ -79,7 +80,7 @@ internal sealed class DimensionAlgorithmSettings
         return $"Настройки: выключены {List(stages.Where(step => !IsEnabled(step)))}; " +
             $"отладка {List(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
             $"видимость {List(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
-            $"план осей {Yes(PlanningEnabled)}; категории: помещения {Yes(RoomCategoryShown)}, размеры {Yes(DimensionsCategoryShown)}.";
+            $"категории: помещения {Yes(RoomCategoryShown)}, размеры {Yes(DimensionsCategoryShown)}.";
     }
 
     public bool AnalysisEnabled { get; set; } = AnalysisThisSession;

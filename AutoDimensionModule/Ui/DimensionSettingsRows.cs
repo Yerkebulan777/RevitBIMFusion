@@ -37,9 +37,10 @@ public sealed class StepRow : INotifyPropertyChanged
     {
         _ when DimensionSettingsCatalog.IsJournalOnly(Step) => "Недоступно: этап пишет только журнал, диагностические линии не рисуются",
         DimStep.DupRef => "Показывать линии, у которых все размерные грани повторяются у других линий, включая удалённые",
+        DimStep.Planning => "Показывать изменённые линии после подбора положения для текста",
         DimStep.Dimensions => "Показывать изменённые линии отбора общих граней после прогона",
         DimStep.Text => "Показывать голубые рамки текста в фактических позициях после применения раскладки",
-        DimStep.Analysis => "Показывать оранжевый прогноз раскладки до применения и полосу запаса склейки 11; фактические рамки — только на этапе 14",
+        DimStep.Analysis => "Показывать оранжевый прогноз раскладки до применения и полосу запаса склейки 11; фактические рамки — только на этапе 15",
         _ => "Показывать слой после прогона",
     };
 
@@ -47,7 +48,7 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
-    public bool CanToggle => Step is DimStep.CrossMerge or DimStep.DupRef or DimStep.Analysis;
+    public bool CanToggle => Step is DimStep.CrossMerge or DimStep.DupRef or DimStep.Planning or DimStep.Analysis;
 
     public bool CanShow => _visibility.CanShow;
 

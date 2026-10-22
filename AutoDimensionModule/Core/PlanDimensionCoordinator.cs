@@ -256,12 +256,13 @@ public static class PlanDimensionCoordinator
                     logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
                     verifyRooms: algorithm.AnalysisEnabled);
                 (PlanKey Key, int Labels, ChainFact[] R0Chains, ConflictReport Conflicts)? planForecast = null;
-                if (algorithm.PlanningEnabled)
+                if (algorithm.IsEnabled(DimStep.Planning))
                 {
                     (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0, ConflictReport forecastConflicts) = DimensionRunProfile.Time(
-                        "План размещения",
+                        DimensionSettingsCatalog.Title(DimStep.Planning),
                         () => DimensionPlan.Run(doc, session, perimeterLines, roomLines, prepared, run));
                     planForecast = (forecastKey, forecastLabels, r0, forecastConflicts);
+                    DimLineJournal.Snap(DimLineStyles.Planning, roomLines, perimeterLines);
                 }
 
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>

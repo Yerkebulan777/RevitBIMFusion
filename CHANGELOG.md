@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- AutoDIM **07 Сдвиг внутрь помещения**, журнал: строка несёт причину сдвига — `Δperp=+750мм (база500+зазор150+форма100)`: база и ненулевые поправки (`зазор`, `форма`, `короткая` −150); сумма совпадает с `Δperp`. Пишется один раз, при смене причины. [Rooms](Docs/AutoDimension-Rooms.md#07-сдвиг-в-помещение).
+- AutoDIM **07 Сдвиг внутрь помещения**, журнал: строка несёт причину сдвига — `Δperp=+750мм (база500+зазор150+форма100)`: база и ненулевые поправки (`зазор`, `форма`, `короткая` −150); сумма совпадает с `Δperp`. Пишется один раз, при смене причины. [Rooms](Docs/AutoDimension-Rooms.md#07-сдвиг-внутрь-помещения).
 - AutoDIM **Settings**: перестановка этапов доступна только в Debug для отладки алгоритма. Release скрывает кнопки порядка и использует порядок из кода даже при загрузке XML с переставленными этапами; флажки выполнения сохраняются.
 - AutoDIM **05 Сшивка углов**: отдельный этап сразу после «Границ помещений», до отсева по весу и сдвига внутрь. Сшивает близкие концы линий каждой комнаты при порогах угла 30–120° и зазоре до 300 мм, с проверкой минимальной длины; периметр не участвует. Затем во всех фактических углах текущих осей (включая уже соединённые, Т-стыки и углы вне диапазона сшивания) квадратом `RoomSquareMm` 100 × 100 мм добавляет все найденные валидные Id в уникальные списки обеих линий угла (новые — с причиной `corner`); они видны уже в снимке 05. Поздний `Attach` углы повторно не пробует. Отладка и видимость этапа — отдельные, по умолчанию выключены. [Правила и журнал](Docs/AutoDimension-Rooms.md#05-сшивка-углов).
 - AutoDIM log: каждая линия в журналах этапов пишется как `ElementId(tN)` — ElementId слоя и сквозной TraceId; `grep "(tN)"` находит линию на всех этапах (не рисовалась на слое — ElementId ближайшего более раннего слоя; нигде — остаётся `#N`). Неизменённые линии (`same`) тоже несут TraceId.
@@ -37,15 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - AutoDIM: подпись уходит от своего размера не дальше 5 шагов вдоль и 5 рядов поперёк (было 9 и 7): дальний текст плохо читается. Пределы общие для раскладки текста и упаковки текста при склейке (11).
 - AutoDIM: счёт линии единый — все девять коэффициентов `DimLineScore` (g o a c d k Proportion Length TextMargin) считаются вместе на `Score` каждой линии, на 11 склейка получает тот же полный счёт после оценки пары. `WallFit` разделён на `Gap` и `OwnWall`; максимум счёта линии 5 → 9, общей суммы склейки 16 → 17. `TextMargin` стал абсолютным запасом перед подписями (`clamp(2 × (запас − Min) / (Max − Min) − 1, −1, 1)`, без подписей — 0) — обычно 1, раньше относительный (обычно 0), поэтому «Мин. счёт результата» и «Мин. счёт линии» стали проходиться легче; сравнение с родителями и размерные линии как препятствия убраны. Полоса отладки 15 — снимок упаковки счёта (`DimLine.TextPacking`); в отчёте анализа девять колонок коэффициентов. Умолчания порогов те же (2,5 / 8,5), но старые значения в XML считают прежнюю шкалу — при загрузке файла без маркера `LineScoreVersion` пороги `MergeLineMinScore` и `MergeMinScore` заменяются умолчаниями. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
-- AutoDIM: перед удалением прошлых размеров вида спрашивает подтверждение, если среди них есть созданные не AUTODIM (метка `AUTODIM` в «Комментариях» создаваемых размеров). Первый прогон на уже размеченном виде спросит один раз.
-
 - AutoDIM: этапы 01–15; 01–10 и 13–14 выполняются всегда, 12 можно выключить; перестановка 05–10 только в Debug. Слои совпадают с этапами, прежние имена очищаются при Run. [Алгоритм](Docs/AutoDimension.md).
-- AutoDIM: счёт линии — девять коэффициентов `Gap`, `OwnWall`, `Area`, `Center`, `Density`, `Collision`, `Proportion`, `Length`, `TextMargin`; все считаются вместе. Шкалы и пороги — [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
-- AutoDIM: раскладка текста — роли, слоты, столбик и ёлочка; первый шаг вдоль 1H, последующие добавляют 0,5H, ряды 1,5H. [TextLayout](Docs/AutoDimension-TextLayout.md).
-- AutoDIM: анализ 15 — полосы, «Узкие места», H1–H5, причины дублей и отказы. [Analysis](Docs/AutoDimension-Analysis.md), [Improvement](Docs/AutoDimension-Improvement.md).
 
 - Export **DATA** writes FOP `{RevitFileName}.txt` into `08_DATA` before Markdown (Worker fresh-skip needs both). FOP lives in `DrawingExportModule`; the standalone `ProjectParametersExportModule` project is gone. `DataExportProcessor` owns FOP and Markdown construction.
-- Streamlined project documentation across all modules with strict language separation (English root, Russian module guides).
 - MSI is per-user and installs to `%APPDATA%\Autodesk\Revit\Addins\<year>\` — the same folder as F5 deploy and uninstall. A leftover `%ProgramData%` `.addin` is removed on install so Revit does not dual-load.
 
 ### Removed

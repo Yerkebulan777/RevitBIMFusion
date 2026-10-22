@@ -84,6 +84,7 @@ public partial class DimensionSettingsWindow : Window
         AddSteps(StageGroup.Room, RoomSection, settings);
         AddSteps(StageGroup.Plan, PlanSection, settings);
         AddFixed(DimStep.DupRef, PlanSection, settings);
+        AddFixed(DimStep.Planning, PlanSection, settings);
         AddFixed(DimStep.Dimensions, DimensionsSection, settings);
         AddFixed(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection)
@@ -111,7 +112,6 @@ public partial class DimensionSettingsWindow : Window
     {
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
         DimensionsCategoryBox.IsChecked = settings.DimensionsCategoryShown;
-        PlanningBox.IsChecked = settings.PlanningEnabled;
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
@@ -302,11 +302,14 @@ public partial class DimensionSettingsWindow : Window
             {
                 settings.LineSelectionEnabled = step.Enabled;
             }
+            else if (step.Step == DimStep.Planning)
+            {
+                settings.PlanningEnabled = step.Enabled;
+            }
         }
 
         settings.RoomCategoryShown = RoomCategoryBox.IsChecked == true;
         settings.DimensionsCategoryShown = DimensionsCategoryBox.IsChecked == true;
-        settings.PlanningEnabled = PlanningBox.IsChecked == true;
 
         foreach (ThresholdRow row in _rows)
         {

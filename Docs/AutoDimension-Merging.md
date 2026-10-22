@@ -83,10 +83,6 @@
 
 В коде — `RoomMergePair.OwnWallMiss` / `OwnWallAxisMiss` (`DimensionThresholds.OwnWallMaxMm`). На 08 и в торцах 10 — `RoomLineMerger.TryMergeInside` → `RoomMergePair.WallRuledAxis`; на 11 — `RoomLineMerger.TryBuildAwayFromWall` → `PlanAxisMiss` / `ShiftPlanAxis`. Проход пар 10 проверяет остающуюся ось через `RoomBoundaryFilter.KeptAxisMiss`.
 
-<a id="стеновые-проверки-и-запасная-ось"></a>
-
-Стеновые проверки и запасная ось — [единый шлюз](#не-ближе-стены-вдоль-линии).
-
 ## Где менять правила
 
 | Изменение | Код | Описание |

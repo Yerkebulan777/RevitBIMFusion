@@ -1,10 +1,14 @@
 using AutoDimensionModule.Core;
 using Xunit;
+using AutoDimensionModule.Models;
+using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Tests;
 
 public sealed class DuplicateLineFilterTests
 {
+    private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+
     [Theory]
     [InlineData(2, 1)]
     [InlineData(1.0000000001, 1)]
@@ -16,6 +20,21 @@ public sealed class DuplicateLineFilterTests
         var removal = Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal);
         Assert.True(removal.SameFaces);
         Assert.Equal([0], removal.CoveringLines);
+    }
+
+    [Theory]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
+    public void UnionCoverageRequiresEachSupporterToBeNearby(double gapMm, bool removed)
+    {
+        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 100, "a", "b"), Line(2, 1, "a", "x", "y"),
+             Line(3, 1, "b", "u", "v") with { Line = TestLine with { PerpOffset = gap } }];
+
+        var result = DuplicateLineFilter.Apply(candidates);
+
+        Assert.Equal(removed, result[0].Removal is not null);
     }
 
     [Fact]
@@ -71,7 +90,7 @@ public sealed class DuplicateLineFilterTests
     public void IdenticalFacesWithoutSharedIdStay()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [new([1], ["a"], 2, 1), new([2], ["a"], 1, 2)];
+            [new([1], ["a"], 2, 1, TestLine), new([2], ["a"], 1, 2, TestLine)];
         var result = DuplicateLineFilter.Apply(candidates);
         Assert.All(result, decision =>
         {
@@ -193,7 +212,7 @@ public sealed class DuplicateLineFilterTests
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 1, "a", "unique") with { CrossingFaces = ["unique"] },
              Line(2, 2, "a", "b") with { CrossingFaces = ["b"] },
-             new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3) { CrossingFaces = ["unique"] }];
+             new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3, TestLine) { CrossingFaces = ["unique"] }];
 
         string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
         string[][] excluded = DuplicateLineFilter.CrossingExclusions(candidates, owners);
@@ -243,6 +262,6 @@ public sealed class DuplicateLineFilterTests
 
     private static DuplicateLineFilter.Candidate Line(int traceId, double score, params string[] faces)
     {
-        return new DuplicateLineFilter.Candidate([1], faces, score, traceId);
+        return new DuplicateLineFilter.Candidate([1], faces, score, traceId, TestLine);
     }
 }

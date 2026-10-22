@@ -1,8 +1,10 @@
+using AutoDimensionModule.Models;
+
 namespace AutoDimensionModule.Core;
 
 internal static class DuplicateLineFilter
 {
-    internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId)
+    internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId, DimLine Line)
     {
         internal string[] CrossingFaces { get; init; } = [];
         internal string[] CornerFaces { get; init; } = [];
@@ -14,7 +16,8 @@ internal static class DuplicateLineFilter
     {
         long[][] ids = [.. candidates.Select(static candidate => candidate.Ids)];
         string[][] faces = [.. candidates.Select(static candidate => candidate.Faces)];
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        DimLine[] lines = [.. candidates.Select(static candidate => candidate.Line)];
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces, lines);
         var excluded = new string[candidates.Count][];
         for (int i = 0; i < candidates.Count; i++)
         {
@@ -45,7 +48,8 @@ internal static class DuplicateLineFilter
             protectedTies[i] = candidates[i].CrossingFaces.Any(faceSet.Contains);
         }
 
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces);
+        DimLine[] lines = [.. candidates.Select(static candidate => candidate.Line)];
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces, lines);
         var indices = Enumerable.Range(0, count);
         var scorePriority = indices.OrderByDescending(i => candidates[i].Score).ThenBy(i => candidates[i].TraceId);
         int[] scoreOrder = [.. scorePriority.ThenBy(i => i)];

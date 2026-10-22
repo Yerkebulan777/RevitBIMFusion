@@ -112,7 +112,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.RoomCategoryShown = false;
         settings.DimensionsCategoryShown = true;
 
-        Assert.Equal("Настройки: выключены 11,15; отладка 13,14; видимость 14; план осей да; категории: помещения нет, размеры да.", settings.Summary());
+        Assert.Equal("Настройки: выключены 11,16; отладка 14,15; видимость 15; категории: помещения нет, размеры да.", settings.Summary());
     }
 
     [Fact]
