@@ -15,6 +15,9 @@ internal static class DimensionPlan
     private const double BodyHalfThicknessMm = 1;
     private const double ObstacleCellFt = 5;
 
+    // Ось, ушедшая за край элемента грани не дальше допуска, выносную линию почти не меняет.
+    private const double CrossesToleranceMm = 60;
+
     private const int TrialMoves = int.MaxValue;
 
     private sealed record Chain(int Request, DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
@@ -160,7 +163,7 @@ internal static class DimensionPlan
         int baseHits = BodyHits(chain, p0);
         ElementId? baseRoom = line.IsPerimeter ? null : session.RoomOf(Middle(fact, p0));
         bool baseInRooms = baseRoom is not null && line.Rooms.Any(room => room.Id == baseRoom);
-        double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(line.ShiftNormal.X, line.ShiftNormal.Y) + chain.RowPitchMm;
+        double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(line.ShiftNormal.X, line.ShiftNormal.Y) + (chain.RowPitchMm / 2);
         var axes = new List<double> { p0 };
         for (int k = 1; k <= DimensionThresholds.PlanAxisRows; k++)
         {
@@ -195,7 +198,11 @@ internal static class DimensionPlan
                 if (Side(witness, p) != Side(witness, p0))
                 {
                     double edge = new[] { witness.PerpMinMm, witness.PerpMaxMm }.First(bound => (bound - p0) * (bound - p) <= 0);
-                    return $"crosses — грань {witness.HostId}@{Format(witness.AlongMm)}, выход {Format(Math.Abs(p - edge))} мм";
+                    double exitMm = Math.Abs(p - edge);
+                    if (exitMm > CrossesToleranceMm)
+                    {
+                        return $"crosses — грань {witness.HostId}@{Format(witness.AlongMm)}, выход {Format(exitMm)} мм";
+                    }
                 }
             }
 
