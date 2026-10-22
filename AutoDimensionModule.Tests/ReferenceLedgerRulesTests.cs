@@ -49,7 +49,7 @@ public class ReferenceLedgerRulesTests
     [InlineData(1, 2, 1, true)]
     [InlineData(2, 1, 1, false)]
     [InlineData(1, 1, 1, false)]
-    [InlineData(0, 1, 3, false)]
+    [InlineData(0, 1, 3, true)]
     [InlineData(1, 2, 3, false)]
     public void PerimeterProtectionRequiresInsulationAndFewerRooms(int rooms, int otherRooms, int weightValue, bool protectedLine)
     {
@@ -92,7 +92,7 @@ public class ReferenceLedgerRulesTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CrossingFaceSurvivesEndpointAndWeightRules(bool crossesBoth)
+    public void CrossingFaceOfRoomGoesToPerimeter(bool crossesBoth)
     {
         ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Auxiliary, 1000, 2000);
         ChainFact second = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
@@ -101,21 +101,13 @@ public class ReferenceLedgerRulesTests
 
         LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
 
-        if (crossesBoth)
-        {
-            Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], owners[0]);
-            Assert.All(owners[1], static owner => Assert.Null(owner));
-        }
-        else
-        {
-            Assert.All(owners[0], static owner => Assert.Null(owner));
-            Assert.Equal(new LedgerOwner(0, 0), owners[1][1]);
-            Assert.Equal(new LedgerOwner(0, 1), owners[1][2]);
-        }
+        // Второй — периметр (без помещений): общая грань уходит к нему, даже пересекающая только линию комнаты.
+        Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], owners[0]);
+        Assert.All(owners[1], static owner => Assert.Null(owner));
     }
 
     [Fact]
-    public void GeometricCrossingBothLinesKeepsFacesRegardlessOfWeight()
+    public void GeometricCrossingBothLinesGoesToPerimeter()
     {
         ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 4000);
         ChainFact second = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, -500, 1000, 2000, 4500);
@@ -124,7 +116,8 @@ public class ReferenceLedgerRulesTests
 
         LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
 
-        Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
+        Assert.Equal([null, new LedgerOwner(1, 1), new LedgerOwner(1, 2), null], owners[0]);
+        Assert.All(owners[1], static owner => Assert.Null(owner));
     }
 
     [Theory]
@@ -157,15 +150,17 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void UnprotectedPerimeterWaitsForRoomOwnerBeforeGivingItsFaces()
+    public void PerimeterKeepsFacesSharedWithRoomAtAnyDistanceAndWeight()
     {
         ChainFact perimeter = Chain(0, -500, 10, 0, BoundaryWeight.Brickwork, 1000, 2000);
-        ChainFact room = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        ChainFact room = Chain(1, 5000, 10, 1, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
+        room = room with { Witnesses = [.. room.Witnesses.Select(static w => w with { IsCorner = true })] };
         var placement = new ReferenceLedger.Placement([perimeter, room]);
 
-        Assert.Equal([1, 0], placement.Order);
-        placement.Confirm(1, [true, true, true, true]);
-        Assert.Equal([false, false], placement.Keep(0));
+        Assert.Equal([0, 1], placement.Order);
+        Assert.Equal([true, true], placement.Keep(0));
+        placement.Confirm(0, [true, true]);
+        Assert.Equal([true, false, false, true], placement.Keep(1));
     }
 
     [Theory]

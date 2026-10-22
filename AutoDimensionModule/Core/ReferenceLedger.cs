@@ -144,7 +144,7 @@ internal static class ReferenceLedger
             for (int k = 0; k < witnesses.Count; k++)
             {
                 WitnessFact witness = witnesses[k];
-                row[k] = witness.IsCorner || witness.CrossesLine ? null : OwnerOf(i, neighbours[i], witness);
+                row[k] = PerimeterOwner(i, witness) ?? (witness.IsCorner || witness.CrossesLine ? null : OwnerOf(i, neighbours[i], witness));
             }
 
             owners[i] = row;
@@ -193,6 +193,11 @@ internal static class ReferenceLedger
             foreach (int j in neighbours)
             {
                 ChainFact other = chains[j];
+                if (chain.IsPerimeter && !other.IsPerimeter)
+                {
+                    continue;
+                }
+
                 int shared = chain.Witnesses.Count(witness => InCover(witness, chain, other));
                 if (shared > 0 && Protected(chain, other))
                 {
@@ -218,6 +223,34 @@ internal static class ReferenceLedger
 
         bool IsEnd(int chain, WitnessFact witness) => DimensionAnalysis.IsEnd(witness, alongMin[chain], alongMax[chain]);
 
+        // Общая грань периметра и помещения остаётся у периметра: любая, на любом расстоянии поперёк, включая угловые и пересекающие.
+        LedgerOwner? PerimeterOwner(int i, WitnessFact witness)
+        {
+            ChainFact chain = chains[i];
+            if (chain.IsPerimeter)
+            {
+                return null;
+            }
+
+            LedgerOwner? owner = null;
+            double nearest = double.PositiveInfinity;
+            for (int j = 0; j < count; j++)
+            {
+                ChainFact other = chains[j];
+                int index = other.IsPerimeter && DimensionAnalysis.IsParallel(chain, other)
+                    ? DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId)
+                    : -1;
+                double perp = Math.Abs(chain.PerpMm - other.PerpMm);
+                if (index >= 0 && perp < nearest)
+                {
+                    owner = new LedgerOwner(j, index);
+                    nearest = perp;
+                }
+            }
+
+            return owner;
+        }
+
         LedgerOwner? OwnerOf(int i, List<int> neighbours, WitnessFact witness)
         {
             ChainFact chain = chains[i];
@@ -226,7 +259,7 @@ internal static class ReferenceLedger
             {
                 ChainFact other = chains[j];
                 int index = DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId);
-                if (index < 0 || DimensionAnalysis.CrossesBoth(witness, chain, other))
+                if (index < 0 || DimensionAnalysis.CrossesBoth(witness, chain, other) || (chain.IsPerimeter && !other.IsPerimeter))
                 {
                     continue;
                 }
