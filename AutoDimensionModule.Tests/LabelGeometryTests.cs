@@ -70,6 +70,21 @@ public sealed class LabelGeometryTests
         Assert.Equal(2, LabelGeometry.ConflictCount([label], (_, candidate) => LabelGeometry.ObstacleHits(candidate.Frame, obstacles)));
     }
 
+    [Fact]
+    public void ReadBackPositionMovesFrameAndLeaderTailButNotOrigin()
+    {
+        LabelCandidate planned = Box(0, 2, 2, 3) with { HasLeader = true, Origin = new LabelPoint(1, 0), Elbow = new LabelPoint(1, 2), End = new LabelPoint(0, 2) };
+
+        LabelCandidate read = LabelForecast.Moved(planned, new LabelPoint(1.5, 2.5));
+
+        Assert.Equal(new LabelPoint(1.5, 2.5), read.Position);
+        Assert.Equal(new LabelPoint(1.5, 2.5), read.Frame.Center);
+        Assert.Equal(new LabelPoint(1.5, 2), read.Elbow);
+        Assert.Equal(new LabelPoint(0.5, 2), read.End);
+        Assert.Equal(planned.Origin, read.Origin);
+        Assert.Equal(planned.Frame.HalfWidth, read.Frame.HalfWidth);
+    }
+
     private static LabelCandidate Box(double minX, double minY, double maxX, double maxY)
     {
         var box = new XyBox(minX, minY, maxX, maxY);

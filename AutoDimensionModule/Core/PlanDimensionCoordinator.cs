@@ -323,6 +323,15 @@ public static class PlanDimensionCoordinator
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
                         LabelViewApplyResult applied = textLayout.Apply(solved);
+                        if (planForecast is (PlanKey planned, _, _))
+                        {
+                            (int confirmedU, int confirmedC, int unread) = textLayout.Confirmed(solved, applied);
+                            _logger.LogInformation(
+                                "План размещения, после Apply: прогноз U {ForecastU}, C {ForecastC}; подтверждено по прочитанным позициям U {ConfirmedU}, C {ConfirmedC}, не прочитано {Unread}{Abort}{Regress}.",
+                                planned.U, planned.C, confirmedU, confirmedC, unread,
+                                applied.AbortTransaction ? ", Apply отменён" : string.Empty,
+                                confirmedU > planned.U || confirmedC > planned.C ? " — хуже прогноза (plan-regress)" : string.Empty);
+                        }
                         if (algorithm.DebugEnabled[DimStep.Text])
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.StageAppearance(view, DimLineStyles.Text);

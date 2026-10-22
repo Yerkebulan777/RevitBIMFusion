@@ -5,6 +5,18 @@ internal static class LabelForecast
     internal static LabelQuad[] Frames(IReadOnlyList<LabelComponentPlan> plans, IReadOnlyList<LabelCandidate> snapshots) =>
         [.. Candidates(plans, snapshots).Select(static candidate => candidate.Frame)];
 
+    internal static LabelCandidate Moved(LabelCandidate candidate, LabelPoint actual)
+    {
+        LabelPoint delta = actual - candidate.Position;
+        return candidate with
+        {
+            Position = actual,
+            Frame = candidate.Frame with { Center = candidate.Frame.Center + delta },
+            Elbow = candidate.Elbow + delta,
+            End = candidate.End + delta,
+        };
+    }
+
     internal static LabelCandidate[] Candidates(IReadOnlyList<LabelComponentPlan> plans, IReadOnlyList<LabelCandidate> snapshots)
     {
         var indices = new Dictionary<string, int>(snapshots.Count, StringComparer.Ordinal);
