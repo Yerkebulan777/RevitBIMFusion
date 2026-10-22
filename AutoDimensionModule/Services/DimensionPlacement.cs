@@ -46,6 +46,11 @@ internal static class DimensionPlacement
         }
 
         var ledger = new ReferenceLedger.Placement(facts);
+        foreach ((int chain, int other, string verdict) in ReferenceLedger.CoverNotes(facts))
+        {
+            DimLineJournal.Note(DimLineJournal.Dimensions, "#" + requests[chain].Source.TraceId + " ⊂ #" + requests[other].Source.TraceId + " ledger cover: " + verdict);
+        }
+
         var created = new List<(DimLine Source, Dimension Dimension)>();
         var survivors = new DimLine?[requests.Count];
         var changed = new List<DimLine>();

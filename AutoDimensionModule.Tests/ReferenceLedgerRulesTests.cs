@@ -224,6 +224,19 @@ public class ReferenceLedgerRulesTests
         Assert.All(owners[1], static owner => Assert.Null(owner));
     }
 
+    [Fact]
+    public void CoverNotesNameRuleThatKeepsNestedChain()
+    {
+        ChainFact small = Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
+        ChainFact large = Chain(1, 150, 10000, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        ChainFact through = small with { Witnesses = [.. small.Witnesses.Select(static witness => witness with { PerpMinMm = -1000, PerpMaxMm = 1000 })] };
+        ChainFact far = small with { PerpMm = 5000 };
+
+        Assert.Equal([(0, 1, "покрыта")], ReferenceLedger.CoverNotes([small, large]));
+        Assert.Equal([(0, 1, "грань 10@1000 проходит через обе линии")], ReferenceLedger.CoverNotes([through, large]));
+        Assert.Equal([(0, 1, "не сосед: поперёк 4850 мм")], ReferenceLedger.CoverNotes([far, large]));
+    }
+
     private static ChainFact Corners(ChainFact chain)
         => chain with { Witnesses = [.. chain.Witnesses.Select(static witness => witness with { IsCorner = true })] };
 

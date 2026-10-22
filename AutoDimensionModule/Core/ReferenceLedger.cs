@@ -251,6 +251,74 @@ internal static class ReferenceLedger
         }
     }
 
+    internal static List<(int Chain, int Other, string Verdict)> CoverNotes(IReadOnlyList<ChainFact> chains)
+    {
+        var notes = new List<(int, int, string)>();
+        for (int i = 0; i < chains.Count; i++)
+        {
+            ChainFact chain = chains[i];
+            for (int j = 0; j < chains.Count; j++)
+            {
+                ChainFact other = chains[j];
+                if (j == i || chain.Witnesses.Count < 2 || other.Witnesses.Count < chain.Witnesses.Count || !DimensionAnalysis.IsParallel(chain, other)
+                    || !chain.Witnesses.All(witness => other.Witnesses.Any(found => found.HostId == witness.HostId)))
+                {
+                    continue;
+                }
+
+                notes.Add((i, j, Verdict(chain, other)));
+            }
+        }
+
+        return notes;
+
+        static string Verdict(ChainFact chain, ChainFact other)
+        {
+            foreach (WitnessFact witness in chain.Witnesses)
+            {
+                if (DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId) < 0)
+                {
+                    double shift = other.Witnesses.Where(found => found.HostId == witness.HostId).Min(found => Math.Abs(found.AlongMm - witness.AlongMm));
+                    return "грань " + Face(witness) + " у соседа сдвинута вдоль на " + Mm(shift) + " мм";
+                }
+            }
+
+            if (!DimensionAnalysis.AreNeighbours(chain, other))
+            {
+                return "не сосед: поперёк " + Mm(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм";
+            }
+
+            WitnessFact[] crossing = [.. chain.Witnesses.Where(static witness => witness.CrossesLine)];
+            if (crossing.Length > 0)
+            {
+                return "грань " + Face(crossing[0]) + " пересекает свою линию";
+            }
+
+            if (Protected(chain, other))
+            {
+                return "защищённый периметр";
+            }
+
+            WitnessFact[] both = [.. chain.Witnesses.Where(witness => DimensionAnalysis.CrossesBoth(witness, chain, other))];
+            if (both.Length > 0)
+            {
+                return "грань " + Face(both[0]) + " проходит через обе линии";
+            }
+
+            if (other.Witnesses.Count == chain.Witnesses.Count
+                && !DimensionAnalysis.Weaker(chain, chain.Density, other, other.Density))
+            {
+                return "наборы равны, цепочка сильнее";
+            }
+
+            return "покрыта";
+        }
+
+        static string Face(WitnessFact witness) => witness.HostId + "@" + Mm(witness.AlongMm);
+
+        static string Mm(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
+    }
+
     private static bool Protected(ChainFact chain, ChainFact other)
         => chain.Weight == BoundaryWeight.Insulation && (chain.RoomCount == 0 || chain.RoomCount < other.RoomCount);
 
