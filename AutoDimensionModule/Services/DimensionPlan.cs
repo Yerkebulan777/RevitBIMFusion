@@ -15,7 +15,8 @@ internal static class DimensionPlan
     private const double BodyHalfThicknessMm = 1;
     private const double ObstacleCellFt = 5;
 
-    private const int TrialMoves = int.MaxValue;
+    // Принятый ход на TEST_AR1_M3 всегда был в первой тройке отсева (winnerRank ≤ 2).
+    private const int TrialMoves = 3;
 
     private sealed record Chain(int Request, DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
@@ -136,6 +137,10 @@ internal static class DimensionPlan
             "остановки: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value)) +
             $"; время ключа, мс: {simulator.Times}, помещения точки {rooms.Queries - roomsBefore.Queries} запросов {Format(rooms.Ms - roomsBefore.Ms)}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
+        foreach (string blocked in simulator.LastBlocked)
+        {
+            DimLineJournal.Note(DimLineJournal.Dimensions, "plan не размещено: " + blocked);
+        }
         return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, simulator.LastLabels, simulator.R0Chains, simulator.LastConflicts);
     }
 
@@ -223,6 +228,8 @@ internal static class DimensionPlan
 
         internal int LastLabels { get; private set; }
 
+        internal string[] LastBlocked { get; private set; } = [];
+
         internal ConflictReport LastConflicts { get; private set; } = new([], new Dictionary<string, string>());
 
         private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = Baseline(chains);
@@ -283,6 +290,7 @@ internal static class DimensionPlan
             var labels = new List<LayoutLabel>();
             var obstacles = new List<IReadOnlyList<LabelQuad>>();
             var owners = new List<Chain>();
+            var ownerIndex = new List<int>();
             double shift = group.Sum(g => chains[g].Shift(axes[g]));
             foreach (int m in members)
             {
@@ -291,6 +299,7 @@ internal static class DimensionPlan
                     labels.Add(label with { Id = labels.Count, ChainId = rank[m] });
                     obstacles.Add(chains[m].Obstacles.Frames);
                     owners.Add(chains[m]);
+                    ownerIndex.Add(m);
                 }
             }
 
@@ -315,6 +324,10 @@ internal static class DimensionPlan
                 LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, _indexes);
                 unresolved = result.UnresolvedCount;
                 final = LabelForecast.Candidates(result.Plans, snapshots);
+                if (group.Length == chains.Count)
+                {
+                    LastBlocked = Blocked(result, ownerIndex, axes);
+                }
                 for (int i = 0; i < labels.Count && i < result.Placements.Length; i++)
                 {
                     if (result.Placements[i] is { } placed)
@@ -341,6 +354,36 @@ internal static class DimensionPlan
 
             _conflicts.Stop();
             return new PlanKey(unresolved, conflicts, coverage, crossings, M: shift);
+        }
+
+        // Блокеры — по первым LabelTrace.MaxRejected отказам каждой подписи.
+        private string[] Blocked(LabelLayoutResult result, List<int> owner, int[] axes)
+        {
+            var byChain = new Dictionary<int, (int Count, SortedSet<int> Blockers)>();
+            for (int i = 0; i < result.Placements.Length && result.Traces is { } traces; i++)
+            {
+                if (result.Placements[i] is not null)
+                {
+                    continue;
+                }
+
+                int chain = owner[i];
+                (int count, SortedSet<int> blockers) = byChain.TryGetValue(chain, out var entry) ? entry : (0, []);
+                foreach ((_, int blocker) in traces[i].Rejected)
+                {
+                    if (blocker >= 0 && owner[blocker] != chain)
+                    {
+                        _ = blockers.Add(owner[blocker]);
+                    }
+                }
+
+                byChain[chain] = (count + 1, blockers);
+            }
+
+            return [.. byChain.OrderByDescending(static item => item.Value.Count).ThenBy(item => chains[item.Key].Line.TraceId)
+                .Select(item => $"{Name(item.Key)} подписей {item.Value.Count} ← {(item.Value.Blockers.Count == 0 ? "—" : string.Join(", ", item.Value.Blockers.Select(Name)))}")];
+
+            string Name(int chain) => $"#{chains[chain].Line.TraceId} (ось {axes[chain]} из {chains[chain].AxesMm.Length - 1})";
         }
 
         private static int ObstacleHits(Chain owner, LabelQuad frame)
