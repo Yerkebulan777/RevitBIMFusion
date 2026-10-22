@@ -326,6 +326,20 @@ public static class PlanDimensionCoordinator
                             string.Concat(names.Select(name => Environment.NewLine + name + ": прогноз " + (expectedConflicts.Labels.TryGetValue(name, out string? planned) ? planned : "нет")
                                 + "; факт " + (factConflicts.Labels.TryGetValue(name, out string? actual) ? actual : "нет"))));
                     }
+
+                    string[] counts = LabelGeometry.ChainCountDiff(expectedConflicts.Names, factConflicts.Names);
+                    if (counts.Length > 0)
+                    {
+                        _logger.LogInformation("План размещения, подписей по цепочкам (прогноз→факт): {Counts}.", string.Join(", ", counts));
+                    }
+
+                    string[] onlyPlanned = LabelGeometry.PlacedOnlyInForecast(expectedConflicts, factConflicts);
+                    if (onlyPlanned.Length > 0)
+                    {
+                        _logger.LogInformation(
+                            "План размещения, подпись размещена только в прогнозе — что в факте пересекает её прогнозную рамку:{Labels}",
+                            string.Concat(onlyPlanned.Select(static line => Environment.NewLine + line)));
+                    }
                 }
                 if (algorithm.AnalysisEnabled)
                 {

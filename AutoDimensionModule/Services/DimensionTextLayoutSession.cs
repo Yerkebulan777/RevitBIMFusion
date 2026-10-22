@@ -188,7 +188,9 @@ internal sealed class DimensionTextLayoutSession(
             snapshots,
             LabelForecast.Candidates(result.Plans, snapshots),
             (i, candidate) => LabelGeometry.ObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames),
-            i => traces.TryGetValue(_pending[i].Dimension.Id, out int trace) ? trace : 0);
+            i => traces.TryGetValue(_pending[i].Dimension.Id, out int trace) ? trace : 0,
+            i => i < result.Placements.Length && result.Placements[i] is not null,
+            i => _pending[i].Obstacles.Entries);
     }
 
     internal LabelQuad[] Forecast(LabelLayoutResult result) =>

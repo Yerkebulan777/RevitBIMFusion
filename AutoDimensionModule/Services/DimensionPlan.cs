@@ -336,7 +336,7 @@ internal static class DimensionPlan
 
         internal (int Chain, int Blocker)[] LastBlockedPairs { get; private set; } = [];
 
-        internal ConflictReport LastConflicts { get; private set; } = new([], new Dictionary<string, string>());
+        internal ConflictReport LastConflicts { get; private set; } = ConflictReport.Empty;
 
         private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = Baseline(chains);
 
@@ -424,12 +424,14 @@ internal static class DimensionPlan
             _layout.Start();
             LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.Default)];
             LabelCandidate[] final = snapshots;
+            LabelCandidate?[] placements = [];
             int unresolved = 0;
             if (layout && labels.Count > 0)
             {
                 LabelLayoutResult result = LabelBatchLayout.Run(labels, obstacles, _indexes);
                 unresolved = result.UnresolvedCount;
                 final = LabelForecast.Candidates(result.Plans, snapshots);
+                placements = result.Placements;
                 if (group.Length == chains.Count)
                 {
                     LastBlocked = Blocked(result, ownerIndex, axes);
@@ -450,7 +452,7 @@ internal static class DimensionPlan
             int conflicts;
             if (group.Length == chains.Count)
             {
-                LastConflicts = LabelGeometry.Report(labels, snapshots, final, hits, i => owners[i].Line.TraceId);
+                LastConflicts = LabelGeometry.Report(labels, snapshots, final, hits, i => owners[i].Line.TraceId, i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries);
                 conflicts = LastConflicts.Pairs.Length;
             }
             else

@@ -72,7 +72,14 @@ internal static class LabelGeometry
     internal static string Placement(LayoutLabel label, LabelCandidate snapshot, LabelCandidate chosen) =>
         $"штатно {Axes(label, snapshot.Position)} → {Axes(label, chosen.Position)} ряд {chosen.Row} шаг {chosen.Step} сторона {chosen.Side}";
 
-    internal static ConflictReport Report(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelCandidate> snapshots, IReadOnlyList<LabelCandidate> final, Func<int, LabelCandidate, int> obstacleHits, Func<int, int> traceOf)
+    internal static ConflictReport Report(
+        IReadOnlyList<LayoutLabel> labels,
+        IReadOnlyList<LabelCandidate> snapshots,
+        IReadOnlyList<LabelCandidate> final,
+        Func<int, LabelCandidate, int> obstacleHits,
+        Func<int, int> traceOf,
+        Func<int, bool> placed,
+        Func<int, IReadOnlyList<LabelObstacle>> obstaclesOf)
     {
         string[] names = [.. labels.Select((label, i) => LabelName(traceOf(i), label))];
         var placements = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -84,7 +91,68 @@ internal static class LabelGeometry
             }
         }
 
-        return new ConflictReport(ConflictNames(final, names, obstacleHits), placements);
+        return new ConflictReport(
+            ConflictNames(final, names, obstacleHits),
+            placements,
+            names,
+            [.. final],
+            [.. Enumerable.Range(0, labels.Count).Select(placed)],
+            [.. Enumerable.Range(0, labels.Count).Select(obstaclesOf)]);
+    }
+
+    internal static string[] ChainCountDiff(IEnumerable<string> forecastNames, IEnumerable<string> factNames)
+    {
+        Dictionary<string, int> forecast = CountByChain(forecastNames), fact = CountByChain(factNames);
+        return [.. forecast.Keys.Union(fact.Keys)
+            .Where(chain => Count(forecast, chain) != Count(fact, chain))
+            .OrderBy(static chain => chain, StringComparer.Ordinal)
+            .Select(chain => chain + " " + Count(forecast, chain) + "→" + Count(fact, chain))];
+
+        static Dictionary<string, int> CountByChain(IEnumerable<string> names) =>
+            names.GroupBy(static name => name.Substring(0, name.IndexOf('@'))).ToDictionary(static group => group.Key, static group => group.Count());
+
+        static int Count(Dictionary<string, int> counts, string chain) => counts.TryGetValue(chain, out int count) ? count : 0;
+    }
+
+    internal static string[] PlacedOnlyInForecast(ConflictReport forecast, ConflictReport fact)
+    {
+        var factIndexes = new Dictionary<string, Queue<int>>(StringComparer.Ordinal);
+        for (int j = 0; j < fact.Names.Length; j++)
+        {
+            if (!factIndexes.TryGetValue(fact.Names[j], out Queue<int>? queue))
+            {
+                factIndexes.Add(fact.Names[j], queue = new Queue<int>());
+            }
+
+            queue.Enqueue(j);
+        }
+
+        var lines = new List<string>();
+        for (int i = 0; i < forecast.Names.Length; i++)
+        {
+            string name = forecast.Names[i];
+            if (!factIndexes.TryGetValue(name, out Queue<int>? matches) || matches.Count == 0)
+            {
+                continue;
+            }
+
+            int f = matches.Dequeue();
+            if (!forecast.Placed[i] || fact.Placed[f])
+            {
+                continue;
+            }
+
+            LabelCandidate planned = forecast.Final[i];
+            string[] labels = [.. Enumerable.Range(0, fact.Names.Length)
+                .Where(j => j != f && Conflicts(planned, fact.Final[j]))
+                .Select(j => fact.Names[j] + (fact.Placed[j] ? string.Empty : " (не размещена)"))];
+            string obstacles = LabelTrace.DescribeObstacles(planned.Frame, fact.Obstacles[f]);
+            lines.Add(name + " ряд " + planned.Row + " шаг " + planned.Step + " сторона " + planned.Side
+                + ": подписи факта " + (labels.Length == 0 ? "—" : string.Join(", ", labels))
+                + "; препятствия " + (obstacles.Length == 0 ? "—" : obstacles));
+        }
+
+        return [.. lines];
     }
 
     private static string Axes(LayoutLabel label, LabelPoint position)
@@ -201,4 +269,13 @@ internal static class LabelGeometry
         && point.Y <= Math.Max(start.Y, end.Y) + Tolerance;
 }
 
-internal sealed record ConflictReport(string[] Pairs, IReadOnlyDictionary<string, string> Labels);
+internal sealed record ConflictReport(
+    string[] Pairs,
+    IReadOnlyDictionary<string, string> Labels,
+    string[] Names,
+    LabelCandidate[] Final,
+    bool[] Placed,
+    IReadOnlyList<LabelObstacle>[] Obstacles)
+{
+    internal static ConflictReport Empty { get; } = new([], new Dictionary<string, string>(), [], [], [], []);
+}

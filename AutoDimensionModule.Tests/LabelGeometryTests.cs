@@ -133,6 +133,29 @@ public sealed class LabelGeometryTests
     }
 
     [Fact]
+    public void ChainCountDiffListsOnlyChainsWithDifferentLabelCounts()
+    {
+        Assert.Equal(["#2 1→0", "#3 0→1", "#7 1→2"], LabelGeometry.ChainCountDiff(
+            ["#1@10", "#1@20", "#2@5", "#7@1"],
+            ["#1@10", "#1@20", "#3@5", "#7@1", "#7@2"]));
+    }
+
+    [Fact]
+    public void PlacedOnlyInForecastNamesFactLabelsAndObstaclesUnderPlannedFrame()
+    {
+        LabelCandidate planned = Box(10, 0, 12, 1) with { Row = 0, Step = 3, Side = 1 };
+        LabelCandidate stayed = Box(0, 0, 2, 1);
+        LabelCandidate blocker = Box(11, 0, 13, 1);
+        LabelCandidate far = Box(30, 0, 32, 1);
+        LabelObstacle wall = new(LabelQuad.FromBox(new XyBox(11.5, -1, 11.6, 2)), "стена ElementId=5");
+        LabelObstacle away = new(LabelQuad.FromBox(new XyBox(50, -1, 51, 2)), "колонна ElementId=6");
+        var forecast = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [planned, far, far], [true, true, false], [[], [], []]);
+        var fact = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [stayed, blocker, far], [false, true, false], [[wall, away], [], []]);
+
+        Assert.Equal(["#48@3412 ряд 0 шаг 3 сторона 1: подписи факта #468@100; препятствия стена ElementId=5"], LabelGeometry.PlacedOnlyInForecast(forecast, fact));
+    }
+
+    [Fact]
     public void PlacementTextGivesDefaultAndChosenInLabelAxesWithRowStepSide()
     {
         var origin = new LabelPoint(0, 0);
