@@ -105,7 +105,7 @@ public sealed class DuplicateLineFilterTests
     public void CoverageBySmallerLinesKeepsAggregateRegardlessOfScore()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "b", "c"), Line(2, 1, "a", "b"), Line(3, 1, "b", "c")];
+            [Line(1, 100, "a", "b", "c"), At(2, 1, Shifted(-2, 8), "a", "b"), At(3, 1, Shifted(-2, 8), "b", "c")];
         var result = DuplicateLineFilter.Apply(candidates);
         Assert.All(result, decision => Assert.Null(decision.Removal));
     }
@@ -114,17 +114,70 @@ public sealed class DuplicateLineFilterTests
     public void PartialUnionKeepsAggregate()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "b", "c", "d"), Line(2, 1, "a", "b"), Line(3, 1, "b", "c")];
+            [Line(1, 100, "a", "b", "c", "d"), At(2, 1, Shifted(-2, 8), "a", "b"), At(3, 1, Shifted(-2, 8), "b", "c")];
         var result = DuplicateLineFilter.Apply(candidates);
         Assert.All(result, decision => Assert.Null(decision.Removal));
     }
 
     [Fact]
-    public void SingleStrictSupersetDoesNotRemoveSubset()
+    public void SimilarSupersetRemovesSubset()
     {
         DuplicateLineFilter.Candidate[] candidates = [Line(1, 1, "a"), Line(2, 2, "a", "b")];
         var result = DuplicateLineFilter.Apply(candidates);
+        var removal = Assert.IsType<DuplicateLineFilter.Removal>(result[0].Removal);
+        Assert.True(removal.Similar);
+        Assert.Equal([1], removal.CoveringLines);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarWithUniqueFaceKeepsBoth()
+    {
+        DuplicateLineFilter.Candidate[] candidates = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b", "u")];
+        var result = DuplicateLineFilter.Apply(candidates);
         Assert.All(result, decision => Assert.Null(decision.Removal));
+    }
+
+    [Fact]
+    public void SimilarProtectedCrossingLineStays()
+    {
+        DuplicateLineFilter.Candidate[] candidates = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b") with { CrossingFaces = ["a"] }];
+        var result = DuplicateLineFilter.Apply(candidates);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
+    }
+
+    [Fact]
+    public void SimilarSupersetWithDifferentGeometryKeepsBoth()
+    {
+        DuplicateLineFilter.Candidate[] candidates = [Line(1, 1, "a"), At(2, 2, Shifted(-2, 8), "a", "b")];
+        var result = DuplicateLineFilter.Apply(candidates);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
+    }
+
+    [Fact]
+    public void EqualScoreTiePrefersLargerTextMargin()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 1, "a", "b") with { Line = Margin(0) }, Line(2, 1, "a", "b", "c") with { Line = Margin(1) }];
+        var result = DuplicateLineFilter.Apply(candidates);
+        var removal = Assert.IsType<DuplicateLineFilter.Removal>(result[0].Removal);
+        Assert.True(removal.Similar);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarRemovalIsPermutationStable()
+    {
+        DuplicateLineFilter.Candidate[] original = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b")];
+        for (int i = 0; i < original.Length; i++)
+        {
+            DuplicateLineFilter.Candidate[] candidates = [.. original.Skip(i), .. original.Take(i)];
+            var result = DuplicateLineFilter.Apply(candidates);
+            for (int k = 0; k < candidates.Length; k++)
+            {
+                Assert.Equal(candidates[k].TraceId == 2, result[k].Removal is not null);
+            }
+        }
     }
 
     [Fact]
@@ -260,8 +313,133 @@ public sealed class DuplicateLineFilterTests
         Assert.All(result, decision => Assert.Null(decision.Removal));
     }
 
+    [Theory]
+    [InlineData(499, true)]
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public void SimilarLengthBoundary(double differenceMm, bool expected)
+    {
+        double difference = RevitUtils.Helpers.UnitManager.MmToFoot(differenceMm);
+        DuplicateLineFilter.Candidate second = At(2, 1, Shifted(-difference / 2, TestLine.AlongMax + difference / 2), "a", "b");
+        Assert.Equal(expected, DuplicateLineFilter.Similar(Line(1, 1, "a", "b"), second));
+    }
+
+    [Theory]
+    [InlineData(500, 0, true)]
+    [InlineData(0, 500, true)]
+    [InlineData(501, 1, false)]
+    [InlineData(1, 501, false)]
+    public void SimilarEndsBoundary(double startMm, double endMm, bool expected)
+    {
+        double start = RevitUtils.Helpers.UnitManager.MmToFoot(startMm);
+        double end = RevitUtils.Helpers.UnitManager.MmToFoot(endMm);
+        DuplicateLineFilter.Candidate second = At(2, 1, Shifted(start, TestLine.AlongMax + end), "a", "b");
+        Assert.Equal(expected, DuplicateLineFilter.Similar(Line(1, 1, "a", "b"), second));
+    }
+
+    [Theory]
+    [InlineData(2999, true)]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
+    public void SimilarPerpBoundary(double gapMm, bool expected)
+    {
+        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
+        DuplicateLineFilter.Candidate second = At(2, 1, TestLine with { PerpOffset = gap }, "a", "b");
+        Assert.Equal(expected, DuplicateLineFilter.Similar(Line(1, 1, "a", "b"), second));
+    }
+
+    [Theory]
+    [InlineData(100, 98, 49, false)]
+    [InlineData(100, 98, 50, true)]
+    [InlineData(100, 98, 51, true)]
+    [InlineData(98, 100, 49, false)]
+    [InlineData(98, 100, 50, true)]
+    public void SimilarSharedFaceShareBoundary(int firstCount, int secondCount, int shared, bool expected)
+    {
+        DuplicateLineFilter.Candidate first = new([1], Generated("a", firstCount, shared), 1, 1, TestLine);
+        DuplicateLineFilter.Candidate second = new([1], Generated("b", secondCount, shared), 1, 2, TestLine);
+        Assert.Equal(expected, DuplicateLineFilter.Similar(first, second));
+    }
+
+    [Fact]
+    public void SimilarAcceptsOppositeDirectionsAndNormals()
+    {
+        DuplicateLineFilter.Candidate second = At(2, 1, TestLine with
+        {
+            Direction = XYZ.BasisX.Negate(),
+            ShiftNormal = XYZ.BasisY.Negate(),
+            AlongMin = -10,
+            AlongMax = 0,
+        }, "a", "b");
+
+        Assert.True(DuplicateLineFilter.Similar(Line(1, 1, "a", "b"), second));
+    }
+
+    [Fact]
+    public void SimilarRejectsAlmostParallelPair()
+    {
+        double angle = 0.01 * Math.PI / 180;
+        var direction = new XYZ(Math.Cos(angle), Math.Sin(angle), 0);
+        var normal = new XYZ(-Math.Sin(angle), Math.Cos(angle), 0);
+        DuplicateLineFilter.Candidate second = At(2, 1, TestLine with { Direction = direction, ShiftNormal = normal }, "a", "b");
+
+        Assert.False(DuplicateLineFilter.Similar(Line(1, 1, "a", "b"), second));
+    }
+
+    [Fact]
+    public void SimilarRequiresCommonId()
+    {
+        DuplicateLineFilter.Candidate first = new([1], ["a", "b"], 1, 1, TestLine);
+        DuplicateLineFilter.Candidate second = new([2], ["a", "b"], 1, 2, TestLine);
+
+        Assert.False(DuplicateLineFilter.Similar(first, second));
+    }
+
+    [Fact]
+    public void SimilarRejectsEmptyFaceSets()
+    {
+        Assert.False(DuplicateLineFilter.Similar(Line(1, 1), Line(2, 1, "a", "b")));
+        Assert.False(DuplicateLineFilter.Similar(Line(1, 1, "", ""), Line(2, 1, "a", "b")));
+        Assert.False(DuplicateLineFilter.Similar(Line(1, 1, "a", "b"), Line(2, 1)));
+    }
+
+    [Fact]
+    public void SimilarRejectsDisjointFaceSets()
+    {
+        Assert.False(DuplicateLineFilter.Similar(Line(1, 1, "a", "b"), Line(2, 1, "c", "d")));
+    }
+
+    [Fact]
+    public void SameHostDoesNotOverrideGeometry()
+    {
+        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(3001);
+        DuplicateLineFilter.Candidate first = Line(1, 1, "a", "b") with { Line = TestLine with { HostId = 7 } };
+        DuplicateLineFilter.Candidate second = At(2, 1, TestLine with { HostId = 7, PerpOffset = gap }, "a", "b");
+
+        Assert.False(DuplicateLineFilter.Similar(first, second));
+    }
+
     private static DuplicateLineFilter.Candidate Line(int traceId, double score, params string[] faces)
     {
         return new DuplicateLineFilter.Candidate([1], faces, score, traceId, TestLine);
+    }
+
+    private static DuplicateLineFilter.Candidate At(int traceId, double score, DimLine line, params string[] faces)
+    {
+        return new DuplicateLineFilter.Candidate([1], faces, score, traceId, line);
+    }
+
+    private static DimLine Shifted(double alongMin, double alongMax) => TestLine with { AlongMin = alongMin, AlongMax = alongMax };
+
+    private static DimLine Margin(double textMargin)
+        => TestLine with { Score = new DimLineScore(0, 0, 0, 0) { TextMargin = textMargin } };
+
+    private static string[] Generated(string prefix, int count, int shared)
+    {
+        return
+        [
+            .. Enumerable.Range(0, shared).Select(static index => "s" + index),
+            .. Enumerable.Range(0, count - shared).Select(index => prefix + index),
+        ];
     }
 }
