@@ -37,16 +37,26 @@ internal static class LabelGeometry
     internal static List<(int A, int B)> ConflictPairs(IReadOnlyList<LabelCandidate> labels, Func<int, LabelCandidate, int> obstacleHits)
     {
         var pairs = new List<(int A, int B)>();
-        for (int i = 0; i < labels.Count; i++)
+        // Конверты считаются один раз; проход по MinX отсекает пары, которые Conflicts отверг бы первой проверкой.
+        XyBox[] envelopes = [.. labels.Select(static label => label.Envelope)];
+        int[] order = [.. Enumerable.Range(0, labels.Count).OrderBy(i => envelopes[i].MinX)];
+        for (int p = 0; p < order.Length; p++)
         {
-            for (int j = i + 1; j < labels.Count; j++)
+            int i = order[p];
+            double reach = envelopes[i].MaxX + (2 * Tolerance);
+            for (int q = p + 1; q < order.Length && envelopes[order[q]].MinX <= reach; q++)
             {
-                if (Conflicts(labels[i], labels[j]))
+                int j = order[q];
+                (int a, int b) = i < j ? (i, j) : (j, i);
+                if (Conflicts(labels[a], labels[b]))
                 {
-                    pairs.Add((i, j));
+                    pairs.Add((a, b));
                 }
             }
+        }
 
+        for (int i = 0; i < labels.Count; i++)
+        {
             for (int hits = obstacleHits(i, labels[i]); hits > 0; hits--)
             {
                 pairs.Add((i, -1));

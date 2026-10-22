@@ -61,6 +61,38 @@ public sealed class LabelGeometryTests
     }
 
     [Fact]
+    public void ConflictPairsMatchBruteForceOverAllPairs()
+    {
+        var random = new Random(7);
+        LabelCandidate[] labels = [.. Enumerable.Range(0, 300).Select(_ =>
+        {
+            double x = random.NextDouble() * 40, y = random.NextDouble() * 40;
+            LabelCandidate box = Box(x, y, x + 1 + (random.NextDouble() * 3), y + 1);
+            return random.Next(3) > 0 ? box : box with
+            {
+                HasLeader = true,
+                Origin = new LabelPoint(x + (random.NextDouble() * 6) - 3, y - 2),
+                Elbow = new LabelPoint(x, y),
+                End = new LabelPoint(x + 1, y),
+            };
+        })];
+        var expected = new List<(int, int)>();
+        for (int i = 0; i < labels.Length; i++)
+        {
+            for (int j = i + 1; j < labels.Length; j++)
+            {
+                if (LabelGeometry.Conflicts(labels[i], labels[j]))
+                {
+                    expected.Add((i, j));
+                }
+            }
+        }
+
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, LabelGeometry.ConflictPairs(labels, static (_, _) => 0).OrderBy(static pair => pair));
+    }
+
+    [Fact]
     public void ConflictCountAddsEachLabelObstaclePairOnce()
     {
         LabelQuad[] obstacles = [LabelQuad.FromBox(new XyBox(0.5, 0, 0.6, 5)), LabelQuad.FromBox(new XyBox(0.7, 0, 0.8, 5)), LabelQuad.FromBox(new XyBox(9, 9, 10, 10))];
