@@ -333,6 +333,14 @@ public static class PlanDimensionCoordinator
                         _logger.LogInformation("План размещения, подписей по цепочкам (прогноз→факт): {Counts}.", string.Join(", ", counts));
                     }
 
+                    (int inputDiffs, string[] inputLines) = LabelGeometry.InputDiff(expectedConflicts, factConflicts, max: 20);
+                    if (inputDiffs > 0)
+                    {
+                        _logger.LogInformation(
+                            "План размещения, входы раскладки прогноз/факт различаются у {Count} подписей (первые по порядку прогноза):{Labels}",
+                            inputDiffs, string.Concat(inputLines.Select(static line => Environment.NewLine + line)));
+                    }
+
                     string[] onlyPlanned = LabelGeometry.PlacedOnlyInForecast(expectedConflicts, factConflicts);
                     if (onlyPlanned.Length > 0)
                     {

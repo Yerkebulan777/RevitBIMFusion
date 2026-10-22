@@ -79,7 +79,8 @@ internal static class LabelGeometry
         Func<int, LabelCandidate, int> obstacleHits,
         Func<int, int> traceOf,
         Func<int, bool> placed,
-        Func<int, IReadOnlyList<LabelObstacle>> obstaclesOf)
+        Func<int, IReadOnlyList<LabelObstacle>> obstaclesOf,
+        IReadOnlyList<LabelTrace>? traces)
     {
         string[] names = [.. labels.Select((label, i) => LabelName(traceOf(i), label))];
         var placements = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -97,7 +98,9 @@ internal static class LabelGeometry
             names,
             [.. final],
             [.. Enumerable.Range(0, labels.Count).Select(placed)],
-            [.. Enumerable.Range(0, labels.Count).Select(obstaclesOf)]);
+            [.. Enumerable.Range(0, labels.Count).Select(obstaclesOf)],
+            [.. labels],
+            [.. Enumerable.Range(0, labels.Count).Select(i => traces is not null && i < traces.Count ? traces[i] : null)]);
     }
 
     internal static string[] ChainCountDiff(IEnumerable<string> forecastNames, IEnumerable<string> factNames)
@@ -116,6 +119,47 @@ internal static class LabelGeometry
 
     internal static string[] PlacedOnlyInForecast(ConflictReport forecast, ConflictReport fact)
     {
+        var lines = new List<string>();
+        foreach ((int i, int f) in Matches(forecast, fact))
+        {
+            if (!forecast.Placed[i] || fact.Placed[f])
+            {
+                continue;
+            }
+
+            LabelCandidate planned = forecast.Final[i];
+            string[] labels = [.. Enumerable.Range(0, fact.Names.Length)
+                .Where(j => j != f && Conflicts(planned, fact.Final[j]))
+                .Select(j => fact.Names[j] + (fact.Placed[j] ? string.Empty : " (не размещена)"))];
+            string obstacles = LabelTrace.DescribeObstacles(planned.Frame, fact.Obstacles[f]);
+            lines.Add(forecast.Names[i] + " " + LabelTrace.Slot(planned)
+                + ": подписи факта " + (labels.Length == 0 ? "—" : string.Join(", ", labels))
+                + "; препятствия " + (obstacles.Length == 0 ? "—" : obstacles)
+                + "; отказ факта в этом слоте: " + SlotRejection(fact, f, planned)
+                + "; порядок прогноз " + Rank(forecast, i) + ", факт " + Rank(fact, f)
+                + "; в помещении прогноз " + InRoom(forecast.Inputs[i], planned) + ", факт " + InRoom(fact.Inputs[f], planned));
+        }
+
+        return [.. lines];
+    }
+
+    internal static (int Count, string[] Lines) InputDiff(ConflictReport forecast, ConflictReport fact, int max)
+    {
+        var lines = new List<(int Rank, string Line)>();
+        foreach ((int i, int f) in Matches(forecast, fact))
+        {
+            string planned = Inputs(forecast, i), actual = Inputs(fact, f);
+            if (planned != actual)
+            {
+                lines.Add((forecast.Traces[i]?.Rank ?? int.MaxValue, forecast.Names[i] + ": прогноз " + planned + "; факт " + actual));
+            }
+        }
+
+        return (lines.Count, [.. lines.OrderBy(static line => line.Rank).Take(max).Select(static line => line.Line)]);
+    }
+
+    private static IEnumerable<(int Forecast, int Fact)> Matches(ConflictReport forecast, ConflictReport fact)
+    {
         var factIndexes = new Dictionary<string, Queue<int>>(StringComparer.Ordinal);
         for (int j = 0; j < fact.Names.Length; j++)
         {
@@ -127,33 +171,43 @@ internal static class LabelGeometry
             queue.Enqueue(j);
         }
 
-        var lines = new List<string>();
         for (int i = 0; i < forecast.Names.Length; i++)
         {
-            string name = forecast.Names[i];
-            if (!factIndexes.TryGetValue(name, out Queue<int>? matches) || matches.Count == 0)
+            if (factIndexes.TryGetValue(forecast.Names[i], out Queue<int>? matches) && matches.Count > 0)
             {
-                continue;
+                yield return (i, matches.Dequeue());
             }
+        }
+    }
 
-            int f = matches.Dequeue();
-            if (!forecast.Placed[i] || fact.Placed[f])
-            {
-                continue;
-            }
-
-            LabelCandidate planned = forecast.Final[i];
-            string[] labels = [.. Enumerable.Range(0, fact.Names.Length)
-                .Where(j => j != f && Conflicts(planned, fact.Final[j]))
-                .Select(j => fact.Names[j] + (fact.Placed[j] ? string.Empty : " (не размещена)"))];
-            string obstacles = LabelTrace.DescribeObstacles(planned.Frame, fact.Obstacles[f]);
-            lines.Add(name + " ряд " + planned.Row + " шаг " + planned.Step + " сторона " + planned.Side
-                + ": подписи факта " + (labels.Length == 0 ? "—" : string.Join(", ", labels))
-                + "; препятствия " + (obstacles.Length == 0 ? "—" : obstacles));
+    private static string SlotRejection(ConflictReport report, int index, LabelCandidate planned)
+    {
+        string slot = LabelTrace.Slot(planned);
+        if (report.Traces[index]?.Slots?.FirstOrDefault(item => LabelTrace.Slot(item.Candidate) == slot) is not { Candidate: not null } rejection)
+        {
+            return "слот не проверялся";
         }
 
-        return [.. lines];
+        return rejection.Blocker < 0 ? "препятствие " + LabelTrace.DescribeObstacles(rejection.Candidate.Frame, report.Obstacles[index])
+            : "подпись " + report.Names[rejection.Blocker] + " (порядок " + Rank(report, rejection.Blocker) + ", итог " + (report.Placed[rejection.Blocker] ? LabelTrace.Slot(report.Final[rejection.Blocker]) : "не размещена") + ")";
     }
+
+    private static string Inputs(ConflictReport report, int i)
+    {
+        LabelRole role = report.Traces[i]?.Role ?? default;
+        LayoutLabel label = report.Inputs[i];
+        string room = label.StaysInRoom is null ? "нет" : label.StaysInRoom == LayoutLabel.AnyPoint ? "любое" : "своё";
+        return "порядок " + Rank(report, i)
+            + ", роль " + role.Kind + " к=" + role.AlongPreference + (role.IgnoresRoom ? " игнор-помещения" : string.Empty)
+            + (role.GroupEdge ? " край-группы" : string.Empty) + (role.StackGroupId > 0 ? " столбик" : string.Empty)
+            + ", помещение " + room + (label.HasRoomAlong ? " вдоль " + label.RoomAlong : string.Empty)
+            + ", препятствий " + report.Obstacles[i].Count;
+    }
+
+    private static string Rank(ConflictReport report, int i) => report.Traces[i]?.Rank is int rank and >= 0 ? rank.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—";
+
+    private static string InRoom(LayoutLabel label, LabelCandidate planned) =>
+        label.StaysInRoom is not { } stays ? "нет помещения" : stays(planned.Frame.Center) ? "да" : "нет";
 
     private static string Axes(LayoutLabel label, LabelPoint position)
     {
@@ -275,7 +329,9 @@ internal sealed record ConflictReport(
     string[] Names,
     LabelCandidate[] Final,
     bool[] Placed,
-    IReadOnlyList<LabelObstacle>[] Obstacles)
+    IReadOnlyList<LabelObstacle>[] Obstacles,
+    LayoutLabel[] Inputs,
+    LabelTrace?[] Traces)
 {
-    internal static ConflictReport Empty { get; } = new([], new Dictionary<string, string>(), [], [], [], []);
+    internal static ConflictReport Empty { get; } = new([], new Dictionary<string, string>(), [], [], [], [], [], []);
 }

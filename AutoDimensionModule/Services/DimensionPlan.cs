@@ -425,6 +425,7 @@ internal static class DimensionPlan
             LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.Default)];
             LabelCandidate[] final = snapshots;
             LabelCandidate?[] placements = [];
+            IReadOnlyList<LabelTrace>? traces = null;
             int unresolved = 0;
             if (layout && labels.Count > 0)
             {
@@ -432,6 +433,7 @@ internal static class DimensionPlan
                 unresolved = result.UnresolvedCount;
                 final = LabelForecast.Candidates(result.Plans, snapshots);
                 placements = result.Placements;
+                traces = result.Traces;
                 if (group.Length == chains.Count)
                 {
                     LastBlocked = Blocked(result, ownerIndex, axes);
@@ -452,7 +454,7 @@ internal static class DimensionPlan
             int conflicts;
             if (group.Length == chains.Count)
             {
-                LastConflicts = LabelGeometry.Report(labels, snapshots, final, hits, i => owners[i].Line.TraceId, i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries);
+                LastConflicts = LabelGeometry.Report(labels, snapshots, final, hits, i => owners[i].Line.TraceId, i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries, traces);
                 conflicts = LastConflicts.Pairs.Length;
             }
             else

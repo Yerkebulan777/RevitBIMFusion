@@ -164,7 +164,9 @@ internal sealed class LabelTrace
     internal int ByPlaced;
     internal int ByOtherChain;
     internal int SwappedWith = -1;
+    internal int Rank = -1;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
+    internal List<(LabelCandidate Candidate, int Blocker)>? Slots;
 
     internal int RejectedCount => ByObstacle + ByPlaced;
 
@@ -190,7 +192,12 @@ internal sealed class LabelTrace
         {
             Rejected.Add((candidate, blocker));
         }
+
+        (Slots ??= []).Add((candidate, blocker));
     }
+
+    internal static string Slot(LabelCandidate candidate) =>
+        $"ряд {candidate.Row} шаг {candidate.Step} сторона {candidate.Side} вдоль {Math.Sign(candidate.AlongShift)}";
 }
 
 internal sealed record LabelLayoutResult(

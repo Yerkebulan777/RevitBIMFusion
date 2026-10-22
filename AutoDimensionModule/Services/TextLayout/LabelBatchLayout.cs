@@ -22,6 +22,7 @@ internal static class LabelBatchLayout
         internal long Checks;
         internal long PlacedConflictChecks;
         internal int OversizedObstacleCount;
+        internal int Processed;
     }
 
     internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null)
@@ -184,6 +185,7 @@ internal static class LabelBatchLayout
         }
 
         done[i] = true;
+        batch.Traces[i].Rank = batch.Processed++;
         bool followsEdge = TryMovedEdge(batch, i, out int edgeIndex, out LabelCandidate edge);
         if (!followsEdge && TrySwapColumn(batch, i, placed))
         {

@@ -149,10 +149,20 @@ public sealed class LabelGeometryTests
         LabelCandidate far = Box(30, 0, 32, 1);
         LabelObstacle wall = new(LabelQuad.FromBox(new XyBox(11.5, -1, 11.6, 2)), "стена ElementId=5");
         LabelObstacle away = new(LabelQuad.FromBox(new XyBox(50, -1, 51, 2)), "колонна ElementId=6");
-        var forecast = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [planned, far, far], [true, true, false], [[], [], []]);
-        var fact = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [stayed, blocker, far], [false, true, false], [[wall, away], [], []]);
+        var origin = new LabelPoint(0, 0);
+        var label = new LayoutLabel(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, 0.1);
+        LayoutLabel[] inputs = [label, label, label];
+        var factTrace = new LabelTrace { Rank = 2 };
+        factTrace.Reject(planned with { CandidateKey = "fact" }, 1, otherChain: true);
+        var forecast = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [planned, far, far], [true, true, false], [[], [], []], inputs, [new LabelTrace { Rank = 1 }, new LabelTrace { Rank = 0 }, null]);
+        var fact = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [stayed, blocker, far], [false, true, false], [[wall, away], [], []], inputs, [factTrace, new LabelTrace { Rank = 0 }, null]);
 
-        Assert.Equal(["#48@3412 ряд 0 шаг 3 сторона 1: подписи факта #468@100; препятствия стена ElementId=5"], LabelGeometry.PlacedOnlyInForecast(forecast, fact));
+        Assert.Equal(
+            ["#48@3412 ряд 0 шаг 3 сторона 1 вдоль 0: подписи факта #468@100; препятствия стена ElementId=5; отказ факта в этом слоте: подпись #468@100 (порядок 0, итог ряд 0 шаг 0 сторона 1 вдоль 0); порядок прогноз 1, факт 2; в помещении прогноз да, факт да"],
+            LabelGeometry.PlacedOnlyInForecast(forecast, fact));
+        (int count, string[] lines) = LabelGeometry.InputDiff(forecast, fact, max: 5);
+        Assert.Equal(1, count);
+        Assert.Equal(["#48@3412: прогноз порядок 1, роль Fit к=None, помещение любое, препятствий 0; факт порядок 2, роль Fit к=None, помещение любое, препятствий 2"], lines);
     }
 
     [Fact]
