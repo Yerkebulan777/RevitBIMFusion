@@ -24,7 +24,8 @@ internal readonly record struct DimensionPlacementRequest(
 
 internal sealed record DimensionPlacementResult(
     List<(DimLine Source, Dimension Dimension)> Created,
-    DimLine[] Lines);
+    DimLine[] Lines,
+    IReadOnlyDictionary<long, (int Requested, int Accepted)> Grids);
 
 internal static class DimensionPlacement
 {
@@ -47,6 +48,7 @@ internal static class DimensionPlacement
         var created = new List<(DimLine Source, Dimension Dimension)>();
         var survivors = new DimLine?[requests.Count];
         var changed = new List<DimLine>();
+        var grids = new SortedDictionary<long, (int Requested, int Accepted)>();
         foreach (int index in ledger.Order)
         {
             DimensionPlacementRequest request = requests[index];
@@ -72,7 +74,19 @@ internal static class DimensionPlacement
             bool extendStart = source.AlongMin == request.Source.AlongMin;
             bool extendEnd = source.AlongMax == request.Source.AlongMax;
             using Line dimensionLine = WithOverhang(geometry, extendStart, extendEnd);
-            if (PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId) is Dimension dimension)
+            Dimension? made = PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId);
+            HashSet<ElementId> accepted = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
+            for (int k = 0; k < keep.Length; k++)
+            {
+                if (keep[k] && chainReferences.Faces[k].Host == WitnessHost.Grid)
+                {
+                    long grid = chainReferences.Faces[k].HostId;
+                    (int requested, int taken) = grids.TryGetValue(grid, out var count) ? count : (0, 0);
+                    grids[grid] = (requested + 1, taken + (accepted.Contains(chainReferences.Faces[k].Reference.ElementId) ? 1 : 0));
+                }
+            }
+
+            if (made is Dimension dimension)
             {
                 ExistingLinearDimensionPolicy.Mark(dimension);
                 bool[] landed = dimension.References.Size == references.Count ? keep : Landed(view.Document, chainReferences.Faces, keep, dimension);
@@ -109,7 +123,7 @@ internal static class DimensionPlacement
         }
 
         DimLineJournal.DrawReferences(view, changed, run);
-        return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()]);
+        return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()], grids);
     }
 
     internal static (List<DimensionPlacementRequest> Requests, ChainFact[] Facts) Prepare(

@@ -42,6 +42,9 @@ internal static class PlanLineDimensioner
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
         private readonly Dictionary<ElementId, Reference?> _gridReferences = [];
         private readonly Dictionary<Reference, string> _stableKeys = [];
+        private readonly Dictionary<long, string> _gridNotes = [];
+
+        internal IReadOnlyDictionary<long, string> GridNotes => _gridNotes;
 
         internal double CutZ { get; } = cutZ;
 
@@ -60,8 +63,9 @@ internal static class PlanLineDimensioner
         {
             if (!_gridReferences.TryGetValue(grid.Id, out Reference? reference))
             {
-                reference = ReadGridReference(grid, view);
+                (reference, string note) = ReadGridReference(grid, view);
                 _gridReferences[grid.Id] = reference;
+                _gridNotes[ElementIdHelper.GetRaw(grid.Id)] = note;
             }
 
             return reference;
@@ -400,7 +404,7 @@ internal static class PlanLineDimensioner
         return true;
     }
 
-    private static Reference? ReadGridReference(Grid grid, View view)
+    private static (Reference? Reference, string Note) ReadGridReference(Grid grid, View view)
     {
         using Options options = new()
         {
@@ -409,6 +413,7 @@ internal static class PlanLineDimensioner
             View = view,
         };
 
+        string state = $"«{grid.Name}» концы {Extent(grid, DatumEnds.End0, view)}/{Extent(grid, DatumEnds.End1, view)} скрыта {(grid.IsHidden(view) ? "да" : "нет")}";
         GeometryElement? geometry;
         try
         {
@@ -417,23 +422,37 @@ internal static class PlanLineDimensioner
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             _logger.LogWarning(ex, "Ось {GridId} пропущена: геометрия недоступна.", grid.Id);
-            return null;
+            return (null, state + "; геометрия недоступна");
         }
 
         if (geometry is null)
         {
-            return null;
+            return (null, state + "; геометрии нет");
         }
 
-        foreach (GeometryObject geometryObject in geometry)
+        GeometryObject[] objects = [.. geometry];
+        string kinds = string.Join(", ", objects.Select(static item => item.GetType().Name + ":" + item.Visibility + (item is Line { Reference: not null } ? "+ref" : string.Empty)));
+        for (int i = 0; i < objects.Length; i++)
         {
-            if (geometryObject is Line { Reference: { } lineReference })
+            if (objects[i] is Line { Reference: { } lineReference })
             {
-                return lineReference;
+                return (lineReference, $"{state}; геометрия [{kinds}], выбран {i}, ref {lineReference.ConvertToStableRepresentation(grid.Document)}");
             }
         }
 
-        return null;
+        return (null, $"{state}; геометрия [{kinds}], линии со ссылкой нет");
+    }
+
+    private static string Extent(Grid grid, DatumEnds end, View view)
+    {
+        try
+        {
+            return grid.GetDatumExtentTypeInView(end, view).ToString();
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            return "?";
+        }
     }
 
     private static void AppendWallFaces(

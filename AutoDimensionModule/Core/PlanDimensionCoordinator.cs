@@ -227,8 +227,10 @@ public static class PlanDimensionCoordinator
 
                 List<DimLine> roomLines;
                 var prepared = new Dictionary<int, PreparedDimensionReferences>();
+                IReadOnlyDictionary<long, string> gridNotes;
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
                 {
+                    gridNotes = geometry.GridNotes;
                     foreach (DimStepState step in algorithm.StepsOf(StageGroup.Preparation))
                     {
                         if (step.Enabled)
@@ -284,6 +286,7 @@ public static class PlanDimensionCoordinator
                             "Размерные цепочки",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
                         created = placement.Created;
+                        LogGrids(placement.Grids, gridNotes);
                         roomLines = [.. placement.Lines.Where(static line => !line.IsPerimeter)];
                         perimeterLines = [.. placement.Lines.Where(static line => line.IsPerimeter)];
                         DimLineJournal.Snap(DimLineStyles.Text, roomLines, perimeterLines);
@@ -383,6 +386,15 @@ public static class PlanDimensionCoordinator
         }
 
         return textResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
+    }
+
+    private static void LogGrids(IReadOnlyDictionary<long, (int Requested, int Accepted)> grids, IReadOnlyDictionary<long, string> notes)
+    {
+        int requested = grids.Values.Sum(static count => count.Requested);
+        int accepted = grids.Values.Sum(static count => count.Accepted);
+        string lines = string.Concat(grids.Select(pair => Environment.NewLine + pair.Key + " " + pair.Value.Accepted + "/" + pair.Value.Requested
+            + (notes.TryGetValue(pair.Key, out string? note) ? " " + note : string.Empty)));
+        _logger.Log(accepted < requested ? LogLevel.Warning : LogLevel.Information, "Оси в размерах: принято ссылок {Accepted} из {Requested}:{Grids}", accepted, requested, lines);
     }
 
     private static void LogLinesFingerprint(IReadOnlyList<DimLine> rooms, IReadOnlyList<DimLine> perimeter)
