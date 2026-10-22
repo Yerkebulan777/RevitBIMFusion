@@ -2,14 +2,8 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Сливает коллинеарные осевые участки: один слой по направлению,
-/// внутри слоя — Δperp к опоре и зазор/перекрытие проекций вдоль оси.
-/// </summary>
 public static class WallContourSegmentMerger
 {
-    /// maxPerpendicularGap — max |Δperp| от опорного сегмента слоя; maxAxialGap — max зазор проекций
-    /// вдоль оси (мост через колонну); minGuideWidth — направление и SourceId слоя у стены ≥ порога.
     public static IReadOnlyList<WallContourSourceSegment> MergeCollinearOverlapping(IReadOnlyList<WallContourSourceSegment> segments, double maxPerpendicularGap, double maxAxialGap, double minGuideWidth)
     {
         if (segments is null)
@@ -39,7 +33,6 @@ public static class WallContourSegmentMerger
         double minGuideWidth,
         List<WallContourSourceSegment> result)
     {
-        // Направление группы: стена ≥ minGuideWidth (толще обшивки); иначе самый длинный.
         WallContourSourceSegment guide = PickGuide(bucket, minGuideWidth);
         XYZ canonical = CanonicalDirection(guide.WallDirection);
 
@@ -50,8 +43,6 @@ public static class WallContourSegmentMerger
             XYZ start = segment.Start;
             XYZ end = segment.End;
 
-            // Если направление сегмента антипараллельно каноническому — меняем концы местами,
-            // чтобы параметр вдоль оси рос от start к end.
             if (segment.WallDirection.DotProduct(canonical) < 0)
             {
                 (start, end) = (end, start);
@@ -65,14 +56,11 @@ public static class WallContourSegmentMerger
                 (tStart, tEnd) = (tEnd, tStart);
             }
 
-            // Перпендикулярный сдвиг: 2D cross-произведение даёт signed offset прямой от начала координат.
             double perpOffset = PlanarMath.CrossZ(start, canonical);
 
             oriented.Add(new LayeredSegment(segment, tStart, tEnd, perpOffset));
         }
 
-        // Группировка от опорной стены (не транзитом): стена входит в слой, только если Δperp
-        // к опорной ≤ порога. Это не даёт «лесенке» из транзитно близких параллельных стен слипаться.
         bool[] taken = new bool[oriented.Count];
         oriented.Sort(CompareByTStart);
 
@@ -89,7 +77,6 @@ public static class WallContourSegmentMerger
             double layerTMin = anchor.TStart;
             double layerTMax = anchor.TMax;
 
-            // Расширяем слой: Δperp к опоре ≤ порога и зазор проекций ≤ maxAxialGap.
             bool added;
             do
             {
@@ -104,8 +91,6 @@ public static class WallContourSegmentMerger
 
                     LayeredSegment candidate = oriented[index];
 
-                    // Δperp к опоре ≤ порога; along-связность (перекрытие или зазор ≤ maxAxialGap) —
-                    // Общие предикаты в SegmentMergePredicate для контурного и room merge.
                     if (!SegmentMergePredicate.WithinPerpGap(candidate.PerpOffset, anchor.PerpOffset, maxPerpendicularGap))
                     {
                         continue;
@@ -207,8 +192,6 @@ public static class WallContourSegmentMerger
     private static int CompareByTStart(LayeredSegment left, LayeredSegment right) =>
         left.TStart < right.TStart ? -1 : left.TStart > right.TStart ? 1 : 0;
 
-    // Ключ направления: округлённые компоненты канонического направления. Канонизация приводит
-    // (0,1) и (0,-1) к одному ключу; округление ×1000 подавляет шум нормализации (0.9998 и т.п.).
     private static long GetDirectionKey(XYZ direction)
     {
         XYZ canonical = CanonicalDirection(direction);
@@ -219,7 +202,6 @@ public static class WallContourSegmentMerger
 
     private static XYZ CanonicalDirection(XYZ direction)
     {
-        // Нормализуем и поворачиваем так, чтобы первая ненулевая компонента была ≥ 0.
         if (direction.IsZeroLength())
         {
             return XYZ.Zero;

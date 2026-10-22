@@ -9,7 +9,6 @@ internal static class DimensionReferenceSelection
 
     internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine)
     {
-        // Плотность меряется по центру грани, а отбор — по обрезанной проекции Pick.Along.
         internal double AlongMm { get; init; } = Pick.Along;
     }
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces)
@@ -40,7 +39,6 @@ internal static class DimensionReferenceSelection
         return new Batch(lines, rooms, perimeter);
     }
 
-    // Удаление читает выбранные грани, диагностика — исходный снимок до исключений.
     internal static LineDecision[] Evaluate(IReadOnlyList<Input> inputs)
     {
         Decision[] references = Prepare(inputs);
@@ -142,7 +140,6 @@ internal static class DimensionReferenceSelection
 
         string[][] excluded;
         bool addedOwner;
-        // Владельцы только добавляются и сохраняют свои грани: число проходов ограничено собранными гранями.
         do
         {
             string[][] owners = [.. owned.Select(static faces => faces.ToArray())];
@@ -203,7 +200,6 @@ internal static class DimensionReferenceSelection
         bool usesFallback = faces.Count < 2 && line.PerpendicularOnly && line.StrippedIds.Count > 0;
         if (usesFallback)
         {
-            // Проём на конце: грани снятой параллельной стены лучше отсутствующего размера.
             ids = [.. ids.Union(line.StrippedIds)];
             faces = collect(ids);
         }

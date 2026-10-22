@@ -4,14 +4,10 @@ using Nice3point.Revit.Extensions;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>
-/// Утилиты для создания линейных размеров и размерных цепочек на основе геометрии элементов.
-/// </summary>
 public static class DimensionHelper
 {
     private const double Epsilon = 1e-9;
 
-    /// <summary>Создает размер по линии и массиву геометрических ссылок с опциональным смещением.</summary>
     public static Dimension? CreateDimension(View view, Line line, ReferenceArray references, DimensionType? dimensionType = null, XYZ? offset = null, ILogger? logger = null)
     {
         if (view is null || line is null || references is null || references.Size < 2 || !line.IsBound || line.Length < Epsilon)
@@ -38,7 +34,6 @@ public static class DimensionHelper
         }
     }
 
-    /// <summary>Создает размер по линии и коллекции ссылок с опциональным смещением.</summary>
     public static Dimension? CreateDimension(View view, Line line, IEnumerable<Reference> references, DimensionType? dimensionType = null, XYZ? offset = null, ILogger? logger = null)
     {
         var array = new ReferenceArray();
@@ -54,7 +49,6 @@ public static class DimensionHelper
     }
 
 
-    /// <summary>Возвращает все типы линейных размеров документа.</summary>
     public static List<DimensionType> GetLinearDimensionTypes(Document doc)
     {
         using FilteredElementCollector collector = doc.CollectElements();

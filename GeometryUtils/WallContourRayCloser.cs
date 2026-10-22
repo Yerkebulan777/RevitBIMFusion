@@ -2,20 +2,8 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Строит стороны периметрального контура из осевых участков стен.
-/// Пайплайн: ориентация → SpurFilter → CornerConjugator → EdgeBuilder → SpurFilter (hang→spur).
-/// </summary>
 public static class WallContourRayCloser
 {
-    /// <summary>
-    /// Собрать валидные стороны контура (оба угла найдены). Висящие участки в WallContourBuildResult.Edges не входят.
-    /// segments — слитые коллинеарные осевые участки; maxExtension — допуск удлинения/обрезки до точки
-    /// пересечения; naturalGap — продление ≤ порога считается natural в статистике; tolerance — допуск
-    /// нулевой длины; minTurnSin — мин. |sin| угла между соседями, |sin| ≥ порога → поворот в [30°, 150°]
-    /// при 0.5; maxParallelStubSin — max |sin| для отсечения короткого параллельного stub (тесселяция дуги);
-    /// maxParallelStubPerp — max |Δperp| до более длинной почти параллельной оси.
-    /// </summary>
     public static WallContourBuildResult Close(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,

@@ -2,7 +2,6 @@ using AutoDimensionModule.Core;
 
 namespace AutoDimensionModule.Tests;
 
-// Геометрические тесты изолированы от минимумов результата и общей суммы.
 internal sealed class PairMinScoreScope : IDisposable
 {
     private readonly double _saved = DimensionThresholds.MergePairMinScore;

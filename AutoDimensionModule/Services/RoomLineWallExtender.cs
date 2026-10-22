@@ -33,14 +33,12 @@ internal static class RoomLineWallExtender
                 NoteReach(line, "tail room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id))));
             }
 
-            // Концы сдвинули пробы зазора, список Id и помещения счёта: вес, зазоры, счёт и плотность — сразу, до следующего этапа.
             extended.Add(context.Fresh(WithReachHosts(moved, hosts)));
         }
 
         return extended;
     }
 
-    // Исход дотягивания — в секцию этапа: какой Id конец подобрал и почему пусто.
     private static void NoteReach(DimLine line, string outcome)
     {
         if (line.TraceId != 0)
@@ -49,8 +47,6 @@ internal static class RoomLineWallExtender
         }
     }
 
-    // Квадрат на оси цели — в уникальные BoundaryElementId. Reference читает этот список.
-    // У комнат Attach дописывает его в DimensionElementIds вместе с полосой Outline.
     private static DimLine WithReachHosts(DimLine line, List<long> hosts)
     {
         var elementIds = new HashSet<ElementId>();
@@ -72,8 +68,6 @@ internal static class RoomLineWallExtender
             : adopted with { DimensionElementIds = [.. witnesses] };
     }
 
-    // Оси стен активного вида для дотягивания: любая LocationCurve тесселируется (дуга — несколько осей).
-    // Стены не толще WallAxisMinWidthMm отброшены; дотягивание дополнительно берёт стену не тоньше ReachMinWidthMm.
     internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ)
     {
         var axes = new List<PlanWallAxes.Axis>();
@@ -81,7 +75,6 @@ internal static class RoomLineWallExtender
 
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
-            // Curtain wall не отдаёт Wall.Width (см. BoundaryWeightResolver.IsCurtain).
             if (element is not Wall wall
                 || BoundaryWeightResolver.IsCurtain(wall)
                 || BoundaryWeightResolver.IsThinWall(wall)

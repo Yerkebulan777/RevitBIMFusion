@@ -4,7 +4,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Apply не вызывается: он пишет в общие статические пороги, а тесты идут параллельно.
 public sealed class DimensionAlgorithmSettingsTests : IDisposable
 {
     [Fact]
@@ -41,7 +40,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.DoesNotContain("<DupRef", File.ReadAllText(path));
     }
 
-    // Этап «Lines» (бывший 13 «Размерные линии») удалён: его элементы в старом файле игнорируются и заново не пишутся.
     [Fact]
     public void LoadIgnoresRetiredLinesStage()
     {
@@ -204,7 +202,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        // Счёт линии стал из девяти коэффициентов: старые значения считают другую шкалу.
         Assert.Equal(2.5, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
         Assert.Equal(8.5, migrated.Values[nameof(DimensionThresholds.MergeMinScore)]);
         Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
@@ -243,7 +240,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(migrated.TrySave(path));
         Assert.Equal(4.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
-    // Старый потолок (MergeMinScore ≤ 18, MergePairMinScore ≤ 13): значение выше нового максимума (17 и 8 — t не в сумме) зажимается, а не сбрасывается на умолчание.
     [Fact]
     public void LegacyCapValuesClampToNewMaximumInsteadOfResettingToDefault()
     {
@@ -348,7 +344,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimStep firstRoomStep = DimensionAlgorithmSettings.CanReorderSteps ? DimStep.Offset : DimStep.Weight;
         Assert.Equal(DimStep.CornerJoin, loaded.Steps[1].Step);
         Assert.Equal(firstRoomStep, loaded.Steps[2].Step);
-        Assert.True(loaded.Steps[1].Enabled); // этап комнаты выполняется всегда
+        Assert.True(loaded.Steps[1].Enabled);
         Assert.Equal(new DimStepState(DimStep.CrossMerge, false), loaded.Steps[^1]);
         Assert.True(loaded.DebugEnabled[DimStep.Faces]);
         Assert.False(loaded.Shown[DimStep.Faces]);
@@ -375,7 +371,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         }
     }
 
-    // Флажок анализа живёт только в сессии: в файл не пишется.
     [Fact]
     public void AnalysisIsOffByDefaultAndNeverSaved()
     {
@@ -399,7 +394,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             int roomStart = settings.Steps.FindIndex(static state => DimensionSettingsCatalog.IsRoomStep(state.Step));
             settings.Steps.Reverse(roomStart, DimensionSettingsCatalog.RoomSteps.Length);
         }
-        // Этапы комнаты всегда включены, поэтому выключение проверяем на плановом шаге.
         int merge = settings.Steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
         settings.Steps[merge] = settings.Steps[merge] with { Enabled = false };
         settings.Values[nameof(DimensionThresholds.CollinearGapMm)] = 750.5;
@@ -551,7 +545,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(expectedShown, reloaded.Shown[step]);
     }
 
-    // Категория без слоя 03 (но с отладкой другого этапа): своя галочка переживает сохранение, слой 04 остаётся выключенным.
     [Fact]
     public void RoomCategoryAloneRoundTripsWithLayerOff()
     {
@@ -567,7 +560,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Shown[DimStep.Finish]);
     }
 
-    // null — всё видно (журнал без Bind); нет ключа или false — скрыт.
     [Fact]
     public void LayerShownTreatsNullAsAllVisibleAndMissingKeyAsHidden()
     {
@@ -619,7 +611,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Values.ContainsKey("Unknown"));
     }
 
-    // Шаг удалённого этапа 15 в старом файле: имя не разбирается, шаг пропускается, порядок — по умолчанию.
     [Fact]
     public void LoadSkipsRetiredStageFifteenStep()
     {
@@ -665,7 +656,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             ? [DimStep.Faces, DimStep.CornerJoin, DimStep.Weight, DimStep.RoomMerge, DimStep.Offset, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge]
             : [DimStep.Faces, DimStep.CornerJoin, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled); // этап комнаты выполняется всегда
+        Assert.True(loaded.Steps.Single(static state => state.Step == DimStep.Extend).Enabled);
     }
 
     [Fact]
@@ -713,7 +704,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.DoesNotContain(loaded.StepsOf(StageGroup.Plan), static state => state.Step == DimStep.Extend);
     }
 
-    // Enum.TryParse берёт числа и списки через запятую: такой шаг не из таблицы пропускается, а не роняет Load.
     [Fact]
     public void LoadSkipsNumericAndCombinedStepNames()
     {

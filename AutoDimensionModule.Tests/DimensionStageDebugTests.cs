@@ -50,7 +50,6 @@ public sealed class DimensionStageDebugTests : IDisposable
         }
     }
 
-    // Категории «Помещения» и «Размеры» без отладки хотя бы одного этапа не показываются.
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]

@@ -7,7 +7,6 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace DrawingExportModule.Infrastructure;
 
-/// <summary>Очередь PDF-принтеров.</summary>
 internal sealed class VirtualPrinterQueue : IDisposable
 {
     private static readonly TimeSpan PrinterAcquireTimeout = TimeSpan.FromMinutes(5);
@@ -62,7 +61,6 @@ internal sealed class VirtualPrinterQueue : IDisposable
             && number > 0 ? number : -1;
     }
 
-    /// <summary>Занимает свободный PDF-принтер.</summary>
     public static VirtualPrinterQueue? TryAcquire(ILogger logger, out string failureReason)
     {
         VirtualPrinterBase[] installed = GetInstalledPrinters(logger);
@@ -76,7 +74,6 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
         logger.LogInformation("PDF printers: {Printers}", string.Join(", ", installed.Select(p => p.VirtualPrinterName)));
 
-        // Иначе WaitAny всегда выбирает первый.
         int startIndex = new Random().Next(installed.Length);
 
         (VirtualPrinterBase Printer, Mutex Mutex)[] slots =

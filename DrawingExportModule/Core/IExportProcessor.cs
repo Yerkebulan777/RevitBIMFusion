@@ -2,7 +2,6 @@ using Autodesk.Revit.UI;
 
 namespace DrawingExportModule.Core;
 
-/// <summary>Контракт процессора экспорта.</summary>
 public interface IExportProcessor
 {
     public ExportType Type { get; }

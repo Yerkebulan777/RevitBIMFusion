@@ -112,7 +112,6 @@ public sealed class PairTextPackingBoundaryTests
         Assert.Equal(default, result);
     }
 
-    // Запас за текстом в мм; нет препятствий — +∞.
     private static double GapMm(PairTextPacking.Result result) => result.Space.GapFt * 304.8;
 
     private static DimLine Line(params long[] rooms)

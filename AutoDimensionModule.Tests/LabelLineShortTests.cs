@@ -93,8 +93,6 @@ public sealed class LabelLineShortTests
         AssertClear(result);
     }
 
-    // Центр края вне помещения (RoomAlong): помещение его не держит — линия наружу.
-    // Помещение то же, что в тесте выше: линия снаружи, ряды внутри — без правила край ушёл бы в ряд.
     [Fact]
     public void ChainEdgeOutsideTheRoomStaysOnTheLineOutward()
     {
@@ -112,7 +110,6 @@ public sealed class LabelLineShortTests
         XyBox staff = LabelCandidates.Default(label).Box;
         double midX = (staff.MinX + staff.MaxX) * 0.5;
         double midY = (staff.MinY + staff.MaxY) * 0.5;
-        // WHY: маленькая дыра в штатной рамке, чтобы короткий не закрепился, но лидеры в рядах не пересекли препятствие.
         var blocked = new List<XyBox>
         {
             new(midX - 0.1, midY - 0.1, midX + 0.1, midY + 0.1),
@@ -132,7 +129,6 @@ public sealed class LabelLineShortTests
     [Fact]
     public void LoneBetweenLongsFindsASlotWithinMaxAlongSteps()
     {
-        // 1230, 50, 800, 450, 250, 250, 2150 мм: «50» зажат длинными текстами.
         double[] lengths = [1230, 50, 800, 450, 250, 250, 2150];
         int[] chars = [4, 2, 3, 3, 3, 3, 4];
         var labels = new List<LayoutLabel>();

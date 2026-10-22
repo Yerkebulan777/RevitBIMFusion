@@ -8,10 +8,8 @@ using System.Text;
 
 namespace DrawingExportModule.Services;
 
-/// <summary>Экспортирует общие параметры проекта в ФОП Revit.</summary>
 internal sealed class ProjectParameterFopExporter(ILogger logger)
 {
-    /// <summary>Сохраняет общие параметры проекта в проверенный Revit ФОП.</summary>
     public void Export(Document document, Application application, string filePath)
     {
         if (document is null)

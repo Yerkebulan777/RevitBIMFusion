@@ -1,16 +1,13 @@
 namespace AutoDimensionModule.Services.TextLayout;
 
-// Роль, направление вдоль и столбик каждого короткого. Правила — Docs/AutoDimension-TextLayout.md, «Кто куда ищет».
 internal static class LabelClassifier
 {
-    // [First, Last).
     private readonly record struct Span(int First, int Last)
     {
         internal int Count => Last - First;
 
         internal bool Contains(int pos) => pos >= First && pos < Last;
 
-        // Первая половина — к началу, вторая — к концу; ровно в центре — None.
         internal AlongDirection HalfOf(int pos)
         {
             int offset = (2 * (pos - First)) + 1 - Count;
@@ -86,8 +83,6 @@ internal static class LabelClassifier
 
     private static void ClassifyGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
-        // Край цепочки и его колонка п.3 — наружу. Край вне помещения (RoomAlong) и соседи колонки,
-        // тоже вне помещения, помещением не держатся: край — на линии, колонка — над ним.
         AlongDirection edge = SoleChainEdge(chain, group);
         Span edgeColumn = EdgeColumn(labels, order, group, edge);
         bool edgeOutsideRoom = edge != AlongDirection.None
@@ -139,13 +134,11 @@ internal static class LabelClassifier
                 roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, Toward(labels, order, pos, chain, group, edge, edgeColumn))
                 {
                     IgnoresRoom = ignoresRoom,
-                    // Половины группы идут к своим концам: помещение не разворачивает одну половину на другую (иначе «50 50» рядом на одной стороне).
                     DirectionOverRoom = !ignoresRoom && labels[idx].StaysInRoom is { } stays && stays != LayoutLabel.AnyPoint,
                 };
             }
         }
 
-        // Пара: каждый знает второго, в том числе край цепочки (LineShort).
         if (group.Count == 2)
         {
             int first = order[group.First];
@@ -155,18 +148,13 @@ internal static class LabelClassifier
         }
     }
 
-    // Направление внутреннего короткого — первое подошедшее правило таблицы «Кто куда ищет».
     private static AlongDirection Toward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, Span group, AlongDirection edge, Span edgeColumn)
     {
-        // Плотные от края — к краю и вне помещения (иначе половины рвут столбик).
         if (edgeColumn.Contains(pos))
         {
             return edge;
         }
 
-        // Группа ≥ 2: половины к концам (к соседним длинным), в том числе вне помещения —
-        // иначе Roomless → AwayFromChainCenter даёт обоим один знак (к ближнему концу цепочки),
-        // и крайние уезжают от длинного к центру ряда (ShortGroupEndsNextToLongShiftTowardThatLong).
         if (group.Count >= 2)
         {
             AlongDirection half = group.HalfOf(pos);
@@ -186,7 +174,6 @@ internal static class LabelClassifier
         return LoneToward(labels, order, pos, chain);
     }
 
-    // Группа касается ровно одного края цепочки — к нему; иначе None.
     private static AlongDirection SoleChainEdge(Span chain, Span group)
     {
         bool atStart = group.First == chain.First;
@@ -194,7 +181,6 @@ internal static class LabelClassifier
         return atStart == atEnd ? AlongDirection.None : atStart ? AlongDirection.Negative : AlongDirection.Positive;
     }
 
-    // От края внутрь, не захватывая край группы у длинного соседа.
     private static Span EdgeColumn(IReadOnlyList<LayoutLabel> labels, int[] order, Span group, AlongDirection edge)
     {
         if (edge == AlongDirection.None)
@@ -216,7 +202,6 @@ internal static class LabelClassifier
         return step > 0 ? new Span(edgePos + 1, pos) : new Span(pos + 1, edgePos);
     }
 
-    // К более длинному соседу; при равных — от центра цепочки.
     private static AlongDirection LoneToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
     {
         double before = labels[order[pos - 1]].Length;
@@ -229,8 +214,6 @@ internal static class LabelClassifier
         return before > after ? AlongDirection.Negative : AlongDirection.Positive;
     }
 
-    // Середина нечётной группы. К соседу с тем же значением, иначе к единственному краю цепочки,
-    // иначе к соседу с тем же числом символов, иначе от центра цепочки.
     private static AlongDirection OddMiddleToward(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, AlongDirection edge)
     {
         LayoutLabel prev = labels[order[pos - 1]];
@@ -251,11 +234,9 @@ internal static class LabelClassifier
         return toward != AlongDirection.None ? toward : AwayFromChainCenter(chain, pos);
     }
 
-    // Совпал ровно один — к нему.
     private static AlongDirection TowardTheOnly(bool prev, bool next) =>
         prev == next ? AlongDirection.None : prev ? AlongDirection.Negative : AlongDirection.Positive;
 
-    // Ровно в центре — к концу.
     private static AlongDirection AwayFromChainCenter(Span chain, int pos) =>
         chain.HalfOf(pos) == AlongDirection.Negative ? AlongDirection.Negative : AlongDirection.Positive;
 
@@ -264,14 +245,11 @@ internal static class LabelClassifier
     private static bool SameValue(LayoutLabel left, LayoutLabel right) =>
         SameChars(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueTolerance;
 
-    // Плотные соседи: одно число символов и (CharCount ≥ DenseCharCount / центры не дальше доли ширины рамки).
     private static bool Stackable(LayoutLabel near, LayoutLabel label) =>
         SameChars(near, label)
         && (label.CharCount >= LabelLayoutConfig.DenseCharCount
             || Math.Abs((label.Origin - near.Origin).Dot(label.Along)) <= LabelLayoutConfig.DenseSpacingWidthFactor * label.Width);
 
-    // Остальные RowShort столбика, в который входит край цепочки, идут к краю раньше помещения.
-    // Только если помещение учитывается: без него (AnyPoint, null) и при IgnoresRoom ключ ничего не решает.
     private static void MarkEdgeColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
     {
         int first = group.Contains(chain.First) ? roles[order[chain.First]].StackGroupId : 0;
@@ -288,7 +266,6 @@ internal static class LabelClassifier
         }
     }
 
-    // Подряд плотные соседи одной группы с одним направлением; в столбике не больше MaxRows + 1 (ряды 0…MaxRows).
     private static void AssignStackColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span group, ref int stackGroup)
     {
         int height = 1;

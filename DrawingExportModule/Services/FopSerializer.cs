@@ -7,7 +7,6 @@ internal static class FopSerializer
 {
     internal static readonly Encoding FileEncoding = Encoding.Unicode;
 
-    // Файл общих параметров Revit — виндовый: строки через CRLF, где бы он ни собирался.
     private const string NewLine = "\r\n";
 
     public static string Serialize(IReadOnlyCollection<SharedParameterDefinition> definitions)

@@ -69,7 +69,6 @@ public sealed class DimensionTextMetricsTests
         Assert.Equal(plain.Height + offset, shifted.Height, 9);
         Assert.Equal(plain.BottomPad + offset, shifted.BottomPad, 9);
         Assert.Equal(plain.TopPad, shifted.TopPad, 9);
-        // Верх эталона (низ глифа плюс верхний пад) остаётся на месте.
         Assert.Equal(plain.GlyphLift, shifted.GlyphLift, 9);
         Assert.Equal(
             plain.GlyphLift - plain.BottomPad + plain.Height,

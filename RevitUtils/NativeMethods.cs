@@ -3,8 +3,6 @@ using System.Text;
 
 namespace RevitUtils;
 
-// Общая поверхность user32 для RevitUtils: поиск окон диалогов и принудительная перерисовка.
-// oleacc/MSAA остаётся в RevitDialogMonitor — там единственное место использования.
 internal delegate bool EnumChildProc(IntPtr hWnd, IntPtr lParam);
 
 internal static class NativeMethods

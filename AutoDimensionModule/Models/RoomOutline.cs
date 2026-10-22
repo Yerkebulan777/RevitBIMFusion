@@ -3,7 +3,6 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Models;
 
-// Внешний контур помещения (без дыр) и его габарит: дотягивание (09) проверяет, вошёл ли хвост линии в помещение.
 internal sealed class RoomOutline
 {
     private readonly IReadOnlyList<XYZ> _outer;
@@ -24,7 +23,6 @@ internal sealed class RoomOutline
 
     internal RoomRef Room { get; }
 
-    // Габарит отсекает дальние помещения до лучевого теста. На самой границе контура ответ не определён.
     internal bool Contains(XYZ point)
         => point.X >= _minX && point.X <= _maxX && point.Y >= _minY && point.Y <= _maxY
             && PlanarMath.IsPointInsidePolygon(point, _outer);

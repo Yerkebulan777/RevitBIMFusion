@@ -41,7 +41,6 @@ public sealed class GridFloodFill
     public int Rows { get; }
     public double CellSize => 1.0 / _invCell;
 
-    /// <summary>Минимум — целая ячейка: пол-ячейки течёт на диагонали при 4-связном flood.</summary>
     public double StampHalfWidth(double halfWidthFt) => Math.Max(halfWidthFt, CellSize);
 
     private (int I, int J) Snap(double x, double y) => (
@@ -98,9 +97,6 @@ public sealed class GridFloodFill
             lenSq);
     }
 
-    /// <summary>
-    /// Заполненный прямоугольник [min, max] (тело колонны по BBox). Z игнорируется (план 2D).
-    /// </summary>
     public void MarkFilledRect(XYZ min, XYZ max)
     {
         (int i0, int j0) = Snap(min.X, min.Y);
@@ -316,11 +312,9 @@ public sealed class GridFloodFill
         queue.Enqueue(index);
     }
 
-    /// <summary>Отступ пробы от оси: раздутый штамп + ячейка, чтобы центр пробной ячейки вышел из собственного штампа.</summary>
     public double ProbeOffset(double halfWidthFt) => StampHalfWidth(halfWidthFt) + CellSize;
 
 
-    /// <summary>Длина сегмента, смотрящая наружу, отдельно по левой и правой стороне.</summary>
     public (double Plus, double Minus) MeasureOutsideLength(XYZ start, XYZ end, double halfWidthFt)
     {
         double dx = end.X - start.X;
@@ -339,13 +333,6 @@ public sealed class GridFloodFill
         return (plus * perSample, minus * perSample);
     }
 
-    /// <summary>
-    /// Участки оси [From, To] параметра вдоль неё, на которых сторона sideSign
-    /// (+1 = plus/лево, −1 = minus/право, 0 = любая сторона / union) выходит в наружную область.
-    /// Тот же дискретный обход проб, что MeasureOutsideLength (cell-шаг, ProbeOffset),
-    /// но вместо скалярной суммы возвращает интервалы — чтобы контур получал не полную ось стены
-    /// (которая может пересекать здание), а только её наружные подсегменты.
-    /// </summary>
     public IReadOnlyList<(double From, double To)> OutsideIntervals(
         XYZ start,
         XYZ end,
@@ -385,11 +372,6 @@ public sealed class GridFloodFill
         return OutsideIntervalMerge.FromRuns(outside, length);
     }
 
-    /// <summary>
-    /// Сторона сегмента, где наружная область ближе: из точек вдоль оси (шаг — ячейка, не больше
-    /// maxSamples) шагом ячейки в обе стороны до reach. Ось внутри штампа стены одиночная проба
-    /// у оси не видит. &gt; 0 — plus (лево), &lt; 0 — minus, 0 — сетка не решила.
-    /// </summary>
     public int OutsideSideVote(XYZ start, XYZ end, double reach, int maxSamples)
     {
         double dx = end.X - start.X;
@@ -422,7 +404,6 @@ public sealed class GridFloodFill
         return vote;
     }
 
-    // Номер первого шага (в ячейках) до наружной ячейки; нет в пределах — int.MaxValue.
     private int OutsideStep(double x, double y, double sideX, double sideY, double cell, int maxSteps)
     {
         for (int step = 1; step <= maxSteps; step++)

@@ -2,10 +2,8 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>Непрямоугольность 0…1: доля площади минимального охватывающего прямоугольника, не занятая помещением.</summary>
 public static class RoomShapeComplexity
 {
-    /// <summary>Наибольшая петля — внешний контур, остальные — отверстия. Вырожденный контур не даёт поправку.</summary>
     public static double From(IReadOnlyList<IReadOnlyList<XYZ>> loops)
     {
         IReadOnlyList<XYZ>? outer = null;
@@ -19,7 +17,6 @@ public static class RoomShapeComplexity
             }
 
             XYZ origin = loop[0];
-            // Локальные координаты не теряют площадь при больших координатах модели.
             XYZ[] local = [.. loop.Select(point => new XYZ(point.X - origin.X, point.Y - origin.Y, 0))];
             if (local.Any(static point => double.IsNaN(point.X) || double.IsInfinity(point.X)
                 || double.IsNaN(point.Y) || double.IsInfinity(point.Y)))
@@ -52,7 +49,6 @@ public static class RoomShapeComplexity
         return rectangleArea > 0 ? Math.Max(0, Math.Min(1, 1 - (roomArea / rectangleArea))) : 0;
     }
 
-    // Монотонная оболочка: O(n log n), повторные и коллинеарные точки не остаются.
     private static List<XYZ> ConvexHull(IReadOnlyList<XYZ> points)
     {
         XYZ[] sorted = [.. points.OrderBy(static point => point.X).ThenBy(static point => point.Y)];
@@ -83,7 +79,6 @@ public static class RoomShapeComplexity
         }
     }
 
-    // Четыре опоры вращающихся калиперов идут только вперёд по оболочке: O(h).
     private static double MinimumRectangleArea(IReadOnlyList<XYZ> hull)
     {
         int alongMax = 0;

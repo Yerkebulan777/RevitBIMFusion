@@ -7,7 +7,6 @@ using WorkerBridge.Services;
 
 namespace WorkerBridge.Commands;
 
-/// <summary>Экспорт одного формата (PDF/DWG/NWC/IFC/DATA) как headless-команда Worker.</summary>
 public sealed class ExportWorkerCommand(ExportType exportType, TaskExecutor executor, ILogger<ExportWorkerCommand> logger) : IWorkerCommand
 {
     public string CommandText => exportType.ToString();

@@ -12,7 +12,6 @@ public sealed class MergeInsideRoomTests
 {
     private const long Room = 10;
 
-    // Склейка получает новый номер после уже выданных и помнит родителей: журнал называет их в строке «#1+#2→».
     [Fact]
     public void MergeTakesNextTraceIdAndRecordsParents()
     {
@@ -32,7 +31,6 @@ public sealed class MergeInsideRoomTests
         Assert.False(traceIds.TryGetParents(first, out _));
     }
 
-    // Промежуточная склейка ни на один снимок не попадает: родословная через неё ведёт к исходным линиям.
     [Fact]
     public void ChainedMergeKeepsIntermediateParents()
     {
@@ -125,7 +123,6 @@ public sealed class MergeInsideRoomTests
     [InlineData(3001, -1, false)]
     public void OpposeHalfPerpMergesOpposingAtHalfAndSameShiftAtFull(double yMm, int sign, bool merges)
     {
-        // sign 1 — вторая линия смотрит навстречу (встречные), -1 — в ту же сторону (попутные).
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, 0, 1000, 0), Segment(2, 0, 1000, yMm, normalY: -sign)],
             NoWalls(),
@@ -136,8 +133,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(merges, merged.Count == 1);
     }
 
-    // Встречные: ось — проигравшего, y = 0 или 1000. Своя стена на 2600 мм дальше OwnWallMaxMm (1500) от любой из них, склейки нет.
-    // yMm — смещение по нормали: вторая с normalY −1 и yMm −1000 стоит на y = +1000.
     [Fact]
     public void FarOwnWallBlocksSmallRoomEndMerge()
     {
@@ -152,8 +147,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(2, merged.Count);
     }
 
-    // Встречные (07): ось склейки — ось проигравшего по счёту, с его нормалью. Середина (y = 500) здесь не нужна.
-    // Оба порядка: рама (левая при равной длине) — то проигравший, то победитель.
     [Theory]
     [InlineData(1, 2)]
     [InlineData(2, 1)]
@@ -176,7 +169,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(loserPosition, mergedPosition, 6);
     }
 
-    // Склеенная линия без счёта встречается со встречной: счёт склейки ставит score (как в ApplySmallRoom).
     [Fact]
     public void OpposingNeighbourJoinsMergedLineByScore()
     {
@@ -194,7 +186,6 @@ public sealed class MergeInsideRoomTests
         Assert.Single(merged);
     }
 
-    // Коллинеарные в пределах 50 мм: ось не сдвигается, ближняя стена на 90 мм (пол 300) не мешает склейке.
     [Fact]
     public void CollinearWithinFiftyMmMergesDespiteNearWall()
     {
@@ -208,7 +199,6 @@ public sealed class MergeInsideRoomTests
         Assert.Single(merged);
     }
 
-    // Линии в 160 и 260 мм от стены: прежний отступ ниже 300 мм разрешён, дальняя ось не требует сдвига.
     [Fact]
     public void NearWallPairShiftsAxisToFloor()
     {
@@ -223,7 +213,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
-    // Склейка в помещение также сохраняет прежний отступ ниже 300 мм.
     [Fact]
     public void InsideRoomMergeShiftsAxisToFloorLikeLongMerge()
     {
@@ -237,8 +226,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
-    // Шаг 07, встречные: новая линия берёт нормаль проигравшего (здесь вторая, по TraceId). Ось, которую дала стена, строится в нормали рамы,
-    // и её надо перевернуть: иначе линия смотрит на победителя.
     [Fact]
     public void OpposedInsideRoomMergeKeepsLoserNormal()
     {
@@ -253,7 +240,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
-    // Стена между линиями не запрещает склейку внутри помещения; прижим по-прежнему проверяется.
     [Theory]
     [InlineData(500, 1)]
     [InlineData(1000, 1)]
@@ -269,7 +255,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(expectedCount, merged.Count);
     }
 
-    // Линия на 400 мм (между полом и 500) и линия на 160 мм: склейка идёт по оси линии на 400, а не сдвигается до 300.
     [Fact]
     public void PairWithLineInBandMergesOnItsAxis()
     {
@@ -284,7 +269,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(400d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
-    // Линия в полосе (300; 500) мм, которую стена вдоль не перекрывает, сдвиг не блокирует: сдвиг ставит ось на 300 мм по второй линии.
     [Fact]
     public void BandLineNotFacingWallDoesNotBlockShift()
     {
@@ -299,7 +283,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset));
     }
 
-    // Та же полоса, но стена вдоль перекрывает и линию в полосе: её ось уже проверена, сдвиг не даём.
     [Fact]
     public void BandLineFacingWallBlocksShift()
     {
@@ -311,8 +294,6 @@ public sealed class MergeInsideRoomTests
             MergeFrame.Of(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
     }
 
-    // Встречные на y = 0, рама нормалью вниз. Простенок 1 м на y = +200, стена комнаты на +3000. Сторона сдвига — по минимуму:
-    // вверх 200 < вниз ∞ — ось уходит вниз, на 300 мм от простенка (y = −100), а не перепрыгивает его вверх, как дало бы среднее (~1880 > 1500).
     [Fact]
     public void OpposingShiftSideUsesMinimumGapNotMean()
     {
@@ -331,14 +312,11 @@ public sealed class MergeInsideRoomTests
 
     private static DimLineContext NoWalls() => new(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
 
-    // Стены только зазора, как до DimLineContext: хост вне Id линий, правило своих стен их не видит.
     private static DimLineContext GapWallsOnly(params PlanWallAxes.Axis[] walls)
         => new(new View(), new DimensionReferenceCounter(), [], [.. walls.Select(static wall => wall with { HostId = wall.HostId + 1000 })], new TraceIds());
 
     private static ILookup<long, PlanWallAxes.Axis> NoOwn() => Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
 
-    // Стена 0 — та, от которой ушли: сдвинутая ось на 300 мм от неё, на сторону линий. Параллельная стена с другой стороны стены 0 перекрывает пару вдоль:
-    // ближе 500 мм к сдвинутой оси — сдвиг не проходит; ровно 500 мм — проходит.
     [Theory]
     [InlineData(-100, 2)]
     [InlineData(-199, 2)]
@@ -355,8 +333,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(expectedCount == 1, shifted.Axis is not null);
     }
 
-    // Линии по разные стороны стены (y = 0): первая на +250 мм (0…3000), вторая на −250 мм (3000…4000), обе нормалями вверх.
-    // Стена идёт вдоль первой линии на wallLengthMm. Пара может склеиться и со штрафом WallBetween = −1; ось отступает от стены до 300 мм.
     [Theory]
     [InlineData(500, 1)]
     [InlineData(1000, 1)]
@@ -380,7 +356,6 @@ public sealed class MergeInsideRoomTests
         }
     }
 
-    // Параллельная стена ближе 500 мм к сдвинутой оси, но пары вдоль не перекрывает (далеко по длине): сдвиг проходит, ось на 300 мм.
     [Fact]
     public void NearWallShiftIgnoresParallelWallNotFacingPair()
     {
@@ -396,8 +371,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Axis.Value.PerpOffset));
     }
 
-    // Вторая стена на той же линии (y = 0), что и отброшенная, перекрывает пару вдоль (от −500): это та же стена, от которой ушли,
-    // и сдвиг она не запрещает. Без исключения по линии она бы стояла в 300 мм от оси и запретила сдвиг.
     [Fact]
     public void NearWallShiftIgnoresWallOnSameLine()
     {
@@ -413,8 +386,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Axis.Value.PerpOffset));
     }
 
-    // Горизонтальная 0…900 и вторая линия, начинающаяся в offset мм от пересечения осей (1000, 0).
-    // Близкие торцы при 30°, 45°, 90° и меньшем угле 60° для направления 120° сшиваются; зазор 430 мм и угол 15° не проходят.
     [Theory]
     [InlineData(45, 212, true)]
     [InlineData(45, 354, false)]
@@ -435,7 +406,6 @@ public sealed class MergeInsideRoomTests
         Assert.Same(horizontal, input[0]);
     }
 
-    // Подрезка 850…1100 до пересечения оставила бы 150 мм — меньше минимума Brickwork (200 мм): пара не сшивается.
     [Fact]
     public void StitchCornersSkipsTrimBelowMinimumLength()
     {
@@ -444,7 +414,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(Mm(1100), lines[0].AlongMax, 9);
     }
 
-    // Торец горизонтальной в пределах порога у двух линий (45° — 292 мм, 135° — 158 мм): берёт первую по порядку, вторая остаётся.
     [Fact]
     public void StitchCornersStitchesEachEndOnce()
     {
@@ -457,7 +426,6 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(late.AlongMin, lines[2].AlongMin, 9);
     }
 
-    // Угол сшивания от 0° пропускает параллельные: пересечения нет — линии без изменений, без бесконечной длины.
     [Fact]
     public void StitchCornersSkipsParallelWhenMinAngleIsZero()
     {
@@ -576,7 +544,6 @@ public sealed class MergeInsideRoomTests
         }
     }
 
-    // Линия 1000 мм под углом angleDeg через Corner, начало — в offset мм от него.
     private static DimLine Ray(int trace, double angleDeg, double offsetMm)
     {
         double rad = angleDeg * Math.PI / 180;

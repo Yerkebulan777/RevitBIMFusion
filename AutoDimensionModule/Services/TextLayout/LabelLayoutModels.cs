@@ -3,7 +3,6 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-// Подпись созданного размера: значение, фт; TextPosition на CutZ; видимый текст.
 internal readonly record struct TextLayoutSegment(double Length, XYZ TextPosition, VisibleText Text);
 
 internal readonly record struct LabelPoint(double X, double Y)
@@ -12,14 +11,12 @@ internal readonly record struct LabelPoint(double X, double Y)
 
     internal double Dot(LabelPoint other) => (X * other.X) + (Y * other.Y);
 
-    // Поворот на +90°.
     internal LabelPoint Perp => new(-Y, X);
     public static LabelPoint operator +(LabelPoint left, LabelPoint right) => new(left.X + right.X, left.Y + right.Y);
     public static LabelPoint operator -(LabelPoint left, LabelPoint right) => new(left.X - right.X, left.Y - right.Y);
     public static LabelPoint operator *(LabelPoint point, double scale) => new(point.X * scale, point.Y * scale);
 }
 
-// Axis — ось ширины, Up — верх глифа. AABB только для индекса; занятость — SAT.
 internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, double HalfWidth, double HalfHeight)
 {
     internal LabelPoint Up => Axis.Perp;
@@ -37,7 +34,6 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
     internal static LabelQuad FromBox(XyBox box) =>
         new(new LabelPoint((box.MinX + box.MaxX) / 2, (box.MinY + box.MaxY) / 2), new LabelPoint(1, 0), (box.MaxX - box.MinX) / 2, (box.MaxY - box.MinY) / 2);
 
-    // Касание до допуска — свободно.
     internal bool Intersects(LabelQuad other) =>
         Overlaps(other, Axis) && Overlaps(other, Up) && Overlaps(other, other.Axis) && Overlaps(other, other.Up);
 
@@ -47,7 +43,6 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
     private double Radius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
 }
 
-// Fit — на линии в пределах сегмента. LineShort — сперва на линии. RowShort — ряды, затем разрешённая линия.
 internal enum LabelKind
 {
     Fit,
@@ -72,29 +67,22 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
 
     internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
 
-    // Край цепочки вне помещения и его колонка (тоже вне помещения): место вне помещения не хуже, чем внутри.
     internal bool IgnoresRoom { get; init; }
 
-    // Колонка над краем цепочки: направление к краю важнее помещения, иначе подпись уезжает на другую сторону.
     internal bool DirectionFirst { get; init; }
 
-    // Внутренняя подпись группы: направление к своему концу важнее помещения в пределах кольца (ближнее кольцо по-прежнему раньше).
     internal bool DirectionOverRoom { get; init; }
 
-    // Край группы коротких у длинного соседа: места идут строго по порядку LabelCandidates.CollectEdgeSlots, без SlotScore.
     internal bool GroupEdge { get; init; }
 
-    // Второй край группы из двух (индекс в списке подписей); иначе −1.
     internal int GroupPartnerIndex { get; init; } = -1;
 }
 
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomPad = 0, string ChainKey = "", int CharCount = 0)
 {
     internal double GlyphLift { get; init; }
-    // Точка в помещении размера. AnyPoint — помещения не учитываются; null — центр сегмента вне помещения.
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; } = AnyPoint;
 
-    // Сторона к home после пробы вдоль (центр сегмента был вне помещений): Negative / Positive; иначе None.
     internal AlongDirection RoomAlong { get; init; }
 
     internal bool HasRoomAlong => RoomAlong is AlongDirection.Negative or AlongDirection.Positive;
@@ -113,7 +101,6 @@ internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, Labe
 
     internal bool IsPrimaryLine { get; init; }
 
-    // Помещение найдено пробой вдоль (центр сегмента вне него): направление вдоль важнее помещения.
     internal bool DirectionOverRoom { get; init; }
 
     internal XyBox Box => Frame.Bounds;
@@ -167,9 +154,6 @@ internal sealed class LabelObstacles
     internal IReadOnlyList<LabelQuad> Frames { get; }
 }
 
-// Почему подпись встала именно сюда: сколько мест отклонено и чем первые.
-// Blocker −1 — препятствие (стена, колонна, закреплённый текст, размер), иначе Id уже стоящей подписи.
-// SwappedWith ≥ 0 — ряды в столбике поменяли с этой подписью (TrySwapColumn).
 internal sealed class LabelTrace
 {
     internal const int MaxRejected = 8;

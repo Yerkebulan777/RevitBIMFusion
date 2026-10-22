@@ -25,7 +25,6 @@ public class VectorHelperTests
         Assert.True(canonical.IsAlmostEqualTo(new XYZ(0, 1, 0)));
     }
 
-    // Z × (+X) = +Y. Наружу −Y — ShiftToward разворачивает нормаль сдвига наружу здания.
     [Fact]
     public void ShiftTowardFlipsWhenFormalNormalPointsInward()
     {
@@ -35,7 +34,6 @@ public class VectorHelperTests
         Assert.Equal(-1, outward.Y, 9);
     }
 
-    // Z × (+Y) = -X. Наружу -X — формальная нормаль остаётся.
     [Fact]
     public void ShiftTowardKeepsFormalNormalWhenItPointsOutward()
     {
@@ -45,7 +43,6 @@ public class VectorHelperTests
         Assert.Equal(0, outward.Y, 9);
     }
 
-    // Нет решения «наружу» — формальный Z × direction, вектор не обнуляется.
     [Fact]
     public void ShiftTowardWithoutHintKeepsFormalNormal()
     {

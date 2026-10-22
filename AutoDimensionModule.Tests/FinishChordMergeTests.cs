@@ -10,7 +10,6 @@ namespace AutoDimensionModule.Tests;
 [Xunit.Collection("DimLineJournal")]
 public sealed class FinishChordMergeTests
 {
-    // 04: порог FinishCollinearMergeMm (30 мм) поперёк и вдоль включительно; 31 мм — две линии.
     [Theory]
     [InlineData(30, 0, 1)]
     [InlineData(31, 0, 2)]
@@ -25,7 +24,6 @@ public sealed class FinishChordMergeTests
         Assert.Equal(expected, merged.Count);
     }
 
-    // Разный вес не склеивается: короткая хорда колонны не понижает вес хорды стены до 05.
     [Fact]
     public void DifferentWeightsStaySeparate()
     {

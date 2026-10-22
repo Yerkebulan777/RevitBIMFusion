@@ -3,16 +3,12 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Грань Witness цепочки Chain (индексы во входном списке).
 internal readonly record struct LedgerOwner(int Chain, int Witness);
 
-// Отбор общей грани перед NewDimension; те же правила использует анализ 15.
-// Углы, пересечение и защита Insulation важнее крайности, веса и места для текста.
 internal static class ReferenceLedger
 {
     private const double TrimTailMm = 100;
 
-    // Один цикл размещения: назначение ещё не означает, что грань встала у владельца.
     internal sealed class Placement
     {
         private readonly bool[]?[] _landed;
@@ -52,7 +48,6 @@ internal static class ReferenceLedger
             while (pending.Count > 0)
             {
                 int position = pending.FindIndex(i => Owners[i].All(owner => owner is not LedgerOwner found || ordered[found.Chain]));
-                // Обмен разными гранями может быть взаимным: без подтверждения дубль сохраняется.
                 if (position < 0)
                 {
                     position = 0;
@@ -69,7 +64,6 @@ internal static class ReferenceLedger
 
         internal bool IsOwner(int chain) => _owns[chain];
 
-        // Без подтверждения владельца грань остаётся: дубль лучше потери.
         internal bool[] Keep(int chain)
             => [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
 
@@ -84,10 +78,8 @@ internal static class ReferenceLedger
         }
     }
 
-    // owners[i][k] — кому цепочка i отдаёт грань k; null — оставляет.
     internal static LedgerOwner?[][] Assign(IReadOnlyList<ChainFact> chains)
     {
-        // Плотность и торцы — один раз на цепочку, не на каждую пару граней.
         int count = chains.Count;
         var density = new double[count];
         var alongMin = new double[count];
@@ -200,7 +192,6 @@ internal static class ReferenceLedger
                     int cycle = path.IndexOf(node);
                     if (cycle >= 0)
                     {
-                        // При противоречии правил сохраняем спорную грань у всех участников цикла.
                         for (int p = cycle; p < path.Count; p++)
                         {
                             LedgerOwner member = path[p];
@@ -240,7 +231,6 @@ internal static class ReferenceLedger
         return (start, end);
     }
 
-    // Подписи до раскладки: сегмент между соседними гранями, ширина рамки по числу цифр значения в мм.
     internal static List<LabelFact> Labels(IReadOnlyList<WitnessFact> witnesses, Func<int, double> widthMm, double heightMm)
     {
         double[] along = [.. witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
@@ -257,8 +247,6 @@ internal static class ReferenceLedger
         return labels;
     }
 
-    // counts[i] — сколько различных граней линии i есть ещё хотя бы у одной линии с общим Id.
-    // partners[i] — индексы таких линий без повторов. Ключ грани — stable representation.
     internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(
         IReadOnlyList<long[]> ids,
         IReadOnlyList<string[]> faces)

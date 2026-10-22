@@ -5,7 +5,6 @@ using RevitUtils.Helpers;
 
 namespace DrawingExportModule.Services;
 
-/// <summary>3D-вид для NWC.</summary>
 public sealed class NwcViewService(ILogger Logger)
 {
 
@@ -17,7 +16,6 @@ public sealed class NwcViewService(ILogger Logger)
 
     private const string ViewName = "3DNavisView";
 
-    /// <summary>Готовит 3D-вид.</summary>
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
     {
         (View3D? view, bool wasCreated) = FindOrCreateView(doc);
@@ -30,7 +28,6 @@ public sealed class NwcViewService(ILogger Logger)
         return (view, wasCreated);
     }
 
-    /// <summary>Удаляет временный вид.</summary>
     public void CleanupFailedExport(Document doc, View3D view, bool wasCreated)
     {
         if (!wasCreated || !view.IsValidObject)
@@ -116,7 +113,6 @@ public sealed class NwcViewService(ILogger Logger)
         try
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            // HideElements требует List.
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
                 .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
@@ -128,7 +124,6 @@ public sealed class NwcViewService(ILogger Logger)
                 return;
             }
 
-            // Настройка вида важнее скрытия.
             try
             {
                 view.HideElements(elementsToHide);

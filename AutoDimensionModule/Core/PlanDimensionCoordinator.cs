@@ -32,7 +32,6 @@ public static class PlanDimensionCoordinator
             return Failure("Не удалось найти ни одного типа для линейных размеров.");
         }
 
-        // Файл читается на каждом прогоне: правка в окне Settings действует без перезапуска Revit.
         DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         if (FindSavedTypes(dimensionTypes, algorithm) is not (DimensionType horizontalType, DimensionType verticalType))
         {
@@ -45,7 +44,6 @@ public static class PlanDimensionCoordinator
             verticalType,
             doc.Application.ShortCurveTolerance);
         algorithm.Apply();
-        // DBG доступен при отладке хотя бы одного этапа; журнал фильтрует этапы отдельно.
         LogManager.MinimumLevel = algorithm.AnyDebugEnabled ? LogLevel.Debug : LogLevel.Information;
 
         try
@@ -116,7 +114,6 @@ public static class PlanDimensionCoordinator
             }
         }
 
-        // Снимок сохраняет удалённые линии; в размеры идут только оставшиеся.
         List<DimLine> markedRooms = [.. selection.Lines.Take(rooms.Count).Select(static item => item.Line)];
         List<DimLine> markedPerimeter = [.. selection.Lines.Skip(rooms.Count).Select(static item => item.Line)];
         DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
@@ -187,13 +184,11 @@ public static class PlanDimensionCoordinator
         PlanHostSnapshot hosts = DimensionRunProfile.Time(
             "Геометрия плана",
             () => PlanHostSnapshot.Collect(view, run.CutZ));
-        // Геометрия тел хостов живёт до конца прогона: снимок освобождает её здесь.
         using PlanHostSnapshot snapshot = hosts;
         IList<Element> collected = DimensionRunProfile.Time(
             "Сбор элементов вида",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
         List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
-        // Номера по порядку создания решают ничьи: периметр получает их первым.
         var traceIds = new TraceIds();
         List<DimLine> perimeterLines = DimensionRunProfile.Time(
             "Периметр",
@@ -216,7 +211,6 @@ public static class PlanDimensionCoordinator
             return Failure($"Отменено: на виде {foreign} линейных размеров не от AUTODIM.");
         }
 
-        // После проверки периметра любой сбой группы возвращает размеры и отладочные линии прошлого прогона.
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
                 List<TextOutline> lockedOutlines = DimensionRunProfile.Time(
@@ -232,7 +226,6 @@ public static class PlanDimensionCoordinator
 
                 List<DimLine> roomLines;
                 var prepared = new Dictionary<int, PreparedDimensionReferences>();
-                // После отбора остаются только выбранные привязки; полный кэш не нужен размерам и тексту.
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
                 {
                     foreach (DimStepState step in algorithm.StepsOf(StageGroup.Preparation))
@@ -252,7 +245,6 @@ public static class PlanDimensionCoordinator
                         () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
                 }
                 LogLinesFingerprint(roomLines, perimeterLines);
-                // Скоринг считал тела последним: сброс до транзакций, свежие хендлы — по запросу.
                 hosts.DropSolids();
                 var session = new DimensionTextLayoutSession(
                     view.Scale,
@@ -303,7 +295,6 @@ public static class PlanDimensionCoordinator
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", textLayout.Solve);
                 if (planForecast is (PlanKey expected, int expectedLabels))
                 {
-                    // Раздел 8.3 Planning: прогноз плана против факта той же раскладки после NewDimension.
                     _logger.LogInformation(
                         "План размещения, сверка: прогноз U {ForecastU}, подписей {ForecastLabels}; факт U {FactU}, подписей {FactLabels}{Regress}.",
                         expected.U, expectedLabels, solved.UnresolvedCount, solved.Placements.Length,
@@ -358,12 +349,9 @@ public static class PlanDimensionCoordinator
             return ToDimensionResult(textResult);
         }
 
-        // Сбой записи текста уже записан в Apply; повторную Error не создаём.
         return textResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
     }
 
-    // Информационная строка (не Debug): прогоны с разной отладкой и видимостью должны давать один отпечаток.
-    // Разный отпечаток при тех же настройках алгоритма — недетерминизм конвейера линий, не слоя отладки.
     private static void LogLinesFingerprint(IReadOnlyList<DimLine> rooms, IReadOnlyList<DimLine> perimeter)
     {
         uint hash = DimLineLogText.Fingerprint(rooms.Concat(perimeter));
@@ -388,8 +376,6 @@ public static class PlanDimensionCoordinator
         return new DimensionResult(false, message);
     }
 
-    // Finder → Contour (сдвиг на наружную грань + замыкание углов + Id по Outline) → Offset;
-    // floodGrid не выходит наружу, но нужен обоим шагам для знака «наружу».
     private static IReadOnlyList<DimLine> BuildPerimeter(
         View view,
         IList<Element> collected,

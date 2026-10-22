@@ -4,15 +4,8 @@ namespace CommonUtils.FileSystem;
 
 public static class FileCleaner
 {
-    /// <summary>
-    /// Удаляет существующий файл.
-    /// failureLevel — уровень лога при сбое удаления; по умолчанию LogLevel.Error,
-    /// но для best-effort очистки (например, task-файла после успешной записи ResultFile) передаётся
-    /// LogLevel.Warning, т.к. сбой не влияет на уже выполненную команду.
-    /// </summary>
     public static void DeleteExistsFile(string filePath, ILogger? logger = null, LogLevel failureLevel = LogLevel.Error)
     {
-        // File.Delete молча пропускает отсутствующий файл (no exception) — guard File.Exists избыточен и даёт TOCTOU.
         try
         {
             File.Delete(filePath);
@@ -23,7 +16,6 @@ public static class FileCleaner
         }
     }
 
-    /// <summary>Подставляет готовый временный файл на место целевого без окна, когда целевого файла нет.</summary>
     public static void MoveOver(string tempPath, string destination)
     {
         if (File.Exists(destination))
@@ -36,8 +28,6 @@ public static class FileCleaner
         }
     }
 
-    /// <summary>Удаляет файлы в директории, которые не изменялись дольше указанного числа дней.
-    /// searchPattern — опциональный фильтр имён (например "*.log").</summary>
     public static void CleanupFilesByAge(string directory, int maxAgeDays, string searchPattern = "*")
     {
         if (Directory.Exists(directory))
@@ -53,7 +43,6 @@ public static class FileCleaner
         }
     }
 
-    /// <summary>Пытается удалить временную директорию без срыва основной операции.</summary>
     public static bool TryDeleteDirectory(string directory, ILogger logger)
     {
         const int delayMs = 500;

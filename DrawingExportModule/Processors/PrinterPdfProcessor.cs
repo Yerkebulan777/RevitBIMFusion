@@ -15,7 +15,6 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace DrawingExportModule.Processors;
 
-/// <summary>PDF-экспорт через виртуальный принтер.</summary>
 public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, SheetExportService service, PaperSizeManager manager) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Pdf;
@@ -23,8 +22,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     protected override ExportResult ExportCore(UIDocument uidoc, IReadOnlyCollection<SheetModel> sheets, ExportRequest request)
     {
-        // WHY: itextsharp резолвится только из папки add-in. Грузим до печати, иначе минуты
-        // печати заканчиваются FileNotFound на склейке. Пока PDF нет — сборок в домене нет.
         if (!AssemblyResolver.TryLoadBundled(PdfFilesMerger.AssemblyNames, out string? stackFailure))
         {
             logger.LogError("PDF assemblies: {Failure}", stackFailure);
@@ -51,7 +48,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
                 foreach (SheetFormatGroup group in groups)
                 {
-                    // Первая ошибка группы — конец выполнения: остальные группы не печатаем, merge не вызываем.
                     error = TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, request);
                     if (error is not null)
                     {
@@ -61,11 +57,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
                 var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
 
-                // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
                 if (printed.Count != sheets.Count)
                 {
 
-                    // Инвариант контракта: нет частичного успеха — merge только при полном наборе листов.
                     return ExportResult.Failure(
                         SheetExportService.BuildIncompleteBatchMessage(
                             new BatchFailureSpec(
@@ -174,7 +168,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    /// <summary>Список ненапечатанных листов (до 30 + «и ещё N») — вокабулярий печати, только у PDF.</summary>
     private static string BuildMissingSheetsDetails(IReadOnlyCollection<SheetModel> sheets)
     {
         List<string> missing = [.. sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber)];
@@ -187,7 +180,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    /// <summary>Порядок merge — важная диагностика; одна Log* запись.</summary>
     private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)
     {
         string detail = string.Join(Environment.NewLine, ordered.Select((sheet, i) =>

@@ -3,18 +3,13 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Отладочные DetailLine на плане (общий helper — без дублирования в сервисах).</summary>
 public static class DebugLineHelper
 {
     public const int ThinWeight = 1;
 
-    /// <summary>Подкатегория «Линии» по имени (создаётся при первом вызове). Требует открытой транзакции.</summary>
     public static ElementId EnsureLineStyle(Document doc, string styleName, Color? color = null)
         => EnsureLineCategory(doc, styleName, color).GetGraphicsStyle(GraphicsStyleType.Projection).Id;
 
-    /// <summary>Удаляет отладочные линии прежнего запуска на этом виде — только помеченные
-    /// своими подкатегориями, в том числе скрытые. Пользовательские detail-линии не трогает.
-    /// Требует открытой транзакции.</summary>
     public static void RemovePreviousDebugLines(Document doc, View view, ILogger? logger = null, IReadOnlyCollection<string>? extraStyleNames = null)
     {
         var styleIds = new HashSet<ElementId>();
@@ -30,7 +25,6 @@ public static class DebugLineHelper
         }
 
         ICollection<ElementId> stale;
-        // WHY: сборщик вида не возвращает скрытую подкатегорию, и прошлый прогон остаётся под новым.
         using (FilteredElementCollector collector = doc.CollectOwnedByView(view))
         {
             stale =
@@ -52,7 +46,6 @@ public static class DebugLineHelper
     }
 
 
-    /// <summary>Стиль и переопределения графики для серии отладочных линий (создаётся один раз на прогон).</summary>
     public readonly struct PlanDebugLineAppearance
     {
         internal PlanDebugLineAppearance(Element lineStyle, OverrideGraphicSettings overrides)
@@ -66,8 +59,6 @@ public static class DebugLineHelper
         public OverrideGraphicSettings Overrides { get; }
     }
 
-    /// <summary>Подкатегория «Линии», цвет и толщина для <see cref="TryDraw(Document, View, Line, PlanDebugLineAppearance)"/>.
-    /// Требует открытой транзакции.</summary>
     public static PlanDebugLineAppearance CreateAppearance(
         View view,
         string styleName,
@@ -76,7 +67,6 @@ public static class DebugLineHelper
         bool showCategory = true)
     {
         Category category = EnsureLineCategory(view.Document, styleName, color);
-        // WHY: новый стиль в VG шаблона вида выключен — DetailLine создаётся, на кладочном плане не виден.
         if (showCategory)
         {
             ShowCategory(view, category);
@@ -97,7 +87,6 @@ public static class DebugLineHelper
             ? subCategories.get_Item(styleName)
             : doc.Settings.Categories.NewSubcategory(lines, styleName);
 
-        // WHY: цвет в списке «Линии» задаётся один раз. Повторный прогон не затирает уже стоящий.
         if (!exists && color is not null)
         {
             category.LineColor = color;

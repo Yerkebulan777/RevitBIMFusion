@@ -1,9 +1,5 @@
-// WHY: namespace должен быть Autodesk.Revit.DB — иначе tes-linked Compile Include
-// не видит XYZ, а Code Cleanup убирает global using как «неиспользуемый».
 namespace Autodesk.Revit.DB;
 
-// Tes-linked stand-in Autodesk.Revit.DB.XYZ: тот же контракт, что у Revit API.
-// Add-in собирается с настоящим XYZ; этот тип виден только AutoDimensionModule.Tests.
 public sealed class XYZ : IEquatable<XYZ>
 {
     public const double ComparisonTolerance = 1e-9;

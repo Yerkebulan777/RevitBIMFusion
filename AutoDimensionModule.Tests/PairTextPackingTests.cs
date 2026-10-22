@@ -126,7 +126,6 @@ public class PairTextPackingTests
         Assert.Contains("TextMargin=0.25; DensityRows=0.5 (вне суммы)", merge.Factors());
     }
 
-    // t: абсолютный запас перед подписями линии. ≤ 250 мм — −1, ≥ 750 мм или без препятствий — 1, между — линейно.
     [Theory]
     [InlineData(0, -1)]
     [InlineData(100, -1)]
@@ -147,7 +146,6 @@ public class PairTextPackingTests
     {
         Assert.Equal(0, PairTextPacking.AbsoluteMargin(default));
         Assert.Equal(1, PairTextPacking.AbsoluteMargin(Margin(double.PositiveInfinity)));
-        // Дальняя стена за пределом PairWallBufferMaxMm (750) равна свободному месту.
         Assert.Equal(1, PairTextPacking.AbsoluteMargin(Margin(3000)));
         Assert.Equal(-1, PairTextPacking.AbsoluteMargin(Margin(249.6, rows: 5, density: -1)));
     }
@@ -296,7 +294,6 @@ public class PairTextPackingTests
     [InlineData(0.5)]
     public void ForecastStripsNeverStartBelowTheAxis(double typeOffset)
     {
-        // Как PackingMetrics: отступ типа в нижнем паде эталона плюс подъём GlyphLift.
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 1, typeOffset: typeOffset).AnchoredAtLine(typeOffset);
         var scorer = new PairTextPacking();
         LabelQuad[] quads = scorer.Evaluate([0, 10], Frame, metrics, [Wall(10)], [3], includeForecast: true).Forecast;
@@ -460,8 +457,6 @@ public class PairTextPackingTests
         double top = Metrics.GlyphLift + Metrics.Height + LabelLayoutConfig.DefaultRowPitch(Metrics.Height);
         var wall = new PairTextPacking.Segment(new(9, top + gapMm / 304.8), new(11, top + gapMm / 304.8));
         var result = Evaluate(new PairTextPacking(), [0, 10, 10.1, 20], Frame, Metrics, [wall]);
-        // Стена занимает 2 фута из области длиной 10,35 фута; остальная область свободна.
-        // Свободная часть упирается в предел 750 мм.
         double meanGapMm = 750 - (750 - gapMm) * 2 / 10.35;
         Assert.Equal(2, result.Rows);
         Assert.Equal(meanGapMm, GapMm(result), 6);
@@ -490,6 +485,5 @@ public class PairTextPackingTests
 
     private static PairTextPacking.Segment Wall(double y) => new(new(-10, y), new(30, y));
 
-    // Запас за текстом в мм; нет препятствий — +∞.
     private static double GapMm(PairTextPacking.Result result) => result.Space.GapFt * 304.8;
 }

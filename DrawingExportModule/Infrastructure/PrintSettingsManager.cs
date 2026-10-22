@@ -7,14 +7,10 @@ using SysPaperSize = System.Drawing.Printing.PaperSize;
 
 namespace DrawingExportModule.Infrastructure;
 
-/// <summary>Настройки печати.</summary>
 public static class PrintSettingsManager
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
-    /// <summary>
-    /// Устанавливает печать для группы.
-    /// </summary>
     public static void SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName, bool isColorEnabled)
     {
         PrintManager printManager = doc.PrintManager;
@@ -31,7 +27,6 @@ public static class PrintSettingsManager
     }
 
 
-    // Повторно применяется после printer drift.
     private static void ConfigureInSession(PrintManager printManager, PaperSize revitPaperSize, PageOrientationType orientation, bool isColorEnabled)
     {
         IPrintSetting printSetting = EnsureInSessionPrintSetting(printManager);
@@ -49,9 +44,6 @@ public static class PrintSettingsManager
     }
 
 
-    /// <summary>Apply с проверкой забронированного принтера.
-    /// PrintManager.Apply() может фиксировать настройки печати в документе — требует открытой транзакции,
-    /// иначе следующий doc.Regenerate() падает с "Modification of the document is forbidden".</summary>
     private static void ApplyWithInvariant(Document doc, PrintManager printManager, string expectedPrinterName, Action reapplySettings)
     {
         _ = TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply);
@@ -79,7 +71,6 @@ public static class PrintSettingsManager
     }
 
 
-    /// <summary>Сохраняет named PrintSetting.</summary>
     private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName, string expectedPrinterName, Action configureInSession)
     {
         SaveAs(doc, printManager, settingName);
@@ -92,7 +83,6 @@ public static class PrintSettingsManager
     }
 
 
-    /// <summary>Перезаписывает named PrintSetting.</summary>
     private static void SaveAs(Document doc, PrintManager printManager, string settingName)
     {
         PrintSetting? existing = new FilteredElementCollector(doc)
@@ -115,16 +105,12 @@ public static class PrintSettingsManager
 
     public static void EnsureSelected(PrintManager printManager, string printerName)
     {
-        // WHY: always rebind — skip leaves stale driver, SubmitPrint true, no file.
         _ = EnsureInSessionPrintSetting(printManager);
         printManager.SelectNewPrintDriver(printerName);
 
         _logger.LogInformation("Printer switched: {Printer}", printerName);
     }
 
-    /// <summary>
-    /// Устанавливает на временные сессионные настройки (PrintSetup.InSession).
-    /// </summary>
     private static IPrintSetting EnsureInSessionPrintSetting(PrintManager printManager)
     {
         PrintSetup printSetup = printManager.PrintSetup;
@@ -143,18 +129,15 @@ public static class PrintSettingsManager
         throw new InvalidOperationException("Cannot initialize Revit print subsystem. Ensure a printer is installed and selected.");
     }
 
-    // Revit requires PaperPlacement, ZoomType, etc. before their dependent params.
     private static void ApplyQualityParameters(PrintParameters printParams)
     {
 #if REVIT2025 || REVIT2026
-        // Revit API: PaperPlacementType.Margins устарел (2026) — используйте LowerLeft.
         printParams.PaperPlacement = PaperPlacementType.LowerLeft;
 #else
         printParams.PaperPlacement = PaperPlacementType.Margins;
 #endif
         printParams.MarginType = MarginType.PrinterLimit;
 
-        // Revit API: ZoomType перед Zoom. Масштаб печати всегда 100%; fit — ViewHelper.TryOpenZoomAndRefreshSheet.
         printParams.ZoomType = ZoomType.Zoom;
         printParams.Zoom = 100;
 

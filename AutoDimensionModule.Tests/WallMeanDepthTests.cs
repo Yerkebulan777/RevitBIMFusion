@@ -38,7 +38,6 @@ public sealed class WallMeanDepthTests
         PlanWallAxes.Axis Wall(double start, double length, double depth) => new(along * start + normal * (8 + depth), along, length, 0);
         PlanWallAxes.Axis[] walls = [Wall(20, 10, 6), Wall(22, 4, 2), Wall(24, 4, 1), Wall(20, 10, -1)];
 
-        // 4 фута × 6 + 2 фута × 2 + 4 фута × 1, делённые на 10 футов.
         Assert.Equal(975, PlanWallAxes.FaceGapMm(line, walls));
         Assert.Equal(975, PlanWallAxes.AxisMeanGapMm(line, Enumerable.Reverse(walls).ToArray()));
     }

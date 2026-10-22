@@ -2,27 +2,8 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Заменяет тесселяцию дуговой стены прямыми участками, описанными вокруг дуги.
-/// Пайплайн WallContourRayCloser построен на прямых осях и углах: соседние хорды
-/// тесселяции почти параллельны, поэтому не проходят minTurnSin как партнёры по углу и не
-/// дают ни одной стороны контура — дуга выпадает из кольца.
-/// Форма замены — по углу поворота дуги. Дуга в углу здания (поворот ≥ minTurnSin):
-/// касательные на концах продлеваются до пересечения — острый угол из двух сторон, коллинеарных
-/// примыкающим стенам. Пологая дуга-эркер: описанный полупрямоугольник — стойка по глубине
-/// выступа, полка по хорде, стойка обратно.
-/// </summary>
 public static class WallContourCurveBoxer
 {
-    /// <summary>
-    /// Каждый источник из нескольких связанных участков → прямые стороны описанной фигуры.
-    /// Прямые источники и одиночные участки возвращаются как есть.
-    /// segments — сырые осевые участки (порядок тесселяции внутри источника сохранён);
-    /// maxBulge — глубина выступа, ниже которой пологая дуга схлопывается в одну хорду — стойки
-    /// короче порога не несут смысла и упираются в short curve tolerance; minTurnSin — мин. |sin| угла
-    /// между касательными на концах для угловой дуги, ниже — дуга считается пологой;
-    /// tolerance — допуск нулевой длины и разрыва цепочки.
-    /// </summary>
     public static IReadOnlyList<WallContourSourceSegment> BoxCurvedRuns(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxBulge,
@@ -56,7 +37,6 @@ public static class WallContourCurveBoxer
         return result;
     }
 
-    /// <summary>Участки идут подряд по тесселяции: конец предыдущего совпадает с началом следующего.</summary>
     private static bool IsConnectedChain(List<WallContourSourceSegment> run, double tolerance)
     {
         for (int index = 1; index < run.Count; index++)
@@ -85,7 +65,6 @@ public static class WallContourCurveBoxer
 
         if (chordLength <= tolerance)
         {
-            // Замкнутая на себя цепочка (полный круг) — описанной фигуры нет.
             return run;
         }
 
@@ -94,8 +73,6 @@ public static class WallContourCurveBoxer
             return run;
         }
 
-        // Угол по касательным — только для скругления угла здания: поворот в [minTurnSin, 90°].
-        // За 90° (апсида, эркер) касательные расходятся и пересекаются шипом далеко от дуги.
         bool cornerShaped = Math.Abs(PlanarMath.CrossZ(startTangent, endTangent)) >= minTurnSin
             && startTangent.DotProduct(endTangent) >= 0;
 
@@ -123,12 +100,6 @@ public static class WallContourCurveBoxer
         return true;
     }
 
-    /// <summary>
-    /// Касательные на концах дуги. Хорда — секущая: её направление совпадает с касательной
-    /// в середине хорды, а не на торце. При равномерной тесселяции направление поворачивается на
-    /// одинаковый угол за хорду, поэтому касательная на торце = крайняя хорда, довёрнутая на
-    /// половину шага поворота наружу.
-    /// </summary>
     private static bool TryEndTangents(
         List<WallContourSourceSegment> run,
         double tolerance,
@@ -161,10 +132,6 @@ public static class WallContourCurveBoxer
         return new XYZ((vector.X * cos) - (vector.Y * sin), (vector.X * sin) + (vector.Y * cos), 0);
     }
 
-    /// <summary>
-    /// Пересечение касательных: угол должен лежать впереди начальной касательной и позади конечной,
-    /// иначе дуга «вывернута» и острый угол её не описывает.
-    /// </summary>
     private static bool TryTangentCorner(
         XYZ start,
         XYZ startTangent,
@@ -210,7 +177,6 @@ public static class WallContourCurveBoxer
 
         if (Math.Abs(signedBulge) <= maxBulge)
         {
-            // Выступ в пределах порога — дуга и есть своя хорда.
             return [new WallContourSourceSegment(sourceId, chordStart, chordEnd, chordDirection, width)];
         }
 

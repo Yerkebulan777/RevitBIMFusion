@@ -18,7 +18,6 @@ public class FileCleanerTests
         Assert.False(Directory.Exists(directory));
     }
 
-    // Сбой удаления на любой ОС: по пути лежит файл, а не папка. Не бросает — false и предупреждение, файл на месте.
     [Fact]
     public void TryDeleteDirectoryLogsWarningWhenDeleteFails()
     {
@@ -41,8 +40,6 @@ public class FileCleanerTests
         }
     }
 
-    // Открытый на чтение файл: Windows не даёт удалить папку — false и предупреждение.
-    // POSIX удаляет запись каталога и при открытом файле — папка удаляется без предупреждений.
     [Fact]
     public void TryDeleteDirectoryLogsWarningWhenChildFileIsLocked()
     {
@@ -65,7 +62,6 @@ public class FileCleanerTests
         }
     }
 
-    // ReadOnly-файл: на Windows папка не удаляется — false и предупреждение, без исключения. В POSIX атрибут удалению не мешает.
     [Fact]
     public void TryDeleteDirectoryDoesNotThrowWhenChildIsReadOnly()
     {
@@ -92,7 +88,6 @@ public class FileCleanerTests
         }
     }
 
-    // Windows не удаляет папку с открытым или ReadOnly-файлом; в POSIX ни то ни другое удалению не мешает.
     private static void AssertBlockedOnlyOnWindows(bool deleted, string directory, TestLogger logger)
     {
         bool blocked = OperatingSystem.IsWindows();

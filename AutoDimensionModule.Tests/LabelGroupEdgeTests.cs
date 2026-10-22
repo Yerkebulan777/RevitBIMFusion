@@ -4,13 +4,11 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Край группы коротких у длинного соседа: порядок мест и повтор напарника.
 public sealed class LabelGroupEdgeTests
 {
     private static LayoutLabel Label(int sequence, double x, double length) =>
         new(sequence, 0, sequence, length, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "g", CharCount: 3);
 
-    // Fit, два коротких, Fit: у крайних коротких направление наружу, длинные соседи длиной neighbor.
     private static LayoutLabel[] Pair(double neighbor, double rightLength = 0.7) =>
     [
         Label(0, 0, neighbor),
@@ -31,7 +29,6 @@ public sealed class LabelGroupEdgeTests
         Assert.All(slots, candidate => Assert.True(candidate.AlongShift > 0));
         Assert.All(slots.Take(5), candidate => Assert.Equal((1, 1), (candidate.Row, candidate.Side)));
         Assert.Equal(5, slots.Take(5).Select(candidate => candidate.Step).Distinct().Count());
-        // Ряды 1…3 своей стороны, затем 1…3 обратной, затем 4…MaxRows своей, затем 4…MaxRows обратной.
         Assert.Equal((1, -1), (slots[15].Row, slots[15].Side));
         Assert.Equal((4, 1), (slots[30].Row, slots[30].Side));
         Assert.Equal((4, -1), (slots[30 + ((LabelLayoutConfig.MaxRows - 3) * 5)].Row, slots[30 + ((LabelLayoutConfig.MaxRows - 3) * 5)].Side));
@@ -48,8 +45,6 @@ public sealed class LabelGroupEdgeTests
         Assert.All(slots.Skip(5), candidate => Assert.Equal(0, candidate.Row));
     }
 
-    // Справа всё занято стеной: правый край остаётся на штатном, левый встаёт наружу, правый — над ним.
-    // Партнёр — край цепочки (LineShort): связь двусторонняя, длинный ставится первым и повторяется над ним.
     [Fact]
     public void BlockedGroupEdgeRetriesOverChainEdgePartner()
     {

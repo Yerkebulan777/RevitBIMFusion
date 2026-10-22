@@ -25,14 +25,11 @@ internal readonly record struct XyBox(double MinX, double MinY, double MaxX, dou
         Math.Max(MaxX, other.MaxX),
         Math.Max(MaxY, other.MaxY));
 
-    // gap > 0: касание ближе зазора — не пересечение. 1e-9 — допуск раскладки текста.
     internal bool Intersects(XyBox other, double gap = 1e-9) =>
         MinX + gap < other.MaxX && MaxX - gap > other.MinX
         && MinY + gap < other.MaxY && MaxY - gap > other.MinY;
 }
 
-// Равномерная сетка AABB: Visit возвращает только ячейки, которые могут пересечься с запросом.
-// Ложные срабатывания допустимы; окончательное решение — предикат вызывающего.
 internal sealed class PlanXyIndex(double cellSize)
 {
     private const int MaxCells = 256;
@@ -105,7 +102,6 @@ internal sealed class PlanXyIndex(double cellSize)
             return true;
         });
 
-    // false — visitor вернул false (ранний выход); true — обошли всех кандидатов.
     internal bool Visit(XyBox query, Func<int, bool> visitor)
     {
         query = XyBox.FromUnordered(query.MinX, query.MinY, query.MaxX, query.MaxY);

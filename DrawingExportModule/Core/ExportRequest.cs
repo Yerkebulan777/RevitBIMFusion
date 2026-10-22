@@ -5,9 +5,6 @@ using RevitUtils.Helpers;
 
 namespace DrawingExportModule.Core;
 
-/// <summary>
-/// Запрос на экспорт
-/// </summary>
 public sealed record ExportRequest
 {
     public required ExportType ExportType { get; init; }
@@ -21,7 +18,6 @@ public sealed record ExportRequest
 
     internal string DwgCompleteMarkerPath => Path.Combine(ExportDirectoryPath, ".rbf-dwg-export-complete");
 
-    /// <summary>Канонический выходной файл (PDF/NWC/IFC/DATA). Также создаёт ExportDirectory.</summary>
     public string? OutputFilePath
     {
         get
@@ -54,7 +50,6 @@ public sealed record ExportRequest
 
     internal const string DataFopExtension = ".txt";
 
-    // WHY: первый элемент — ResultFile; остальные — sidecar, без которых Worker skip запрещён.
     private string[] FileOutputExtensions => ExportType switch
     {
         ExportType.Pdf => [".pdf"],
@@ -64,7 +59,6 @@ public sealed record ExportRequest
         _ => [],
     };
 
-    /// <summary>База, секция и имя файла — из одного пути RVT (стем без суффикса "_{пользователь}").</summary>
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitUsername)
     {
         string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName, out string? subfolder);
@@ -81,7 +75,6 @@ public sealed record ExportRequest
         };
     }
 
-    /// <summary>Путь — центральная модель, иначе PathName; имя — стем того же пути.</summary>
     public static ExportRequest FromDocument(Document doc, ExportType exportType)
     {
         string path = FilePathHelper.GetCentralModelPath(doc);
@@ -93,7 +86,6 @@ public sealed record ExportRequest
         outputPath = string.Empty;
         TimeSpan maxAge = TimeSpan.FromDays(30);
 
-        // WHY: DWG пишет листы в папку {RevitFileName}/, а не один файл {RevitFileName}.dwg.
         if (ExportType == ExportType.Dwg)
         {
             string directory = ExportDirectoryPath;

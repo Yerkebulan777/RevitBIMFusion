@@ -5,10 +5,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Угол — пробник в вершине, не чужой BoundaryElementId.
 internal static class DimensionLineIds
 {
-    // Стык угла: концы ближе CornerJoinMm.
     private static double EndpointJoin => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
 
     internal readonly record struct BoundSegment(XYZ Start, XYZ End);

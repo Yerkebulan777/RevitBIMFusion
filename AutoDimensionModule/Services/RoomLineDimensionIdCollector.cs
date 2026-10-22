@@ -5,12 +5,10 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// BoundId и Outline-полоса; Id углов уже собраны на этапе 05.
 internal static class RoomLineDimensionIdCollector
 {
     private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm);
 
-    // После шагов плана: очистка Id победителя малого помещения и полоса Outline.
     public static List<DimLine> Attach(
         IReadOnlyList<DimLine> lines,
         PlanHostSnapshot hosts)
@@ -34,7 +32,6 @@ internal static class RoomLineDimensionIdCollector
         return result;
     }
 
-    // Ось прямых стен вида по Id. Дуга и колонна сюда не входят: их Id остаётся.
     private static Dictionary<long, XYZ> WallDirections(PlanHostSnapshot hosts)
     {
         var directions = new Dictionary<long, XYZ>();
@@ -49,7 +46,6 @@ internal static class RoomLineDimensionIdCollector
         return directions;
     }
 
-    // Уникальные BoundaryElementId линии (свои, Id угла и Id, забранные Shared), без Outline.
     internal static IReadOnlyList<long> CollectBoundElementIds(DimLine line)
         => [.. new SortedSet<long>(line.BoundaryElementIds.Select(ElementIdHelper.GetRaw))];
 }

@@ -24,7 +24,6 @@ internal static class LabelBatchLayout
         internal int OversizedObstacleCount;
     }
 
-    // indexes — индексы препятствий между вызовами (план размещения раскладывает те же списки сотни раз); сетка влияет только на скорость.
     internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null)
     {
         if (labels.Count == 0)
@@ -123,8 +122,6 @@ internal static class LabelBatchLayout
                 return fit;
             }
 
-            // Края вне помещения всех цепочек — раньше остальных коротких: при коллизии место наружу за краем.
-            // Колонка края — RowShort, поэтому LineShort с IgnoresRoom — сам край.
             LabelRole l = batch.Roles[left], r = batch.Roles[right];
             int edge = (r.IgnoresRoom && r.Kind == LabelKind.LineShort).CompareTo(l.IgnoresRoom && l.Kind == LabelKind.LineShort);
             if (edge != 0)
@@ -150,7 +147,6 @@ internal static class LabelBatchLayout
                 return edgeNeighbor;
             }
 
-            // Половина ставится от своего края. Край цепочки занимает место вдоль линии.
             bool leftBack = batch.Roles[left].AlongPreference == AlongDirection.Negative;
             bool rightBack = batch.Roles[right].AlongPreference == AlongDirection.Negative;
             int direction = leftBack.CompareTo(rightBack);
@@ -169,7 +165,6 @@ internal static class LabelBatchLayout
         var done = new bool[order.Length];
         foreach (int first in order)
         {
-            // Пара коротких: длинный текст — первым; остальной порядок не трогаем.
             int partner = batch.Roles[first].GroupPartnerIndex;
             if (partner >= 0 && !done[partner] && !batch.ChainEdges.Contains(first) && !batch.EdgeAnchors.ContainsKey(first)
                 && batch.Labels[partner].Length > batch.Labels[first].Length)
@@ -203,7 +198,6 @@ internal static class LabelBatchLayout
         {
             placed.Add(i, chosen.Envelope);
             RememberColumn(batch, i, chosen);
-            // Напарник из пары не нашёл места раньше — пробуем над только что поставленным.
             if (partnerDone && batch.Placements[partner] is null && !TryMovedEdge(batch, partner, out _, out _))
             {
                 placed.Remove(partner);
@@ -215,12 +209,10 @@ internal static class LabelBatchLayout
         }
         else if (!(partnerDone && batch.Placements[partner] is { } anchor && TryBeside(batch, i, anchor, placed)))
         {
-            // Неразмещённая подпись остаётся на штатном месте в Revit.
             placed.Add(i, batch.Defaults[i].Envelope);
         }
     }
 
-    // Над уже стоящим напарником: столбик или ёлочка выше его ряда, до MaxRows. Не хуже напарника по помещению, как в TrySwapColumn.
     private static bool TryBeside(Batch batch, int i, LabelCandidate anchor, PlanXyIndex placed)
     {
         LayoutLabel label = batch.Labels[i];
@@ -268,7 +260,6 @@ internal static class LabelBatchLayout
         LayoutLabel label = batch.Labels[i];
         if (edge is not null)
         {
-            // Фактический сдвиг края важнее помещения и роли соседа; столбик выравнивается по позиции текста.
             double shift = (edge.Position - label.DefaultPosition).Dot(label.Along);
             batch.Traces[i].Role = batch.Roles[i] with { Preferred = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive };
             LabelCandidate anchor = edge with { AlongShift = shift };
@@ -301,15 +292,12 @@ internal static class LabelBatchLayout
             }
         }
 
-        // Fit: места нет ни на линии, ни в рядах — штатная всё равно в модели; держим её препятствием для следующих.
         if (LabelClassifier.IsFit(label))
         {
             batch.Placements[i] = batch.Defaults[i];
         }
     }
 
-    // Столбик встаёт перед своими того же уровня: внутри помещения раньше, чем снаружи. Свои места упорядочены по кольцу,
-    // поэтому ближнее место вне помещения может стоять раньше дальнего внутри; столбик снаружи — перед первым таким местом.
     private static IEnumerable<LabelCandidate> RoomFirst(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
     {
         foreach (LabelCandidate candidate in ColumnSide(column, outside: false))
@@ -377,9 +365,6 @@ internal static class LabelBatchLayout
         return candidates;
     }
 
-    // Столбик из двух: выноски не дают второму встать выше первого, потому что он дальше по сдвигу.
-    // Второй занимает ряд первого, первый — ряд выше (ряд выше, чем у соседа, выносками не пересекается).
-    // Ёлочка: те же ряды, сдвиг — колонка или ±AlongPitch (как HerringboneCandidates).
     private static bool TrySwapColumn(Batch batch, int i, PlanXyIndex placed)
     {
         int group = batch.Roles[i].StackGroupId;
@@ -446,7 +431,6 @@ internal static class LabelBatchLayout
             return;
         }
 
-        // Колонка — тот же сдвиг; ёлочка — в пределах одного шага AlongPitch.
         LayoutLabel label = batch.Labels[i];
         double alongSlack = LabelLayoutConfig.UsesHerringbone(label.CharCount)
             ? label.AlongPitch + LabelLayoutConfig.GeometryTolerance
@@ -466,7 +450,6 @@ internal static class LabelBatchLayout
         {
             double direction = role.LineDirections == AlongDirection.Positive ? 1 : -1;
             double gap = (neighbor.Frame.Center - candidate.Frame.Center).Dot(batch.Labels[i].Along) * direction;
-            // WHY: свободная рамка за длинным соседом всё равно перепрыгивает через его размер.
             if (gap + LabelLayoutConfig.GeometryTolerance < candidate.Frame.HalfWidth + neighbor.Frame.HalfWidth)
             {
                 trace.Reject(candidate, role.LineNeighborIndex);
@@ -491,7 +474,6 @@ internal static class LabelBatchLayout
         return true;
     }
 
-    // Id уже стоящей подписи, с которой конфликтует место, иначе −1.
     private static int PlacedBlocker(Batch batch, LabelCandidate candidate, PlanXyIndex placed)
     {
         XyBox reach = candidate.Envelope.Expand(LabelLayoutConfig.GeometryTolerance);

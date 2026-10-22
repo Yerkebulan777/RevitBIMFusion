@@ -5,7 +5,6 @@ namespace AutoDimensionModule.Tests;
 
 public class WholeMmWithinTests
 {
-    // Координаты лога −5615 и −6115: в футах зазор чуть больше 500 мм, целыми мм — ровно порог.
     [Fact]
     public void CoordinatesOnTheThresholdCountEvenWhenFeetExceedIt()
     {

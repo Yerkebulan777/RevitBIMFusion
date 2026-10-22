@@ -7,7 +7,6 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelRoomAlongTests
 {
-    // Край цепочки — наружу, RoomAlong не разворачивает его к комнате.
     [Fact]
     public void ChainEdgeGoesOutwardDespiteRoomAlong()
     {
@@ -22,7 +21,6 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(LabelKind.LineShort, roles[0].Kind);
     }
 
-    // Сосед края остаётся в столбике вне помещения; край группы у Fit ищет отдельно.
     [Fact]
     public void ChainEdgeOutsideTheRoomTakesOutwardLineAndNeighbourStacksOverIt()
     {
@@ -41,7 +39,6 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(result.Placements[0]!.Position.X, result.Placements[1]!.Position.X, 9);
     }
 
-    // Сосед следует сдвинутому краю, даже если столбик выходит из помещения.
     [Fact]
     public void NeighbourInsideTheRoomFollowsMovedEdgeOutsideRoom()
     {
@@ -56,7 +53,6 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(1, result.Placements[1]!.OutOfRoom);
     }
 
-    // Центры в помещении (RoomAlong нет), но сдвиг к краю выводит за комнату: столбик края сначала пробует сторону края, а не вглубь.
     [Fact]
     public void EdgeStackTriesEdgeSideBeforeTheRoom()
     {
@@ -74,11 +70,9 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(1, first.OutOfRoom);
     }
 
-    // Внутренние половины группы между длинными идут к своим концам: помещение не разворачивает одну на другую («50 50» рядом).
     [Fact]
     public void InnerGroupHalvesKeepDirectionOverRoom()
     {
-        // Комната кончается правее второй половины: место справа от неё вне помещения, слева — внутри.
         static bool LeftRoom(LabelPoint point) => point.X < 12.5;
         LayoutLabel[] chain =
         [
@@ -121,7 +115,6 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(AlongDirection.Positive, roles[1].AlongPreference);
     }
 
-    // Край цепочки B вне помещения ставится раньше короткого цепочки A, хотя A раньше по ChainId: место наружу — за краем.
     [Fact]
     public void EdgeOutsideRoomTakesItsSlotBeforeShortsOfEarlierChains()
     {
@@ -137,7 +130,6 @@ public sealed class LabelRoomAlongTests
         Assert.True(result.Placements[1]!.AlongShift < 0);
     }
 
-    // RoomAlong не разворачивает столбик; край группы у Fit в столбик не входит.
     [Fact]
     public void EdgeColumnGoesOutwardDespiteRoomAlong()
     {
@@ -159,7 +151,6 @@ public sealed class LabelRoomAlongTests
         Assert.Equal(roles[2].StackGroupId, roles[3].StackGroupId);
     }
 
-    // Широкую стену обходит расширенный поиск RoomAlong на линии — без перехода в ряд.
     [Fact]
     public void RoomAlongEdgeClearsWallOnTheLineTowardRoom()
     {

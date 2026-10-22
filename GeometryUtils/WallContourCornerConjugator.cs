@@ -2,17 +2,10 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Сопряжение углов: попарные пересечения у торцов + жадный tip↔tip bridge для незакрытых hang.
-/// </summary>
 internal static class WallContourCornerConjugator
 {
     private const double ParallelEpsilon = 1e-9;
 
-    /// <summary>
-    /// Для каждого конца участка ищет ближайшее пересечение с любой непараллельной осью
-    /// (не только с соседом в жадной цепочке — после merge коллинеарных это критично).
-    /// </summary>
     public static CornerParams ConjugateAllPairs(
         IReadOnlyList<OrientedSegment> segments,
         double maxExtension,
@@ -64,7 +57,6 @@ internal static class WallContourCornerConjugator
                     continue;
                 }
 
-                // Торец = в пределах maxExtension от tip; mid длинной стены (L>2×ray) по-прежнему не угол.
                 if (!PlanarMath.IsNearEndpoint(onLeft, left.Length, maxExtension)
                     || !PlanarMath.IsNearEndpoint(onRight, right.Length, maxExtension))
                 {
@@ -80,13 +72,6 @@ internal static class WallContourCornerConjugator
         return new CornerParams(startParam, endParam, closeRing);
     }
 
-    /// <summary>
-    /// Жадный tip↔tip bridge для пар висящих tip в пределах maxExtension, где line-intersection не закрыл угол.
-    /// Пара допустима только если оба tip ещё без угла (null startParam/endParam).
-    /// coincidentTip — зазор, при котором торцы считаются совпавшими. Такая пара мостится и при повороте
-    /// меньше minTurnSin: пологий излом (касательная сторона дуги ↔ примыкающая стена) — вершина контура,
-    /// а не разрыв фасада. Merge её не берёт (оси не коллинеарны), conjugacy — тоже (почти параллельны).
-    /// </summary>
     public static CornerParams BridgeHangTips(
         IReadOnlyList<OrientedSegment> segments,
         CornerParams corners,
@@ -136,8 +121,6 @@ internal static class WallContourCornerConjugator
                     continue;
                 }
 
-                // Почти параллельные оси мостятся только по совпавшим торцам: разрыв фасада между
-                // ними — не угол, а вершина пологого излома существует только там, где торцы сошлись.
                 if (Math.Abs(PlanarMath.CrossZ(left.Direction, right.Direction)) < minTurnSin && distance > coincidentTip)
                 {
                     continue;
@@ -256,7 +239,6 @@ internal static class WallContourCornerConjugator
         }
     }
 
-    /// <summary>Присваивает пересечение ближайшему концу участка (start или end), не обоим сразу.</summary>
     private static void TryAssignEndpoint(
         int index,
         double parameter,
@@ -303,11 +285,6 @@ internal static class WallContourCornerConjugator
         return true;
     }
 
-    /// <summary>
-    /// Валиден ли угол пары self×other (band / торец / нет hit) — те же проверки, что ConjugateAllPairs.
-    /// true — пересечение существует и находится у торцов обеих осей, но параметр не назначен
-    /// (перебит ближайшим другим углом).
-    /// </summary>
     private static bool DiagnoseConjugacyReject(
         OrientedSegment self,
         OrientedSegment other,

@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Печать листа в файл: подготовка листа и SubmitPrint.</summary>
 public static class SheetPrintHelper
 {
     public static bool TryPrintSheetToFile(UIDocument uidoc, ViewSheet sheet, string outputPath, ILogger? logger = null)
@@ -18,8 +17,6 @@ public static class SheetPrintHelper
 
         PrintManager printManager = uidoc.Document.PrintManager;
 
-        // Revit SubmitPrint бросает "The files already exist!", если PrintToFileName уже на диске
-        // (leftover от прошлого запуска / группы с тем же temp-именем). PDF24 overwrite тут не помогает.
         FileCleaner.DeleteExistsFile(outputPath, logger);
 
         printManager.PrintToFileName = outputPath;

@@ -113,7 +113,6 @@ public class PairPackingMergeTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        // Препятствий нет: запас за текстом полный — TextMargin=1.
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
     }
 
@@ -138,7 +137,6 @@ public class PairPackingMergeTests
         {
             var references = new DimensionReferenceCounter
             {
-                // Склейка с разными соседями даёт разный запас текста: сосед 2 — 250 мм (−1), 3 — 500 мм (0), 4 — 750 мм (1).
                 PackingResult = line =>
                 {
                     long maxId = line.OwnBoundaryElementIds.Max(id => id.Value);
@@ -167,7 +165,6 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.Merge([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
-        // Перегородка между подписями запас не съедает: он полный — TextMargin=1.
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
     }
 
@@ -184,11 +181,9 @@ public class PairPackingMergeTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.Merge([first, second], Context(references));
 
-        // Без контура второй комнаты склейка была бы свободной (TextMargin=1); контур в 200 мм даёт −1.
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=-1;"));
     }
 
-    // Склейка 10 меряется полностью: параллельные стены PerpendicularOnly сняты внутри этапа (Fresh), а не только Settle после него. Порядок внутри Fresh — DimLineContextTests.
     [Fact]
     public void LongMergeScoresMergedLineAfterParallelStrip()
     {
@@ -206,8 +201,6 @@ public class PairPackingMergeTests
         Assert.NotNull(merged.Score);
     }
 
-    // Проводка Greedy: свои стены склейки исключаются из запасной границы — у склейки и у обоих родителей.
-    // Без исключения ящик своей стены спереди ограничил бы глубину (линия без помещений). Глубина видна в отказе pair-score при пороге 5.
     [Fact]
     public void MergeExcludesOwnWallsFromTextBufferFallback()
     {
@@ -262,7 +255,6 @@ public class PairPackingMergeTests
         PlanWallAxes.Axis Wall(double fromMm, double toMm, double depthMm) => new(
             direction * UnitManager.MmToFoot(fromMm) + normal * UnitManager.MmToFoot(depthMm),
             direction, UnitManager.MmToFoot(toMm - fromMm), 0);
-        // Спереди средняя глубина 1000 мм; при открытой половине — (500 + 5000) / 2 = 2750 мм.
         PlanWallAxes.Axis[] walls = openHalf
             ? [Wall(0, 1000, 500), Wall(0, 2000, -4450)]
             : [Wall(0, 1000, 500), Wall(1000, 2000, 1500), Wall(0, 2000, -1618)];

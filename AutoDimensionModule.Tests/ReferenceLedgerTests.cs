@@ -6,13 +6,11 @@ namespace AutoDimensionModule.Tests;
 
 public class ReferenceLedgerTests
 {
-    // Общая стена вдоль X на Y = 0, толщина 200: грани проёма — perp −100…100.
     private const long CommonWall = 10;
 
     [Fact]
     public void CrowdedCorridorGivesOpeningToRoomWithFreeText()
     {
-        // Коридор 625 мм (ρ > 1) и комната 4000 мм (ρ < 1) через общую стену с проёмом 200…400.
         ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
 
@@ -25,7 +23,6 @@ public class ReferenceLedgerTests
     [Fact]
     public void EndFaceGoesToChainWhereItIsInternal()
     {
-        // sparse: торцы 0 и 4000, проём 1000…2000 внутри. dense: торец 1000, внутри 2000.
         ChainFact sparse = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(1000), Jamb(2000), Cross(4000, -3000, -100, 2));
         ChainFact dense = Horizontal(1, 500, Jamb(1000), Jamb(2000), Cross(2300, 100, 3000, 3));
 
@@ -162,7 +159,6 @@ public class ReferenceLedgerTests
 
         Assert.Equal([true, false, true, true], placement.Keep(0));
     }
-    // Подписи по числу цифр: 100 мм на символ.
     private static double Width(int chars) => chars * 100;
 
     private static ChainFact Horizontal(long id, double perpMm, params WitnessFact[] witnesses)

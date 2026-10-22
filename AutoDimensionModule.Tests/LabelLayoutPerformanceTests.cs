@@ -84,12 +84,10 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         LayoutLabel[] labels = Enumerable.Range(0, 80).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, i % 8 is 0 or 4) with
         {
             ChainId = i / 8, Sequence = i % 8,
-            // Длинные короче порога линии: край группы идёт только в ряды, соседа на линии эталон не моделирует.
             Length = i % 8 is 0 or 4 ? 5 : 0.7,
             Along = i / 8 % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
             Normal = i / 8 % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
         }).ToArray();
-        // Эталон проверяет общий поиск, без отдельного правила сдвинутого края: края закреплены свободными Fit.
         labels = [.. labels, .. Enumerable.Range(0, 10).SelectMany(chain => new[]
         {
             Label(80 + chain * 2, 1000 + chain * 100, 1000, true) with { ChainId = chain, Sequence = -1 },
@@ -101,7 +99,6 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             double y = random.Next(8) * 5;
             return new XyBox(x, y, x + 1, y + 4);
         }).ToArray();
-        // Группы по три: пар нет, повтор напарника (LabelBatchLayout.TryBeside) не участвует — эталон его не моделирует.
         Assert.All(LabelClassifier.Classify(labels), role => Assert.Equal(-1, role.GroupPartnerIndex));
         Assert.Equal(Reference(labels, walls), Run(labels, walls).Placements);
     }

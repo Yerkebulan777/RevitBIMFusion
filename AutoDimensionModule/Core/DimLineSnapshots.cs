@@ -4,14 +4,11 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// История сравнения снимков не зависит от видимости и отрисованных ElementId.
 internal sealed class DimLineSnapshots
 {
-    // Сдвиг или растяжение линии, мм, с которого линия считается изменённой. Не настраивается в Settings.
     private const double ChangeMinMm = 3;
     private readonly List<PendingBatch> _batches = [];
     private readonly Dictionary<int, DimLine> _last = [];
-    // null в снимке сохраняет прошлый набор вида; пустой набор снимает все его линии.
     private readonly HashSet<int>[] _previousIds = [[], []];
 
     private readonly record struct PendingBatch(string Style, DimLine[]? Rooms, DimLine[]? Perimeter);
@@ -28,7 +25,6 @@ internal sealed class DimLineSnapshots
 
     internal void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null, bool debugEnabled = true)
     {
-        // Этап без отладки не сдвигает базу сравнения; видимость слоя не участвует.
         if (debugEnabled)
         {
             _batches.Add(new PendingBatch(style, rooms?.ToArray(), perimeter?.ToArray()));
@@ -74,7 +70,6 @@ internal sealed class DimLineSnapshots
                     _ = ids.Add(line.TraceId);
                     string change = Change(line, absorbed, traceIds);
                     entries.Add(new Entry(line, change));
-                    // Мелкий дрейф копится относительно последнего заметного изменения.
                     if (change.Length > 0)
                     {
                         _last[line.TraceId] = line;
@@ -88,7 +83,6 @@ internal sealed class DimLineSnapshots
         _batches.Clear();
     }
 
-    // Пусто — линия не изменилась. Склейка линий перечисляет исходные линии прошлых снимков, минуя промежуточные.
     private string Change(DimLine line, HashSet<int> absorbed, TraceIds traceIds)
     {
         if (!_last.TryGetValue(line.TraceId, out DimLine? previous))
@@ -122,13 +116,11 @@ internal sealed class DimLineSnapshots
         }
     }
 
-    // Партнёры шага 12: " #12,#34".
     private static string DupWith(DimLine line)
         => line.DuplicateWith.Count == 0
             ? string.Empty
             : " " + string.Join(",", line.DuplicateWith.Select(static id => "#" + id));
 
-    // Пусто — периметр. Несколько помещений — через запятую, как в строке склейки.
     internal static string Rooms(DimLine line)
         => line.Rooms.Count == 0
             ? string.Empty

@@ -12,7 +12,6 @@ public static class SheetModelHelper
     private const decimal MaxValidSheetNumber = 1000m;
     private const NumberStyles SheetNumberStyles = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowDecimalPoint;
 
-    /// <summary>Получает модели листов для последующей печати.</summary>
     public static IEnumerable<SheetModel> GetSheetModels(Document doc)
     {
         var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
@@ -72,7 +71,6 @@ public static class SheetModelHelper
 
     private static string NormalizeSheetName(string rawName) => rawName.GetSafeFileName().NormalizeLength();
 
-    /// <summary>Печатаемые листы, видимые в текущей Browser Organization (не placeholder).</summary>
     public static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)
     {
         IEnumerable<ViewSheet> sheets = doc.CollectElements().OfClass<ViewSheet>().Cast<ViewSheet>()
@@ -132,7 +130,6 @@ public static class SheetModelHelper
 
                 if (SheetBrowserSorter.RejectsExport(folderName))
                 {
-                    // WHY: имя папки — буквы, цифры, пробелы, точка и запятая; иначе лист не экспортируется.
                     return null;
                 }
 
@@ -141,7 +138,6 @@ public static class SheetModelHelper
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException)
         {
-            // WHY: GetFolderItems бросает на части листов (часто R2019) — оставляем уже накопленный путь.
         }
 
         return folderPath;

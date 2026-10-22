@@ -5,8 +5,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Угол между finish-хордами. Id угла — пробник в RoomLineDimensionIdCollector, здесь не линкуется.
-// Своя хорда — вдоль X, [0, 10], y = 0.
 public class DimensionLineIdsRoomTests
 {
     private static DimensionLineIds.BoundSegment Horz(double x0 = 0, double x1 = 10, double y = 0) =>

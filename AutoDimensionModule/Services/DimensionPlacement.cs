@@ -25,10 +25,8 @@ internal sealed record DimensionPlacementResult(
     List<(DimLine Source, Dimension Dimension)> Created,
     DimLine[] Lines);
 
-// Create только TryCreateDimension. Транзакция, политика и раскладка — у координатора.
 internal static class DimensionPlacement
 {
-    // Созданные размеры и их линии — для шага 15 Анализ.
     internal static DimensionPlacementResult CreateDimensionsInOrder(
         ViewPlan view,
         DimensionTextLayoutSession textLayout,
@@ -108,7 +106,6 @@ internal static class DimensionPlacement
         return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()]);
     }
 
-    // Запросы и факты цепочек без Revit-транзакции: их же читает план размещения до NewDimension.
     internal static (List<DimensionPlacementRequest> Requests, ChainFact[] Facts) Prepare(
         DimensionTextLayoutSession textLayout,
         IReadOnlyList<DimLine> perimeterLines,
@@ -148,7 +145,6 @@ internal static class DimensionPlacement
         return requests;
     }
 
-    // DimensionId — индекс запроса: при равенстве уступает поздняя. Зазор спереди — WallAxisGapMm линии.
     private static ChainFact Fact(DimensionTextLayoutSession textLayout, DimensionPlacementRequest request, int index)
     {
         XYZ direction = request.Line.Direction;
@@ -222,7 +218,6 @@ internal static class DimensionPlacement
         }
     }
 
-    // Грань не дошла до NewDimension. ledger — отдана другой цепочке и там встала.
     private static string MissText(PreparedDimensionReferences prepared, bool[] keep)
     {
         var parts = new SortedDictionary<long, string>(prepared.Miss);
@@ -251,7 +246,6 @@ internal static class DimensionPlacement
             : " miss " + string.Join(" ", parts.Select(static pair => pair.Key + "=" + pair.Value));
     }
 
-    // Leave-one-out снял одну грань: какие именно дошли — по стабильной ссылке.
     private static bool[] Landed(Document doc, List<PlanLineDimensioner.PickedFace> faces, bool[] keep, Dimension dimension)
     {
         HashSet<string> references = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];

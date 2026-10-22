@@ -3,10 +3,6 @@ using System.Reflection;
 
 namespace RevitUtils.Hosting;
 
-/// <summary>
-/// Разрешает сборки рядом с add-in (Revit LoadFrom-контекст не ищет зависимости в папке add-in).
-/// Также разруливает конфликты версий Microsoft.Extensions.* с другими add-in'ами.
-/// </summary>
 public static class AssemblyResolver
 {
     private const string DiagnosticSourceAssemblyName = "System.Diagnostics.DiagnosticSource";
@@ -37,7 +33,6 @@ public static class AssemblyResolver
     [ThreadStatic]
     private static HashSet<string>? _resolveStack;
 
-    /// <summary>Регистрирует резолвер сборок. Идемпотентно.</summary>
     public static void Install()
     {
         if (Interlocked.Exchange(ref _installed, 1) == 1)
@@ -45,13 +40,11 @@ public static class AssemblyResolver
             return;
         }
 
-        // Снимок до подписки: чужой AssemblyResolve не должен сканировать диск, пока список ещё пуст.
         _bundledNames = SnapshotBundledNames();
         AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
         ForceLoadProblematicAssemblies();
     }
 
-    /// <summary>Грузит перечисленные сборки из папки add-in, если их ещё нет в домене.</summary>
     public static bool TryLoadBundled(IEnumerable<string> assemblyNames, out string? failure)
     {
         failure = null;
@@ -87,7 +80,6 @@ public static class AssemblyResolver
             return;
         }
 
-        // Ранняя загрузка повышает шанс привязки CLR к нашей версии сборки.
         foreach (string name in _knownProblemAssemblies)
         {
             try
@@ -109,23 +101,6 @@ public static class AssemblyResolver
         }
     }
 
-    /// <summary>
-    /// Проверяет, что зависимости сборок add-in лежат рядом. Возвращает имена ненайденных
-    /// (пустой список = деплой целый).
-    /// </summary>
-    /// <remarks>
-    /// WHY: неполный деплой (отсутствующий itextsharp.dll) всплывал только в момент
-    /// использования — PDF merge падал FileNotFoundException после минут печати. Здесь дыра
-    /// обнаруживается на старте.
-    /// Проверяем ссылки только неподписанных сборок — это наши модули и Nice3point.*.
-    /// Внутрь сторонних подписанных пакетов не заходим: itextsharp ссылается на itext.commons
-    /// и System.Drawing, которых в деплое нет, а merge их не вызывает. Имена из
-    /// <paramref name="requiredAssemblies"/> сверяем с файлами и не грузим — подписанный
-    /// payload не виден по ссылкам наших модулей.
-    /// Неподписанные DLL, которых ещё нет в домене, грузим через LoadFrom: иначе CLR отложит
-    /// их до первой команды, и дыра в деплое всплывёт слишком поздно. Уже загруженные
-    /// (хост, preload Microsoft.Extensions.*) повторно не трогаем.
-    /// </remarks>
     public static IReadOnlyList<string> FindMissingDependencies(IEnumerable<string> requiredAssemblies)
     {
         string? addinDir = AddinDirectory();
@@ -168,8 +143,6 @@ public static class AssemblyResolver
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
                 {
-                    // Нечитаемый манифест = обрезанный при копировании файл. Нативных DLL в деплое
-                    // нет ни на одной версии Revit — если появятся, отсеивать их здесь по имени.
                     _ = missing.Add(fileStem);
                     continue;
                 }
@@ -177,7 +150,7 @@ public static class AssemblyResolver
 
             if (name.GetPublicKeyToken() is not { Length: 0 })
             {
-                continue; // Сторонний подписанный пакет — его внутренние ссылки не наша забота.
+                continue;
             }
 
             if (name.Name is null)
@@ -205,11 +178,8 @@ public static class AssemblyResolver
         return [.. missing];
     }
 
-    /// <summary>BCL и сборки Revit — их поставляет хост, в деплое add-in их нет и быть не должно.</summary>
     private static bool IsHostProvided(string name)
     {
-        // Префиксы только с точкой — иначе свой модуль вида SystemUtils молча выпал бы из проверки.
-        // RevitAPI/UIFramework без точки намеренно: RevitAPIUI, UIFrameworkServices.
         return name.StartsWith("System.", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("Presentation", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("RevitAPI", StringComparison.OrdinalIgnoreCase)
@@ -220,7 +190,6 @@ public static class AssemblyResolver
 
     private static Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
-        // WHY: обработчик висит на всём процессе Revit. Чужое имя — null без File.Exists.
         if (args.Name is not { Length: > 0 } displayName || _bundledNames is null)
         {
             return null;
@@ -325,7 +294,6 @@ public static class AssemblyResolver
             }
             catch
             {
-                // Повреждённый файл пропускаем.
             }
         }
 
@@ -347,7 +315,6 @@ public static class AssemblyResolver
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
-                // Повреждённую сборку пропускаем.
             }
         }
 
@@ -356,8 +323,6 @@ public static class AssemblyResolver
 
     [Conditional("DEBUG")]
     private static void WriteDiagnostic(string message) =>
-        // WHY: трассировка резолва до инициализации логгера; в Release вызов (и интерполяция)
-        // вырезается компилятором — иначе WriteLine на каждый AssemblyResolve тормозит старт.
         Console.WriteLine("[RevitBIMFusion] " + message);
 
     private static Assembly? FindLoadedAssembly(string name)
@@ -373,7 +338,6 @@ public static class AssemblyResolver
             }
             catch
             {
-                // Повреждённую сборку пропускаем.
             }
         }
 

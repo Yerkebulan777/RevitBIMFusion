@@ -5,7 +5,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Видимые стены и колонны вида: Id и препятствия текста. Стена ещё параллельна или перпендикулярна линии.
 internal sealed class PlanHostSnapshot : IDisposable
 {
     private static readonly BuiltInCategory[] HostCategories =
@@ -16,7 +15,6 @@ internal sealed class PlanHostSnapshot : IDisposable
 
     private const double HostCellFt = 10;
 
-    // Сшивка соседних интервалов сечения вдоль оси, футы.
     private const double SectionGapFt = 0.005;
 
     internal readonly record struct Host(
@@ -31,7 +29,6 @@ internal sealed class PlanHostSnapshot : IDisposable
     private readonly PlanXyIndex _index;
     private readonly View _view;
     private readonly LabelQuad[]?[] _footprints;
-    // Тела хоста — по требованию; их геометрия живёт в _owned, пока жив снимок (Dispose).
     private readonly Solid[]?[] _solids;
     private readonly List<GeometryElement> _owned = [];
 
@@ -110,11 +107,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return snapshot;
     }
 
-    // Рамки считаются до первой модифицирующей транзакции: живые Solid через неё
-    // не переживают (регенерация → InternalException на get_Faces), а LabelQuad — value data.
 
-    // Id: пересечение Outline-полосы 150 мм во все стороны. Колонна — только Outline;
-    // стена ещё параллельна или перпендикулярна линии. SortedSet. Периметр (до offset) и Id размеров.
     internal IReadOnlyList<long> CollectOutlineIds(RoomLineCornerJoin.AxisSpan line, double pad)
     {
         if (pad <= 1e-9)
@@ -142,8 +135,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. ids];
     }
 
-    // Коллизии линии: стены и колонны, в телах которых отрезок на плоскости сечения лежит дольше CornerJoinMm. Касание торцом — нет.
-    // Тело режется по своей геометрии (IntersectWithCurve): проёмы, криволинейные стены и наклонные колонны учтены.
     internal int CollisionCount(XYZ start, XYZ end)
     {
         double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
@@ -166,7 +157,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return count;
     }
 
-    // Конечный отрезок на CutZ пересекает тело, как в счёте коллизий; касание до CornerJoinMm не считается.
     internal HashSet<long> CrossingIds(Line segment)
     {
         var ids = new HashSet<long>();
@@ -186,8 +176,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return ids;
     }
 
-    // Отрезок внутри тел хоста дольше minOverlap. Тела — по очереди; как только набралось, дальше не считаем.
-    // Битое тело пропускается (InternalException геометрии), а не роняет скоринг.
     private bool Crosses(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)
     {
         double length = 0;
@@ -216,11 +204,8 @@ internal sealed class PlanHostSnapshot : IDisposable
         return false;
     }
 
-    // Тела хоста: геометрия элемента, экземпляр семейства — через GetInstanceGeometry. Кэш на снимок.
     private Solid[] SolidsOf(int index) => _solids[index] ??= LoadSolids(index);
 
-    // Скоринг закончился: тела сбрасываются до первой транзакции, чтобы никто после
-    // регенерации не прочитал протухшие хендлы (InternalException). Рамки уже посчитаны.
     internal void DropSolids()
     {
         foreach (GeometryElement geometry in _owned)
@@ -262,7 +247,6 @@ internal sealed class PlanHostSnapshot : IDisposable
                     }
                     catch (Exception ex) when (IsDeadGeometry(ex))
                     {
-                        // Битое тело — пропуск, покрывается рамкой по виду.
                     }
 
                     break;
@@ -304,7 +288,6 @@ internal sealed class PlanHostSnapshot : IDisposable
                 continue;
             }
 
-            // Рамки по геометрии вида — один раз на хост, только для препятствий раскладки.
             _footprints[i] ??= Footprints(i);
             string source = $"{(host.IsWall ? "стена" : "колонна")} ElementId={host.Id}";
             foreach (LabelQuad frame in _footprints[i]!)
@@ -316,8 +299,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return obstacles;
     }
 
-    // Стена: рамка на каждый непрерывный участок сечения на CutZ — проём в сечении не препятствие.
-    // Не режется плоскостью (ниже/выше CutZ) или не прямая — одна рамка по виду.
     private LabelQuad[] Footprints(int index)
     {
         Host host = Hosts[index];
@@ -333,9 +314,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [Footprint(host, _view)];
     }
 
-    // Стена: сначала ось+ширина из параметров (без Solid.Faces — нечему кидать
-    // InternalException); тела — только fallback для витража и составных стен.
-    // null — сечение недоступно; пустой массив — проёмы заняли всю стену на CutZ.
     private LabelQuad[]? SectionQuads(int index, Line line)
     {
         Host host = Hosts[index];
@@ -357,8 +335,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return solidSection.Length > 0 ? solidSection : null;
     }
 
-    // Ось стены + Wall.Width + вычитание проёмов на CutZ (FindInserts → проекция bbox на ось).
-    // Витраж, составная стена или стена без ширины — null, caller идёт в тела или рамку по виду.
     private LabelQuad[]? WallSectionQuads(Wall wall, Line line)
     {
         if (!wall.IsValidObject || wall.IsStackedWall || BoundaryWeightResolver.IsCurtain(wall))
@@ -398,12 +374,10 @@ internal sealed class PlanHostSnapshot : IDisposable
         var spans = new List<(double A, double B)> { (from, to) };
         try
         {
-            // addRectOpenings — с прямоугольными проёмами; тени и вложенные не нужны.
             foreach (ElementId insertId in wall.FindInserts(addRectOpenings: true, includeShadows: false, includeEmbeddedWalls: false, includeSharedEmbeddedInserts: false))
             {
                 Element? insert = _view.Document.GetElement(insertId);
                 BoundingBoxXYZ? box = insert?.get_BoundingBox(_view);
-                // WHY: проём вне CutZ в сечении отсутствует — вычитать нечего.
                 if (box is null || box.Max.Z < CutElevation || box.Min.Z > CutElevation)
                 {
                     continue;
@@ -420,7 +394,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         }
         catch (Exception ex) when (IsDeadGeometry(ex))
         {
-            // Проёмы не вычлись — отдаём цельный интервал, а не падаем.
             spans = [(from, to)];
         }
 
@@ -439,8 +412,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. result];
     }
 
-    // Fallback для витража и составных стен: боковые грани триангулируются и режутся
-    // CutZ. Битое тело пропускается, а не роняет прогон.
     private LabelQuad[] SolidSectionQuads(int index, Line line)
     {
         if (!TryPlanBasis(line.Direction, out XYZ axis, out XYZ up))
@@ -529,7 +500,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. quads];
     }
 
-    // Осевые — AABB сечения. Повёрнутые — рамка по своей оси: AABB диагонали занял бы угол плана.
     private static LabelQuad Footprint(Host host, View view)
     {
         Outline section = host.Section;
@@ -599,11 +569,9 @@ internal sealed class PlanHostSnapshot : IDisposable
     private static bool Hits(Host host, Outline area, XYZ lineDirection) =>
         host.Section.Intersects(area, 0) && (!host.IsWall || Participates(host, lineDirection));
 
-    // Битое тело Revit (InternalException — тоже ApplicationException) или наш протухший хендл.
     private static bool IsDeadGeometry(Exception ex)
         => ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException;
 
-    // Ось стены и поперечник в плане. Непланарное направление — false.
     private static bool TryPlanBasis(XYZ direction, out XYZ axis, out XYZ up)    {
         axis = new XYZ(direction.X, direction.Y, 0);
         if (axis.GetLength() < 1e-9)

@@ -4,8 +4,6 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// Ось элемента относительно размерной линии: угол Revit, 0.1°.
-// Along / Crossing / Other (бывший Skew) — те же значения, что WitnessHost для граней.
 internal static class LineDimensionWitness
 {
     internal static WitnessHost Classify(XYZ lineDirection, XYZ wallDirection)

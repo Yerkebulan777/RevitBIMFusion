@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>Осевой участок периметральной стены (центральная линия Location). Width — толщина, 0 у колонн.</summary>
 public sealed record WallContourSourceSegment(
     long SourceId,
     XYZ Start,
@@ -10,30 +9,22 @@ public sealed record WallContourSourceSegment(
     XYZ WallDirection,
     double Width = 0);
 
-/// <summary>Происхождение стороны итогового контура.</summary>
 public enum WallContourEdgeKind
 {
     Wall,
     GapConnector
 }
 
-/// <summary>Сторона контура после сопряжения углов.</summary>
 public sealed record WallContourEdge(XYZ Start, XYZ End, WallContourEdgeKind Kind, long SourceId, XYZ WallDirection);
 
-/// <summary>Конец участка без найденного угла сопряжения (для отрисовки Hang).
-/// NearestNonParallelDistance — дистанция до ближайшей непараллельной оси (+∞ если нет).</summary>
 public sealed record WallContourHangInfo(
     long SourceId,
     XYZ EndPoint,
     bool IsStartEnd,
     double NearestNonParallelDistance);
 
-/// <summary>Участок, отброшенный до сопряжения углов (T-стык или избыточный параллельный stub).</summary>
 public sealed record WallContourDroppedInfo(long SourceId);
 
-/// <summary>
-/// Результат построения контура: валидные рёбра, опциональная причина незамыкания, висящие концы, отброшенные участки.
-/// </summary>
 public sealed record WallContourBuildResult(
     IReadOnlyList<WallContourEdge> Edges,
     string? FailureReason,

@@ -4,7 +4,6 @@ using RevitUtils.Failures;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Подготовка размещения на листе перед PDF-печатью.</summary>
 public static class TitleBlockHelper
 {
     public static bool TryPrepareSheetLayout(Document doc, ViewSheet sheet, ILogger? logger, out string? failureReason)
@@ -18,8 +17,6 @@ public static class TitleBlockHelper
 
         using Transaction trx = new(doc, "Prepare sheet layout");
 
-        // WHY: ручная транзакция вместо хаба — FailurePreprocessor цепляется до Start,
-        // а причина несрабатывания Commit читается из preprocessor.Output.
         if (trx.Start() != TransactionStatus.Started)
         {
             failureReason = "failed to start sheet layout transaction";

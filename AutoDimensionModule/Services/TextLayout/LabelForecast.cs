@@ -12,7 +12,6 @@ internal static class LabelForecast
             frames[i] = snapshots[i].Frame;
         }
 
-        // Те же правила целой компоненты, выноски и допуска записи; вместо Revit меняется только прогноз.
         _ = LabelApply.Run(plans,
             key => indices.TryGetValue(key, out int i) ? snapshots[i] : null,
             (key, candidate) =>

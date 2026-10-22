@@ -11,11 +11,11 @@ public static class CategoryHelper
     {
         IList<BuiltInCategory> annotationCats = new[]
         {
-            BuiltInCategory.OST_Lines,             // Линии детализации
-            BuiltInCategory.OST_DetailComponents,  // Элементы детализации
-            BuiltInCategory.OST_GenericAnnotation, // Условные обозначения
-            BuiltInCategory.OST_FilledRegion,      // Заливки
-            BuiltInCategory.OST_Dimensions         // Размеры
+            BuiltInCategory.OST_Lines,
+            BuiltInCategory.OST_DetailComponents,
+            BuiltInCategory.OST_GenericAnnotation,
+            BuiltInCategory.OST_FilledRegion,
+            BuiltInCategory.OST_Dimensions
         };
 
         ElementMulticategoryFilter categoryFilter = new(annotationCats);

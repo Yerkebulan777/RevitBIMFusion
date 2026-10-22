@@ -4,7 +4,6 @@ namespace RevitUtils.Helpers;
 
 public static class LevelHelper
 {
-    /// <summary>Возвращает отметку секущей Cut Plane плана.</summary>
     public static double GetCutPlaneElevation(ViewPlan view)
     {
         PlanViewRange range = view.GetViewRange();

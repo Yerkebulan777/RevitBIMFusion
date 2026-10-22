@@ -6,7 +6,6 @@ namespace RevitUtils.Helpers;
 
 public static class TransactionHelper
 {
-    /// <summary>Выполняет action в транзакции. Возвращает false, если транзакция не стартовала или commit не прошёл.</summary>
     public static bool CreateTransaction(Document doc, string name, Action action, ILogger? logger = null)
     {
         if (!CanCreateTransaction(doc))
@@ -53,7 +52,6 @@ public static class TransactionHelper
         }
     }
 
-    /// <summary>Выполняет action в транзакции и возвращает его результат. Бросает, если транзакция не стартовала или commit не прошёл.</summary>
     public static T CreateTransaction<T>(Document doc, string name, Func<T> action, ILogger? logger = null)
     {
         if (action is null)
@@ -102,11 +100,8 @@ public static class TransactionHelper
         }
     }
 
-    /// <summary>Проверяет, можно ли выполнить транзакцию в документе.</summary>
     public static bool CanCreateTransaction(Document doc) => doc is not null && doc.IsValidObject;
 
-    // WHY: Create и Apply — разные TX, чтобы greedy-поиск шёл без открытой транзакции;
-    // группа даёт один undo и откат Create при сбое Apply.
     public static bool TryTransactionGroup(Document doc, string name, Func<bool> action, ILogger? logger = null)
     {
         if (action is null)

@@ -12,9 +12,6 @@ internal static class BoundaryWeightResolver
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
 
-    // Видимость на виде сворачивается в вес Invisible (view.IsElementVisibleInView).
-    // Разделитель → Invisible; не Wall (колонны, перекрытия, стены «на месте») → Auxiliary; стена — по типу.
-    // Причина — коротко для лога: толщина/порог, слои, витраж, категория.
     public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
     {
         if (element is null || !view.IsElementVisibleInView(element))
@@ -35,7 +32,6 @@ internal static class BoundaryWeightResolver
         return WeightFromWallType(wall);
     }
 
-    // Имя типа элемента для лога: у стены — имя WallType, иначе — имя типа/семейства.
     public static string TypeName(Element? element)
     {
         if (element is null)
@@ -52,11 +48,9 @@ internal static class BoundaryWeightResolver
             return element.Name;
         }
     }
-    // Витраж не отдаёт Wall.Width.
     public static bool IsCurtain(Wall wall) =>
         wall.WallType?.Kind == WallKind.Curtain;
 
-    // Единый фильтр всех этапов: стена не толще WallAxisMinWidthMm игнорируется. Витраж без Width не режется.
     public static bool IsThinWall(Wall wall) =>
         !IsCurtain(wall) && wall.Width <= UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm);
 
@@ -112,11 +106,9 @@ internal static class BoundaryWeightResolver
         return (BoundaryWeight.Auxiliary, "иначе");
     }
 
-    // string.Contains(string, StringComparison) нет на net4x.
     private static bool ContainsIgnoreCase(string text, string word)
         => CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, word, CompareOptions.OrdinalIgnoreCase) >= 0;
 
-    // Мембрана (толщина 0) не слой. SingleInsulation — ровно один слой, и он прослойка.
     private static (int Count, bool SingleInsulation) PhysicalLayers(CompoundStructure? structure)
     {
         if (structure is null)
@@ -140,7 +132,6 @@ internal static class BoundaryWeightResolver
         return (count, insulation);
     }
 
-    // "" — параметр пуст. null — id есть, имя не прочитано.
     private static string? StructuralMaterialName(WallType type)
     {
         ElementId? id = type.get_Parameter(BuiltInParameter.STRUCTURAL_MATERIAL_PARAM)?.AsElementId();

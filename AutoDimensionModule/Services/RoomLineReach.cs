@@ -6,20 +6,13 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Куда дотягивание (09) тянет концы линии и какие стены берёт в Id. Чистая геометрия: отдельно от сбора осей.
-// До оси строго перпендикулярной цели. Стена в пределе важнее Grid; ровно порог берётся.
-// Концы дотягиваются независимо. Квадрат ElementId — на оси цели, не на конце.
 internal static class RoomLineReach
 {
-    // Id стен, которые дотягивание записало бы линии, но сама линия остаётся на месте. Шаг 10 берёт их заранее:
-    // победитель малого помещения не остаётся без Id после снятия параллельных стен. Оси Grid не нужны: у стены приоритет.
     internal static List<long> Hosts(DimLine line, IReadOnlyList<PlanWallAxes.Axis> wallAxes)
         => Reaches(line)
             ? Resolve(line, new ReachTargets([], wallAxes), Limits.Current()).Hosts
             : [];
 
-    // Хвост дотяга — участок между старым и новым концом. Помещение, внутрь которого вошла середина хвоста, попадает в EnteredRooms:
-    // оно влияет только на счёт (a, c), а Rooms (владельцы) остаётся прежним. Периметр (Rooms пуст) помещений не получает.
     internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyList<RoomOutline> outlines)
     {
         if (line.Rooms.Count == 0 || outlines.Count == 0)
@@ -130,7 +123,6 @@ internal static class RoomLineReach
                 : RoomLineCornerJoin.PointAt(line.Span, along + (sign * reach.Distance));
     }
 
-    // Цели дотягивания: оси Grid и оси стен (они же — пересекаемые стены для Id).
     internal readonly record struct ReachTargets(IReadOnlyList<PlanWallAxes.Axis> Grids, IReadOnlyList<PlanWallAxes.Axis> Walls);
 
     internal enum ReachTarget
@@ -191,7 +183,6 @@ internal static class RoomLineReach
         return new Reach(0, ReachTarget.None);
     }
 
-    // Оба конца: сначала стены, потом оси Grid. Стена пишется раньше Grid.
     internal static void AppendEndHosts(
         XYZ minEnd,
         XYZ maxEnd,
@@ -224,8 +215,6 @@ internal static class RoomLineReach
         }
     }
 
-    // Ось стены пересекает отрезок линии: перпендикулярна ей, не тоньше порога. Ровно порог берётся.
-    // Торцы стены удлинены на полутолщину, как у луча дотягивания.
     internal static void AppendCrossingWallHosts(
         RoomLineCornerJoin.AxisSpan line,
         IReadOnlyList<PlanWallAxes.Axis> walls,
@@ -263,7 +252,6 @@ internal static class RoomLineReach
         }
     }
 
-    // Торцы удлинены на полутолщину: луч дотягивания ловит торец так же, и конец садится на эту ось.
     private static bool OverlapsSquare(PlanWallAxes.Axis axis, XYZ squareCenter, double halfSize)
     {
         if (axis.Length <= 1e-9)

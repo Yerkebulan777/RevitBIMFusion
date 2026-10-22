@@ -10,7 +10,6 @@ internal static class DuplicateLineFilter
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines);
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
 
-    // Все возможные грани, включая запасные: исключение выполняется до выбора близких граней.
     internal static string[][] CrossingExclusions(IReadOnlyList<Candidate> candidates, IReadOnlyList<string[]> owners)
     {
         long[][] ids = [.. candidates.Select(static candidate => candidate.Ids)];
@@ -121,7 +120,6 @@ internal static class DuplicateLineFilter
                 }
             }
 
-            // Полное покрытие одной линией не относится к правилу составных дублей.
             if (sharedCount == 0 || sharedCount == faces[index].Count)
             {
                 continue;

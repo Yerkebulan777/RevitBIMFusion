@@ -28,8 +28,6 @@ public sealed class RevitDialogMonitor : IDisposable
     private const int WmGetTextLength = 0x000E;
     private const uint ObjIdClient = 0xFFFFFFFC;
 
-    // "Обновление модели" (сообщение о версии центральной модели): единственная кнопка
-    // "Отменить обновление" всегда задизейблена, кликать нечего — оставляем диалог как есть.
     private static readonly string[] ExcludedDialogTitles = ["Обновление модели"];
 
     private static readonly HashSet<string> ChromeDialogTexts = new(StringComparer.OrdinalIgnoreCase)
@@ -67,8 +65,6 @@ public sealed class RevitDialogMonitor : IDisposable
         _application.DialogBoxShowing -= OnDialogShowing;
         _cancellation.Cancel();
 
-        // WHY: Dispose идёт на UI-потоке Revit — блокирующий Wait здесь вешает Revit.
-        // Быстрый путь без ожидания; незавершённая задача доснимет CTS и залогирует сбой сама.
         if (_monitorTask.IsCompleted)
         {
             try
@@ -469,7 +465,6 @@ public sealed class RevitDialogMonitor : IDisposable
         _ => false,
     };
 
-    // WHY: DirectUI на корневом accName часто даёт DISP_E_MEMBERNOTFOUND — свойства нет, обход детей продолжается.
     private static bool IsAccessibilityFailure(Exception ex) => ex is COMException or InvalidCastException;
 
     private static IEnumerable<IntPtr> FindDialogWindows(int processId)

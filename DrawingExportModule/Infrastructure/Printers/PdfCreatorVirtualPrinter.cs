@@ -30,7 +30,6 @@ internal sealed class PdfCreatorVirtualPrinter : VirtualPrinterBase
         openViewer.SetValue("Enabled", "False");
         openViewer.SetValue("OpenWithPdfArchitect", "False");
 
-        // Доказательство настройки драйвера: ключевые значения headless-экспорта применены.
         _logger.LogInformation("Configured {Printer} for headless export: outputDir={Dir}", VirtualPrinterName, outputDirectory);
     }
 

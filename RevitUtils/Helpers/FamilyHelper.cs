@@ -4,10 +4,8 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Помощник для работы с вложенными семействами.</summary>
 public static class FamilyHelper
 {
-    /// <summary>Возвращает все вложенные семейства из родительского экземпляра.</summary>
     public static List<FamilyInstance> GetNestedFamilies(Document doc, FamilyInstance parent, ILogger? logger = null)
     {
         List<FamilyInstance> nestedInstances = [];
@@ -33,7 +31,6 @@ public static class FamilyHelper
     }
 
 #if !REVIT2019
-    /// <summary>Создаёт параметр семейства, если его нет, и при необходимости задаёт значение.</summary>
     public static FamilyParameter CreateParameter(FamilyManager familyManager, string paramName, ForgeTypeId specTypeId, ForgeTypeId groupTypeId, bool isInstance, double? value = null)
     {
         FamilyParameter? parameter = familyManager.get_Parameter(paramName);

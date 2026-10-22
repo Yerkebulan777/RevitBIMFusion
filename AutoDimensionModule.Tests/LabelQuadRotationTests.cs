@@ -4,7 +4,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Коллизии рамок при любом наклоне: SAT против площади пересечения многоугольников и поворот всей сцены.
 public sealed class LabelQuadRotationTests
 {
     public static TheoryData<double> Angles => new() { 0, 7.5, 15, 30, 45, 60, 89.9, 90, 120, 135, 180, 225, 270, 315, 330 };
@@ -100,7 +99,6 @@ public sealed class LabelQuadRotationTests
         }
     }
 
-    // Цепочка: длинные, серия коротких и одиночный короткий; стены у линии и над рядами.
     private static (LayoutLabel[] Labels, LabelQuad[] Walls) Scene()
     {
         double[] lengths = [10, 0.7, 0.7, 0.7, 12, 0.6, 9, 0.8, 0.8, 10];
@@ -133,7 +131,6 @@ public sealed class LabelQuadRotationTests
             0.2 + (random.NextDouble() * 2.5),
             0.1 + (random.NextDouble() * 1.2));
 
-    // Точно осевые (0° / 90°) — четверть выборки, чтобы смешивать горизонталь, вертикаль и наклон.
     private static LabelPoint AxisOnly(Random random) => random.Next(2) == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1);
 
     private static LabelPoint Direction(double degrees)
@@ -160,7 +157,6 @@ public sealed class LabelQuadRotationTests
             Normal = Rotate(label.Normal, degrees),
         };
 
-    // Минимальное перекрытие проекций по четырём осям: > 0 — пересечение, < 0 — зазор.
     private static double Penetration(LabelQuad first, LabelQuad second)
     {
         double depth = double.PositiveInfinity;
@@ -187,7 +183,6 @@ public sealed class LabelQuadRotationTests
         return [quad.Center - w - h, quad.Center + w - h, quad.Center + w + h, quad.Center - w + h];
     }
 
-    // Независимый эталон: площадь пересечения (Сазерленд — Ходжмен), без SAT.
     private static double OverlapArea(LabelQuad first, LabelQuad second)
     {
         List<LabelPoint> polygon = [.. Corners(first)];

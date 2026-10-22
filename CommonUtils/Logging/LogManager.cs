@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.Logging;
 
-/// <summary>Управляет жизненным циклом файлов журнала: стартовый лог, per-task лог, автоочистка.</summary>
 public static class LogManager
 {
     private static readonly string _documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -12,7 +11,6 @@ public static class LogManager
     public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
     private static AppLogger? _logger;
 
-    // Порог записи: Information — INF/WRN/ERR/FTL; Debug — ещё DBG (журнал этапов).
     public static LogLevel MinimumLevel { get; set; } = LogLevel.Information;
 
     public static bool IsEnabled(LogLevel level)
@@ -31,14 +29,12 @@ public static class LogManager
 
         _ = DirectoryLocator.EnsureCreated(logFolder);
         MinimumLevel = LogLevel.Information;
-        // Старый writer закрывается до удаления файла в конструкторе AppLogger.
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();
         Archive(logPath);
         _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
     }
 
-    // Прошлый прогон той же задачи — рядом с временем последней записи в имени; удаляет его CleanupFilesByAge.
     private static void Archive(string logPath)
     {
         try
@@ -51,7 +47,6 @@ public static class LogManager
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Архив — удобство: при неудаче AppLogger начнёт файл заново, как раньше.
         }
     }
 
@@ -91,7 +86,6 @@ public static class LogManager
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Очистка лога не должна мешать записи результата и завершению процесса.
         }
 
         MinimumLevel = LogLevel.Information;

@@ -45,7 +45,6 @@ internal static class RoomBoundaryCollector
             .OfType<Room>()
             .Where(static room => room is { Location: LocationPoint, Perimeter: > 5 })];
 
-        // Большие первыми (изопериметрическая площадь): их границы — опорные до фильтра малых.
         rooms.Sort(static (left, right) =>
             RoomIsoperimetricArea.From(right.Area, right.Perimeter)
                 .CompareTo(RoomIsoperimetricArea.From(left.Area, left.Perimeter)));
@@ -53,7 +52,6 @@ internal static class RoomBoundaryCollector
     }
 
 
-    // Шаги комнаты проходят внутри каждой комнаты. Периметр на этих слоях только рисуется.
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
         IEnumerable<Room> rooms,
         ViewPlan view,
@@ -78,7 +76,6 @@ internal static class RoomBoundaryCollector
             state.ByStep[step.Step] = new List<DimLine>(100);
         }
 
-        // Сначала контуры всех помещений (в том числе в RoomOutlines), потом шаги: хвост дотяга находит соседа при любом порядке площадей.
         List<RoomShape> shapes = [.. rooms.Select(room => PrepareRoom(state, room, boundaryOptions))];
         foreach (RoomShape shape in shapes)
         {
@@ -147,10 +144,8 @@ internal static class RoomBoundaryCollector
         state.Result.AddRange(lines);
     }
 
-    // Петли помещения после закрытия разрывов: кривые, полигон и |площадь| каждой; внешняя — max |площадь|.
     private readonly record struct RoomShape(Room Room, RoomRef Ref, List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)> Loops, int OuterIndex);
 
-    // Петли, RoomRef и регистрация контура помещения: полигон до привязки ElementId, внешний контур — в RoomOutlines.
     private static RoomShape PrepareRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
@@ -196,7 +191,6 @@ internal static class RoomBoundaryCollector
             ShapeComplexity = RoomShapeComplexity.From([.. loopBuffers.Select(static loop => loop.Polygon)]),
         };
 
-        // Полигон регистрируется до привязки ElementId: winding задаёт внутреннюю нормаль finish-линий.
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];
         state.Context.References.RegisterRoomBoundary(room.Id, polygonLoops);
 
@@ -213,7 +207,6 @@ internal static class RoomBoundaryCollector
         return new RoomShape(room, roomRef, loopBuffers, outerIndex);
     }
 
-    // Хорда делится на части; без Id — Invisible. Петли кроме внешней — дыры (проёмы).
     private static void ProbeRoom(CollectState state, RoomShape shape)
     {
         (Room room, RoomRef roomRef, var loopBuffers, int outerIndex) = shape;
@@ -238,7 +231,6 @@ internal static class RoomBoundaryCollector
         }
     }
 
-    // Одна хорда — одна линия. Id частей — свои Id линии; вес — лучший, хост — первая часть этого веса.
     private static DimLine? ProbeChord(
         CollectState state,
         Room room,
@@ -276,7 +268,6 @@ internal static class RoomBoundaryCollector
         };
     }
 
-    // Дыра: скрыт/разделитель → Invisible; Auxiliary (колонна, бетон) остаётся; иначе RoomHole.
     private static (BoundaryWeight Weight, string Why) ResolveWeight(CollectState state, ElementId elementId, bool isHole)
     {
         Element? element = state.View.Document.GetElement(elementId);
@@ -297,8 +288,6 @@ internal static class RoomBoundaryCollector
             ? 0
             : Math.Abs(PlanarMath.SignedArea(polygon));
 
-    // Точки петли для полигона комнаты: последняя точка кривой — первая точка следующей, дубли стыка
-    // схлопываются (та же нормализация, что в GeometryHelper.TessellateBoundaryLoop).
     private static void AppendPolygonPoints(IList<XYZ> points, List<XYZ> polygon)
     {
         for (int idx = 0; idx < points.Count - 1; idx++)
@@ -312,7 +301,6 @@ internal static class RoomBoundaryCollector
 
 
     private const double IfcLoopIntersectionEpsilon = 1e-7;
-    // Уже стык и минимальная длина ребра. CornerJoinMm сюда не ставить: короче порога ребро выбрасывается.
     private static readonly double _ifcConnectedFt = UnitManager.MmToFoot(0.5);
     private static double IfcGapLimitFt => UnitManager.MmToFoot(DimensionThresholds.IfcLoopGapMm);
     private static double IfcCollinearPerpFt => UnitManager.MmToFoot(DimensionThresholds.IfcLoopCollinearPerpMm);

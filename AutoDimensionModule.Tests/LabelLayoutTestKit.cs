@@ -5,7 +5,6 @@ namespace AutoDimensionModule.Tests;
 
 internal static class LabelLayoutTestKit
 {
-    // Бесконечные оси препятствий.
     internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
         IReadOnlyList<LabelQuad> empty = [];

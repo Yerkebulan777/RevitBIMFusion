@@ -3,11 +3,6 @@ using System.Text;
 
 namespace ElementInfoModule.Core;
 
-/// <summary>
-/// Текст в буфер: один элемент — одна строка.
-/// Порядок: категория, тип, ElementId, параметры. Пустой слот и параметр без имени не пишутся.
-/// После ElementId поля разделяет <c>; </c>.
-/// </summary>
 public static class ElementInfoText
 {
     public static string Format(IReadOnlyList<ElementInfoRecord> elements)
@@ -30,7 +25,6 @@ public static class ElementInfoText
         return builder.ToString();
     }
 
-    /// <summary>Число элементов и число по каждой категории. Категории — в том же порядке, что сортировка текста.</summary>
     public static string Summary(IReadOnlyList<ElementInfoRecord> elements)
     {
         var builder = new StringBuilder();

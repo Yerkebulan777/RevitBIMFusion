@@ -228,7 +228,6 @@ public sealed class CoefficientContractTests
 
             Assert.Equal(5, capped.Rows);
             Assert.Equal(-1, capped.DensityRows);
-            // Запас у предела равен свободному месту: и то и другое — полный бонус шкалы (целые мм предела).
             Assert.Equal(PairTextPacking.AbsoluteMargin(open), PairTextPacking.AbsoluteMargin(capped), 9);
             Assert.InRange(PairTextPacking.AbsoluteMargin(capped), 0.99, 1);
         }

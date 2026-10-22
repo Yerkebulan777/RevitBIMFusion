@@ -8,8 +8,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Свидетели: стены на GenLevel и прямые оси Grid, перпендикулярные линии. Колонны не свидетели.
-// Стена ближе NearbyParallelFaceMm снимает ось. Грань — по UV-коробке на секущей.
 internal static class PlanLineDimensioner
 {
     private const double Epsilon = 1e-9;
@@ -30,7 +28,6 @@ internal static class PlanLineDimensioner
         XYZ[] Corners,
         long HostId);
 
-    // Грань, ушедшая в размер: углы — для фактов цепочки (Grid — концы оси), HostId — как у DimensionFacePick.
     internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host)
     {
         internal string StableKey { get; init; } = string.Empty;
@@ -38,7 +35,6 @@ internal static class PlanLineDimensioner
 
     internal readonly record struct FaceCandidate(PickedFace Face, DimensionFacePick Pick, long RawId);
 
-    // cutZ — секущая вида: грани стен, которые её не пересекают, в размер не идут.
     internal sealed class GeometryCache(double cutZ) : IDisposable
     {
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
@@ -60,7 +56,6 @@ internal static class PlanLineDimensioner
             return key;
         }
 
-        // Ось вида читается один раз за прогон: счёт граней в склейке и выборе победителя спрашивает её на каждую пару.
         internal Reference? GridReference(Grid grid, View view)
         {
             if (!_gridReferences.TryGetValue(grid.Id, out Reference? reference))
@@ -110,7 +105,6 @@ internal static class PlanLineDimensioner
             return faces;
         }
 
-        // Все стены снимка вида. Повторный вызов для той же стены читает словари.
         internal void LoadWalls(Document doc, PlanHostSnapshot hosts)
         {
             foreach (PlanHostSnapshot.Host host in hosts.Hosts)
@@ -133,8 +127,6 @@ internal static class PlanLineDimensioner
         }
     }
 
-    // Тот же набор идёт в NewDimension и в счёт DimLineScore.
-    // miss — Id линии, у которого не осталось грани: gone, thin, level, skip, curtain, skew, grid, z, clip, coplanar, noface, near, ends.
     internal static List<PickedFace> CollectReferences(
         View view,
         Line line,
@@ -154,7 +146,6 @@ internal static class PlanLineDimensioner
         return [.. kept.Select(index => candidates[index].Face)];
     }
 
-    // Без конкуренции близких граней: шаг 12 сначала снимает общие грани непересекающих линий.
     internal static List<FaceCandidate> CollectCandidates(
         View view, Line line, IReadOnlyList<long> elementIds, GeometryCache cache, Dictionary<long, string>? miss = null)
     {
@@ -225,7 +216,6 @@ internal static class PlanLineDimensioner
         return "skip";
     }
 
-    // Меньше двух references — размера нет. traceId — только для предупреждения: чей запрос не создался.
     internal static Dimension? TryCreateDimension(
         View view,
         Line dimensionLine,
@@ -260,7 +250,6 @@ internal static class PlanLineDimensioner
         return null;
     }
 
-    // NewDimension детерминирован: повтор с теми же привязками ничего не меняет, поэтому одна попытка.
     private static Dimension? TryNewDimension(
         View view,
         Line dimensionLine,
@@ -331,7 +320,6 @@ internal static class PlanLineDimensioner
         }
     }
 
-    // null — грань добавлена. Иначе почему стена не дала ни одной.
     private static string? AppendWitnesses(
         Wall wall,
         Line line,
@@ -343,7 +331,6 @@ internal static class PlanLineDimensioner
             return "curtain";
         }
 
-        // Непрямая стена — свидетель без классификации оси.
         WitnessHost host = WitnessHost.Other;
         if (wall.Location is LocationCurve { Curve: Line locationLine })
         {
@@ -375,8 +362,6 @@ internal static class PlanLineDimensioner
         return (flags & RejectZ) != 0 ? "z" : "noface";
     }
 
-    // Ось перпендикулярна размерной линии. Положение вдоль — как у грани, в тех же целых мм.
-    // false — ось не перпендикулярна, без ссылки или вне полосы.
     private static bool AppendGrid(
         Grid grid,
         Line line,
@@ -497,7 +482,6 @@ internal static class PlanLineDimensioner
 
     private static CachedFace FromPlanar(Reference reference, PlanarFace planar, Wall wall)
     {
-        // Стык/stacked: Width и HostId с элемента ссылки, иначе выемка слоя не схлопнется.
         Wall host = wall.Document.GetElement(reference.ElementId) is Wall fromRef ? fromRef : wall;
         if (host.Document.GetElement(host.StackedWallOwnerId) is Wall owner)
         {
@@ -563,7 +547,6 @@ internal static class PlanLineDimensioner
                 face.HostId)));
     }
 
-    // Исключение на внутреннем слое оставляет уже собранный наружный.
     private static List<Reference> CollectSideFaceReferences(Wall wall)
     {
         var result = new List<Reference>();
@@ -603,7 +586,6 @@ internal static class PlanLineDimensioner
         return face.Evaluate(mid);
     }
 
-    // Только XY: Z — высота стены, иначе торец и фасад одинаково «длинные».
     private static double FaceLengthMm(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
@@ -629,7 +611,6 @@ internal static class PlanLineDimensioner
         return false;
     }
 
-    // Базовый этаж = GenLevel активного Floor Plan (как ElementLevelFilter).
     private static bool IsOnPlanLevel(Element element, View view) =>
         view.GenLevel is not null && element.LevelId == view.GenLevel.Id;
 }

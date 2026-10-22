@@ -6,7 +6,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Revit собирает грани и коллизии; преобразование в факты и счёт общее с тестами.
 internal static class DimLineMeasurement
 {
     internal readonly record struct Face(XYZ[] Corners, long HostId, WitnessHost Host);
@@ -15,7 +14,6 @@ internal static class DimLineMeasurement
     {
         if (geometry is null)
         {
-            // Без геометрии коллизии неизвестны: линия не получает лучший балл k.
             return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [], ReferenceFaces = [] };
         }
 
@@ -26,12 +24,10 @@ internal static class DimLineMeasurement
         var keys = new HashSet<FaceKey>();
         for (int i = 0; i < faces.Count; i++)
         {
-            // Углы грани (у Grid — концы оси) проецируются в одну опору.
             XYZ center = VectorHelper.CalculateCentroid(faces[i].Corners);
             double distance = (center - origin).DotProduct(direction);
             alongMm[i] = UnitManager.FootToMm(distance);
             alongFt[i] = center.DotProduct(line.Direction);
-            // Grid общий для всего плана: как на шаге 12, общей гранью не считается.
             if (faces[i].Host != WitnessHost.Grid)
             {
                 keys.Add(new(faces[i].HostId, center.X, center.Y, center.Z));

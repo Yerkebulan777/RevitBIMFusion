@@ -22,7 +22,6 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(result.Placements[1]!.AlongShift < 0);
     }
 
-    // Разные CharCount — не Stackable, половины разъезжаются от центра группы.
     [Fact]
     public void MiddleGroupSplitsFromItsCenterWhenCharsDiffer()
     {
@@ -46,8 +45,6 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(1, result.Placements[2]!.Row);
     }
 
-    // Fit · 250 · 295 · 2750 · 305 · 250 · 320 · Fit — концы коротких рядов к 2750.
-    // Вне помещения раньше половины тянули оба конца к центру ряда (Roomless → AwayFromChainCenter).
     [Fact]
     public void ShortGroupEndsNextToLongShiftTowardThatLong()
     {
@@ -68,7 +65,6 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(result.Placements[4]!.AlongShift < 0);
     }
 
-    // Roomless-группа из 3: середина — OddMiddleToward (к соседу с тем же CharCount), не AwayFromChainCenter.
     [Fact]
     public void RoomlessOddMiddleStacksWithSameCharNeighbor()
     {
@@ -187,7 +183,6 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(stacked.Row > leader.Row);
     }
 
-    // Длинный · «300» · «250» · «50» · край: «300» к длинному (половины), средний — к краю; «50» на краю.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -223,7 +218,6 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(groupAtEnd, result.Placements[towardFit]!.AlongShift < 0);
     }
 
-    // Сосед Fit исключён из краевой колонки даже при одинаковом CharCount.
     [Fact]
     public void SameCharGroupStacksOverTheChainEdge()
     {
@@ -252,7 +246,6 @@ public sealed class LabelAlongPreferenceTests
         Assert.True(result.Placements[1]!.AlongShift < 0);
         LabelCandidate stacked = result.Placements[2]!;
         Assert.Equal(leader.Side, stacked.Side);
-        // Свободная колонка — сначала locked, не уход к |shift|→0.
         Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.Equal(1, stacked.Row);
     }

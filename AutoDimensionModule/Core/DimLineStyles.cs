@@ -4,7 +4,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-/// <summary>Подкатегории «Линии»: снимки DimLine и контур эталона текста.</summary>
 public static class DimLineStyles
 {
     public const string Contour = "01 DIM Contour";
@@ -42,7 +41,6 @@ public static class DimLineStyles
 
     public static readonly string[] All = [.. LineSnapshots, Text, Analysis];
 
-    // Старые имена слоёв (не из All). Previous снимает их вместе с All.
     private static readonly string[] _former =
     [
         "05 DIM Weight",
@@ -168,7 +166,6 @@ public static class DimLineStyles
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
 
-    // Слой снимка → этап.
     internal static bool TryGetStep(string style, out DimStep step)
     {
         foreach (DimStep candidate in Enum.GetValues(typeof(DimStep)).Cast<DimStep>())
@@ -184,7 +181,6 @@ public static class DimLineStyles
         return false;
     }
 
-    // Имя этапа в логе — подпись из Settings, без номера слоя. Не слой этапа («Общие грани и размеры», «Веса») — как есть.
     internal static string StageName(string section)
         => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.Title(step) : section;
 
@@ -209,7 +205,6 @@ public static class DimLineStyles
             _ => new Color(200, 0, 0),
         };
 
-    // Снимок этапа задаёт слой. Цвет линии на всех снимках — вес.
     internal static Color ColorOf(BoundaryWeight weight)
         => weight switch
         {

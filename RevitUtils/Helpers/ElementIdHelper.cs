@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 
 namespace RevitUtils.Helpers;
 
-// WHY: кросс-версия ElementId — R24+/net8 `Value` (long), R19–R23 `IntegerValue` (int).
 public static class ElementIdHelper
 {
     public static long GetRaw(ElementId id) =>

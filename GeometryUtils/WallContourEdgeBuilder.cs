@@ -2,9 +2,6 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Построение валидных сторон контура из параметров углов: T-стыки и parallel-stub → Dropped, иначе рёбра/hang.
-/// </summary>
 internal static class WallContourEdgeBuilder
 {
     public static EdgeBuildResult BuildEdges(
@@ -42,9 +39,6 @@ internal static class WallContourEdgeBuilder
 
             if (tStub.AtStart || tStub.AtEnd)
             {
-                // Угол в T-стыке не строится (ConjugateAllPairs требует торец у обеих осей).
-                // Внутренняя перегородка — T с обоих концов либо без угла на втором конце — отбрасывается.
-                // Периметральная стена с нормальным углом на другом конце остаётся: T-конец берём по торцу.
                 bool startResolvable = tStub.AtStart || start is not null;
                 bool endResolvable = tStub.AtEnd || end is not null;
 
@@ -86,9 +80,6 @@ internal static class WallContourEdgeBuilder
         return new EdgeBuildResult(edges, hangs, dropped);
     }
 
-    /// <summary>
-    /// Короткая почти параллельная хорда (типично тесселяция дуги) вдоль более длинного участка контура.
-    /// </summary>
     private static bool IsRedundantParallelStub(
         OrientedSegment segment,
         IReadOnlyList<OrientedSegment> segments,

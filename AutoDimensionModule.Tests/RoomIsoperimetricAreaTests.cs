@@ -8,7 +8,6 @@ public sealed class RoomIsoperimetricAreaTests
     [Fact]
     public void CompactSquareEqualsAreaTimesPiOverFour()
     {
-        // 10×10: S=100, P=40 → 4πS/P² = π/4; изопериметрическая площадь = 25π
         Assert.Equal(25.0 * Math.PI, RoomIsoperimetricArea.From(100.0, 40.0));
     }
 
@@ -16,7 +15,7 @@ public sealed class RoomIsoperimetricAreaTests
     public void SameGeometricAreaCorridorLosesToCompactSquare()
     {
         double square = RoomIsoperimetricArea.From(100.0, 40.0);
-        double corridor = RoomIsoperimetricArea.From(100.0, 104.0); // 50×2
+        double corridor = RoomIsoperimetricArea.From(100.0, 104.0);
         Assert.True(square > corridor);
     }
 

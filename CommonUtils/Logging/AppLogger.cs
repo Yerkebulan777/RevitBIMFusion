@@ -5,8 +5,6 @@ using System.Text;
 
 namespace CommonUtils.Logging;
 
-/// <summary>Потокобезопасно пишет записи в единый файл RevitBIMFusion.log.
-/// Держит файл открытым на время жизни логгера — Dispose обязателен для освобождения дескриптора.</summary>
 public sealed class AppLogger : IDisposable
 {
     private readonly object _lock = new();
@@ -26,7 +24,6 @@ public sealed class AppLogger : IDisposable
         _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(directory) ?? string.Empty);
     }
 
-    /// <summary>Потокобезопасно записывает сообщение на диск. Ниже LogManager.MinimumLevel — тишина.</summary>
     public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         if (!LogManager.IsEnabled(level))
@@ -47,15 +44,12 @@ public sealed class AppLogger : IDisposable
         }
         catch (IOException)
         {
-            // Сбой журналирования не должен прерывать операцию; сюда логировать нельзя.
         }
         catch (UnauthorizedAccessException)
         {
-            // Сбой журналирования не должен прерывать операцию; сюда логировать нельзя.
         }
     }
 
-    /// <summary>Форматирует строку лога в виде: "2024-06-01 12:34:56 INF LoggerName: Message".</summary>
     private static string FormatLine(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         var sb = new StringBuilder(256);
@@ -77,7 +71,6 @@ public sealed class AppLogger : IDisposable
         return sb.ToString();
     }
 
-    /// <summary>Сокращает полное имя категории до имени класса.</summary>
     private static string ShortenLogger(string logger)
     {
         if (string.IsNullOrEmpty(logger))
@@ -87,11 +80,9 @@ public sealed class AppLogger : IDisposable
 
         int lastDot = logger.LastIndexOf('.');
 
-        // Последний сегмент полного имени содержит имя класса.
         return lastDot < 0 ? logger : logger[(lastDot + 1)..];
     }
 
-    /// <summary> Возвращает трёхсимвольный код уровня логирования. </summary>
     private static string LevelCode(LogLevel level) => level switch
     {
         LogLevel.Information => "INF",
@@ -120,16 +111,13 @@ public sealed class AppLogger : IDisposable
             }
             catch (IOException)
             {
-                // Ошибка диска не должна прерывать операцию; сюда логировать нельзя.
             }
             catch (UnauthorizedAccessException)
             {
-                // Ошибка диска не должна прерывать операцию; сюда логировать нельзя.
             }
         }
     }
 
-    /// <summary>Закрывает файловый дескриптор. Потокобезопасно, идемпотентно.</summary>
     public void Dispose()
     {
         lock (_lock)

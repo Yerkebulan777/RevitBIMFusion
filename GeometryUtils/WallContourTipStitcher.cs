@@ -2,20 +2,10 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Замыкает контур жадной сшивкой ближайших торцов (и пересечений осей в пределах ray).
-/// Старт — только «чёрная» ось (валидная сторона Close), чтобы не строить кольцо
-/// от красных висящих конструкций вне периметра.
-/// </summary>
 public static class WallContourTipStitcher
 {
     private const double ParallelEpsilon = 1e-9;
 
-    /// <summary>
-    /// Строит одно замкнутое кольцо от оси из preferredStartSourceIds.
-    /// Участки дальше maxExtension от текущей цепи игнорируются (не стартуют новое кольцо).
-    /// Кандидат: tip↔tip или пересечение supporting lines в ±ray при minTurnSin.
-    /// </summary>
     public static WallContourBuildResult? TryStitch(
         IReadOnlyList<WallContourSourceSegment> segments,
         double maxExtension,
@@ -51,7 +41,6 @@ public static class WallContourTipStitcher
             StitchCandidate? candidate = FindBestCandidate(chain[^1], remaining, maxExtension, minTurnSin);
             if (candidate is null)
             {
-                // Дальше ray — отдельная конструкция / красный остров; не начинаем новую цепь.
                 break;
             }
 
@@ -147,9 +136,6 @@ public static class WallContourTipStitcher
         best = new StitchCandidate(index, (currentEnd + targetTip) / 2, otherTip, cost);
     }
 
-    /// <summary>
-    /// Пересечение supporting lines: hit у End исходящего ребра и у tip партнёра (или только у Start при замыкании кольца).
-    /// </summary>
     private static bool TryAxisIntersectionMeeting(
         WallContourEdge outgoing,
         XYZ partnerStart,
@@ -310,12 +296,6 @@ public static class WallContourTipStitcher
         return new WallContourBuildResult(chain, FailureReason: null, [], []);
     }
 
-    /// <summary>
-    /// Встреча торец↔торец непараллельных осей — их пересечение: проекции середины зазора
-    /// на две оси не совпадают, стороны не доходят до угла и между ними встаёт косой GapConnector.
-    /// Угол принимается, только если ни одна сторона не разворачивается (угол не за её дальним концом)
-    /// и сдвигаемый торец уходит не дальше maxExtension. Иначе, как и у параллельных осей, — встреча как есть.
-    /// </summary>
     private static XYZ AxisCorner(
         XYZ meeting,
         WallContourEdge previous,

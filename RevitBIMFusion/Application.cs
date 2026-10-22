@@ -45,12 +45,6 @@ public sealed class Application : ExternalApplication
     }
 
 
-    /// <summary>
-    /// Проверяет, что рядом с add-in есть нужные сборки. Неполный деплой раньше проявлялся только
-    /// в рантайме (PDF merge падал на itextsharp после минут печати), а headless-воркер отдавал
-    /// Failed вместо результата. Headless: пишет Failed и завершает процесс. Интерактив: только
-    /// пишет в журнал — PDF сам вернёт понятную ошибку, остальные команды работают.
-    /// </summary>
     private static void AbortOnIncompleteDeploy()
     {
         ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
@@ -63,7 +57,6 @@ public sealed class Application : ExternalApplication
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Проверка целостности не должна сама быть причиной падения старта.
             logger.LogWarning(ex, "Deploy check skipped: {Dir}", addinDir);
             return;
         }
@@ -91,10 +84,6 @@ public sealed class Application : ExternalApplication
     }
 
 
-    /// <summary>
-    /// Пишет Failed в result-файл до kill: убитый без результата процесс очередь видит как
-    /// зависание, а не как отказ (WorkerCommandHandler дотуда уже не доходит).
-    /// </summary>
     private static void WriteHeadlessFailure(string taskFilePath, string message, ILogger logger)
     {
         try
@@ -109,8 +98,6 @@ public sealed class Application : ExternalApplication
     }
 
 
-    // Idling запрещает менять ActiveView (см. WorkerBridge/AGENTS.md §Flow) — сама команда
-    // выполняется через ExternalEvent, в полноценном API-контексте; Idling только поднимает флаг один раз.
     private void RaiseWorkerEvent(object? sender, IdlingEventArgs e)
     {
         Application.Idling -= RaiseWorkerEvent;
@@ -146,8 +133,6 @@ public sealed class Application : ExternalApplication
         }
         finally
         {
-            // Headless: убиваем процесс после flush — аналогично watchdog.
-            // Интерактив: отмечаем исключение наблюдённым, чтобы не ронять Revit.
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
                 ShutdownLoggingAndKillInHeadless();
@@ -178,8 +163,6 @@ public sealed class Application : ExternalApplication
         }
         finally
         {
-            // Headless: убиваем процесс после flush — аналогично watchdog.
-            // Интерактив: только flush логов; Revit сам покажет свой краш-диалог.
             if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
             {
                 ShutdownLoggingAndKillInHeadless();
@@ -192,12 +175,6 @@ public sealed class Application : ExternalApplication
     }
 
 
-    /// <summary>
-    /// Flush логов через LogManager.Shutdown, затем убийство процесса в headless-режиме —
-    /// единая точка kill-семантики для обоих глобальных обработчиков ошибок. Семантика унаследована от
-    /// удалённого RevitProcessWatchdog: сообщение об ошибке уже записано вызывающим обработчиком,
-    /// здесь остаётся только гарантировать, что оно попадёт на диск, и завершить процесс.
-    /// </summary>
     private static void ShutdownLoggingAndKillInHeadless()
     {
         LogManager.Shutdown();
@@ -209,13 +186,6 @@ public sealed class Application : ExternalApplication
 }
 
 
-/// <summary>
-/// Выполняет headless-команду воркера вне ограничений Idling: прямая смена активного вида
-/// (нужна PDF-печати, см. RevitUtils/Helpers/ViewHelper.cs) запрещена внутри Idling-обработчика
-/// и падает Autodesk.Revit.Exceptions.InvalidOperationException "Setting active view is temporarily
-/// disabled" на каждом листе. ExternalEvent.Execute выполняется в полноценном API-контексте, где
-/// это ограничение не действует.
-/// </summary>
 file sealed class WorkerEventHandler : IExternalEventHandler
 {
     public void Execute(UIApplication application)

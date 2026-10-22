@@ -1,20 +1,7 @@
 namespace GeometryUtils;
 
-/// <summary>
-/// Объединяет подряд идущие true-пробы в интервалы параметра оси [0, length].
-/// Чистая геометрия: дискретный обход проб (cell-шаг flood) → непрерывные
-/// отрезки оси, на которых подтверждена «наружность». Применяется в PerimeterElementFinder, чтобы
-/// отдавать в контур не полную ось стены (которая может пересекать здание), а только её наружные участки.
-/// </summary>
 public static class OutsideIntervalMerge
 {
-    /// <summary>
-    /// Каждая проба samples[i] представляет отрезок оси длиной length/samples.Length:
-    /// параметр i * length/n … (i+1) * length/n. Подряд идущие true сливаются в один интервал.
-    /// samples — булевы пробы вдоль оси (true = «снаружи»); length — полная длина оси, каждая проба
-    /// покрывает length/n. Результат — список полуоткрытых интервалов [From, To] параметра вдоль оси;
-    /// пусто, если проб нет или все false.
-    /// </summary>
     public static IReadOnlyList<(double From, double To)> FromRuns(bool[] samples, double length)
     {
         var intervals = new List<(double From, double To)>();
@@ -52,10 +39,6 @@ public static class OutsideIntervalMerge
         return intervals;
     }
 
-    /// <summary>
-    /// Пустой список — ось нигде не выходит наружу (вся длина — «зазор»).
-    /// Иначе true, если между интервалами или по торцам оси есть разрыв &gt; gapThreshold.
-    /// </summary>
     public static bool HasLargeInteriorGap(
         IReadOnlyList<(double From, double To)> intervals,
         double length,

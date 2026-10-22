@@ -9,7 +9,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomOffsetLineBuilder
 {
-    // Поправка читает зазор до сдвига. На линии остаётся зазор уже сдвинутой оси. Причина — в OffsetWhy для лога.
     public static List<DimLine> ApplyOffset(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -36,8 +35,6 @@ internal static class RoomOffsetLineBuilder
         })];
     }
 
-    // Части хорды остаются на одной линии. Отсева линий по весу нет: дыра в ряду — разрыв, склейка его не всегда закрывает.
-    // Вес и Id задаёт сбор.
     internal static DimLine BuildFinishLine(
         Line finish,
         Room room,

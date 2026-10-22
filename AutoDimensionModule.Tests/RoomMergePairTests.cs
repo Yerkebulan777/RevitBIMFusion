@@ -7,7 +7,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Seam RoomMergePair: пара → ось или Why, без очередей склейки.
 public sealed class RoomMergePairTests
 {
     private const long Room = 10;
@@ -46,7 +45,6 @@ public sealed class RoomMergePairTests
         Assert.Equal(loserPosition, preferredPosition, 6);
     }
 
-    // Счёт и длина равны: выигрывает нормаль вверх (+Y), порядок TraceId не важен.
     [Fact]
     public void ScoreTiePrefersShiftNormalUp()
     {
@@ -67,7 +65,6 @@ public sealed class RoomMergePairTests
         Assert.True(RoomMergePair.SmallCompare(right, left) > 0);
     }
 
-    // Нормали в одну сторону: направление ничего не решает, дальше длиннее, затем меньший TraceId.
     [Fact]
     public void SameNormalFallsBackToLengthThenTraceId()
     {
@@ -78,7 +75,6 @@ public sealed class RoomMergePairTests
         Assert.True(RoomMergePair.SmallCompare(Segment(1, 0, 3000), Segment(2, 0, 3000)) < 0);
     }
 
-    // Общая развязка ничьей: нормаль вверх/влево сильнее TraceId; при одной стороне решает меньший TraceId.
     [Fact]
     public void TieBreakPrefersDirectionOverTraceId()
     {

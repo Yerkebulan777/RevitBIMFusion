@@ -161,7 +161,6 @@ public sealed class PairTextMeanDepthTests
             var wall = new PairTextPacking.Segment(new(0, y), new(10, y));
             var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [wall], [3]);
 
-            // Предел глубины — высота плюс допуск: зазор над стеной у самого текста не нулевой.
             Assert.Equal(clear, result.Space.GapFt > 0);
         }
         finally
@@ -179,7 +178,6 @@ public sealed class PairTextMeanDepthTests
         var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
         double height = Metrics.GlyphLift + Metrics.Height;
         double limit = height + 750 / 304.8;
-        // Полоса края [-0.375; 2.4125] от шага 4 сдвигается наружу по 0.05 на шаг до последнего (MaxAlongSteps).
         double extra = (LabelLayoutConfig.MaxAlongSteps - 4) * 0.05;
         double edgeDepth = (extra * limit + (2.7875 - extra) * 2) / 2.7875;
         double expectedGapMm = ((edgeDepth + 0.5) / 2 - height) * 304.8;
@@ -187,6 +185,5 @@ public sealed class PairTextMeanDepthTests
         Assert.Equal(expectedGapMm, GapMm(result), 6);
     }
 
-    // Запас за текстом в мм; нет препятствий — +∞.
     private static double GapMm(PairTextPacking.Result result) => result.Space.GapFt * 304.8;
 }

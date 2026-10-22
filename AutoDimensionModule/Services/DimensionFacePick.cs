@@ -1,7 +1,5 @@
 namespace AutoDimensionModule.Services;
 
-// Близкие параллельные грани: тоньше, при равенстве длиннее. Grid в том же зазоре проигрывает стене.
-// Выемка той же стены схлопывается; два торца короче Thickness + maxGap снимаются оба.
 internal readonly record struct DimensionFacePick(
     double Thickness,
     double FaceLength,
@@ -9,7 +7,6 @@ internal readonly record struct DimensionFacePick(
     long HostId = 0,
     bool IsGrid = false)
 {
-    // dropped[i] — почему грань i снята: near (близкая параллельная) или ends (оба торца). null — осталась.
     internal static IReadOnlyList<int> Select(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null, bool[]? protectedFaces = null)
     {
         if (faces.Count == 0)

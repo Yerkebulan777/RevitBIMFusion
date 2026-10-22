@@ -5,7 +5,6 @@ using System.Globalization;
 
 namespace AutoDimensionModule.Core;
 
-// Один плоский лог стадий на прогон Execute. Debug DetailLine сюда не входит.
 internal static class DimensionRunProfile
 {
     private static readonly List<string> Lines = [];

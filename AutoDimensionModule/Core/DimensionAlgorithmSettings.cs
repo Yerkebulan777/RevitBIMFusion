@@ -8,10 +8,6 @@ namespace AutoDimensionModule.Core;
 
 internal readonly record struct DimStepState(DimStep Step, bool Enabled);
 
-/// <summary>
-/// Порядок и включение шагов плана и комнаты, видимость слоёв и <see cref="DimensionThresholds"/>.
-/// AutoDimensionAlgorithm.xml хранит отличия от умолчаний. Исключение — корневой DimensionsCategory: он пишется всегда. Запись через временный файл.
-/// </summary>
 internal sealed class DimensionAlgorithmSettings
 {
     internal static readonly string FilePath = Path.Combine(
@@ -23,11 +19,8 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string PairScoreVersion = "1";
 
-    // 2 — счёт результата из трёх коэффициентов (Unique ушёл в пару): старый MergeResultMinScore заменяется новым умолчанием.
     private const string ResultScoreVersion = "2";
 
-    // 3 — счёт линии из девяти коэффициентов (WallFit разделён, Proportion Length TextMargin перестали быть отдельной порцией):
-    // старые MergeLineMinScore и MergeMinScore заменяются новыми умолчаниями.
     private const string LineScoreVersion = "3";
 
     private const string RoomScope = "Room";
@@ -39,7 +32,6 @@ internal sealed class DimensionAlgorithmSettings
     private static readonly Dictionary<string, ThresholdInfo> _infos = DimensionSettingsCatalog.Items
         .ToDictionary(static info => info.Name, StringComparer.Ordinal);
 
-    // Снимок до первого Apply: статика класса ещё видит значения из кода.
     private static readonly Dictionary<string, double> _defaults = ReadThresholds();
 
     public List<DimStepState> Steps { get; }
@@ -53,7 +45,6 @@ internal sealed class DimensionAlgorithmSettings
 
     public Dictionary<string, double> Values { get; }
 
-    // Видимость слоёв после прогона. Категория «Размеры» — отдельно, в DimensionsCategoryShown.
     public Dictionary<DimStep, bool> Shown { get; }
 
     public Dictionary<DimStep, bool> DebugEnabled { get; } = Enum.GetValues(typeof(DimStep))
@@ -62,18 +53,14 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool AnyDebugEnabled => AnyDebug(DebugEnabled.Values);
 
-    // Одно правило для Core и окна: «Помещения» доступны, пока включена отладка хотя бы одного этапа.
     internal static bool AnyDebug(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
 
-    // Категория «Помещения» после прогона и при «Применить». Не связана со слоем этапа 04 (Shown[Finish]).
     public bool RoomCategoryShown { get; set; }
 
-    // Категория «Размеры» после прогона и при «Применить». Отдельно от слоя этапа 13 (Shown[Dimensions]).
     public bool DimensionsCategoryShown { get; set; }
 
     public bool LineSelectionEnabled { get; set; } = true;
 
-    // План размещения осей перед 13 (Docs/AutoDimension-Planning.md). Выключен — конвейер как раньше; в XML пишется только включённый.
     public bool PlanningEnabled { get; set; }
 
     internal bool IsEnabled(DimStep step) => step switch
@@ -83,11 +70,8 @@ internal sealed class DimensionAlgorithmSettings
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
 
-    // Отчёт в AutoDimensionAnalysis.md после раскладки. В файл не пишется: включает пользователь
-    // в Settings, держится до закрытия Revit (AnalysisThisSession).
     public bool AnalysisEnabled { get; set; } = AnalysisThisSession;
 
-    // Флажок «Анализ» из Settings на эту сессию Revit. Любые настройки (файл, умолчание, сброс) начинают с него.
     public static bool AnalysisThisSession { get; set; }
 
     public string HorizontalTypeName { get; set; } = string.Empty;
@@ -108,7 +92,6 @@ internal sealed class DimensionAlgorithmSettings
         => !DimensionSettingsCatalog.IsJournalOnly(step)
             && debugEnabled;
 
-    // null shown — всё видно (как DimLineJournal без Bind). Нет ключа — скрыт.
     internal static bool LayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)
         => shown is null || (shown.TryGetValue(step, out bool value) && value);
 
@@ -122,7 +105,6 @@ internal sealed class DimensionAlgorithmSettings
 
     public static double DefaultOf(string name) => _defaults[name];
 
-    // Тернарник с double боксится в double: SetValue не запишет int.
     internal static object TypedValue(Type type, double value)
         => type == typeof(int) ? (int)Math.Round(value) : (object)value;
 
@@ -138,7 +120,6 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Нет файла или битый XML — умолчания. Чужие и недопустимые значения пропускаются.
     public static DimensionAlgorithmSettings Load(string path)
     {
         DimensionAlgorithmSettings settings = CreateDefault();
@@ -151,7 +132,6 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
-            // Старый порог ограничивал сумму пары и результата; для отдельной пары берём новое умолчание.
             if (name == nameof(DimensionThresholds.MergePairMinScore)
                 && (string?)root.Attribute(nameof(PairScoreVersion)) != PairScoreVersion)
             {
@@ -164,7 +144,6 @@ internal sealed class DimensionAlgorithmSettings
                 continue;
             }
 
-            // Счёт линии стал из девяти коэффициентов: старые значения порогов считают другую шкалу.
             if ((name == nameof(DimensionThresholds.MergeLineMinScore) || name == nameof(DimensionThresholds.MergeMinScore))
                 && (string?)root.Attribute(nameof(LineScoreVersion)) != LineScoreVersion)
             {
@@ -189,7 +168,6 @@ internal sealed class DimensionAlgorithmSettings
         ReadDebug(root.Element("Debug"), settings);
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || FlagOn(selection, "Enabled");
         settings.PlanningEnabled = root.Element(PlanningElement) is { } planning && FlagOn(planning, "Enabled");
-        // Старый файл без своего элемента: категория «Размеры» была привязана к слою этапа 12, видимому только при его отладке.
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
             ? FlagOn(dimensionsCategory)
             : settings.Shown[DimStep.Dimensions] && settings.DebugEnabled[DimStep.Dimensions];
@@ -249,7 +227,6 @@ internal sealed class DimensionAlgorithmSettings
             shown.Add(new XElement("RoomCategory", new XAttribute("Value", true)));
         }
 
-        // Порядок по умолчанию не пишется: файл без <Steps> берёт будущее умолчание.
         var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(ResultScoreVersion), ResultScoreVersion), new XAttribute(nameof(LineScoreVersion), LineScoreVersion));
         if (!LineSelectionEnabled)
         {
@@ -275,7 +252,6 @@ internal sealed class DimensionAlgorithmSettings
             root.Add(shown);
         }
 
-        // Всегда пишется: отсутствие элемента означает старый файл, где категория шла за слоем этапа 12.
         root.Add(new XElement("DimensionsCategory", new XAttribute("Value", DimensionsCategoryShown)));
 
         if (!string.IsNullOrEmpty(HorizontalTypeName) && !string.IsNullOrEmpty(VerticalTypeName))
@@ -413,8 +389,6 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    // Неизвестное имя пропускается. Нет шага — включённым, рядом с сохранёнными соседями по порядку по умолчанию.
-    // Подготовка остаётся перед комнатой, комната — перед планом.
     private static List<DimStepState>? ReadSteps(XElement? element)
     {
         if (element is null)
@@ -430,7 +404,6 @@ internal sealed class DimensionAlgorithmSettings
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step))
             {
-                // Подготовка граней и этапы комнаты всегда включены, в том числе в старом XML.
                 read.Add(new DimStepState(step, FlagOn(stepElement, "Enabled") || step == DimStep.Faces || DimensionSettingsCatalog.IsRoomStep(step)));
             }
         }
@@ -448,8 +421,6 @@ internal sealed class DimensionAlgorithmSettings
                 continue;
             }
 
-            // Сразу после своего предшественника по умолчанию (он уже есть: порядок идёт слева направо), у первого — в начало.
-            // В переставленном порядке новый шаг остаётся рядом с соседом своей группы.
             int at = i == 0 ? 0 : read.FindIndex(state => state.Step == order[i - 1]) + 1;
             if (step == DimStep.CornerJoin)
             {
@@ -462,7 +433,6 @@ internal sealed class DimensionAlgorithmSettings
             read.Insert(at, new DimStepState(step, Enabled: true));
         }
 
-        // Старый шаг плана переносится перед проходом пар. Это этап комнаты, поэтому включён всегда.
         if (extendWasOnPlan)
         {
             int at = read.FindIndex(static state => state.Step == DimStep.Extend);

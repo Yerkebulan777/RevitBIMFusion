@@ -62,8 +62,6 @@ public sealed class LabelClassifierTests
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[4]);
     }
 
-    // Вне помещения: группа половинами к соседним длинным; одиночный — к ближнему концу цепочки,
-    // а не к более длинному соседу; край цепочки на линии — наружу, как в помещении.
     [Fact]
     public void RoomlessGroupHalvesAndLonePrefersNearerChainEnd()
     {

@@ -27,7 +27,6 @@ public class DimensionStageTableTests
         }
     }
 
-    // Новый или перенумерованный этап без строки в таблице падает здесь, а не подписью step.ToString() в Settings.
     [Fact]
     public void StagesCoverEveryStepInEnumOrder()
     {
@@ -39,7 +38,6 @@ public class DimensionStageTableTests
         Assert.Equal(steps.Length, DimensionSettingsCatalog.Stages.Select(static stage => stage.Title).Distinct().Count());
     }
 
-    // Значение DimStep — ключ в сохранённых настройках: 15 и 16 удалены и не переиспользуются.
     [Fact]
     public void StepKeysSkipRetiredFifteenAndSixteen()
     {
@@ -49,7 +47,6 @@ public class DimensionStageTableTests
         Assert.Equal(expected, steps.Select(static step => (int)step));
     }
 
-    // Порядок по умолчанию: файл без <Steps> берёт его, перестановка строк таблицы меняет прогон у всех.
     [Fact]
     public void GroupsKeepDefaultOrder()
     {

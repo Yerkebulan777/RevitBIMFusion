@@ -4,7 +4,6 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// До PerimeterFacadeMaxWythes слоёв от кожи flood. Колонны пакет не расширяют.
 internal static class PerimeterFacadePack
 {
     private const double ParallelEpsilon = 1e-9;
@@ -71,8 +70,6 @@ internal static class PerimeterFacadePack
         return added;
     }
 
-    // Участки оси кандидата, перекрытые стенами пакета (не колоннами) — вместо полной оси
-    // при пустых flood-интервалах.
     internal static IReadOnlyList<(double From, double To)> CoveredAlong(
         Capsule candidate,
         IReadOnlyList<Capsule> capsules,
@@ -141,8 +138,6 @@ internal static class PerimeterFacadePack
         return merged;
     }
 
-    // Толстая стена пакет вглубь не распространяет: за ней — внутренние стены.
-    // parts — все капсулы одного элемента.
     private static bool IsBearing(IEnumerable<Capsule> parts)
         => parts.Any(static capsule => !capsule.IsColumn && DimensionThresholds.IsBearingWallWidth(capsule.HalfWidth * 2));
 

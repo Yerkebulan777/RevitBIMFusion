@@ -5,7 +5,6 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelSlotSidePreferenceTests
 {
-    // Своя сторона не важнее короткого сдвига: обратный ряд1 шаг1 раньше своего ряда1 шаг5.
     [Fact]
     public void NearOppositeSideBeatsFarOwnSide()
     {
@@ -19,7 +18,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(slots.IndexOf(oppositeNear) < slots.IndexOf(ownFar));
     }
 
-    // На равном шаге своя сторона по-прежнему раньше обратной.
     [Fact]
     public void OwnSideStillBeatsOppositeAtSameStep()
     {
@@ -32,7 +30,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(LabelCandidates.ComparePreference(own, opposite) < 0);
     }
 
-    // Штатный текст стоит над линией: обратный ряд 1 физически ближе к линии, но своя сторона всё равно раньше.
     [Fact]
     public void OwnSideBeatsOppositeWhenDefaultTextSitsOffTheLine()
     {
@@ -45,7 +42,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(LabelCandidates.ComparePreference(own, opposite) < 0);
     }
 
-    // Дальний ряд на обратной не бьёт свой step 5 в ряду 1.
     [Fact]
     public void OwnFarStepBeatsOppositeNearStepInFartherRow()
     {
@@ -58,7 +54,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeHigh) < 0);
     }
 
-    // Близкое место чуть вне помещения лучше самого дальнего шага внутри.
     [Fact]
     public void NearOutsideBeatsLastStepInside()
     {
@@ -73,7 +68,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.True(LabelCandidates.ComparePreference(nearOutside, lastInside) < 0);
     }
 
-    // Помещение найдено пробой вдоль (центр сегмента вне него): направление важнее помещения. Центр в помещении: помещение важнее.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -91,7 +85,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.Equal(segmentCenterOutsideRoom, LabelCandidates.ComparePreference(preferredOutside, otherInside) < 0);
     }
 
-    // Проба помещения вдоль: центр сегмента или одного из двух соседей по цепочке в помещении.
     [Theory]
     [InlineData(new[] { false, false, false }, 1, false)]
     [InlineData(new[] { true, false, false }, 1, true)]
@@ -103,7 +96,6 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.Equal(expected, LabelRoomAlongProbe.RoomNearby(inRoom, [0, 1, 2], sequence));
     }
 
-    // Плотные у края вне помещения — к краю (столбик), а не от центра цепочки.
     [Fact]
     public void RoomlessDensePairAtChainStartStacksTowardTheEdge()
     {

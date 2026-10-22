@@ -37,8 +37,6 @@ internal static class PerimeterElementFinder
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, capsules, candidates, grid, cutZ);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, cutZ);
 
-        // Merge коллинеарных участков перенесён в PerimeterContour — здесь только сырые оси.
-        // ElementIds — полный flood-набор (стены, колонны, разделители), не только оси контура.
 
         return ([.. candidates], wallSegments, columnAxisSegments, grid);
     }
@@ -50,7 +48,6 @@ internal static class PerimeterElementFinder
         double maxX = double.MinValue;
         double maxY = double.MinValue;
 
-        // Колонны штампуем с pad=CellSize: иначе flood протекал внутрь через щели у колонн.
         double columnStampPad = cellSize;
 
         foreach (Footprint fp in footprints)
@@ -114,7 +111,6 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            // Колонна: стороны BBox смотрят в разные стороны — проверяем каждую отдельно.
             if (footprint.IsColumnBox)
             {
                 (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
@@ -148,7 +144,6 @@ internal static class PerimeterElementFinder
         return candidates;
     }
 
-    // Несущая и обшивка: flood видит только наружную кожу; до N слоёв по касанию капсул.
     private static void ExpandFacadePack(IReadOnlyList<PerimeterFacadePack.Capsule> capsules, HashSet<ElementId> candidates)
     {
         HashSet<long> exposedRaw = [.. candidates.Select(ElementIdHelper.GetRaw)];
@@ -215,7 +210,6 @@ internal static class PerimeterElementFinder
                 continue;
             }
 
-            // union plus∪minus: наружная грань может быть с любой стороны.
             IReadOnlyList<(double From, double To)> intervals =
                 grid.OutsideIntervals(footprint.Start, footprint.End, footprint.HalfWidth, sideSign: 0);
 
@@ -232,7 +226,6 @@ internal static class PerimeterElementFinder
 
             if (!OutsideIntervalMerge.HasLargeInteriorGap(intervals, length, InteriorGap))
             {
-                // Наружная полоса покрывает ось почти целиком (зазоры ≤ порога) — полная ось.
                 segments.Add(new WallContourSourceSegment(
                     ElementIdHelper.GetRaw(footprint.Element.Id), start, end, direction, footprint.HalfWidth * 2));
                 continue;
@@ -348,7 +341,6 @@ internal static class PerimeterElementFinder
         return true;
     }
 
-    // Кэш по типу хранит и отказ (null): геометрия символа читается один раз.
     private static bool TryGetCachedSymbolPlanExtents(
         FamilySymbol symbol,
         Dictionary<ElementId, SymbolPlanExtents?> cache,
@@ -450,7 +442,7 @@ internal static class PerimeterElementFinder
             switch (element)
             {
                 case Wall wall when BoundaryWeightResolver.IsThinWall(wall):
-                    break; // тонкая стена игнорируется; case выше общего Wall
+                    break;
 
                 case Wall { Location: LocationCurve { Curve: Curve wallCurve } } wall:
                     AddTessellated(wall, wallCurve, wall.Width * 0.5, cutZ, footprints);

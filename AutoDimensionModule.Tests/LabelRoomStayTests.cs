@@ -31,7 +31,6 @@ public sealed class LabelRoomStayTests
         Assert.Equal(1, constrained.Placements[0]!.OutOfRoom);
     }
 
-    // Ряд 1: позиция текста y = 1,5, центр рамки y = 2. Помещение — по центру рамки.
     [Fact]
     public void RoomIsCheckedAtTheTextFrameCenter()
     {
@@ -53,7 +52,6 @@ public sealed class LabelRoomStayTests
         Assert.Equal(0, result.Placements[0]!.OutOfRoom);
     }
 
-    // Столбик над краевым «200»: ряд S2 внутри помещения, ряд S1 выше — снаружи. S1 ищет своё место в помещении, а не в столбик.
     [Fact]
     public void ColumnOutsideTheRoomYieldsToOwnSlotInside()
     {

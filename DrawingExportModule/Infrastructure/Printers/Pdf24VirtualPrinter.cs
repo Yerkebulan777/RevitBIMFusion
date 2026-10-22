@@ -6,7 +6,6 @@ namespace DrawingExportModule.Infrastructure.Printers;
 internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 {
     private const string ServiceRoot = @"SOFTWARE\PDF24\Services\";
-    // Значения, которые Initialize/ResetToDefaults трогают: Reset возвращает их к виду до экспорта.
     private static readonly string[] _managedValues =
     [
         "Handler", "AutoSaveDir", "AutoSaveShowProgress", "AutoSaveOverwriteFile", "AutoSaveUseFileChooser",
@@ -24,10 +23,8 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
         RegistryPath = ServiceRoot + serviceName;
     }
 
-    /// <summary>Принтер по умолчанию — PDF24 регистрирует его сервис как "PDF", а не "PDF24".</summary>
     internal static Pdf24VirtualPrinter Standard() => new("PDF24", serviceName: "PDF");
 
-    /// <summary>Дополнительный принтер (PDF24-1, PDF24-2, ...) — сервис называется так же, как сам принтер.</summary>
     internal static Pdf24VirtualPrinter Numbered(string virtualPrinterName) => new(virtualPrinterName, virtualPrinterName);
 
 
@@ -35,7 +32,6 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
     {
         using RegistryKey key = OpenKeyOrThrow(RegistryPath);
 
-        // shortcut: снимок живёт в объекте — после падения процесса до Reset прежние значения не вернуть.
         _original ??= _managedValues
             .Where(name => key.GetValue(name) is not null)
             .ToDictionary(name => name, name => (key.GetValue(name)!, key.GetValueKind(name)));

@@ -1,6 +1,5 @@
 namespace Autodesk.Revit.DB;
 
-// Тестовый ElementId: на net8 у хелпера long Value, равенство по значению — как в Revit.
 public sealed class ElementId : IEquatable<ElementId>
 {
     public ElementId(long value) => Value = value;

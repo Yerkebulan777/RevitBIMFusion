@@ -6,13 +6,11 @@ using RevitUtils.Helpers;
 
 namespace RevitUtils.Commands;
 
-/// <summary>Запускает обработчик команды без активного UI-документа.</summary>
 public abstract class RevitApplicationCommand<THandler> : IExternalCommand where THandler : class, IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
 #if REVIT2019
-        // В Toolkit 2019 нет BeginAssemblyResolveScope: тот же обработчик подписан на время команды.
         AppDomain.CurrentDomain.AssemblyResolve += ResolveHelper.ResolveAssembly;
         try
         {

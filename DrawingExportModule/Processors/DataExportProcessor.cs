@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace DrawingExportModule.Processors;
 
-/// <summary>Экспорт ФОП общих параметров, затем Markdown-снимка элементов.</summary>
 public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger) : IExportProcessor
 {
     private readonly ElementDataExporter exporter = new(logger);

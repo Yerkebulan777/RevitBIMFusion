@@ -7,7 +7,6 @@ namespace RevitUtils.Helpers;
 
 public static class RevitFileHelper
 {
-    /// <summary>Открытие модели в headless-режиме: аудит и отсоединение от центральной со всеми рабочими наборами.</summary>
     public static OpenOptions CreateAuditDetachOptions()
     {
         var options = new OpenOptions
@@ -22,7 +21,6 @@ public static class RevitFileHelper
     }
 
 
-    /// <summary>Сохраняет документ со сжатием и создаёт центральную модель при совместной работе.</summary>
     public static void SaveAs(Document document, ModelPath modelPath)
     {
         bool isWorkshared = document.IsWorkshared;
@@ -74,7 +72,6 @@ public static class RevitFileHelper
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Активный документ нельзя закрыть из Revit API — ниже всё равно Kill.
             CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(RevitFileHelper))
                 .LogWarning(ex, "Close before Kill failed; proceeding with process kill");
         }

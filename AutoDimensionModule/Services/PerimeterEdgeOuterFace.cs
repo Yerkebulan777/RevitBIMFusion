@@ -5,17 +5,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Рёбра на наружную грань до сбора Id: крайняя параллельная стена не тоньше и не короче порога
-// (все короче — самая длинная; тоньше грань не задаёт). Углы — до пересечения.
-// Знак «наружу» — flood-grid, иначе центроид; он же задаёт нормаль сдвига.
 internal static class PerimeterEdgeOuterFace
 {
     private const double Tolerance = 1e-9;
 
-    // Общая угловая точка после round-trip.
     private static double CornerJoinTolerance => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
 
-    // Знак решается большинством.
     private const int MaxOutwardSamples = 16;
 
     internal readonly record struct OuterEdge(
@@ -49,7 +44,6 @@ internal static class PerimeterEdgeOuterFace
         return shifted;
     }
 
-    // IsFace — не тоньше порога: тоньше грань не задаёт, но в Id входит.
     private readonly record struct PackLayer(long Id, XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong, bool IsFace);
 
     private static List<PackLayer> PackLayers(
@@ -74,8 +68,6 @@ internal static class PerimeterEdgeOuterFace
         return walls;
     }
 
-    // Самая дальняя наружу среди подходящих. Все короче — самая длинная, при равной длине дальше наружу.
-    // Сдвиг до этой грани, не половина толщины от оси.
     private static OuterEdge ShiftToOuterFace(
         WallContourEdge edge,
         List<PackLayer> walls,
@@ -104,8 +96,6 @@ internal static class PerimeterEdgeOuterFace
 
         List<PackLayer> pack = DropBehindBearing(overlapping, edge.Start, outward);
 
-        // Пробник видит только ближайший слой: остальные Id стороны — отсюда.
-        // Первое вхождение Id, как у Distinct: повтор сегмента той же стены не добавляет Id.
         var layerIds = new List<long>();
         var kept = new HashSet<long>();
         var faces = new List<PackLayer>();
@@ -141,8 +131,6 @@ internal static class PerimeterEdgeOuterFace
         return new OuterEdge(edge with { Start = edge.Start + offset, End = edge.End + offset }, outward, layerIds, behind);
     }
 
-    // Самая наружная толстая стена оставляет себя и слои снаружи; всё глубже в здании отбрасывается.
-    // Пакет глобален по Id стены и без направления «наружу»; здесь — отсечка для конкретной стороны.
     private static List<PackLayer> DropBehindBearing(List<PackLayer> pack, XYZ origin, XYZ outward)
     {
         var along = new double[pack.Count];
@@ -194,7 +182,6 @@ internal static class PerimeterEdgeOuterFace
         return outermostFace ?? longestFace;
     }
 
-    // Касание конца грань не задаёт: соседний уступ вынес бы всю сторону.
     private static bool Overlaps(
         XYZ origin,
         XYZ end,
@@ -210,7 +197,6 @@ internal static class PerimeterEdgeOuterFace
             && PlanarMath.SegmentsHaveAlongOverlap(wall.Start, wall.End, origin, end, direction, Tolerance);
     }
 
-    // Ось лежит в штампе стен: проба в пол-толщины сетку не видит.
     private static double OutwardReach(List<PackLayer> walls, GridFloodFill? floodGrid, double maxPerpendicularGap)
     {
         if (floodGrid is null)
@@ -229,7 +215,6 @@ internal static class PerimeterEdgeOuterFace
         return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
     }
 
-    // Нет сетки или голоса поровну — центроид; на уступе знак переворачивается.
     private static XYZ ResolveOutward(XYZ start, XYZ end, XYZ perpendicular, OutwardSide side)
     {
         int vote = side.Grid?.OutsideSideVote(start, end, side.Reach, MaxOutwardSamples) ?? 0;
@@ -242,7 +227,6 @@ internal static class PerimeterEdgeOuterFace
         return vote > 0 ? perpendicular : perpendicular.Negate();
     }
 
-    // Соседи с общими концами до сдвига дотягиваются до пересечения.
     private static void CloseCorners(
         IReadOnlyList<WallContourEdge> original,
         List<OuterEdge> shifted,
@@ -321,7 +305,6 @@ internal static class PerimeterEdgeOuterFace
     private static WallContourEdge WithTip(WallContourEdge edge, int tip, XYZ point) =>
         tip == 0 ? edge with { Start = point } : edge with { End = point };
 
-    // Apply отсёк пустой список: делитель не ноль.
     private static XYZ Centroid(IReadOnlyList<WallContourEdge> edges)
     {
         double sumX = 0;

@@ -8,7 +8,6 @@ public class LineDimensionWitnessTests
 {
     private static readonly XYZ _alongX = new(1, 0, 0);
 
-    // WitnessHost: Crossing=0, Along=1, Other=3.
     [Theory]
     [InlineData(0.0, 1)]
     [InlineData(0.49, 3)]

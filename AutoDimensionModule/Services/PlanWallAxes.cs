@@ -5,20 +5,14 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Оси стен плана и запросы к ним: зазор до стены и до грани, стена между линиями, прижим, свои стены, ближайшая ось.
-// Чистая геометрия; данные прогона (какие стены) — DimLineContext. Дотягивание концов — RoomLineReach.
 internal static class PlanWallAxes
 {
-    // |DotProduct| < AlmostEqualTolerance.
     internal const double ParallelEpsilon = 1e-9;
 
     internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0);
 
     internal readonly record struct AxisHit(double Distance, long HostId);
 
-    // Запасная граница для запаса текста: ящики стен по осям и полутолщине.
-    // Исключение своих Id обязательно: грань своего ящика спереди на полутолщине —
-    // ложный TextMargin = 0, линия стоит на этой стене. Чужие стены не исключаем никогда.
     internal static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<Axis> walls, HashSet<long> excludeIds)
     {
         var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);
@@ -43,17 +37,12 @@ internal static class PlanWallAxes
         return [.. boundary];
     }
 
-    // Луч из точки на оси по перпендикуляру, расстояние до оси стены.
     internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
         => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
 
-    // Отступ периметра: ParallelWallAxisMaxMm от каждой записанной оси. Пустой список — стены нет, отступ не запрещён.
     internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
         => axes.All(axis => WithinWallAxis(Math.Abs(newPerp - axis)));
 
-    // Свои стены — стены BoundaryElementId линии. Держит каждая параллельная: новая ось не дальше limitMm от её оси.
-    // Первая стена дальше порога и её поперечное расстояние до новой оси; null — все в пороге или параллельных нет.
-    // Перпендикулярные не читаются.
     internal static (Axis Wall, double Gap)? FarOwnWall(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
     {
         foreach (Axis wall in ownWalls)
@@ -79,13 +68,6 @@ internal static class PlanWallAxes
     internal static bool WithinWallAxis(double perpDistance) =>
         WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
 
-    // Сдвигаемая линия и параллельная стена вдоль её прежнего отрезка. Обе линии пары на месте — не проверяется.
-    // От стены — можно, в том числе ниже пола при сохранении прежнего зазора. К стене: граница — ближайший прежний зазор пары с той же стороны > 0 (и на месте), но не больше порога.
-    // Уже ближе порога — новая ось не ближе этого зазора; иначе не ближе порога. На оси стены prior не ослабляет порог.
-    // Через ось стены сдвинутой линией — полный порог. Ровно порог и ровно прежний зазор не запрещают. null — ось можно.
-    // hardMinMm — пол для нового отступа; прежний меньший положительный зазор с той же стороны его ослабляет.
-    // Обе линии на месте — пол, как и остальное, не проверяется.
-    // BoundMm — нарушенная граница. frame и item — прежние отрезки в базисе axis. Сторона нормали на ответ не влияет.
     internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
 
     internal static ParallelWallBlock? BlockingParallelWall(
@@ -124,7 +106,6 @@ internal static class PlanWallAxes
 
             (double wallMin, double wallMax) = WallAlong(axis, wall);
             int boundMm = PairWallBoundMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, reachBound);
-            // Прежний положительный зазор с той же стороны сохраняется даже ниже пола.
             if (boundMm == 0 && OverlapsAnyLine(frame, item, wallMin, wallMax))
             {
                 boundMm = hardBound;
@@ -139,8 +120,6 @@ internal static class PlanWallAxes
         return blocking;
     }
 
-    // Факт для WallBetween между исходными осями: −1 — с любой стороны стены между осями вместе перекрывают линию вдоль больше WallBetweenMaxMm;
-    // +1 — строго между осями нет ни одной параллельной стены; иначе 0. Расстояние до стены не важно.
     internal static double WallBetweenShare(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
     {
         if (WallBetween(first, second, walls) is not null || WallBetween(second, first, walls) is not null)
@@ -151,8 +130,6 @@ internal static class PlanWallAxes
         return WallsBetween(first, second, walls).Any() || WallsBetween(second, first, walls).Any() ? 0 : 1;
     }
 
-    // Стены строго между осями, которые вместе перекрывают линию вдоль больше WallBetweenMaxMm (целые мм).
-    // Линия на месте — null (между нет стен). Расстояние до стены не важно. Возвращает первую такую стену для лога.
     internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         List<(Axis Wall, double Min, double Max)> between = WallsBetween(axis, line, walls).ToList();
@@ -164,7 +141,6 @@ internal static class PlanWallAxes
         return between.Where(w => OverlapsAlong(line, w.Min, w.Max)).Select(static w => (Axis?)w.Wall).FirstOrDefault();
     }
 
-    // Стены, чья ось строго между осями a и b (целые мм), с отрезком вдоль a.Direction.
     private static IEnumerable<(Axis Wall, double Min, double Max)> WallsBetween(
         RoomLineCornerJoin.AxisSpan a, RoomLineCornerJoin.AxisSpan b, IReadOnlyList<Axis> walls)
     {
@@ -186,7 +162,6 @@ internal static class PlanWallAxes
         }
     }
 
-    // Длина отрезка линии, покрытая стенами вдоль (объединение, без двойного счёта), в футах.
     private static double CoveredFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
     {
         double covered = 0;
@@ -208,14 +183,12 @@ internal static class PlanWallAxes
     private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)
         => UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) > 0;
 
-    // Стена перекрывает вдоль линию (больше 0 мм, как у пола). Направление у линий пары одно.
     internal static bool FacesLine(RoomLineCornerJoin.AxisSpan line, Axis wall)
     {
         (double wallMin, double wallMax) = WallAlong(line, wall);
         return OverlapsAlong(line, wallMin, wallMax);
     }
 
-    // Стена перекрывает вдоль хотя бы одну линию пары — то же условие, что у пола.
     internal static bool FacesPair(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, Axis wall)
         => FacesLine(frame, wall) || FacesLine(item, wall);
 
@@ -225,9 +198,6 @@ internal static class PlanWallAxes
     private static bool Moved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
         => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
 
-    // 0 — стена не перекрывает ни одну линию пары вдоль. Сдвинутая через ось стены — полный порог.
-    // Иначе min(порог, ближайший прежний зазор пары с той же стороны > 0); линия на месте тоже задаёт зазор.
-    // Prior 0 (на оси стены) порог не ослабляет. Ноль знака — не крест (уход с оси / посадка на ось).
     private static int PairWallBoundMm(
         RoomLineCornerJoin.AxisSpan axis,
         RoomLineCornerJoin.AxisSpan frame,
@@ -275,7 +245,6 @@ internal static class PlanWallAxes
         return closestPriorMm is int prior ? Math.Min(prior, limitBound) : 0;
     }
 
-    // Отрезок оси стены вдоль line.Direction, концы по возрастанию.
     private static (double Min, double Max) WallAlong(RoomLineCornerJoin.AxisSpan line, Axis wall)
     {
         double along0 = wall.Start.DotProduct(line.Direction);
@@ -314,10 +283,8 @@ internal static class PlanWallAxes
         return bestPerp;
     }
 
-    // Предел локальной глубины до оси или грани; не зависит от рампы счёта.
     internal const int MeanGapCapMm = 5000;
 
-    // Целые мм: минимум по пробам StationHits. Нет попадания — int.MaxValue.
     internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double? nearest = null;
@@ -332,11 +299,9 @@ internal static class PlanWallAxes
         return nearest is double ft ? (int)UnitManager.FootToWholeMm(ft) : int.MaxValue;
     }
 
-    // Средняя глубина до оси ближайшей стены, взвешенная по длине перекрытия.
     internal static int AxisMeanGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
         => CappedMeanDepthMm(line, walls, toFace: false);
 
-    // Стыки равных частей около AlongProbeStepMm, концы не пробуются; пока частей не больше двух — середина. Луч — по нормали сдвига.
     private static double?[] StationHits(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         int stations = Math.Max(ProbePieces(line), 2);
@@ -354,7 +319,6 @@ internal static class PlanWallAxes
     private static int ProbePieces(RoomLineCornerJoin.AxisSpan line)
         => DimensionThresholds.FinishProbePieceCount(UnitManager.FootToMm(line.Length), DimensionThresholds.AlongProbeStepMm);
 
-    // Подготовка осей/граней к общему расчёту глубины; среднее считается только в MeanDepthProfile.Measure.
     private static int CappedMeanDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
     {
         if (line.Length <= 0)
@@ -413,8 +377,6 @@ internal static class PlanWallAxes
         return double.IsPositiveInfinity(result.Depth) ? int.MaxValue : (int)Math.Round(meanMm, MidpointRounding.AwayFromZero);
     }
 
-    // Средняя глубина до ближней грани (ось − полутолщина, не меньше 0), взвешенная по длине перекрытия.
-    // Впереди стены нет — int.MaxValue (g = 1).
     internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
         => CappedMeanDepthMm(line, walls, toFace: true);
 

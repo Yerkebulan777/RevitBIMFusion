@@ -4,8 +4,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Пакет фасада: до PerimeterFacadeMaxWythes слоёв (обшивка/утеплитель + конструкция),
-// BFS по касанию капсул от наружной кожи flood.
 public class PerimeterFacadePackTests
 {
     private const double Cell = 0.1;
@@ -49,7 +47,6 @@ public class PerimeterFacadePackTests
         Assert.Equal(1, exposedId);
     }
 
-    // Толстая стена (≥ 200 мм) входит в пакет, но стену за ней вглубь не тянет.
     [Fact]
     public void BearingWallStopsThePackInward()
     {
@@ -90,7 +87,6 @@ public class PerimeterFacadePackTests
 
         IReadOnlyList<(long Id, long ExposedId)> added = Expand([1], layers);
 
-        // Слои 2…max по порядку, каждый от предыдущего; max + 1 за пределом пакета.
         Assert.Equal(max - 1, added.Count);
         for (int i = 0; i < added.Count; i++)
         {

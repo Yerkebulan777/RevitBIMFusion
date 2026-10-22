@@ -12,7 +12,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class MergeAxisWallTests
 {
     [Theory]
-    // front — вверх (+Y), back — вниз, 0 — стены нет. Вверх глубже 1500 мм (или стены нет) — вверх; иначе больший зазор.
     [InlineData(2000, 4000, 0, 1)]
     [InlineData(2000, 4000, 500, 1)]
     [InlineData(2000, 4000, 1000, 1)]

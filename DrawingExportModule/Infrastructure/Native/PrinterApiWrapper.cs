@@ -3,7 +3,6 @@ using System.Security;
 
 namespace DrawingExportModule.Infrastructure.Native;
 
-/// <summary>P/Invoke-обёртки для Win32 Spool API (winspool.drv).</summary>
 internal static class PrinterApiWrapper
 {
     private const string Winspool = "winspool.drv";
@@ -52,7 +51,6 @@ internal static class PrinterApiWrapper
     [SuppressUnmanagedCodeSecurity]
     internal static extern bool ClosePrinter(IntPtr phPrinter);
 
-    /// <summary>Создаёт формат бумаги на уровне драйвера. Размеры в 0.001 мм.</summary>
     [DllImport(Winspool, EntryPoint = "AddFormW", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
     [SuppressUnmanagedCodeSecurity]
     internal static extern bool AddForm(IntPtr phPrinter, int level, ref FormInfo1 form);

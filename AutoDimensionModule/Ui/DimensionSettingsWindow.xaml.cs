@@ -11,10 +11,6 @@ using System.Windows.Media;
 
 namespace AutoDimensionModule.Ui;
 
-/// <summary>
-/// Окно AUTODIM → Settings: типы H/V, порядок шагов, выполнение 11, 12 и 15, видимость слоёв и категорий «Помещения» и «Размеры», пороги <see cref="DimensionThresholds"/>.
-/// «Применить» пишет алгоритм и типы H/V в <see cref="DimensionAlgorithmSettings.FilePath"/>.
-/// </summary>
 public partial class DimensionSettingsWindow : Window
 {
     private const string PerimeterSection = "ПЕРИМЕТР И ГРАНИ";
@@ -123,7 +119,6 @@ public partial class DimensionSettingsWindow : Window
         }
     }
 
-    // Как у слоёв этапов: без отладки хотя бы одного этапа галочки категорий выключены и заблокированы.
     private void UpdateCategoryLocks()
     {
         var categories = DimensionVisibility.Categories(_steps.Select(static step => step.DebugEnabled),
@@ -134,7 +129,6 @@ public partial class DimensionSettingsWindow : Window
         DimensionsCategoryBox.IsChecked = categories.Dimensions;
     }
 
-    // Общие флажки окна — не шаги: порядок шагов их не трогает.
     private void BindFlags(DimensionAlgorithmSettings settings)
     {
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
@@ -252,7 +246,6 @@ public partial class DimensionSettingsWindow : Window
         RefreshStatus();
     }
 
-    // Соседний шаг той же группы и тоже подвижный: отделка и размеры остаются на месте.
     private bool CanMove(StepRow step, int delta)
     {
         int target = _steps.IndexOf(step) + delta;

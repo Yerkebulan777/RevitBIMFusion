@@ -6,11 +6,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Правила дотяга конца (RoomLineReach).
-// Линия — вдоль X, интервал [0, 10]; Max-конец — x = 10, луч +X, Min-конец — −X.
-// Стена не тоньше MinHalf (полутолщина ≥ 0.1). Расстояние — до оси.
-// Стена в своём пределе закрывает ось Grid только на том же конце.
-// Каждый конец дотягивается независимо. Нет цели — конец стоит.
 public class RoomLineReachTests
 {
     private const double MinHalf = 0.1;
@@ -34,7 +29,6 @@ public class RoomLineReachTests
     [Fact]
     public void CloserWallBeatsFartherGrid()
     {
-        // Ось стены на 1, ось Grid на 2. Стена ближе, конец встаёт на ось.
         RoomLineReach.ReachTargets targets = new([VerticalAxis(12, hostId: 41)], [ThickWall(11, hostId: 7)]);
 
         RoomLineReach.Reach reach = MaxEndReach(targets, maxReach: 3);
@@ -93,7 +87,6 @@ public class RoomLineReachTests
     [Fact]
     public void WallUsedWhenNoGrid()
     {
-        // Ось на 12.4: до оси 2.4, дальше конец не идёт.
         RoomLineReach.ReachTargets targets = new([], [ThickWall(12.4)]);
 
         RoomLineReach.Reach reach = MaxEndReach(targets);
@@ -105,7 +98,6 @@ public class RoomLineReachTests
     [Fact]
     public void EndCapWithinHalfWidthStillReachesAxis()
     {
-        // Отрезок оси начинается на y = 0.25, луч идёт по y = 0. Торц в пределах полутолщины 0.3.
         var endCap = VerticalAxis(x: 12, halfWidth: 0.3, y: 0.25, length: 10);
 
         RoomLineReach.Reach reach = MaxEndReach(new RoomLineReach.ReachTargets([], [endCap]));
@@ -147,7 +139,6 @@ public class RoomLineReachTests
     [Fact]
     public void EndsMoveOnlyForwardAndCanAdoptCrossingGrid()
     {
-        // Ось на x = 2 позади Max и не по лучу Min. Max дотягивается к оси на x = 14.
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(2), VerticalAxis(14)], []),
@@ -565,7 +556,6 @@ public class RoomLineReachTests
         Assert.Empty(hosts);
     }
 
-    // Линия вдоль X: [0, 10] → [0, 14]; хвост [10, 14], середина x = 12 (y = perp).
     private static DimLine ReachLine(RoomRef own, double perp = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 10, perp, [own]);
 
     private static RoomRef Room(int id) => new(new ElementId(id), 10, XYZ.Zero);
@@ -596,7 +586,6 @@ public class RoomLineReachTests
         RoomRef own = Room(1);
         DimLine line = ReachLine(own);
 
-        // Контур начинается за серединой хвоста (x = 12): внутри только конец хвоста (x = 14).
         (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(
             line, line with { AlongMax = 14 }, [Box(own, -1, 11), Box(Room(2), 13, 20)]);
 
@@ -638,7 +627,6 @@ public class RoomLineReachTests
         Assert.Equal([2L, 3L], Ids(result.EnteredRooms));
     }
 
-    // Оба хвоста внутри одного соседа — он записывается один раз.
     [Fact]
     public void RoomEnteredByBothTailsIsAddedOnce()
     {
@@ -651,7 +639,6 @@ public class RoomLineReachTests
         Assert.Equal([2L], Ids(entered));
     }
 
-    // Контур собственного помещения линии не считается «вошедшим», даже если хвост внутри него.
     [Fact]
     public void OwnRoomOutlineIsSkipped()
     {
@@ -664,7 +651,6 @@ public class RoomLineReachTests
         Assert.Empty(entered);
     }
 
-    // Линия сдвинута на perp = 3 по нормали: точка хвоста — (12, 3). Контур y ∈ [2, 4] содержит её, y ∈ [-1, 1] (точка (12, 0) была бы внутри) — нет.
     [Theory]
     [InlineData(2, 4, true)]
     [InlineData(-1, 1, false)]

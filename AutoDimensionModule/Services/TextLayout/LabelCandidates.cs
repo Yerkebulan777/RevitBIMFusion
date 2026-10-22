@@ -6,13 +6,8 @@ internal static class LabelCandidates
 {
     private readonly record struct Slot(int Row, int Step, int Sign, int Side);
 
-    // Порядок ключей: линия края цепочки / запасная линия группы → (DirectionFirst: сторона края) → на линии, затем ряды →
-    // кольцо (удаление от середины размера в целых RowPitch: ближнее кольцо раньше дальнего, даже вне помещения) →
-    // последний шаг (MaxAlongSteps) после остальных в кольце → предпочтительное направление вдоль и помещение (одним ключом: направление важнее, если центр размера вне помещения) →
-    // точное удаление → своя сторона → шаг на линии → направление вдоль → Distance. Шаг, не Distance: ← и → равны лишь до округления.
     private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OffLine, int Ring, int FarAlong, int RoomTier, double Reach, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
     {
-        // reach — удаление от середины размера в RowPitch (ReachFromOrigin).
         internal static SlotScore Of(int side, int row, int step, double reach, int againstPreferred, int outOfRoom, double distance, double leaderLength, double alongShift, string candidateKey, bool isLineFallback = false, bool isPrimaryLine = false, bool directionFirst = false, bool directionOverRoom = false) =>
             new(
                 isLineFallback ? 1 : isPrimaryLine ? -1 : 0,
@@ -20,7 +15,6 @@ internal static class LabelCandidates
                 row > 0 ? 1 : 0,
                 (int)reach,
                 step >= LabelLayoutConfig.MaxAlongSteps ? 1 : 0,
-                // Старший разряд — направление (если важнее помещения), младший — помещение; оба 0 или 1.
                 directionOverRoom ? (againstPreferred * 2) + outOfRoom : outOfRoom,
                 reach,
                 side < 0 ? 1 : 0,
@@ -55,7 +49,6 @@ internal static class LabelCandidates
             order[i] = i;
         }
 
-        // Край группы идёт в порядке CollectEdgeSlots: сортировка по SlotScore его перемешала бы, поэтому счёт считается по ходу, только для проверяемых мест.
         if (!role.GroupEdge)
         {
             for (int i = 0; i < slots.Count; i++)
@@ -79,8 +72,6 @@ internal static class LabelCandidates
 
     internal static LabelCandidate Default(LayoutLabel label) => Create(label, TextKey(label), label.DefaultPosition, 0, 0, 1);
 
-    // WHY: колонка — тот же сдвиг вдоль, что у первого в столбике, ряд выше.
-    // alongShift: null — как у locked; иначе ёлочка (± шаг от колонки).
     internal static LabelCandidate ColumnCandidate(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
     {
         double shift = alongShift ?? locked.AlongShift;
@@ -100,7 +91,6 @@ internal static class LabelCandidates
             OutOfRoom(label, position));
     }
 
-    // Ёлочка: сначала колонка (как locked), затем ± AlongPitch — раньше тот, что ближе к Origin.
     internal static IEnumerable<LabelCandidate> HerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row)
     {
         yield return ColumnCandidate(label, locked, row);
@@ -128,7 +118,6 @@ internal static class LabelCandidates
             slots.Add(new Slot(0, 0, 0, 1));
             double endGap = label.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
             double maxShift = ((label.Length - label.Width) * 0.5) - endGap;
-            // Штатный текст может уже быть сдвинут вдоль относительно центра сегмента.
             double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
             for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
             {
@@ -143,7 +132,6 @@ internal static class LabelCandidates
                 }
             }
 
-            // Линия занята (коллизия): ряды обеих сторон, как у одиночного короткого.
             AddRaised(slots, AlongDirection.Both, 1);
             AddRaised(slots, AlongDirection.Both, -1);
             return;
@@ -168,8 +156,6 @@ internal static class LabelCandidates
         AddRaised(slots, AlongDirection.Both, -1);
     }
 
-    // Только наружу (role.Preferred), по EdgeAlongSteps в ряду. Длинный сосед ≥ порога: ряд 1, затем линия к нему — и всё.
-    // Иначе: ряды 1…EdgeNearRows своей стороны, те же на обратной, затем остальные ряды своей и обратной.
     private static void CollectEdgeSlots(List<Slot> slots, LabelRole role)
     {
         AlongDirection outward = role.Preferred;
@@ -249,14 +235,11 @@ internal static class LabelCandidates
             alongShift,
             Key(slot.Side, slot.Row, slot.Step, alongShift),
             role.Kind == LabelKind.RowShort && slot.Row == 0,
-            // Края цепочки, включая единственный сегмент: направления линии и своих рядов совпадают.
             role.Kind == LabelKind.LineShort && role.LineDirections == role.Directions && slot.Row == 0,
             role.DirectionFirst,
             label.HasRoomAlong || role.DirectionOverRoom);
     }
 
-    // Удаление от середины размера в RowPitch: сдвиг вдоль от Origin и номер ряда (не расстояние до линии: штатный текст
-    // стоит с одной стороны, и обратная сторона иначе выигрывала бы у своей). Округление не даёт шуму double сменить кольцо.
     private static double ReachFromOrigin(LayoutLabel label, LabelPoint position, int row)
     {
         if (!(label.RowPitch > LabelLayoutConfig.GeometryTolerance))
@@ -268,7 +251,6 @@ internal static class LabelCandidates
         return Math.Round(Math.Sqrt((along * along) + Math.Pow(LabelLayoutConfig.RowOffset(row, label.RowPitch), 2)) / label.RowPitch, 6);
     }
 
-    // Помещение проверяется по центру рамки текста, не по точке на линии.
     private static int OutOfRoom(LayoutLabel label, LabelPoint position) =>
         label.StaysInRoom is { } stays && !stays(FrameCenter(label, position)) ? 1 : 0;
 

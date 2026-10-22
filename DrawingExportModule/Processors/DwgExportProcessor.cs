@@ -11,7 +11,6 @@ using Path = System.IO.Path;
 
 namespace DrawingExportModule.Processors;
 
-/// <summary>DWG-экспорт.</summary>
 public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, SheetExportService sheetExportService) : SheetProcessorBase(logger)
 {
     public override ExportType Type => ExportType.Dwg;
@@ -43,7 +42,6 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         string failureMessage;
         try
         {
-            // Revit сохраняет абсолютные ссылки на картинки: DWG должен оставаться в месте экспорта.
             File.Delete(request.DwgCompleteMarkerPath);
             SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir, request.SectionName));
 
@@ -73,7 +71,6 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     }
 
 
-    /// <summary>Экспортирует лист в DWG.</summary>
     private bool TryExportSingleSheet(Document doc, SheetModel sheet, string exportDir, string sectionName)
     {
         List<ElementId> sheetIds = [sheet.ElementId];

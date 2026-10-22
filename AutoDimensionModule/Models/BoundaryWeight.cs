@@ -2,7 +2,6 @@ using AutoDimensionModule.Core;
 
 namespace AutoDimensionModule.Models;
 
-// Меньше — выше приоритет. Свой Id линии не переразрешается. RoomHole остаётся, только если все части — проём.
 internal enum BoundaryWeight
 {
     Insulation = 1,
@@ -35,7 +34,6 @@ internal static class BoundaryWeightExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Невидимая линия в склейку не входит."),
     };
 
-    // RoomHole не повышает вес: проём уступает любому видимому.
     public static BoundaryWeight Combine(this BoundaryWeight left, BoundaryWeight right)
         => left == BoundaryWeight.RoomHole && right != BoundaryWeight.Invisible ? right
             : right == BoundaryWeight.RoomHole && left != BoundaryWeight.Invisible ? left
@@ -47,7 +45,6 @@ internal static class BoundaryWeightExtensions
 
 internal readonly record struct BoundaryWeightSelection(BoundaryWeight Weight, long HostId, string Why)
 {
-    // Один выбор для обычного пересчёта и очистки: прежний хост выигрывает равный вес, иначе меньший Id.
     internal static BoundaryWeightSelection Choose(BoundaryWeightSelection? current, BoundaryWeightSelection candidate, long preferredHostId)
     {
         if (current is not { } selected)

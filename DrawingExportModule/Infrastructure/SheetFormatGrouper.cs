@@ -4,20 +4,17 @@ using RevitUtils.Models;
 
 namespace DrawingExportModule.Infrastructure;
 
-/// <summary>Группирует листы по формату и ориентации.</summary>
 public static class SheetFormatGrouper
 {
     internal const int SheetSizeToleranceMm = 3;
 
     private static readonly SheetFormat[] _isoFormats =
     [
-        // ГОСТ/ISO A.
         new("A0", 841, 1189),
         new("A1", 594, 841),
         new("A2", 420, 594),
         new("A3", 297, 420),
         new("A4", 210, 297),
-        // Удлинённые ГОСТ.
         new("A1x3", 841, 1783),
         new("A1x4", 841, 2378),
         new("A2x3", 594, 1261),

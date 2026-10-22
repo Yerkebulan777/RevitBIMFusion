@@ -43,7 +43,6 @@ public class PlanSearchTests
     [Fact]
     public void LargeGroupIsSplitIntoConnectedPiecesWithNeighborContext()
     {
-        // Цепочка из 5 зон: 0–1–2–3–4, соседние перекрываются.
         XyBox[] zones = [.. Enumerable.Range(0, 5).Select(static i => new XyBox(i * 10, 0, (i * 10) + 12, 5))];
         int[] group = [0, 1, 2, 3, 4];
 
@@ -78,7 +77,6 @@ public class PlanSearchTests
     public void PairMoveSolvesWhatSingleMovesCannot()
     {
         PlanChain[] chains = [Chain(1, 0, 100, -100), Chain(2, 0, 100, -100)];
-        // Одна цепочка сдвинута — хуже; обе разведены (+1, −1) — конфликтов нет.
         static PlanKey Simulate(int[] c) => new(0, c is [1, 2] ? 0 : c is [0, 0] ? 1 : 2, 6, 0);
 
         PlanResult singles = Run(chains, Simulate);
@@ -108,7 +106,6 @@ public class PlanSearchTests
     [Fact]
     public void MoveThatWorsensXAgainstBaselineIsRejected()
     {
-        // U падает (ключ лучше), но X растёт — нарушено ограничение baseline.
         PlanResult result = Run([Chain(1, 0, 100)], choice => choice[0] == 0 ? new PlanKey(1, 0, 3, 0) : new PlanKey(0, 0, 3, 1, S: 1));
 
         Assert.Equal([0], result.Choice);
@@ -133,7 +130,6 @@ public class PlanSearchTests
             return new PlanKey(0, c[0] == 0 ? 5 : 5 - c[0], 1, 0);
         }
 
-        // Отсев ставит ось 2 выше оси 4, лучшей по раскладке.
         PlanResult result = Run([Chain(1, 0, 100, 200, 300, 400)], Simulate, trialMoves: 1, screen: c => new PlanKey(0, c[0] == 2 ? 0 : 9, 1, 0));
 
         Assert.Equal([2], result.Choice);
@@ -152,7 +148,7 @@ public class PlanSearchTests
         Assert.Equal([3], result.Choice);
         Assert.DoesNotContain(1, simulated);
         Assert.DoesNotContain(2, simulated);
-        Assert.Equal(4, result.Pruned); // оси 1 и 2 в обоих проходах
+        Assert.Equal(4, result.Pruned);
         Assert.Equal(0, result.WinnerRank);
     }
 
@@ -163,6 +159,6 @@ public class PlanSearchTests
         PlanResult result = Run([Chain(1, 0, 100), Chain(2, 0, 100)], c => { calls++; return new PlanKey(0, 1, 2, 0); }, pairs: [(0, 1)], screen: static _ => default);
 
         Assert.Equal(calls, result.Simulations);
-        Assert.InRange(calls, 1, 4); // две цепочки по две оси — четыре различных выбора
+        Assert.InRange(calls, 1, 4);
     }
 }

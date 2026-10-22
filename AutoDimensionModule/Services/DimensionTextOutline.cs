@@ -25,11 +25,9 @@ internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Wid
     internal double TopPad { get; init; }
 
     internal XYZ Axis => Along.Normalize();
-    // Верх глифа — нормаль к оси в плане: для along = +X это +Y, для along = +Y это −X (текст повёрнут на 90°).
     internal XYZ Up => XYZ.BasisZ.CrossProduct(Axis);
     internal double GlyphHeight => Height - BottomPad - TopPad;
     internal XYZ Center => TextPoint + (Up * (GlyphLift - BottomPad + (Height / 2)));
 
-    // Повёрнутая рамка в плане — препятствие раскладки без раздутия до AABB.
     internal LabelQuad ToQuad() => new(new LabelPoint(Center.X, Center.Y), new LabelPoint(Axis.X, Axis.Y), Width / 2, Height / 2);
 }

@@ -39,7 +39,6 @@ public class RoomPointIndexTests
     public void ConcaveRoomExcludesNotch()
     {
         var rooms = new RoomPointIndex<string>();
-        // Г-образное: вырез в правом верхнем углу.
         rooms.Add("L", [[new(0, 0), new(10, 0), new(10, 4), new(4, 4), new(4, 10), new(0, 10)]]);
 
         Assert.Equal("L", rooms.At(new LabelPoint(2, 8)));

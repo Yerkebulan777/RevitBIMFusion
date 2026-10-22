@@ -2,15 +2,8 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Cleanup шпор: отсев interior spur до сопряжения углов и переклассификация hang→spur после рёбер.
-/// </summary>
 internal static class WallContourSpurFilter
 {
-    /// <summary>
-    /// Шпора внутрь: T у строгой внутренности чужой оси + второй торец без L-соседа.
-    /// Удаляется до conjugacy. Кейс tip у торца хоста (колонна) — в ReclassifyInteriorHangSpurs.
-    /// </summary>
     public static (List<OrientedSegment> Kept, List<WallContourDroppedInfo> Dropped) DropInteriorSpurs(
         IReadOnlyList<OrientedSegment> segments,
         double tipTolerance,
@@ -38,7 +31,6 @@ internal static class WallContourSpurFilter
                     ? segment.Start
                     : XYZ.Zero;
 
-            // maxExtension — евклид до торца L; tipTolerance — вдоль оси у matched endpoint (column past host).
             bool freeHasLNeighbor = !bothT
                 && IsNearOtherEndpoint(
                     freeTip,
@@ -60,12 +52,6 @@ internal static class WallContourSpurFilter
         return (kept, dropped);
     }
 
-    /// <summary>
-    /// Hang: tip у чужой оси (полоса сегмента) или Δperp ≤ порог до непараллельной прямой,
-    /// и второй торец без L → spur (колонна 5214437: tip «мимо» торца хоста, DistanceToLine ≈ порог).
-    /// Фасадный разрыв, где второй торец у соседа, остаётся Hang.
-    /// L второго торца: анизотропно (ray / naturalGap), как в DropInteriorSpurs.
-    /// </summary>
     public static (List<WallContourHangInfo> Hangs, List<WallContourDroppedInfo> Dropped)
         ReclassifyInteriorHangSpurs(
             IReadOnlyList<WallContourHangInfo> hangs,
@@ -101,7 +87,6 @@ internal static class WallContourSpurFilter
 
             XYZ otherTip = hang.IsStartEnd ? self.End : self.Start;
 
-            // Как DropInteriorSpurs free tip: евклид ≤ ray, вдоль ≤ tipTolerance.
             if (IsNearOtherEndpoint(
                     otherTip,
                     segments,
@@ -143,7 +128,6 @@ internal static class WallContourSpurFilter
                 }
             }
 
-            // Tip «мимо» торца: DistanceToLine ≤ порог, но проекция вне полосы сегмента.
             if (!onHost
                 && !double.IsPositiveInfinity(hang.NearestNonParallelDistance)
                 && hang.NearestNonParallelDistance <= tipTolerance)
@@ -166,9 +150,6 @@ internal static class WallContourSpurFilter
         return (keptHangs, dropped);
     }
 
-    /// <summary>
-    /// Какие торцы участка приходят во внутренность чужой непараллельной оси (T-стык).
-    /// </summary>
     public static InteriorTStub FindInteriorTStub(
         OrientedSegment segment,
         IReadOnlyList<OrientedSegment> segments,
@@ -208,13 +189,6 @@ internal static class WallContourSpurFilter
         return new InteriorTStub(atStart, atEnd);
     }
 
-    /// <summary>
-    /// Торец лежит у start/end чужой оси в пределах tolerance (L-сосед торец-в-торец).
-    /// alongEndpointTolerance &gt; 0: помимо евклидова расстояния ≤ tolerance,
-    /// проекция tip на ось other должна быть у matched торца в пределах alongEndpointTolerance
-    /// (|param| у Start, |param − length| у End).
-    /// Исключает «мимо торца хоста» и ложный L «рядом со Start, но проекция в середине».
-    /// </summary>
     private static bool IsNearOtherEndpoint(
         XYZ tip,
         IReadOnlyList<OrientedSegment> segments,

@@ -4,7 +4,6 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
-// По UV-коробке, не по центру: длинная поперечная стена пересекает линию у края.
 internal static class DimensionFaceClip
 {
     private const double Epsilon = 1e-9;

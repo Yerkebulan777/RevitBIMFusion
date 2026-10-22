@@ -5,7 +5,6 @@ using System.Globalization;
 
 namespace AutoDimensionModule.Core;
 
-// Поза оси в DIM.log. Кардиналь — 1e-9, как XYZ.IsAlmostEqualTo. Склейка линий: параллельность — угол Revit, 0.1°.
 internal static class DimLineLogText
 {
     public static string Pose(
@@ -21,12 +20,10 @@ internal static class DimLineLogText
             + " " + along + "/" + WholeMm(perpOffset);
     }
 
-    // ±X / ±Y. Тот же разбор, что подпись H/V в позе: иначе диагональ.
     internal static bool IsCardinal(XYZ vector) => CardinalIndex(vector) >= 0;
 
     internal static string NormalLabel(XYZ vector) => Label(vector, "+X", "-X", "+Y", "-Y");
 
-    // oppose=: проигравшая нормаль и глубина, знак, победившая. int.MaxValue — max.
     internal static string Oppose(XYZ loser, int loserMm, XYZ winner, int winnerMm, string cmp)
         => NormalLabel(loser) + ":" + MaxOrMm(loserMm) + cmp + NormalLabel(winner) + ":" + MaxOrMm(winnerMm);
 
@@ -80,7 +77,6 @@ internal static class DimLineLogText
 
     internal static string Mm(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
 
-    // Причина сдвига 07: база и ненулевые поправки; сумма совпадает с Δperp той же строки.
     internal static string OffsetWhy(double baseMm, double gapMm, double shapeMm, double shortMm)
     {
         string why = "база" + Mm(baseMm);
@@ -102,12 +98,9 @@ internal static class DimLineLogText
         return "(" + why + ")";
     }
 
-    // Свой Id линии важнее принятого: стена уже принадлежит комнате этой грани.
     internal static string HostWhy(bool own, string? adopted)
         => own ? "segment" : adopted is { Length: > 0 } why ? why : "?";
 
-    // Набор Id линии для снимков этапов: свои — segment, принятые — с причиной.
-    // FNV-1a 32 бит по TraceId и позам, отсортированным: одинаковые линии дают один отпечаток независимо от порядка.
     internal static uint Fingerprint(IEnumerable<DimLine> lines)
     {
         const uint offsetBasis = 2166136261;
@@ -131,7 +124,6 @@ internal static class DimLineLogText
         return ids.Length == 0 ? string.Empty : "ids=" + ids;
     }
 
-    // Изменение набора Id между снимками: +id:why — принят, -id — снят.
     internal static string IdDelta(DimLine previous, DimLine line)
     {
         var before = new HashSet<long>(previous.BoundaryRawIds);
@@ -154,7 +146,6 @@ internal static class DimLineLogText
     internal static HashSet<long> OwnIds(DimLine line)
         => [.. line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw)];
 
-    // Id с причиной одним куском: свои — segment, принятые — их подпись, без неё — ?.
     internal static string Tag(DimLine line, HashSet<long> own, long raw)
         => raw + ":" + HostWhy(own.Contains(raw), line.Adopted.TryGetValue(raw, out string? why) ? why : null);
 

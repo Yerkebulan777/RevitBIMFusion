@@ -3,17 +3,10 @@ using GeometryUtils;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>
-/// Выбор ссылок на грани стен по геометрии solid (Building Coder — iterate faces + ComputeReferences).
-/// </summary>
 public static class WallFaceReferenceHelper
 {
-    // Запас за внутренней гранью стены при пробе наружной грани (100 мм в футах).
     private const double BehindWallMarginFt = 100.0 / 304.8;
 
-    /// <summary>
-    /// Планарная грань, параллельная targetNormal, ближайшая к probePoint.
-    /// </summary>
     public static bool TryGetClosestParallelFace(
         Element element,
         XYZ probePoint,
@@ -87,7 +80,6 @@ public static class WallFaceReferenceHelper
     }
 
 
-    /// <summary>Фасадная грань стены по известному направлению «наружу», без центроида.</summary>
     public static bool TryGetFacadeFaceByOutwardAxis(
         Wall wall,
         XYZ outwardAxis,
@@ -104,11 +96,6 @@ public static class WallFaceReferenceHelper
 
         XYZ outward = outwardAxis.Normalize();
 
-        // Проба ставится ЗА внутренней гранью (смещение на толщину стены + запас), поэтому
-        // условие distance >= 0 в TryGetClosestParallelFace отсекает внутреннюю грань и оставляет
-        // только наружную — при любой привязке линии расположения (Core/Finish Face, не центр).
-        // TryGetOutwardFacadeFace для этого не годится: там сторону выбирает центроид здания,
-        // и на невыпуклом плане он возвращает внутреннюю грань.
         double reach = Math.Max(wall.Width, 0) + BehindWallMarginFt;
         XYZ probe = locationCurve.Curve.Evaluate(0.5, true) - (outward * reach);
 
@@ -116,7 +103,6 @@ public static class WallFaceReferenceHelper
     }
 
 
-    /// <summary>Наружная фасадная грань стены: параллельна перпендикуляру оси, дальше от центроида здания.</summary>
     public static bool TryGetOutwardFacadeFace(
         Wall wall,
         XYZ wallAxis,
@@ -159,9 +145,6 @@ public static class WallFaceReferenceHelper
     }
 
 
-    /// <summary>
-    /// Interior-грань стены для room-dimension: фасадная грань, ближайшая к центроиду помещения.
-    /// </summary>
     public static bool TryGetInteriorFacadeFace(
         Wall wall,
         XYZ wallAxis,

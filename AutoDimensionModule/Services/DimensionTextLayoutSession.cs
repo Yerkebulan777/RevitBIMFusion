@@ -9,8 +9,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// logLayoutDetail — галочка этапа 13 (Общие грани и размеры): Information и debug-trace. Warning/Error всегда.
-// verifyRooms — анализ 15: запросы помещения запоминаются для сверки с GetRoomAtPoint (VerifyRooms).
 internal sealed class DimensionTextLayoutSession(
     int viewScale,
     PlanHostSnapshot hosts,
@@ -18,7 +16,6 @@ internal sealed class DimensionTextLayoutSession(
     bool logLayoutDetail,
     bool verifyRooms = false)
 {
-    // Сверка: каждый запрос помещения сегмента и каждая ProbeSampleStep-я проба.
     private const int ProbeSampleStep = 50;
     private readonly List<(LabelPoint Point, ElementId? Indexed, bool Segment)> _roomSamples = [];
     private Document? _document;
@@ -28,25 +25,19 @@ internal sealed class DimensionTextLayoutSession(
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private RoomPointIndex<ElementId>? _rooms;
-    // План размещения раскладывает те же подписи сотни раз: кандидаты дают те же точки.
     private readonly Dictionary<(ElementId Home, double X, double Y), bool> _nearRoom = [];
     private bool? _hasRooms;
 
-    // Замер к шагу 1: запросы помещения точки и их время; счётчики полной раскладки.
     private readonly System.Diagnostics.Stopwatch _roomQueryTime = new();
     private int _roomQueries;
     private string _solveCost = string.Empty;
 
-    // Тот же кэш читает ReferenceLedger до NewDimension.
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
 
-    // 8 направлений пробы на RoomProbeMm.
     private static readonly (double X, double Y)[] RoomProbes = [.. Enumerable.Range(0, 8).Select(static i =>
         (Math.Cos(Math.PI / 4 * i), Math.Sin(Math.PI / 4 * i)))];
 
-    // Landed — цепочка с гранями, принятыми NewDimension: по ней Snapshot сверяет прогноз подписей.
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes TextAxes, ChainFact? Landed);
-    // Home — помещение центра сегмента (или найденное пробой вдоль); null — вне помещений.
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot, ElementId? Home)
     {
         internal LabelQuad Contour { get; set; }
@@ -134,8 +125,6 @@ internal sealed class DimensionTextLayoutSession(
         $"отказов по препятствию {obstacleRejects}, проверок с текстом {placedChecks}, кандидатов {candidates}, " +
         $"запросов помещения {roomQueries} ({roomMs.ToString("0", CultureInfo.InvariantCulture)} мс)";
 
-    // Замер к шагу 1 планирования: та же раскладка, но отдельно по полосам «помещение × ось».
-    // Полоса цепочки — помещение большинства её подписей; результат не применяется.
     internal void MeasureBands()
     {
         var bands = _pending
@@ -189,7 +178,6 @@ internal sealed class DimensionTextLayoutSession(
     internal LabelQuad[] Forecast(LabelLayoutResult result) =>
         LabelForecast.Frames(result.Plans, _pending.ConvertAll(static pending => pending.Snapshot));
 
-    // Шаг 15 Анализ: подписи по размерам. Placements идут в порядке _pending.
     internal Dictionary<ElementId, List<LabelFact>> LabelFacts(LabelLayoutResult result, LabelViewApplyResult applied)
     {
         var facts = new Dictionary<ElementId, List<LabelFact>>();
@@ -240,7 +228,6 @@ internal sealed class DimensionTextLayoutSession(
 
         LabelViewApplyResult applied = LabelApply.Run(result.Plans, GetSnapshot, TryWriteTextPosition);
 
-        // Error — сбой записи TextPosition / ApplyFailure; Partial («места нет») — Warning, не HadError.
         LogLevel level = applied.Succeeded
             ? LogLevel.Information
             : applied.AbortTransaction
@@ -272,7 +259,6 @@ internal sealed class DimensionTextLayoutSession(
         return applied;
     }
 
-    // По строке на текст: роль, выбранное место, чем отклонены первые места. Без места — первыми.
     private IEnumerable<string> TraceLines(LabelLayoutResult result)
     {
         if (result.Traces is not { } traces)
@@ -292,7 +278,6 @@ internal sealed class DimensionTextLayoutSession(
         double segMm = UnitManager.FootToMm(label.Length);
         double widthMm = UnitManager.FootToMm(label.Width);
         string role = $"{trace.Role.Kind} к={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" столбик={trace.Role.StackGroupId}" : string.Empty);
-        // У коротких пометки «уехал вдоль» нет — только Fit, сдвинутый на линии.
         bool fitAlong = LabelClassifier.IsFit(label)
             && chosen is not null
             && chosen.Row == 0
@@ -321,7 +306,6 @@ internal sealed class DimensionTextLayoutSession(
         return $"Текст {Describe(i)} {segMm:0}мм шир{widthMm:0}мм {label.CharCount}зн {role}: {place}{neighbors}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
     }
 
-    // «размер[номер в цепочке]».
     private string Describe(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
 
     private static string DescribeAlongShift(LabelCandidate candidate) =>
@@ -417,15 +401,11 @@ internal sealed class DimensionTextLayoutSession(
         }
     }
 
-    // Сегмент цепочки в порядке вдоль: длина, центр на оси, штатный текст, метрика текста.
     private readonly record struct SegmentText(double Length, LabelPoint Origin, LabelPoint Text, LabelMetrics Metrics, int CharCount);
 
-    // Общая часть Place и прогноза плана: помещение центра каждого сегмента, проба вдоль, правило StaysInRoom.
-    // Homes — помещение подписи после пробы (по sequence).
     private (List<LayoutLabel> Labels, ElementId?[] Homes) BuildLabels(
         Document document, int firstId, int chainId, string chainKey, LabelPoint along, LabelPoint normal, IReadOnlyList<SegmentText> segments, bool sampleSegments)
     {
-        // Помещение центра каждого сегмента — один запрос на сегмент.
         ElementId?[] homes = [.. segments.Select(segment => RoomAt(segment.Origin, segment: sampleSegments))];
         bool[] inRoom = [.. homes.Select(static home => home is not null)];
         int[] order = [.. Enumerable.Range(0, segments.Count)];
@@ -436,7 +416,6 @@ internal sealed class DimensionTextLayoutSession(
             SegmentText segment = segments[sequence];
             ElementId? home = homes[sequence];
             AlongDirection roomAlong = AlongDirection.None;
-            // Центр сегмента и центры двух его соседей по цепочке вне помещений: подпись «без помещения» (StaysInRoom = null) — пробы вдоль нет.
             if (home is null && hasRooms && LabelRoomAlongProbe.RoomNearby(inRoom, order, sequence))
             {
                 (home, roomAlong) = LabelRoomAlongProbe.TryNearest(
@@ -474,7 +453,6 @@ internal sealed class DimensionTextLayoutSession(
         return (labels, homes);
     }
 
-    // План размещения: подписи цепочки по прогнозу на оси fact.PerpMm — до NewDimension, те же правила помещения, что у Place.
     internal List<LayoutLabel> ForecastLabels(Document document, ChainFact fact, DimensionType type, XYZ shiftNormal, int firstId, int chainId)
     {
         LabelMetrics glyph = Metrics.Get(type);
@@ -485,16 +463,12 @@ internal sealed class DimensionTextLayoutSession(
         return BuildLabels(document, firstId, chainId, "plan#" + fact.TraceId, along, new LabelPoint(shift.X, shift.Y), segments, sampleSegments: false).Labels;
     }
 
-    // Препятствия подписей оси along — тот же кэш, что у Place.
     internal LabelObstacles ObstaclesAlong(XYZ along) => CollectObstacles(VectorHelper.CanonicalPlanAxis(along));
 
-    // Запросы помещения точки с начала сессии и их время: план размещения пишет свою долю.
     internal (int Queries, double Ms) RoomCost => (_roomQueries, _roomQueryTime.Elapsed.TotalMilliseconds);
 
-    // Помещение точки плана — RoomPointIndex (план размещения: фильтр оси по помещению).
     internal ElementId? RoomOf(LabelPoint point) => RoomAt(point);
 
-    // В модели нет размещённых помещений — правила помещений не действуют.
     private bool HasRooms(Document document) =>
         _hasRooms ??= new FilteredElementCollector(document)
             .OfCategory(BuiltInCategory.OST_Rooms)
@@ -502,7 +476,6 @@ internal sealed class DimensionTextLayoutSession(
             .OfType<SpatialElement>()
             .Any(static room => room.Area > 0);
 
-    // В помещении: центр рамки в нём или помещение ближе RoomProbeMm (проба по кругу).
     private bool NearRoom(LabelPoint point, ElementId home)
     {
         if (!_nearRoom.TryGetValue((home, point.X, point.Y), out bool near))
@@ -532,7 +505,6 @@ internal sealed class DimensionTextLayoutSession(
         return false;
     }
 
-    // Контуры finish-границы помещений уровня вида (RoomBoundaryCollector) вместо GetRoomAtPoint: тот на каждый вызов ходит в Revit.
     private ElementId? RoomAt(LabelPoint point, bool segment = false)
     {
         _rooms ??= RoomIndex();
@@ -548,7 +520,6 @@ internal sealed class DimensionTextLayoutSession(
         return id;
     }
 
-    // Анализ 15: RoomPointIndex против GetRoomAtPoint на тех же точках, после раскладки — время поиска не искажает.
     internal void VerifyRooms()
     {
         if (_document is null || _roomSamples.Count == 0)
@@ -567,7 +538,6 @@ internal sealed class DimensionTextLayoutSession(
             }
             catch (Autodesk.Revit.Exceptions.ArgumentException)
             {
-                // GetRoomAtPoint бросает ArgumentException на NaN/Inf.
             }
 
             segments += segment ? 1 : 0;
@@ -609,7 +579,6 @@ internal sealed class DimensionTextLayoutSession(
         return rooms;
     }
 
-    // Проверка правильности Apply: записанная позиция должна совпасть с планом. Нечитаемая позиция — отдельный факт.
     private static (double MismatchMm, bool Unread) PositionCheck(PendingText pending, LabelCandidate? chosen, bool applied)
     {
         if (!applied
@@ -663,7 +632,6 @@ internal sealed class DimensionTextLayoutSession(
         return obstacles;
     }
 
-    // Рисует ту же повёрнутую рамку, по которой раскладка проверяет занятость.
     internal static int DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         LabelPoint width = frame.Axis * frame.HalfWidth;

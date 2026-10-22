@@ -49,7 +49,6 @@ public sealed class LabelStackColumnTests
         Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
     }
 
-    // Дополнительный сосед Fit оставляет разреженную пару у края для проверки ёлочки.
     [Fact]
     public void ThreeDigitEdgePairStacksWithoutDenseSpacing()
     {
@@ -77,7 +76,6 @@ public sealed class LabelStackColumnTests
         Assert.Equal(leader.Position.X, stacked.Position.X, 9);
     }
 
-    // Сосед Fit не входит в ёлочку; остальные разреженные трёхзначные сохраняют колонку.
     [Fact]
     public void SparseThreeDigitGroupAtChainEdgeStacks()
     {
@@ -108,7 +106,6 @@ public sealed class LabelStackColumnTests
         Assert.Equal(1, stacked.Row);
     }
 
-    // Та же геометрия, CharCount==2: sparse двузначные всё ещё EdgeColumn/столбик (выравнивание по позиции текста).
     [Fact]
     public void SparseTwoDigitEdgePairStillStacksAsColumn()
     {
@@ -136,7 +133,6 @@ public sealed class LabelStackColumnTests
         Assert.True(stacked.Row > leader.Row);
     }
 
-    // Fit · «250» · «300» · Fit: половины к соседним Fit, не один столбик от центра цепочки.
     [Fact]
     public void MiddleThreeDigitPairSplitsTowardLongNeighbors()
     {
@@ -161,8 +157,6 @@ public sealed class LabelStackColumnTests
         Assert.True(second.AlongShift > 0);
     }
 
-    // Край цепочки «50» · «50» · «50» · «75» · длинный: по половинам третий «50» ушёл бы к длинному,
-    // столбик у края забирает его; «75» с другим числом символов — по половинам.
     [Fact]
     public void EdgeColumnStopsAtDifferentCharCount()
     {
@@ -181,7 +175,6 @@ public sealed class LabelStackColumnTests
         Assert.Equal(0, roles[3].StackGroupId);
     }
 
-    // Столбик у края — не выше MaxRows: следующие делятся по половинам.
     [Fact]
     public void EdgeColumnIsCappedAtMaxRows()
     {
@@ -195,7 +188,6 @@ public sealed class LabelStackColumnTests
         Assert.Equal(AlongDirection.Negative, roles[LabelLayoutConfig.MaxRows].Preferred);
         Assert.Equal(AlongDirection.Positive, roles[LabelLayoutConfig.MaxRows + 1].Preferred);
 
-        // Длинный участок: следующие той же половины тоже к краю, но столбик — не выше рядов 0…MaxRows.
         int longCount = (2 * LabelLayoutConfig.MaxRows) + 6;
         LayoutLabel[] longChain =
         [
@@ -386,7 +378,6 @@ public sealed class LabelStackColumnTests
         Assert.Null(result.Placements[2]);
     }
 
-    // Origin ≠ DefaultPosition: после колонки ±pitch раньше тот, что ближе к засечке.
     [Fact]
     public void HerringbonePrefersAlongStepTowardDisplacedOrigin()
     {
@@ -409,7 +400,6 @@ public sealed class LabelStackColumnTests
         Assert.Equal(locked.AlongShift - pitch, herringbone[2].AlongShift, 9);
     }
 
-    // Fit · «300» · «250» · «50» · «50» край: половины — 300/250 к Fit (−), 50 к краю (+); 300/250 столбиком, не в один ряд.
     [Fact]
     public void ThreeDigitPairTowardFitStacksApartFromEdgeFifties()
     {
@@ -444,8 +434,6 @@ public sealed class LabelStackColumnTests
         Assert.False(LabelGeometry.Conflicts(threeHundred, twoFifty));
     }
 
-    // Цепочка 300, 250, 50, 50, 375: впереди нет места, и 50/50 уходят назад.
-    // Нижний 50 должен получить ближний ряд, верхний — ряд выше, иначе выноски пересекаются.
     [Fact]
     public void SameCharPairBlockedAheadStacksAgainstTheGroupDirection()
     {
@@ -460,7 +448,6 @@ public sealed class LabelStackColumnTests
             chain[i] = new LayoutLabel(i, 0, i, lengths[i], new LabelPoint(middle, 0), new LabelPoint(middle, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), chars[i] == 2 ? 2 : 3, 1, ChainKey: "c", CharCount: chars[i]);
         }
 
-        // Сосед Fit освобождает ряд впереди — препятствие сохраняет сценарий обратной колонки.
         LabelRole[] roles = LabelClassifier.Classify(chain);
         LabelQuad[] blocks = [.. LabelCandidates.Build(chain[4], roles[4])
             .Where(candidate => candidate.AlongShift > 0)

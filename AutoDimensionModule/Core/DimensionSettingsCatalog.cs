@@ -2,7 +2,6 @@ using System.Globalization;
 
 namespace AutoDimensionModule.Core;
 
-// Стабильные ключи сохранённых настроек; номера UI и слоёв задают Number и DimLineStyles.
 internal enum DimStep
 {
     Contour = 1,
@@ -19,23 +18,19 @@ internal enum DimStep
     Dimensions = 12,
     Text = 13,
     Analysis = 14,
-    // 15 и 16 — удалённые ключи этапов (16 был «Выжившие линии»); для новых этапов не переиспользовать.
     CornerJoin = 17,
 }
 
 internal enum StageGroup
 {
-    // Опорный: не выключается и не переставляется.
     Fixed,
     Preparation,
     Room,
     Plan,
 }
 
-// JournalOnly: этап не меняет линии, видимость слоя всегда выключена.
 internal sealed record StageInfo(DimStep Step, string Title, StageGroup Group, string Description, bool JournalOnly = false);
 
-/// <summary>Параметр окна настроек: свойство <see cref="DimensionThresholds"/> и шаги, на которые оно влияет.</summary>
 internal sealed record ThresholdInfo(string Name, string Label, string Unit, DimStep[] Steps, string Hint)
 {
     public string Summary { get; init; } = Hint;
@@ -43,10 +38,8 @@ internal sealed record ThresholdInfo(string Name, string Label, string Unit, Dim
     public double Max { get; init; } = double.PositiveInfinity;
     public bool Integer { get; init; }
 
-    // Прежний максимум до сужения: сохранённое значение в (Max; LegacyMax] при загрузке зажимается к Max, а не теряется.
     public double LegacyMax { get; init; } = double.NaN;
 
-    // Запятая и точка — оба разделителя: в русской раскладке вводят запятую.
     public bool TryParse(string text, out double value)
     {
         string normalized = text.Trim().Replace(',', '.');
@@ -54,7 +47,6 @@ internal sealed record ThresholdInfo(string Name, string Label, string Unit, Dim
         return parsed && Accepts(value);
     }
 
-    // Загрузка из XML: как TryParse, плюс значение из старого диапазона — к новому максимуму. В окне ввод не зажимается.
     public bool TryLoad(string text, out double value)
     {
         if (TryParse(text, out value))
@@ -92,8 +84,6 @@ internal static class DimensionSettingsCatalog
     private const string Count = "шт";
     private const string Points = "балл";
 
-    // Один этап — одна строка: подпись в Settings и логе, группа, текст подсказки. Порядок строк — порядок по умолчанию в группе.
-    // Подкатегория линии остаётся английской. Тест: StagesCoverEveryStepInEnumOrder. Порядок прогона задаёт Number.
     public static readonly StageInfo[] Stages =
     [
         new(DimStep.Contour, "Контур здания", StageGroup.Fixed,
@@ -130,7 +120,6 @@ internal static class DimensionSettingsCatalog
 
     private static readonly Dictionary<DimStep, StageInfo> _byStep = Stages.ToDictionary(static stage => stage.Step);
 
-    // Шаги, которые можно выключить и переставить. Остальные — опорные: только параметры.
     public static readonly DimStep[] PreparationSteps = Of(StageGroup.Preparation);
 
     public static readonly DimStep[] RoomSteps = Of(StageGroup.Room);
@@ -139,7 +128,6 @@ internal static class DimensionSettingsCatalog
 
     public static StageInfo Stage(DimStep step) => _byStep[step];
 
-    // Номера UI идут по ходу прогона; значения DimStep сохраняют имена слоёв старых моделей.
     public static string Number(DimStep step) => (step switch
     {
         DimStep.CornerJoin => 5,
@@ -156,7 +144,6 @@ internal static class DimensionSettingsCatalog
         _ => (int)step,
     }).ToString("00");
 
-    // Чужое число из XML (Enum.TryParse берёт «999») — не этап таблицы: ReadSteps его пропускает.
     public static bool IsMovable(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group != StageGroup.Fixed;
 
     public static bool IsRoomStep(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group == StageGroup.Room;
@@ -171,7 +158,6 @@ internal static class DimensionSettingsCatalog
 
     public static readonly ThresholdInfo[] Items =
     [
-        // 01 Contour
         new(nameof(DimensionThresholds.PerimeterGridMarginMm), "Запас сетки за периметром", Mm, [DimStep.Contour], "Поле flood-fill сетки за габаритом здания."),
         new(nameof(DimensionThresholds.PerimeterGridCellMm), "Ячейка flood-fill сетки", Mm, [DimStep.Contour], "Меньше — точнее контур, но дольше заливка.") { Min = 10 },
         new(nameof(DimensionThresholds.PerimeterMinFacadeLengthMm), "Мин. длина фасадного участка", Mm, [DimStep.Contour], "Короче порога участок не считается фасадом."),
@@ -190,10 +176,8 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.InsulationLayersByWidthMaxMm), "Утеплитель из прослоек: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "≤ порога и ровно один слой-прослойка → Insulation."),
         new(nameof(DimensionThresholds.BrickworkByWidthMaxMm), "Кладка: толщина до", Mm, [DimStep.Contour, DimStep.Finish], "≤ порога и слоёв ≥ 2 → Brickwork."),
 
-        // 02 Perim
         new(nameof(DimensionThresholds.PerimeterOffsetMm), "Смещение размерной линии периметра", Mm, [DimStep.Perim, DimStep.Dimensions], "Отступ наружу на шаге Периметр."),
 
-        // 04 Finish
         new(nameof(DimensionThresholds.ElementSearchMm), "Дальность поиска элемента", Mm, [DimStep.Finish, DimStep.Dimensions], "На этом расстоянии от точки или линии ищутся стена и колонна. Размер — ширина полосы вокруг линии. Раскладка текста — шаг пробы ближайшего помещения вдоль, если центр сегмента вне помещений.") { Min = 1, Summary = "Расстояние поиска стен, колонн и ближайшего помещения вокруг точки или линии." },
         new(nameof(DimensionThresholds.RoomSquareMm), "Квадрат поиска: помещения", Mm, [DimStep.Finish, DimStep.CornerJoin, DimStep.Extend], "Сторона квадрата пробы стены и колонны: середины частей границы, все углы на этапе сшивки и дотягивание концов.") { Min = 1 },
         new(nameof(DimensionThresholds.PerimeterSquareMm), "Квадрат поиска: периметр", Mm, [DimStep.Contour, DimStep.Dimensions], "Сторона квадрата пробы стены и колонны для периметрального контура: Id угла.") { Min = 1 },
@@ -203,13 +187,11 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг, с которым ищется точка внутри помещения.") { Min = 1 },
         new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
 
-        // 06 Weight
         new(nameof(DimensionThresholds.InsulationMinLengthMm), "Ось: Insulation", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Ось: RoomHole", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
 
-        // 07 Offset
         new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг внутрь помещения: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты."),
         new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг внутрь помещения: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты."),
         new(nameof(DimensionThresholds.RoomOffsetSmallAreaM2), "Сдвиг внутрь помещения: площадь 1-й ступени от", M2, [DimStep.Offset], "Ровно порог в ступень не входит."),
@@ -228,17 +210,14 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.WallAxisMinWidthMm), "Мин. толщина стены зазора и сбора Id", Mm, [DimStep.Offset, DimStep.SmallRoom, DimStep.CrossMerge, DimStep.Extend], "Стены не толще порога игнорируются на всех этапах: цели, зазор до оси, сбор Id, периметр, грани размера. Витраж входит в зазор, только если виден на виде.") { Summary = "Стены этой толщины и тоньше не учитываются при построении размеров." },
         new(nameof(DimensionThresholds.AlongProbeStepMm), "Шаг проб вдоль линии", Mm, [DimStep.Finish, DimStep.Offset, DimStep.CrossMerge, DimStep.Dimensions], "Линия делится на равные части около этой длины. Границы помещений — квадрат в середине каждой части. Зазор до оси — пробы на стыках; пока частей не больше двух — середина. Зазор для счёта — середины тех же частей. Раскладка текста — даль пробы помещения вдоль: MaxAlongProbeMultiples × порог (не ниже шага ElementSearchMm).") { Min = 10, Summary = "Расстояние между пробами вдоль линии при поиске границ, стен и места для текста." },
 
-        // 05 CornerJoin
         new(nameof(DimensionThresholds.RoomCornerStitchMaxGapMm), "Сшивание угла: зазор торцов до", Mm, [DimStep.CornerJoin], "Торцы двух линий под углом сшивания не дальше порога сходятся в пересечение осей. Ровно порог берётся."),
         new(nameof(DimensionThresholds.RoomCornerStitchMinDeg), "Сшивание угла: угол от", Deg, [DimStep.CornerJoin], "Меньший угол между осями не меньше порога.") { Min = 1, Max = 90 },
         new(nameof(DimensionThresholds.RoomCornerStitchMaxDeg), "Сшивание угла: угол до", Deg, [DimStep.CornerJoin], "Меньший угол между осями не больше порога. Значение от 90° разрешает прямые углы.") { Max = 180 },
 
-        // 10 SmallRoom (после дотягивания концов)
         new(nameof(DimensionThresholds.SmallRoomWinnerMaxAreaM2), "Малое помещение: площадь до", M2, [DimStep.SmallRoom], "До этого порога включительно — полный проход пар: победитель, ось на проигравшем, из Id убираются параллельные стены."),
         new(nameof(DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2), "Малое помещение: пара до", M2, [DimStep.SmallRoom], "До этого порога включительно — проход пар и склейка торцами. Выше «площадь до» — без чистки Id. Выше «пара до» — у линий Insulation снимаются Id утеплителя, вес и счёт пересчитываются.") { Summary = "Предельная площадь комнаты для прохода пар и склейки торцами." },
         new(nameof(DimensionThresholds.SmallRoomCollinearPerpMm), "Δperp: малое помещение", Mm, [DimStep.SmallRoom], "Макс. |Δperp| для прохода пар и склейки торцами на 10. Ровно порог берётся. Попутные нормали сдвига — порог, встречные — половина порога.") { Summary = "Поперечный допуск пар в комнате; для встречных направлений сдвига — вдвое меньше." },
 
-        // 11. Вдоль — CollinearGapMm, Δperp по весу. Друг на друга — порог вдвое.
         new(nameof(DimensionThresholds.InsulationMergePerpMm), "Δperp: утеплитель", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом утеплителя. Разный вес — среднее двух порогов. Нормали друг на друга — порог вдвое."),
         new(nameof(DimensionThresholds.RoomHoleMergePerpMm), "Δperp: отверстие", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом отверстия. Разный вес — среднее двух порогов. Нормали друг на друга — порог вдвое."),
         new(nameof(DimensionThresholds.BrickworkMergePerpMm), "Δperp: кладка", Mm, [DimStep.CrossMerge], "Поперечный допуск пары с весом кладки. Разный вес — среднее двух порогов. Нормали друг на друга — порог вдвое."),
@@ -256,18 +235,15 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.PairOwnWallBestGapMm), "Свои стены: полный бонус до оси", Mm, [DimStep.CrossMerge], "Расстояние от окончательной оси склейки до самой дальней своей параллельной стены по BoundaryElementIds: до этого порога OwnWall = 1. Своих параллельных стен нет — OwnWall = 0.") { Summary = "Расстояние до самой дальней своей параллельной стены, в пределах которого действует полный бонус." },
         new(nameof(DimensionThresholds.PairOwnWallPenaltyGapMm), "Свои стены: полный штраф до оси", Mm, [DimStep.CrossMerge], "От этого расстояния до самой дальней своей параллельной стены OwnWall = −1; между порогами — линейно от 1 до −1. Если порог не больше порога бонуса, OwnWall сразу меняется с 1 на −1 при превышении порога бонуса.") { Summary = "Расстояние до самой дальней своей параллельной стены, начиная с которого действует полный штраф." },
 
-        // 09 Extend
         new(nameof(DimensionThresholds.ReachMinWidthMm), "Стена-цель не тоньше", Mm, [DimStep.Extend], "Ровно порог берётся. Цель дотягивания на конце и стены в квадрате цели."),
         new(nameof(DimensionThresholds.ReachMaxMm), "Макс. до оси Grid", Mm, [DimStep.Extend], "Дальше ось не берётся. Каждый конец дотягивается независимо. Если пересекающая линию Grid ближе оси впереди, берётся её Id без удлинения. При равной дальности конец идёт к оси впереди.") { Summary = "Максимальное расстояние, на которое конец линии тянется к оси Grid." },
         new(nameof(DimensionThresholds.ReachPastWallMm), "За ось стены", Mm, [DimStep.Extend], "Конец заходит за ось взятой стены на эту величину."),
 
-        // Счёт пары и ничья малого помещения
         new(nameof(DimensionThresholds.MergeLineMinScore), "Мин. счёт линии", Points, [DimStep.CrossMerge], "Все пары этапа 11: полный DimLineScore линии (g o a c d k Proportion Length TextMargin, до 9) должен быть не меньше порога; ровно порог проходит. Высокий счёт пары его не компенсирует. Отказ в логе — line-score с коэффициентами.") { Min = 2, Max = 9, Summary = "Минимальный счёт готовой линии для склейки; высокий счёт пары его не компенсирует." },
         new(nameof(DimensionThresholds.MergePairMinScore), "Мин. счёт пары", Points, [DimStep.CrossMerge], "DimPairScore: Rooms Overlap Shift Proximity Collinearity Common WallBetween Unique, до 8. Common = max(доля общих граней, W/(W+1)), W — сумма (число живых параллельных линий с общей опорой − 1); один элемент у двух линий даёт 0,5, у пяти — 0,8. По умолчанию минимум 3,5. Проверяется отдельно от линии и результата; ровно порог проходит. Отказ — pair-score.") { Min = 0, Max = 8, LegacyMax = 13, Summary = "Минимальный счёт исходной пары без компенсации результатом." },
         new(nameof(DimensionThresholds.MergeResultMinScore), "Мин. счёт результата", Points, [DimStep.CrossMerge], "Сумма трёх коэффициентов готовой линии: Proportion Length TextMargin, до 3. По умолчанию 1,5 — половина числа коэффициентов. DensityRows в сумму не входит. TextMargin — абсолютный запас перед подписями: обычно 1. Проверяется отдельно от линии и пары; ровно порог проходит. Отказ — merge-score.") { Min = 0, Max = 3, Summary = "Минимальный счёт результата без компенсации линией и парой." },
         new(nameof(DimensionThresholds.DimLineScoreTieShare), "Ничья по счёту", Share, [DimStep.SmallRoom], "На 10 разность сумм DimLineScore меньше порога — сравниваем длину, затем TraceId. На 12 одинаковые наборы граней сравниваются по точному общему счёту; точное равенство оставляет обе линии.") { Max = 1, Summary = "Разница счетов, ниже которой победителя в комнате выбирают по длине линии." },
 
-        // 13 Dimensions
         new(nameof(DimensionThresholds.DimensionLineOverhangMm), "Вынос размерной линии", Mm, [DimStep.Dimensions], "Каждый конец удлиняется перед созданием размера."),
         new(nameof(DimensionThresholds.PlanAxisRows), "План: рядов сдвига оси", Count, [DimStep.Dimensions], "При включённом плане размещения ось цепочки пробуется на 1…N шагов ряда от своей стены.") { Min = 0, Integer = true },
         new(nameof(DimensionThresholds.PlanMaxPasses), "План: проходов поиска", Count, [DimStep.Dimensions], "Проходов одиночных и парных ходов на группу; проход без улучшения останавливает поиск.") { Min = 1, Integer = true },
@@ -276,7 +252,6 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.NearbyParallelFaceMm), "Близкие параллельные грани", Mm, [DimStep.Dimensions], "Грани ближе порога — остаётся одна по приоритету. Ось Grid в том же зазоре снимается, если рядом стена."),
         new(nameof(DimensionThresholds.ParallelWallAxisMaxMm), "Макс. от оси параллельной стены", Mm, [DimStep.Perim, DimStep.Dimensions], "Поперечный отступ периметра дальше порога от оси параллельной стены не делается. Грань размера дальше порога от линии не берётся. Склейку ограничивают попутные и встречные пороги.") { Summary = "Максимальный поперечный отступ от оси параллельной стены для периметра и граней размера." },
 
-        // 14 Text
         new(nameof(DimensionThresholds.TextLineMinNeighborLengthMm), "Текст на линии: мин. длина соседа", Mm, [DimStep.Text], "Одиночный короткий между длинными ищет на линии только при соседе не короче порога и только к большему соседу. Иначе — сразу ряды.") { Summary = "Минимальная длина соседа, при которой текст короткого сегмента сначала ищет место на линии." },
     ];
 }

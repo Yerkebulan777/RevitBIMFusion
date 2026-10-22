@@ -9,7 +9,6 @@ using System.Windows.Interop;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>Полный прогон авторазмеров на активном Floor Plan. Типы H/V читаются из AutoDimension.xml.</summary>
 public sealed class AutoDimensionHandler : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
@@ -71,10 +70,6 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
     }
 }
 
-/// <summary>
-/// Окно настроек AUTODIM: шаги, пороги и типы H/V. «Применить» пишет XML;
-/// на активном виде выставляет видимость слоёв. Прогон — только по Run.
-/// </summary>
 public sealed class AutoDimensionSettingsHandler : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)

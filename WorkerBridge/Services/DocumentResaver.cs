@@ -8,9 +8,6 @@ using WorkerBridge.Core;
 
 namespace WorkerBridge.Services;
 
-/// <summary>
-/// Открывает `.rvt` отсоединённым с аудитом и пересохраняет его как новую центральную модель со сжатием.
-/// </summary>
 public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
 {
     public ResultFile Resave(UIApplication application, string revitFilePath)
@@ -34,9 +31,6 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
 
         try
         {
-            // OpenDocumentFile вместо OpenAndActivateDocument: пересохранение не обращается к видам,
-            // активировать документ в UI не требуется. Вызов синхронный — документ загружен полностью,
-            // поэтому ожидание перед SaveAs не нужно.
             Document document = application.Application.OpenDocumentFile(modelPath, RevitFileHelper.CreateAuditDetachOptions());
 
             string filePath = PathNormalizer.SanitizeForLog(revitFilePath);
@@ -46,8 +40,6 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Без LogError здесь: единственный LogError пишет WorkerCommandHandler.
-            // IOException даёт категорию "Ошибка ввода-вывода", путь подставит ErrorFormatter.
             throw new IOException("Не удалось открыть отсоединённую копию с аудитом", ex);
         }
     }

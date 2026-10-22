@@ -3,7 +3,6 @@ using System.Text;
 
 namespace CommonUtils.Helpers;
 
-/// <summary>Строки Markdown-таблицы. Ячейка в одну строку, «|» экранируется, числа — InvariantCulture.</summary>
 public static class MarkdownTable
 {
     public static void AppendHeader(StringBuilder builder, params string[] columns)

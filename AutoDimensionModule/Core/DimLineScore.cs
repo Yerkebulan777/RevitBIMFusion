@@ -3,9 +3,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт одной линии: сумма девяти коэффициентов (g o a c d k Proportion Length TextMargin; g ∈ [0; 1], o ∈ [−1; 1] или 0 без своих стен, остальные ∈ [0; 1]), больше — лучше.
-// Все девять считаются вместе на Score: DimLineContext.Score — единственный путь. Пишется в DimLine.Score; 10 сравнивает линии; 12 — только одинаковые наборы граней по точному Total. Пару двух линий оценивает DimPairScore.
-// CrowdedCount — тесные размеры (DimensionReferenceDensity), больше нуля — линия критически плотная. Счёт без граней — 0.
 internal readonly record struct DimLineScore(
     double Gap,
     double Area,
@@ -19,42 +16,30 @@ internal readonly record struct DimLineScore(
     private const double BestGapMm = 3000;
     private const double BestCenterMm = 1000;
     private const double MaxCenterMm = 10000;
-    // Изопериметрическая площадь квадрата πS/4: 2,5 м² — 1, 25 м² — 0.
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
-    // Помещений нет — середина шкалы для площади и центра.
     internal const double Neutral = 0.5;
-    // Коллизии — стены и колонны, которые линия режет: 1 при 1 и меньше, 0 при WorstCollisions и больше.
     internal const int WorstCollisions = 10;
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
     private static readonly double GoldenRatioLn = Math.Log((1 + Math.Sqrt(5)) / 2);
 
-    // Плотность граней: только 0 или 1. Критически плотная (IsCritical — тесные размеры есть) — 0, иначе 1.
     public double Density => IsCritical ? 0 : 1;
 
-    // Линия критически плотная (DimensionReferenceDensity): коэффициент плотности d = 0.
     public bool IsCritical => CrowdedCount > 0;
 
-    // Коллизии: 1 при 1 и меньше, 0 при WorstCollisions и больше, между — линейно.
     public double Collision => 1 - Ramp(CollisionCount, 1, WorstCollisions);
 
-    // Своя стена: близость к самой дальней своей параллельной стене, −1…1. null — своих стен нет, вклад в Total 0.
     internal double? OwnWall { get; init; }
 
-    // Total — все девять коэффициентов: по нему идут пороги и сравнения 10/12.
     public double Total => Gap + (OwnWall ?? 0) + Area + Center + Density + Collision + TextMargin + Proportion + Length;
 
-    // Положение линии между стенами по средним глубинам с двух сторон (нет стены по одной — 0).
     internal double Proportion { get; init; }
 
-    // Длина линии: 1 — 10 000 мм и длиннее, 0 — 1000 мм и короче.
     internal double Length { get; init; }
 
-    // Ряды подписей — только журнал, в сумму не входят.
     internal double DensityRows { get; init; }
 
-    // Абсолютный запас перед подписями линии против препятствий (PairTextPacking.AbsoluteMargin); нет подписей — 0.
     internal double TextMargin { get; init; }
 
     internal static double OwnWallShare(double gapMm)
@@ -66,7 +51,6 @@ internal readonly record struct DimLineScore(
 
     internal static double LengthShare(double lengthMm) => Ramp(lengthMm, ShortLineMm, LongLineMm);
 
-    // Расстояния от линии до стен по обе стороны; единицы и порядок сторон не влияют.
     internal static double ProportionShare(double forwardGap, double backwardGap)
     {
         if (forwardGap <= 0 || backwardGap <= 0)
@@ -75,15 +59,11 @@ internal readonly record struct DimLineScore(
         }
 
         double ratioLn = Math.Log(Math.Max(forwardGap, backwardGap) / Math.Min(forwardGap, backwardGap));
-        // При равных глубинах отклонение равно ln(φ): центр получает половину балла.
         return 1 - Math.Min(1, Math.Abs(ratioLn - GoldenRatioLn) / (2 * GoldenRatioLn));
     }
 
-    // Зазор до оси стены (WallAxisGapMm): int.MaxValue — стены по лучу нет, считается как MaxFaceGapMm. Зазор для счёта (ScoreGapMm) идёт мимо — в Of.
     internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MaxFaceGapMm : wallGapMm;
 
-    // isoFtSq — средняя изопериметрическая площадь, null — помещений нет. centerShare — средний коэффициент центра, 0,5 если помещений нет.
-    // density — шаг и тесные размеры граней (DimensionReferenceDensity.Measure).
     internal static DimLineScore Of(
         int wallGapMm,
         double? isoFtSq,
@@ -96,7 +76,6 @@ internal readonly record struct DimLineScore(
             density.StepMm,
             CrowdedCount: density.CrowdedCount);
 
-    // Расстояние от центра помещения до линии: BestCenterMm и ближе — 1, MaxCenterMm и дальше — 0.
     internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);
 
     private static double AreaShare(double isoFtSq)
@@ -105,19 +84,16 @@ internal readonly record struct DimLineScore(
     internal static double Ramp(double value, double zeroAt, double oneAt)
         => Math.Max(0, Math.Min(1, (value - zeroAt) / (oneAt - zeroAt)));
 
-    // > 0 — left, < 0 — right, 0 — ничья: |разность сумм| < DimLineScoreTieShare, остаются обе.
     public static int Compare(DimLineScore left, DimLineScore right)
     {
         double total = left.Total - right.Total;
         return Math.Abs(total) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(total);
     }
 
-    // DIM.log: сумма, девять коэффициентов, шаг плотности; тесные — если есть.
     public override string ToString()
         => Format(Total) + " (" + Factors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
 
-    // Отказ по порогу склейки: девять коэффициентов, без шага плотности. DensityRows — диагностика, вне суммы.
     internal string Factors()
         => "g=" + Format(Gap) + " + o=" + Format(OwnWall ?? 0) + " + a=" + Format(Area)
             + " + c=" + Format(Center) + " + d=" + Format(Density)
@@ -125,7 +101,6 @@ internal readonly record struct DimLineScore(
             + " + Proportion=" + Format(Proportion) + " + Length=" + Format(Length) + " + TextMargin=" + Format(TextMargin)
             + "; DensityRows=" + Format(DensityRows) + " (вне суммы)";
 
-    // Длины в логе — для сверки; это геометрия линий, не коэффициент Length.
     internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
     {
         int sign = Compare(left, right);

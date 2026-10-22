@@ -5,8 +5,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Квадрат на секущей. Середина части — ближайший хост; угол — все хосты квадрата.
-// Стена ещё параллельна или перпендикулярна сегменту.
 internal static class RoomBoundaryElementProbe
 {
     private const double BoxEpsilonFt = 1e-6;
@@ -16,7 +14,6 @@ internal static class RoomBoundaryElementProbe
         private readonly double _cutElevation = snapshot.CutElevation;
         private readonly double _halfSizeFt = UnitManager.MmToFoot(squareMm) * 0.5;
 
-        // Те же части, что у хорды отделки. Части не хранятся: линия забирает их уникальные Id.
         internal List<(XYZ Start, XYZ End, ElementId Id)> Pieces(XYZ start, XYZ end)
         {
             double lengthFt = start.DistanceTo(end);
@@ -52,7 +49,6 @@ internal static class RoomBoundaryElementProbe
             return best;
         }
 
-        // Все кандидаты того же квадрата: ближайший один хост теряет поперечную стену угла.
         internal List<ElementId> Intersecting(XYZ midpoint, IList<XYZ> points)
         {
             var ids = new List<ElementId>();

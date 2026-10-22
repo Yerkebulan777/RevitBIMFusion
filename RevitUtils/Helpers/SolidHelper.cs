@@ -58,8 +58,6 @@ public static class SolidHelper
         ISet<XYZ> vertices = new HashSet<XYZ>();
         FaceArray faces = element.GetFaces(trf, opt);
 
-        // WHY: bounding box solid'а не меняется — вычисляем один раз перед циклами,
-        // чтобы отсеять кривые, заведомо не пересекающие solid, без вызова дорогого IntersectWithCurve.
         BoundingBoxXYZ? solidBox = solid.GetBoundingBox();
         (double sxMin, double sxMax, double syMin, double syMax, double szMin, double szMax) =
             solidBox is not null
@@ -76,8 +74,6 @@ public static class SolidHelper
             {
                 foreach (Curve curve in loops[idx])
                 {
-                    // Pre-filter: bounding box кривой vs bounding box solid'а.
-                    // IntersectWithCurve — дорогой вызов Revit API; skip если bbox'ы не пересекаются.
                     if (!CurveBBoxIntersectsSolid(curve, sxMin, sxMax, syMin, syMax, szMin, szMax))
                     {
                         continue;
@@ -231,11 +227,6 @@ public static class SolidHelper
     }
 
 
-    /// <summary>Быстрая проверка: пересекается ли bounding box кривой с bounding box solid'а.
-    /// Для Line endpoint'ы дают точный bbox; для Arc/сплайна середина может выходить за endpoint'ы,
-    /// поэтому добавляем padding 10 мм (параметрическая оценка точек 0, 0.25, 0.5, 0.75, 1).
-    /// Padding полностью исключает false negative для дуг ценой небольшого увеличения false positive
-    /// (лишний IntersectWithCurve для кривых на границе, но это редкий случай).</summary>
     private static bool CurveBBoxIntersectsSolid(Curve curve, double sxMin, double sxMax, double syMin, double syMax, double szMin, double szMax)
     {
         double cxMin = double.PositiveInfinity;
@@ -245,8 +236,6 @@ public static class SolidHelper
         double czMin = double.PositiveInfinity;
         double czMax = double.NegativeInfinity;
 
-        // WHY: для Line достаточно двух endpoint'ов; для Arc/сплайна добавляем промежуточные точки,
-        // чтобы не пропустить выпуклость дуги (false negative = потерянное пересечение).
         for (int i = 0; i <= 4; i++)
         {
             XYZ p = curve.Evaluate(i / 4.0, false);
@@ -281,7 +270,6 @@ public static class SolidHelper
             }
         }
 
-        // AABB overlap test
         return cxMin <= sxMax && cxMax >= sxMin
             && cyMin <= syMax && cyMax >= syMin
             && czMin <= szMax && czMax >= szMin;

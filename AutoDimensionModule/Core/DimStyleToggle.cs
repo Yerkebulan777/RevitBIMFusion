@@ -69,7 +69,6 @@ public static class DimStyleToggle
     private static void SetTree(View view, Category category, bool shown)
     {
         SetShown(view, category, shown);
-        // WHY: флаг родителя не записывается в подкатегории.
         foreach (Category sub in category.SubCategories)
         {
             SetShown(view, sub, shown);
@@ -89,7 +88,6 @@ public static class DimStyleToggle
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException)
         {
-            // WHY: шаблон вида владеет этой категорией — скрытие на самом виде недоступно.
         }
     }
 }

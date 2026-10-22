@@ -2,17 +2,14 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>Закрытие разрывов ломаной петли: угол — всегда дотяг, иначе вставка ребра или середина коллинеарных.</summary>
 public readonly record struct LoopGapCloseResult(
     IReadOnlyList<PlanarSegment> Segments,
     int Inserted,
     int Corners,
     int Collinear);
 
-/// <summary>Разрывы между концом сегмента i и началом i+1 (включая стык последней с первой).</summary>
 public static class LoopGapCloser
 {
-    /// <summary>Закрывает разрывы петли и возвращает новую ломаную со счётчиками правок.</summary>
     public static LoopGapCloseResult Close(
         IReadOnlyList<PlanarSegment> segments,
         double gapLimit,

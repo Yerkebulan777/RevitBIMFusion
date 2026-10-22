@@ -5,7 +5,6 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
-// Те же грани, что уйдут в NewDimension.
 internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
 {
     private readonly Dictionary<ElementId, PairTextPacking.Segment[]> _roomBoundaries = [];
@@ -14,7 +13,6 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private LabelMetrics? _verticalMetrics;
     private int[] _textCharacters = [];
 
-    // Плотность — по положениям граней вдоль линии, не по их числу.
     internal DimLine Scored(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
     {
         using Line? geometry = run.ToLine(line);
@@ -102,14 +100,12 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             return characters;
         }
 
-        // Форматируется только новая длина; упаковка читает готовые числа символов.
         using Units units = view.Document.GetUnits();
         using FormatOptions format = type.GetUnitsFormatOptions();
         using var options = new FormatValueOptions();
         options.SetFormatOptions(format);
 #if REVIT2019
         string text = UnitFormatUtils.Format(units, UnitType.UT_Length, length, false, false, options);
-        // Префикс и суффикс типа появились в API Revit 2022.
         const int extraCharacters = 0;
 #else
         string text = UnitFormatUtils.Format(units, SpecTypeId.Length, length, false, options);

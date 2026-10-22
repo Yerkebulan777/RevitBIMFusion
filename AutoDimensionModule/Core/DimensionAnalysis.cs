@@ -4,7 +4,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Ось хоста грани относительно цепочки.
 internal enum WitnessHost
 {
     Crossing,
@@ -13,7 +12,6 @@ internal enum WitnessHost
     Other,
 }
 
-// Грань-свидетель в базисе цепочки, мм. Along — положение вдоль; PerpMin..PerpMax — протяжённость грани поперёк.
 internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, double PerpMaxMm, long HostId, WitnessHost Host)
 {
     internal bool CrossesLine { get; init; }
@@ -23,8 +21,6 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
         => PerpMinMm - DimensionThresholds.CornerJoinMm <= perpMm && perpMm <= PerpMaxMm + DimensionThresholds.CornerJoinMm;
 }
 
-// Подпись сегмента после раскладки, мм. Collisions — места, отклонённые раскладкой (препятствие или подпись).
-// RejectedByObstacle / RejectedByPlaced — разбивка отказов солвера: стена/колонна против уже стоящей подписи.
 internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved, int Collisions = 0)
 {
     internal LabelCandidate? Placement { get; init; }
@@ -32,7 +28,6 @@ internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool 
     internal int RejectedByObstacle { get; init; }
     internal int RejectedByPlaced { get; init; }
 
-    // Расхождение фактического TextPosition с планом после Apply; 0 — совпало.
     internal double PositionMismatchMm { get; init; }
     internal bool PositionUnread { get; init; }
 
@@ -62,9 +57,6 @@ internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool 
     }
 }
 
-// Созданная цепочка. Базис: d = (Dx, Dy) — каноническая ось, n = (−Dy, Dx); Along = P·d, Perp = P·n, мм.
-// Зазор Front — до оси стены по нормали сдвига, минимум по пробам.
-// int.MaxValue — стены нет. TraceId и Score — DimLine из DIM.log; null — линию не считали.
 internal sealed record ChainFact(
     long DimensionId,
     bool IsPerimeter,
@@ -91,17 +83,14 @@ internal sealed record ChainFact(
 
     internal int UnresolvedCount => Labels.Count(static label => label.Unresolved);
 
-    // Σ ширин рамок / длина цепочки. Больше 1 — текст в один ряд не помещается.
     internal double Density => LengthMm <= 0 ? 0 : Labels.Sum(static label => label.WidthMm) / LengthMm;
 
     internal int MaxRow => Labels.Count == 0 ? 0 : Labels.Max(static label => label.Placement?.Row ?? 0);
 
     internal double MaxLabelHeightMm => Labels.Count == 0 ? 0 : Labels.Max(static label => label.HeightMm);
 
-    // Оценка поперечного запаса, нужного под фактическое число рядов: ряд × 1,5H плюс высота рамки.
     internal double RequiredGapMm => (MaxRow * 1.5 * MaxLabelHeightMm) + MaxLabelHeightMm;
 
-    // Стена дальше, чем нужно под текст. FrontGapMm — до оси стены, поэтому дефицит консервативен.
     internal double GapShortfallMm
         => FrontGapMm == int.MaxValue ? 0 : Math.Max(0, RequiredGapMm - FrontGapMm);
 
@@ -123,10 +112,8 @@ internal enum DuplicateKind
     Partial,
 }
 
-// Привязки цепочки, которые уже есть у Partner. Yields — уступает именно эта цепочка.
 internal readonly record struct ChainDuplicate(long PartnerId, bool PartnerIsPerimeter, int Witnesses, DuplicateKind Kind, bool Yields);
 
-// Почему дубль остался: отбор не увидел пару, владелец не подтвердил грань, грань защищена или не назначена.
 internal enum DuplicateCause
 {
     None,
@@ -144,7 +131,6 @@ internal readonly record struct DuplicateCauseFact(
     int Witnesses,
     double PerpMm);
 
-// Узкое место: параллельные цепочки одного помещения/направления.
 internal sealed record BandFact(
     string Room,
     string Direction,
@@ -175,13 +161,10 @@ internal sealed record ChainVerdict(
     int Tight,
     IReadOnlyList<ChainDuplicate> Duplicates)
 {
-    // Есть совет — правило одно, в DimensionAnalysis.Advice.
     internal bool HasIssue => DimensionAnalysis.Advice(this).Count > 0;
 
-    // Подпись перебрала не меньше HeavyCollisions мест.
     internal bool HeavyLayout => Chain.Labels.Any(static label => label.Collisions >= DimensionAnalysis.HeavyCollisions);
 
-    // Диагностика дублей, включая пары вне AdjacentPerpMm: для проверки гипотезы о постфактум-отборе.
     internal IReadOnlyList<DuplicateCauseFact> DiagnosticDuplicates { get; init; } = [];
 
     internal double GapShortfallMm { get; init; }
@@ -191,21 +174,12 @@ internal sealed record ChainVerdict(
     internal int LeaderConflicts { get; init; }
 }
 
-/// <summary>
-/// Шаг 15 Анализ: плотность текста, дубли привязок, пересечения. Только читает факты — линии и размеры не меняет.
-/// Правила — Docs/AutoDimension-Analysis.md.
-/// </summary>
 internal static class DimensionAnalysis
 {
-    // Дубль ищется только у соседей: через одну стену или в одном помещении.
-    // ponytail: постоянный порог; если данные покажут ложные пары — брать зазор до стены между линиями.
     internal const double AdjacentPerpMm = 3000;
 
-    // Раскладка тяжёлая: подпись отклонила столько мест.
-    // ponytail: постоянный порог; подстроить по отчётам, если таблица счёта пустая или шумная.
     internal const int HeavyCollisions = 16;
 
-    // sin 0,1° — допуск параллельности Revit.
     private const double ParallelSin = 0.00175;
 
     internal static List<ChainVerdict> Analyze(IReadOnlyList<ChainFact> chains)
@@ -248,7 +222,6 @@ internal static class DimensionAnalysis
                 if (Duplicate(chain, other) is (int count, DuplicateKind kind))
                 {
                     bool neighbour = AreNeighbours(chain, other);
-                    // Уступает — по тому же отбору, что до NewDimension: отдаёт other хоть одну грань.
                     bool yields = neighbour && owners[i].Any(owner => owner?.Chain == j);
                     if (neighbour)
                     {
@@ -291,8 +264,6 @@ internal static class DimensionAnalysis
         return verdicts;
     }
 
-    // Полосы для проверки гипотезы: в одном помещении и направлении видно, сколько цепочек
-    // реально делят поперечное пространство, сколько осей занято и где текст уже не влезает.
     internal static List<BandFact> Bands(IReadOnlyList<ChainVerdict> verdicts)
     {
         var bands = new List<BandFact>();
@@ -336,7 +307,6 @@ internal static class DimensionAnalysis
         return "наклон";
     }
 
-    // Максимум одновременно перекрывающихся интервалов; конец раньше начала на одной координате.
     private static int MaxOverlap(IReadOnlyList<ChainVerdict> chains)
     {
         var events = new List<(double At, int Delta)>(chains.Count * 2);
@@ -358,7 +328,6 @@ internal static class DimensionAnalysis
         return maximum;
     }
 
-    // Пары на одной оси: расстояние 50 мм и меньше при перекрытии вдоль.
     private static int SharedAxes(IReadOnlyList<ChainVerdict> chains)
     {
         int count = 0;
@@ -380,7 +349,6 @@ internal static class DimensionAnalysis
         return count;
     }
 
-    // Советы по цепочке, каждый отдельно; пусто — замечаний нет.
     internal static List<string> Advice(ChainVerdict verdict)
     {
         var parts = new List<string>();
@@ -411,7 +379,6 @@ internal static class DimensionAnalysis
         return parts;
     }
 
-    // Пересечение рамок и пересечение только выносных считаются отдельно: это разные узкие места.
     private static (int Frames, int Leaders) TextConflicts(ChainFact chain, ChainFact other)
     {
         int frames = 0;
@@ -444,12 +411,9 @@ internal static class DimensionAnalysis
         return (frames, leaders);
     }
 
-    // Insulation без помещений или с меньшим их числом защищён от отдачи грани.
     private static bool IsProtected(ChainFact chain, ChainFact other)
         => chain.Weight == BoundaryWeight.Insulation && (chain.RoomCount == 0 || chain.RoomCount < other.RoomCount);
 
-    // Кому оставить общую привязку — где тексту больше места: сначала где влезает (ρ ≤ 1), затем среднее долей
-    // «ρ меньше» и «зазор до стены больше». Помещение, его площадь и назначение не важны. > 0 — оставить первой, < 0 — второй.
     internal static double KeepShare(int gapMm, double density, int otherGapMm, double otherDensity)
     {
         bool fits = density <= 1;
@@ -461,8 +425,6 @@ internal static class DimensionAnalysis
         return (Share(DimLineScore.GapMm(gapMm), DimLineScore.GapMm(otherGapMm)) + Share(otherDensity, density)) / 2;
     }
 
-    // При разном весе выигрывает больший приоритет; при равном — место для текста, затем меньший Id.
-    // density — ρ цепочки, считается вызывающим один раз.
     internal static bool Weaker(ChainFact chain, double density, ChainFact other, double otherDensity)
     {
         if (chain.Weight != other.Weight)
@@ -474,13 +436,11 @@ internal static class DimensionAnalysis
         return keep < 0 || (keep == 0 && chain.DimensionId > other.DimensionId);
     }
 
-    // Соседи для дублей: параллельны, перекрываются вдоль, поперёк не дальше AdjacentPerpMm.
     internal static bool AreNeighbours(ChainFact chain, ChainFact other)
         => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
             && IsParallel(chain, other)
             && AlongOverlapMm(chain, other) > DimensionThresholds.CornerJoinMm;
 
-    // Общая перпендикулярная стена: грань тянется поперёк через обе линии — не дубль.
     internal static bool CrossesBoth(WitnessFact witness, ChainFact chain, ChainFact other)
         => witness.Spans(chain.PerpMm) && witness.Spans(other.PerpMm);
 
@@ -490,8 +450,6 @@ internal static class DimensionAnalysis
         return max <= 0 ? 0 : (value - other) / max;
     }
 
-    // Свои привязки, найденные у other: та же стена, то же положение вдоль. Пересекаемые элементы и стена через обе линии — не дубль.
-    // Opening — общие только грани стен вдоль цепочки; Full — иначе все незащищённые свои есть у other.
     internal static (int Count, DuplicateKind Kind)? Duplicate(ChainFact chain, ChainFact other)
     {
         int own = 0;
@@ -530,7 +488,6 @@ internal static class DimensionAnalysis
 
     private static bool HasWitness(ChainFact chain, double alongMm, long hostId) => WitnessIndex(chain, alongMm, hostId) >= 0;
 
-    // Грань той же стены в том же положении вдоль; −1 — нет.
     internal static int WitnessIndex(ChainFact chain, double alongMm, long hostId)
     {
         for (int k = 0; k < chain.Witnesses.Count; k++)
@@ -558,7 +515,6 @@ internal static class DimensionAnalysis
         return null;
     }
 
-    // Выносные линии other, которые режут размерную линию chain. Совпавшая с выносной chain не считается.
     internal static int WitnessCrossings(ChainFact chain, ChainFact other, bool parallel)
     {
         if (chain.Witnesses.Count < 2)
@@ -598,7 +554,6 @@ internal static class DimensionAnalysis
     private static (double X, double Y) Point(ChainFact chain, double along, double perp)
         => ((along * chain.Dx) - (perp * chain.Dy), (along * chain.Dy) + (perp * chain.Dx));
 
-    // Пересечение внутри обоих отрезков; касание ближе CornerJoinMm не считается.
     private static bool Crosses(
         ((double X, double Y) Start, (double X, double Y) End) first,
         ((double X, double Y) Start, (double X, double Y) End) second)

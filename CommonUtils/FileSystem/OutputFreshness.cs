@@ -1,6 +1,5 @@
 namespace CommonUtils.FileSystem;
 
-/// <summary>Актуальность существующего выхода относительно исходного файла.</summary>
 public static class OutputFreshness
 {
     public static bool IsFresh(string sourcePath, string outputPath, TimeSpan maxAge)

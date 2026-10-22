@@ -4,7 +4,6 @@ using WorkerBridge.Core;
 
 namespace WorkerBridge.Services;
 
-/// <summary>ExportResult + предупреждения связей → те же поля, что Worker пишет в ResultFile.</summary>
 public static class ResultFileMapper
 {
     public static ResultFile FromExport(ExportResult result, string revitFilePath, IReadOnlyList<string> linkWarnings)

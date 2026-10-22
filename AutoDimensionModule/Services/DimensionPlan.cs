@@ -9,16 +9,12 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// План размещения осей перед 13 (флаг PlanningEnabled, Docs/AutoDimension-Planning.md): только PerpOffset и WallAxisGapMm линий.
-// Ось двигается от своей стены на целые шаги ряда; поиск — PlanSearch по группам, симуляция — LabelBatchLayout группы.
 internal static class DimensionPlan
 {
-    // Отрезок оси для проверки тела: торцы касаются граней — не считаются.
     private const double BodyEndMarginMm = 50;
     private const double BodyHalfThicknessMm = 1;
     private const double ObstacleCellFt = 5;
 
-    // Правильность важнее скорости: пробную раскладку получает каждый ход, отсев без раскладки только упорядочивает их.
     private const int TrialMoves = int.MaxValue;
 
     private sealed record Chain(int Request, DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
@@ -26,7 +22,6 @@ internal static class DimensionPlan
         internal int Shift(int axis) => (int)Math.Round(Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm);
     }
 
-    // Forecast — ключ прогноза всего вида на итоговых осях, Labels — число подписей прогноза: после Solve сверяются с фактом.
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels) Run(
         Document document,
         DimensionTextLayoutSession session,
@@ -37,7 +32,6 @@ internal static class DimensionPlan
     {
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionPlacement.Prepare(session, perimeterLines, roomLines, prepared, run);
         var indexes = new Dictionary<LabelObstacles, PlanXyIndex>();
-        // Цепочка — каждый запрос, индекс цепочки = индекс запроса: общие грани ReferenceLedger делит между всеми.
         List<Chain> chains = [];
         for (int i = 0; i < requests.Count; i++)
         {
@@ -72,7 +66,6 @@ internal static class DimensionPlan
         (int Queries, double Ms) roomsBefore = session.RoomCost;
         int pruned = 0, winnerRank = -1;
         int[][] components = PlanGroups.Build(zones);
-        // Связную группу крупнее PlanMaxGroup режем на куски; соседи куска раскладываются на уже выбранных осях.
         var pieces = components.SelectMany(group => PlanGroups.Split(group, zones, DimensionThresholds.PlanMaxGroup)
             .Select(piece => (Piece: piece, Context: PlanGroups.Context(piece, zones, group)))).ToList();
         foreach ((int[] group, int[] context) in pieces)
@@ -111,7 +104,6 @@ internal static class DimensionPlan
             }
         }
 
-        // Куски искались с соседями, но не со всем видом: итог проверяется раскладкой всего вида. Хуже baseline по U, C или X — откат.
         int[] all = [.. Enumerable.Range(0, chains.Count)];
         PlanKey viewBefore = simulator.Key(all, new int[chains.Count], [], layout: true);
         PlanKey viewAfter = moved.Count == 0 ? viewBefore : simulator.Key(all, [.. simulator.Current], [], layout: true);
@@ -144,7 +136,6 @@ internal static class DimensionPlan
         return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, forecastLabels);
     }
 
-    // Сдвиг вдоль ShiftNormal на (p − p0)·знак мм: от своей стены; зазор до стены впереди уменьшается на столько же.
     private static List<DimLine> Apply(List<DimLine> lines, Dictionary<int, double> moved) =>
         [.. lines.Select(line => moved.TryGetValue(line.TraceId, out double shiftMm)
             ? line with
@@ -154,7 +145,6 @@ internal static class DimensionPlan
             }
             : line)];
 
-    // Оси p0 + k·r от своей стены, k = 0…PlanAxisRows (раздел 4 Planning). Индекс 0 — baseline.
     private static double[] Axes(DimensionTextLayoutSession session, Chain chain)
     {
         ChainFact fact = chain.Fact;
@@ -188,7 +178,6 @@ internal static class DimensionPlan
         return [.. axes];
     }
 
-    // Знак грани относительно оси: смена — выносная станет пересекать линию или перестанет.
     private static int Side(WitnessFact witness, double perpMm) => Math.Sign((perpMm - witness.PerpMinMm) * (perpMm - witness.PerpMaxMm));
 
     private static LabelPoint Middle(ChainFact fact, double perpMm) =>
@@ -197,7 +186,6 @@ internal static class DimensionPlan
     private static LabelPoint Point(ChainFact fact, double alongMm, double perpMm) =>
         (new LabelPoint(fact.Dx, fact.Dy) * UnitManager.MmToFoot(alongMm)) + (new LabelPoint(-fact.Dy, fact.Dx) * UnitManager.MmToFoot(perpMm));
 
-    // Стены, колонны и сохранённый текст, которые пересекает отрезок оси без торцов.
     private static int BodyHits(Chain chain, double perpMm)
     {
         ChainFact fact = chain.Fact;
@@ -219,27 +207,19 @@ internal static class DimensionPlan
 
     private static string Format(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
-    // Ключ варианта группы. layout: false — отсев: рамки в штатной позиции, U не считается.
-    // Как в настоящем прогоне: общие грани заново делит ReferenceLedger на осях варианта (сосед по AdjacentPerpMm зависит от оси),
-    // подписи идут в порядке создания размеров (Placement.Order) — раскладка от порядка зависит.
     private sealed class Simulator(Document document, DimensionTextLayoutSession session, IReadOnlyList<Chain> chains)
     {
         private readonly Dictionary<(int Chain, int Axis, string Keep), List<LayoutLabel>> _labels = [];
         private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
         private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
 
-        // Доли ключа по всем вызовам (раскладка и отсев): где тратится время пробы.
         internal string Times => $"грани {Format(_ledger.Elapsed.TotalMilliseconds)}, подписи {Format(_build.Elapsed.TotalMilliseconds)}, " +
             $"пересечения {Format(_crossings.Elapsed.TotalMilliseconds)}, раскладка {Format(_layout.Elapsed.TotalMilliseconds)}, конфликты {Format(_conflicts.Elapsed.TotalMilliseconds)}";
 
-        // Выбранная ось каждой цепочки (индекс в AxesMm): соседи куска и остальной вид — на ней.
         internal int[] Current { get; } = new int[chains.Count];
 
-        // Подписей в последнем варианте.
         internal int LastLabels { get; private set; }
 
-        // Зона влияния: вдоль ± самая широкая подпись, поперёк — оси-кандидаты ± один ряд.
-        // (MaxRows + 1) рядов раздела 6 связывали весь план в одну группу; дальние подписи учитывает раскладка соседей.
         internal XyBox Zone(int index)
         {
             Chain chain = chains[index];
@@ -249,8 +229,6 @@ internal static class DimensionPlan
             return PlanGroups.Zone(fact.Dx, fact.Dy, fact.AlongMinMm - widthMm, fact.AlongMaxMm + widthMm, chain.AxesMm.Min() - depthMm, chain.AxesMm.Max() + depthMm);
         }
 
-        // Соседи context — на Current, в ключ входят их подписи и выносные; X — пары, где есть цепочка куска.
-        // H — охват: различные грани (элемент, положение вдоль, ось H/V), оставшиеся хоть у одной цепочки вида.
         internal PlanKey Key(int[] group, int[] choice, int[] context, bool layout)
         {
             int[] axes = [.. Current];
@@ -329,7 +307,6 @@ internal static class DimensionPlan
             return new PlanKey(unresolved, conflicts, coverage, crossings, M: shift);
         }
 
-        // Уникальные пары пересекающихся рамок + рамка × препятствие своей оси.
         private static int Conflicts(LabelQuad[] frames, List<Chain> owners)
         {
             int conflicts = 0;

@@ -13,7 +13,6 @@ public class DimLineContextTests
     private const long ThickHost = 30;
     private const long CurtainHost = 40;
 
-    // Свои стены — оси вида и прямой витраж (полутолщина 0) из стен зазора; толстая стена зазора не своя.
     [Fact]
     public void OwnTakesWallAxesAndZeroWidthGapWalls()
     {
@@ -27,7 +26,6 @@ public class DimLineContextTests
         Assert.True(context.ById.Contains(ThickHost));
     }
 
-    // Снятие параллельной стены идёт до замеров: у линии остаются только перпендикулярные Id.
     [Fact]
     public void FreshStripsParallelWallBeforeScore()
     {
@@ -44,7 +42,6 @@ public class DimLineContextTests
         Assert.NotNull(fresh.Score);
     }
 
-    // Зазор меряется по стенам зазора: ось дотягивания на том же месте зазора не даёт.
     [Fact]
     public void FreshMeasuresGapAgainstGapWallsOnly()
     {
@@ -57,7 +54,6 @@ public class DimLineContextTests
         Assert.Equal(500, gapWall.WallAxisGapMm);
     }
 
-    // Выход конвейера: без счёта — считается, готовый счёт не пересчитывается.
     [Fact]
     public void EnsureScoredFillsMissingScoreOnly()
     {

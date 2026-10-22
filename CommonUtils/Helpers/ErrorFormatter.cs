@@ -4,20 +4,14 @@ using System.Security;
 
 namespace CommonUtils.Helpers;
 
-/// <summary>Формирует короткое, понятное пользователю сообщение об ошибке для Telegram.</summary>
 public static class ErrorFormatter
 {
-    /// <summary>
-    /// Формат: <c>{полный путь к .rvt}: {категория} — {причина}</c>.
-    /// Без пути: <c>{категория} — {причина}</c>.
-    /// </summary>
     public static string FormatUserError(Exception ex, string? revitFilePath = null)
     {
         (string category, string cause) = Describe(ex);
         return WithFilePath(revitFilePath, $"{category} — {cause}");
     }
 
-    /// <summary>Добавляет полный путь к .rvt в начало сообщения, если его ещё нет.</summary>
     public static string WithFilePath(string? revitFilePath, string message)
     {
         if (string.IsNullOrWhiteSpace(revitFilePath) || string.IsNullOrWhiteSpace(message))
@@ -71,10 +65,8 @@ public static class ErrorFormatter
         return trimmed.Length <= maxLen ? trimmed : trimmed[..(maxLen - 1)] + "…";
     }
 
-    /// <summary>Маппит тип исключения в человекочитаемую категорию.</summary>
     private static string ClassifyError(Exception ex) => ex switch
     {
-        // Конкретные типы идут первыми — иначе базовый IOException их перекроет (CS8510).
         FileNotFoundException => "Файл не найден",
         DirectoryNotFoundException => "Папка не найдена",
         UnauthorizedAccessException => "Нет доступа",
@@ -87,7 +79,6 @@ public static class ErrorFormatter
         _ => "Сбой экспорта",
     };
 
-    /// <summary>Извлекает первое место в нашем коде (не System/Microsoft/Autodesk).</summary>
     private static string? ExtractOurLocation(Exception ex)
     {
         StackTrace st = new(ex, fNeedFileInfo: true);

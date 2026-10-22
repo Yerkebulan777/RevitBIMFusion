@@ -9,20 +9,16 @@ namespace AutoDimensionModule.Tests;
 
 public class DimLineScoreTests
 {
-    // Коллизий нет — k = 1: Total = 3.5.
     private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, double.PositiveInfinity);
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
-    // Граней нет: шаг ∞, тесных нет.
     private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, double? centerMm = null, int collisions = 0)
         => DimLineScore.Of(wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : 0.5, DimensionReferenceDensity.Measure([])) with { CollisionCount = collisions };
 
-    // Грани с шагом stepMm от startMm, count штук.
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
 
-    // Шаг и тесные — из одних граней, как у DimLine.WithScore.
     private static DimLineScore OfFaces(IEnumerable<double> alongMm)
         => DimLineScore.Of(500, null, 0.5, DimensionReferenceDensity.Measure([.. alongMm]));
 
@@ -60,8 +56,6 @@ public class DimLineScoreTests
         Assert.Equal(0, Of(centerMm: 12000).Center);
     }
 
-    // Шаг плотности: только 0 или 1. Меньше 50 мм (критический, тесные есть) — 0, 50 мм и больше — 1, без промежуточных значений.
-    // Грани: три размера по 3 · шаг — шаг ровно такой; ∞ — граней нет. Меньше 50 — плотная, тесных три.
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
     [InlineData(400, 1)]
@@ -78,7 +72,6 @@ public class DimLineScoreTests
         Assert.Equal(densityStepMm < 50 ? 3 : 0, score.CrowdedCount);
     }
 
-    // Три размера по 100 мм в середине 12-метровой линии: длина линии плотность не разбавляет.
     [Fact]
     public void DenseClusterOnLongLineIsCritical()
     {
@@ -87,7 +80,6 @@ public class DimLineScoreTests
         Assert.Equal(0, score.Density, 9);
     }
 
-    // Три размера по 300 мм (шаг 100, d = 1) — одни и между длинными по 5 м: длинные размеры шаг не меняют.
     [Fact]
     public void LongTailsDoNotChangeDensity()
     {
@@ -97,7 +89,6 @@ public class DimLineScoreTests
         Assert.Equal(alone.Density, tails.Density, 9);
     }
 
-    // Длина линии: длиннее — лучше — ≤ 1000 мм — 0, ≥ 10000 мм — 1.
     [Theory]
     [InlineData(0, 0)]
     [InlineData(1000, 0)]
@@ -107,7 +98,6 @@ public class DimLineScoreTests
     public void LineLengthIsZeroUpTo1000AndOneFrom10000(double lengthMm, double expected) =>
         Assert.Equal(expected, DimLineScore.LengthShare(lengthMm), 9);
 
-    // Коллизии (стены и колонны, которые режет линия): 1 — до 1 включительно, 0 — от 10, между — линейно.
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 1)]
@@ -140,7 +130,6 @@ public class DimLineScoreTests
     public void RoomsShareByPairRooms(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double expected) =>
         Assert.Equal(expected, DimPairScore.RoomsShare(leftHasRoom, rightHasRoom, sharesRoom));
 
-    // Счёт пары — только Rooms, Proximity, Shift; линия в него не входит.
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
@@ -150,7 +139,6 @@ public class DimLineScoreTests
         Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0)", pair.ToString());
     }
 
-    // Линия проходит минимум 2,5 (полный счёт, включая Length), пара — 3,5, результат — 1,5, каждая отдельно; затем общий порог склейки.
     [Theory]
     [InlineData(2.49, 0, 7, 5, "line-score 2.49<2.5 g=2.49 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы)")]
     [InlineData(2.5, 0, 3.49, 5, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
@@ -160,22 +148,18 @@ public class DimLineScoreTests
     [InlineData(2.5, 1.5, 5, 12.01, "score 9<12.01 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.5 + TextMargin=0; DensityRows=0 (вне суммы) Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
     public void MergeScoreBelowMinimumIsRefused(double gap, double length, double pair, double minScore, string? why)
     {
-        // CollisionCount: 10 — k = 0, CrowdedCount: 1 — d = 0; сумма линии — g + l.
         DimLineScore score = new DimLineScore(gap, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10) with { Length = length };
         Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), minScore));
     }
 
-    // Пара без коэффициентов: все 0.
     private static DimPairScore Pair(double proximity = 0) => new(proximity, 0, 0);
 
-    // Нормали сдвига пары: в одну сторону — 1, встречные — 0.
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
     public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
         Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
 
-    // Только положение между стенами: максимум у золотого сечения с любой стороны.
     [Theory]
     [InlineData(3000, 3000, 0.5)]
     [InlineData(3000, 4242.640687119285, 0.8601050226)]
@@ -203,7 +187,6 @@ public class DimLineScoreTests
         Assert.Contains("Proportion=0.5 + Length=0.5 + TextMargin=0; DensityRows=0 (вне суммы)", merge.Factors());
     }
 
-    // Доля короткой линии над длинной: целиком — 1, половина — 0,5, не перекрываются или зазор вдоль — 0.
     [Theory]
     [InlineData(10, 10, 1)]
     [InlineData(5, 10, 0.5)]
@@ -231,7 +214,6 @@ public class DimLineScoreTests
         Assert.Equal(0.9212958691, DimLineScore.ProportionShare(scale, 1.5 * scale), 9);
     }
 
-    // Родители склейки (голова и сосед) общую грань не создают; нужна ещё одна живая линия. Ушедшая линия грань отдаёт.
     [Fact]
     public void FaceUsageIgnoresParentsAndCountsOnlyLiveOtherLines()
     {
@@ -252,8 +234,6 @@ public class DimLineScoreTests
         Assert.Equal(1, usage.UniqueShare([a, b], head, partner));
     }
 
-    // Счёт коллизий доходит из WithScore в DimLine.Score: без граней, только k.
-    // a и c усредняются по Rooms и EnteredRooms; MeanIsoperimetricAreaFtSq (порядок склейки) остаётся по владельцам.
     [Fact]
     public void WithScoreAveragesOwnedAndEnteredRooms()
     {
@@ -298,7 +278,6 @@ public class DimLineScoreTests
         Assert.Equal(-1, DimLineScore.Compare(Base, Base with { Gap = 0.6 }));
     }
 
-    // |разность| < 0,05 — обе.
     [Fact]
     public void TieShareKeepsBoth()
     {

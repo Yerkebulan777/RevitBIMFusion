@@ -32,7 +32,7 @@ public class StringHelperTests
         string roundTripped = Encoding.UTF8.GetString(utf8);
 
         Assert.Equal("Лист-ARC-АР01 - Плантест", name);
-        Assert.Equal(name, roundTripped); // UTF-8 roundtrip без потерь — нет lone-суррогатов
+        Assert.Equal(name, roundTripped);
         Assert.DoesNotContain(',', name);
         Assert.DoesNotContain('=', name);
         Assert.DoesNotContain('"', name);
@@ -71,7 +71,7 @@ public class StringHelperTests
 
         string normalized = text.NormalizeLength(14);
 
-        Assert.Equal("слово1...", normalized); // последний пробел до 14 → после "слово1"
+        Assert.Equal("слово1...", normalized);
     }
 
     [Fact]

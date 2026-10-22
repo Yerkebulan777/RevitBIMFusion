@@ -3,7 +3,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Сшивка торцов непараллельных осей встаёт в их пересечение: без косого GapConnector в углу.
 public class WallContourTipStitcherTests
 {
     private const double MaxExtension = 1.5;
@@ -17,8 +16,6 @@ public class WallContourTipStitcherTests
         return new WallContourSourceSegment(id, start, end, (end - start).Normalize(), 0.3);
     }
 
-    // Кольцо замыкается между торцами (-0.2, 0.2) и (0, 0): середина зазора даёт косую перемычку,
-    // пересечение осей — общий угол (-0.2, 0).
     [Fact]
     public void RingClosureMeetsAtAxisCorner()
     {
@@ -43,8 +40,6 @@ public class WallContourTipStitcherTests
         Assert.Equal(0, result.Edges[^1].End.Y, 9);
     }
 
-    // Пересечение осей 1 и 2 — (11.039, 0), за дальним концом стены 2: угол там развернул бы
-    // сторону 2 назад вдоль стороны 1. Встреча остаётся в зазоре, сторона 1 не вытягивается.
     [Fact]
     public void CornerBeyondPartnerFarTipKeepsMeeting()
     {

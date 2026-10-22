@@ -7,7 +7,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Проход пар в помещении: та же сигнатура, что у шага, — gapWalls для зазора, extendAxes для своих стен и перпендикуляров.
 [Xunit.Collection("DimLineJournal")]
 public sealed class SmallRoomFilterTests
 {
@@ -18,7 +17,6 @@ public sealed class SmallRoomFilterTests
     private const int WinnerTrace = 11;
     private const int LoserTrace = 22;
 
-    // Изопериметрическая площадь в кв. футах: 20 ≈ 1,86 м² (≤3), 43 ≈ 4 м² (3…7), 120 ≈ 11,1 м² (>7).
     private const double SmallIsoFtSq = 20;
     private const double MidIsoFtSq = 43;
     private const double BigIsoFtSq = 120;
@@ -32,7 +30,7 @@ public sealed class SmallRoomFilterTests
         DimLine winner = Assert.Single(kept);
         Assert.Equal(WinnerTrace, winner.TraceId);
         Assert.Equal(0, winner.PerpOffset, 1e-9);
-        Assert.Equal(1, winner.ShiftNormal.Y, 1e-9); // в комнату с оси проигравшего (было −Y у победителя)
+        Assert.Equal(1, winner.ShiftNormal.Y, 1e-9);
         Assert.NotNull(winner.Score);
         Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
         Assert.Contains(PerpHost, Ids(winner));
@@ -41,7 +39,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
-    // 3…7 м²: победитель и ось на проигравшем как у малого, параллельные Id не снимаются.
     [Fact]
     public void MidAreaWinnerKeepsParallelIdsOnLoserAxis()
     {
@@ -55,7 +52,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(PerpHost, Ids(kept));
     }
 
-    // Своих перпендикулярных Id у победителя нет: стена, чья ось пересекает его отрезок, приходит из зоны дотягивания.
     [Fact]
     public void WinnerGetsCrossingPerpendicularWallInsteadOfEmptyIds()
     {
@@ -67,7 +63,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal("reach", winner.Adopted[PerpHost]);
     }
 
-    // Attach после угла и пробы возвращает торец параллельной стены у проёма: победитель малого помещения его снимает.
     [Fact]
     public void WinnerIsPerpendicularOnlyAndDropsParallelAfterAttach()
     {
@@ -93,7 +88,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal([PerpHost], Ids(cleaned));
     }
 
-    // Fresh снимает параллельную стену, принятую после шага 07 (reach, склейка, победитель 12), до счёта.
     [Fact]
     public void FreshStripsParallelWallForPerpendicularOnlyLine()
     {
@@ -132,7 +126,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("skip-pairs 11.15", StringComparison.Ordinal));
     }
 
-    // Нормаль сдвига не важна: параллельные с совпадающими концами — пара.
     [Fact]
     public void SameShiftNormalsStillPairs()
     {
@@ -142,7 +135,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
-    // Попутные нормали: |Δperp| ровно на SmallRoomCollinearPerpMm (3000) — порог берётся, пара.
     [Fact]
     public void FarPerpAtThresholdStillPairs()
     {
@@ -152,7 +144,6 @@ public sealed class SmallRoomFilterTests
         Assert.Single(SmallRoom(loser, winner));
     }
 
-    // Равный счёт и длина — не ничья: остаётся одна, с меньшим TraceId.
     [Fact]
     public void TieInPairPassKeepsOne()
     {
@@ -162,8 +153,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(Math.Min(LoserTrace, WinnerTrace), Assert.Single(SmallRoom(first, second)).TraceId);
     }
 
-    // Встречные дубликаты проёма: ничья по счёту — остаётся раньше созданная (меньший TraceId),
-    // Id проигравшей не забираются — она просто удаляется.
     [Fact]
     public void RoomHoleOppositeTieKeepsSmallerTraceIdWithoutAdoptingIds()
     {
@@ -181,7 +170,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
     }
 
-    // Большое помещение (пропуск прохода пар): дубль проёма всё равно отсеивается, остальные линии не трогаются.
     [Fact]
     public void RoomHoleOppositeDropsInBigRoomToo()
     {
@@ -203,7 +191,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
     }
 
-    // Большое помещение: проём против кладки не пишет roomhole-skip (в малом пишет — см. RoomHoleAgainstBrickworkOppositeKeepsBoth).
     [Fact]
     public void BigRoomMixedWeightsWriteNoRoomHoleSkip()
     {
@@ -219,8 +206,6 @@ public sealed class SmallRoomFilterTests
             && line.Contains("weight", StringComparison.Ordinal));
     }
 
-    // Встречный RoomHole за половиной обычного порога (2000 > 1500): предпроход видит, общий проход — нет.
-    // У обеих линий нет параллельных своих стен, иначе ось проигравшей их бы не удержала.
     [Fact]
     public void RoomHoleOppositeBeyondHalfThresholdStillDrops()
     {
@@ -236,7 +221,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
     }
 
-    // Поперёк ровно за полным порогом (3001 > 3000): обе остаются, маркера предпрохода нет.
     [Fact]
     public void RoomHoleOppositeBeyondFullThresholdKeepsBoth()
     {
@@ -254,7 +238,6 @@ public sealed class SmallRoomFilterTests
             && line.Contains("perp", StringComparison.Ordinal));
     }
 
-    // Проём против кладки на 2000 мм: предпроход не берёт (не обе RoomHole), общий — половина порога. Обе остаются.
     [Fact]
     public void RoomHoleAgainstBrickworkOppositeKeepsBoth()
     {
@@ -272,8 +255,6 @@ public sealed class SmallRoomFilterTests
             && line.Contains("weight", StringComparison.Ordinal));
     }
 
-    // Длинная стена против короткой стороны проёма (3600 против 525) со сдвигом вдоль: концы
-    // не совпадают — не дубли, торцевая склейка зазор не закрывает, в журнале причина ends.
     [Fact]
     public void RoomHoleUnequalEndsKeepBothWithSkipNote()
     {
@@ -291,8 +272,6 @@ public sealed class SmallRoomFilterTests
             && line.Contains("ends", StringComparison.Ordinal));
     }
 
-    // Оба проёма с нормалями в одну сторону и сдвигом вдоль: предпроход не берёт, общий проход
-    // и торцевая склейка — зазор вдоль больше допуска.
     [Fact]
     public void RoomHoleSameShiftKeepsBothWithSkipNote()
     {
@@ -310,14 +289,10 @@ public sealed class SmallRoomFilterTests
             && line.Contains("normals", StringComparison.Ordinal));
     }
 
-    // Свои стены проверяются на оси проигравшего по счёту: стена в 1000 мм от оси проигравшей
-    // держит, в 2000 мм от оси победителя — нет. Проверка на чужой оси оставила бы обе линии.
     [Fact]
     public void RoomHoleOwnWallsCheckedOnLoserAxis()
     {
         DimLineJournal.Lines.Clear();
-        // 11 (y = 0) выигрывает счёт близостью к своей стене (500 мм); проигравшая (22, y = 1000)
-        // смотрит вниз, её стена — в 1000 мм от её оси и в 2000 мм от оси победителя.
         DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost, WinnerHost], MidIsoFtSq);
         DimLine second = Line(22, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
         PlanWallAxes.Axis[] extendAxes = [Wall(500, WinnerHost), Wall(2000, LoserHost), PerpWall(2000, PerpHost, 0)];
@@ -329,7 +304,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
     }
 
-    // Направления непараллельны: не пара по углу, торцевая склейка не берёт.
     [Fact]
     public void RoomHoleAngleKeepBothWithSkipNote()
     {
@@ -359,7 +333,6 @@ public sealed class SmallRoomFilterTests
             && line.Contains("angle", StringComparison.Ordinal));
     }
 
-    // Своя стена победителя далеко от оси проигравшей: ни предпроход, ни общий проход пару не берут.
     [Fact]
     public void RoomHolePairRefusedByOwnWallKeepsBothWithSkipNote()
     {
@@ -386,7 +359,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(2, SmallRoom(loser, winner).Count);
     }
 
-    // Встречные нормали: порог вдвое меньше — 1500 берётся, 1501 нет.
     [Fact]
     public void OpposingPerpAtHalfThresholdStillPairs()
     {
@@ -405,7 +377,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(2, kept.Count);
     }
 
-    // После прохода пар (нет пары) склейка торцами закрывает зазор 700 мм при |Δperp| в пороге.
     [Fact]
     public void EndMergeJoinsCollinearGapAfterPairPass()
     {
@@ -418,7 +389,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(2700, UnitManager.FootToWholeMm(merged.AlongMax));
     }
 
-    // Конец ровно на CollinearGapMm (1000 мм) от конца соседки: порог берётся, пара.
     [Fact]
     public void EndAtGapStillPairs()
     {
@@ -426,7 +396,6 @@ public sealed class SmallRoomFilterTests
         Assert.Single(Drop(smallRoom: true, winnerYMm: 1000, winnerAlong1: 3000));
     }
 
-    // Короткие линии рядом вдоль, без перекрытия (уступ): концы в пределах 1000 мм, но это разные пролёты, не пара.
     [Fact]
     public void SideBySideShortLinesKeepBoth()
     {
@@ -436,7 +405,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(2, SmallRoom(left, right).Count);
     }
 
-    // Конец короче соседки больше чем на CollinearGapMm (1000 мм): линии разные, не пара.
     [Fact]
     public void UnequalLengthsKeepBoth()
     {
@@ -444,13 +412,11 @@ public sealed class SmallRoomFilterTests
         List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 2000, winnerAlong1: 2900);
 
         Assert.Equal(2, kept.Count);
-        // Без пары — те же перпендикулярные стены: своя параллельная стена снята у обеих.
         Assert.All(kept, static line => Assert.True(line.PerpendicularOnly));
         Assert.DoesNotContain(LoserHost, kept.SelectMany(Ids));
         Assert.DoesNotContain(WinnerHost, kept.SelectMany(Ids));
     }
 
-    // Одна линия в малом помещении: пары нет, параллельная стена всё равно снимается.
     [Fact]
     public void SingleLineDropsParallelWall()
     {
@@ -462,7 +428,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal([PerpHost], Ids(kept));
     }
 
-    // Направления линий встречные: рама проецирует концы в одном базисе, пара та же.
     [Fact]
     public void ReversedDirectionStillPairs()
     {
@@ -472,7 +437,6 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
-    // Дуга тесселируется в непараллельные оси: как в Attach, Id остаётся; прямая параллельная стена снимается.
     [Fact]
     public void WithoutParallelWallsKeepsArcWall()
     {
@@ -492,7 +456,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(WinnerHost, clean.StrippedIds);
     }
 
-    // Снятые Id проигравшего (запасной размер) переходят к победителю.
     [Fact]
     public void WinnerTakesLoserStrippedIds()
     {
@@ -506,8 +469,6 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(99L, kept.StrippedIds);
     }
 
-    // Обе оси пары (y = 0 и y = 1000) дальше порога от своей стены: у проигравшей — стена победителя на y = 3000.
-    // Полоса 3…7 м²: Id не снимаются, стена победителя остаётся у линии.
     [Fact]
     public void PairRefusedWhenKeptAxisIsFarFromOwnWall()
     {
@@ -525,7 +486,6 @@ public sealed class SmallRoomFilterTests
         => RoomBoundaryFilter.ApplySmallRoom(
             lines, new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], [], new TraceIds()));
 
-    // Длинная линия — утеплитель на y победителя, короткая — вспомогательная на y = 0: при равном счёте побеждает длинная.
     private static List<DimLine> Drop(bool smallRoom, double winnerYMm, long[]? winnerHosts = null, double perpHalfWidthMm = 0, double winnerAlong1 = 4600)
         => DropAt(smallRoom ? SmallIsoFtSq : BigIsoFtSq, winnerYMm, winnerHosts, perpHalfWidthMm, winnerAlong1);
 

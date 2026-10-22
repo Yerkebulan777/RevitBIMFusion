@@ -7,7 +7,6 @@ namespace AutoDimensionModule.Tests;
 
 public class DimensionAnalysisTests
 {
-    // Общая стена вдоль X на Y = 0, толщина 200: грани проёма — perp −100…100.
     private const long CommonWall = 10;
 
     [Fact]
@@ -61,7 +60,6 @@ public class DimensionAnalysisTests
     [Fact]
     public void SparserChainKeepsCommonOpeningWhateverRoomArea()
     {
-        // Большое помещение (30 м², ρ 0,9) против малого (10 м², ρ 0,6): площадь не важна — малое, тексту там свободнее.
         ChainFact large = Horizontal(1, -500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { RoomAreaM2 = 30 };
         ChainFact small = Horizontal(2, 500, Labels(2, 900), Witness(500, 100, 3000, 5, WitnessHost.Crossing), Jamb(1000), Jamb(2000), Witness(4000, 100, 3000, 4, WitnessHost.Crossing)) with { RoomAreaM2 = 10 };
 
@@ -72,8 +70,8 @@ public class DimensionAnalysisTests
     }
 
     [Theory]
-    [InlineData(0.9, 3000, 0.95, 400, true)] // оба влезают: ρ почти равны, зазор больше — первая
-    [InlineData(1.2, 5000, 0.95, 400, false)] // влезает только вторая — она, зазор не важен
+    [InlineData(0.9, 3000, 0.95, 400, true)]
+    [InlineData(1.2, 5000, 0.95, 400, false)]
     public void KeepShareFavoursTextThatFitsThenMoreRoom(double density, int gapMm, double otherDensity, int otherGapMm, bool first)
         => Assert.Equal(first ? 1 : -1, Math.Sign(DimensionAnalysis.KeepShare(gapMm, density, otherGapMm, otherDensity)));
 
@@ -106,8 +104,6 @@ public class DimensionAnalysisTests
     [Fact]
     public void SubsetChainYieldsEndpointsToPartnersInternalFaces()
     {
-        // Грани внутренние у полной цепочки: короткая отдаёт ей оба торца.
-        // Общие — короткие поперечные стенки 11 и 12 (perp −100…100), не через обе линии.
         ChainFact subset = Horizontal(1, -500, Labels(1, 900), Witness(1000, -100, 100, 11, WitnessHost.Crossing), Witness(2000, -100, 100, 12, WitnessHost.Crossing));
         ChainFact full = Horizontal(2, 500, Labels(3, 100),
             Witness(0, 100, 3000, 3, WitnessHost.Crossing),
@@ -135,7 +131,6 @@ public class DimensionAnalysisTests
             Witness(1000, -3000, -1000, 4, WitnessHost.Crossing),
             Witness(3000, -3000, -1000, 5, WitnessHost.Crossing));
 
-        // Вертикальная на X = 2500: n = (−1, 0), perp = −X; вдоль — Y.
         ChainFact vertical = new(3, false, 0, 1, -2500,
             [Witness(-1000, -3000, -2600, 6, WitnessHost.Crossing), Witness(1000, -3000, -2600, 7, WitnessHost.Crossing)],
             Labels(1, 500), 3000, "2", 10);
@@ -189,7 +184,6 @@ public class DimensionAnalysisTests
         Assert.DoesNotContain("### Счёт проблемных линий", section);
     }
 
-    // Маленькое помещение (плотный текст) и большое через общую стену с проёмом 1000…2000.
     private static ChainFact[] OpeningPair() =>
     [
         Horizontal(1, -500, Labels(3, 2000),

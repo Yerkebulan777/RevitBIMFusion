@@ -1,6 +1,5 @@
 namespace DrawingExportModule.Core;
 
-/// <summary>Результат экспорта: успех означает полное выполнение.</summary>
 public sealed record ExportResult(bool IsSuccess, string Message, string OutputPath)
 {
     public static ExportResult Success(string outputPath) => new(true, string.Empty, outputPath);

@@ -3,7 +3,6 @@ using System.ComponentModel;
 
 namespace AutoDimensionModule.Ui;
 
-/// <summary>Строка шага в списке окна настроек.</summary>
 public sealed class StepRow : INotifyPropertyChanged
 {
     private bool _enabled = true;
@@ -128,7 +127,6 @@ public sealed class StepRow : INotifyPropertyChanged
     }
 }
 
-/// <summary>Строка параметра: текст поля, проверка диапазона, отличие от умолчания.</summary>
 public sealed class ThresholdRow : INotifyPropertyChanged
 {
     private string _text;
@@ -157,7 +155,6 @@ public sealed class ThresholdRow : INotifyPropertyChanged
 
     public string Hint => Info.Summary;
 
-    // WHY: публичный источник WPF-привязки к внутреннему каталогу.
     public string DetailedHint => Info.Hint;
 
     public string DefaultText => ThresholdInfo.Format(Default);
@@ -253,7 +250,6 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         double upperDistance = Info.Max - Default;
         double boundaryDistance = Math.Min(lowerDistance, upperDistance);
         double scaleDistance = Math.Min(Default, boundaryDistance);
-        // Края шкалы оставляют не меньше трети расстояния от стандарта до допустимых границ.
         double limit = scaleDistance / 3;
         double rounding = SliderRounding(limit);
         double intervals = limit / rounding;

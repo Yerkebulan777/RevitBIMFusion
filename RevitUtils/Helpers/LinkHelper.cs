@@ -6,10 +6,6 @@ namespace RevitUtils.Helpers;
 
 public static class LinkHelper
 {
-    /// <summary>
-    /// Готовит связи документа к экспорту.
-    /// Возвращает предупреждения для пользователя (невалидные связи удалены и т.п.).
-    /// </summary>
     public static IReadOnlyList<string> ManageDocumentLinks(Document doc, string activeSection, ILogger? logger = null)
     {
         var warnings = new List<string>();
@@ -63,7 +59,6 @@ public static class LinkHelper
         string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName, out _);
         logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
 
-        // Для секции КЖ удаляем все связи кроме раздела электрики (если она загружена)
         if (!RevitLinkType.IsLoaded(doc, linkType.Id) || !sectionName.Equals("ELE"))
         {
             _ = TryDeleteLink(doc, linkType.Id, SafeLinkName(linkType), logger);
@@ -136,8 +131,6 @@ public static class LinkHelper
 
     private static IReadOnlyList<ElementId> DeduplicateLinksByName(Document doc, ILogger? logger)
     {
-        // Revit запрещает Delete/Modify, пока жив FilteredElementIterator.
-        // Сначала полный снимок Id (итератор закрывается), потом удаляем дубликаты.
         List<ElementId> allIds = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElementIds()];
 
         Dictionary<string, ElementId> keepersByName = new(10);

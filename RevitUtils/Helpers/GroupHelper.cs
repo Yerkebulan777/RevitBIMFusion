@@ -5,7 +5,6 @@ namespace RevitUtils.Helpers;
 
 public static class GroupHelper
 {
-    /// <summary>Разгруппировывает все группы и возвращает информацию для восстановления.</summary>
     public static Dictionary<string, List<string>> UngroupAllAndSaveInfo(Document doc, ILogger? logger = null)
     {
         Dictionary<string, List<string>> groupInfos = [];
@@ -37,7 +36,6 @@ public static class GroupHelper
         return groupInfos;
     }
 
-    /// <summary>Удаляет неиспользуемые типы групп.</summary>
     private static void CleanupUnusedGroupTypes(Document doc, ILogger? logger = null)
     {
         _ = TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupTypes", () =>
@@ -65,7 +63,6 @@ public static class GroupHelper
         });
     }
 
-    /// <summary>Восстанавливает группы по сохранённой информации.</summary>
     public static void RestoreGroups(Document doc, Dictionary<string, List<string>> groupInfos, ILogger? logger = null)
     {
         if (groupInfos == null || groupInfos.Count == 0)

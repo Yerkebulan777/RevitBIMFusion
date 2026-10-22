@@ -5,10 +5,8 @@ using RevitUtils.Helpers;
 
 namespace ElementInfoModule.Services;
 
-/// <summary>Читает категорию, тип, Id и основные системные параметры экземпляров Model и Annotation. У линий — ещё стиль и длину.</summary>
 public static class ElementInfoReader
 {
-    // Первый непустой — единственный уровень в строке.
     private static readonly BuiltInParameter[] _levelParameters =
     [
         BuiltInParameter.WALL_BASE_CONSTRAINT,
@@ -21,7 +19,6 @@ public static class ElementInfoReader
         BuiltInParameter.LEVEL_PARAM,
     ];
 
-    // Порядок слотов = порядок в строке и ключ сортировки после категории и типа.
     private static readonly BuiltInParameter[] _parameterSlots =
     [
         BuiltInParameter.ROOM_NAME,
@@ -167,7 +164,6 @@ public static class ElementInfoReader
         return new ElementInfoParameter(name, value);
     }
 
-    // WHY: AsValueString у стиля бывает пустым, хотя CurveElement.LineStyle имя уже знает.
     private static ElementInfoParameter ReadLineStyle(CurveElement curve)
     {
         Parameter? parameter = curve.FindParameter(BuiltInParameter.BUILDING_CURVE_GSTYLE);

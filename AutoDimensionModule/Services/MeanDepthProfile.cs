@@ -1,6 +1,5 @@
 namespace AutoDimensionModule.Services;
 
-// Нижняя огибающая глубин: одна геометрия для стен и запаса текста, без привязки к Revit и единицам.
 internal sealed class MeanDepthProfile
 {
     internal readonly record struct Span(double Min, double Max, double Start, double End, int Obstacle = 0)
@@ -13,7 +12,6 @@ internal sealed class MeanDepthProfile
     private List<Span> _spans = [];
     private List<Span> _nextSpans = [];
 
-    // Глубины ограничиваются 0…limit до усреднения; открытые участки дают limit. Нет границ — +∞.
     internal Result Measure(IReadOnlyList<Span> boundary, double min, double max, double limit)
     {
         _spans.Clear();

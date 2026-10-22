@@ -6,7 +6,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimensionTextPositions
 {
-    // WHY: у цепочки / equality / ordinate / spot slope getter бросает InvalidOperationException.
     internal static bool TryRead(Dimension dimension, DimensionSegment? segment, out XYZ position)
     {
         try
@@ -36,7 +35,6 @@ internal static class DimensionTextPositions
                 continue;
             }
 
-            // WHY: пустой или непрочитанный текст — эталона нет: не раскладывается и не препятствие.
             VisibleText text = ReadVisibleText(dimension, segment);
             if (text.IsEmpty)
             {
@@ -53,7 +51,6 @@ internal static class DimensionTextPositions
             return true;
         }
 
-        // WHY: у цепочки Dimension.Value бросает тот же InvalidOperationException, что и IsLocked / TextPosition.
         if (anySegment
             || !dimension.Value.HasValue
             || !TryRead(dimension, segment: null, out XYZ whole))

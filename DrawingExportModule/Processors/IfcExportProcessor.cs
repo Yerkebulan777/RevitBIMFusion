@@ -7,7 +7,6 @@ using RevitUtils.Helpers;
 
 namespace DrawingExportModule.Processors;
 
-/// <summary>Экспорт модели в Industry Foundation Classes (IFC).</summary>
 public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IExportProcessor
 {
     public ExportType Type => ExportType.Ifc;
@@ -20,8 +19,6 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
 
         var options = new IFCExportOptions
         {
-            // IFC2x3 — максимальная совместимость между R19–R26.
-            // IFC4 доступен на R19+, но 2x3 — безопасный дефолт для всех версий.
             FileVersion = IFCVersion.IFC2x3,
             ExportBaseQuantities = false,
             WallAndColumnSplitting = false,
@@ -30,8 +27,6 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
-        // IFC-экспорт, в отличие от DWG/NWC/PDF, требует открытой транзакции:
-        // иначе Document.Export бросает ModificationOutsideTransactionException.
         if (!TransactionHelper.CreateTransaction(uidoc.Document, "IFC export", () => { _ = uidoc.Document.Export(exportDir, fileName, options); }, logger))
         {
             throw new InvalidOperationException("IFC export transaction did not complete");

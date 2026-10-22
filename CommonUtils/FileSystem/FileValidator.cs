@@ -2,14 +2,8 @@ using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.FileSystem;
 
-/// <summary>
-/// Проверяет, что файл создан на диске (с bounded retry).
-/// </summary>
 public static class FileValidator
 {
-    /// <summary>
-    /// Ожидает появления файла с bounded retry (~4 мин 10 с, 500 попыток × 500 мс).
-    /// </summary>
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
         const int delayMs = 500;
@@ -50,11 +44,6 @@ public static class FileValidator
         }
     }
 
-    /// <summary>
-    /// Недавние PDF в каталоге ожидаемого файла. Диагностика: если ожидаемого имени нет,
-    /// список показывает leftover от предыдущих листов той же сессии (часто это нормально,
-    /// а не «принтер переименовал файл»). Ждать дольше при отсутствии целевого имени бессмысленно.
-    /// </summary>
     private static string ListRecentFiles(string expectedPath)
     {
         try

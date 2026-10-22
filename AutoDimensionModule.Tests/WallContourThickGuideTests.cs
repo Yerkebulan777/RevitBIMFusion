@@ -3,12 +3,11 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Направление контура периметра — по стене ≥ minGuideWidth; обшивка только подтягивается.
 public class WallContourThickGuideTests
 {
     private const double MinWidth = 0.3;
     private const double MaxPerp = 1.0;
-    private const double MaxSin = 0.05; // ≈ 2.9°
+    private const double MaxSin = 0.05;
     private const double MaxGap = 1.0;
 
     private static WallContourSourceSegment Horizontal(

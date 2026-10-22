@@ -2,7 +2,6 @@ namespace CommonUtils.FileSystem;
 
 public static class PathNormalizer
 {
-    /// <summary>Маскирует путь для логов: оставляет две последние папки и имя файла.</summary>
     public static string SanitizeForLog(string path)
     {
         try

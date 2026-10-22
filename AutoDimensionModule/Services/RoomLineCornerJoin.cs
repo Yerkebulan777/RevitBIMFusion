@@ -17,11 +17,9 @@ internal static class RoomLineCornerJoin
     {
         internal double Length => AlongMax - AlongMin;
 
-        // Та же ось, нормаль сдвига назад.
         internal AxisSpan Reversed => this with { ShiftNormal = ShiftNormal.Negate(), PerpOffset = -PerpOffset };
     }
 
-    // Ось отрезка в базисе direction / shiftNormal. Концы упорядочены вдоль direction.
     internal static AxisSpan Of(XYZ start, XYZ end, XYZ direction, XYZ shiftNormal)
     {
         double alongStart = start.DotProduct(direction);
@@ -49,9 +47,6 @@ internal static class RoomLineCornerJoin
         return XyBox.FromCorners(start.X, start.Y, end.X, end.Y, pad);
     }
 
-    // 05 после границ: у пары с меньшим углом осей [RoomCornerStitchMinDeg..MaxDeg] ближайшие торцы не дальше RoomCornerStitchMaxGapMm
-    // сходятся в пересечение осей (удлинение или подрезка). Пары — по порядку линий: торец берёт первую подходящую, сшивается один раз.
-    // Пара отменяется, если линия вывернется или станет короче минимума этапа 06. Invisible не участвует. Вход не меняется.
     public static List<DimLine> StitchCorners(IReadOnlyList<DimLine> input)
     {
         var lines = new List<DimLine>(input);
@@ -115,7 +110,6 @@ internal static class RoomLineCornerJoin
                     continue;
                 }
 
-                // Параллельные (угол сшивания от 0°) пересечения не имеют.
                 if (PlanarMath.LineIntersection(startA, a.Direction, startB, b.Direction, 1e-9) is not XYZ corner)
                 {
                     Note("stay no-intersection");
@@ -261,7 +255,6 @@ internal static class RoomLineCornerJoin
         return PointAt(line.Span, along);
     }
 
-    // null — торец перешёл бы за другой или линия короче минимума веса (правило DropShort).
     private static DimLine? MoveEnd(DimLine line, bool atMax, XYZ corner)
     {
         double along = corner.DotProduct(line.Direction);

@@ -9,10 +9,8 @@ namespace AutoDimensionModule.Tests;
 
 public class DimensionReferenceDensityTests
 {
-    // Критический шаг S, как по умолчанию.
     private const double S = 50;
 
-    // Грани по длинам отрезков от 0.
     private static List<double> Faces(params double[] segmentsMm)
     {
         var along = new List<double> { 0 };
@@ -26,19 +24,15 @@ public class DimensionReferenceDensityTests
 
     private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.StepMm(Faces(segmentsMm));
 
-    // Порог S = 50, как по умолчанию.
     private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
 
     private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, S).CrowdedCount;
 
-    // Тесные и шаг одного расчёта при S = 50.
     private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), S);
 
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
 
-    // Плотный ряд — n размеров подряд, средняя длина короче n · 50: один < 50, два < 100, три < 150, … семь < 350.
-    // Ровно на границе — не плотный. Тесные — размеры плотных рядов. 150, 100, 150 — среднее 133 < 150.
     [Theory]
     [InlineData(new[] { 2000d, 49, 2000 }, 1)]
     [InlineData(new[] { 2000d, 50, 2000 }, 0)]
@@ -57,7 +51,6 @@ public class DimensionReferenceDensityTests
     public void RowIsDenseOnlyWhenAverageBelowNTimesCriticalStep(double[] segmentsMm, int crowded) =>
         Assert.Equal(crowded, CrowdedOf(segmentsMm));
 
-    // Шаг < S ⇔ есть тесные: оба из одного расчёта.
     [Theory]
     [InlineData(new[] { 2000d, 149, 120, 149, 2000 })]
     [InlineData(new[] { 2000d, 150, 150, 150, 2000 })]
@@ -70,12 +63,9 @@ public class DimensionReferenceDensityTests
         Assert.Equal(profile.StepMm < S, profile.CrowdedCount > 0);
     }
 
-    // Два плотных участка, разделённые длинным: 40 и три по 100 — четыре тесных; 2000 не тесный.
     [Fact]
     public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 2000, 100, 100, 100, 2000));
 
-    // Длинный размер входит в ряд и поднимает среднее. 40, 900, 100, 100, 100 — среднее 248 < 250: плотный, 900 тоже тесный.
-    // 40, 1000, 100, 100, 100 — 268: ряд из пяти не плотный, тесные — 40 и три по 100.
     [Fact]
     public void LongDimensionRaisesAverage()
     {
@@ -83,16 +73,12 @@ public class DimensionReferenceDensityTests
         Assert.Equal(4, CrowdedOf(40, 1000, 100, 100, 100));
     }
 
-    // Длинный размер рядом с плотным рядом тесным не становится.
     [Fact]
     public void LongNeighbourIsNotCrowded() => Assert.Equal(3, CrowdedOf(2000, 140, 120, 140, 2000));
 
-    // Восемь по 240 мм: каждое окно из семи плотное — тесные все восемь.
     [Fact]
     public void SlidingRowsCoverWholeDenseStretch() => Assert.Equal(8, CrowdedOf(240, 240, 240, 240, 240, 240, 240, 240));
 
-    // Стена ровно 150 мм: грани из футов Revit с округлением до 0,001 мм. 150, 150, 150 (среднее ровно 150) не плотные
-    // при любом положении на плане, 150, 149, 150 — плотные.
     [Theory]
     [InlineData(0)]
     [InlineData(402.9405)]
@@ -104,9 +90,6 @@ public class DimensionReferenceDensityTests
         Assert.Equal(3, CrowdedAt(RoundTrip(startMm, 0, 150, 299, 449)));
     }
 
-    // Место ряда на линии не важно: тот же плотный ряд один, в начале, в середине и в конце среди 1500 — те же тесные и шаг.
-    // 120, 100, 80, 100, 120 (среднее 104 < 250) — тесные пять; 1500 рядом не тесные: шесть подряд в среднем 337 ≥ 300, семь — 503 ≥ 350.
-    // 60, 130 (среднее 95 < 100) — тесные два, шаг 47,5.
     [Theory]
     [InlineData(0, 0)]
     [InlineData(0, 3)]
@@ -123,8 +106,6 @@ public class DimensionReferenceDensityTests
         Assert.Equal((2, 47.5), (two.CrowdedCount, two.StepMm));
     }
 
-    // Перебор: тесные — объединение всех рядов n = 1…MaxDimensionsInRow в любом месте линии со средним < n · 50; шаг — наименьшее среднее / n.
-    // Зеркальная линия (ряды справа налево) даёт те же тесные и шаг.
     [Fact]
     public void MatchesBruteForceOverEveryRowAndMirror()
     {
@@ -163,28 +144,22 @@ public class DimensionReferenceDensityTests
         }
     }
 
-    // Порог из параметра: при S = 40 те же 149, 120, 149 (среднее 139 ≥ 120) уже не плотные.
     [Fact]
     public void CrowdedFollowsCriticalStep() =>
         Assert.Equal(0, DimensionReferenceDensity.Measure(Faces(2000, 149, 120, 149, 2000), 40).CrowdedCount);
 
-    // Ряд из трёх — среднее / 3: (140 + 120 + 140) / 9.
     [Fact]
     public void ThreeInRowGiveAverageOverThree() => Assert.Equal(400d / 9, StepOf(2000, 140, 120, 140, 2000), 9);
 
-    // Пять по 240 мм — 48: плотнее, чем любые три из них (80).
     [Fact]
     public void LongerRunLowersStep() => Assert.Equal(48, StepOf(9000, 240, 240, 240, 240, 240, 9000), 9);
 
-    // Больше семи размеров подряд не считается: восемь по 240 мм — 240 / 7, не 30 (240 / 8).
     [Fact]
     public void RunLongerThanSevenDoesNotCount() => Assert.Equal(240d / 7, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
 
-    // Один короткий — ряд из одного: 40 мм.
     [Fact]
     public void SingleShortSegmentIsRun() => Assert.Equal(40, StepOf(2000, 40, 2000), 9);
 
-    // Два по 90 мм — 45: плотнее одиночных 90. 60 и 120 — то же среднее 90, тот же шаг.
     [Fact]
     public void TwoInRowGiveAverageOverTwo()
     {
@@ -192,11 +167,9 @@ public class DimensionReferenceDensityTests
         Assert.Equal(45, StepOf(2000, 60, 120, 2000), 9);
     }
 
-    // Редкая линия: ряд из трёх — среднее / 3 = 6500 / 9 = 722 — далеко от 150.
     [Fact]
     public void SparseLineGivesLargeStep() => Assert.Equal(6500d / 9, StepOf(2000, 1500, 3000), 9);
 
-    // Размер — целые мм: 150,4 и 149,6 — оба 150, среднее ровно 150, шаг ровно 50.
     [Fact]
     public void SegmentsRoundToWholeMm() => Assert.Equal(50, StepOf(150.4, 150, 149.6), 9);
 
@@ -243,7 +216,6 @@ public class DimensionReferenceDensityTests
 
         int[] order = [.. RoomLineMerger.QueueOrder([dense, small, none, large, mixed, noneLater, largeDense]).Select(static line => line.TraceId)];
 
-        // mixed: комнаты 500 и 5, ключ — среднее 252.5, между 400 и 10.
         Assert.Equal([1, 4, 7, 5, 2, 3, 6], order);
     }
 

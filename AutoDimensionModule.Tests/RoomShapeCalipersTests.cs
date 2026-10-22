@@ -19,7 +19,6 @@ public class RoomShapeCalipersTests
                 return new XYZ(radius * Math.Cos(angle), radius * Math.Sin(angle), 0);
             })];
             double rectangleArea = double.PositiveInfinity;
-            // Проверяем все пары вершин: среди них есть каждое ребро выпуклой оболочки.
             for (int first = 0; first < polygon.Length; first++)
             {
                 for (int second = first + 1; second < polygon.Length; second++)

@@ -9,9 +9,6 @@ using WorkerBridge.Core;
 
 namespace WorkerBridge.Commands;
 
-/// <summary>
-/// Выполняет задачу BIM Worker и атомарно записывает результат.
-/// </summary>
 public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands, ILogger<WorkerCommandHandler> logger)
 {
     public Result Execute(UIApplication application, string taskFilePath, out string message)
@@ -33,8 +30,6 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
 
             prepared = command?.Prepare(application, task);
 
-            // Имя папки логов берётся у найденной команды: неизвестный commandText приходит из XML
-            // без валидации и как сегмент пути увёл бы очистку логов за пределы Logs.
             LogManager.Initialize(
                 prepared?.ModelName ?? Path.GetFileNameWithoutExtension(task.FilePath),
                 command?.CommandText ?? "UNSUPPORTED");

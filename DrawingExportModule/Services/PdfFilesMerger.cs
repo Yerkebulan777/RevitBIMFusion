@@ -7,13 +7,10 @@ using Exception = System.Exception;
 
 namespace DrawingExportModule.Services;
 
-/// <summary>Слияние PDF с закладками.</summary>
 public static class PdfFilesMerger
 {
-    // BouncyCastle раньше itextsharp: LoadFrom itextsharp сразу просит его из AssemblyResolve.
     public static readonly string[] AssemblyNames = ["BouncyCastle.Cryptography", "itextsharp"];
 
-    /// <summary>Объединяет временные PDF. При неуспехе <paramref name="failureReason"/> — причина для пользователя.</summary>
     public static bool TryCombine(
         IReadOnlyList<SheetModel> items,
         string outputPath,
@@ -57,7 +54,6 @@ public static class PdfFilesMerger
             : ex is FileNotFoundException missing ? $"не найдена сборка или файл: {missing.FileName ?? missing.Message}" : ex.Message;
     }
 
-    /// <summary>Записывает страницы PDF.</summary>
     private static int MergePages(IReadOnlyList<SheetModel> items, string outputPath, ILogger logger)
     {
         using FileStream stream = new(outputPath, FileMode.Create);
@@ -79,7 +75,6 @@ public static class PdfFilesMerger
         return merged;
     }
 
-    /// <summary>Добавляет страницы листа.</summary>
     private static bool TryAppendSheetPages(PdfCopy copy, SheetModel sheet, ILogger logger, ref int absolutePage)
     {
         string? tempPath = sheet.TempFilePath;

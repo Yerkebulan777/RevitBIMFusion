@@ -11,7 +11,6 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
 {
     public ExportType Type => ExportType.Nwc;
 
-    /// <summary>NWC не использует листы. Execute полностью переопределён.</summary>
     public ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
         logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
@@ -42,7 +41,6 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
-        // После void-экспорта файл проверяется с ограниченными повторами.
         uidoc.Document.Export(exportDir, fileName, options);
         bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
 

@@ -10,19 +10,12 @@ public static class GeometryHelper
     private static readonly Dictionary<ElementId, List<List<XYZ>>> _roomPolygonCache = [];
 
 
-    /// <summary>Сброс кэша полигонов помещения (вызывать в начале команды).</summary>
     public static void ClearRoomPolygonCache() => _roomPolygonCache.Clear();
 
 
-    /// <summary>Зарегистрированные контуры помещений в порядке регистрации.</summary>
     public static IReadOnlyDictionary<ElementId, List<List<XYZ>>> RoomPolygons => _roomPolygonCache;
 
 
-    /// <summary>
-    /// Регистрирует контуры finish-границы: внешний контур + внутренние «дыры» (колонны и т.п.).
-    /// Внешний (наибольшая площадь) нормализуется в CCW, внутренние — в CW —
-    /// interior помещения остаётся слева от обхода для каждого контура (правило polygon-with-holes).
-    /// </summary>
     public static void RegisterRoomPolygon(Room room, IReadOnlyList<IReadOnlyList<XYZ>> loops)
     {
         var dedupedLoops = new List<List<XYZ>>(loops.Count);
@@ -50,10 +43,6 @@ public static class GeometryHelper
     }
 
 
-    /// <summary>
-    /// Ориентация под polygon-with-holes: внешний контур (наибольшая площадь) — CCW,
-    /// остальные («дыры» — колонны и т.п.) — CW. Interior остаётся слева от обхода любого контура.
-    /// </summary>
     private static void NormalizeLoopsAsPolygonWithHoles(List<List<XYZ>> loops)
     {
         if (loops.Count == 0)
@@ -93,13 +82,6 @@ public static class GeometryHelper
     }
 
 
-    /// <summary>
-    /// Нормаль сдвига в комнату: от сегмента finish-границы внутрь помещения.
-    /// Знак потом берёт <c>VectorHelper.ShiftToward</c>.
-    /// 1) обход CCW-полигона (устойчиво у concave вырезов колонн).
-    /// 2) IsPointInsidePolygon: лесенка interiorStepMm × (1…5) от 3 точек сегмента.
-    /// 3) fallback GetRoomAtPoint: лестница interiorStepMm × (1…5) — 50 → 100 → 150 → 200 → 250 мм.
-    /// </summary>
     public static XYZ ResolveRoomSideNormal(
         Line segment,
         Room room,
@@ -149,10 +131,6 @@ public static class GeometryHelper
         }
 
 
-        // Все пробы отказали. Знак нормали нельзя оставлять «как получилось»: грань с вывернутым знаком
-        // вылетает из merge по сонаправленности перпендикуляров, а её offset уходит наружу помещения.
-        // Точка размещения помещения — детерминированный ориентир: для невыпуклых комнат она может дать
-        // неверную сторону, но это по-прежнему стабильный, воспроизводимый выбор, а не случайный.
         if (room.Location is LocationPoint locationPoint)
         {
             XYZ mid = segment.Evaluate(0.5, true);
@@ -177,11 +155,8 @@ public static class GeometryHelper
     }
 
 
-    // Допуск сопоставления ребра для внутренней/finish-нормали (ResolveRoomSideNormal) — узкий,
-    // проверенный на реальных проектах.
     private const double _finishEdgeMatchToleranceMm = 100.0;
 
-    // Уровень 1: нормаль по обходу полигона (winding).
     private static bool TryResolveInwardNormalByWinding(
         Line segment,
         IReadOnlyList<List<XYZ>> loops,
@@ -261,19 +236,12 @@ public static class GeometryHelper
         XYZ matchedEnd = matchedPolygon[(bestEdge + 1) % matchedPolygon.Count];
         XYZ matchedDir = (matchedEnd - matchedStart).Normalize();
 
-        // Внешний контур CCW, «дыры» (колонны) — CW ⇒ interior всегда слева от обхода
-        // любого контура (см. RegisterRoomPolygon). Направление segment здесь не при чём:
-        // после merge оно каноническое (+X/+Y), и переворот по нему давал внешнюю нормаль
-        // на «обратных» рёбрах контура.
         inwardNormal = new XYZ(-matchedDir.Y, matchedDir.X, 0);
 
         (bool plusInside, bool minusInside) = ProbeBothSides(mid, inwardNormal, polygonProbeMm, loops);
 
         if (plusInside == minusInside)
         {
-            // Проба неоднозначна (обе стороны внутри или обе снаружи) — знак недостоверен. Отдаём
-            // «не сматчилось», чтобы вызывающий код упал на следующий уровень (ResolveRoomSideNormal —
-            // polygon-probe/GetRoomAtPoint), а не тихо взял возможный неверный знак.
             inwardNormal = null!;
             return false;
         }
@@ -287,9 +255,6 @@ public static class GeometryHelper
     }
 
 
-    // Уровень 2: нормаль по лестнице IsPointInsidePolygon 50/100/150/200/250 мм — структурно идентичен
-    // TryResolveInwardNormalByRoomProbes (точки 0.25/0.5/0.75 × шаги ×1…×5), только источник
-    // геометрии — кэшированный полигон комнаты, а не Revit API.
     private static bool TryResolveInwardNormalByPolygonProbe(
         Line segment,
         XYZ normal,
@@ -328,10 +293,6 @@ public static class GeometryHelper
     }
 
 
-    /// <summary>
-    /// GetRoomAtPoint: лесенка 50 → 100 → 150 → 200 → 250 мм — толщина finish неизвестна, нужен запас.
-    /// </summary>
-    // Уровень 3: нормаль по лестнице GetRoomAtPoint 50/100/150/200/250 мм.
     private static bool TryResolveInwardNormalByRoomProbes(
         Line segment,
         XYZ normal,
@@ -372,10 +333,6 @@ public static class GeometryHelper
     }
 
 
-    /// <summary>
-    /// Пара точечных проб ±probeMm вдоль candidateNormal через ray-casting по полигону комнаты.
-    /// Возвращает (plusInside, minusInside); расхождение задаёт знак внутренней нормали.
-    /// </summary>
     private static (bool PlusInside, bool MinusInside) ProbeBothSides(
         XYZ mid, XYZ candidateNormal, double probeMm, IReadOnlyList<List<XYZ>> loops)
     {
@@ -445,7 +402,6 @@ public static class GeometryHelper
     }
 
 
-    /// <summary>Тесселирует кривые в точки, схлопывая дубли на стыках сегментов.</summary>
     public static List<XYZ> TessellateBoundaryLoop(IEnumerable<Curve> curves)
     {
         var points = new List<XYZ>();
@@ -472,7 +428,6 @@ public static class GeometryHelper
     private static bool IsInRoom(Room room, XYZ point) => IsPointInRoom(room, point);
 
 
-    /// <summary>Точка принадлежит помещению room (через GetRoomAtPoint).</summary>
     public static bool IsPointInRoom(Room room, XYZ point)
     {
         if (room is null)
@@ -486,7 +441,6 @@ public static class GeometryHelper
         }
         catch (Autodesk.Revit.Exceptions.ArgumentException)
         {
-            // GetRoomAtPoint бросает ArgumentException на NaN/Inf координатах.
             return false;
         }
     }

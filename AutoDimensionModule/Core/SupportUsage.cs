@@ -4,7 +4,6 @@ using GeometryUtils;
 
 namespace AutoDimensionModule.Core;
 
-// Индекс живых линий по элементам подтверждённых опор; несколько граней элемента дают одну запись линии.
 internal sealed class SupportUsage
 {
     private readonly Dictionary<long, List<XYZ>> _directions = [];
@@ -49,7 +48,6 @@ internal sealed class SupportUsage
                 continue;
             }
 
-            // Допуск параллельности не транзитивен: проверяем обе линии, чтобы перестановка родителей не меняла счёт.
             int count = directions.Count(direction => VectorHelper.IsParallel(direction, left.Direction)
                 && VectorHelper.IsParallel(direction, right.Direction));
             if (count < 2)

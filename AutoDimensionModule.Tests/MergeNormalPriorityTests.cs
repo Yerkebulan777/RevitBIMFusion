@@ -10,8 +10,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class MergeNormalPriorityTests
 {
     [Theory]
-    // expected: 1 — вверх/влево, −1 — обратно, 0 — нормаль рамы (голова очереди).
-    // Вверх/влево глубже 1500 мм — туда; иначе больший зазор, равенство — нормаль рамы. Стен нет — глубина ∞, вверх/влево.
     [InlineData(1499, 4000, -1)]
     [InlineData(1500, 4000, -1)]
     [InlineData(1501, 4000, 1)]
@@ -46,7 +44,6 @@ public sealed class MergeNormalPriorityTests
         }
     }
 
-    // Общая грань двух линий (SharedFaces = 1), как у отрезков одной стены: без неё пара не набирает минимум 5.
     private static DimLine Line(int trace, XYZ direction, XYZ normal, int fromMm, int toMm)
         => new(direction, normal, Mm(fromMm), Mm(toMm), 0, [])
         {

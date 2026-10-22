@@ -32,7 +32,6 @@ public static class ViewHelper
     }
 
 
-    /// <summary>Уникальные печатаемые виды, размещённые на листе через viewport.</summary>
     public static IEnumerable<View> GetPrintableSheetViews(ViewSheet sheet)
     {
         Document doc = sheet.Document;
@@ -53,10 +52,6 @@ public static class ViewHelper
     }
 
 
-    /// <summary>
-    /// Hide за рамкой штампа, открытие листа, native ZoomSheetSize и синхронное обновление графики.
-    /// Один GetOpenUIViews на open/zoom: закрыть чужие вкладки и взять UIView листа.
-    /// </summary>
     public static bool TryOpenZoomAndRefreshSheet(UIDocument uidoc, ViewSheet sheet, out string? failureReason, ILogger? logger = null)
     {
         failureReason = null;
@@ -99,7 +94,6 @@ public static class ViewHelper
             sheetUiView.ZoomSheetSize();
             uidoc.RefreshActiveView();
 
-            // политика печати (дождаться отложенной инвалидации перед SubmitPrint).
             PumpNativeUi(uidoc.Application.MainWindowHandle);
 
             return true;
@@ -113,7 +107,6 @@ public static class ViewHelper
     }
 
 
-    /// <summary>Активирует вид и принудительно обновляет его графику в UI.</summary>
     public static bool ActivateAndRefresh(UIDocument uidoc, View view, ILogger? logger = null)
     {
         try
@@ -132,10 +125,8 @@ public static class ViewHelper
 
     private const int SettleCycles = 100;
     private const int SettleCycleDelayMs = 100;
-    private const uint RdwForcePaint = 0x0183; // INVALIDATE | INTERNALPAINT | ALLCHILDREN | UPDATENOW
+    private const uint RdwForcePaint = 0x0183;
 
-    // WHY: canvas листа — Win32/DirectX. Dispatcher качает WPF, не WM_PAINT.
-    // HWND как IntPtr: окно принадлежит Revit, SafeHandle закрыл бы чужой handle.
     private static void PumpNativeUi(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero)
@@ -171,7 +162,6 @@ public static class ViewHelper
             .Any();
     }
 
-    /// <summary>Временно снимает crop box/шаблон и раскрывает категории, чтобы собрать элементы вида; изменения откатываются.</summary>
     public static IList<Element> CollectVisibleElements(Document doc, ViewPlan view, ICollection<BuiltInCategory> categories)
     {
         if (!TransactionHelper.CanCreateTransaction(doc))
@@ -181,7 +171,6 @@ public static class ViewHelper
 
         using Transaction trx = new(doc);
 
-        // WHY: временная транзакция только для чтения — хаб всегда делает Commit, здесь нужен RollBack.
         _ = trx.Start("Temporarily expose view for element collection");
 
         if (view.CropBoxActive)
@@ -212,12 +201,9 @@ public static class ViewHelper
         return collected;
     }
 
-    /// <summary>Элементы, принадлежащие виду, независимо от видимости: сборщик вида (<c>CollectElements(view.Id)</c>)
-    /// не возвращает скрытые категории и подкатегории. Для очистки следов прошлого прогона.</summary>
     public static FilteredElementCollector CollectOwnedByView(this Document doc, View view)
         => new FilteredElementCollector(doc).OwnedByView(view.Id);
 
-    /// <summary>Элементы вида по категориям (не типы). Без изменения crop/template.</summary>
     public static IList<Element> CollectInView(View view, ICollection<BuiltInCategory> categories)
     {
         using FilteredElementCollector collector = view.Document.CollectElements(view.Id);

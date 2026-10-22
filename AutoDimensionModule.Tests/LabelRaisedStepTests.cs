@@ -6,8 +6,6 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelRaisedStepTests
 {
-    // Линия и штатная рамка заняты; в ряду 1 столбы закрывают шаги ближе нужного. Обратная сторона закрыта тоже:
-    // свободный ближний шаг обратной (ближе к середине) раньше дальнего шага своей.
     [Theory]
     [InlineData(1.3, 1.7, 5, 3.25, true)]
     [InlineData(0.4, 1.2, 4, 2.75, true)]
@@ -39,7 +37,6 @@ public sealed class LabelRaisedStepTests
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 
-    // Только своя сторона закрыта до дальнего шага — дальний на своей хуже ближней обратной.
     [Fact]
     public void FarOwnRaisedLosesToNearOppositeSide()
     {

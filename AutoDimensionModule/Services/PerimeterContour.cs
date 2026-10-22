@@ -28,7 +28,6 @@ internal static class PerimeterContour
         GridFloodFill? floodGrid,
         TraceIds traceIds)
     {
-        // Дуги → прямые стороны, чтобы слиться с примыкающими стенами.
         IReadOnlyList<WallContourSourceSegment> boxedWallSegments = WallContourCurveBoxer.BoxCurvedRuns(
             rawWallSegments,
             CollinearPerp,
@@ -57,7 +56,6 @@ internal static class PerimeterContour
             .Where(static edge => edge.Kind == WallContourEdgeKind.Wall)
             .Select(static edge => edge.SourceId)];
 
-        // Незамкнутый контур. Исключены снятые, колонны и дуги (SourceId с несколькими сегментами).
         HashSet<long> excludedIds =
         [
             .. droppedIds,
@@ -72,7 +70,6 @@ internal static class PerimeterContour
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
 
-        // Наружная грань и углы до сбора Id: пробник снимается с итоговой линии.
         IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
             contour.Edges,
             guidedWallSegments,
@@ -183,7 +180,6 @@ internal static class PerimeterContour
         return lines;
     }
 
-    // Середина части хорды не покрывает вершину: поперечная стена угла иначе не попадает в размер.
     private static void AdoptCornerIds(List<DimLine> lines, RoomBoundaryElementProbe.Probe probe, View view, double elevation)
     {
         var segments = new DimensionLineIds.BoundSegment[lines.Count];
@@ -254,7 +250,6 @@ internal static class PerimeterContour
         return length > GeometryTolerance && crossAbs <= maxDeviation;
     }
 
-    // Те же части хорды, что у помещения. Уникальные Id — Adopted. SourceId остаётся хостом, если его вес не хуже.
     private static (DimLine Line, long[] ProbeSkip) ToDimLine(
         Line line,
         RoomLineCornerJoin.AxisSpan span,
@@ -266,7 +261,6 @@ internal static class PerimeterContour
         TraceIds traceIds)
     {
         long source = edge.Kind == WallContourEdgeKind.GapConnector ? 0 : edge.SourceId;
-        // Перемычка разрыва своей стены не имеет.
         var adopted = new Dictionary<long, string>();
         if (source != 0)
         {
@@ -324,7 +318,6 @@ internal static class PerimeterContour
         }
     }
 
-    // Наружу здания.
     private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)
     {
         XYZ delta = end - start;

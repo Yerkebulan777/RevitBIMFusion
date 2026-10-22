@@ -5,7 +5,6 @@ namespace AutoDimensionModule.Tests;
 
 public class DirectoryLocatorTests
 {
-    // Корень диска текущей ОС: C:\ на Windows, / на Linux — пути разбирает Path той же ОС.
     private static readonly string Root = Path.GetPathRoot(Path.GetTempPath())!;
     private static readonly string SectionRoot = Under("proj/Bldg_AR");
 

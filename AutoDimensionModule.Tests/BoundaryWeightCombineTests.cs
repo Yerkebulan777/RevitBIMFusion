@@ -15,7 +15,6 @@ public sealed class BoundaryWeightCombineTests
     [InlineData((int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.Invisible, (int)BoundaryWeight.Auxiliary)]
     public void PairIgnoresRoomHoleAgainstVisibleWeight(int left, int right, int expected)
     {
-        // BoundaryWeight — internal: InlineData передаёт int.
         var l = (BoundaryWeight)left;
         var r = (BoundaryWeight)right;
         Assert.Equal((BoundaryWeight)expected, l.Combine(r));

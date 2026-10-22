@@ -5,7 +5,6 @@ using System.Xml.Linq;
 
 namespace WorkerBridge.Core;
 
-/// <summary>Десериализует TaskFile из XML-файла, заданного Worker-оркестратором.</summary>
 public static class TaskFileParser
 {
     public static TaskFile Parse(string taskFilePath)
@@ -66,10 +65,8 @@ public static class TaskFileParser
     }
 }
 
-/// <summary>Пишет ResultFile атомарно: сначала .tmp, затем rename.</summary>
 public static class ResultFileWriter
 {
-    /// <summary>Основной путь записи. При ошибке .tmp остаётся на диске для диагностики.</summary>
     public static void Write(string resultFilePath, ResultFile result)
     {
         string directory = Path.GetDirectoryName(resultFilePath)
@@ -85,7 +82,6 @@ public static class ResultFileWriter
         FileCleaner.MoveOver(tmpPath, resultFilePath);
     }
 
-    /// <summary>Записывает ResultFile по заданному пути без выброса исключений.</summary>
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(resultFilePath))

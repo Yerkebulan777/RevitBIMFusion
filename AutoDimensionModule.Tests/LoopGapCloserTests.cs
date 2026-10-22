@@ -7,7 +7,7 @@ public class LoopGapCloserTests
 {
     private const double GapLimit = 0.5;
     private const double Connected = 1e-6;
-    private const double ParallelSin = 0.052336; // sin 3°
+    private const double ParallelSin = 0.052336;
     private const double CollinearPerp = 0.05;
     private const double IntersectionEpsilon = 1e-9;
 

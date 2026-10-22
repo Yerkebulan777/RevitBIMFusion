@@ -8,7 +8,6 @@ using System.Windows;
 
 namespace RevitBIMFusion.Commands;
 
-/// <summary>Категория, тип, Id и основные параметры выбранных элементов — в буфер обмена.</summary>
 public sealed class ElementInfoHandler : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)

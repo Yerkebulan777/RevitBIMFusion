@@ -38,11 +38,8 @@ internal sealed class PairTextPacking
 
     private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
 
-    // fallback — запасная граница стен: нужна только линиям без зарегистрированного контура помещения,
-    // поэтому отдаётся фабрикой и строится по требованию.
     internal Result Evaluate(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters, bool includeForecast = false)
     {
-        // Одно место выноса должно подходить всем помещениям одновременно.
         _packingBoundary.Clear();
         bool hasBoundary = false;
         foreach (RoomRef room in line.Rooms)
@@ -90,14 +87,10 @@ internal sealed class PairTextPacking
             return default;
         }
 
-        // 1 ряд — 1, 2 — 0,5, 3 — 0, 4 — −0,5, ≥ 5 — −1.
         double density = Math.Max(-1, 1 - (rows - 1) / 2.0);
         return new Result(rows, density);
     }
 
-    // TextMargin линии: абсолютный запас перед её подписями. Нет подписей — 0.
-    // Запас ограничен тем же пределом, что глубина участка: нет препятствий и дальняя стена равны (+1);
-    // запас PairWallBufferMinMm и меньше — −1, между порогами линейно. Пределы равны — шкалы нет, 0.
     internal static double AbsoluteMargin(Result result)
     {
         if (result.Rows == 0)
@@ -114,7 +107,6 @@ internal sealed class PairTextPacking
 
         double capMm = max;
         double gapMm = double.IsPositiveInfinity(result.Space.DepthFt) ? capMm : Math.Min(capMm, UnitManager.FootToMm(result.Space.GapFt));
-        // Дробный предел и замер округляются одинаково; шум футов на половине мм уже снят.
         gapMm = Math.Round(gapMm, MidpointRounding.AwayFromZero);
         if (double.IsNaN(gapMm))
         {
@@ -124,7 +116,6 @@ internal sealed class PairTextPacking
         return Math.Max(-1, Math.Min(1, 2 * (gapMm - min) / (max - min) - 1));
     }
 
-    // Только полоса ранней оценки запаса; рамки подписей прогнозируются общим солвером перед Apply.
     private LabelQuad[] Forecast(Frame frame, BufferSpace space)
     {
         if (_textCount == 0 || double.IsPositiveInfinity(space.DepthFt) || space.DepthFt <= Tolerance)
@@ -146,7 +137,6 @@ internal sealed class PairTextPacking
         return [new LabelQuad(center, frame.Along, (max - min) / 2, space.DepthFt / 2)];
     }
 
-    // Средняя глубина до препятствий и высота текста по полосам подписей. Нет подписей — default.
     internal BufferSpace MeasureSpace(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
     {
         if (_textCount == 0 || rows == 0)
@@ -335,7 +325,6 @@ internal sealed class PairTextPacking
 
             if (Math.Abs(u2 - u1) <= Tolerance + Math.Abs(v2 - v1) * perpendicularSlope)
             {
-                // Перегородка, пересекающая сам текст, занимает его полосу, а не промежуток между подписями.
                 if (Math.Max(u1, u2) >= band.TextMin && Math.Min(u1, u2) <= band.TextMax)
                 {
                     double depth = Math.Max(0, Math.Min(v1, v2));

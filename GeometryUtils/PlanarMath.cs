@@ -2,16 +2,12 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>Ориентированный отрезок на плоскости.</summary>
 public readonly record struct PlanarSegment(XYZ Start, XYZ End);
 
-/// <summary>Общая 2D-математика на XYZ: пересечение отрезков, расстояние до прямой, площадь, точка в полигоне.</summary>
 public static class PlanarMath
 {
-    /// <summary>2D-cross XY (без аллокации <c>CrossProduct</c>).</summary>
     public static double CrossZ(XYZ left, XYZ right) => (left.X * right.Y) - (left.Y * right.X);
 
-    /// <summary>Удлиняет оба конца отрезка на <paramref name="overhang"/> вдоль направления; нулевая длина — без изменений.</summary>
     public static (XYZ Start, XYZ End) ExtendEnds(XYZ start, XYZ end, double overhang)
     {
         XYZ delta = end - start;
@@ -24,7 +20,6 @@ public static class PlanarMath
         return (start - shift, end + shift);
     }
 
-    /// <summary>Расстояние между точками в плане (Z не учитывается).</summary>
     public static double DistanceXy(XYZ left, XYZ right)
     {
         double dx = left.X - right.X;
@@ -32,10 +27,8 @@ public static class PlanarMath
         return Math.Sqrt((dx * dx) + (dy * dy));
     }
 
-    /// <summary>Расстояние от точки до бесконечной прямой (направление должно быть нормализовано).</summary>
     public static double DistanceToLine(XYZ point, XYZ origin, XYZ direction) => Math.Abs(CrossZ(point - origin, direction));
 
-    /// <summary>Точка пересечения двух бесконечных прямых или null, если они параллельны.</summary>
     public static XYZ? LineIntersection(XYZ leftStart, XYZ leftDirection, XYZ rightStart, XYZ rightDirection, double parallelEpsilon)
     {
         double denominator = CrossZ(leftDirection, rightDirection);
@@ -50,13 +43,6 @@ public static class PlanarMath
         return leftStart + (leftDirection * parameter);
     }
 
-    /// <summary>
-    /// Расстояние вдоль луча до пересечения с отрезком, либо null — луч отрезок не задевает
-    /// (оси параллельны, пересечение позади старта или вне пределов отрезка).
-    /// <paramref name="segmentMargin"/> расширяет отрезок за оба торца: торец стены ловится
-    /// в пределах её полутолщины. <paramref name="includeOrigin"/> считает попаданием и старт луча
-    /// (конец уже лежит на оси). Оба направления нормализованы; результат в единицах координат.
-    /// </summary>
     public static double? RayHitDistance(
         XYZ rayOrigin,
         XYZ rayDirection,
@@ -86,7 +72,6 @@ public static class PlanarMath
             : null;
     }
 
-    /// <summary>Площадь замкнутого контура по формуле Shoelace (знак = ориентация обхода).</summary>
     public static double SignedArea(IReadOnlyList<XYZ> polygon)
     {
         double twiceArea = 0;
@@ -101,7 +86,6 @@ public static class PlanarMath
         return twiceArea * 0.5;
     }
 
-    /// <summary>Центроид площади замкнутого контура (XY). Меньше 3 точек или нулевая площадь — среднее вершин. Z — у первой точки.</summary>
     public static XYZ Centroid(IReadOnlyList<XYZ> polygon)
     {
         if (polygon.Count < 3)
@@ -132,7 +116,6 @@ public static class PlanarMath
         return new XYZ(sumX * factor, sumY * factor, polygon[0].Z);
     }
 
-    /// <summary>Точка внутри замкнутого полигона (луч в XY, правило чётности).</summary>
     public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<XYZ> polygon)
     {
         if (polygon.Count < 3)
@@ -160,7 +143,6 @@ public static class PlanarMath
         return inside;
     }
 
-    /// <summary>Точка внутри полигона с дырами: XOR правила чётности по контурам, ориентация не важна.</summary>
     public static bool IsPointInsidePolygon(XYZ point, IReadOnlyList<IReadOnlyList<XYZ>> loops)
     {
         bool inside = false;
@@ -173,18 +155,12 @@ public static class PlanarMath
         return inside;
     }
 
-    /// <summary>Параметр вдоль оси в полосе [−maxExtension, length + maxExtension].</summary>
     public static bool IsWithinSegmentBand(double parameter, double length, double maxExtension) =>
         parameter >= -maxExtension && parameter <= length + maxExtension;
 
-    /// <summary>Параметр у start (≤ extension) или end (≥ length − extension).</summary>
     public static bool IsNearEndpoint(double parameter, double length, double extension) =>
         parameter <= extension || parameter >= length - extension;
 
-    /// <summary>Точка в пределах perpTolerance от прямой отрезка,
-    /// с параметром в полосе [−alongExtension, length + alongExtension]
-    /// (включая торцы и небольшой вылет вдоль оси).
-    /// </summary>
     public static bool IsNearSegmentBand(
         XYZ point,
         XYZ segmentStart,
@@ -204,10 +180,6 @@ public static class PlanarMath
             && DistanceToLine(point, segmentStart, segmentDirection) <= perpTolerance;
     }
 
-    /// <summary>
-    /// Точка в пределах tolerance от внутренности отрезка (не у торцов).
-    /// Устойчивее при зазоре между осями Revit.
-    /// </summary>
     public static bool IsNearSegmentInterior(
         XYZ point,
         XYZ segmentStart,
@@ -232,7 +204,6 @@ public static class PlanarMath
         return (point - closest).GetLength() <= tolerance;
     }
 
-    /// <summary>Перекрытие проекций короткого отрезка на ось более длинного (почти параллельные оси).</summary>
     public static bool SegmentsHaveAlongOverlap(
         XYZ shortStart,
         XYZ shortEnd,

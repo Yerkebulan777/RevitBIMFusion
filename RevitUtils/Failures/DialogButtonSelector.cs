@@ -1,7 +1,5 @@
 namespace RevitUtils.Failures;
 
-// Чистый выбор кнопки диалога без Win32: предпочитаемый и дефолтный ControlId,
-// затем единственная известная подпись. Неоднозначность — отказ от клика.
 internal static class DialogButtonSelector
 {
     internal static readonly string[] KnownButtonTexts =
@@ -67,7 +65,6 @@ internal static class DialogButtonSelector
         return matches.Length == 1 ? matches[0] : null;
     }
 
-    // WHY: «Да»/Yes нельзя класть в KnownButtonTexts — SelectButton тогда предпочтёт Да вместо Нет.
     private static bool IsChoiceButtonLabel(string normalized) =>
         string.Equals(normalized, "Да", StringComparison.OrdinalIgnoreCase)
         || string.Equals(normalized, "Yes", StringComparison.OrdinalIgnoreCase)

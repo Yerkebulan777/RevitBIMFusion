@@ -55,8 +55,6 @@ public sealed class MergeAxisScoreTests
         Assert.Equal(expected, UnitManager.FootToWholeMm(merged.PerpOffset));
     }
 
-    // Упаковка с заданным f: запас g мм зависит от f, TextMargin = f (шкала 250…750 мм). Оси с равным запасом
-    // разрешает порядок перебора: в допуске от максимума — первая ось.
     internal static PairTextPacking.Result F(DimLine line, double value)
     {
         double gapMm = 250 + (Math.Max(-1, Math.Min(1, value)) + 1) * 250;

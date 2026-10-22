@@ -35,11 +35,9 @@ public sealed class WallBetweenScoreTests
         double saved = DimensionThresholds.MergePairMinScore;
         try
         {
-            // Общие опоры добавляют 0,5, Unique — 1: порог оставляет сценарии по разные стороны штрафа WallBetween.
             DimensionThresholds.MergePairMinScore = 5;
             DimLineJournal.Lines.Clear();
             PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
-            // Грань общая у родителей и результата; родители из учёта исключены, поэтому Unique = 1.
             var references = new DimensionReferenceCounter
             {
                 PackingResult = line => F(line, 1),

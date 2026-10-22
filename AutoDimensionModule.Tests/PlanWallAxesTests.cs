@@ -6,7 +6,6 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-// Запросы к осям стен (PlanWallAxes): зазор до оси и до грани, свои стены, прижим, стена между линиями, ось склейки.
 public class PlanWallAxesTests
 {
     private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
@@ -28,7 +27,6 @@ public class PlanWallAxesTests
         Assert.Equal(4.0, distance.GetValueOrDefault(), 6);
     }
 
-    // Стену позади оси луч не видит: зазор новой оси склейки смотрит только вперёд.
     [Fact]
     public void AxisGapMmIgnoresWallBehindAxis()
     {
@@ -40,8 +38,6 @@ public class PlanWallAxesTests
     [Fact]
     public void AxisGapMmTakesMinimumInteriorStation()
     {
-        // 2500 мм → 3 равные части (~833 мм). Ближняя стена на дальнем стыке.
-        // Стена на отметке 1000 мм от начала в пробу не попадает.
         double lengthFt = UnitManager.MmToFoot(2500);
         double joint = lengthFt * 2.0 / 3.0;
         PlanWallAxes.Axis far = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), lengthFt + 2, 0);
@@ -66,7 +62,6 @@ public class PlanWallAxesTests
     [Fact]
     public void AxisGapMmOnShortLineUsesMiddle()
     {
-        // 6 футов ≈ 1829 мм → две части, единственный стык в середине. Стена у конца не пробуется.
         PlanWallAxes.Axis atMiddle = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 5, 0);
         PlanWallAxes.Axis atStep = new(new XYZ(4.5, 2, 0), new XYZ(1, 0, 0), 2, 0);
 
@@ -83,7 +78,6 @@ public class PlanWallAxesTests
         Assert.Equal(int.MaxValue, gapMm);
     }
 
-    // Линия y = 0, нормаль +Y. Вперёд — грань на 1,5 футах (457 мм); стена сзади (3,5 фута) не учитывается.
     [Fact]
     public void FaceGapMmLooksOnlyAlongShiftNormal()
     {
@@ -142,12 +136,10 @@ public class PlanWallAxesTests
         Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(-2)]));
     }
 
-    // Стена на 30 футов впереди — всё же стена: глубина обрезается до MaxFaceGapMm (g = 1), а не «нет стены».
     [Fact]
     public void FaceGapMmCapsFarWallAtMaxFaceGap()
         => Assert.Equal(DimLineScore.MaxFaceGapMm, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
 
-    // 2 фута = 610 мм при нулевой полутолщине.
     [Fact]
     public void FaceGapMmMeasuresToWallFace()
         => Assert.Equal(610, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2)]));
@@ -236,7 +228,6 @@ public class PlanWallAxesTests
     [Fact]
     public void MovingCloserThanPairPriorIsBlockedEvenInsideTheLimit()
     {
-        // Обе были в 200 мм — к стене до 100 мм нельзя: ближе прежнего зазора пары.
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
             Span(0, 3000, 100), Span(0, 3000, 200), Span(0, 3000, 200), [ParallelWall(0)], 500);
 
@@ -248,7 +239,6 @@ public class PlanWallAxesTests
     [Fact]
     public void PartnerAlreadyAtNewGapAllowsMovedLineInsideTheLimit()
     {
-        // Сосед уже в 300 мм (< 500), стена перекрывает обе; сдвиг на его ось не ближе — можно.
         Assert.Null(PlanWallAxes.BlockingParallelWall(
             Span(0, 5000, 0), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(-300)], 500));
     }
@@ -256,7 +246,6 @@ public class PlanWallAxesTests
     [Fact]
     public void PartnerAlreadyCloserDoesNotAllowCloserThanThatGap()
     {
-        // Сосед в 300 мм; новая ось в 200 мм — ближе прежнего зазора пары.
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
             Span(0, 5000, -100), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(-300)], 500);
 
@@ -268,7 +257,6 @@ public class PlanWallAxesTests
     [Fact]
     public void PartnerOnWallAxisDoesNotZeroTheLimit()
     {
-        // Сосед на оси стены (prior 0) порог не ослабляет — к стене до 100 мм нельзя.
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
             Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(0)], 500);
 
@@ -328,7 +316,6 @@ public class PlanWallAxesTests
     [Fact]
     public void FloorAboveLimitRaisesTheBoundAndTheCrossingBound()
     {
-        // Пол 700 мм выше порога 500 мм: новый отступ не меньше 700, прежние 600 сохраняются, переход через стену — тоже 700.
         Assert.Null(PlanWallAxes.BlockingParallelWall(
             Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 600), [ParallelWall(0)], 500, 700));
         Assert.Equal(700, PlanWallAxes.BlockingParallelWall(
@@ -340,7 +327,6 @@ public class PlanWallAxesTests
     [Fact]
     public void HardFloorIsNotCheckedWhenNothingMoves()
     {
-        // Обе линии на месте на 100 мм от стены: склейка ничего не двигает, пол не читается.
         Assert.Null(PlanWallAxes.BlockingParallelWall(
             Span(0, 5000, 100), Span(0, 3000, 100), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300));
     }
@@ -348,7 +334,6 @@ public class PlanWallAxesTests
     [Fact]
     public void WallLongerThanLineStillBlocks()
     {
-        // Обе уходили с 600 мм — длинная стена не отменяет порог.
         var wall = new PlanWallAxes.Axis(
             new XYZ(UnitManager.MmToFoot(-5000), UnitManager.MmToFoot(-300), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(13000), 0, 9);
 
@@ -390,7 +375,6 @@ public class PlanWallAxesTests
         Assert.Equal(int.MaxValue, PlanWallAxes.AxisMeanGapMm(Line(), []));
     }
 
-    // Нормаль под 45° (Y − X = 0): вверх/влево не определено, приоритета нет — сторона по большей глубине.
     [Fact]
     public void OpposeSideOnDiagonalUsesDeeperSide()
     {
@@ -407,8 +391,6 @@ public class PlanWallAxesTests
         Assert.DoesNotContain("priority", note);
     }
 
-    // Стена внизу на 10 футов (3048 мм). Рама −Y, вверх 1829 > 1500 — нормаль вверх по приоритету, хотя вниз глубже.
-    // Рама +Y, вверх 305 ≤ 1500 — по большей средней глубине: вниз. Side — относительно нормали рамы.
     [Theory]
     [InlineData(-1, 6, -1, "-Y:3048priority->+Y:1829")]
     [InlineData(1, 1, -1, "+Y:305<-Y:3048")]
@@ -463,7 +445,6 @@ public class PlanWallAxesTests
     [Fact]
     public void WallBetweenAxisAndMovedLineBlocksFarFromAxis()
     {
-        // Ось на y = 0, линия уходит с 1200: стена на y = 600 в 600 мм от оси (дальше порога) всё равно между ними.
         Assert.Equal(7, PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(600)])?.HostId);
     }
 
@@ -482,7 +463,6 @@ public class PlanWallAxesTests
         Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(1200)]));
     }
 
-    // Порог WallBetweenMaxMm (1000 мм): перекрытие 1000 мм и меньше не блокирует, больше — блокирует.
     [Theory]
     [InlineData(500, false)]
     [InlineData(1000, false)]
@@ -491,7 +471,6 @@ public class PlanWallAxesTests
     public void WallBetweenBlocksOnlyAboveMaxMm(double wallLengthMm, bool blocked) =>
         Assert.Equal(blocked, PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]) is not null);
 
-    // Стены считаются вместе, перекрытое дважды не складывается: две стены по 600 мм со сдвигом 400 покрывают 1000 — ровно порог, не блокирует.
     [Fact]
     public void WallBetweenCountsOverlappingWallsOnce()
     {
@@ -499,7 +478,6 @@ public class PlanWallAxesTests
         Assert.NotNull(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 700, 600)]));
     }
 
-    // Без стен между осями — +1; стена между — 0, пока покрытие не больше порога; выше порога — −1.
     [Fact]
     public void WallBetweenShareIsOneWithoutAnyWallBetween()
     {

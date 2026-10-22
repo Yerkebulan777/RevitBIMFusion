@@ -13,7 +13,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class ExistingLinearDimensionPolicy
 {
-    // Метка созданного размера — Extensible Storage: у размеров нет «Комментариев» (параметр null, метка не писалась).
     private static readonly Guid MarkSchemaId = new("6F1C2B7E-3A54-4D8E-9C1A-8E2F4B0D7A31");
     private const string MarkField = "Version";
 
@@ -27,12 +26,10 @@ internal static class ExistingLinearDimensionPolicy
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            // Без метки размер лишь попадёт в «чужие» при следующем Run; создание размеров не прерываем.
             LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(ExistingLinearDimensionPolicy), $"Метка AUTODIM не записана на размер {dimension.Id}: {ex.Message}", null);
         }
     }
 
-    // Размеры, которые Apply удалит, хотя AUTODIM их не создавал (ручные или прошлых версий без метки).
     internal static int CountForeign(View view)
         => LinearDimensions(view).Count(static dimension => !IsMarked(dimension) && !IsKept(dimension));
 
@@ -85,8 +82,6 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
-    // WHY: сборщик вида не возвращает скрытую категорию «Размеры», и размеры прошлого прогона остались бы под новыми.
-    // На зависимом виде размеры основного вида тоже видны, их прежний сборщик возвращал.
     private static List<Dimension> LinearDimensions(View view)
     {
         Document doc = view.Document;
@@ -110,8 +105,6 @@ internal static class ExistingLinearDimensionPolicy
         return dimensions;
     }
 
-    // Размеры зависимых видов принадлежат основному: берём только свой участок, иначе Run стирает соседние.
-    // shortcut: прямоугольник рамки (+ отступы рамки аннотаций), не её контур; при фигурной рамке — проверять по GetCropShape.
     private static bool InCrop(Dimension dimension, View view)
     {
         if (!view.CropBoxActive)
@@ -175,8 +168,6 @@ internal static class ExistingLinearDimensionPolicy
             outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong) with { DimensionId = dimension.Id });
         }
 
-        // WHY: путь выноски locked-цепочки API не отдаёт (HasLeader/полка на цепочке не подтверждены).
-        // В окружение входят только proxy-box; вымышленный elbow не строить.
     }
 
     private static (int Grid, int Other) CountReferences(Dimension dimension)
@@ -199,8 +190,6 @@ internal static class ExistingLinearDimensionPolicy
         return (grid, other);
     }
 
-    // WHY: у цепочки getter IsLocked бросает InvalidOperationException — API не отдаёт lock;
-    // false, чтобы повторный запуск удалил прошлые цепочки.
     private static bool TryReadLocked(Dimension dimension)
     {
         try

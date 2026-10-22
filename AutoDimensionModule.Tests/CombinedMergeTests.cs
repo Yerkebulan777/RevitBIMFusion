@@ -22,7 +22,6 @@ public sealed class CombinedMergeTests
         try
         {
             DimensionThresholds.MergeMinScore = minScore;
-            // Общая грань двух линий (SharedFaces = 1): без неё пара 4,56 не набирает минимум 5.
             DimLine[] lines = [Line(1, 0, 1000) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }, Line(2, 1000 + gapMm, 2000 + gapMm) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }];
             Assert.Equal(count, RoomLineMerger.Merge(lines, Context()).Count);
         }
@@ -62,8 +61,6 @@ public sealed class CombinedMergeTests
         }
     }
 
-    // Коэффициент o: два соседа с одинаковым охватом, у соседа с меньшим TraceId (#2) линия лишь стыкуется торцом, у #3 лежит над головой.
-    // Без Overlap счёт равный и победил бы #2 (меньший TraceId); с Overlap побеждает #3.
     [Fact]
     public void StackedNeighbourBeatsEndToEndNeighbourByOverlap()
     {
@@ -77,7 +74,6 @@ public sealed class CombinedMergeTests
             DimensionThresholds.MergeLineMinScore = 0;
             DimensionThresholds.MergePairMinScore = 0;
             DimLineJournal.Lines.Clear();
-            // Равный f: иначе #3 над #1 теснит родителя #1 пары #1+#2, и та выигрывает запасом, а не o.
             var equalPacking = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 0) };
             RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context(equalPacking));
             Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
@@ -90,7 +86,6 @@ public sealed class CombinedMergeTests
         }
     }
 
-    // Пороги линии и пары независимы: линия 2,5 отказывает при пороге линии 3 и проходит при 2, порог пары остаётся 3.
     [Fact]
     public void LineAndPairMinimumsAreIndependent()
     {

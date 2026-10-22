@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 
 namespace RevitUtils.Helpers;
 
-/// <summary>Запись и сброс позиции текста размера. Раскладку считает AutoDimensionModule.</summary>
 public static class TextShiftHelper
 {
     public static bool TryEnableTypeLeader(DimensionType type)
@@ -44,8 +43,6 @@ public static class TextShiftHelper
         }
     }
 
-    // WHY: DIM_LEADER общий для типа; HasLeader у цепочки бросает — не вызывать. Не кешировать DIM_LEADER:
-    // ядро может сбросить флаг, поэтому Apply повторяет Set(1) идемпотентно и не трогает прочие параметры типа.
     private static void TryEnableDimLeader(Dimension dimension)
     {
         try
@@ -65,7 +62,6 @@ public static class TextShiftHelper
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // DIM_LEADER на типе/экземпляре может быть недоступен — запись позиции всё равно пробуем.
         }
     }
 }

@@ -63,7 +63,6 @@ public static class SheetBrowserSorter
             return true;
         }
 
-        // WHY: char.IsDigit == UnicodeCategory.DecimalDigitNumber (как было в IsDecimalDigit).
         return !folderName.Any(char.IsLetter)
             || folderName.Any(c => !char.IsLetter(c) && c is not ('.' or ',') && !char.IsWhiteSpace(c) && !char.IsDigit(c));
     }

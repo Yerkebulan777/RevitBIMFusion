@@ -1,6 +1,5 @@
 namespace AutoDimensionModule.Tests;
 
-// Корень в %TEMP% на один тест: Dispose удаляет его вместе со всеми созданными папками.
 internal sealed class TempDirectory : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"RBF-Tests-{Guid.NewGuid():N}");

@@ -8,8 +8,6 @@ using System.Text.RegularExpressions;
 
 namespace AutoDimensionModule.Core;
 
-// Один md на все .rvt: сверху инструкция по всем файлам и сводка, ниже секция «файл — вид» (заменяется при повторном Run).
-// Каждая секция начинается с инструкции «Что исправить»; таблицы — только цепочки и помещения с замечаниями.
 internal static class DimensionAnalysisReport
 {
     internal static readonly string FilePath = Path.Combine(
@@ -41,12 +39,9 @@ internal static class DimensionAnalysisReport
     private static readonly string[] ScoreColumns =
         ["Размер", "Линия", "Помещение", "Шаг пл.", "Σ", "Зазор", "Свои", "Пропорц.", "Длина", "Запас", "Площ.", "Центр", "Плотн.", "Элем.", "Коллизии"];
 
-    // Выравнивание колонок: L — текст влево, R — числа вправо.
     private const string SummaryAlign = "LLRRRRRRRRRRRR";
-    // Три текстовые колонки (размер, линия, помещение), остальные — числа.
     private static readonly string ScoreAlign = "LLL" + new string('R', ScoreColumns.Length - 3);
 
-    // Порядок = колонки сводки после «Файл — вид» и «Прогон». Сумма по строкам — инструкция по всем файлам.
     private enum Metric
     {
         Chains,
@@ -110,7 +105,6 @@ internal static class DimensionAnalysisReport
         }
 
         var builder = new StringBuilder();
-        // Сводка — первая таблица преамбулы: SummaryRows читает её строки.
         _ = builder.AppendLine(Title).AppendLine();
         _ = builder.AppendLine("**Сводка — файлов и видов: " + rows.Count + "**").AppendLine();
         AppendHeader(builder, SummaryAlign, SummaryColumns);
@@ -125,7 +119,6 @@ internal static class DimensionAnalysisReport
         return builder.ToString();
     }
 
-    // Строки сводки других секций остаются; своя заменяется по первой ячейке.
     private static List<string> SummaryRows(string preamble, string heading, string row)
     {
         List<string> rows = [.. preamble.Split('\n')
@@ -133,7 +126,6 @@ internal static class DimensionAnalysisReport
             .SkipWhile(static line => !line.StartsWith("|", StringComparison.Ordinal))
             .TakeWhile(static line => line.StartsWith("|", StringComparison.Ordinal))
             .Skip(2)];
-        // Старые три эвристики не являются результатами солвера; до нового Run их нельзя суммировать.
         if (preamble.Contains("| Рядов мало |"))
         {
             for (int i = 0; i < rows.Count; i++)
@@ -174,7 +166,6 @@ internal static class DimensionAnalysisReport
         AppendBottlenecks(builder, verdicts);
         AppendHypotheses(builder, verdicts);
 
-        // Критично: текст не встал ни в одно место. Остальные проблемные — в «Счёт проблемных линий»; цепочка — в одной из двух.
         AppendScores(builder, "Критично: текст не разложен", verdicts.Where(static verdict => verdict.Chain.UnresolvedCount > 0));
 
         List<ChainVerdict> flagged = [.. verdicts
@@ -216,7 +207,6 @@ internal static class DimensionAnalysisReport
         return builder.ToString();
     }
 
-    // Полосы с наибольшим риском: перекрытие, общая ось, нехватка зазора, неразложенный текст.
     private static void AppendBottlenecks(StringBuilder builder, IReadOnlyList<ChainVerdict> verdicts)
     {
         List<BandFact> bands = DimensionAnalysis.Bands(verdicts);
@@ -261,7 +251,6 @@ internal static class DimensionAnalysisReport
         }
     }
 
-    // Гипотезы о причине узких мест. Это не доказательство, а срез фактов текущего прогона.
     private static void AppendHypotheses(StringBuilder builder, IReadOnlyList<ChainVerdict> verdicts)
     {
         if (verdicts.Count == 0)
@@ -272,7 +261,6 @@ internal static class DimensionAnalysisReport
         List<BandFact> bands = DimensionAnalysis.Bands(verdicts);
         int gapChains = verdicts.Count(static verdict => verdict.GapShortfallMm > 0);
         double gapSum = verdicts.Sum(static verdict => verdict.GapShortfallMm);
-        // Пара видна с двух сторон; для гипотез считаем её один раз.
         var duplicates = verdicts
             .SelectMany(static verdict => verdict.DiagnosticDuplicates.Select(duplicate => (
                 Owner: verdict.Chain.DimensionId,
@@ -393,7 +381,6 @@ internal static class DimensionAnalysisReport
         return placed == 0 && obstacle == 0 ? "—" : placed + " / " + obstacle;
     }
 
-    // DimLineScore по коэффициентам — для сверки с DIM.log по #TraceId.
     private static void AppendScores(StringBuilder builder, string heading, IEnumerable<ChainVerdict> verdicts)
     {
         ChainFact[] chains = [.. verdicts.Select(static verdict => verdict.Chain).OrderBy(static chain => chain.DimensionId)];
@@ -417,14 +404,12 @@ internal static class DimensionAnalysisReport
 
     private static string Line(ChainFact chain) => chain.TraceId == 0 ? "—" : "#" + chain.TraceId;
 
-    // Пункт на строку ячейки; пусто — «—».
     private static string Lines(IEnumerable<string> items)
     {
         string text = string.Join("<br>", items);
         return text.Length == 0 ? "—" : text;
     }
 
-    // Заголовок таблицы с выравниванием: align — по букве на колонку, R — вправо.
     private static void AppendHeader(StringBuilder builder, string align, params string[] columns)
     {
         if (align.Length != columns.Length)
@@ -439,7 +424,6 @@ internal static class DimensionAnalysisReport
     private static string Collisions(ChainFact chain)
         => chain.Labels.Count == 0 ? "—" : chain.Labels.Sum(static label => label.Collisions) + " / " + chain.Labels.Max(static label => label.Collisions);
 
-    // Порядок — по влиянию на чертёж. Как исправить — только в инструкции по всем файлам; в секции — ссылка и примеры.
     private static void AppendInstructions(StringBuilder builder, int[] counts, Func<Func<ChainVerdict, bool>, string>? examples)
     {
         int Of(Metric metric) => counts[(int)metric];
@@ -531,7 +515,6 @@ internal static class DimensionAnalysisReport
         }
     }
 
-    // Размер × размер считается у обеих цепочек; конфликты текста — число затронутых цепочек.
     private static int[] Count(IReadOnlyList<ChainVerdict> verdicts)
     {
         ChainDuplicate[] yielded = [.. verdicts.SelectMany(static verdict => verdict.Duplicates).Where(static duplicate => duplicate.Yields)];
@@ -573,7 +556,6 @@ internal static class DimensionAnalysisReport
 
     private static string Ratio(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
-    // Ближайший ранг по отсортированному массиву.
     private static double Percentile(double[] sorted, double share)
         => sorted.Length == 0 ? 0 : sorted[Math.Max(0, (int)Math.Ceiling(share * sorted.Length) - 1)];
 }

@@ -15,7 +15,6 @@ public static class ScheduleHelper
 
             try
             {
-                // Проверяем, не занято ли имя
                 if (IsScheduleNameUnique(doc, name))
                 {
                     schedule = ViewSchedule.CreateSchedule(doc, categoryId);
@@ -23,7 +22,6 @@ public static class ScheduleHelper
                 }
                 else
                 {
-                    // Если имя занято, можно добавить суффикс или вернуть null
                     throw new ArgumentException($"Спецификация с именем '{name}' уже существует.");
                 }
 
@@ -40,30 +38,25 @@ public static class ScheduleHelper
         return schedule;
     }
 
-    /// <summary>Добавляет поле в спецификацию по встроенному параметру.</summary>
     public static ScheduleField? AddField(Document doc, ViewSchedule schedule, BuiltInParameter bip)
     {
         ElementId paramId = new(bip);
         return AddField(doc, schedule, paramId);
     }
 
-    /// <summary>Добавляет поле в спецификацию по ID параметра.</summary>
     public static ScheduleField? AddField(Document doc, ViewSchedule schedule, ElementId paramId)
     {
         ScheduleDefinition definition = schedule.Definition;
 
-        // Ищем SchedulableField, который соответствует нужному параметру
         SchedulableField? schedulableField = definition.GetSchedulableFields().FirstOrDefault(sf => sf.ParameterId == paramId);
 
         return schedulableField != null ? definition.AddField(schedulableField) : null;
     }
 
-    /// <summary>Добавляет поле по имени (для общих параметров).</summary>
     public static ScheduleField? AddFieldByName(Document doc, ViewSchedule schedule, string paramName)
     {
         ScheduleDefinition definition = schedule.Definition;
 
-        // Перебор всех доступных полей для данной категории
         foreach (SchedulableField sf in definition.GetSchedulableFields())
         {
             if (sf.GetName(doc).Equals(paramName, StringComparison.InvariantCultureIgnoreCase))
@@ -75,7 +68,6 @@ public static class ScheduleHelper
         return null;
     }
 
-    /// <summary>Добавляет фильтр в спецификацию.</summary>
     public static void AddFilter(ViewSchedule schedule, ScheduleFieldId fieldId, ScheduleFilterType filterType, object value)
     {
         ScheduleDefinition definition = schedule.Definition;
@@ -104,7 +96,6 @@ public static class ScheduleHelper
         }
     }
 
-    /// <summary>Настраивает сортировку и группирование в спецификации.</summary>
     public static void AddSorting(ViewSchedule schedule, ScheduleFieldId fieldId, bool ascending = true, bool header = false, bool footer = false, bool blankLine = false)
     {
         ScheduleDefinition definition = schedule.Definition;
@@ -120,10 +111,8 @@ public static class ScheduleHelper
         definition.AddSortGroupField(sortField);
     }
 
-    /// <summary>Скрывает поле спецификации.</summary>
     public static void HideField(ViewSchedule schedule, ScheduleField field) => field.IsHidden = true;
 
-    /// <summary>Включает режим «Для каждого экземпляра».</summary>
     public static void SetItemizeEveryInstance(ViewSchedule schedule, bool enable) => schedule.Definition.IsItemized = enable;
 
     private static bool IsScheduleNameUnique(Document doc, string name)

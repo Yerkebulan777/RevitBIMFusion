@@ -24,8 +24,6 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(0.2, shifted.End.Y, 3);
     }
 
-    // Центроид одного ребра — его середина: fallback всегда даёт plus (здесь — внутрь).
-    // Ось лежит в штампе стены, проба в пол-толщины сетку не видит; шаги по ячейке — видят.
     [Fact]
     public void FloodGridResolvesOutwardBeyondTheWallStamp()
     {
@@ -110,8 +108,6 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(0.6, shifted.Start.Y, 3);
     }
 
-    // Пирог: тонкая обшивка, утеплитель и несущая — все Id стороны; поперечная, дальняя
-    // и касающаяся только торца — нет. Грань по-прежнему задаёт утеплитель, не обшивка.
     [Fact]
     public void LayerIdsCollectEveryParallelLayerOfTheFacadePack()
     {
@@ -129,7 +125,6 @@ public class PerimeterEdgeOuterFaceTests
         Assert.Equal(0.9, shifted.Edge.Start.Y, 3);
     }
 
-    // Несущая ≥ 200 мм: утеплитель снаружи берётся, стены внутри здания за ней — нет.
     [Fact]
     public void LayerIdsSkipWallsBehindTheBearingWall()
     {

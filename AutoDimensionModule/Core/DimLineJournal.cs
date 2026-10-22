@@ -8,25 +8,17 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// В секции линия — ElementId её DetailLine на этом слое. Нет линии слоя — ElementId последней DetailLine.
-// #TraceId остаётся только у нерисованной.
 internal static class DimLineJournal
 {
-    // Секция этапа без слоя на снимках: имя берётся из каталога, чтобы не расходиться с Settings.
     internal static readonly string Dimensions = DimensionSettingsCatalog.Title(DimStep.Dimensions);
 
-    // Штрих от середины — по нормали сдвига, от грани к размерной линии.
     private const double DirectionMarkMm = 50;
     private static readonly DimLineSnapshots _snapshots = new();
-    // Строка лога с секцией: слой этапа (DimLineStyles) или Dimensions. В заголовке и строках — имя этапа.
     private static readonly List<(string Section, string Line)> _log = [];
-    // Слой снимка → TraceId → DetailLine этого слоя. Подстановка # в секции слоя.
     private static readonly Dictionary<string, Dictionary<int, long>> _drawn = [];
     private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
-    // Расшифровка веса: один хост — одна строка (блок «Веса» в начале лога).
     private static readonly HashSet<string> _weightNotes = [];
 
-    // null — фильтр выключен (конец прогона / тесты).
     private static IReadOnlyDictionary<DimStep, bool>? _debugEnabled;
 
     internal static void Reset(IReadOnlyDictionary<DimStep, bool>? debugEnabled = null)
@@ -57,7 +49,6 @@ internal static class DimLineJournal
         }
     }
 
-    // Полный журнал этапов — только Debug (Режим отладки).
     internal static void Note(string section, string line)
     {
         if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionDebugEnabled(section))
@@ -79,7 +70,6 @@ internal static class DimLineJournal
         _log.Add((Dimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
     }
 
-    // Стены, чьи грани реально идут в размер. Свой Id перекрывает подпись принятого.
     private static string Hosts(DimLine line)
     {
         HashSet<long> own = DimLineLogText.OwnIds(line);
@@ -92,7 +82,6 @@ internal static class DimLineJournal
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
     }
 
-    // traceIds — родители склеек прогона: строка «#a+#b→» называет исходные линии прошлых снимков.
     internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, TraceIds traceIds, PlanViewRun run)
     {
         if (!LogManager.IsEnabled(LogLevel.Debug))
@@ -104,11 +93,9 @@ internal static class DimLineJournal
 
         foreach (DimLineSnapshots.Batch batch in _snapshots.Drain(traceIds))
         {
-            // 03 и 14 не рисуют линии снимка: 03 — только журнал, 14 — только контуры эталона (DrawTextContours).
             bool journalOnly = DimLineStyles.TryGetStep(batch.Style, out DimStep step) && DimensionSettingsCatalog.IsJournalOnly(step);
             bool draw = !journalOnly && batch.Style != DimLineStyles.Text;
             bool duplicateStage = batch.Style == DimLineStyles.DupRef;
-            // 06 рисует все оставшиеся, 12 — все полные дубли, независимо от прошлого снимка.
             bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage;
             DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
             string stage = DimLineStyles.StageName(batch.Style);
@@ -118,7 +105,6 @@ internal static class DimLineJournal
                 DrawLine(entry.Line, entry.Change);
             }
 
-            // Неизменённые линии одного помещения — одна строка. Периметр без комнаты остаётся «same:».
             foreach (IGrouping<string, (string Detail, string Rooms)> group in same.GroupBy(static item => item.Rooms))
             {
                 string rooms = group.Key.Length == 0 ? string.Empty : " room=" + group.Key;
@@ -210,7 +196,6 @@ internal static class DimLineJournal
         HideStage(view, appearance);
     }
 
-    // Одна запись на секцию, заголовок «## <этап> (<строк>)»: grep по имени этапа находит его. Порядок — по слоям, «Общие грани» последними.
     internal static void Write()
     {
         if (_log.Count == 0 || !LogManager.IsEnabled(LogLevel.Debug))
@@ -253,7 +238,6 @@ internal static class DimLineJournal
             null);
     }
 
-    // ElementId линии на ближайшем слое строго раньше section. «Общие грани и размеры» идут последними.
     private static long? Earlier(int trace, string section)
     {
         int index = section == Dimensions ? DimLineStyles.All.Length : Array.IndexOf(DimLineStyles.All, section);
@@ -279,7 +263,6 @@ internal static class DimLineJournal
         return drawn;
     }
 
-    // Имя типа хоста и причина веса — один раз на комбинацию (хост, вес, причина).
     private static void NoteWeight(Document doc, DimLine line)
     {
         if (!IsDebugEnabled(DimStep.Weight))
@@ -301,8 +284,6 @@ internal static class DimLineJournal
     private static string ToElementId(Match match, string section, Dictionary<int, long>? drawn)
     {
         int trace = int.Parse(match.Groups[1].Value);
-        // «ElementId(tN)»: ElementId свой на каждом слое, TraceId сквозной — grep «(tN)» находит линию на всех этапах.
-        // Не рисовалась на слое секции — ElementId с ближайшего более раннего; нигде не рисовалась — «#N».
         long? id = drawn != null && drawn.TryGetValue(trace, out long own) ? own : Earlier(trace, section);
         return id is long found ? found + "(t" + trace + ")" : match.Value;
     }

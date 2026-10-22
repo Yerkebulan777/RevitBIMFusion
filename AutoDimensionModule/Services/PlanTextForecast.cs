@@ -5,19 +5,14 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Подписи цепочки до NewDimension — по граням ChainFact и метрике типа, без Revit. Шаг 0 планировочного прохода.
 internal static class PlanTextForecast
 {
-    // Доля высоты рамки: подпись совпала с фактом, если расхождения точек и ширины меньше.
     internal const double ToleranceHeightFactor = 0.1;
 
     private const int WorstCount = 5;
 
-    // Точки — фт в плане; Width/Height — как у LayoutLabel.
     internal readonly record struct Label(LabelPoint Origin, LabelPoint DefaultPosition, int CharCount, double Width, double Height, double Length);
 
-    // Сегмент — между соседними гранями вдоль; нулевое значение в мм подписи не даёт (как ReferenceLedger.Labels).
-    // Штатный текст — над серединой сегмента на TEXT_DIST_TO_LINE по Perp канонической оси.
     internal static List<Label> Labels(ChainFact chain, LabelMetrics glyph)
     {
         double[] along = [.. chain.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
@@ -41,7 +36,6 @@ internal static class PlanTextForecast
         return labels;
     }
 
-    // Сводка по виду: прогноз против LayoutLabel из Snapshot. Цепочки с другим числом подписей не сравниваются.
     internal sealed class Calibration
     {
         private readonly List<(double DefaultMm, string Text)> _worst = [];
@@ -61,7 +55,6 @@ internal static class PlanTextForecast
 
         internal int CharMismatches { get; private set; }
 
-        // Средний сдвиг штатного текста от середины сегмента: факт минус прогноз, мм.
         internal double BiasAlongMm => Compared == 0 ? 0 : _biasAlongMm / Compared;
 
         internal double BiasNormalMm => Compared == 0 ? 0 : _biasNormalMm / Compared;

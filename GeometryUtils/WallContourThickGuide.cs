@@ -2,10 +2,6 @@ using Autodesk.Revit.DB;
 
 namespace GeometryUtils;
 
-/// <summary>
-/// Тонкие стены (обшивка) не задают направление контура: их ось приводится
-/// к ближайшей стене ≥ minGuideWidth, если параллельны в пределах maxParallelSin.
-/// </summary>
 public static class WallContourThickGuide
 {
     public static IReadOnlyList<WallContourSourceSegment> AlignThinToThick(

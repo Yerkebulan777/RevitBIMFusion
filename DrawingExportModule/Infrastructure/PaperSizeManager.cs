@@ -6,7 +6,6 @@ using SysPrinterSettings = System.Drawing.Printing.PrinterSettings;
 
 namespace DrawingExportModule.Infrastructure;
 
-/// <summary>Форматы бумаги WinSpool.</summary>
 public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
@@ -33,9 +32,6 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
         return paperSize is not null;
     }
 
-    /// <summary>
-    /// Ищет PaperSize с минимальным допуском.
-    /// </summary>
     private static SysPaperSize? FindPaper(string printerName, double minUm, double maxUm)
     {
         var settings = new SysPrinterSettings { PrinterName = printerName };

@@ -10,7 +10,6 @@ public class DimensionFaceClipTests
     [Fact]
     public void LongCrossingFaceHitsWhenLineCrossesNearEnd()
     {
-        // 20 ед. поперечной грани, линия в 1 ед. от торца: центр далеко, пересечение — 0.
         Assert.Equal(0, DimensionFaceClip.DistanceToClip(-1, 19));
         Assert.True(DimensionFaceClip.Hits(
             alongMin: 5,

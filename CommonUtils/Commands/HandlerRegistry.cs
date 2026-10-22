@@ -1,11 +1,9 @@
 namespace CommonUtils.Commands;
 
-/// <summary>Реестр хендлеров команд. Разрешает хендлеры через делегат без DI-контейнера.</summary>
 public static class HandlerRegistry
 {
     private static Func<Type, object>? _resolver;
 
-    /// <summary>Устанавливает функцию-резолвер. Вызывается один раз при старте.</summary>
     public static void SetResolver(Func<Type, object> resolver)
     {
         if (_resolver is not null)
@@ -17,7 +15,6 @@ public static class HandlerRegistry
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
     }
 
-    /// <summary>Возвращает хендлер типа T.</summary>
     public static T Resolve<T>() where T : class
     {
         return _resolver is null

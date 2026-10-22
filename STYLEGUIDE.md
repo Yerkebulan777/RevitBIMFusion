@@ -2,7 +2,7 @@
 
 ## Primary coding rule
 
-**Clear → simple → efficient.** This outranks other style choices when deciding *how* to write code. Do not sacrifice correctness.
+**Clear → simple → efficient.** This outranks other style choices when deciding _how_ to write code. Do not sacrifice correctness.
 
 1. **Clear** — the solution is obvious at a glance; names and conditions speak for themselves.
 2. **Simple** — few branches, helpers, and abstractions.
@@ -17,7 +17,7 @@ When the same outcome can be expressed either as several scans (“find a range 
 - Prefer **deciding the result as you go** over collecting indices/flags in pass 1 and applying them in pass 2 or 3.
 - Extra passes are justified only when a single pass would be harder to read, wrong, or clearly more expensive — not by default.
 
-A clear single pass beats a clever multi-pass “group then paint” design. Split methods only when the steps are truly distinct. Comments only for non-obvious WHY — never restate an `if`.
+A clear single pass beats a clever multi-pass “group then paint” design. Split methods only when the steps are truly distinct.
 
 ```csharp
 // ✓ — one pass, decide from idx and neighbors
@@ -127,7 +127,7 @@ var handler = HandlerRegistry.Resolve<THandler>();
 
 #### Exceptions — when a wrapper is acceptable
 
-Only when satisfying one external contract. MUST carry a `// WHY:` comment in Russian naming the contract — no XML-doc, no remarks.
+Only when satisfying one external contract.
 
 - **Interface contract** — method exists because an external interface (`ILogger<T>`, `IExternalCommand`, …) requires it. Collapse the wrapper only if the interface is also collapsed.
 - **DI seam** — thin adapter from a concrete class to an interface registered in the composition root. Mark `internal sealed` if the seam is private; collapse when the seam is removed.
@@ -245,9 +245,10 @@ DecimalNumber product = CalculateProduct(values, options, completionDelegate: nu
 
 ### Explaining variables
 
-Do not pass a complex expression as a method argument, constructor argument, or `return` value. Name it first, then use the name. The name states *what* the value is; the next line states *what happens to it*.
+Do not pass a complex expression as a method argument, constructor argument, or `return` value. Name it first, then use the name. The name states _what_ the value is; the next line states _what happens to it_.
 
 Extract to a local:
+
 - any calculation — vectors, offsets, coordinates, arithmetic
 - a ternary
 - a long method chain
@@ -344,7 +345,7 @@ catch { }
 ```
 
 - Log messages inside `try` stay brief — operation name and key parameters only (`"SetupPrintSetting failed for {Format} on {Printer}"`). Stack trace, `InnerException`, environment parameters go in `errorDetails` for debugging, not in every `try`.
-- No `Debug.Fail`/`Debug.WriteLine` in production code except under `#if DEBUG` with a `// WHY:` comment.
+- No `Debug.Fail`/`Debug.WriteLine` in production code except under `#if DEBUG`.
 
 ## Resource Management
 
@@ -391,46 +392,7 @@ IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
 - **Prefer explicit over implicit:** explicit DI registration over auto-scanning; explicit parameters over broad configuration surfaces; direct calls over unnecessary abstraction chains.
 - **Single Responsibility** — each class and method has one job.
 - **Dependency Inversion** — dependencies via constructor injection, never `new` or statics.
-- **Wrapper-класс, который только делегирует вызовы без добавления логики** — то же нарушение, что и [wrapper methods](#wrapper-methods): те же исключения, тот же обязательный `// WHY:`-комментарий над каждым методом.
-
-## Comments
-
-- All explanatory comments, including XML-doc and `// WHY:`, in Russian.
-- Concise and clear: one short, unambiguous phrase. No comments explaining WHAT the code does — identifiers cover that. Comments only for WHY: hidden constraints, non-obvious invariants, workarounds for platform/API bugs.
-- No `TODO`/`FIXME` in commits — file the task in the issue tracker instead.
-
-### XML-doc comments (`///`)
-
-Only `<summary>` form, only on public APIs:
-
-```csharp
-/// <summary>Сохраняет документ по указанному пути с указанными опциями.</summary>
-public static bool CreateTransaction(Document doc, string name, Action action, ILogger? logger = null)
-```
-
-- Single line, in Russian. Forbidden: `<remarks>`, `<param>`, `<returns>`, `<exception>`, `<example>`, `<typeparam>`, `<value>`, and nested tags (`<see cref>`, `<paramref>`, `<c>`, `<typeparamref>`) — plain text only.
-- Signature needs clarification → give it an expressive name instead; duplicating in XML-doc is forbidden.
-- No XML-doc on `private`/`internal` members — it's a public API contract, not a place for internal notes.
-
-### Inline comments (`//`)
-
-- Allowed for non-obvious decisions, workarounds for known Revit API bugs, links to external references (issue tracker, RFC).
-- Format: `// <short explanation>`. Multi-line block allowed, but every line must carry meaning.
-- Don't duplicate an XML-doc comment with an inline comment on the same entity.
-
-### `// WHY:` comments for wrapper methods and classes
-
-When a wrapper method or class is allowed under one of the [wrapper exceptions](#exceptions--when-a-wrapper-is-acceptable), it gets a one-line comment above it:
-
-```csharp
-// WHY: обязательный MEL-адаптер ILogger<T> поверх ILogger
-public bool IsEnabled(LogLevel logLevel) => log.IsEnabled(logLevel);
-```
-
-- Only for wrapper methods covered by an exception — not for methods with real logic.
-- Only `// WHY:` — no XML-doc, no `<remarks>`, no `<summary>` duplication.
-- Russian, one line, ≤ 80 characters.
-- One `// WHY:` per wrapper method — not one for the whole class.
+- **Wrapper-класс, который только делегирует вызовы без добавления логики** — то же нарушение, что и [wrapper methods](#wrapper-methods): те же исключения.
 
 ## File & Type Organization
 

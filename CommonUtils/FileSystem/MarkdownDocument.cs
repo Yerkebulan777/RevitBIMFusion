@@ -2,10 +2,6 @@ using System.Text;
 
 namespace CommonUtils.FileSystem;
 
-/// <summary>
-/// Markdown-файл из преамбулы и секций «## Заголовок». Секция с тем же заголовком заменяется,
-/// новая дописывается в конец. «###» и глубже остаются внутри секции.
-/// </summary>
 public sealed class MarkdownDocument
 {
     private const string SectionPrefix = "## ";
@@ -16,7 +12,6 @@ public sealed class MarkdownDocument
 
     public IReadOnlyList<KeyValuePair<string, string>> Sections => _sections;
 
-    // Нет файла — пустой документ.
     public static MarkdownDocument Load(string path)
         => File.Exists(path) ? Parse(File.ReadAllText(path)) : new MarkdownDocument();
 
@@ -57,7 +52,6 @@ public sealed class MarkdownDocument
         }
     }
 
-    // Заголовок без краевых пробелов: Parse читает его так же, иначе секция задвоится.
     public void SetSection(string heading, string body)
     {
         heading = heading.Trim();
@@ -93,7 +87,6 @@ public sealed class MarkdownDocument
         return builder.ToString();
     }
 
-    // Через временный файл: сбой записи не портит накопленный отчёт.
     public void Save(string path)
     {
         string? directory = Path.GetDirectoryName(path);
@@ -110,7 +103,6 @@ public sealed class MarkdownDocument
         }
         finally
         {
-            // После успешной замены временного файла уже нет.
             if (File.Exists(temp))
             {
                 File.Delete(temp);

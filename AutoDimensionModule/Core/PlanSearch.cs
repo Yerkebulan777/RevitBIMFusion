@@ -2,29 +2,22 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-// Счёт варианта плана: больше — лучше. Порядок: −U, −C, H, −X, S, Q, −M (раздел 5 Planning).
 internal readonly record struct PlanKey(int U, int C, int H, int X, double S = 1, double Q = 0, double M = 0) : IComparable<PlanKey>
 {
     internal bool IsClean => U == 0 && C == 0 && X == 0 && S >= 1;
 
-    // Кортеж сравнивается лексикографически; «меньше — лучше» — поменяны местами стороны.
     public int CompareTo(PlanKey other) =>
         (other.U, other.C, H, other.X, S, Q, other.M).CompareTo((U, C, other.H, X, other.S, other.Q, M));
 
-    // Ограничения baseline: ни U, ни C, ни X не хуже, охват тот же.
     internal bool Keeps(PlanKey baseline) => U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
 }
 
-// Цепочка для поиска: оси-кандидаты в мм (индекс 0 — baseline) и шаг ряда. Отсев осей — до поиска.
 internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm);
 
-// Pruned — ходы, отсеянные без раскладки по X/H; WinnerRank — худшее место принятого хода в порядке отсева (−1 — ходов не было).
 internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, string Stop, int Simulations, int Screens, int Pruned = 0, int WinnerRank = -1);
 
-// Зоны влияния цепочек → группы. Группа — индексы цепочек по возрастанию; группы — по первому индексу.
 internal static class PlanGroups
 {
-    // Прямоугольник в базисе цепочки (d = (dx, dy), n = (−dy, dx)) → AABB в плане, мм.
     internal static XyBox Zone(double dx, double dy, double alongMin, double alongMax, double perpMin, double perpMax)
     {
         double[] xs = [.. new[] { alongMin, alongMax }.SelectMany(a => new[] { perpMin, perpMax }.Select(p => (a * dx) - (p * dy)))];
@@ -50,7 +43,6 @@ internal static class PlanGroups
         return [.. Enumerable.Range(0, zones.Count).GroupBy(Root).OrderBy(static g => g.Key).Select(static g => g.ToArray())];
     }
 
-    // Группа крупнее max — куски обходом в ширину от меньшего индекса: соседи по зонам попадают в один кусок.
     internal static int[][] Split(int[] group, IReadOnlyList<XyBox> zones, int max)
     {
         if (group.Length <= max)
@@ -76,7 +68,6 @@ internal static class PlanGroups
                 }
             }
 
-            // Не вошедшие в кусок возвращаются в обход.
             left.UnionWith(queue);
             piece.Sort();
             pieces.Add([.. piece]);
@@ -85,7 +76,6 @@ internal static class PlanGroups
         return [.. pieces];
     }
 
-    // Цепочки вне куска, чьи зоны задевают кусок: их подписи участвуют в раскладке на текущих осях.
     internal static int[] Context(int[] piece, IReadOnlyList<XyBox> zones, int[] group)
     {
         var inside = new HashSet<int>(piece);
@@ -93,9 +83,6 @@ internal static class PlanGroups
     }
 }
 
-// Поиск осей одной группы (раздел 7 Planning). Чистый: simulate — раскладка варианта, screen — ключ без раскладки.
-// X и H у screen те же, что у simulate (от раскладки не зависят): ход с X хуже baseline или другим H не раскладывается.
-// Выбор — индекс оси в AxesMm для каждой цепочки группы.
 internal static class PlanSearch
 {
     private const double SameAxisMm = 1;
@@ -142,7 +129,6 @@ internal static class PlanSearch
             return Done("clean");
         }
 
-        // Строго лучше и в ограничениях; ничья ключа → меньший макс. сдвиг в рядах.
         bool Accept(int[] choice, PlanKey key) =>
             key.Keeps(baseline) && (key.CompareTo(best) > 0 || (key.CompareTo(best) == 0 && Shift(chains, choice) < Shift(chains, current)));
 
@@ -179,12 +165,10 @@ internal static class PlanSearch
                 return Done("no-gain");
             }
 
-            // Отсев → симуляция лучших trialMoves; принимается лучший из них. null — бюджет не кончился.
             string? Try(IEnumerable<int[]> candidates)
             {
                 var screened = candidates.Select(choice => (Choice: choice, Key: screen(choice))).ToList();
                 screens += screened.Count;
-                // Точно: Keeps требует X ≤ baseline и тот же H, а их раскладка не меняет.
                 var allowed = screened.Where(move => move.Key.X <= baseline.X && move.Key.H == baseline.H).ToList();
                 pruned += screened.Count - allowed.Count;
                 List<int[]> trials = [.. allowed
@@ -225,7 +209,6 @@ internal static class PlanSearch
         return Done("passes");
     }
 
-    // Обмен осями (ось соседа есть в своём наборе) и совместный сдвиг на шаг ряда: (+1, −1), (+1, +1), (−1, −1).
     private static IEnumerable<int[]> PairMoves(IReadOnlyList<PlanChain> chains, int[] current, int a, int b)
     {
         int swapA = Find(chains[a], chains[b].AxesMm[current[b]]);

@@ -2,9 +2,6 @@ using Autodesk.Revit.DB;
 
 namespace AutoDimensionModule.Services;
 
-// Нативный AABB: XY из bbox/линии без правки; Z всегда Cut Plane (Min/Max = cut ± 5 фут)
-// (Outline требует Max > Min по всем осям; общий слой — пересечение по Z всегда есть).
-// Bbox вида не проверяем по Z — collector уже оставил только видимые на плане.
 internal static class PlanOutline
 {
     private const double Epsilon = 1e-7;

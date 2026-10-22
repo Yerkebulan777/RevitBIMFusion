@@ -5,7 +5,6 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Tests
 {
-    // Журнал общий для всех тестов: классы, которые его читают, идут последовательно.
     [Xunit.CollectionDefinition("DimLineJournal", DisableParallelization = true)]
     public sealed class DimLineJournalCollection;
 }
@@ -39,7 +38,6 @@ namespace AutoDimensionModule.Core
 
 namespace AutoDimensionModule.Services
 {
-    // Faces включает полный production-замер; без него — отдельные факты старых сценариев склейки.
     internal sealed class DimensionReferenceCounter
     {
         internal Func<DimLine, IReadOnlyList<DimLineMeasurement.Face>>? Faces { get; init; }
@@ -59,7 +57,6 @@ namespace AutoDimensionModule.Services
                 return DimLineMeasurement.Scored(line, geometry, collect(line), CollisionCount);
             }
 
-            // Старые сценарии склейки задают ключи отдельно от плотности и упаковки.
             return line.WithScore([], CollisionCount) with
             {
                 ReferenceFaces = [.. line.ReferenceFaces.Distinct()],
@@ -86,7 +83,6 @@ namespace AutoDimensionModule.Services
 
     internal static class BoundaryWeightResolver
     {
-        // Видимый не-Wall попадает в Auxiliary, как в настоящем резолвере, даже если это Grid.
         public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
             => element switch
             {

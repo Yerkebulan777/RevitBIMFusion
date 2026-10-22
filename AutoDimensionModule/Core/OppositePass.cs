@@ -1,8 +1,5 @@
 namespace AutoDimensionModule.Core;
 
-// Один обход по индексу. Снятая линия больше не ищет. Выжившая после захвата смотрит соседей заново:
-// счёт и вес уже другие, ничья и отказ «не пара» не остаются. Новых соседей более поздней смотрит сразу.
-// Если Id забрала более ранняя, она встаёт в очередь ещё раз.
 internal static class OppositePass
 {
     internal static void Run(
@@ -80,7 +77,6 @@ internal static class OppositePass
             return false;
         }
 
-        // Захват меняет счёт и вес. Прежняя ничья и отказ по порогу с этой линией судятся снова.
         void Release(int winner) => judged.RemoveWhere(pair => pair.Left == winner || pair.Right == winner);
     }
 }

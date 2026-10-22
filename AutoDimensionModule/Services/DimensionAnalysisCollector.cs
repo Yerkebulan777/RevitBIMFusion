@@ -10,7 +10,6 @@ using System.IO;
 
 namespace AutoDimensionModule.Services;
 
-// Шаг 15: факты → отчёт; прогноз до Apply и полоса запаса склейки 11 → отладка. Размеры не меняет.
 internal static class DimensionAnalysisCollector
 {
     internal sealed record RunData(
@@ -21,7 +20,6 @@ internal static class DimensionAnalysisCollector
         bool DebugEnabled,
         bool Shown);
 
-    // Сбой анализа прогон не валит: размеры уже закоммичены.
     internal static void Write(ViewPlan view, RunData run)
     {
         ILogger logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector));
@@ -54,7 +52,6 @@ internal static class DimensionAnalysisCollector
                 DebugLineHelper.PlanDebugLineAppearance appearance = DimLineJournal.StageAppearance(view, DimLineStyles.Analysis);
                 int created = 0;
                 double minLength = doc.Application.ShortCurveTolerance;
-                // Итоговые рамки рисует только этап 14; здесь — прогноз и полоса запаса.
                 foreach (LabelQuad quad in run.Forecast)
                 {
                     created += DimensionTextLayoutSession.DrawFrame(doc, view, quad, run.CutZ, minLength, appearance);
@@ -145,17 +142,14 @@ internal static class DimensionAnalysisCollector
             return ("—", 0);
         }
 
-        // Только номер: имя и назначение на раскладку не влияют.
         return (room.Number, UnitManager.FootSqToMeterSq(room.Area));
     }
 
-    // Положение — по грани (или оси Grid), а не по сегментам: так видно, чья это привязка.
     private static List<WitnessFact> Witnesses(Document doc, Dimension dimension, XYZ along, XYZ normal, DimLine source)
     {
         var witnesses = new List<WitnessFact>();
         foreach (Reference reference in dimension.References)
         {
-            // Как в PlanLineDimensioner: грань стены в стопке принадлежит владельцу.
             Element? host = doc.GetElement(reference.ElementId);
             if (host is Wall wall && doc.GetElement(wall.StackedWallOwnerId) is Wall owner)
             {
@@ -201,7 +195,6 @@ internal static class DimensionAnalysisCollector
         return PlanLineDimensioner.FaceCorners(face);
     }
 
-    // Тот же факт строит DimensionPlacement до NewDimension — для ReferenceLedger.
     internal static WitnessFact Fact(XYZ[] points, XYZ along, XYZ normal, long hostId, WitnessHost kind)
     {
         double alongSum = 0;

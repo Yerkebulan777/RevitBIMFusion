@@ -20,7 +20,6 @@ public static class DirectoryLocator
         ["DATA"] = "08_DATA",
     };
 
-    /// <summary>Возвращает имя подпапки экспорта для кода команды (PDF/DWG/NWC/IFC/DATA).</summary>
     public static bool TryGetExportFolderName(string? commandText, out string folderName)
     {
         if (commandText is not null && _exportFolderNames.TryGetValue(commandText, out string? value))
@@ -69,19 +68,16 @@ public static class DirectoryLocator
         return fileDirectory.FullName;
     }
 
-    /// <summary>
-    /// Международный код раздела (ISO 19650-style):
-    /// </summary>
     public static string GetProjectSection(string sectionName)
     {
         return FindSectionKey(sectionName) switch
         {
-            "_AR" or "_AS" or "_APT" => "ARC",              // Architectural 
-            "_OV" or "_VK" or "_OVIK" => "MEP",  // Mechanical & Plumbing 
-            "_KJ" or "_KR" or "_KG" => "STR",               // Structural
-            "_EOM" or "_EM" => "ELE",                       // Electrical 
-            "_PS" or "_SS" => "ELV",                        // Extra-Low Voltage 
-            _ => "BIM"                                      // BIM 
+            "_AR" or "_AS" or "_APT" => "ARC",
+            "_OV" or "_VK" or "_OVIK" => "MEP",
+            "_KJ" or "_KR" or "_KG" => "STR",
+            "_EOM" or "_EM" => "ELE",
+            "_PS" or "_SS" => "ELV",
+            _ => "BIM"
         };
     }
 
@@ -101,13 +97,9 @@ public static class DirectoryLocator
     }
 
 
-    // Directory.CreateDirectory идемпотентна: существующая папка не ошибка, возвращает её DirectoryInfo.
     public static string EnsureCreated(string path) => Directory.CreateDirectory(path).FullName;
 
 
-    /// <summary>
-    /// Создаёт уникальную временную директорию для одного запуска экспорта.
-    /// </summary>
     public static string CreateTempDirectory()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"RBF-{Guid.NewGuid():N}");

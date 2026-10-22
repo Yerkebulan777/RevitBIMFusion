@@ -1,10 +1,8 @@
 namespace AutoDimensionModule.Services.TextLayout;
 
-// Помещение точки по контурам finish-границы — без GetRoomAtPoint. Петли помещения — внешняя и дыры: чётность по всем.
 internal sealed class RoomPointIndex<TRoom>
     where TRoom : class
 {
-    // Ячейка порядка помещения: точка смотрит одну ячейку, помещение занимает несколько.
     internal const double CellSizeFt = 10;
 
     private readonly PlanXyIndex _index = new(CellSizeFt);
@@ -25,7 +23,6 @@ internal sealed class RoomPointIndex<TRoom>
         _rooms.Add((room, kept));
     }
 
-    // Пересечение контуров — первое по порядку Add; null — вне помещений.
     internal TRoom? At(LabelPoint point)
     {
         int found = int.MaxValue;
@@ -41,7 +38,6 @@ internal sealed class RoomPointIndex<TRoom>
         return found == int.MaxValue ? null : _rooms[found].Room;
     }
 
-    // Луч в +X, правило чётности (как PlanarMath.IsPointInsidePolygon).
     private static bool Inside(LabelPoint[][] loops, LabelPoint point)
     {
         bool inside = false;

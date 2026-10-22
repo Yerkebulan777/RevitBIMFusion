@@ -32,7 +32,6 @@ public sealed class SheetBrowserComparer(BrowserOrganization org)
     private static ElementId GetSortingParamId(BrowserOrganization org)
     {
 #if REVIT2026
-        // SortingParameterId устарел в R2026 — leaf из GetSortingParameterIdPath.
         IList<ElementId> path = org.GetSortingParameterIdPath();
         return path.Count > 0 ? path[path.Count - 1] : ElementId.InvalidElementId;
 #else
@@ -44,7 +43,6 @@ public sealed class SheetBrowserComparer(BrowserOrganization org)
     {
         long rawId = ElementIdHelper.GetRaw(paramId);
 
-        // WHY: BuiltInParameter — отрицательный raw; shared/project — положительный ElementId, get_Parameter(ElementId) нет в API.
         if (rawId < 0)
         {
             return sheet.get_Parameter((BuiltInParameter)(int)rawId);

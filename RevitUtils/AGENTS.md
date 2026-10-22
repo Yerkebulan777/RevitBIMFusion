@@ -1,6 +1,6 @@
 # RevitUtils
 
-Stateless Revit API helpers 2019–2026; модули зовут их, не сырой Revit API. Планарная математика — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Перед новым кодом — [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions). Обёртки — [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods) + `// WHY:`.
+Stateless Revit API helpers 2019–2026; модули зовут их, не сырой Revit API. Планарная математика — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Перед новым кодом — [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions). Обёртки — [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods).
 
 ## Frozen zone
 
