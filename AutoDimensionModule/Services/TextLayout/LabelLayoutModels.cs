@@ -162,6 +162,7 @@ internal sealed class LabelTrace
     internal LabelRole Role;
     internal int ByObstacle;
     internal int ByPlaced;
+    internal int ByOtherChain;
     internal int SwappedWith = -1;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
 
@@ -173,7 +174,7 @@ internal sealed class LabelTrace
             .Select(static obstacle => obstacle.Source)
             .Distinct());
 
-    internal void Reject(LabelCandidate candidate, int blocker)
+    internal void Reject(LabelCandidate candidate, int blocker, bool otherChain = false)
     {
         if (blocker < 0)
         {
@@ -182,6 +183,7 @@ internal sealed class LabelTrace
         else
         {
             ByPlaced++;
+            ByOtherChain += otherChain ? 1 : 0;
         }
 
         if (Rejected.Count < MaxRejected)

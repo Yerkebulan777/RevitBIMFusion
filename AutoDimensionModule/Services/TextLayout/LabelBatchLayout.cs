@@ -466,7 +466,7 @@ internal static class LabelBatchLayout
         int blocker = PlacedBlocker(batch, candidate, placed);
         if (blocker >= 0)
         {
-            trace.Reject(candidate, blocker);
+            trace.Reject(candidate, blocker, batch.Labels[blocker].ChainId != batch.Labels[i].ChainId);
             return false;
         }
 

@@ -310,7 +310,7 @@ internal sealed class DimensionTextLayoutSession(
             }));
         }
 
-        return $"Текст {Describe(i)} {segMm:0}мм шир{widthMm:0}мм {label.CharCount}зн {role}: {place}{neighbors}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced}{rejected}";
+        return $"Текст {Describe(i)} {segMm:0}мм шир{widthMm:0}мм {label.CharCount}зн {role}: {place}{neighbors}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced} (своя цепочка {trace.ByPlaced - trace.ByOtherChain}, соседние {trace.ByOtherChain}){rejected}";
     }
 
     private string Describe(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
@@ -371,7 +371,11 @@ internal sealed class DimensionTextLayoutSession(
             }
         }
 
-        return $"Перемещено: {writes}; не размещено: {applied.UnresolvedCount}.";
+        LabelTrace[] blocked = [.. (result.Traces ?? []).Where((_, i) => i < result.Placements.Length && result.Placements[i] is null)];
+        string reasons = blocked.Length == 0
+            ? string.Empty
+            : $" (отказы: препятствие {blocked.Sum(static t => t.ByObstacle)}, своя цепочка {blocked.Sum(static t => t.ByPlaced - t.ByOtherChain)}, соседние цепочки {blocked.Sum(static t => t.ByOtherChain)})";
+        return $"Перемещено: {writes}; не размещено: {applied.UnresolvedCount}{reasons}.";
     }
 
     private void Place(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)

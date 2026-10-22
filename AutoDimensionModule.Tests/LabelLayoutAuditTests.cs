@@ -83,5 +83,15 @@ public sealed class LabelLayoutAuditTests
         LabelLayoutResult result = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])]);
         Assert.True(result.UnresolvedCount > 0);
         Assert.Equal(LabelRejectReason.TextBlocked, Assert.Single(result.Plans, static plan => plan.RejectReason != LabelRejectReason.None).RejectReason);
+        Assert.Equal(0, result.Traces!.Sum(static trace => trace.ByOtherChain));
+    }
+
+    [Fact]
+    public void TextRejectsCountBlockersFromOtherChains()
+    {
+        LayoutLabel[] labels = [.. Enumerable.Range(0, 60).Select(static i => Short(i, 0, i) with { ChainId = i % 2 })];
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])]);
+        int other = result.Traces!.Sum(static trace => trace.ByOtherChain);
+        Assert.InRange(other, 1, result.Traces!.Sum(static trace => trace.ByPlaced) - 1);
     }
 }
