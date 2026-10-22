@@ -134,6 +134,7 @@ internal static class LabelApply
         return reason switch
         {
             LabelRejectReason.ObstacleBlocked => text + " (препятствие).",
+            LabelRejectReason.TextBlocked => text + " (мешают другие подписи).",
             LabelRejectReason.NoCandidate => text + " (нет слота).",
             LabelRejectReason.ApplyMismatch => text + " (сбой ключей).",
             LabelRejectReason.RevitWriteFailure => text + " (не записан TextPosition).",

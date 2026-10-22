@@ -75,4 +75,13 @@ public sealed class LabelLayoutAuditTests
         Assert.Equal(1, result.UnresolvedCount);
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
     }
+
+    [Fact]
+    public void LabelsCrowdedOutByTextHaveTextReason()
+    {
+        LayoutLabel[] labels = [.. Enumerable.Range(0, 60).Select(static i => Short(i, 0, i))];
+        LabelLayoutResult result = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])]);
+        Assert.True(result.UnresolvedCount > 0);
+        Assert.Equal(LabelRejectReason.TextBlocked, Assert.Single(result.Plans, static plan => plan.RejectReason != LabelRejectReason.None).RejectReason);
+    }
 }

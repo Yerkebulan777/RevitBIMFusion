@@ -504,7 +504,7 @@ internal static class LabelBatchLayout
         var placedChosen = new List<LabelCandidate?>();
         var unresolvedKeys = new List<string>();
         var unresolvedChosen = new List<LabelCandidate?>();
-        bool obstacleBlocked = false;
+        int byObstacle = 0, byPlaced = 0;
         int unresolved = 0;
         for (int i = 0; i < batch.Placements.Length; i++)
         {
@@ -519,7 +519,8 @@ internal static class LabelBatchLayout
             unresolved++;
             unresolvedKeys.Add(key);
             unresolvedChosen.Add(null);
-            obstacleBlocked |= batch.Traces[i].ByObstacle > 0;
+            byObstacle += batch.Traces[i].ByObstacle;
+            byPlaced += batch.Traces[i].ByPlaced;
         }
 
         var components = new List<LabelComponentPlan>(2);
@@ -530,7 +531,9 @@ internal static class LabelBatchLayout
 
         if (unresolvedKeys.Count > 0)
         {
-            LabelRejectReason reason = obstacleBlocked ? LabelRejectReason.ObstacleBlocked : LabelRejectReason.NoCandidate;
+            LabelRejectReason reason = byPlaced > byObstacle ? LabelRejectReason.TextBlocked
+                : byObstacle > 0 ? LabelRejectReason.ObstacleBlocked
+                : LabelRejectReason.NoCandidate;
             components.Add(new LabelComponentPlan(unresolvedKeys, unresolvedChosen, reason));
         }
 

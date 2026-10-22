@@ -115,6 +115,7 @@ internal enum LabelRejectReason
     None,
     NoCandidate,
     ObstacleBlocked,
+    TextBlocked,
     ApplyMismatch,
     RevitWriteFailure,
 }
