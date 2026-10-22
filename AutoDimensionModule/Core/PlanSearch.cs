@@ -16,6 +16,41 @@ internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm
 
 internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, string Stop, int Simulations, int Screens, int Pruned = 0, int WinnerRank = -1);
 
+internal readonly record struct PlanMeasure(bool Horizontal, long HostA, long AlongA, long HostB, long AlongB)
+{
+    public override string ToString() => $"{(Horizontal ? "H" : "V")} {HostA}@{AlongA}–{HostB}@{AlongB}";
+}
+
+internal static class PlanCoverage
+{
+    internal static HashSet<PlanMeasure> Measures(IEnumerable<ChainFact> kept)
+    {
+        var measures = new HashSet<PlanMeasure>();
+        foreach (ChainFact fact in kept)
+        {
+            bool horizontal = Math.Abs(fact.Dx) >= Math.Abs(fact.Dy);
+            (long Along, long Host)[] faces = [.. fact.Witnesses
+                .Select(static witness => ((long)Math.Round(witness.AlongMm), witness.HostId))
+                .Distinct()
+                .OrderBy(static face => face.Item1)
+                .ThenBy(static face => face.HostId)];
+            for (int k = 1; k < faces.Length; k++)
+            {
+                _ = measures.Add(new PlanMeasure(horizontal, faces[k - 1].Host, faces[k - 1].Along, faces[k].Host, faces[k].Along));
+            }
+        }
+
+        return measures;
+    }
+
+    internal static PlanMeasure[] Lost(HashSet<PlanMeasure> r0, HashSet<PlanMeasure> candidate) =>
+        [.. r0.Where(measure => !candidate.Contains(measure))
+            .OrderBy(static measure => !measure.Horizontal)
+            .ThenBy(static measure => measure.AlongA)
+            .ThenBy(static measure => measure.HostA)
+            .ThenBy(static measure => measure.AlongB)];
+}
+
 internal static class PlanGroups
 {
     internal static XyBox Zone(double dx, double dy, double alongMin, double alongMax, double perpMin, double perpMax)

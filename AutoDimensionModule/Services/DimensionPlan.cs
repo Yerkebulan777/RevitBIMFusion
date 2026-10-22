@@ -111,7 +111,9 @@ internal static class DimensionPlan
         if (!viewAfter.Keeps(viewBefore))
         {
             verdict = "откат (plan-regress)";
-            DimLineJournal.Note(DimLineJournal.Dimensions, $"plan-regress: весь вид {Describe(viewBefore)} → {Describe(viewAfter)}, оси не меняются");
+            PlanMeasure[] lost = simulator.Lost([.. simulator.Current]);
+            string lostText = lost.Length == 0 ? string.Empty : $"; потеряно R0 {lost.Length}: {string.Join(", ", lost.Take(3))}";
+            DimLineJournal.Note(DimLineJournal.Dimensions, $"plan-regress: весь вид {Describe(viewBefore)} → {Describe(viewAfter)}{lostText}, оси не меняются");
             moved.Clear();
             viewAfter = viewBefore;
         }
@@ -120,7 +122,7 @@ internal static class DimensionPlan
         string groups = sizes.Length == 0 ? "0" : $"{components.Length} → кусков {sizes.Length} (цепочек: медиана {sizes[sizes.Length / 2]}, макс {sizes[^1]}; соседей макс {pieces.Max(static piece => piece.Context.Length)})";
         string perLayout = simulations == 0 ? "—" : Format(layoutTime.Elapsed.TotalMilliseconds / simulations);
         (int Queries, double Ms) rooms = session.RoomCost;
-        string message = $"План размещения: цепочек {chains.Count}, групп {groups}, сдвинуто осей {moved.Count}, " +
+        string message = $"План размещения: цепочек {chains.Count}, R0 {simulator.R0.Count}, групп {groups}, сдвинуто осей {moved.Count}, " +
             $"пробных раскладок {simulations} из {budget} (мс на раскладку {perLayout}), отсевов {screens}, из них без раскладки по X/H {pruned}, худшее место принятого хода в отсеве {winnerRank}; " +
             $"весь вид {Describe(viewBefore)} → {Describe(viewAfter)}, план {verdict}; " +
             "остановки: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value)) +
@@ -220,6 +222,25 @@ internal static class DimensionPlan
 
         internal int LastLabels { get; private set; }
 
+        internal HashSet<PlanMeasure> R0 { get; } = PlanCoverage.Measures(Assign(chains, new int[chains.Count]).Kept);
+
+        internal PlanMeasure[] Lost(int[] axes) => PlanCoverage.Lost(R0, PlanCoverage.Measures(Assign(chains, axes).Kept));
+
+        private static (ChainFact[] Kept, bool[][] Keep, int[] Rank) Assign(IReadOnlyList<Chain> chains, int[] axes)
+        {
+            ChainFact[] facts = [.. chains.Select((chain, i) => chain.Fact with { PerpMm = chain.AxesMm[axes[i]] })];
+            var ledger = new ReferenceLedger.Placement(facts);
+            int[] rank = new int[chains.Count];
+            for (int r = 0; r < ledger.Order.Length; r++)
+            {
+                rank[ledger.Order[r]] = r;
+            }
+
+            bool[][] keep = [.. ledger.Owners.Select(static row => row.Select(static owner => owner is null).ToArray())];
+            ChainFact[] kept = [.. facts.Select((fact, i) => fact with { Witnesses = [.. fact.Witnesses.Where((_, k) => keep[i][k])] })];
+            return (kept, keep, rank);
+        }
+
         internal XyBox Zone(int index)
         {
             Chain chain = chains[index];
@@ -238,18 +259,9 @@ internal static class DimensionPlan
             }
 
             _ledger.Start();
-            ChainFact[] facts = [.. chains.Select((chain, i) => chain.Fact with { PerpMm = chain.AxesMm[axes[i]] })];
-            var ledger = new ReferenceLedger.Placement(facts);
-            int[] rank = new int[chains.Count];
-            for (int r = 0; r < ledger.Order.Length; r++)
-            {
-                rank[ledger.Order[r]] = r;
-            }
-
-            bool[][] keep = [.. ledger.Owners.Select(static row => row.Select(static owner => owner is null).ToArray())];
-            ChainFact[] kept = [.. facts.Select((fact, i) => fact with { Witnesses = [.. fact.Witnesses.Where((_, k) => keep[i][k])] })];
-            int coverage = kept.SelectMany(static fact => fact.Witnesses.Select(witness =>
-                (witness.HostId, Math.Round(witness.AlongMm), Math.Abs(fact.Dx) >= Math.Abs(fact.Dy)))).Distinct().Count();
+            (ChainFact[] kept, bool[][] keep, int[] rank) = Assign(chains, axes);
+            HashSet<PlanMeasure> measures = PlanCoverage.Measures(kept);
+            int coverage = R0.Count(measures.Contains);
             _ledger.Stop();
 
             _build.Start();
