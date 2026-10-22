@@ -237,17 +237,20 @@ internal static class DimensionPlacement
     private static void NoteGiven(IReadOnlyList<DimensionPlacementRequest> requests, DimLine source, bool[] keep, LedgerOwner?[] assignedOwners, ChainFact fact)
     {
         var owners = new SortedSet<int>();
+        int given = 0;
         for (int k = 0; k < keep.Length; k++)
         {
-            if (!keep[k])
+            // Без владельца грань снята правилом «только оси» — она никому не отдана.
+            if (!keep[k] && assignedOwners[k] is LedgerOwner owner)
             {
-                owners.Add(requests[assignedOwners[k]!.Value.Chain].Source.TraceId);
+                owners.Add(requests[owner.Chain].Source.TraceId);
+                given++;
             }
         }
 
         if (owners.Count > 0 && source.TraceId != 0)
         {
-            DimLineJournal.Note(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger gave " + keep.Count(static kept => !kept) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
+            DimLineJournal.Note(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger gave " + given + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
         }
 
         if (source.TraceId != 0 && Enumerable.Range(0, keep.Length).Any(k => keep[k] && assignedOwners[k] is not null))
