@@ -14,6 +14,7 @@ internal static class ReferenceLedger
         private readonly bool[]?[] _landed;
         private readonly bool[] _owns;
         private readonly bool[][] _expected;
+        private readonly IReadOnlyList<ChainFact> _chains;
 
         internal LedgerOwner?[][] Owners { get; }
 
@@ -21,6 +22,7 @@ internal static class ReferenceLedger
 
         internal Placement(IReadOnlyList<ChainFact> chains)
         {
+            _chains = chains;
             Owners = Assign(chains);
             _landed = new bool[]?[chains.Count];
             _owns = new bool[chains.Count];
@@ -65,7 +67,7 @@ internal static class ReferenceLedger
             var expectedLanded = new bool[]?[chains.Count];
             foreach (int chain in Order)
             {
-                bool[] keep = [.. Owners[chain].Select(owner => owner is not LedgerOwner found || expectedLanded[found.Chain]?[found.Witness] != true)];
+                bool[] keep = Drop(chain, [.. Owners[chain].Select(owner => owner is not LedgerOwner found || expectedLanded[found.Chain]?[found.Witness] != true)]);
                 _expected[chain] = keep;
                 expectedLanded[chain] = keep.Count(static kept => kept) >= 2 ? keep : null;
             }
@@ -73,8 +75,28 @@ internal static class ReferenceLedger
 
         internal bool IsOwner(int chain) => _owns[chain];
 
-        internal bool[] Keep(int chain)
-            => [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
+        internal bool[] Keep(int chain, out bool gridOnly)
+        {
+            bool[] keep = [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
+            gridOnly = GridOnly(chain, keep);
+            return gridOnly ? new bool[keep.Length] : keep;
+        }
+
+        internal bool[] Keep(int chain) => Keep(chain, out _);
+
+        // Остались только оси, и эту пару осей меряет цепочка со своими гранями: Revit такой размер отвергает (#30), а нового он не даёт.
+        // shortcut: соседа проверяем по всем его граням, а не по оставшимся после ledger; уточнить, если пара осей пропадёт с чертежа.
+        private bool GridOnly(int chain, bool[] keep)
+        {
+            long[] grids = [.. _chains[chain].Witnesses.Where((witness, k) => keep[k] && witness.Host == WitnessHost.Grid).Select(static witness => witness.HostId).Distinct()];
+            return keep.Count(static kept => kept) >= 2
+                && grids.Length >= 2
+                && _chains[chain].Witnesses.Where((_, k) => keep[k]).All(static witness => witness.Host == WitnessHost.Grid)
+                && _chains.Where((_, j) => j != chain).Any(other => other.Witnesses.Any(static witness => witness.Host != WitnessHost.Grid)
+                    && grids.All(grid => other.Witnesses.Any(witness => witness.HostId == grid)));
+        }
+
+        private bool[] Drop(int chain, bool[] keep) => GridOnly(chain, keep) ? new bool[keep.Length] : keep;
 
         internal bool[] Expected(int chain) => (bool[])_expected[chain].Clone();
 

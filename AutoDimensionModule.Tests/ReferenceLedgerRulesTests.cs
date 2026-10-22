@@ -243,6 +243,29 @@ public class ReferenceLedgerRulesTests
         Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 4850 мм, не сосед; своя: линия 5000, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.CoverNotes([shifted with { PerpMm = 5000 }, large]));
     }
 
+    [Fact]
+    public void GridOnlyChainIsDroppedOnlyWhenItsGridPairIsMeasuredElsewhere()
+    {
+        ChainFact gridOnly = Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 0, 3000) with
+        {
+            Witnesses = [new WitnessFact(0, -100, 100, 100, WitnessHost.Grid), new WitnessFact(3000, -100, 100, 200, WitnessHost.Grid)],
+        };
+        ChainFact measured = Chain(1, 5000, 10, 1, BoundaryWeight.Brickwork, 0, 1500, 3000) with
+        {
+            Witnesses = [new WitnessFact(0, 4900, 5100, 100, WitnessHost.Grid), new WitnessFact(1500, 4900, 5100, 10, WitnessHost.Along), new WitnessFact(3000, 4900, 5100, 200, WitnessHost.Grid)],
+        };
+
+        var dropped = new ReferenceLedger.Placement([gridOnly, measured]);
+        Assert.Equal([false, false], dropped.Keep(0, out bool isDropped));
+        Assert.True(isDropped);
+        Assert.Equal([false, false], dropped.Expected(0));
+        Assert.Equal([true, true, true], dropped.Keep(1));
+
+        var alone = new ReferenceLedger.Placement([gridOnly]);
+        Assert.Equal([true, true], alone.Keep(0, out bool isAloneDropped));
+        Assert.False(isAloneDropped);
+    }
+
     private static ChainFact Corners(ChainFact chain)
         => chain with { Witnesses = [.. chain.Witnesses.Select(static witness => witness with { IsCorner = true })] };
 

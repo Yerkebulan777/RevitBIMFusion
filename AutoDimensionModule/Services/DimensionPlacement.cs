@@ -60,7 +60,7 @@ internal static class DimensionPlacement
         {
             DimensionPlacementRequest request = requests[index];
             PreparedDimensionReferences chainReferences = request.References;
-            bool[] keep = ledger.Keep(index);
+            bool[] keep = ledger.Keep(index, out bool gridOnly);
             bool referencesChanged = keep.Any(static kept => !kept);
             NoteGiven(requests, request.Source, keep, ledger.Owners[index], facts[index]);
             List<Reference> references = [.. chainReferences.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
@@ -68,7 +68,7 @@ internal static class DimensionPlacement
             DimLine? source = Trim(request.Source, facts[index], keep);
             if (source is null)
             {
-                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " ledger drop: нет оставшихся граней" + miss);
+                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + (gridOnly ? " ledger drop: остались только оси, их пару меряет другая цепочка" : " ledger drop: нет оставшихся граней") + miss);
                 continue;
             }
 
