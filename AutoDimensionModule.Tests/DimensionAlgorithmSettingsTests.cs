@@ -24,8 +24,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(settings.IsEnabled(DimStep.DupRef));
         Assert.All(settings.DebugEnabled.Values, Assert.False);
         Assert.All(settings.Shown.Values, Assert.False);
-        Assert.False(settings.RoomCategoryShown);
-        Assert.False(settings.DimensionsCategoryShown);
+        Assert.True(settings.RoomCategoryShown);
+        Assert.True(settings.DimensionsCategoryShown);
         settings.DebugEnabled[DimStep.CrossMerge] = true;
         settings.Shown[DimStep.CrossMerge] = true;
         Assert.True(settings.TrySave(path));

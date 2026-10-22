@@ -25,47 +25,12 @@ public sealed class DimensionVisibilityTests
     }
 
     [Fact]
-    public void JournalOnlyStageCanEnableCategoriesButNeverItsLayer()
+    public void JournalOnlyStageNeverShowsItsLayer()
     {
         var visibility = new DimensionVisibility(DimStep.Faces, true, true);
-        var categories = DimensionVisibility.Categories([visibility.DebugEnabled], true, false);
 
         Assert.False(visibility.CanShow);
         Assert.False(visibility.Shown);
-        Assert.True(categories.CanShow);
-        Assert.True(categories.Rooms);
-        Assert.False(categories.Dimensions);
-    }
-
-    [Fact]
-    public void LastDebugClearsCategoriesAndEnablingAgainDoesNotRestoreThem()
-    {
-        var categories = DimensionVisibility.Categories([true, false], true, true);
-        Assert.True(categories.Rooms);
-        Assert.True(categories.Dimensions);
-
-        categories = DimensionVisibility.Categories([false, false], categories.Rooms, categories.Dimensions);
-        Assert.False(categories.CanShow);
-        Assert.False(categories.Rooms);
-        Assert.False(categories.Dimensions);
-
-        categories = DimensionVisibility.Categories([false, true], categories.Rooms, categories.Dimensions);
-        Assert.True(categories.CanShow);
-        Assert.False(categories.Rooms);
-        Assert.False(categories.Dimensions);
-    }
-
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void CategoriesAreIndependentFromEachOtherAndStageVisibility(bool rooms, bool dimensions)
-    {
-        var visibility = new DimensionVisibility(DimStep.Contour, true);
-        var categories = DimensionVisibility.Categories([visibility.DebugEnabled], rooms, dimensions);
-
-        Assert.False(visibility.Shown);
-        Assert.Equal(rooms, categories.Rooms);
-        Assert.Equal(dimensions, categories.Dimensions);
     }
 
     [Fact]
@@ -81,19 +46,6 @@ public sealed class DimensionVisibilityTests
         StepRow lastDebug = rows.Single(static row => row.Step == DimStep.CrossMerge);
         lastDebug.DebugEnabled = true;
         lastDebug.Shown = true;
-        var categories = DimensionVisibility.Categories(rows.Select(static row => row.DebugEnabled), true, true);
-        int categoryUpdates = 0;
-        foreach (StepRow row in rows)
-        {
-            row.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(StepRow.DebugEnabled))
-                {
-                    categoryUpdates++;
-                    categories = DimensionVisibility.Categories(rows.Select(static item => item.DebugEnabled), categories.Rooms, categories.Dimensions);
-                }
-            };
-        }
         int roomStart = rows.FindIndex(static row => DimensionSettingsCatalog.IsRoomStep(row.Step));
         (rows[roomStart], rows[roomStart + 1]) = (rows[roomStart + 1], rows[roomStart]);
         var original = rows.ToDictionary(static row => row.Step);
@@ -108,9 +60,6 @@ public sealed class DimensionVisibilityTests
         Assert.True(rows[^2].Enabled);
         Assert.True(lastDebug.DebugEnabled);
         Assert.True(lastDebug.Shown);
-        Assert.True(categories.Rooms);
-        Assert.True(categories.Dimensions);
-        Assert.Equal(0, categoryUpdates);
     }
 
     [Fact]
@@ -129,13 +78,13 @@ public sealed class DimensionVisibilityTests
             DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
             Assert.Equal(step != DimStep.Faces && loaded.IsEnabled(step), loaded.Shown[step]);
             Assert.Equal(row.Shown, loaded.Shown[step]);
-            Assert.Equal(loaded.IsEnabled(step), loaded.RoomCategoryShown);
+            Assert.True(loaded.RoomCategoryShown);
             Assert.False(loaded.DimensionsCategoryShown);
 
             settings.DebugEnabled[step] = false;
             Assert.True(settings.TrySave(path));
             loaded = DimensionAlgorithmSettings.Load(path);
-            Assert.False(loaded.RoomCategoryShown);
+            Assert.True(loaded.RoomCategoryShown);
             Assert.False(loaded.DimensionsCategoryShown);
             Assert.All(loaded.Shown.Values, Assert.False);
         }

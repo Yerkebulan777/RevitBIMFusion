@@ -314,9 +314,6 @@ internal sealed class DimensionAlgorithmSettings
         {
             DebugEnabled[step] &= IsEnabled(step);
         }
-        var categories = DimensionVisibility.Categories(DebugEnabled.Values, RoomCategoryShown, DimensionsCategoryShown);
-        RoomCategoryShown = categories.Rooms;
-        DimensionsCategoryShown = categories.Dimensions;
 
         foreach (DimStep step in Shown.Keys.ToArray())
         {

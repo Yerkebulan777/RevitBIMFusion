@@ -162,9 +162,9 @@
           <StackPanel>
             <TextBlock Text="Видимость" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <CheckBox x:Name="RoomCategoryBox" Content="Помещения" Margin="4,0,0,8"
-                      ToolTip="Показывать помещения. Доступно при отладке. Границы — в этапе 04." ToolTipService.ShowOnDisabled="True"/>
+                      ToolTip="Показывать помещения. Границы — в этапе 04."/>
             <CheckBox x:Name="DimensionsCategoryBox" Content="Размеры" Margin="4,0,0,0"
-                      ToolTip="Показывать размеры. Доступно при отладке. Линии общих граней — в этапе 13." ToolTipService.ShowOnDisabled="True"/>
+                      ToolTip="Показывать размеры. Линии общих граней — в этапе 13."/>
             <CheckBox x:Name="PlanningBox" Content="План осей" Margin="4,8,0,0"
                       ToolTip="Перед созданием размеров подбирать оси цепочек так, чтобы текст не налезал (пороги «План: …»)."/>
           </StackPanel>

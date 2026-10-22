@@ -21,10 +21,4 @@ internal readonly record struct DimensionVisibility
     internal DimensionVisibility WithDebug(bool enabled) => new(_step, enabled, Shown);
 
     internal DimensionVisibility WithShown(bool shown) => new(_step, DebugEnabled, shown);
-
-    internal static (bool CanShow, bool Rooms, bool Dimensions) Categories(IEnumerable<bool> debugFlags, bool rooms, bool dimensions)
-    {
-        bool canShow = DimensionAlgorithmSettings.AnyDebug(debugFlags);
-        return (canShow, rooms && canShow, dimensions && canShow);
-    }
 }

@@ -51,9 +51,9 @@ public sealed class DimensionStageDebugTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void CategoriesNeedDebug(bool debugEnabled, bool expectedShown)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CategoriesDoNotDependOnDebug(bool debugEnabled)
     {
         string path = Path.Combine(_temp.Create(), "settings.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
@@ -63,8 +63,8 @@ public sealed class DimensionStageDebugTests : IDisposable
         Assert.True(settings.TrySave(path));
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(expectedShown, loaded.RoomCategoryShown);
-        Assert.Equal(expectedShown, loaded.DimensionsCategoryShown);
+        Assert.True(loaded.RoomCategoryShown);
+        Assert.True(loaded.DimensionsCategoryShown);
     }
 
     [Fact]

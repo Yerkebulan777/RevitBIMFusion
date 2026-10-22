@@ -92,10 +92,6 @@ public partial class DimensionSettingsWindow : Window
             DebugEnabled = settings.DebugEnabled[DimStep.Analysis],
             Shown = settings.Shown[DimStep.Analysis],
         });
-        foreach (StepRow row in _steps)
-        {
-            row.PropertyChanged += Step_PropertyChanged;
-        }
     }
 
     private void AddSteps(StageGroup group, string section, DimensionAlgorithmSettings settings)
@@ -111,30 +107,11 @@ public partial class DimensionSettingsWindow : Window
         }
     }
 
-    private void Step_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(StepRow.DebugEnabled))
-        {
-            UpdateCategoryLocks();
-        }
-    }
-
-    private void UpdateCategoryLocks()
-    {
-        var categories = DimensionVisibility.Categories(_steps.Select(static step => step.DebugEnabled),
-            RoomCategoryBox.IsChecked == true, DimensionsCategoryBox.IsChecked == true);
-        RoomCategoryBox.IsEnabled = categories.CanShow;
-        DimensionsCategoryBox.IsEnabled = categories.CanShow;
-        RoomCategoryBox.IsChecked = categories.Rooms;
-        DimensionsCategoryBox.IsChecked = categories.Dimensions;
-    }
-
     private void BindFlags(DimensionAlgorithmSettings settings)
     {
         RoomCategoryBox.IsChecked = settings.RoomCategoryShown;
         DimensionsCategoryBox.IsChecked = settings.DimensionsCategoryShown;
         PlanningBox.IsChecked = settings.PlanningEnabled;
-        UpdateCategoryLocks();
     }
 
     private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
