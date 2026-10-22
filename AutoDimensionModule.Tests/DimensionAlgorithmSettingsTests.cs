@@ -95,6 +95,27 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
+    public void SummaryListsUiNumbersOfDisabledDebugAndShownStages()
+    {
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        int merge = settings.Steps.FindIndex(static state => state.Step == DimStep.CrossMerge);
+        settings.Steps[merge] = settings.Steps[merge] with { Enabled = false };
+        foreach (DimStep step in settings.Shown.Keys.ToArray())
+        {
+            settings.Shown[step] = step == DimStep.Text;
+        }
+
+        settings.DebugEnabled[DimStep.Dimensions] = true;
+        settings.DebugEnabled[DimStep.Text] = true;
+        settings.PlanningEnabled = true;
+        settings.AnalysisEnabled = false;
+        settings.RoomCategoryShown = false;
+        settings.DimensionsCategoryShown = true;
+
+        Assert.Equal("Настройки: выключены 11,15; отладка 13,14; видимость 14; план осей да; категории: помещения нет, размеры да.", settings.Summary());
+    }
+
+    [Fact]
     public void CornerStitchDefaultsToThirtyThroughOneHundredTwentyDegrees()
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();

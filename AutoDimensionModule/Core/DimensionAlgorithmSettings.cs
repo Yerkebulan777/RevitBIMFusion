@@ -70,6 +70,18 @@ internal sealed class DimensionAlgorithmSettings
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
 
+    internal string Summary()
+    {
+        DimStep[] stages = [.. DimensionSettingsCatalog.Stages.Select(static stage => stage.Step)];
+        static string Yes(bool value) => value ? "да" : "нет";
+        static string List(IEnumerable<DimStep> steps) =>
+            string.Join(",", steps.Select(DimensionSettingsCatalog.Number).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "—";
+        return $"Настройки: выключены {List(stages.Where(step => !IsEnabled(step)))}; " +
+            $"отладка {List(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
+            $"видимость {List(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
+            $"план осей {Yes(PlanningEnabled)}; категории: помещения {Yes(RoomCategoryShown)}, размеры {Yes(DimensionsCategoryShown)}.";
+    }
+
     public bool AnalysisEnabled { get; set; } = AnalysisThisSession;
 
     public static bool AnalysisThisSession { get; set; }

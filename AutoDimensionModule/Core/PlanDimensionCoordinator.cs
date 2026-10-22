@@ -45,6 +45,7 @@ public static class PlanDimensionCoordinator
             doc.Application.ShortCurveTolerance);
         algorithm.Apply();
         LogManager.MinimumLevel = algorithm.AnyDebugEnabled ? LogLevel.Debug : LogLevel.Information;
+        _logger.LogInformation("{Settings}", algorithm.Summary());
 
         try
         {
