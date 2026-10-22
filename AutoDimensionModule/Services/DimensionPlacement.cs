@@ -89,7 +89,8 @@ internal static class DimensionPlacement
             }
 
             HashSet<ElementId> accepted = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
-            for (int k = 0; k < keep.Length; k++)
+            // С одной ссылкой размер в Revit не отправляется — ось не запрошена и не отвергнута.
+            for (int k = 0; k < keep.Length && references.Count >= 2; k++)
             {
                 if (keep[k] && chainReferences.Faces[k].Host == WitnessHost.Grid)
                 {
