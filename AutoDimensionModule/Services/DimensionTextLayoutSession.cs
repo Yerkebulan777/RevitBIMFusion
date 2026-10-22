@@ -45,6 +45,8 @@ internal sealed class DimensionTextLayoutSession(
 
     internal void Remember(Dimension dimension, TextLayoutChainAxes textAxes, ChainFact? landed = null) => _created.Add(new CreatedChain(dimension, textAxes, landed));
 
+    internal IEnumerable<ChainFact> Landed => _created.Select(static chain => chain.Landed).OfType<ChainFact>();
+
     internal int DrawTextContours(ViewPlan view, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         Document doc = view.Document;

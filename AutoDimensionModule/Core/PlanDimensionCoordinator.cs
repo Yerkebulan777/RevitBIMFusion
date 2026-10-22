@@ -252,13 +252,13 @@ public static class PlanDimensionCoordinator
                     lockedOutlines,
                     logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
                     verifyRooms: algorithm.AnalysisEnabled);
-                (PlanKey Key, int Labels)? planForecast = null;
+                (PlanKey Key, int Labels, HashSet<PlanMeasure> R0)? planForecast = null;
                 if (algorithm.PlanningEnabled)
                 {
-                    (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels) = DimensionRunProfile.Time(
+                    (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, HashSet<PlanMeasure> r0) = DimensionRunProfile.Time(
                         "План размещения",
                         () => DimensionPlan.Run(doc, session, perimeterLines, roomLines, prepared, run));
-                    planForecast = (forecastKey, forecastLabels);
+                    planForecast = (forecastKey, forecastLabels, r0);
                 }
 
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
@@ -293,12 +293,19 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", textLayout.Solve);
-                if (planForecast is (PlanKey expected, int expectedLabels))
+                if (planForecast is (PlanKey expected, int expectedLabels, HashSet<PlanMeasure> r0Expected))
                 {
+                    PlanMeasure[] lost = PlanCoverage.Lost(r0Expected, PlanCoverage.Measures(textLayout.Landed));
                     _logger.LogInformation(
-                        "План размещения, сверка: прогноз U {ForecastU}, подписей {ForecastLabels}; факт U {FactU}, подписей {FactLabels}{Regress}.",
-                        expected.U, expectedLabels, solved.UnresolvedCount, solved.Placements.Length,
-                        solved.UnresolvedCount != expected.U || solved.Placements.Length != expectedLabels ? " — расхождение (plan-regress)" : string.Empty);
+                        "План размещения, сверка: прогноз U {ForecastU}, подписей {ForecastLabels}, R0 {ForecastR0}; факт U {FactU}, подписей {FactLabels}, R0 {FactR0}{Regress}.",
+                        expected.U, expectedLabels, expected.H, solved.UnresolvedCount, solved.Placements.Length, r0Expected.Count - lost.Length,
+                        solved.UnresolvedCount != expected.U || solved.Placements.Length != expectedLabels || lost.Length > 0 ? " — расхождение (plan-regress)" : string.Empty);
+                    if (lost.Length > 0)
+                    {
+                        _logger.LogWarning(
+                            "План размещения: после NewDimension потеряно R0 {Lost} из {Total}: {Measures}.",
+                            lost.Length, r0Expected.Count, string.Join(", ", lost.Take(10)));
+                    }
                 }
                 if (algorithm.AnalysisEnabled)
                 {

@@ -22,7 +22,7 @@ internal static class DimensionPlan
         internal int Shift(int axis) => (int)Math.Round(Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm);
     }
 
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels) Run(
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, HashSet<PlanMeasure> R0) Run(
         Document document,
         DimensionTextLayoutSession session,
         List<DimLine> perimeterLines,
@@ -135,7 +135,7 @@ internal static class DimensionPlan
             forecastLabels = simulator.LastLabels;
         }
 
-        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, forecastLabels);
+        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, forecastLabels, simulator.R0);
     }
 
     private static List<DimLine> Apply(List<DimLine> lines, Dictionary<int, double> moved) =>

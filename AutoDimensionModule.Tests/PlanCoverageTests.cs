@@ -48,6 +48,15 @@ public class PlanCoverageTests
         Assert.Equal([new PlanMeasure(true, 1, 0, 2, 625)], PlanCoverage.Lost(r0, split));
     }
 
+    [Fact]
+    public void LeaveOneOutAfterNewDimensionLosesBothAdjacentMeasures()
+    {
+        HashSet<PlanMeasure> r0 = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(300, 2), Face(600, 3))]);
+        HashSet<PlanMeasure> landed = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(600, 3))]);
+
+        Assert.Equal([new PlanMeasure(true, 1, 0, 2, 300), new PlanMeasure(true, 2, 300, 3, 600)], PlanCoverage.Lost(r0, landed));
+    }
+
     private static ChainFact Chain(double dx, double dy, params WitnessFact[] witnesses)
         => new(0, false, dx, dy, 0, witnesses, [], 3000, string.Empty, 0);
 
