@@ -19,6 +19,7 @@ namespace RevitBIMFusion;
 public sealed class Application : ExternalApplication
 {
     private Autodesk.Revit.UI.ExternalEvent? _workerEvent;
+    private DateTime? _workerRaiseDeadline;
 
     public override void OnStartup()
     {
@@ -37,6 +38,13 @@ public sealed class Application : ExternalApplication
                 _workerEvent = Autodesk.Revit.UI.ExternalEvent.Create(new WorkerEventHandler());
                 Application.Idling += RaiseWorkerEvent;
             }
+            else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar)))
+            {
+                ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+                logger.LogCritical("REVITBIMFUSION_TASK_FILE is set but cannot be read; closing Revit");
+                LogManager.Shutdown();
+                RevitFileHelper.CloseRevitApplication(null);
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -53,7 +61,7 @@ public sealed class Application : ExternalApplication
         IReadOnlyList<string> missing;
         try
         {
-            missing = AssemblyResolver.FindMissingDependencies(PdfFilesMerger.AssemblyNames);
+            missing = AssemblyResolver.FindMissingDependencies(PdfFilesMerger.AssemblyNames, PdfFilesMerger.AssemblyNames);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -69,16 +77,22 @@ public sealed class Application : ExternalApplication
 
         logger.LogCritical("Deploy incomplete in {Dir}, missing: {Missing}", addinDir, string.Join(", ", missing));
 
-        if (!TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
-        {
-            return;
-        }
-
         string message = $"RevitBIMFusion: неполная установка add-in.\n\n"
             + $"Не найдены сборки: {string.Join(", ", missing)}\n\n"
             + "Пересоберите и переустановите add-in (при закрытом Revit).";
 
-        WriteHeadlessFailure(taskFilePath!, message, logger);
+        bool headless = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar));
+        if (!headless)
+        {
+            _ = TaskDialog.Show("RevitBIMFusion", message);
+            return;
+        }
+
+        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        {
+            WriteHeadlessFailure(taskFilePath!, message, logger);
+        }
+
         LogManager.Shutdown();
         RevitFileHelper.CloseRevitApplication(null);
     }
@@ -100,8 +114,35 @@ public sealed class Application : ExternalApplication
 
     private void RaiseWorkerEvent(object? sender, IdlingEventArgs e)
     {
+        if (_workerEvent is null)
+        {
+            Application.Idling -= RaiseWorkerEvent;
+            return;
+        }
+
+        ExternalEventRequest request = _workerEvent.Raise();
+        if (request is ExternalEventRequest.Accepted or ExternalEventRequest.Pending)
+        {
+            Application.Idling -= RaiseWorkerEvent;
+            return;
+        }
+
+        _workerRaiseDeadline ??= DateTime.UtcNow.AddSeconds(30);
+        if (DateTime.UtcNow < _workerRaiseDeadline)
+        {
+            return;
+        }
+
         Application.Idling -= RaiseWorkerEvent;
-        _ = _workerEvent!.Raise();
+        ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+        logger.LogCritical("Worker external event was not accepted within 30 seconds; closing Revit");
+        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        {
+            WriteHeadlessFailure(taskFilePath!, "RevitBIMFusion: не удалось запустить обработчик задания (Revit занят).", logger);
+        }
+
+        LogManager.Shutdown();
+        RevitFileHelper.CloseRevitApplication(null);
     }
 
 
@@ -192,12 +233,16 @@ file sealed class WorkerEventHandler : IExternalEventHandler
     {
         ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
 
-        if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+        if (!TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
         {
-            WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
-            Result result = handler.Execute(application, taskFilePath!, out string message);
-            logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
+            logger.LogCritical("Headless worker started without a readable task file; closing Revit");
+            RevitFileHelper.CloseRevitApplication(application);
+            return;
         }
+
+        WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
+        Result result = handler.Execute(application, taskFilePath!, out string message);
+        logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
     }
 
     public string GetName() => "RevitBIMFusion.Worker";

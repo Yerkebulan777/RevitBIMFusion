@@ -168,7 +168,7 @@ public static class SheetModelHelper
             }
         }
 
-        return hasDigit && decimal.TryParse(normalized.ToString(), SheetNumberStyles, CultureInfo.InvariantCulture, out decimal number) && number <= MaxValidSheetNumber;
+        return hasDigit && decimal.TryParse(normalized.ToString(), SheetNumberStyles, CultureInfo.InvariantCulture, out decimal number) && number < MaxValidSheetNumber;
     }
 
 

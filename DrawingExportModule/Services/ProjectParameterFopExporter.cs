@@ -37,7 +37,7 @@ internal sealed class ProjectParameterFopExporter(ILogger logger)
         {
             File.WriteAllText(temporaryPath, FopSerializer.Serialize(definitions), FopSerializer.FileEncoding);
             EnsureReadable(application, temporaryPath);
-            File.Copy(temporaryPath, filePath, overwrite: true);
+            FileCleaner.MoveOver(temporaryPath, filePath);
         }
         finally
         {

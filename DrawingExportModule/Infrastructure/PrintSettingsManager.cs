@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Logging;
+using DrawingExportModule.Infrastructure.Printers;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -16,15 +17,20 @@ public static class PrintSettingsManager
         PrintManager printManager = doc.PrintManager;
 
         PaperSize revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
+        string settingName = $"{paperSize.PaperName}-{orientation}";
 
         ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
 
-        string settingName = $"{paperSize.PaperName}-{orientation}";
-
-        SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, () => ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled));
+        ApplyWithInvariant(doc, printManager, expectedPrinterName, () =>
+        {
+            ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
+        });
 
         _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", settingName, revitPaperSize.Name, printManager.PrinterName);
     }
+
+
+    public static void RestoreAbandonedVirtualPrinters() => Pdf24VirtualPrinter.RestoreAbandoned(_logger);
 
 
     private static void ConfigureInSession(PrintManager printManager, PaperSize revitPaperSize, PageOrientationType orientation, bool isColorEnabled)
@@ -39,7 +45,6 @@ public static class PrintSettingsManager
         printParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
 
         printManager.PrintRange = PrintRange.Current;
-
         printManager.PrintSetup.CurrentPrintSetting = printSetting;
     }
 
@@ -70,38 +75,6 @@ public static class PrintSettingsManager
         }
     }
 
-
-    private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName, string expectedPrinterName, Action configureInSession)
-    {
-        SaveAs(doc, printManager, settingName);
-
-        ApplyWithInvariant(doc, printManager, expectedPrinterName, () =>
-        {
-            configureInSession();
-            SaveAs(doc, printManager, settingName);
-        });
-    }
-
-
-    private static void SaveAs(Document doc, PrintManager printManager, string settingName)
-    {
-        PrintSetting? existing = new FilteredElementCollector(doc)
-            .OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
-            .FirstOrDefault(p => p.Name == settingName);
-
-        if (!TransactionHelper.CreateTransaction(doc, "RBF print setting", () =>
-        {
-            if (existing is not null)
-            {
-                _ = doc.Delete(existing.Id);
-            }
-
-            _ = printManager.PrintSetup.SaveAs(settingName);
-        }))
-        {
-            throw new InvalidOperationException("RBF print setting transaction did not complete");
-        }
-    }
 
     public static void EnsureSelected(PrintManager printManager, string printerName)
     {
@@ -164,5 +137,63 @@ public static class PrintSettingsManager
         }
 
         throw new KeyNotFoundException($"Paper size '{paperName}' not found in current print driver.");
+    }
+}
+
+public sealed class PrintManagerState
+{
+    private readonly string _printerName;
+    private readonly bool _printToFile;
+    private readonly string _printToFileName;
+    private readonly PrintRange _printRange;
+    private readonly IPrintSetting? _setting;
+
+    private PrintManagerState(PrintManager printManager)
+    {
+        _printerName = printManager.PrinterName;
+        _printToFile = printManager.PrintToFile;
+        _printToFileName = printManager.PrintToFileName;
+        _printRange = printManager.PrintRange;
+        _setting = printManager.PrintSetup.CurrentPrintSetting;
+    }
+
+    public static PrintManagerState? TryCapture(Document doc, ILogger logger)
+    {
+        try
+        {
+            return new PrintManagerState(doc.PrintManager);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogWarning(ex, "Print settings capture failed");
+            return null;
+        }
+    }
+
+    public void Restore(Document doc, ILogger logger)
+    {
+        try
+        {
+            PrintManager printManager = doc.PrintManager;
+            printManager.PrintRange = _printRange;
+            printManager.PrintToFile = _printToFile;
+            printManager.PrintToFileName = _printToFileName;
+
+            if (!string.Equals(printManager.PrinterName, _printerName, StringComparison.OrdinalIgnoreCase))
+            {
+                printManager.SelectNewPrintDriver(_printerName);
+            }
+
+            if (_setting is not null)
+            {
+                printManager.PrintSetup.CurrentPrintSetting = _setting;
+            }
+
+            _ = TransactionHelper.CreateTransaction(doc, "Restore print settings", printManager.Apply, logger);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogWarning(ex, "Print settings restore failed");
+        }
     }
 }

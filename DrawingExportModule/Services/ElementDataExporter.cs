@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
@@ -41,7 +42,16 @@ internal sealed class ElementDataExporter(ILogger logger)
             groups,
             totalElements);
 
-        File.WriteAllText(outputPath, markdown);
+        string temporaryPath = outputPath + ".tmp";
+        try
+        {
+            File.WriteAllText(temporaryPath, markdown);
+            FileCleaner.MoveOver(temporaryPath, outputPath);
+        }
+        finally
+        {
+            FileCleaner.DeleteExistsFile(temporaryPath, logger, LogLevel.Warning);
+        }
 
         logger.LogInformation("Element data exported: {Path} ({Groups} groups, {Count} elements, {Sheets} sheets)",
             outputPath, groups.Count, totalElements, sheets.Count);

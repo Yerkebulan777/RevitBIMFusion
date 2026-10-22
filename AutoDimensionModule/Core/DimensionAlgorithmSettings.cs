@@ -284,14 +284,7 @@ internal sealed class DimensionAlgorithmSettings
             }
 
             document.Save(temp);
-            if (File.Exists(path))
-            {
-                File.Replace(temp, path, null);
-            }
-            else
-            {
-                File.Move(temp, path);
-            }
+            FileCleaner.MoveOver(temp, path);
 
             return true;
         }

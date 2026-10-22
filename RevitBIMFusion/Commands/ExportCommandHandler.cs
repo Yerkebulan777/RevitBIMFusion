@@ -3,7 +3,6 @@ using CommonUtils.Logging;
 using DrawingExportModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Commands;
-using RevitUtils.Failures;
 using RevitUtils.Helpers;
 using WorkerBridge.Core;
 using WorkerBridge.Services;
@@ -25,12 +24,7 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
 
         LogManager.Initialize(request.RevitFileName, exportType.ToString());
 
-        ExportResult result;
-
-        using (var dialogMonitor = new RevitDialogMonitor(commandData.Application, logger))
-        {
-            result = exportCoordinator.Export(uidoc, request);
-        }
+        ExportResult result = exportCoordinator.Export(uidoc, request);
 
         ResultFile outcome = ResultFileMapper.FromExport(result, FilePathHelper.GetCentralModelPath(uidoc.Document), []);
         (Result revitResult, message) = Present(outcome);

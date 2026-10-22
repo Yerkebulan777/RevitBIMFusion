@@ -62,6 +62,16 @@ public static class TaskFileParser
         {
             throw new InvalidDataException("TaskFile.resultFilePath is required.");
         }
+
+        if (!Path.IsPathRooted(task.FilePath))
+        {
+            throw new InvalidDataException("TaskFile.filePath must be an absolute path.");
+        }
+
+        if (!Path.IsPathRooted(task.ResultFilePath))
+        {
+            throw new InvalidDataException("TaskFile.resultFilePath must be an absolute path.");
+        }
     }
 }
 

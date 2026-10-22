@@ -10,7 +10,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
     private const double HundredthInchToUm = 254d;
-    private const int TimeoutMs = 100;
+    private const int TimeoutMs = 30_000;
 
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
     {
@@ -80,19 +80,30 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
     {
         using var mutex = new Mutex(false, GlobalMutexName);
 
-        if (mutex.WaitOne(TimeSpan.FromMilliseconds(TimeoutMs)))
+        bool acquired;
+        try
         {
-            try
-            {
-                return TryAddForm(printerName, formatName, minUm, maxUm);
-            }
-            finally
-            {
-                mutex.ReleaseMutex();
-            }
+            acquired = mutex.WaitOne(TimeSpan.FromMilliseconds(TimeoutMs));
+        }
+        catch (AbandonedMutexException)
+        {
+            // The previous Revit process died while holding the mutex; this thread now owns it.
+            acquired = true;
         }
 
-        return false;
+        if (!acquired)
+        {
+            return false;
+        }
+
+        try
+        {
+            return TryAddForm(printerName, formatName, minUm, maxUm);
+        }
+        finally
+        {
+            mutex.ReleaseMutex();
+        }
     }
 
 

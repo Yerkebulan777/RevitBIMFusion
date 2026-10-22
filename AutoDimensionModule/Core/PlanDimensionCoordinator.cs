@@ -115,9 +115,7 @@ public static class PlanDimensionCoordinator
             }
         }
 
-        List<DimLine> markedRooms = [.. selection.Lines.Take(rooms.Count).Select(static item => item.Line)];
-        List<DimLine> markedPerimeter = [.. selection.Lines.Skip(rooms.Count).Select(static item => item.Line)];
-        DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
+        DimLineJournal.Snap(DimLineStyles.DupRef, selection.Rooms, selection.Perimeter);
         return (selection.Rooms, selection.Perimeter);
     }
 

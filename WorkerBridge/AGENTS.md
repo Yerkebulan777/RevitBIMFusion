@@ -6,7 +6,7 @@ Headless-адаптер `TaskFile`/`ResultFile`; команда — `IWorkerComm
 
 - `WorkerCommandHandler` резолвит `IWorkerCommand` и пишет `ResultFile`. `ExportWorkerCommand`: fresh-skip → TEMP RVT → `TaskExecutor` (detach, `LinkHelper`, SaveAs TEMP, `ExportCoordinator`). `ResaveWorkerCommand` (RESAVE): без fresh-skip, `DocumentResaver` = detach + `RevitFileHelper.SaveAs`. `ResultFileMapper`: `ExportResult` → `ResultFile` (и лента). `TaskFilePathResolver`: `REVITBIMFUSION_TASK_FILE`.
 
-Поток: env → `OnStartup` → `Idling` → `ExternalEvent` → `Execute(isHeadless: true)` → ResultFile → удалить TaskFile → `ShutdownAndDiscardIfClean` → закрыть Revit. ExternalEvent — потому что `Idling` не меняет `ActiveView` ([хост](../RevitBIMFusion/AGENTS.md)). Папка лога — `CommandText` найденной команды (`UNSUPPORTED`, если неизвестна), не сырой XML.
+Поток: env → `OnStartup` → `Idling` → `ExternalEvent` → `Execute(isHeadless: true)` → ResultFile → удалить TaskFile → `ShutdownAndDiscardIfClean` → закрыть Revit. ExternalEvent — потому что `Idling` не меняет `ActiveView` ([хост](../RevitBIMFusion/AGENTS.md)). Если TaskFile пропал или ExternalEvent не принят за 30 с — ResultFile (когда путь известен) и закрытие Revit: headless-процесс не остаётся открытым. Папка лога — `CommandText` найденной команды (`UNSUPPORTED`, если неизвестна), не сырой XML.
 
 - Не `Revit.exe /command "WORKER"`: Revit откроет это как файл.
 - Worker-режим = задан `REVITBIMFUSION_TASK_FILE` процесса: абсолютный `.xml`, файл есть, `Path.GetFullPath` = вход.

@@ -32,7 +32,49 @@ public static class LogManager
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();
         Archive(logPath);
+        logPath = ResolveAvailablePath(logPath);
         _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
+    }
+
+
+    internal static string ResolveAvailablePath(string logPath)
+    {
+        if (CanOpenExclusive(logPath))
+        {
+            return logPath;
+        }
+
+        string? directory = Path.GetDirectoryName(logPath);
+        if (string.IsNullOrEmpty(directory))
+        {
+            return logPath;
+        }
+
+        string stem = Path.GetFileNameWithoutExtension(logPath);
+        for (int suffix = 1; suffix <= 99; suffix++)
+        {
+            string candidate = Path.Combine(directory, $"{stem} ({suffix}).log");
+            if (CanOpenExclusive(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return logPath;
+    }
+
+
+    private static bool CanOpenExclusive(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static void Archive(string logPath)

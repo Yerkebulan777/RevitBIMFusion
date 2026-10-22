@@ -53,10 +53,20 @@ public static class ViewHelper
 
 
     public static bool TryOpenZoomAndRefreshSheet(UIDocument uidoc, ViewSheet sheet, out string? failureReason, ILogger? logger = null)
+        => TryOpenZoomAndRefreshSheet(uidoc, sheet, out failureReason, out _, logger);
+
+
+    public static bool TryOpenZoomAndRefreshSheet(
+        UIDocument uidoc,
+        ViewSheet sheet,
+        out string? failureReason,
+        out IReadOnlyList<ElementId> hiddenIds,
+        ILogger? logger = null)
     {
         failureReason = null;
+        hiddenIds = [];
 
-        if (!TitleBlockHelper.TryPrepareSheetLayout(uidoc.Document, sheet, logger, out failureReason))
+        if (!TitleBlockHelper.TryPrepareSheetLayout(uidoc.Document, sheet, logger, out failureReason, out hiddenIds))
         {
             return false;
         }
