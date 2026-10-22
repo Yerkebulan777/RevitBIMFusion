@@ -44,13 +44,15 @@ internal static class PlanCoverage
 
     internal static string Explain(PlanMeasure measure, IReadOnlyList<ChainFact> r0, IReadOnlyList<ChainFact> landed)
     {
-        string before = string.Join(" ", r0.Where(fact => Measures([fact]).Contains(measure)).Select(static fact => "#" + fact.TraceId).DefaultIfEmpty("—"));
+        HashSet<int> owners = [.. r0.Where(fact => Measures([fact]).Contains(measure)).Select(static fact => fact.TraceId)];
+        string before = string.Join(" ", owners.Select(static id => "#" + id).DefaultIfEmpty("—"));
         return $"{measure}: R0 {before}; факт: {Where(measure.A)}; {Where(measure.B)}";
 
         string Where((long Along, long Host) face)
         {
             string[] places = [.. landed
                 .Where(fact => IsHorizontal(fact) == measure.Horizontal)
+                .OrderBy(fact => !owners.Contains(fact.TraceId))
                 .Select(fact => (fact.TraceId, Faces: Faces(fact)))
                 .Select(chain => (chain.TraceId, chain.Faces, Index: Array.IndexOf(chain.Faces, face)))
                 .Where(static chain => chain.Index >= 0)
