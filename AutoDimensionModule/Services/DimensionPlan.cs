@@ -19,7 +19,7 @@ internal static class DimensionPlan
 
     private sealed record Chain(int Request, DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
-        internal int Shift(int axis) => (int)Math.Round(Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm);
+        internal double Shift(int axis) => Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm;
 
         internal double ShiftMm(int axis) => Sign * (AxesMm[axis] - AxesMm[0]);
 
@@ -107,7 +107,7 @@ internal static class DimensionPlan
                 {
                     double shiftMm = chain.ShiftMm(result.Choice[j]);
                     moved[chain.Line.TraceId] = shiftMm;
-                    DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan: ось +{chain.Shift(result.Choice[j])} ряд(а) ({Format(shiftMm)} мм); группа {Describe(result.Baseline)} → {Describe(result.Key)}, stop={result.Stop}");
+                    DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм); группа {Describe(result.Baseline)} → {Describe(result.Key)}, stop={result.Stop}");
                 }
             }
         }
@@ -165,24 +165,57 @@ internal static class DimensionPlan
         for (int k = 1; k <= DimensionThresholds.PlanAxisRows; k++)
         {
             double shiftMm = k * chain.RowPitchMm;
-            double p = p0 + (chain.Sign * shiftMm);
-            string? why =
-                fact.Witnesses.Any(witness => Side(witness, p) != Side(witness, p0)) ? "crosses"
-                : BodyHits(chain, p) > baseHits ? "body"
-                : !line.IsPerimeter && line.WallAxisGapMm != int.MaxValue && line.WallAxisGapMm - shiftMm < frontMinMm ? "wall"
-                : line.IsPerimeter && !PlanWallAxes.WithinWallAxes(line.WallAxes ?? [], line.PerpOffset + UnitManager.MmToFoot(shiftMm)) ? "wall"
-                : baseInRooms && session.RoomOf(Middle(fact, p)) is var room && !line.Rooms.Any(r => r.Id == room) ? "room"
-                : null;
-            if (why is not null)
+            if (Reject(shiftMm) is { } why)
             {
                 DimLineJournal.Note(DimLineJournal.Dimensions, $"#{line.TraceId} plan axis +{k}: {why}");
+                if (k == 1)
+                {
+                    // Полшага — когда целый ряд запрещён: те же проверки, подписи встают между рядами соседей.
+                    string? half = Reject(shiftMm / 2);
+                    DimLineJournal.Note(DimLineJournal.Dimensions, $"#{line.TraceId} plan axis +0.5: {half ?? "принята"}");
+                    if (half is null)
+                    {
+                        axes.Add(p0 + (chain.Sign * shiftMm / 2));
+                    }
+                }
+
                 break;
             }
 
-            axes.Add(p);
+            axes.Add(p0 + (chain.Sign * shiftMm));
         }
 
         return [.. axes];
+
+        string? Reject(double shiftMm)
+        {
+            double p = p0 + (chain.Sign * shiftMm);
+            foreach (WitnessFact witness in fact.Witnesses)
+            {
+                if (Side(witness, p) != Side(witness, p0))
+                {
+                    double edge = new[] { witness.PerpMinMm, witness.PerpMaxMm }.First(bound => (bound - p0) * (bound - p) <= 0);
+                    return $"crosses — грань {witness.HostId}@{Format(witness.AlongMm)}, выход {Format(Math.Abs(p - edge))} мм";
+                }
+            }
+
+            if (BodyHits(chain, p) is var hits && hits > baseHits)
+            {
+                return $"body — препятствий {hits} > {baseHits}";
+            }
+
+            if (!line.IsPerimeter && line.WallAxisGapMm != int.MaxValue && line.WallAxisGapMm - shiftMm < frontMinMm)
+            {
+                return $"wall — зазор {Format(line.WallAxisGapMm - shiftMm)} мм, нужно {Format(frontMinMm)} мм";
+            }
+
+            if (line.IsPerimeter && !PlanWallAxes.WithinWallAxes(line.WallAxes ?? [], line.PerpOffset + UnitManager.MmToFoot(shiftMm)))
+            {
+                return "wall — за осями стен периметра";
+            }
+
+            return baseInRooms && session.RoomOf(Middle(fact, p)) is var room && !line.Rooms.Any(r => r.Id == room) ? "room" : null;
+        }
     }
 
     private static int Side(WitnessFact witness, double perpMm) => Math.Sign((perpMm - witness.PerpMinMm) * (perpMm - witness.PerpMaxMm));
@@ -382,7 +415,7 @@ internal static class DimensionPlan
             return [.. byChain.OrderByDescending(static item => item.Value.Count).ThenBy(item => chains[item.Key].Line.TraceId)
                 .Select(item => $"{Name(item.Key)} подписей {item.Value.Count} ← {(item.Value.Blockers.Count == 0 ? "—" : string.Join(", ", item.Value.Blockers.Select(Name)))}")];
 
-            string Name(int chain) => $"#{chains[chain].Line.TraceId} (ось {axes[chain]} из {chains[chain].AxesMm.Length - 1})";
+            string Name(int chain) => $"#{chains[chain].Line.TraceId} (ось +{Format(chains[chain].Shift(axes[chain]))} из +{Format(chains[chain].Shift(chains[chain].AxesMm.Length - 1))})";
         }
 
         private static int ObstacleHits(Chain owner, LabelQuad frame)
