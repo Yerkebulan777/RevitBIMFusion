@@ -277,8 +277,10 @@ internal static class ReferenceLedger
             {
                 if (DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId) < 0)
                 {
-                    double shift = other.Witnesses.Where(found => found.HostId == witness.HostId).Min(found => Math.Abs(found.AlongMm - witness.AlongMm));
-                    return "грань " + Face(witness) + " у соседа сдвинута вдоль на " + Mm(shift) + " мм";
+                    double shift = other.Witnesses.Where(found => found.HostId == witness.HostId)
+                        .Select(found => found.AlongMm - witness.AlongMm).OrderBy(Math.Abs).First();
+                    return "грань " + Face(witness) + " у соседа сдвинута вдоль на " + Mm(shift) + " мм, поперёк "
+                        + Mm(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм" + (DimensionAnalysis.AreNeighbours(chain, other) ? "" : ", не сосед");
                 }
             }
 
