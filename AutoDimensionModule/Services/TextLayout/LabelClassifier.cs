@@ -105,7 +105,7 @@ internal static class LabelClassifier
             {
                 double before = labels[order[pos - 1]].Length;
                 double after = labels[order[pos + 1]].Length;
-                if (Math.Max(before, after) >= LabelLayoutConfig.MinLineNeighborLength)
+                if (LabelLayoutConfig.IsLineNeighbor(Math.Max(before, after)))
                 {
                     AlongDirection toward = before == after ? AwayFromChainCenter(chain, pos)
                         : before > after ? AlongDirection.Negative : AlongDirection.Positive;
@@ -123,7 +123,7 @@ internal static class LabelClassifier
                 int neighbor = order[pos == group.First ? pos - 1 : pos + 1];
                 roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, outward)
                 {
-                    LineDirections = labels[neighbor].Length >= LabelLayoutConfig.MinLineNeighborLength ? outward : AlongDirection.None,
+                    LineDirections = LabelLayoutConfig.IsLineNeighbor(labels[neighbor].Length) ? outward : AlongDirection.None,
                     LineNeighborIndex = neighbor,
                     GroupEdge = true,
                 };

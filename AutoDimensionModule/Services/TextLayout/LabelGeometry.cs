@@ -198,7 +198,7 @@ internal static class LabelGeometry
         LayoutLabel label = report.Inputs[i];
         string room = label.StaysInRoom is null ? "нет" : label.StaysInRoom == LayoutLabel.AnyPoint ? "любое" : "своё";
         return "порядок " + Rank(report, i)
-            + ", роль " + role.Kind + " к=" + role.AlongPreference + (role.IgnoresRoom ? " игнор-помещения" : string.Empty)
+            + ", роль " + role.Kind + " к=" + role.AlongPreference + " на линии " + role.LineDirections + (role.IgnoresRoom ? " игнор-помещения" : string.Empty)
             + (role.GroupEdge ? " край-группы" : string.Empty) + (role.StackGroupId > 0 ? " столбик" : string.Empty)
             + ", помещение " + room + (label.HasRoomAlong ? " вдоль " + label.RoomAlong : string.Empty)
             + ", препятствий " + report.Obstacles[i].Count;

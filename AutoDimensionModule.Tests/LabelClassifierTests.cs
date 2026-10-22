@@ -84,6 +84,34 @@ public sealed class LabelClassifierTests
         Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[7]);
     }
 
+    [Theory]
+    [InlineData(2999.999, true)]
+    [InlineData(3000.0, true)]
+    [InlineData(3000.001, true)]
+    [InlineData(2999.6, true)]
+    [InlineData(2999.4, false)]
+    public void LineNeighborLengthIsComparedRoundedToMillimetre(double neighborMm, bool onLine)
+    {
+        double neighbor = RevitUtils.Helpers.UnitManager.MmToFoot(neighborMm);
+        LabelRole[] edge = LabelClassifier.Classify(
+        [
+            Label(0, sequence: 0, length: 0.1, width: 0.5),
+            Label(1, sequence: 1, length: neighbor, width: 0.5),
+            Label(2, sequence: 2, length: 0.1, width: 0.5),
+            Label(3, sequence: 3, length: 0.1, width: 0.5),
+        ]);
+        LabelRole[] single = LabelClassifier.Classify(
+        [
+            Label(0, sequence: 0, length: neighbor, width: 0.5),
+            Label(1, sequence: 1, length: 0.1, width: 0.5),
+            Label(2, sequence: 2, length: 1, width: 0.5),
+        ]);
+
+        Assert.True(edge[2].GroupEdge);
+        Assert.Equal(onLine ? AlongDirection.Negative : AlongDirection.None, edge[2].LineDirections);
+        Assert.Equal(onLine ? LabelKind.LineShort : LabelKind.RowShort, single[1].Kind);
+    }
+
     private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0, double x = double.NaN) =>
         Label(id, chainId: 0, sequence, length, width, x);
 

@@ -162,7 +162,7 @@ public sealed class LabelGeometryTests
             LabelGeometry.PlacedOnlyInForecast(forecast, fact));
         (int count, string[] lines) = LabelGeometry.InputDiff(forecast, fact, max: 5);
         Assert.Equal(1, count);
-        Assert.Equal(["#48@3412: прогноз порядок 1, роль Fit к=None, помещение любое, препятствий 0; факт порядок 2, роль Fit к=None, помещение любое, препятствий 2"], lines);
+        Assert.Equal(["#48@3412: прогноз порядок 1, роль Fit к=None на линии None, помещение любое, препятствий 0; факт порядок 2, роль Fit к=None на линии None, помещение любое, препятствий 2"], lines);
     }
 
     [Fact]
