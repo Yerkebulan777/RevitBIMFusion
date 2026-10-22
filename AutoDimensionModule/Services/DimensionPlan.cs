@@ -15,8 +15,7 @@ internal static class DimensionPlan
     private const double BodyHalfThicknessMm = 1;
     private const double ObstacleCellFt = 5;
 
-    // Принятый ход на TEST_AR1_M3 всегда был в первой тройке отсева (winnerRank ≤ 2).
-    private const int TrialMoves = 3;
+    private const int TrialMoves = int.MaxValue;
 
     private sealed record Chain(int Request, DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
