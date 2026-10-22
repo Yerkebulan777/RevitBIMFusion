@@ -85,6 +85,21 @@ public sealed class LabelGeometryTests
         Assert.Equal(planned.Frame.HalfWidth, read.Frame.HalfWidth);
     }
 
+    [Fact]
+    public void ConflictNamesListEachPairOnceAndDiffKeepsRepeats()
+    {
+        LabelCandidate first = Box(0, 0, 2, 1);
+        LabelCandidate second = Box(1, 0, 3, 1);
+        LabelQuad[] obstacles = [LabelQuad.FromBox(new XyBox(0.5, 0, 0.6, 5)), LabelQuad.FromBox(new XyBox(2.5, 0, 2.6, 5))];
+
+        string[] names = LabelGeometry.ConflictNames([first, second], ["#2@10", "#1@20"], (_, candidate) => LabelGeometry.ObstacleHits(candidate.Frame, obstacles));
+
+        Assert.Equal(["#1@20×#2@10", "#1@20×препятствие", "#2@10×препятствие"], names);
+        (string[] onlyForecast, string[] onlyFact) = LabelGeometry.ConflictDiff(["a", "b", "b"], ["b", "c"]);
+        Assert.Equal(["a", "b"], onlyForecast);
+        Assert.Equal(["c"], onlyFact);
+    }
+
     private static LabelCandidate Box(double minX, double minY, double maxX, double maxY)
     {
         var box = new XyBox(minX, minY, maxX, maxY);

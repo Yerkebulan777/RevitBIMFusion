@@ -179,10 +179,14 @@ internal sealed class DimensionTextLayoutSession(
         static string Format(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
 
-    internal int Conflicts(LabelLayoutResult result) =>
-        LabelGeometry.ConflictCount(
+    internal string[] Conflicts(LabelLayoutResult result)
+    {
+        Dictionary<ElementId, int> traces = _created.GroupBy(static chain => chain.Dimension.Id).ToDictionary(static group => group.Key, static group => group.First().Landed?.TraceId ?? 0);
+        return LabelGeometry.ConflictNames(
             LabelForecast.Candidates(result.Plans, _pending.ConvertAll(static pending => pending.Snapshot)),
+            [.. _pending.Select(pending => LabelGeometry.LabelName(traces.TryGetValue(pending.Dimension.Id, out int trace) ? trace : 0, pending.Label))],
             (i, candidate) => LabelGeometry.ObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames));
+    }
 
     internal LabelQuad[] Forecast(LabelLayoutResult result) =>
         LabelForecast.Frames(result.Plans, _pending.ConvertAll(static pending => pending.Snapshot));

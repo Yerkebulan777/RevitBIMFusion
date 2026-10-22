@@ -1,4 +1,5 @@
 using AutoDimensionModule.Services;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
@@ -30,20 +31,59 @@ internal static class LabelGeometry
             || LeadersConflict(first.Elbow, first.End, second.Elbow, second.End, sharedOrigin);
     }
 
-    internal static int ConflictCount(IReadOnlyList<LabelCandidate> labels, Func<int, LabelCandidate, int> obstacleHits)
+    internal static int ConflictCount(IReadOnlyList<LabelCandidate> labels, Func<int, LabelCandidate, int> obstacleHits) =>
+        ConflictPairs(labels, obstacleHits).Count;
+
+    internal static List<(int A, int B)> ConflictPairs(IReadOnlyList<LabelCandidate> labels, Func<int, LabelCandidate, int> obstacleHits)
     {
-        int conflicts = 0;
+        var pairs = new List<(int A, int B)>();
         for (int i = 0; i < labels.Count; i++)
         {
             for (int j = i + 1; j < labels.Count; j++)
             {
-                conflicts += Conflicts(labels[i], labels[j]) ? 1 : 0;
+                if (Conflicts(labels[i], labels[j]))
+                {
+                    pairs.Add((i, j));
+                }
             }
 
-            conflicts += obstacleHits(i, labels[i]);
+            for (int hits = obstacleHits(i, labels[i]); hits > 0; hits--)
+            {
+                pairs.Add((i, -1));
+            }
         }
 
-        return conflicts;
+        return pairs;
+    }
+
+    internal static string LabelName(int traceId, LayoutLabel label) =>
+        "#" + traceId + "@" + Math.Round(UnitManager.FootToMm(label.Origin.Dot(label.Along))).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string[] ConflictNames(IReadOnlyList<LabelCandidate> labels, IReadOnlyList<string> names, Func<int, LabelCandidate, int> obstacleHits) =>
+        [.. ConflictPairs(labels, obstacleHits)
+            .Select(pair => pair.B < 0 ? names[pair.A] + "×препятствие"
+                : string.CompareOrdinal(names[pair.A], names[pair.B]) <= 0 ? names[pair.A] + "×" + names[pair.B]
+                : names[pair.B] + "×" + names[pair.A])
+            .OrderBy(static name => name, StringComparer.Ordinal)];
+
+    internal static (string[] OnlyFirst, string[] OnlySecond) ConflictDiff(IEnumerable<string> first, IEnumerable<string> second)
+    {
+        var left = first.GroupBy(static name => name).ToDictionary(static group => group.Key, static group => group.Count());
+        var only = new List<string>();
+        foreach (string name in second)
+        {
+            if (left.TryGetValue(name, out int count) && count > 0)
+            {
+                left[name] = count - 1;
+            }
+            else
+            {
+                only.Add(name);
+            }
+        }
+
+        string[] onlyFirst = [.. left.Where(static pair => pair.Value > 0).SelectMany(static pair => Enumerable.Repeat(pair.Key, pair.Value)).OrderBy(static name => name, StringComparer.Ordinal)];
+        return (onlyFirst, [.. only.OrderBy(static name => name, StringComparer.Ordinal)]);
     }
 
     internal static int ObstacleHits(LabelQuad frame, IEnumerable<LabelQuad> obstacles) => obstacles.Count(frame.Intersects);

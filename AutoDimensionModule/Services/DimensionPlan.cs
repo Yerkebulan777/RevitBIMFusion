@@ -30,7 +30,7 @@ internal static class DimensionPlan
         };
     }
 
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains) Run(
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains, string[] Conflicts) Run(
         Document document,
         DimensionTextLayoutSession session,
         List<DimLine> perimeterLines,
@@ -123,7 +123,7 @@ internal static class DimensionPlan
             string lostText = lost.Length == 0 ? string.Empty : $"; потеряно R0 {lost.Length}: {string.Join(", ", lost.Take(3))}";
             DimLineJournal.Note(DimLineJournal.Dimensions, $"plan-regress: весь вид {Describe(viewBefore)} → {Describe(viewAfter)}{lostText}, оси не меняются");
             moved.Clear();
-            viewAfter = viewBefore;
+            viewAfter = simulator.Key(all, new int[chains.Count], [], layout: true);
         }
 
         int[] sizes = [.. pieces.Select(static piece => piece.Piece.Length).OrderBy(static size => size)];
@@ -136,14 +136,7 @@ internal static class DimensionPlan
             "остановки: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value)) +
             $"; время ключа, мс: {simulator.Times}, помещения точки {rooms.Queries - roomsBefore.Queries} запросов {Format(rooms.Ms - roomsBefore.Ms)}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
-        int forecastLabels = simulator.LastLabels;
-        if (moved.Count == 0)
-        {
-            _ = simulator.Key(all, new int[chains.Count], [], layout: false);
-            forecastLabels = simulator.LastLabels;
-        }
-
-        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, forecastLabels, simulator.R0Chains);
+        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, simulator.LastLabels, simulator.R0Chains, simulator.LastConflicts);
     }
 
     private static List<DimLine> Apply(List<DimLine> lines, Dictionary<int, double> moved) =>
@@ -229,6 +222,8 @@ internal static class DimensionPlan
         internal int[] Current { get; } = new int[chains.Count];
 
         internal int LastLabels { get; private set; }
+
+        internal string[] LastConflicts { get; private set; } = [];
 
         private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = Baseline(chains);
 
@@ -332,7 +327,18 @@ internal static class DimensionPlan
             _layout.Stop();
             LastLabels = labels.Count;
             _conflicts.Start();
-            int conflicts = LabelGeometry.ConflictCount(final, (i, candidate) => ObstacleHits(owners[i], candidate.Frame));
+            Func<int, LabelCandidate, int> hits = (i, candidate) => ObstacleHits(owners[i], candidate.Frame);
+            int conflicts;
+            if (group.Length == chains.Count)
+            {
+                LastConflicts = LabelGeometry.ConflictNames(final, [.. labels.Select((label, i) => LabelGeometry.LabelName(owners[i].Line.TraceId, label))], hits);
+                conflicts = LastConflicts.Length;
+            }
+            else
+            {
+                conflicts = LabelGeometry.ConflictCount(final, hits);
+            }
+
             _conflicts.Stop();
             return new PlanKey(unresolved, conflicts, coverage, crossings, M: shift);
         }
