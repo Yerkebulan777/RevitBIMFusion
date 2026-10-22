@@ -117,9 +117,10 @@ internal static class DimensionPlan
 
         int[] all = [.. Enumerable.Range(0, chains.Count)];
         // Пары «цепочка с неразмещённой подписью — блокер»: все сочетания осей, которых нет среди ходов основного поиска.
-        _ = simulator.Key(all, [.. simulator.Current], [], layout: true);
+        PlanKey viewCurrent = simulator.Key(all, [.. simulator.Current], [], layout: true);
+        (int Chain, int Blocker)[] blockedPairs = simulator.LastBlockedPairs;
         var tried = new HashSet<(int, int)>();
-        foreach ((int a, int b) in simulator.LastBlockedPairs)
+        foreach ((int a, int b) in blockedPairs)
         {
             if (!tried.Add((Math.Min(a, b), Math.Max(a, b))) || chains[a].AxesMm.Length * chains[b].AxesMm.Length < 2)
             {
@@ -141,12 +142,27 @@ internal static class DimensionPlan
                 },
                 Math.Max(0, budget - simulations));
             simulations += result.Simulations;
-            Count(stops, "pair " + result.Stop);
             if (result.Stop != "pair-gain")
             {
+                Count(stops, "pair " + result.Stop);
                 continue;
             }
 
+            // Сдвиг пары меняет отбор граней и порядок раскладки и за пределами соседей — ход принимается по всему виду.
+            int[] candidate = [.. simulator.Current];
+            candidate[a] = result.Choice[0];
+            candidate[b] = result.Choice[1];
+            simulations++;
+            PlanKey viewKey = simulator.Key(all, candidate, [], layout: true);
+            if (!viewKey.Keeps(viewCurrent) || viewKey.CompareTo(viewCurrent) <= 0)
+            {
+                Count(stops, "pair view-reject");
+                DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chains[a].Line.TraceId} plan pair: отказ по виду с #{chains[b].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}, вид {Describe(viewCurrent)} → {Describe(viewKey)}");
+                continue;
+            }
+
+            viewCurrent = viewKey;
+            Count(stops, "pair pair-gain");
             for (int j = 0; j < pair.Length; j++)
             {
                 Chain chain = chains[pair[j]];
@@ -161,7 +177,7 @@ internal static class DimensionPlan
                     moved[chain.Line.TraceId] = shiftMm;
                 }
 
-                DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan pair: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм) с #{chains[pair[1 - j]].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}");
+                DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan pair: ось +{Format(chain.Shift(result.Choice[j]))} ряд(а) ({Format(shiftMm)} мм) с #{chains[pair[1 - j]].Line.TraceId}; группа {Describe(result.Baseline)} → {Describe(result.Key)}, вид → {Describe(viewKey)}");
             }
         }
 
