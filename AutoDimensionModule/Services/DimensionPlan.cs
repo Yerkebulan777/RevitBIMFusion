@@ -20,6 +20,14 @@ internal static class DimensionPlan
     private sealed record Chain(int Request, DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
         internal int Shift(int axis) => (int)Math.Round(Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm);
+
+        internal double ShiftMm(int axis) => Sign * (AxesMm[axis] - AxesMm[0]);
+
+        internal ChainFact At(int axis) => Fact with
+        {
+            PerpMm = AxesMm[axis],
+            FrontGapMm = Fact.FrontGapMm == int.MaxValue ? int.MaxValue : Fact.FrontGapMm - (int)Math.Round(ShiftMm(axis)),
+        };
     }
 
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains) Run(
@@ -97,7 +105,7 @@ internal static class DimensionPlan
                 simulator.Current[group[j]] = result.Choice[j];
                 if (result.Choice[j] != 0)
                 {
-                    double shiftMm = chain.Sign * (chain.AxesMm[result.Choice[j]] - chain.AxesMm[0]);
+                    double shiftMm = chain.ShiftMm(result.Choice[j]);
                     moved[chain.Line.TraceId] = shiftMm;
                     DimLineJournal.Note(DimLineJournal.Dimensions, $"#{chain.Line.TraceId} plan: ось +{chain.Shift(result.Choice[j])} ряд(а) ({Format(shiftMm)} мм); группа {Describe(result.Baseline)} → {Describe(result.Key)}, stop={result.Stop}");
                 }
@@ -238,7 +246,7 @@ internal static class DimensionPlan
 
         private static (ChainFact[] Kept, bool[][] Keep, int[] Rank) Assign(IReadOnlyList<Chain> chains, int[] axes)
         {
-            ChainFact[] facts = [.. chains.Select((chain, i) => chain.Fact with { PerpMm = chain.AxesMm[axes[i]] })];
+            ChainFact[] facts = [.. chains.Select((chain, i) => chain.At(axes[i]))];
             var ledger = new ReferenceLedger.Placement(facts);
             int[] rank = new int[chains.Count];
             for (int r = 0; r < ledger.Order.Length; r++)
@@ -342,7 +350,7 @@ internal static class DimensionPlan
             if (!_labels.TryGetValue((chain, axis, mask), out List<LayoutLabel>? labels))
             {
                 Chain item = chains[chain];
-                ChainFact fact = item.Fact with { PerpMm = item.AxesMm[axis], Witnesses = [.. item.Fact.Witnesses.Where((_, k) => keep[k])] };
+                ChainFact fact = item.At(axis) with { Witnesses = [.. item.Fact.Witnesses.Where((_, k) => keep[k])] };
                 labels = fact.Witnesses.Count < 2 ? [] : session.ForecastLabels(document, fact, item.Type, item.Line.ShiftNormal, 0, 0);
                 _labels.Add((chain, axis, mask), labels);
             }
