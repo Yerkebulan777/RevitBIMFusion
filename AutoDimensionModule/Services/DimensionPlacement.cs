@@ -25,7 +25,8 @@ internal readonly record struct DimensionPlacementRequest(
 internal sealed record DimensionPlacementResult(
     List<(DimLine Source, Dimension Dimension)> Created,
     DimLine[] Lines,
-    IReadOnlyDictionary<long, (int Requested, int Accepted)> Grids);
+    IReadOnlyDictionary<long, (int Requested, int Accepted)> Grids,
+    (int Tried, int Helped) GridRetries);
 
 internal static class DimensionPlacement
 {
@@ -49,6 +50,7 @@ internal static class DimensionPlacement
         var survivors = new DimLine?[requests.Count];
         var changed = new List<DimLine>();
         var grids = new SortedDictionary<long, (int Requested, int Accepted)>();
+        (int Tried, int Helped) gridRetries = (0, 0);
         foreach (int index in ledger.Order)
         {
             DimensionPlacementRequest request = requests[index];
@@ -74,7 +76,13 @@ internal static class DimensionPlacement
             bool extendStart = source.AlongMin == request.Source.AlongMin;
             bool extendEnd = source.AlongMax == request.Source.AlongMax;
             using Line dimensionLine = WithOverhang(geometry, extendStart, extendEnd);
-            Dimension? made = PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId);
+            Dimension? made = PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId, out bool? gridRetryHelped);
+            if (gridRetryHelped is bool helped)
+            {
+                gridRetries = (gridRetries.Tried + 1, gridRetries.Helped + (helped ? 1 : 0));
+                DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " оси ссылкой элемента: " + (helped ? "помогло" : "не помогло"));
+            }
+
             HashSet<ElementId> accepted = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
             for (int k = 0; k < keep.Length; k++)
             {
@@ -123,7 +131,7 @@ internal static class DimensionPlacement
         }
 
         DimLineJournal.DrawReferences(view, changed, run);
-        return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()], grids);
+        return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()], grids, gridRetries);
     }
 
     internal static (List<DimensionPlacementRequest> Requests, ChainFact[] Facts) Prepare(
@@ -279,7 +287,8 @@ internal static class DimensionPlacement
     private static bool[] Landed(Document doc, List<PlanLineDimensioner.PickedFace> faces, bool[] keep, Dimension dimension)
     {
         HashSet<string> references = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
-        return [.. faces.Select((face, k) => keep[k] && references.Contains(face.StableKey))];
+        HashSet<ElementId> elements = [.. dimension.References.Cast<Reference>().Select(static reference => reference.ElementId)];
+        return [.. faces.Select((face, k) => keep[k] && (references.Contains(face.StableKey) || (face.Host == WitnessHost.Grid && elements.Contains(face.Reference.ElementId))))];
     }
 
     private static Line WithOverhang(Line line, bool extendStart, bool extendEnd)

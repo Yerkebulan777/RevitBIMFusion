@@ -286,7 +286,7 @@ public static class PlanDimensionCoordinator
                             "Размерные цепочки",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
                         created = placement.Created;
-                        LogGrids(placement.Grids, gridNotes);
+                        LogGrids(placement.Grids, gridNotes, placement.GridRetries);
                         roomLines = [.. placement.Lines.Where(static line => !line.IsPerimeter)];
                         perimeterLines = [.. placement.Lines.Where(static line => line.IsPerimeter)];
                         DimLineJournal.Snap(DimLineStyles.Text, roomLines, perimeterLines);
@@ -388,8 +388,13 @@ public static class PlanDimensionCoordinator
         return textResult.AbortTransaction ? new DimensionResult(false, failure) : Failure(failure);
     }
 
-    private static void LogGrids(IReadOnlyDictionary<long, (int Requested, int Accepted)> grids, IReadOnlyDictionary<long, string> notes)
+    private static void LogGrids(IReadOnlyDictionary<long, (int Requested, int Accepted)> grids, IReadOnlyDictionary<long, string> notes, (int Tried, int Helped) retries)
     {
+        if (retries.Tried > 0)
+        {
+            _logger.LogWarning("Оси: повтор размера со ссылкой элемента оси — цепочек {Tried}, помогло {Helped}.", retries.Tried, retries.Helped);
+        }
+
         int requested = grids.Values.Sum(static count => count.Requested);
         int accepted = grids.Values.Sum(static count => count.Accepted);
         string lines = string.Concat(grids.Select(pair => Environment.NewLine + pair.Key + " " + pair.Value.Accepted + "/" + pair.Value.Requested

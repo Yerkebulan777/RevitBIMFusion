@@ -225,13 +225,46 @@ internal static class PlanLineDimensioner
         Line dimensionLine,
         List<Reference> references,
         DimensionType type,
-        int traceId)
+        int traceId,
+        out bool? gridRetryHelped)
     {
+        gridRetryHelped = null;
         if (references.Count < 2)
         {
             return null;
         }
 
+        Document doc = view.Document;
+        Dimension? made = TryCreate(view, dimensionLine, references, type, traceId);
+        HashSet<ElementId> landed = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
+        if (!references.Any(reference => doc.GetElement(reference.ElementId) is Grid && !landed.Contains(reference.ElementId)))
+        {
+            return made;
+        }
+
+        List<Reference> byElement = [.. references.Select(reference => doc.GetElement(reference.ElementId) is Grid grid ? new Reference(grid) : reference)];
+        Dimension? retry = TryNewDimension(view, dimensionLine, byElement, type, failureLogger: null);
+        gridRetryHelped = retry is not null && retry.References.Size > landed.Count;
+        if (gridRetryHelped == true)
+        {
+            if (made is not null)
+            {
+                _ = doc.Delete(made.Id);
+            }
+
+            return retry;
+        }
+
+        if (retry is not null)
+        {
+            _ = doc.Delete(retry.Id);
+        }
+
+        return made;
+    }
+
+    private static Dimension? TryCreate(View view, Line dimensionLine, List<Reference> references, DimensionType type, int traceId)
+    {
         if (TryNewDimension(view, dimensionLine, references, type, _logger) is Dimension accepted)
         {
             return accepted;
