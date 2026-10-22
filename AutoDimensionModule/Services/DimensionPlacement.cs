@@ -4,6 +4,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using RevitUtils.Helpers;
+using System.Globalization;
 
 namespace AutoDimensionModule.Services;
 
@@ -52,7 +53,7 @@ internal static class DimensionPlacement
             PreparedDimensionReferences chainReferences = request.References;
             bool[] keep = ledger.Keep(index);
             bool referencesChanged = keep.Any(static kept => !kept);
-            NoteGiven(requests, request.Source, keep, ledger.Owners[index]);
+            NoteGiven(requests, request.Source, keep, ledger.Owners[index], facts[index]);
             List<Reference> references = [.. chainReferences.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
             string miss = MissText(chainReferences, keep);
             DimLine? source = Trim(request.Source, facts[index], keep);
@@ -76,6 +77,11 @@ internal static class DimensionPlacement
                 ExistingLinearDimensionPolicy.Mark(dimension);
                 bool[] landed = dimension.References.Size == references.Count ? keep : Landed(view.Document, chainReferences.Faces, keep, dimension);
                 referencesChanged |= !landed.SequenceEqual(keep);
+                if (!landed.SequenceEqual(keep))
+                {
+                    DimLineJournal.Note(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " NewDimension не принял " + Faces(facts[index], k => keep[k] && !landed[k]));
+                }
+
                 if (ledger.IsOwner(index))
                 {
                     ledger.Confirm(index, landed);
@@ -201,7 +207,7 @@ internal static class DimensionPlacement
         return source with { AlongMin = start, AlongMax = end };
     }
 
-    private static void NoteGiven(IReadOnlyList<DimensionPlacementRequest> requests, DimLine source, bool[] keep, LedgerOwner?[] assignedOwners)
+    private static void NoteGiven(IReadOnlyList<DimensionPlacementRequest> requests, DimLine source, bool[] keep, LedgerOwner?[] assignedOwners, ChainFact fact)
     {
         var owners = new SortedSet<int>();
         for (int k = 0; k < keep.Length; k++)
@@ -216,7 +222,17 @@ internal static class DimensionPlacement
         {
             DimLineJournal.Note(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger gave " + keep.Count(static kept => !kept) + " to " + string.Join(" ", owners.Select(static id => "#" + id)));
         }
+
+        if (source.TraceId != 0 && Enumerable.Range(0, keep.Length).Any(k => keep[k] && assignedOwners[k] is not null))
+        {
+            DimLineJournal.Note(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger returned (владелец не принял) " +
+                Faces(fact, k => keep[k] && assignedOwners[k] is not null, k => " ← #" + requests[assignedOwners[k]!.Value.Chain].Source.TraceId));
+        }
     }
+
+    private static string Faces(ChainFact fact, Func<int, bool> pick, Func<int, string>? suffix = null) =>
+        string.Join(", ", Enumerable.Range(0, fact.Witnesses.Count).Where(pick)
+            .Select(k => fact.Witnesses[k].HostId + "@" + Math.Round(fact.Witnesses[k].AlongMm).ToString(CultureInfo.InvariantCulture) + (suffix?.Invoke(k) ?? string.Empty)));
 
     private static string MissText(PreparedDimensionReferences prepared, bool[] keep)
     {
