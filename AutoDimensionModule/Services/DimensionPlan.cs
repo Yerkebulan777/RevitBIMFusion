@@ -30,7 +30,7 @@ internal static class DimensionPlan
         };
     }
 
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains, string[] Conflicts) Run(
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains, ConflictReport Conflicts) Run(
         Document document,
         DimensionTextLayoutSession session,
         List<DimLine> perimeterLines,
@@ -223,7 +223,7 @@ internal static class DimensionPlan
 
         internal int LastLabels { get; private set; }
 
-        internal string[] LastConflicts { get; private set; } = [];
+        internal ConflictReport LastConflicts { get; private set; } = new([], new Dictionary<string, string>());
 
         private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = Baseline(chains);
 
@@ -331,8 +331,8 @@ internal static class DimensionPlan
             int conflicts;
             if (group.Length == chains.Count)
             {
-                LastConflicts = LabelGeometry.ConflictNames(final, [.. labels.Select((label, i) => LabelGeometry.LabelName(owners[i].Line.TraceId, label))], hits);
-                conflicts = LastConflicts.Length;
+                LastConflicts = LabelGeometry.Report(labels, snapshots, final, hits, i => owners[i].Line.TraceId);
+                conflicts = LastConflicts.Pairs.Length;
             }
             else
             {

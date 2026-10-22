@@ -59,6 +59,31 @@ internal static class LabelGeometry
     internal static string LabelName(int traceId, LayoutLabel label) =>
         "#" + traceId + "@" + Math.Round(UnitManager.FootToMm(label.Origin.Dot(label.Along))).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    internal static string Placement(LayoutLabel label, LabelCandidate snapshot, LabelCandidate chosen) =>
+        $"штатно {Axes(label, snapshot.Position)} → {Axes(label, chosen.Position)} ряд {chosen.Row} шаг {chosen.Step} сторона {chosen.Side}";
+
+    internal static ConflictReport Report(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<LabelCandidate> snapshots, IReadOnlyList<LabelCandidate> final, Func<int, LabelCandidate, int> obstacleHits, Func<int, int> traceOf)
+    {
+        string[] names = [.. labels.Select((label, i) => LabelName(traceOf(i), label))];
+        var placements = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int i = 0; i < labels.Count; i++)
+        {
+            if (!placements.ContainsKey(names[i]))
+            {
+                placements.Add(names[i], Placement(labels[i], snapshots[i], final[i]));
+            }
+        }
+
+        return new ConflictReport(ConflictNames(final, names, obstacleHits), placements);
+    }
+
+    private static string Axes(LayoutLabel label, LabelPoint position)
+    {
+        LabelPoint offset = position - label.Origin;
+        return UnitManager.FootToMm(offset.Dot(label.Along)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "/"
+            + UnitManager.FootToMm(offset.Dot(label.Normal)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     internal static string[] ConflictNames(IReadOnlyList<LabelCandidate> labels, IReadOnlyList<string> names, Func<int, LabelCandidate, int> obstacleHits) =>
         [.. ConflictPairs(labels, obstacleHits)
             .Select(pair => pair.B < 0 ? names[pair.A] + "×препятствие"
@@ -165,3 +190,5 @@ internal static class LabelGeometry
         && point.Y >= Math.Min(start.Y, end.Y) - Tolerance
         && point.Y <= Math.Max(start.Y, end.Y) + Tolerance;
 }
+
+internal sealed record ConflictReport(string[] Pairs, IReadOnlyDictionary<string, string> Labels);

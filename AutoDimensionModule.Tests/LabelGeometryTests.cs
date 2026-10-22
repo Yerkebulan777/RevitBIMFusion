@@ -100,6 +100,17 @@ public sealed class LabelGeometryTests
         Assert.Equal(["c"], onlyFact);
     }
 
+    [Fact]
+    public void PlacementTextGivesDefaultAndChosenInLabelAxesWithRowStepSide()
+    {
+        var origin = new LabelPoint(0, 0);
+        var label = new LayoutLabel(0, 0, 0, 10, origin, new LabelPoint(0, 1), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, 0.1);
+        LabelCandidate snapshot = LabelCandidates.Default(label);
+        LabelCandidate chosen = snapshot with { Position = new LabelPoint(0.5, 2), Row = 1, Step = 2, Side = -1 };
+
+        Assert.Equal("штатно 0.00/304.80 → 152.40/609.60 ряд 1 шаг 2 сторона -1", LabelGeometry.Placement(label, snapshot, chosen));
+    }
+
     private static LabelCandidate Box(double minX, double minY, double maxX, double maxY)
     {
         var box = new XyBox(minX, minY, maxX, maxY);
