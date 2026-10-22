@@ -235,11 +235,11 @@ internal static class PlanLineDimensioner
         }
 
         Document doc = view.Document;
-        Dimension? made = TryCreate(view, dimensionLine, references, type, traceId);
+        Dimension? made = TryCreate(view, dimensionLine, references, type);
         HashSet<ElementId> landed = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
         if (!references.Any(reference => doc.GetElement(reference.ElementId) is Grid && !landed.Contains(reference.ElementId)))
         {
-            return made;
+            return made ?? NotCreated(view, references, traceId);
         }
 
         List<Reference> byElement = [.. references.Select(reference => doc.GetElement(reference.ElementId) is Grid grid ? new Reference(grid) : reference)];
@@ -260,10 +260,21 @@ internal static class PlanLineDimensioner
             _ = doc.Delete(retry.Id);
         }
 
-        return made;
+        return made ?? NotCreated(view, references, traceId);
     }
 
-    private static Dimension? TryCreate(View view, Line dimensionLine, List<Reference> references, DimensionType type, int traceId)
+    // Пишется после повтора со ссылкой элемента оси: размер, который спас повтор, создан.
+    private static Dimension? NotCreated(View view, List<Reference> references, int traceId)
+    {
+        _logger.LogWarning(
+            "Цепочка #{Trace} не создана: исключение каждой привязки не помогло. Привязок: {Count} ({Hosts}).",
+            traceId,
+            references.Count,
+            FailureService.DescribeReferences(view.Document, references));
+        return null;
+    }
+
+    private static Dimension? TryCreate(View view, Line dimensionLine, List<Reference> references, DimensionType type)
     {
         if (TryNewDimension(view, dimensionLine, references, type, _logger) is Dimension accepted)
         {
@@ -279,11 +290,6 @@ internal static class PlanLineDimensioner
             }
         }
 
-        _logger.LogWarning(
-            "Цепочка #{Trace} не создана: исключение каждой привязки не помогло. Привязок: {Count} ({Hosts}).",
-            traceId,
-            references.Count,
-            FailureService.DescribeReferences(view.Document, references));
         return null;
     }
 
