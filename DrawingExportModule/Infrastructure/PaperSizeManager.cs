@@ -10,7 +10,7 @@ public sealed class PaperSizeManager(ILogger<PaperSizeManager> logger)
 {
     private const string GlobalMutexName = @"Global\AddPrinterFormat";
     private const double HundredthInchToUm = 254d;
-    private const int TimeoutMs = 30_000;
+    private const int TimeoutMs = 10_000;
 
     public bool GetOrCreatePaperSize(string printerName, SheetFormatGroup group, out SysPaperSize? paperSize)
     {

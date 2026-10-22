@@ -147,6 +147,9 @@ public sealed class PrintManagerState
     private readonly string _printToFileName;
     private readonly PrintRange _printRange;
     private readonly IPrintSetting? _setting;
+    private readonly string? _paperName;
+    private readonly PageOrientationType? _pageOrientation;
+    private readonly ColorDepthType? _colorDepth;
 
     private PrintManagerState(PrintManager printManager)
     {
@@ -154,7 +157,15 @@ public sealed class PrintManagerState
         _printToFile = printManager.PrintToFile;
         _printToFileName = printManager.PrintToFileName;
         _printRange = printManager.PrintRange;
-        _setting = printManager.PrintSetup.CurrentPrintSetting;
+        _setting = printManager.PrintSetup.CurrentPrintSetting ?? printManager.PrintSetup.InSession;
+
+        PrintParameters? parameters = _setting?.PrintParameters;
+        if (parameters is not null)
+        {
+            _paperName = parameters.PaperSize?.Name;
+            _pageOrientation = parameters.PageOrientation;
+            _colorDepth = parameters.ColorDepth;
+        }
     }
 
     public static PrintManagerState? TryCapture(Document doc, ILogger logger)
@@ -175,25 +186,59 @@ public sealed class PrintManagerState
         try
         {
             PrintManager printManager = doc.PrintManager;
-            printManager.PrintRange = _printRange;
-            printManager.PrintToFile = _printToFile;
-            printManager.PrintToFileName = _printToFileName;
 
             if (!string.Equals(printManager.PrinterName, _printerName, StringComparison.OrdinalIgnoreCase))
             {
                 printManager.SelectNewPrintDriver(_printerName);
             }
 
-            if (_setting is not null)
+            PrintSetup setup = printManager.PrintSetup;
+            if (_setting is PrintSetting named && named.IsValidObject)
             {
-                printManager.PrintSetup.CurrentPrintSetting = _setting;
+                setup.CurrentPrintSetting = named;
             }
+            else if ((setup.InSession ?? setup.CurrentPrintSetting) is IPrintSetting inSession)
+            {
+                // The in-session setting is the object the export mutated; reapply the captured values.
+                setup.CurrentPrintSetting = inSession;
+                ApplyParameters(printManager, inSession.PrintParameters);
+            }
+
+            printManager.PrintRange = _printRange;
+            printManager.PrintToFile = _printToFile;
+            printManager.PrintToFileName = _printToFileName;
 
             _ = TransactionHelper.CreateTransaction(doc, "Restore print settings", printManager.Apply, logger);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger.LogWarning(ex, "Print settings restore failed");
+        }
+    }
+
+
+    private void ApplyParameters(PrintManager printManager, PrintParameters parameters)
+    {
+        if (_paperName is not null)
+        {
+            foreach (PaperSize paper in printManager.PaperSizes)
+            {
+                if (paper.Name.Equals(_paperName, StringComparison.OrdinalIgnoreCase))
+                {
+                    parameters.PaperSize = paper;
+                    break;
+                }
+            }
+        }
+
+        if (_pageOrientation is PageOrientationType orientation)
+        {
+            parameters.PageOrientation = orientation;
+        }
+
+        if (_colorDepth is ColorDepthType colorDepth)
+        {
+            parameters.ColorDepth = colorDepth;
         }
     }
 }

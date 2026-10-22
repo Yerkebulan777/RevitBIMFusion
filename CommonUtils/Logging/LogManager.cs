@@ -32,14 +32,14 @@ public static class LogManager
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();
         Archive(logPath);
-        logPath = ResolveAvailablePath(logPath);
-        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
+        logPath = ResolveAvailablePath(logPath, out StreamWriter? writer);
+        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath, writer));
     }
 
 
-    internal static string ResolveAvailablePath(string logPath)
+    internal static string ResolveAvailablePath(string logPath, out StreamWriter? writer)
     {
-        if (CanOpenExclusive(logPath))
+        if (AppLogger.TryOpenWriter(logPath, out writer))
         {
             return logPath;
         }
@@ -54,27 +54,15 @@ public static class LogManager
         for (int suffix = 1; suffix <= 99; suffix++)
         {
             string candidate = Path.Combine(directory, $"{stem} ({suffix}).log");
-            if (CanOpenExclusive(candidate))
+            if (AppLogger.TryOpenWriter(candidate, out writer))
             {
                 return candidate;
             }
         }
 
-        return logPath;
-    }
-
-
-    private static bool CanOpenExclusive(string path)
-    {
-        try
-        {
-            using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        string fallback = Path.Combine(directory, $"{stem} ({Guid.NewGuid():N}).log");
+        _ = AppLogger.TryOpenWriter(fallback, out writer);
+        return fallback;
     }
 
     private static void Archive(string logPath)

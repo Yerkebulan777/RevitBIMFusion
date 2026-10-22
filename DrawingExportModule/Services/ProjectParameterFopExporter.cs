@@ -37,7 +37,10 @@ internal sealed class ProjectParameterFopExporter(ILogger logger)
         {
             File.WriteAllText(temporaryPath, FopSerializer.Serialize(definitions), FopSerializer.FileEncoding);
             EnsureReadable(application, temporaryPath);
-            FileCleaner.MoveOver(temporaryPath, filePath);
+            // Revit can keep the shared-parameter file open after OpenSharedParameterFile; copy instead of
+            // moving so that a held handle cannot fail the export. The .md is written afterwards, so a
+            // torn FOP never looks fresh.
+            File.Copy(temporaryPath, filePath, overwrite: true);
         }
         finally
         {

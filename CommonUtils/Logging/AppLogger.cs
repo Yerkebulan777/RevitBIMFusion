@@ -24,6 +24,29 @@ public sealed class AppLogger : IDisposable
         _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(directory) ?? string.Empty);
     }
 
+
+    internal AppLogger(string filePath, StreamWriter? writer)
+    {
+        FilePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
+        _writer = writer;
+    }
+
+
+    internal static bool TryOpenWriter(string filePath, out StreamWriter? writer)
+    {
+        try
+        {
+            var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.Read);
+            writer = new StreamWriter(stream, _utf8NoBom) { AutoFlush = true };
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            writer = null;
+            return false;
+        }
+    }
+
     public void Write(DateTime timestamp, LogLevel level, string logger, string message, Exception? exception)
     {
         if (!LogManager.IsEnabled(level))

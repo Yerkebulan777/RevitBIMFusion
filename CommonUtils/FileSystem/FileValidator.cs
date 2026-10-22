@@ -7,7 +7,7 @@ public static class FileValidator
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
         const int delayMs = 500;
-        const int maxAttempts = 120;
+        const int maxAttempts = 240;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
