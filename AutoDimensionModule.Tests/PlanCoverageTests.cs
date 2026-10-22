@@ -57,6 +57,17 @@ public class PlanCoverageTests
         Assert.Equal([new PlanMeasure(true, 1, 0, 2, 300), new PlanMeasure(true, 2, 300, 3, 600)], PlanCoverage.Lost(r0, landed));
     }
 
+    [Fact]
+    public void ExplainNamesR0ChainAndFactNeighboursOfEachFace()
+    {
+        ChainFact before = Chain(1, 0, Face(0, 1), Face(300, 2)) with { TraceId = 663 };
+        ChainFact after = Chain(1, 0, Face(0, 1), Face(150, 3), Face(300, 2)) with { TraceId = 666 };
+        PlanMeasure lost = Assert.Single(PlanCoverage.Lost(PlanCoverage.Measures([before]), PlanCoverage.Measures([after])));
+
+        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 в #666 [— | 3@150]; 2@300 в #666 [3@150 | —]", PlanCoverage.Explain(lost, [before], [after]));
+        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 нет; 2@300 нет", PlanCoverage.Explain(lost, [before], []));
+    }
+
     private static ChainFact Chain(double dx, double dy, params WitnessFact[] witnesses)
         => new(0, false, dx, dy, 0, witnesses, [], 3000, string.Empty, 0);
 

@@ -19,6 +19,10 @@ internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, s
 internal readonly record struct PlanMeasure(bool Horizontal, long HostA, long AlongA, long HostB, long AlongB)
 {
     public override string ToString() => $"{(Horizontal ? "H" : "V")} {HostA}@{AlongA}–{HostB}@{AlongB}";
+
+    internal (long Along, long Host) A => (AlongA, HostA);
+
+    internal (long Along, long Host) B => (AlongB, HostB);
 }
 
 internal static class PlanCoverage
@@ -28,20 +32,45 @@ internal static class PlanCoverage
         var measures = new HashSet<PlanMeasure>();
         foreach (ChainFact fact in kept)
         {
-            bool horizontal = Math.Abs(fact.Dx) >= Math.Abs(fact.Dy);
-            (long Along, long Host)[] faces = [.. fact.Witnesses
-                .Select(static witness => ((long)Math.Round(witness.AlongMm), witness.HostId))
-                .Distinct()
-                .OrderBy(static face => face.Item1)
-                .ThenBy(static face => face.HostId)];
+            (long Along, long Host)[] faces = Faces(fact);
             for (int k = 1; k < faces.Length; k++)
             {
-                _ = measures.Add(new PlanMeasure(horizontal, faces[k - 1].Host, faces[k - 1].Along, faces[k].Host, faces[k].Along));
+                _ = measures.Add(new PlanMeasure(IsHorizontal(fact), faces[k - 1].Host, faces[k - 1].Along, faces[k].Host, faces[k].Along));
             }
         }
 
         return measures;
     }
+
+    internal static string Explain(PlanMeasure measure, IReadOnlyList<ChainFact> r0, IReadOnlyList<ChainFact> landed)
+    {
+        string before = string.Join(" ", r0.Where(fact => Measures([fact]).Contains(measure)).Select(static fact => "#" + fact.TraceId).DefaultIfEmpty("—"));
+        return $"{measure}: R0 {before}; факт: {Where(measure.A)}; {Where(measure.B)}";
+
+        string Where((long Along, long Host) face)
+        {
+            string[] places = [.. landed
+                .Where(fact => IsHorizontal(fact) == measure.Horizontal)
+                .Select(fact => (fact.TraceId, Faces: Faces(fact)))
+                .Select(chain => (chain.TraceId, chain.Faces, Index: Array.IndexOf(chain.Faces, face)))
+                .Where(static chain => chain.Index >= 0)
+                .Take(3)
+                .Select(static chain => $"#{chain.TraceId} [{Name(chain.Faces, chain.Index - 1)} | {Name(chain.Faces, chain.Index + 1)}]")];
+            return Name([face], 0) + (places.Length == 0 ? " нет" : " в " + string.Join(", ", places));
+        }
+    }
+
+    private static string Name((long Along, long Host)[] faces, int index) =>
+        index < 0 || index >= faces.Length ? "—" : $"{faces[index].Host}@{faces[index].Along}";
+
+    private static bool IsHorizontal(ChainFact fact) => Math.Abs(fact.Dx) >= Math.Abs(fact.Dy);
+
+    private static (long Along, long Host)[] Faces(ChainFact fact) =>
+        [.. fact.Witnesses
+            .Select(static witness => ((long)Math.Round(witness.AlongMm), witness.HostId))
+            .Distinct()
+            .OrderBy(static face => face.Item1)
+            .ThenBy(static face => face.HostId)];
 
     internal static PlanMeasure[] Lost(HashSet<PlanMeasure> r0, HashSet<PlanMeasure> candidate) =>
         [.. r0.Where(measure => !candidate.Contains(measure))

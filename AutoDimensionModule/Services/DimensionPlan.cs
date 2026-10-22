@@ -22,7 +22,7 @@ internal static class DimensionPlan
         internal int Shift(int axis) => (int)Math.Round(Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm);
     }
 
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, HashSet<PlanMeasure> R0) Run(
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains) Run(
         Document document,
         DimensionTextLayoutSession session,
         List<DimLine> perimeterLines,
@@ -135,7 +135,7 @@ internal static class DimensionPlan
             forecastLabels = simulator.LastLabels;
         }
 
-        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, forecastLabels, simulator.R0);
+        return (Apply(roomLines, moved), Apply(perimeterLines, moved), viewAfter, forecastLabels, simulator.R0Chains);
     }
 
     private static List<DimLine> Apply(List<DimLine> lines, Dictionary<int, double> moved) =>
@@ -222,7 +222,17 @@ internal static class DimensionPlan
 
         internal int LastLabels { get; private set; }
 
-        internal HashSet<PlanMeasure> R0 { get; } = PlanCoverage.Measures(Assign(chains, new int[chains.Count]).Kept);
+        private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = Baseline(chains);
+
+        internal ChainFact[] R0Chains => _r0.Chains;
+
+        internal HashSet<PlanMeasure> R0 => _r0.Measures;
+
+        private static (ChainFact[] Chains, HashSet<PlanMeasure> Measures) Baseline(IReadOnlyList<Chain> chains)
+        {
+            ChainFact[] kept = Assign(chains, new int[chains.Count]).Kept;
+            return (kept, PlanCoverage.Measures(kept));
+        }
 
         internal PlanMeasure[] Lost(int[] axes) => PlanCoverage.Lost(R0, PlanCoverage.Measures(Assign(chains, axes).Kept));
 

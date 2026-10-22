@@ -253,10 +253,10 @@ public static class PlanDimensionCoordinator
                     lockedOutlines,
                     logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
                     verifyRooms: algorithm.AnalysisEnabled);
-                (PlanKey Key, int Labels, HashSet<PlanMeasure> R0)? planForecast = null;
+                (PlanKey Key, int Labels, ChainFact[] R0Chains)? planForecast = null;
                 if (algorithm.PlanningEnabled)
                 {
-                    (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, HashSet<PlanMeasure> r0) = DimensionRunProfile.Time(
+                    (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0) = DimensionRunProfile.Time(
                         "План размещения",
                         () => DimensionPlan.Run(doc, session, perimeterLines, roomLines, prepared, run));
                     planForecast = (forecastKey, forecastLabels, r0);
@@ -294,9 +294,11 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.Time("Поиск позиций текста", textLayout.Solve);
-                if (planForecast is (PlanKey expected, int expectedLabels, HashSet<PlanMeasure> r0Expected))
+                if (planForecast is (PlanKey expected, int expectedLabels, ChainFact[] r0Chains))
                 {
-                    PlanMeasure[] lost = PlanCoverage.Lost(r0Expected, PlanCoverage.Measures(textLayout.Landed));
+                    HashSet<PlanMeasure> r0Expected = PlanCoverage.Measures(r0Chains);
+                    ChainFact[] landed = [.. textLayout.Landed];
+                    PlanMeasure[] lost = PlanCoverage.Lost(r0Expected, PlanCoverage.Measures(landed));
                     _logger.LogInformation(
                         "План размещения, сверка: прогноз U {ForecastU}, C {ForecastC}, подписей {ForecastLabels}, R0 {ForecastR0}; факт U {FactU}, C {FactC}, подписей {FactLabels}, R0 {FactR0}{Regress}.",
                         expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, textLayout.Conflicts(solved), solved.Placements.Length, r0Expected.Count - lost.Length,
@@ -304,8 +306,8 @@ public static class PlanDimensionCoordinator
                     if (lost.Length > 0)
                     {
                         _logger.LogWarning(
-                            "План размещения: после NewDimension потеряно R0 {Lost} из {Total}: {Measures}.",
-                            lost.Length, r0Expected.Count, string.Join(", ", lost.Take(10)));
+                            "План размещения: после NewDimension потеряно R0 {Lost} из {Total}:{Measures}",
+                            lost.Length, r0Expected.Count, string.Concat(lost.Take(10).Select(measure => Environment.NewLine + PlanCoverage.Explain(measure, r0Chains, landed))));
                     }
                 }
                 if (algorithm.AnalysisEnabled)
