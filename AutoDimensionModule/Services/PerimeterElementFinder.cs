@@ -30,7 +30,7 @@ internal static class PerimeterElementFinder
             return ([], [], [], null);
         }
 
-        GridFloodFill grid = BuildGrid(footprints, GridCellSize, cutZ);
+        GridFloodFill grid = BuildFacadeGrid(footprints, GridCellSize, cutZ);
         HashSet<ElementId> candidates = CollectFloodCandidates(footprints, grid);
         IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints, cutZ);
         ExpandFacadePack(capsules, candidates);
@@ -41,7 +41,7 @@ internal static class PerimeterElementFinder
         return ([.. candidates], wallSegments, columnAxisSegments, grid);
     }
 
-    private static GridFloodFill BuildGrid(List<Footprint> footprints, double cellSize, double cutZ)
+    private static GridFloodFill BuildFacadeGrid(List<Footprint> footprints, double cellSize, double cutZ)
     {
         double minX = double.MaxValue;
         double minY = double.MaxValue;
@@ -221,7 +221,7 @@ internal static class PerimeterElementFinder
                     direction,
                     length,
                     footprint.HalfWidth);
-                intervals = PerimeterFacadePack.CoveredAlong(self, capsules, packRaw, GridCellSize);
+                intervals = PerimeterFacadePack.CalculateCoveredLength(self, capsules, packRaw, GridCellSize);
             }
 
             if (!OutsideIntervalMerge.HasLargeInteriorGap(intervals, length, InteriorGap))

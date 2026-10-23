@@ -32,8 +32,8 @@ public class DimLineContextTests
         DimLineContext context = Context(wallAxes: [Wall(ParallelHost), PerpWall(PerpHost)], gapWalls: []);
         DimLine line = PerpendicularOnlyLine();
 
-        DimLine settled = context.Settle(line);
-        DimLine fresh = context.Fresh(line);
+        DimLine settled = context.ResolveBoundarySources(line);
+        DimLine fresh = context.PrepareAndScoreLine(line);
 
         Assert.Equal([PerpHost], Ids(settled));
         Assert.Null(settled.Score);
@@ -47,8 +47,8 @@ public class DimLineContextTests
     {
         DimLine line = PerpendicularOnlyLine() with { PerpendicularOnly = false, OwnBoundaryElementIds = [] };
 
-        DimLine reachOnly = Context(wallAxes: [Wall(ParallelHost)], gapWalls: []).Fresh(line);
-        DimLine gapWall = Context(wallAxes: [], gapWalls: [Wall(ParallelHost)]).Fresh(line);
+        DimLine reachOnly = Context(wallAxes: [Wall(ParallelHost)], gapWalls: []).PrepareAndScoreLine(line);
+        DimLine gapWall = Context(wallAxes: [], gapWalls: [Wall(ParallelHost)]).PrepareAndScoreLine(line);
 
         Assert.Equal(int.MaxValue, reachOnly.WallAxisGapMm);
         Assert.Equal(500, gapWall.WallAxisGapMm);

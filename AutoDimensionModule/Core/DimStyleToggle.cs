@@ -12,7 +12,7 @@ public static class DimStyleToggle
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             ShowLayers(doc, view, settings);
-            SetShown(view, Dimensions(doc), settings.DimensionsCategoryShown);
+            SetShown(view, GetDimensionsCategory(doc), settings.DimensionsCategoryShown);
         });
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
@@ -21,11 +21,11 @@ public static class DimStyleToggle
     internal static void ShowLayers(Document doc, View view, DimensionAlgorithmSettings settings)
     {
         DimLineStyles.EnsureAll(doc);
-        SetTree(view, Rooms(doc), settings.RoomCategoryShown);
+        SetCategoryTreeVisibility(view, GetRoomsCategory(doc), settings.RoomCategoryShown);
         bool any = false;
         foreach (KeyValuePair<DimStep, bool> pair in settings.Shown)
         {
-            Category? category = LineStyle(doc, DimLineStyles.Of(pair.Key));
+            Category? category = FindLineStyleCategory(doc, DimLineStyles.GetLayerName(pair.Key));
             if (category is null)
             {
                 continue;
@@ -37,36 +37,36 @@ public static class DimStyleToggle
 
         if (any)
         {
-            SetShown(view, Lines(doc), true);
+            SetShown(view, GetLinesCategory(doc), true);
         }
     }
 
-    public static Category Dimensions(Document doc)
+    public static Category GetDimensionsCategory(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Dimensions);
 
     internal static void SetShown(View view, Category category, bool shown)
     {
-        TrySet(view, category.Id, hide: !shown);
+        TrySetCategoryVisibility(view, category.Id, hide: !shown);
         if (view.Document.GetElement(view.ViewTemplateId) is View template)
         {
-            TrySet(template, category.Id, hide: !shown);
+            TrySetCategoryVisibility(template, category.Id, hide: !shown);
         }
     }
 
-    private static Category? LineStyle(Document doc, string styleName)
+    private static Category? FindLineStyleCategory(Document doc, string styleName)
     {
-        Category lines = Lines(doc);
+        Category lines = GetLinesCategory(doc);
         CategoryNameMap subCategories = lines.SubCategories;
         return subCategories.Contains(styleName) ? subCategories.get_Item(styleName) : null;
     }
 
-    private static Category Lines(Document doc)
+    private static Category GetLinesCategory(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
 
-    private static Category Rooms(Document doc)
+    private static Category GetRoomsCategory(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Rooms);
 
-    private static void SetTree(View view, Category category, bool shown)
+    private static void SetCategoryTreeVisibility(View view, Category category, bool shown)
     {
         SetShown(view, category, shown);
         foreach (Category sub in category.SubCategories)
@@ -75,7 +75,7 @@ public static class DimStyleToggle
         }
     }
 
-    private static void TrySet(View view, ElementId id, bool hide)
+    private static void TrySetCategoryVisibility(View view, ElementId id, bool hide)
     {
         if (!view.CanCategoryBeHidden(id))
         {

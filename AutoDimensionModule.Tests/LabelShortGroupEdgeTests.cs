@@ -39,8 +39,8 @@ public sealed class LabelShortGroupEdgeTests
             RoomAlong = mirrored ? AlongDirection.Positive : AlongDirection.Negative,
         })];
         int edgeIndex = mirrored ? 1 : 2;
-        LabelRole role = LabelClassifier.Classify(chain)[edgeIndex];
-        LabelCandidate[] onLine = [.. LabelCandidates.Build(chain[edgeIndex], role).Where(candidate => candidate.Row == 0)];
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[edgeIndex];
+        LabelCandidate[] onLine = [.. LabelCandidates.BuildCandidates(chain[edgeIndex], role).Where(candidate => candidate.Row == 0)];
 
         Assert.Equal(0, role.StackGroupId);
         Assert.NotEmpty(onLine);
@@ -85,8 +85,8 @@ public sealed class LabelShortGroupEdgeTests
     {
         LayoutLabel[] chain = Chain(mirrored, neighborMm);
         int edgeIndex = mirrored ? 1 : 2;
-        LabelRole role = LabelClassifier.Classify(chain)[edgeIndex];
-        LabelCandidate[] candidates = [.. LabelCandidates.Build(chain[edgeIndex], role)];
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[edgeIndex];
+        LabelCandidate[] candidates = [.. LabelCandidates.BuildCandidates(chain[edgeIndex], role)];
         Assert.Equal(allowsLine, candidates.Any(candidate => candidate.Row == 0));
         LabelQuad[] blocks = [.. candidates.Where(candidate => candidate.Row > 0).Select(candidate => candidate.Frame)];
 
@@ -135,9 +135,9 @@ public sealed class LabelShortGroupEdgeTests
         int neighborIndex = mirrored ? 0 : 3;
         chain[edgeIndex] = chain[edgeIndex] with { Height = UnitManager.MmToFoot(500) };
         double direction = mirrored ? -1 : 1;
-        LabelCandidate neighbor = LabelCandidates.Default(chain[neighborIndex]);
-        LabelRole role = LabelClassifier.Classify(chain)[edgeIndex];
-        LabelQuad[] blocks = [.. LabelCandidates.Build(chain[edgeIndex], role)
+        LabelCandidate neighbor = LabelCandidates.CreateDefaultCandidate(chain[neighborIndex]);
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[edgeIndex];
+        LabelQuad[] blocks = [.. LabelCandidates.BuildCandidates(chain[edgeIndex], role)
             .Where(candidate => candidate.Row > 0 || (candidate.Frame.Center - neighbor.Frame.Center).Dot(chain[edgeIndex].Along) * direction <= 0)
             .Select(candidate => candidate.Frame)];
 
@@ -166,7 +166,7 @@ public sealed class LabelShortGroupEdgeTests
         IReadOnlyList<LabelQuad> empty = [];
         IReadOnlyList<LabelQuad>[] obstacles = [.. Enumerable.Repeat(empty, chain.Length)];
         obstacles[edgeIndex] = blocks;
-        return LabelBatchLayout.Run(chain, obstacles);
+        return LabelBatchLayout.ArrangeLabels(chain, obstacles);
     }
 
     private static LayoutLabel[] Chain(bool mirrored, double neighborMm = 6550) =>

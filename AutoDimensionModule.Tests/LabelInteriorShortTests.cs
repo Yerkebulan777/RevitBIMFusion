@@ -41,8 +41,8 @@ public sealed class LabelInteriorShortTests
     public void InteriorShortOnLineMovesOnlyTowardTheLargerNeighbor(double beforeMm, double afterMm, bool towardPositive)
     {
         LayoutLabel[] chain = Chain(beforeMm, afterMm);
-        LabelRole role = LabelClassifier.Classify(chain)[1];
-        LabelCandidate[] onLine = [.. LabelCandidates.Build(chain[1], role).Where(candidate => candidate.Row == 0)];
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[1];
+        LabelCandidate[] onLine = [.. LabelCandidates.BuildCandidates(chain[1], role).Where(candidate => candidate.Row == 0)];
 
         Assert.NotEmpty(onLine);
         Assert.All(onLine, candidate => Assert.Equal(towardPositive, candidate.AlongShift > 0));
@@ -64,8 +64,8 @@ public sealed class LabelInteriorShortTests
             StaysInRoom = null,
             RoomAlong = roomTowardPositive ? AlongDirection.Positive : AlongDirection.Negative,
         };
-        LabelRole role = LabelClassifier.Classify(chain)[1];
-        LabelCandidate[] onLine = [.. LabelCandidates.Build(chain[1], role).Where(candidate => candidate.Row == 0)];
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[1];
+        LabelCandidate[] onLine = [.. LabelCandidates.BuildCandidates(chain[1], role).Where(candidate => candidate.Row == 0)];
 
         Assert.NotEmpty(onLine);
         Assert.All(onLine, candidate => Assert.Equal(!roomTowardPositive, candidate.AlongShift > 0));
@@ -76,11 +76,11 @@ public sealed class LabelInteriorShortTests
     {
         LayoutLabel[] chain = Chain(4000, 3000);
         LayoutLabel middle = chain[1];
-        XyBox staff = LabelCandidates.Default(middle).Box;
+        XyBox staff = LabelCandidates.CreateDefaultCandidate(middle).Box;
         var blocked = new XyBox(-1.25 * middle.Width, staff.MinY, -0.75 * middle.Width, staff.MaxY);
         IReadOnlyList<LabelQuad> empty = [];
 
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, [LabelQuad.FromBox(blocked)], empty]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, [LabelQuad.FromBox(blocked)], empty]);
 
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(0, chosen.Row);
@@ -93,11 +93,11 @@ public sealed class LabelInteriorShortTests
     {
         LayoutLabel[] chain = Chain(4000, 3000);
         LayoutLabel middle = chain[1];
-        XyBox staff = LabelCandidates.Default(middle).Box;
+        XyBox staff = LabelCandidates.CreateDefaultCandidate(middle).Box;
         var blocked = new XyBox(-7 * middle.Width, staff.MinY, -0.5 * middle.Width, staff.MaxY);
         IReadOnlyList<LabelQuad> empty = [];
 
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, [LabelQuad.FromBox(blocked)], empty]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, [LabelQuad.FromBox(blocked)], empty]);
 
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
@@ -129,7 +129,7 @@ public sealed class LabelInteriorShortTests
         ];
         IReadOnlyList<LabelQuad> empty = [];
 
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, obstacles, empty]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, obstacles, empty]);
 
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);

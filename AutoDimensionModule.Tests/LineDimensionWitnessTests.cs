@@ -19,15 +19,15 @@ public class LineDimensionWitnessTests
     {
         double radians = angleDeg * Math.PI / 180.0;
         var wall = new XYZ(Math.Cos(radians), Math.Sin(radians), 0);
-        Assert.Equal((WitnessHost)expectedKind, LineDimensionWitness.Classify(_alongX, wall));
+        Assert.Equal((WitnessHost)expectedKind, LineDimensionWitness.ClassifyHostDirection(_alongX, wall));
     }
 
     [Fact]
-    public void OppositeDirectionIsAlong() => Assert.Equal(WitnessHost.Along, LineDimensionWitness.Classify(_alongX, new XYZ(-1, 0, 0)));
+    public void OppositeDirectionIsAlong() => Assert.Equal(WitnessHost.Along, LineDimensionWitness.ClassifyHostDirection(_alongX, new XYZ(-1, 0, 0)));
 
     [Fact]
-    public void ZeroWallDirectionIsOther() => Assert.Equal(WitnessHost.Other, LineDimensionWitness.Classify(_alongX, new XYZ(0, 0, 0)));
+    public void ZeroWallDirectionIsOther() => Assert.Equal(WitnessHost.Other, LineDimensionWitness.ClassifyHostDirection(_alongX, new XYZ(0, 0, 0)));
 
     [Fact]
-    public void ZeroLineDirectionIsOther() => Assert.Equal(WitnessHost.Other, LineDimensionWitness.Classify(new XYZ(0, 0, 0), _alongX));
+    public void ZeroLineDirectionIsOther() => Assert.Equal(WitnessHost.Other, LineDimensionWitness.ClassifyHostDirection(new XYZ(0, 0, 0), _alongX));
 }

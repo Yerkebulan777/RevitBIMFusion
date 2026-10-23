@@ -18,7 +18,7 @@ public class PlanWallAxesTests
     [Fact]
     public void AxisHitKeepsNearerWall()
     {
-        double? distance = PlanWallAxes.NearestAxisHit(
+        double? distance = PlanWallAxes.FindNearestAxisDistance(
             Line(),
             5,
             new XYZ(0, 1, 0),
@@ -30,7 +30,7 @@ public class PlanWallAxesTests
     [Fact]
     public void AxisGapMmIgnoresWallBehindAxis()
     {
-        int gapMm = PlanWallAxes.AxisGapMm(Line(perpOffset: 3), [HorizontalWall(2), HorizontalWall(6)]);
+        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(perpOffset: 3), [HorizontalWall(2), HorizontalWall(6)]);
 
         Assert.Equal(914, gapMm);
     }
@@ -44,7 +44,7 @@ public class PlanWallAxesTests
         PlanWallAxes.Axis atJoint = new(new XYZ(joint - 0.15, 2, 0), new XYZ(1, 0, 0), 0.3, 0);
         PlanWallAxes.Axis atFixedStep = new(new XYZ(UnitManager.MmToFoot(1000) - 0.05, 1, 0), new XYZ(1, 0, 0), 0.1, 0);
 
-        int gapMm = PlanWallAxes.AxisGapMm(Line(alongMax: lengthFt), [far, atJoint, atFixedStep]);
+        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(alongMax: lengthFt), [far, atJoint, atFixedStep]);
 
         Assert.Equal(610, gapMm);
     }
@@ -54,7 +54,7 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis atStart = new(new XYZ(-0.2, 1, 0), new XYZ(1, 0, 0), 0.5, 0);
 
-        int gapMm = PlanWallAxes.AxisGapMm(Line(), [atStart, HorizontalWall(6)]);
+        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(), [atStart, HorizontalWall(6)]);
 
         Assert.Equal(1829, gapMm);
     }
@@ -65,7 +65,7 @@ public class PlanWallAxesTests
         PlanWallAxes.Axis atMiddle = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 5, 0);
         PlanWallAxes.Axis atStep = new(new XYZ(4.5, 2, 0), new XYZ(1, 0, 0), 2, 0);
 
-        int gapMm = PlanWallAxes.AxisGapMm(Line(alongMax: 6), [atMiddle, atStep]);
+        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(alongMax: 6), [atMiddle, atStep]);
 
         Assert.Equal(1829, gapMm);
     }
@@ -73,7 +73,7 @@ public class PlanWallAxesTests
     [Fact]
     public void AxisGapMmIsMaxWhenNoWall()
     {
-        int gapMm = PlanWallAxes.AxisGapMm(Line(), []);
+        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(), []);
 
         Assert.Equal(int.MaxValue, gapMm);
     }
@@ -81,7 +81,7 @@ public class PlanWallAxesTests
     [Fact]
     public void FaceGapMmLooksOnlyAlongShiftNormal()
     {
-        int gapMm = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5), HorizontalWall(-4, halfWidth: 0.5)]);
+        int gapMm = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5), HorizontalWall(-4, halfWidth: 0.5)]);
 
         Assert.Equal(457, gapMm);
     }
@@ -93,7 +93,7 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
-        int gapMm = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(farWallFt), pier]);
+        int gapMm = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(farWallFt), pier]);
 
         Assert.Equal(expectedMean, gapMm);
     }
@@ -103,7 +103,7 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis pier = new(new XYZ(2.8, 1.5, 0), new XYZ(1, 0, 0), 1, 0.5);
 
-        Assert.Equal(4530, PlanWallAxes.FaceGapMm(Line(), [pier]));
+        Assert.Equal(4530, PlanWallAxes.MeasureFaceGapMm(Line(), [pier]));
     }
 
     [Theory]
@@ -114,7 +114,7 @@ public class PlanWallAxesTests
         PlanWallAxes.Axis pier = new(new XYZ(lengthFt / 2 - 0.1, 1.5, 0), new XYZ(1, 0, 0), 0.2, 0.5);
 
         double expected = 5000 - (5000 - 304.8) * 0.2 / lengthFt;
-        Assert.Equal((int)Math.Round(expected), PlanWallAxes.FaceGapMm(Line(alongMax: lengthFt), [pier]));
+        Assert.Equal((int)Math.Round(expected), PlanWallAxes.MeasureFaceGapMm(Line(alongMax: lengthFt), [pier]));
     }
 
     [Fact]
@@ -122,8 +122,8 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis bump = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
-        int clean = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6)]);
-        int bumpy = PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(6), bump]);
+        int clean = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(6)]);
+        int bumpy = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(6), bump]);
 
         Assert.Equal(1829, clean);
         Assert.True(clean > bumpy);
@@ -132,17 +132,17 @@ public class PlanWallAxesTests
     [Fact]
     public void FaceGapMmIsMaxWhenNoWallAheadAtAnyDistance()
     {
-        Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(Line(), []));
-        Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(-2)]));
+        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureFaceGapMm(Line(), []));
+        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(-2)]));
     }
 
     [Fact]
     public void FaceGapMmCapsFarWallAtMaxFaceGap()
-        => Assert.Equal(DimLineScore.MaxFaceGapMm, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
+        => Assert.Equal(DimLineScore.MaxFaceGapMm, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
 
     [Fact]
     public void FaceGapMmMeasuresToWallFace()
-        => Assert.Equal(610, PlanWallAxes.FaceGapMm(Line(), [HorizontalWall(2)]));
+        => Assert.Equal(610, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(2)]));
 
     [Fact]
     public void OwnParallelWallHoldsNewAxisWithinTheLimit()
@@ -151,9 +151,9 @@ public class PlanWallAxesTests
         PlanWallAxes.Axis wall = HorizontalWall(0);
         XYZ normal = Line().ShiftNormal;
 
-        Assert.Null(PlanWallAxes.FarOwnWall([wall], normal, UnitManager.MmToFoot(limit), limit));
-        Assert.Null(PlanWallAxes.FarOwnWall([wall], normal, -UnitManager.MmToFoot(limit), limit));
-        Assert.Equal(wall, PlanWallAxes.FarOwnWall([wall], normal, UnitManager.MmToFoot(limit + 1), limit)?.Wall);
+        Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([wall], normal, UnitManager.MmToFoot(limit), limit));
+        Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([wall], normal, -UnitManager.MmToFoot(limit), limit));
+        Assert.Equal(wall, PlanWallAxes.FindOwnWallBeyondLimit([wall], normal, UnitManager.MmToFoot(limit + 1), limit)?.Wall);
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public class PlanWallAxesTests
         PlanWallAxes.Axis near = HorizontalWall(0);
         PlanWallAxes.Axis opposite = HorizontalWall(UnitManager.MmToFoot(limit + 500));
 
-        Assert.Equal(opposite, PlanWallAxes.FarOwnWall([near, opposite], Line().ShiftNormal, 0, limit)?.Wall);
+        Assert.Equal(opposite, PlanWallAxes.FindOwnWallBeyondLimit([near, opposite], Line().ShiftNormal, 0, limit)?.Wall);
     }
 
     [Fact]
@@ -171,8 +171,8 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis end = VerticalAxis(x: 1000);
 
-        Assert.Null(PlanWallAxes.FarOwnWall([end], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
-        Assert.Null(PlanWallAxes.FarOwnWall([], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
+        Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([end], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
+        Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
     }
 
     [Fact]
@@ -181,19 +181,19 @@ public class PlanWallAxesTests
         RoomLineCornerJoin.AxisSpan line = Line();
         PlanWallAxes.Axis wall = HorizontalWall(0);
         double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMaxMm);
-        double? found = PlanWallAxes.NearestParallelAxisPerp(line, [wall]);
+        double? found = PlanWallAxes.FindNearestParallelAxisOffset(line, [wall]);
         Assert.NotNull(found);
         double axis = found.Value;
 
-        Assert.True(PlanWallAxes.WithinWallAxis(Math.Abs(limit - axis)));
-        Assert.False(PlanWallAxes.WithinWallAxis(Math.Abs(limit + UnitManager.MmToFoot(1) - axis)));
+        Assert.True(PlanWallAxes.IsWithinWallAxisLimit(Math.Abs(limit - axis)));
+        Assert.False(PlanWallAxes.IsWithinWallAxisLimit(Math.Abs(limit + UnitManager.MmToFoot(1) - axis)));
     }
 
     [Fact]
     public void ShiftIsFreeWhenParallelWallDoesNotOverlap()
     {
         PlanWallAxes.Axis far = new(new XYZ(100, 0, 0), new XYZ(1, 0, 0), 10, 0.1);
-        Assert.Null(PlanWallAxes.NearestParallelAxisPerp(Line(), [far]));
+        Assert.Null(PlanWallAxes.FindNearestParallelAxisOffset(Line(), [far]));
     }
 
     [Fact]
@@ -202,12 +202,12 @@ public class PlanWallAxesTests
         var line = new RoomLineCornerJoin.AxisSpan(new XYZ(-1, 0, 0), new XYZ(0, -1, 0), 0, 10, 0);
         PlanWallAxes.Axis wall = new(new XYZ(-20, 0, 0), new XYZ(1, 0, 0), 40, 0.1);
         double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMaxMm);
-        double? found = PlanWallAxes.NearestParallelAxisPerp(line, [wall]);
+        double? found = PlanWallAxes.FindNearestParallelAxisOffset(line, [wall]);
         Assert.NotNull(found);
         double axis = found.Value;
 
-        Assert.True(PlanWallAxes.WithinWallAxis(Math.Abs(limit - axis)));
-        Assert.False(PlanWallAxes.WithinWallAxis(Math.Abs(limit + UnitManager.MmToFoot(1) - axis)));
+        Assert.True(PlanWallAxes.IsWithinWallAxisLimit(Math.Abs(limit - axis)));
+        Assert.False(PlanWallAxes.IsWithinWallAxisLimit(Math.Abs(limit + UnitManager.MmToFoot(1) - axis)));
     }
 
     [Fact]
@@ -215,20 +215,20 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis beside = new(new XYZ(100, 0, 0), new XYZ(1, 0, 0), 10, 0.1);
         PlanWallAxes.Axis under = new(new XYZ(-10, 5, 0), new XYZ(1, 0, 0), 40, 0.1);
-        Assert.Equal(5, PlanWallAxes.NearestParallelAxisPerp(Line(), [beside, under]));
+        Assert.Equal(5, PlanWallAxes.FindNearestParallelAxisOffset(Line(), [beside, under]));
     }
 
     [Fact]
     public void MovingAwayIsAllowedEvenInsideTheLimit()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 400), Span(0, 3000, 200), Span(0, 3000, 400), [ParallelWall(0)], 500));
     }
 
     [Fact]
     public void MovingCloserThanPairPriorIsBlockedEvenInsideTheLimit()
     {
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 100), Span(0, 3000, 200), Span(0, 3000, 200), [ParallelWall(0)], 500);
 
         Assert.Equal(7, block?.Wall.HostId);
@@ -239,14 +239,14 @@ public class PlanWallAxesTests
     [Fact]
     public void PartnerAlreadyAtNewGapAllowsMovedLineInsideTheLimit()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 0), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(-300)], 500));
     }
 
     [Fact]
     public void PartnerAlreadyCloserDoesNotAllowCloserThanThatGap()
     {
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, -100), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(-300)], 500);
 
         Assert.Equal(7, block?.Wall.HostId);
@@ -257,7 +257,7 @@ public class PlanWallAxesTests
     [Fact]
     public void PartnerOnWallAxisDoesNotZeroTheLimit()
     {
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 0), [LongParallelWall(0)], 500);
 
         Assert.Equal(7, block?.Wall.HostId);
@@ -272,7 +272,7 @@ public class PlanWallAxesTests
     [InlineData(-100, true)]
     public void ExistingGapBelowFloorCanBePreservedButNotReduced(int target, bool blocked)
     {
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, target), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300);
         Assert.Equal(blocked, block is not null);
     }
@@ -284,9 +284,9 @@ public class PlanWallAxesTests
     public void AxisClearanceDoesNotSubtractWallHalfWidth(int halfWidthMm)
     {
         PlanWallAxes.Axis wall = LongParallelWall(0) with { HalfWidth = UnitManager.MmToFoot(halfWidthMm) };
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 350), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500, 300));
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 250), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500, 300);
         Assert.Equal(250, UnitManager.FootToWholeMm(block!.Value.Gap));
         Assert.Equal(350, block.Value.BoundMm);
@@ -295,39 +295,39 @@ public class PlanWallAxesTests
     [Fact]
     public void HardFloorAllowsExactlyTheFloor()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 300), Span(0, 3000, 600), Span(3000, 5000, 300), [LongParallelWall(0)], 500, 300));
     }
 
     [Fact]
     public void HardFloorIgnoresWallWithoutOverlap()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [Wall(100000, 2000, 0)], 500, 300));
     }
 
     [Fact]
     public void MovingAwayBelowFloorIsAllowed()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 150), Span(0, 3000, 100), Span(3000, 5000, 150), [LongParallelWall(0)], 500, 300));
     }
 
     [Fact]
     public void FloorAboveLimitRaisesTheBoundAndTheCrossingBound()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 600), [ParallelWall(0)], 500, 700));
-        Assert.Equal(700, PlanWallAxes.BlockingParallelWall(
+        Assert.Equal(700, PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 800), [ParallelWall(0)], 500, 700)?.BoundMm);
-        Assert.Equal(700, PlanWallAxes.BlockingParallelWall(
+        Assert.Equal(700, PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, -600), Span(0, 3000, 200), Span(0, 3000, -600), [ParallelWall(0)], 500, 700)?.BoundMm);
     }
 
     [Fact]
     public void HardFloorIsNotCheckedWhenNothingMoves()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 100), Span(0, 3000, 100), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300));
     }
 
@@ -337,7 +337,7 @@ public class PlanWallAxesTests
         var wall = new PlanWallAxes.Axis(
             new XYZ(UnitManager.MmToFoot(-5000), UnitManager.MmToFoot(-300), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(13000), 0, 9);
 
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 0), Span(0, 3000, 600), Span(0, 3000, 600), [wall], 500);
 
         Assert.Equal(9, block?.Wall.HostId);
@@ -349,7 +349,7 @@ public class PlanWallAxesTests
     {
         DimLine far = ShiftLine(XYZ.BasisY, 600, 5);
         DimLine near = ShiftLine(XYZ.BasisY, 0, 20);
-        MergeFrame pair = MergeFrame.Of(near, far);
+        MergeFrame pair = MergeFrame.Create(near, far);
 
         Assert.Equal(pair.ItemPerpOffset, pair.AxisPerp);
         Assert.NotEqual(pair.Frame.PerpOffset, pair.AxisPerp);
@@ -358,7 +358,7 @@ public class PlanWallAxesTests
     [Fact]
     public void OpposingShiftMergeAxisIsTheMiddle()
     {
-        MergeFrame pair = MergeFrame.Of(ShiftLine(XYZ.BasisY, 0), ShiftLine(XYZ.BasisY.Negate(), 600));
+        MergeFrame pair = MergeFrame.Create(ShiftLine(XYZ.BasisY, 0), ShiftLine(XYZ.BasisY.Negate(), 600));
 
         Assert.Equal(pair.MidPerpOffset, pair.AxisPerp);
     }
@@ -370,9 +370,9 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
-        Assert.Equal(305, PlanWallAxes.AxisGapMm(Line(), [HorizontalWall(farWallFt), pier]));
-        Assert.Equal(expectedMean, PlanWallAxes.AxisMeanGapMm(Line(), [HorizontalWall(farWallFt), pier]));
-        Assert.Equal(int.MaxValue, PlanWallAxes.AxisMeanGapMm(Line(), []));
+        Assert.Equal(305, PlanWallAxes.MeasureAxisGapMm(Line(), [HorizontalWall(farWallFt), pier]));
+        Assert.Equal(expectedMean, PlanWallAxes.MeasureMeanAxisGapMm(Line(), [HorizontalWall(farWallFt), pier]));
+        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureMeanAxisGapMm(Line(), []));
     }
 
     [Fact]
@@ -385,7 +385,7 @@ public class PlanWallAxesTests
         DimLine item = new(direction, normal.Negate(), 0, 5, 0, []);
         PlanWallAxes.Axis Wall(double perpFt) => new(normal * perpFt - direction * 10, direction, 40, 0);
 
-        (int side, string note) = RoomMergePair.OpposeSide(MergeFrame.Of(frame, item), [Wall(1), Wall(-10)]);
+        (int side, string note) = RoomMergePair.ChooseOpposingSide(MergeFrame.Create(frame, item), [Wall(1), Wall(-10)]);
 
         Assert.Equal(-1, side);
         Assert.DoesNotContain("priority", note);
@@ -397,9 +397,9 @@ public class PlanWallAxesTests
     public void OpposeSidePrefersUpWhenDeepElseDeeperSide(int frameNormalY, double upWallFt, int expectedSide, string expectedNote)
     {
         XYZ frameNormal = new(0, frameNormalY, 0);
-        MergeFrame pair = MergeFrame.Of(ShiftLine(frameNormal, 0), ShiftLine(frameNormal.Negate(), 0, 5));
+        MergeFrame pair = MergeFrame.Create(ShiftLine(frameNormal, 0), ShiftLine(frameNormal.Negate(), 0, 5));
 
-        (int side, string note) = RoomMergePair.OpposeSide(pair, [HorizontalWall(upWallFt), HorizontalWall(-10)]);
+        (int side, string note) = RoomMergePair.ChooseOpposingSide(pair, [HorizontalWall(upWallFt), HorizontalWall(-10)]);
 
         Assert.Equal(expectedSide, side);
         Assert.Equal(expectedNote, note);
@@ -411,7 +411,7 @@ public class PlanWallAxesTests
     [Fact]
     public void CrossingWallAxisTakesFullLimit()
     {
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, -400), Span(0, 3000, 200), Span(0, 3000, -400), [ParallelWall(0)], 500);
 
         Assert.Equal(500, block?.BoundMm);
@@ -421,21 +421,21 @@ public class PlanWallAxesTests
     [Fact]
     public void UnmovedLineAndWallBesideMovedLineDoNotBlock()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 5000, 0), Span(0, 2500, 0), Span(2600, 5000, 300), [ParallelWall(40)], 500));
     }
 
     [Fact]
     public void WallAtLimitIsAllowed()
     {
-        Assert.Null(PlanWallAxes.BlockingParallelWall(
+        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 0), Span(0, 3000, 600), Span(0, 3000, 0), [ParallelWall(-500)], 500));
     }
 
     [Fact]
     public void WallOutsideTheOldBandStillBlocksInsideTheLimit()
     {
-        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.BlockingParallelWall(
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 400), Span(0, 3000, 0), Span(0, 3000, 100), [ParallelWall(800)], 500);
 
         Assert.Equal(7, block?.Wall.HostId);
@@ -445,22 +445,22 @@ public class PlanWallAxesTests
     [Fact]
     public void WallBetweenAxisAndMovedLineBlocksFarFromAxis()
     {
-        Assert.Equal(7, PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(600)])?.HostId);
+        Assert.Equal(7, PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(600)])?.HostId);
     }
 
     [Fact]
     public void WallBetweenIgnoresWallBesideOrWithoutOverlapOrUnmovedLine()
     {
-        Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
-        Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(2600, 5000, 1200), [ParallelWall(600)]));
-        Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 0), [ParallelWall(0)]));
+        Assert.Null(PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
+        Assert.Null(PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(2600, 5000, 1200), [ParallelWall(600)]));
+        Assert.Null(PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 0), [ParallelWall(0)]));
     }
 
     [Fact]
     public void WallBetweenIsStrict()
     {
-        Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(0)]));
-        Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(1200)]));
+        Assert.Null(PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(0)]));
+        Assert.Null(PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(1200)]));
     }
 
     [Theory]
@@ -469,27 +469,27 @@ public class PlanWallAxesTests
     [InlineData(1100, true)]
     [InlineData(3000, true)]
     public void WallBetweenBlocksOnlyAboveMaxMm(double wallLengthMm, bool blocked) =>
-        Assert.Equal(blocked, PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]) is not null);
+        Assert.Equal(blocked, PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]) is not null);
 
     [Fact]
     public void WallBetweenCountsOverlappingWallsOnce()
     {
-        Assert.Null(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 600, 600)]));
-        Assert.NotNull(PlanWallAxes.WallBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 700, 600)]));
+        Assert.Null(PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 600, 600)]));
+        Assert.NotNull(PlanWallAxes.FindSeparatingWall(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600), Wall(400, 700, 600)]));
     }
 
     [Fact]
     public void WallBetweenShareIsOneWithoutAnyWallBetween()
     {
-        Assert.Equal(1, PlanWallAxes.WallBetweenShare(Span(0, 3000, 0), Span(0, 3000, 1200), []));
-        Assert.Equal(1, PlanWallAxes.WallBetweenShare(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
+        Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), []));
+        Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
     }
 
     [Theory]
     [InlineData(600, 0)]
     [InlineData(1100, -1)]
     public void WallBetweenShareIsZeroOrMinusOneWhenWallIsBetween(double wallLengthMm, double expected) =>
-        Assert.Equal(expected, PlanWallAxes.WallBetweenShare(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]));
+        Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]));
 
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
         Line(UnitManager.MmToFoot(alongMinMm), UnitManager.MmToFoot(alongMaxMm), UnitManager.MmToFoot(perpMm));

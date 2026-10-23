@@ -23,7 +23,7 @@ public sealed class CombinedMergeTests
         {
             DimensionThresholds.MergeMinScore = minScore;
             DimLine[] lines = [Line(1, 0, 1000) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }, Line(2, 1000 + gapMm, 2000 + gapMm) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] }];
-            Assert.Equal(count, RoomLineMerger.Merge(lines, Context()).Count);
+            Assert.Equal(count, RoomLineMerger.MergeAcrossRooms(lines, Context()).Count);
         }
         finally
         {
@@ -48,7 +48,7 @@ public sealed class CombinedMergeTests
                 PackingResult = line => MergeAxisScoreTests.F(line, line.OwnBoundaryElementIds.Any(id => id.Value == 3) ? 1 : -1),
             };
             DimLineJournal.Lines.Clear();
-            List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000), Line(3, 0, 1000, 1500)], Context(references));
+            List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), Line(3, 0, 1000, 1500)], Context(references));
             Assert.Single(merged);
             Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
             Assert.Contains(DimLineJournal.Lines, text => text.Contains("alt #2"));
@@ -75,7 +75,7 @@ public sealed class CombinedMergeTests
             DimensionThresholds.MergePairMinScore = 0;
             DimLineJournal.Lines.Clear();
             var equalPacking = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 0) };
-            RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context(equalPacking));
+            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context(equalPacking));
             Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
         finally
@@ -98,11 +98,11 @@ public sealed class CombinedMergeTests
             var pair = new DimPairScore(1, 1, 1);
             DimensionThresholds.MergeLineMinScore = 3;
             DimensionThresholds.MergePairMinScore = 3;
-            Assert.StartsWith("line-score 2.5<3", RoomLineMerger.ScoreMiss(line, pair, 0));
+            Assert.StartsWith("line-score 2.5<3", RoomLineMerger.GetScoreRejectionReason(line, pair, 0));
             DimensionThresholds.MergeLineMinScore = 2;
-            Assert.Null(RoomLineMerger.ScoreMiss(line, pair, 0));
+            Assert.Null(RoomLineMerger.GetScoreRejectionReason(line, pair, 0));
             DimensionThresholds.MergePairMinScore = 4;
-            Assert.StartsWith("pair-score 3<4", RoomLineMerger.ScoreMiss(line, pair, 0));
+            Assert.StartsWith("pair-score 3<4", RoomLineMerger.GetScoreRejectionReason(line, pair, 0));
         }
         finally
         {
@@ -117,7 +117,7 @@ public sealed class CombinedMergeTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         var equalPacking = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
-        RoomLineMerger.Merge([Line(1, 0, 4000), Line(2, 0, 4000, 100), Line(3, 0, 4000)], Context(equalPacking));
+        RoomLineMerger.MergeAcrossRooms([Line(1, 0, 4000), Line(2, 0, 4000, 100), Line(3, 0, 4000)], Context(equalPacking));
         Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 

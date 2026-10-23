@@ -16,7 +16,7 @@ public sealed class LabelPlacementProbeTests
         Assert.Equal(0.5 * height, label.AlongPitch, 9);
         foreach (LabelKind kind in new[] { LabelKind.Fit, LabelKind.RowShort, LabelKind.LineShort })
         {
-            IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(kind, AlongDirection.Both));
+            IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(kind, AlongDirection.Both));
             Assert.All(
                 candidates.Where(candidate => candidate.Step > 0),
                 candidate => Assert.Equal(
@@ -40,7 +40,7 @@ public sealed class LabelPlacementProbeTests
     public void FitSearchLimitUsesHeightBasedFirstShift(double length, double width, double height, int expectedMaxStep)
     {
         var label = Label() with { Length = length, Width = width, Height = height };
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
         LabelCandidate[] onLine = [.. candidates.Where(candidate => candidate.Row == 0)];
         Assert.Equal(expectedMaxStep, onLine.Max(candidate => candidate.Step));
         Assert.Equal(1 + (2 * expectedMaxStep), onLine.Length);
@@ -67,7 +67,7 @@ public sealed class LabelPlacementProbeTests
             Normal = along.Perp,
             DefaultPosition = origin + (along * initialAlong) + along.Perp,
         };
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
         LabelCandidate[] moved = [.. candidates.Where(candidate => candidate.Step > 0 && candidate.Row == 0)];
         Assert.NotEmpty(moved);
         Assert.All(moved, candidate =>
@@ -83,7 +83,7 @@ public sealed class LabelPlacementProbeTests
     [Fact]
     public void TerminalRaisedCandidatesTryNearRowsBeforeFarRows()
     {
-        var candidates = LabelCandidates.Build(Label(), new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
+        var candidates = LabelCandidates.BuildCandidates(Label(), new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
         var near = candidates.First(candidate => candidate.Row == 1 && candidate.Side > 0 && candidate.Step == 1);
         var far = candidates.First(candidate => candidate.Row == 2 && candidate.Side > 0 && candidate.Step == 1);
         Assert.True(LabelCandidates.ComparePreference(near, far) < 0);

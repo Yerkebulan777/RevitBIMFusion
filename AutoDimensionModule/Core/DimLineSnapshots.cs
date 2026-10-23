@@ -23,7 +23,7 @@ internal sealed class DimLineSnapshots
         _previousIds[1] = [];
     }
 
-    internal void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null, bool debugEnabled = true)
+    internal void Capture(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null, bool debugEnabled = true)
     {
         if (debugEnabled)
         {
@@ -31,7 +31,7 @@ internal sealed class DimLineSnapshots
         }
     }
 
-    internal IEnumerable<Batch> Drain(TraceIds traceIds)
+    internal IEnumerable<Batch> WritePendingSnapshots(TraceIds traceIds)
     {
         foreach (PendingBatch batch in _batches)
         {
@@ -68,7 +68,7 @@ internal sealed class DimLineSnapshots
                     }
 
                     _ = ids.Add(line.TraceId);
-                    string change = Change(line, absorbed, traceIds);
+                    string change = FormatChange(line, absorbed, traceIds);
                     entries.Add(new Entry(line, change));
                     if (change.Length > 0)
                     {
@@ -83,22 +83,22 @@ internal sealed class DimLineSnapshots
         _batches.Clear();
     }
 
-    private string Change(DimLine line, HashSet<int> absorbed, TraceIds traceIds)
+    private string FormatChange(DimLine line, HashSet<int> absorbed, TraceIds traceIds)
     {
         if (!_last.TryGetValue(line.TraceId, out DimLine? previous))
         {
             if (!traceIds.TryGetParents(line.TraceId, out _))
             {
-                return " + " + Facts(line);
+                return " + " + FormatLineFacts(line);
             }
 
             var sources = new SortedSet<int>();
             CollectSources(line.TraceId, sources, traceIds);
             absorbed.UnionWith(sources);
-            return " " + string.Join("+", sources.Select(static id => "#" + id)) + "→ " + Facts(line);
+            return " " + string.Join("+", sources.Select(static id => "#" + id)) + "→ " + FormatLineFacts(line);
         }
 
-        string delta = Delta(previous, line);
+        string delta = FormatGeometryChanges(previous, line);
         return delta.Length == 0 ? string.Empty : " " + delta;
     }
 
@@ -116,21 +116,21 @@ internal sealed class DimLineSnapshots
         }
     }
 
-    private static string DupWith(DimLine line)
+    private static string FormatDuplicatePartners(DimLine line)
         => line.DuplicateWith.Count == 0
             ? string.Empty
             : " " + string.Join(",", line.DuplicateWith.Select(static id => "#" + id));
 
-    internal static string Rooms(DimLine line)
+    internal static string FormatRoomIds(DimLine line)
         => line.Rooms.Count == 0
             ? string.Empty
             : string.Join(",", line.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id)));
 
-    internal static string Facts(DimLine line)
+    internal static string FormatLineFacts(DimLine line)
     {
         string length = UnitManager.FootToWholeMm(line.Length).ToString("0") + "мм";
         string text = line.Weight + " " + length;
-        string rooms = Rooms(line);
+        string rooms = FormatRoomIds(line);
         if (rooms.Length > 0)
         {
             text += " room=" + rooms;
@@ -147,7 +147,7 @@ internal sealed class DimLineSnapshots
 
         if (line.DuplicateFaces > 0)
         {
-            text += " dup=" + line.DuplicateFaces + DupWith(line);
+            text += " dup=" + line.DuplicateFaces + FormatDuplicatePartners(line);
         }
 
         if (line.Score is DimLineScore score)
@@ -160,7 +160,7 @@ internal sealed class DimLineSnapshots
             text += " oppose=" + oppose;
         }
 
-        string ids = DimLineLogText.Ids(line);
+        string ids = DimLineLogText.FormatBoundaryIds(line);
         if (ids.Length > 0)
         {
             text += " " + ids;
@@ -169,7 +169,7 @@ internal sealed class DimLineSnapshots
         return text;
     }
 
-    private static string Delta(DimLine previous, DimLine line)
+    private static string FormatGeometryChanges(DimLine previous, DimLine line)
     {
         var parts = new List<string>();
         double perpMm = UnitManager.FootToWholeMm(line.PerpOffset - previous.PerpOffset);
@@ -197,7 +197,7 @@ internal sealed class DimLineSnapshots
 
         if (previous.DuplicateFaces != line.DuplicateFaces)
         {
-            parts.Add("dup=" + line.DuplicateFaces + DupWith(line));
+            parts.Add("dup=" + line.DuplicateFaces + FormatDuplicatePartners(line));
         }
 
         if (previous.Oppose != line.Oppose && line.Oppose is { Length: > 0 } opp)
@@ -210,7 +210,7 @@ internal sealed class DimLineSnapshots
             parts.Add("Δnormal");
         }
 
-        string ids = DimLineLogText.IdDelta(previous, line);
+        string ids = DimLineLogText.FormatBoundaryIdChanges(previous, line);
         if (ids.Length > 0)
         {
             parts.Add(ids);

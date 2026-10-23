@@ -15,7 +15,7 @@ public class PlanSearchTests
         int budget = 100,
         int maxPasses = 5,
         Func<int[], PlanKey>? screen = null) =>
-        PlanSearch.Run(chains, pairs ?? [], simulate, screen ?? simulate, budget, maxPasses);
+        PlanSearch.FindBestAxisPositions(chains, pairs ?? [], simulate, screen ?? simulate, budget, maxPasses);
 
     [Fact]
     public void KeyIsLexicographic()
@@ -31,7 +31,7 @@ public class PlanSearchTests
     {
         PlanChain first = Chain(1, 0, 100, 200), second = Chain(2, 0, 100);
         var seen = new List<string>();
-        PlanResult result = PlanSearch.Pair(first, second, [0, 0], choice =>
+        PlanResult result = PlanSearch.FindBestPairPositions(first, second, [0, 0], choice =>
         {
             seen.Add(string.Join(",", choice));
             return choice switch
@@ -46,19 +46,19 @@ public class PlanSearchTests
         Assert.Equal(6, seen.Count);
         Assert.Equal([2, 1], result.Choice);
         Assert.Equal("pair-gain", result.Stop);
-        Assert.Equal([0, 0], PlanSearch.Pair(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 100).Choice);
-        Assert.Equal(3, PlanSearch.Pair(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 3).Simulations);
+        Assert.Equal([0, 0], PlanSearch.FindBestPairPositions(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 100).Choice);
+        Assert.Equal(3, PlanSearch.FindBestPairPositions(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 3).Simulations);
     }
 
     [Fact]
     public void FarChainsAreSeparateGroupsAndCornerIsOne()
     {
-        XyBox horizontal = PlanGroups.Zone(1, 0, 0, 1000, 0, 300);
-        XyBox vertical = PlanGroups.Zone(0, 1, 0, 1000, -300, 0);
-        XyBox far = PlanGroups.Zone(1, 0, 0, 1000, 5000, 5300);
+        XyBox horizontal = PlanGroups.CreateZone(1, 0, 0, 1000, 0, 300);
+        XyBox vertical = PlanGroups.CreateZone(0, 1, 0, 1000, -300, 0);
+        XyBox far = PlanGroups.CreateZone(1, 0, 0, 1000, 5000, 5300);
 
         Assert.Equal(new XyBox(0, 0, 300, 1000), vertical);
-        int[][] groups = PlanGroups.Build([far, horizontal, vertical]);
+        int[][] groups = PlanGroups.GroupOverlappingZones([far, horizontal, vertical]);
         Assert.Equal([[0], [1, 2]], groups);
     }
 
@@ -68,12 +68,12 @@ public class PlanSearchTests
         XyBox[] zones = [.. Enumerable.Range(0, 5).Select(static i => new XyBox(i * 10, 0, (i * 10) + 12, 5))];
         int[] group = [0, 1, 2, 3, 4];
 
-        int[][] pieces = PlanGroups.Split(group, zones, max: 2);
+        int[][] pieces = PlanGroups.SplitLargeGroup(group, zones, max: 2);
 
         Assert.Equal([[0, 1], [2, 3], [4]], pieces);
-        Assert.Equal([2], PlanGroups.Context(pieces[0], zones, group));
-        Assert.Equal([1, 4], PlanGroups.Context(pieces[1], zones, group));
-        Assert.Equal([group], PlanGroups.Split(group, zones, max: 5));
+        Assert.Equal([2], PlanGroups.FindNeighboringChains(pieces[0], zones, group));
+        Assert.Equal([1, 4], PlanGroups.FindNeighboringChains(pieces[1], zones, group));
+        Assert.Equal([group], PlanGroups.SplitLargeGroup(group, zones, max: 5));
     }
 
     [Fact]

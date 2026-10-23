@@ -18,7 +18,7 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
     internal bool CrossesLine { get; init; }
     internal bool IsCorner { get; init; }
 
-    internal bool Spans(double perpMm)
+    internal bool ContainsPerpendicularPosition(double perpMm)
         => PerpMinMm - DimensionThresholds.CornerJoinMm <= perpMm && perpMm <= PerpMaxMm + DimensionThresholds.CornerJoinMm;
 }
 
@@ -162,7 +162,7 @@ internal sealed record ChainVerdict(
     int Tight,
     IReadOnlyList<ChainDuplicate> Duplicates)
 {
-    internal bool HasIssue => DimensionAnalysis.Advice(this).Count > 0;
+    internal bool HasIssue => DimensionAnalysis.BuildRecommendations(this).Count > 0;
 
     internal bool HeavyLayout => Chain.Labels.Any(static label => label.Collisions >= DimensionAnalysis.HeavyCollisions);
 
@@ -186,14 +186,14 @@ internal static class DimensionAnalysis
     internal static List<ChainVerdict> Analyze(IReadOnlyList<ChainFact> chains)
     {
         double[] density = [.. chains.Select(static chain => chain.Density)];
-        LedgerOwner?[][] owners = ReferenceLedger.Assign(chains);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners(chains);
         var verdicts = new List<ChainVerdict>(chains.Count);
         for (int i = 0; i < chains.Count; i++)
         {
             ChainFact chain = chains[i];
             int dimensionCrossings = 0;
             int witnessCrossings = 0;
-            (int frameConflicts, int leaderConflicts) = TextConflicts(chain, chain);
+            (int frameConflicts, int leaderConflicts) = CountTextConflicts(chain, chain);
             var duplicates = new List<ChainDuplicate>();
             var diagnostics = new List<DuplicateCauseFact>();
             for (int j = 0; j < chains.Count; j++)
@@ -204,25 +204,25 @@ internal static class DimensionAnalysis
                 }
 
                 ChainFact other = chains[j];
-                (int otherFrames, int otherLeaders) = TextConflicts(chain, other);
+                (int otherFrames, int otherLeaders) = CountTextConflicts(chain, other);
                 frameConflicts += otherFrames;
                 leaderConflicts += otherLeaders;
                 bool parallel = IsParallel(chain, other);
-                witnessCrossings += WitnessCrossings(chain, other, parallel);
+                witnessCrossings += CountWitnessCrossings(chain, other, parallel);
                 if (!parallel)
                 {
-                    dimensionCrossings += Crosses(DimensionSegment(chain), DimensionSegment(other)) ? 1 : 0;
+                    dimensionCrossings += SegmentsCross(GetDimensionSegment(chain), GetDimensionSegment(other)) ? 1 : 0;
                     continue;
                 }
 
-                if (AlongOverlapMm(chain, other) <= DimensionThresholds.CornerJoinMm)
+                if (CalculateAlongOverlapMm(chain, other) <= DimensionThresholds.CornerJoinMm)
                 {
                     continue;
                 }
 
-                if (Duplicate(chain, other) is (int count, DuplicateKind kind))
+                if (FindDuplicateWitnesses(chain, other) is (int count, DuplicateKind kind))
                 {
-                    bool neighbour = AreNeighbours(chain, other);
+                    bool neighbour = AreNeighboringChains(chain, other);
                     bool yields = neighbour && owners[i].Any(owner => owner?.Chain == j);
                     if (neighbour)
                     {
@@ -265,15 +265,15 @@ internal static class DimensionAnalysis
         return verdicts;
     }
 
-    internal static List<BandFact> Bands(IReadOnlyList<ChainVerdict> verdicts)
+    internal static List<BandFact> BuildBands(IReadOnlyList<ChainVerdict> verdicts)
     {
         var bands = new List<BandFact>();
-        foreach (var group in verdicts.GroupBy(static verdict => (verdict.Chain.Room, DirectionOf(verdict.Chain))))
+        foreach (var group in verdicts.GroupBy(static verdict => (verdict.Chain.Room, GetDirectionLabel(verdict.Chain))))
         {
             List<ChainVerdict> chains = [.. group];
-            int maxOverlap = MaxOverlap(chains);
+            int maxOverlap = CountMaxOverlappingChains(chains);
             int axes = chains.Select(static verdict => (int)Math.Round(verdict.Chain.PerpMm)).Distinct().Count();
-            int sharedAxes = SharedAxes(chains);
+            int sharedAxes = CountSharedAxes(chains);
             int minGap = chains.Min(static verdict => verdict.Chain.FrontGapMm);
             bands.Add(new BandFact(
                 group.Key.Room,
@@ -296,7 +296,7 @@ internal static class DimensionAnalysis
             .ThenBy(static band => band.Direction, StringComparer.Ordinal)];
     }
 
-    private static string DirectionOf(ChainFact chain)
+    private static string GetDirectionLabel(ChainFact chain)
     {
         double alongX = Math.Abs(chain.Dx);
         double alongY = Math.Abs(chain.Dy);
@@ -308,7 +308,7 @@ internal static class DimensionAnalysis
         return "наклон";
     }
 
-    private static int MaxOverlap(IReadOnlyList<ChainVerdict> chains)
+    private static int CountMaxOverlappingChains(IReadOnlyList<ChainVerdict> chains)
     {
         var events = new List<(double At, int Delta)>(chains.Count * 2);
         foreach (ChainVerdict verdict in chains)
@@ -329,7 +329,7 @@ internal static class DimensionAnalysis
         return maximum;
     }
 
-    private static int SharedAxes(IReadOnlyList<ChainVerdict> chains)
+    private static int CountSharedAxes(IReadOnlyList<ChainVerdict> chains)
     {
         int count = 0;
         for (int i = 0; i < chains.Count; i++)
@@ -340,7 +340,7 @@ internal static class DimensionAnalysis
                 ChainFact right = chains[j].Chain;
                 if (Math.Abs(left.PerpMm - right.PerpMm) <= 50
                     && IsParallel(left, right)
-                    && AlongOverlapMm(left, right) > DimensionThresholds.CornerJoinMm)
+                    && CalculateAlongOverlapMm(left, right) > DimensionThresholds.CornerJoinMm)
                 {
                     count++;
                 }
@@ -350,7 +350,7 @@ internal static class DimensionAnalysis
         return count;
     }
 
-    internal static List<string> Advice(ChainVerdict verdict)
+    internal static List<string> BuildRecommendations(ChainVerdict verdict)
     {
         var parts = new List<string>();
         foreach (ChainDuplicate duplicate in verdict.Duplicates.Where(static duplicate => duplicate.Yields))
@@ -380,13 +380,13 @@ internal static class DimensionAnalysis
         return parts;
     }
 
-    internal static int Conflicts(IEnumerable<ChainFact> chains)
+    internal static int CountLabelConflicts(IEnumerable<ChainFact> chains)
     {
         LabelFact[] labels = [.. chains.SelectMany(static chain => chain.Labels).Where(static label => label.Placement is not null)];
-        return LabelGeometry.ConflictCount([.. labels.Select(static label => label.Placement!)], (i, _) => labels[i].ObstacleConflicts);
+        return LabelGeometry.CountConflicts([.. labels.Select(static label => label.Placement!)], (i, _) => labels[i].ObstacleConflicts);
     }
 
-    private static (int Frames, int Leaders) TextConflicts(ChainFact chain, ChainFact other)
+    private static (int Frames, int Leaders) CountTextConflicts(ChainFact chain, ChainFact other)
     {
         int frames = 0;
         int leaders = 0;
@@ -429,10 +429,10 @@ internal static class DimensionAnalysis
             return fits ? 1 : -1;
         }
 
-        return (Share(DimLineScore.GapMm(gapMm), DimLineScore.GapMm(otherGapMm)) + Share(otherDensity, density)) / 2;
+        return (CalculateRelativeDifference(DimLineScore.ClampWallGapMm(gapMm), DimLineScore.ClampWallGapMm(otherGapMm)) + CalculateRelativeDifference(otherDensity, density)) / 2;
     }
 
-    internal static bool Weaker(ChainFact chain, double density, ChainFact other, double otherDensity)
+    internal static bool HasLowerPriority(ChainFact chain, double density, ChainFact other, double otherDensity)
     {
         if (chain.Weight != other.Weight)
         {
@@ -443,12 +443,12 @@ internal static class DimensionAnalysis
         return keep < 0 || (keep == 0 && chain.DimensionId > other.DimensionId);
     }
 
-    internal static bool AreNeighbours(ChainFact chain, ChainFact other)
+    internal static bool AreNeighboringChains(ChainFact chain, ChainFact other)
         => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
             && IsParallel(chain, other)
-            && AlongOverlapMm(chain, other) > DimensionThresholds.CornerJoinMm;
+            && CalculateAlongOverlapMm(chain, other) > DimensionThresholds.CornerJoinMm;
 
-    internal static bool AreNeighbours(DimLine chain, DimLine other)
+    internal static bool AreNeighboringChains(DimLine chain, DimLine other)
     {
         if (!SegmentMergePredicate.AreParallel(chain.Direction, other.Direction, ParallelSin))
         {
@@ -463,15 +463,15 @@ internal static class DimensionAnalysis
     }
 
     internal static bool CrossesBoth(WitnessFact witness, ChainFact chain, ChainFact other)
-        => witness.Spans(chain.PerpMm) && witness.Spans(other.PerpMm);
+        => witness.ContainsPerpendicularPosition(chain.PerpMm) && witness.ContainsPerpendicularPosition(other.PerpMm);
 
-    internal static double Share(double value, double other)
+    internal static double CalculateRelativeDifference(double value, double other)
     {
         double max = Math.Max(value, other);
         return max <= 0 ? 0 : (value - other) / max;
     }
 
-    internal static (int Count, DuplicateKind Kind)? Duplicate(ChainFact chain, ChainFact other)
+    internal static (int Count, DuplicateKind Kind)? FindDuplicateWitnesses(ChainFact chain, ChainFact other)
     {
         int own = 0;
         int shared = 0;
@@ -507,9 +507,9 @@ internal static class DimensionAnalysis
     internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
         => witness.AlongMm - alongMinMm <= DimensionThresholds.CornerJoinMm || alongMaxMm - witness.AlongMm <= DimensionThresholds.CornerJoinMm;
 
-    private static bool HasWitness(ChainFact chain, double alongMm, long hostId) => WitnessIndex(chain, alongMm, hostId) >= 0;
+    private static bool HasWitness(ChainFact chain, double alongMm, long hostId) => FindWitnessIndex(chain, alongMm, hostId) >= 0;
 
-    internal static int WitnessIndex(ChainFact chain, double alongMm, long hostId)
+    internal static int FindWitnessIndex(ChainFact chain, double alongMm, long hostId)
     {
         for (int k = 0; k < chain.Witnesses.Count; k++)
         {
@@ -523,7 +523,7 @@ internal static class DimensionAnalysis
         return -1;
     }
 
-    private static WitnessFact? Match(ChainFact chain, double alongMm)
+    private static WitnessFact? FindWitnessAt(ChainFact chain, double alongMm)
     {
         foreach (WitnessFact witness in chain.Witnesses)
         {
@@ -536,25 +536,25 @@ internal static class DimensionAnalysis
         return null;
     }
 
-    internal static int WitnessCrossings(ChainFact chain, ChainFact other, bool parallel)
+    internal static int CountWitnessCrossings(ChainFact chain, ChainFact other, bool parallel)
     {
         if (chain.Witnesses.Count < 2)
         {
             return 0;
         }
 
-        ((double X, double Y) Start, (double X, double Y) End) segment = DimensionSegment(chain);
+        ((double X, double Y) Start, (double X, double Y) End) segment = GetDimensionSegment(chain);
         int crossings = 0;
         foreach (WitnessFact witness in other.Witnesses)
         {
-            if (parallel && Match(chain, witness.AlongMm) is not null)
+            if (parallel && FindWitnessAt(chain, witness.AlongMm) is not null)
             {
                 continue;
             }
 
             double end = Math.Min(Math.Max(other.PerpMm, witness.PerpMinMm), witness.PerpMaxMm);
             if (Math.Abs(end - other.PerpMm) > DimensionThresholds.CornerJoinMm
-                && Crosses(segment, (Point(other, witness.AlongMm, other.PerpMm), Point(other, witness.AlongMm, end))))
+                && SegmentsCross(segment, (GetPointAt(other, witness.AlongMm, other.PerpMm), GetPointAt(other, witness.AlongMm, end))))
             {
                 crossings++;
             }
@@ -566,16 +566,16 @@ internal static class DimensionAnalysis
     internal static bool IsParallel(ChainFact chain, ChainFact other)
         => Math.Abs((chain.Dx * other.Dy) - (chain.Dy * other.Dx)) < ParallelSin;
 
-    private static double AlongOverlapMm(ChainFact chain, ChainFact other)
+    private static double CalculateAlongOverlapMm(ChainFact chain, ChainFact other)
         => Math.Min(chain.AlongMaxMm, other.AlongMaxMm) - Math.Max(chain.AlongMinMm, other.AlongMinMm);
 
-    private static ((double X, double Y) Start, (double X, double Y) End) DimensionSegment(ChainFact chain)
-        => (Point(chain, chain.AlongMinMm, chain.PerpMm), Point(chain, chain.AlongMaxMm, chain.PerpMm));
+    private static ((double X, double Y) Start, (double X, double Y) End) GetDimensionSegment(ChainFact chain)
+        => (GetPointAt(chain, chain.AlongMinMm, chain.PerpMm), GetPointAt(chain, chain.AlongMaxMm, chain.PerpMm));
 
-    private static (double X, double Y) Point(ChainFact chain, double along, double perp)
+    private static (double X, double Y) GetPointAt(ChainFact chain, double along, double perp)
         => ((along * chain.Dx) - (perp * chain.Dy), (along * chain.Dy) + (perp * chain.Dx));
 
-    private static bool Crosses(
+    private static bool SegmentsCross(
         ((double X, double Y) Start, (double X, double Y) End) first,
         ((double X, double Y) Start, (double X, double Y) End) second)
     {

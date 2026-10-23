@@ -45,7 +45,7 @@ internal sealed record ThresholdInfo(string Name, string Label, string Unit, Dim
     {
         string normalized = text.Trim().Replace(',', '.');
         bool parsed = double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-        return parsed && Accepts(value);
+        return parsed && IsValidValue(value);
     }
 
     public bool TryLoad(string text, out double value)
@@ -66,7 +66,7 @@ internal sealed record ThresholdInfo(string Name, string Label, string Unit, Dim
         return false;
     }
 
-    public bool Accepts(double value)
+    public bool IsValidValue(double value)
     {
         bool whole = !Integer || value == Math.Floor(value);
         return !double.IsNaN(value) && !double.IsInfinity(value) && value >= Min && value <= Max && whole;
@@ -123,15 +123,15 @@ internal static class DimensionSettingsCatalog
 
     private static readonly Dictionary<DimStep, StageInfo> _byStep = Stages.ToDictionary(static stage => stage.Step);
 
-    public static readonly DimStep[] PreparationSteps = Of(StageGroup.Preparation);
+    public static readonly DimStep[] PreparationSteps = GetStepsInGroup(StageGroup.Preparation);
 
-    public static readonly DimStep[] RoomSteps = Of(StageGroup.Room);
+    public static readonly DimStep[] RoomSteps = GetStepsInGroup(StageGroup.Room);
 
-    public static readonly DimStep[] PlanSteps = Of(StageGroup.Plan);
+    public static readonly DimStep[] PlanSteps = GetStepsInGroup(StageGroup.Plan);
 
-    public static StageInfo Stage(DimStep step) => _byStep[step];
+    public static StageInfo GetStage(DimStep step) => _byStep[step];
 
-    public static string Number(DimStep step) => (step switch
+    public static string GetStageNumber(DimStep step) => (step switch
     {
         DimStep.CornerJoin => 5,
         DimStep.Weight => 6,
@@ -152,13 +152,13 @@ internal static class DimensionSettingsCatalog
 
     public static bool IsRoomStep(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group == StageGroup.Room;
 
-    internal static bool IsJournalOnly(DimStep step) => Stage(step).JournalOnly;
+    internal static bool IsJournalOnly(DimStep step) => GetStage(step).JournalOnly;
 
-    public static string Title(DimStep step) => Stage(step).Title;
+    public static string GetStageTitle(DimStep step) => GetStage(step).Title;
 
-    public static string Description(DimStep step) => Stage(step).Description;
+    public static string GetStageDescription(DimStep step) => GetStage(step).Description;
 
-    private static DimStep[] Of(StageGroup group) => [.. Stages.Where(stage => stage.Group == group).OrderBy(stage => Number(stage.Step)).Select(static stage => stage.Step)];
+    private static DimStep[] GetStepsInGroup(StageGroup group) => [.. Stages.Where(stage => stage.Group == group).OrderBy(stage => GetStageNumber(stage.Step)).Select(static stage => stage.Step)];
 
     public static readonly ThresholdInfo[] Items =
     [

@@ -32,7 +32,7 @@ internal static class DimensionThresholds
     public static double RoomSquareMm { get; set; } = 100.0;
     public static double PerimeterSquareMm { get; set; } = 300.0;
 
-    internal static int FinishProbePieceCount(double lengthMm, double stepMm)
+    internal static int CalculateProbePieceCount(double lengthMm, double stepMm)
     {
         if (stepMm <= 0 || lengthMm <= stepMm)
         {

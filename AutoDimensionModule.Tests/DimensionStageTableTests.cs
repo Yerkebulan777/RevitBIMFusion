@@ -9,8 +9,8 @@ public class DimensionStageTableTests
     public void PlacementStageIsFixedOptionalAndOwnsItsParameters()
     {
         DimStep step = Enum.Parse<DimStep>("Planning");
-        Assert.Equal("13", DimensionSettingsCatalog.Number(step));
-        Assert.Equal("Размещение размерных линий", DimensionSettingsCatalog.Title(step));
+        Assert.Equal("13", DimensionSettingsCatalog.GetStageNumber(step));
+        Assert.Equal("Размещение размерных линий", DimensionSettingsCatalog.GetStageTitle(step));
         Assert.False(DimensionSettingsCatalog.IsMovable(step));
         Assert.False(DimensionAlgorithmSettings.CreateDefault().IsEnabled(step));
         string[] names = [nameof(DimensionThresholds.PlanAxisRows), nameof(DimensionThresholds.PlanMaxPasses),
@@ -25,11 +25,11 @@ public class DimensionStageTableTests
     [Fact]
     public void DisplayOrderHasSeparateCornerStageAndContiguousNumbers()
     {
-        StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.Number(stage.Step))];
+        StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step))];
         string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "CrossMerge", "DupRef", "Planning", "Dimensions", "Text", "Analysis"];
 
         Assert.Equal(expected, ordered.Select(static stage => stage.Step.ToString()));
-        Assert.Equal(Enumerable.Range(1, 16).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.Number(stage.Step)));
+        Assert.Equal(Enumerable.Range(1, 16).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step)));
         Assert.Equal("CornerJoin", DimensionSettingsCatalog.RoomSteps[0].ToString());
     }
 

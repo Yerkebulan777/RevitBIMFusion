@@ -11,7 +11,7 @@ public sealed class ThresholdSliderTests
     {
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
-            double standard = DimensionAlgorithmSettings.DefaultOf(info.Name);
+            double standard = DimensionAlgorithmSettings.GetDefaultValue(info.Name);
             var row = new ThresholdRow(info, standard);
 
             Assert.Equal(5, row.SliderValues.Count);
@@ -21,7 +21,7 @@ public sealed class ThresholdSliderTests
             for (int i = 0; i < row.SliderValues.Count; i++)
             {
                 double current = row.SliderValues[i];
-                bool valid = info.Accepts(current);
+                bool valid = info.IsValidValue(current);
                 Assert.True(valid, info.Name);
                 if (i == 0)
                 {
@@ -41,7 +41,7 @@ public sealed class ThresholdSliderTests
     {
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
-            double standard = DimensionAlgorithmSettings.DefaultOf(info.Name);
+            double standard = DimensionAlgorithmSettings.GetDefaultValue(info.Name);
             var row = new ThresholdRow(info, standard);
             bool aboveMinimum = row.SliderValues[0] > info.Min;
             bool belowMaximum = row.SliderValues[4] < info.Max;
@@ -104,7 +104,7 @@ public sealed class ThresholdSliderTests
         row.SliderPosition = 4;
         Assert.True(row.IsValid);
         Assert.Equal(1600, row.Value);
-        row.Reset();
+        row.RestoreDefaultValue();
         Assert.Equal(1000, row.Value);
         Assert.Equal(2, row.SliderPosition);
         Assert.False(row.IsModified);

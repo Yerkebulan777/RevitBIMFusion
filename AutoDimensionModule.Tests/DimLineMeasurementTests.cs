@@ -25,7 +25,7 @@ public sealed class DimLineMeasurementTests
             Faces = _ => [new([second + normal, second - normal], 2, WitnessHost.Crossing), new([first + normal * 2, first - normal * 2], 1, WitnessHost.Along)],
         };
 
-        DimLine measured = counter.Scored(line);
+        DimLine measured = counter.MeasureAndScoreLine(line);
 
         Assert.Collection(measured.ReferenceAlongFt, value => Assert.Equal(12, value, 10), value => Assert.Equal(12.1, value, 10));
         Assert.Equal(30, measured.Score!.Value.DensityStepMm);
@@ -51,7 +51,7 @@ public sealed class DimLineMeasurementTests
             ],
         };
 
-        DimLine measured = counter.Scored(Line());
+        DimLine measured = counter.MeasureAndScoreLine(Line());
 
         Assert.Equal([12.0, 12, 12, 12, 12, 12.5, 13], measured.ReferenceAlongFt);
         Assert.Equal(5, measured.ReferenceFaces.Count);
@@ -69,7 +69,7 @@ public sealed class DimLineMeasurementTests
     {
         var counter = new DimensionReferenceCounter { CollisionCount = 6, Faces = _ => [] };
 
-        DimLine measured = counter.Scored(Line());
+        DimLine measured = counter.MeasureAndScoreLine(Line());
 
         Assert.Equal(6, measured.Score!.Value.CollisionCount);
         Assert.Equal(4.0 / 9, measured.Score.Value.Collision, 10);
@@ -81,7 +81,7 @@ public sealed class DimLineMeasurementTests
         DimLine line = Line() with { AlongMax = 10, ReferenceAlongFt = [12], ReferenceFaces = [new(42, 12, 7, 4)] };
         var counter = new DimensionReferenceCounter { Faces = _ => throw new InvalidOperationException("Invalid geometry must not acquire faces") };
 
-        DimLine measured = counter.Scored(line);
+        DimLine measured = counter.MeasureAndScoreLine(line);
 
         Assert.Empty(measured.ReferenceAlongFt);
         Assert.Empty(measured.ReferenceFaces);
@@ -95,7 +95,7 @@ public sealed class DimLineMeasurementTests
         DimLine line = Line() with { ReferenceAlongFt = [12], ReferenceFaces = [new(42, 12, 7, 4)] };
         var counter = new DimensionReferenceCounter { Faces = _ => [] };
 
-        DimLine measured = counter.Scored(line);
+        DimLine measured = counter.MeasureAndScoreLine(line);
 
         Assert.Empty(measured.ReferenceAlongFt);
         Assert.Empty(measured.ReferenceFaces);
@@ -114,7 +114,7 @@ public sealed class DimLineMeasurementTests
         var context = new DimLineContext(new View(), counter, walls, [], new TraceIds());
         DimLine line = Line() with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)], PerpendicularOnly = true };
 
-        DimLine measured = context.Fresh(line);
+        DimLine measured = context.PrepareAndScoreLine(line);
 
         Assert.Contains(1, measured.StrippedIds);
         Assert.Equal(new FaceKey(2, 2, 0, 0), Assert.Single(measured.ReferenceFaces));
@@ -133,16 +133,16 @@ public sealed class DimLineMeasurementTests
                 new([new XYZ(14, 7, 4)], 99, WitnessHost.Grid),
             ],
         };
-        DimLine left = counter.Scored(Line() with { TraceId = 1 });
-        DimLine right = counter.Scored(Line() with { TraceId = 2 });
+        DimLine left = counter.MeasureAndScoreLine(Line() with { TraceId = 1 });
+        DimLine right = counter.MeasureAndScoreLine(Line() with { TraceId = 2 });
         var usage = new FaceUsage();
         usage.Add(left.ReferenceFaces);
         usage.Add(right.ReferenceFaces);
 
         Assert.Equal(0.5, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
-        Assert.Equal(0.5, usage.UniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
+        Assert.Equal(0.5, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
         usage.Remove(right.ReferenceFaces);
-        Assert.Equal(1, usage.UniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
+        Assert.Equal(1, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
     }
 
     private static DimLine Line() => new(XYZ.BasisX, XYZ.BasisY, 10, 15, 7, []);

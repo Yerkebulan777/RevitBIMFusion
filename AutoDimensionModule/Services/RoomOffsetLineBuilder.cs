@@ -17,7 +17,7 @@ internal static class RoomOffsetLineBuilder
         {
             DimLine measured = line with
             {
-                WallAxisGapMm = PlanWallAxes.AxisGapMm(line.Span, walls),
+                WallAxisGapMm = PlanWallAxes.MeasureAxisGapMm(line.Span, walls),
             };
             double baseMm = DimensionThresholds.ResolveRoomOffsetMm(measured.ShiftNormal.X, measured.ShiftNormal.Y);
             double gapMm = DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(
@@ -29,9 +29,9 @@ internal static class RoomOffsetLineBuilder
             DimLine shifted = measured with
             {
                 PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(baseMm + gapMm + shapeMm + shortMm),
-                OffsetWhy = DimLineLogText.OffsetWhy(baseMm, gapMm, shapeMm, shortMm),
+                OffsetWhy = DimLineLogText.FormatOffsetReason(baseMm, gapMm, shapeMm, shortMm),
             };
-            return shifted with { WallAxisGapMm = PlanWallAxes.AxisGapMm(shifted.Span, walls) };
+            return shifted with { WallAxisGapMm = PlanWallAxes.MeasureAxisGapMm(shifted.Span, walls) };
         })];
     }
 
@@ -58,7 +58,7 @@ internal static class RoomOffsetLineBuilder
 
         XYZ direction = VectorHelper.CanonicalGridDirection(end - start);
         XYZ shiftNormal = VectorHelper.ShiftToward(direction, hint);
-        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.Of(start, end, direction, shiftNormal);
+        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.CreateAxisSpan(start, end, direction, shiftNormal);
 
         return new DimLine(
             span.Direction,
@@ -69,7 +69,7 @@ internal static class RoomOffsetLineBuilder
             [roomRef])
         {
             Chords = [finish],
-            TraceId = traceIds.Next(),
+            TraceId = traceIds.Allocate(),
         };
     }
 }

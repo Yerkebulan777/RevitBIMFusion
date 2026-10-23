@@ -16,11 +16,11 @@ internal static class ExistingLinearDimensionPolicy
     private static readonly Guid MarkSchemaId = new("6F1C2B7E-3A54-4D8E-9C1A-8E2F4B0D7A31");
     private const string MarkField = "Version";
 
-    internal static void Mark(Dimension dimension)
+    internal static void MarkAsAutoDimension(Dimension dimension)
     {
         try
         {
-            var entity = new Entity(MarkSchema());
+            var entity = new Entity(GetOrCreateMarkSchema());
             entity.Set(MarkField, 1);
             dimension.SetEntity(entity);
         }
@@ -30,8 +30,8 @@ internal static class ExistingLinearDimensionPolicy
         }
     }
 
-    internal static int CountForeign(View view)
-        => LinearDimensions(view).Count(static dimension => !IsMarked(dimension) && !IsKept(dimension));
+    internal static int CountReplaceableForeignDimensions(View view)
+        => CollectLinearDimensions(view).Count(static dimension => !IsMarked(dimension) && !IsKept(dimension));
 
     private static bool IsMarked(Dimension dimension)
         => Schema.Lookup(MarkSchemaId) is { } schema && dimension.GetEntity(schema).IsValid();
@@ -47,7 +47,7 @@ internal static class ExistingLinearDimensionPolicy
         return ExistingDimensionRule.IsKept(marked: false, TryReadLocked(dimension), grid, other);
     }
 
-    private static Schema MarkSchema()
+    private static Schema GetOrCreateMarkSchema()
     {
         if (Schema.Lookup(MarkSchemaId) is { } schema)
         {
@@ -62,12 +62,12 @@ internal static class ExistingLinearDimensionPolicy
         return builder.Finish();
     }
 
-    internal static List<TextOutline> Apply(View view, double cutZ)
+    internal static List<TextOutline> DeleteReplaceableDimensions(View view, double cutZ)
     {
         var keptOutlines = new List<TextOutline>();
         var deleteIds = new List<ElementId>();
         var metrics = new DimensionTextMetrics(view.Scale);
-        foreach (Dimension dimension in LinearDimensions(view))
+        foreach (Dimension dimension in CollectLinearDimensions(view))
         {
             if (IsKept(dimension))
             {
@@ -82,7 +82,7 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
-    private static List<Dimension> LinearDimensions(View view)
+    private static List<Dimension> CollectLinearDimensions(View view)
     {
         Document doc = view.Document;
         List<View> owners = [view];
@@ -99,13 +99,13 @@ internal static class ExistingLinearDimensionPolicy
                 .OfClass(typeof(Dimension))
                 .Cast<Dimension>()
                 .Where(dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear
-                    && (owner.Id == view.Id || InCrop(dimension, view))));
+                    && (owner.Id == view.Id || IsInsideCrop(dimension, view))));
         }
 
         return dimensions;
     }
 
-    private static bool InCrop(Dimension dimension, View view)
+    private static bool IsInsideCrop(Dimension dimension, View view)
     {
         if (!view.CropBoxActive)
         {
@@ -122,11 +122,11 @@ internal static class ExistingLinearDimensionPolicy
             max += new XYZ(shape.RightAnnotationCropOffset, shape.TopAnnotationCropOffset, 0);
         }
 
-        XYZ local = crop.Transform.Inverse.OfPoint(Middle(dimension));
+        XYZ local = crop.Transform.Inverse.OfPoint(GetDimensionMidpoint(dimension));
         return local.X >= min.X && local.X <= max.X && local.Y >= min.Y && local.Y <= max.Y;
     }
 
-    private static XYZ Middle(Dimension dimension)
+    private static XYZ GetDimensionMidpoint(Dimension dimension)
     {
         DimensionSegmentArray segments = dimension.Segments;
         return segments.Size == 0
@@ -138,7 +138,7 @@ internal static class ExistingLinearDimensionPolicy
     {
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
-        LabelMetrics glyphMetrics = metrics.Get(dimension.DimensionType);
+        LabelMetrics glyphMetrics = metrics.GetForType(dimension.DimensionType);
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
         {
@@ -165,7 +165,7 @@ internal static class ExistingLinearDimensionPolicy
             }
 
             XYZ point = new(position.X, position.Y, cutZ);
-            outlines.Add(glyphMetrics.ForText(text).CreateProxyOutline(point, outlineAlong) with { DimensionId = dimension.Id });
+            outlines.Add(glyphMetrics.WithVisibleTextWidth(text).CreateProxyOutline(point, outlineAlong) with { DimensionId = dimension.Id });
         }
 
     }

@@ -38,9 +38,9 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
         Overlaps(other, Axis) && Overlaps(other, Up) && Overlaps(other, other.Axis) && Overlaps(other, other.Up);
 
     private bool Overlaps(LabelQuad other, LabelPoint axis) =>
-        Math.Abs((other.Center - Center).Dot(axis)) + LabelLayoutConfig.GeometryTolerance < Radius(axis) + other.Radius(axis);
+        Math.Abs((other.Center - Center).Dot(axis)) + LabelLayoutConfig.GeometryTolerance < ProjectedRadius(axis) + other.ProjectedRadius(axis);
 
-    private double Radius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
+    private double ProjectedRadius(LabelPoint axis) => (HalfWidth * Math.Abs(Axis.Dot(axis))) + (HalfHeight * Math.Abs(Up.Dot(axis)));
 }
 
 internal enum LabelKind
@@ -91,8 +91,8 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
 
     internal static readonly Func<LabelPoint, bool> AnyPoint = static _ => true;
 
-    internal double RowPitch => LabelLayoutConfig.DefaultRowPitch(Height);
-    internal double AlongPitch => LabelLayoutConfig.DefaultAlongPitch(Height);
+    internal double RowPitch => LabelLayoutConfig.CalculateDefaultRowPitch(Height);
+    internal double AlongPitch => LabelLayoutConfig.CalculateDefaultAlongPitch(Height);
 }
 
 internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0, double Reach = 0)
@@ -176,7 +176,7 @@ internal sealed class LabelTrace
             .Select(static obstacle => obstacle.Source)
             .Distinct());
 
-    internal void Reject(LabelCandidate candidate, int blocker, bool otherChain = false)
+    internal void RecordRejection(LabelCandidate candidate, int blocker, bool otherChain = false)
     {
         if (blocker < 0)
         {
@@ -196,7 +196,7 @@ internal sealed class LabelTrace
         (Slots ??= []).Add((candidate, blocker));
     }
 
-    internal static string Slot(LabelCandidate candidate) =>
+    internal static string DescribeSlot(LabelCandidate candidate) =>
         $"ряд {candidate.Row} шаг {candidate.Step} сторона {candidate.Side} вдоль {Math.Sign(candidate.AlongShift)}";
 }
 

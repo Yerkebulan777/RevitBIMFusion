@@ -9,7 +9,7 @@ public sealed class LabelApplyTests
     public void CandidateKeysAreStableAndNotArrayIndexes()
     {
         var label = new LayoutLabel(7, 3, 1, 10, new LabelPoint(2, 4), new LabelPoint(2, 4), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "wall-a");
-        LabelCandidate candidate = LabelCandidates.Default(label);
+        LabelCandidate candidate = LabelCandidates.CreateDefaultCandidate(label);
         Assert.Equal("wall-a:1", candidate.TextKey);
         Assert.NotEqual("7", candidate.TextKey);
         Assert.Contains(':', candidate.CandidateKey);
@@ -22,7 +22,7 @@ public sealed class LabelApplyTests
         var plan = new LabelComponentPlan(["c:0", "c:1"], [moved, null], LabelRejectReason.ObstacleBlocked);
         var writes = new List<string>();
 
-        LabelViewApplyResult view = LabelApply.Run([plan], key => Candidate(key, new LabelPoint(0, 0)), (key, _) =>
+        LabelViewApplyResult view = LabelApply.ApplyPlannedPositions([plan], key => Candidate(key, new LabelPoint(0, 0)), (key, _) =>
         {
             writes.Add(key);
             return true;
@@ -42,7 +42,7 @@ public sealed class LabelApplyTests
     [Fact]
     public void SummarizeMessageNamesObstacleWithoutKeys()
     {
-        LabelViewApplyResult layout = LabelApply.Summarize(
+        LabelViewApplyResult layout = LabelApply.SummarizeResults(
             [
                 new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []),
                 new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, ["b:0", "b:1", "b:2"], LabelRejectReason.ObstacleBlocked),
@@ -66,7 +66,7 @@ public sealed class LabelApplyTests
         var plan = new LabelComponentPlan(["c:0", "c:1"], [first, second]);
         var writes = new List<(string Key, LabelCandidate Candidate)>();
 
-        LabelViewApplyResult view = LabelApply.Run([plan], key => snapshots.GetValueOrDefault(key), (key, candidate) =>
+        LabelViewApplyResult view = LabelApply.ApplyPlannedPositions([plan], key => snapshots.GetValueOrDefault(key), (key, candidate) =>
         {
             writes.Add((key, candidate));
             return true;
@@ -92,7 +92,7 @@ public sealed class LabelApplyTests
         var plan = new LabelComponentPlan(["c:0"], [candidate]);
         int writes = 0;
 
-        LabelViewApplyResult view = LabelApply.Run([plan], key => Candidate(key, new LabelPoint(0, 0)), (_, _) =>
+        LabelViewApplyResult view = LabelApply.ApplyPlannedPositions([plan], key => Candidate(key, new LabelPoint(0, 0)), (_, _) =>
         {
             writes++;
             return true;
@@ -110,7 +110,7 @@ public sealed class LabelApplyTests
         var next = new LabelComponentPlan(["next:0"], [Candidate("next:0", new LabelPoint(1, 0))]);
         var writes = new List<string>();
 
-        LabelViewApplyResult view = LabelApply.Run([failed, next], key => key == "missing" ? null : Candidate(key, new LabelPoint(0, 0)), (key, _) =>
+        LabelViewApplyResult view = LabelApply.ApplyPlannedPositions([failed, next], key => key == "missing" ? null : Candidate(key, new LabelPoint(0, 0)), (key, _) =>
         {
             writes.Add(key);
             return true;
@@ -134,7 +134,7 @@ public sealed class LabelApplyTests
         var plan = new LabelComponentPlan(["c:0"], Enumerable.Repeat<LabelCandidate?>(candidate, candidateCount).ToArray());
         int writes = 0;
 
-        LabelViewApplyResult view = LabelApply.Run([plan], key => Candidate(key, new LabelPoint(0, 0)), (_, _) =>
+        LabelViewApplyResult view = LabelApply.ApplyPlannedPositions([plan], key => Candidate(key, new LabelPoint(0, 0)), (_, _) =>
         {
             writes++;
             return true;
@@ -155,7 +155,7 @@ public sealed class LabelApplyTests
         var next = new LabelComponentPlan(["next:0"], [Candidate("next:0", new LabelPoint(1, 0))]);
         var writes = new List<string>();
 
-        LabelViewApplyResult view = LabelApply.Run([first, next], key => Candidate(key, new LabelPoint(0, 0)), (key, _) =>
+        LabelViewApplyResult view = LabelApply.ApplyPlannedPositions([first, next], key => Candidate(key, new LabelPoint(0, 0)), (key, _) =>
         {
             writes.Add(key);
             return key != "c:1";
@@ -178,7 +178,7 @@ public sealed class LabelApplyTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "chain");
-        LabelComponentPlan component = Assert.Single(LabelBatchLayout.Run([label], [[]]).Plans);
+        LabelComponentPlan component = Assert.Single(LabelBatchLayout.ArrangeLabels([label], [[]]).Plans);
         Assert.Equal("chain:0", Assert.Single(component.TextKeys));
         Assert.NotNull(component.Chosen[0]);
     }

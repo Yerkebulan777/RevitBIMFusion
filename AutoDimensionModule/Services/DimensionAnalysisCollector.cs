@@ -20,15 +20,15 @@ internal static class DimensionAnalysisCollector
         bool DebugEnabled,
         bool Shown);
 
-    internal static void Write(ViewPlan view, RunData run)
+    internal static void WriteReport(ViewPlan view, RunData run)
     {
         ILogger logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector));
         try
         {
-            List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(Collect(view, run));
-            if (DimensionAnalysisReport.TryWrite(DimensionAnalysisReport.FilePath, Heading(view), view.Scale, verdicts, logger))
+            List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(CollectChainFacts(view, run));
+            if (DimensionAnalysisReport.TryWriteReport(DimensionAnalysisReport.FilePath, BuildViewHeading(view), view.Scale, verdicts, logger))
             {
-                DimensionRunProfile.Note("Отчёт анализа: " + verdicts.Count + " цепочек → " + DimensionAnalysisReport.FilePath);
+                DimensionRunProfile.AddEntry("Отчёт анализа: " + verdicts.Count + " цепочек → " + DimensionAnalysisReport.FilePath);
             }
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
@@ -49,7 +49,7 @@ internal static class DimensionAnalysisCollector
             Document doc = view.Document;
             int count = TransactionHelper.CreateTransaction(doc, "DIM analysis text forecast", () =>
             {
-                DebugLineHelper.PlanDebugLineAppearance appearance = DimLineJournal.StageAppearance(view, DimLineStyles.Analysis);
+                DebugLineHelper.PlanDebugLineAppearance appearance = DimLineJournal.CreateStageAppearance(view, DimLineStyles.Analysis);
                 int created = 0;
                 double minLength = doc.Application.ShortCurveTolerance;
                 foreach (LabelQuad quad in run.Forecast)
@@ -76,7 +76,7 @@ internal static class DimensionAnalysisCollector
 
                 return created;
             });
-            DimensionRunProfile.Note("Линии прогноза текста и полосы запаса (" + DimLineStyles.Analysis + "): " + count);
+            DimensionRunProfile.AddEntry("Линии прогноза текста и полосы запаса (" + DimLineStyles.Analysis + "): " + count);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
@@ -85,14 +85,14 @@ internal static class DimensionAnalysisCollector
         }
     }
 
-    private static string Heading(ViewPlan view)
+    private static string BuildViewHeading(ViewPlan view)
     {
         Document doc = view.Document;
         string file = string.IsNullOrEmpty(doc.PathName) ? doc.Title : Path.GetFileNameWithoutExtension(doc.PathName);
         return file + " — " + view.Name;
     }
 
-    private static List<ChainFact> Collect(ViewPlan view, RunData run)
+    private static List<ChainFact> CollectChainFacts(ViewPlan view, RunData run)
     {
         Document doc = view.Document;
         List<PlanWallAxes.Axis> walls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
@@ -107,16 +107,16 @@ internal static class DimensionAnalysisCollector
             XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(curve.Direction.X, curve.Direction.Y, 0));
             XYZ normal = XYZ.BasisZ.CrossProduct(along);
             RoomLineCornerJoin.AxisSpan front = source.Span;
-            (string room, double area) = RoomOf(doc, source);
+            (string room, double area) = GetRoomInfo(doc, source);
             chains.Add(new ChainFact(
                 ElementIdHelper.GetRaw(dimension.Id),
                 source.IsPerimeter,
                 along.X,
                 along.Y,
                 UnitManager.FootToMm(curve.Origin.DotProduct(normal)),
-                Witnesses(doc, dimension, along, normal, source),
+                CollectWitnessFacts(doc, dimension, along, normal, source),
                 run.Labels.TryGetValue(dimension.Id, out List<LabelFact>? chainLabels) ? chainLabels : [],
-                PlanWallAxes.AxisGapMm(front, walls),
+                PlanWallAxes.MeasureAxisGapMm(front, walls),
                 room,
                 area,
                 source.TraceId,
@@ -130,7 +130,7 @@ internal static class DimensionAnalysisCollector
         return chains;
     }
 
-    private static (string Room, double AreaM2) RoomOf(Document doc, DimLine line)
+    private static (string Room, double AreaM2) GetRoomInfo(Document doc, DimLine line)
     {
         if (line.IsPerimeter)
         {
@@ -145,7 +145,7 @@ internal static class DimensionAnalysisCollector
         return (room.Number, UnitManager.FootSqToMeterSq(room.Area));
     }
 
-    private static List<WitnessFact> Witnesses(Document doc, Dimension dimension, XYZ along, XYZ normal, DimLine source)
+    private static List<WitnessFact> CollectWitnessFacts(Document doc, Dimension dimension, XYZ along, XYZ normal, DimLine source)
     {
         var witnesses = new List<WitnessFact>();
         foreach (Reference reference in dimension.References)
@@ -158,11 +158,11 @@ internal static class DimensionAnalysisCollector
 
             if (host is Grid { Curve: Line axis })
             {
-                witnesses.Add(Fact([axis.GetEndPoint(0), axis.GetEndPoint(1)], along, normal, ElementIdHelper.GetRaw(host.Id), WitnessHost.Grid));
+                witnesses.Add(CreateWitnessFact([axis.GetEndPoint(0), axis.GetEndPoint(1)], along, normal, ElementIdHelper.GetRaw(host.Id), WitnessHost.Grid));
             }
-            else if (host is not null && FaceCorners(host, reference) is XYZ[] corners)
+            else if (host is not null && TryGetFaceCorners(host, reference) is XYZ[] corners)
             {
-                WitnessFact fact = Fact(corners, along, normal, ElementIdHelper.GetRaw(host.Id), HostOf(host, along));
+                WitnessFact fact = CreateWitnessFact(corners, along, normal, ElementIdHelper.GetRaw(host.Id), ClassifyWitnessHost(host, along));
                 string key = reference.ConvertToStableRepresentation(doc);
                 witnesses.Add(fact with
                 {
@@ -175,7 +175,7 @@ internal static class DimensionAnalysisCollector
         return witnesses;
     }
 
-    private static XYZ[]? FaceCorners(Element host, Reference reference)
+    private static XYZ[]? TryGetFaceCorners(Element host, Reference reference)
     {
         GeometryObject? geometry;
         try
@@ -192,10 +192,10 @@ internal static class DimensionAnalysisCollector
             return null;
         }
 
-        return PlanLineDimensioner.FaceCorners(face);
+        return PlanLineDimensioner.GetFaceCorners(face);
     }
 
-    internal static WitnessFact Fact(XYZ[] points, XYZ along, XYZ normal, long hostId, WitnessHost kind)
+    internal static WitnessFact CreateWitnessFact(XYZ[] points, XYZ along, XYZ normal, long hostId, WitnessHost kind)
     {
         double alongSum = 0;
         double perpMin = double.PositiveInfinity;
@@ -216,8 +216,8 @@ internal static class DimensionAnalysisCollector
             kind);
     }
 
-    private static WitnessHost HostOf(Element host, XYZ along)
+    private static WitnessHost ClassifyWitnessHost(Element host, XYZ along)
         => host is Wall { Location: LocationCurve { Curve: Line axis } }
-            ? LineDimensionWitness.Classify(along, axis.Direction)
+            ? LineDimensionWitness.ClassifyHostDirection(along, axis.Direction)
             : WitnessHost.Other;
 }

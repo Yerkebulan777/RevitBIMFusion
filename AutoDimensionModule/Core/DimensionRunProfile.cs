@@ -16,7 +16,7 @@ internal static class DimensionRunProfile
         _total = Stopwatch.StartNew();
     }
 
-    public static T Time<T>(string name, Func<T> run)
+    public static T MeasureDuration<T>(string name, Func<T> run)
     {
         var watch = Stopwatch.StartNew();
         T result = run();
@@ -25,15 +25,15 @@ internal static class DimensionRunProfile
         return result;
     }
 
-    public static void Time(string name, Action run) => _ = Time(name, () =>
+    public static void MeasureDuration(string name, Action run) => _ = MeasureDuration(name, () =>
     {
         run();
         return 0;
     });
 
-    public static void Note(string text) => Lines.Add(text);
+    public static void AddEntry(string text) => Lines.Add(text);
 
-    public static void Write()
+    public static void WriteSummary()
     {
         double totalMs = _total is null ? 0 : _total.Elapsed.TotalMilliseconds;
         string message = "## Время выполнения\n" + string.Join("\n", Lines) + "\nВсего: " + totalMs.ToString("F1", CultureInfo.InvariantCulture) + " мс";

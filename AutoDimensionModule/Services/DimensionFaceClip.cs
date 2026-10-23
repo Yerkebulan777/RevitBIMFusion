@@ -10,7 +10,7 @@ internal static class DimensionFaceClip
 
     internal readonly record struct ClipSpan(double AlongMin, double AlongMax, double PerpMin, double PerpMax);
 
-    internal static ClipSpan Of(XYZ origin, XYZ direction, XYZ[] corners)
+    internal static ClipSpan ProjectFaceCorners(XYZ origin, XYZ direction, XYZ[] corners)
     {
         double alongMin = double.PositiveInfinity;
         double alongMax = double.NegativeInfinity;
@@ -30,13 +30,13 @@ internal static class DimensionFaceClip
         return new ClipSpan(alongMin, alongMax, perpMin, perpMax);
     }
 
-    internal static bool Hits(ClipSpan span, double clipLength)
-        => Hits(span.AlongMin, span.AlongMax, span.PerpMin, span.PerpMax, clipLength);
+    internal static bool IntersectsClip(ClipSpan span, double clipLength)
+        => IntersectsClip(span.AlongMin, span.AlongMax, span.PerpMin, span.PerpMax, clipLength);
 
-    internal static double AlongForPick(ClipSpan span, double clipLength)
-        => AlongForPick(span.AlongMin, span.AlongMax, clipLength);
+    internal static double GetPickPosition(ClipSpan span, double clipLength)
+        => GetPickPosition(span.AlongMin, span.AlongMax, clipLength);
 
-    internal static bool Hits(
+    internal static bool IntersectsClip(
         double alongMin,
         double alongMax,
         double signedPerpMin,
@@ -48,10 +48,10 @@ internal static class DimensionFaceClip
             return false;
         }
 
-        return PlanWallAxes.WithinWallAxis(DistanceToClip(signedPerpMin, signedPerpMax));
+        return PlanWallAxes.IsWithinWallAxisLimit(CalculateDistanceToClip(signedPerpMin, signedPerpMax));
     }
 
-    internal static double DistanceToClip(double signedPerpMin, double signedPerpMax)
+    internal static double CalculateDistanceToClip(double signedPerpMin, double signedPerpMax)
     {
         if (signedPerpMax < 0)
         {
@@ -66,7 +66,7 @@ internal static class DimensionFaceClip
         return 0;
     }
 
-    internal static double AlongForPick(double alongMin, double alongMax, double clipLength)
+    internal static double GetPickPosition(double alongMin, double alongMax, double clipLength)
     {
         double overlapMin = Math.Max(alongMin, 0);
         double overlapMax = Math.Min(alongMax, clipLength);

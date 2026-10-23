@@ -15,7 +15,7 @@ public class ReferenceLedgerRulesTests
         ChainFact room = Chain(0, 0, 10, 1, BoundaryWeight.Auxiliary, 1000, 2000);
         ChainFact perimeter = Chain(1, gapMm, 10, 0, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([room, perimeter]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([room, perimeter]);
 
         Assert.Equal(gives, owners[0][0] is not null);
         Assert.Equal(gives, owners[0][1] is not null);
@@ -30,7 +30,7 @@ public class ReferenceLedgerRulesTests
         ChainFact dense = Chain(0, 0, 1000, 2, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
         ChainFact sparse = Chain(1, gap, 10, 2, BoundaryWeight.Brickwork, -500, 1000, 2000, 4500);
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([dense, sparse]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([dense, sparse]);
 
         Assert.Equal(gives, owners[0][1] is not null);
         Assert.Null(owners[1][1]);
@@ -42,7 +42,7 @@ public class ReferenceLedgerRulesTests
         ChainFact insulation = Chain(0, -500, 10000, 1, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
         ChainFact brick = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, -500, 1000, 2000, 4500);
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([insulation, brick]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([insulation, brick]);
 
         Assert.Null(owners[0][1]);
         Assert.Equal(new LedgerOwner(0, 1), owners[1][1]);
@@ -54,7 +54,7 @@ public class ReferenceLedgerRulesTests
         ChainFact end = Chain(0, -500, 10, 1, BoundaryWeight.RoomHole, 1000, 2000);
         ChainFact inner = Chain(1, 500, 10000, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 4000);
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([end, inner]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([end, inner]);
 
         Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], owners[0]);
         Assert.All(owners[1], static owner => Assert.Null(owner));
@@ -73,7 +73,7 @@ public class ReferenceLedgerRulesTests
         ChainFact dense = Chain(0, -500, 10000, rooms, weight, 1000, 2000);
         ChainFact sparse = Chain(1, 500, 10, otherRooms, weight, 0, 1000, 2000, 4000);
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([dense, sparse]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([dense, sparse]);
 
         Assert.Equal(protectedLine, owners[0][0] is null);
         Assert.Equal(protectedLine, owners[1][1] is not null);
@@ -85,7 +85,7 @@ public class ReferenceLedgerRulesTests
         ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Brickwork, 1000, 2000, 4000);
         ChainFact second = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000, 4500);
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
         Assert.Null(owners[0][0]);
         Assert.Null(owners[1][0]);
@@ -99,10 +99,10 @@ public class ReferenceLedgerRulesTests
         var placement = new ReferenceLedger.Placement([shortPerimeter, longPerimeter]);
 
         Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
-        placement.Confirm(1, [true, true, true, true]);
-        Assert.Equal([true, true], placement.Keep(0));
-        placement.Confirm(0, [true, true]);
-        Assert.Equal([true, true, true, true], placement.Keep(1));
+        placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
+        Assert.Equal([true, true], placement.GetRetainedReferences(0));
+        placement.ConfirmAcceptedReferences(0, [true, true]);
+        Assert.Equal([true, true, true, true], placement.GetRetainedReferences(1));
     }
 
     [Theory]
@@ -115,7 +115,7 @@ public class ReferenceLedgerRulesTests
         first = first with { Witnesses = [.. first.Witnesses.Select(w => w with { CrossesLine = true })] };
         second = second with { Witnesses = [.. second.Witnesses.Select(w => w with { CrossesLine = crossesBoth })] };
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
         // Второй — периметр (без помещений): общая грань уходит к нему, даже пересекающая только линию комнаты.
         Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], owners[0]);
@@ -130,7 +130,7 @@ public class ReferenceLedgerRulesTests
         first = first with { Witnesses = [.. first.Witnesses.Select(w => w with { PerpMinMm = -1000, PerpMaxMm = 1000 })] };
         second = second with { Witnesses = [.. second.Witnesses.Select(w => w with { PerpMinMm = -1000, PerpMaxMm = 1000 })] };
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
         Assert.Equal([null, new LedgerOwner(1, 1), new LedgerOwner(1, 2), null], owners[0]);
         Assert.All(owners[1], static owner => Assert.Null(owner));
@@ -146,7 +146,7 @@ public class ReferenceLedgerRulesTests
     {
         ChainFact chain = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
 
-        var span = ReferenceLedger.Trim(chain, [a, b, c, d], -500, 4500);
+        var span = ReferenceLedger.FindRetainedExtent(chain, [a, b, c, d], -500, 4500);
 
         Assert.Equal((min, max), span!.Value);
     }
@@ -159,10 +159,10 @@ public class ReferenceLedgerRulesTests
         var placement = new ReferenceLedger.Placement([donor, owner]);
 
         Assert.Equal([1, 0], placement.Order);
-        Assert.NotNull(ReferenceLedger.Trim(donor, placement.Keep(0), 500, 2500));
-        placement.Confirm(1, [true, true, true, true]);
+        Assert.NotNull(ReferenceLedger.FindRetainedExtent(donor, placement.GetRetainedReferences(0), 500, 2500));
+        placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
 
-        Assert.Null(ReferenceLedger.Trim(donor, placement.Keep(0), 500, 2500));
+        Assert.Null(ReferenceLedger.FindRetainedExtent(donor, placement.GetRetainedReferences(0), 500, 2500));
     }
 
     [Fact]
@@ -174,9 +174,9 @@ public class ReferenceLedgerRulesTests
         var placement = new ReferenceLedger.Placement([perimeter, room]);
 
         Assert.Equal([0, 1], placement.Order);
-        Assert.Equal([true, true], placement.Keep(0));
-        placement.Confirm(0, [true, true]);
-        Assert.Equal([true, true, true, true], placement.Keep(1));
+        Assert.Equal([true, true], placement.GetRetainedReferences(0));
+        placement.ConfirmAcceptedReferences(0, [true, true]);
+        Assert.Equal([true, true, true, true], placement.GetRetainedReferences(1));
     }
 
     [Theory]
@@ -193,7 +193,7 @@ public class ReferenceLedgerRulesTests
         ChainFact protectedEnd = Chain(2, 1000, 10, 1, BoundaryWeight.Insulation, 1000, 2000);
 
         ChainFact[] chains = [inner, priority, protectedEnd];
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([chains[a], chains[b], chains[c]]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([chains[a], chains[b], chains[c]]);
 
         Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
     }
@@ -208,8 +208,8 @@ public class ReferenceLedgerRulesTests
         Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], placement.Owners[0]);
         Assert.All(placement.Owners[1], static owner => Assert.Null(owner));
         Assert.Equal([1, 0], placement.Order);
-        placement.Confirm(1, [true, true, true, true]);
-        Assert.Null(ReferenceLedger.Trim(small, placement.Keep(0), 500, 2500));
+        placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
+        Assert.Null(ReferenceLedger.FindRetainedExtent(small, placement.GetRetainedReferences(0), 500, 2500));
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public class ReferenceLedgerRulesTests
         ChainFact crowded = Corners(Chain(0, -150, 10000, 1, BoundaryWeight.Brickwork, 1000, 1900));
         ChainFact roomy = Corners(Chain(1, 150, 10, 1, BoundaryWeight.Brickwork, 1000, 1900));
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([crowded, roomy]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([crowded, roomy]);
 
         Assert.Equal([new LedgerOwner(1, 0), new LedgerOwner(1, 1)], owners[0]);
         Assert.All(owners[1], static owner => Assert.Null(owner));
@@ -230,7 +230,7 @@ public class ReferenceLedgerRulesTests
         ChainFact covered = Chain(0, -500, 10, 1, BoundaryWeight.RoomHole, 1000, 2000, 3000);
         ChainFact cover = Chain(1, 500, 10, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 3000, 4000);
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([covered, cover]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([covered, cover]);
 
         Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2), new LedgerOwner(1, 3)], owners[0]);
         Assert.All(owners[1], static owner => Assert.Null(owner));
@@ -245,13 +245,13 @@ public class ReferenceLedgerRulesTests
         ChainFact far = small with { PerpMm = 5000 };
         ChainFact crossing = small with { Witnesses = [.. small.Witnesses.Select(static witness => witness with { CrossesLine = true })] };
 
-        Assert.Equal([(0, 1, "покрыта")], ReferenceLedger.CoverNotes([small, large]));
-        Assert.Equal([(0, 1, "покрыта")], ReferenceLedger.CoverNotes([through, large]));
-        Assert.Equal([(0, 1, "грань 10@1000 пересекает свою линию, но не линию соседа")], ReferenceLedger.CoverNotes([crossing, large]));
-        Assert.Equal([(0, 1, "не сосед: поперёк 4850 мм")], ReferenceLedger.CoverNotes([far, large]));
+        Assert.Equal([(0, 1, "покрыта")], ReferenceLedger.DescribeChainCoverage([small, large]));
+        Assert.Equal([(0, 1, "покрыта")], ReferenceLedger.DescribeChainCoverage([through, large]));
+        Assert.Equal([(0, 1, "грань 10@1000 пересекает свою линию, но не линию соседа")], ReferenceLedger.DescribeChainCoverage([crossing, large]));
+        Assert.Equal([(0, 1, "не сосед: поперёк 4850 мм")], ReferenceLedger.DescribeChainCoverage([far, large]));
         ChainFact shifted = small with { Witnesses = [small.Witnesses[0] with { AlongMm = 1200 }, small.Witnesses[1]] };
-        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 300 мм; своя: линия -150, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.CoverNotes([shifted, large]));
-        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 4850 мм, не сосед; своя: линия 5000, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.CoverNotes([shifted with { PerpMm = 5000 }, large]));
+        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 300 мм; своя: линия -150, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.DescribeChainCoverage([shifted, large]));
+        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 4850 мм, не сосед; своя: линия 5000, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.DescribeChainCoverage([shifted with { PerpMm = 5000 }, large]));
     }
 
     [Fact]
@@ -267,13 +267,13 @@ public class ReferenceLedgerRulesTests
         };
 
         var dropped = new ReferenceLedger.Placement([gridOnly, measured]);
-        Assert.Equal([false, false], dropped.Keep(0, out bool isDropped));
+        Assert.Equal([false, false], dropped.GetRetainedReferences(0, out bool isDropped));
         Assert.True(isDropped);
-        Assert.Equal([false, false], dropped.Expected(0));
-        Assert.Equal([true, true, true], dropped.Keep(1));
+        Assert.Equal([false, false], dropped.GetExpectedReferences(0));
+        Assert.Equal([true, true, true], dropped.GetRetainedReferences(1));
 
         var alone = new ReferenceLedger.Placement([gridOnly]);
-        Assert.Equal([true, true], alone.Keep(0, out bool isAloneDropped));
+        Assert.Equal([true, true], alone.GetRetainedReferences(0, out bool isAloneDropped));
         Assert.False(isAloneDropped);
     }
 

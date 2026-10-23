@@ -128,7 +128,7 @@ public class PerimeterFacadePackTests
         PerimeterFacadePack.Capsule insulation = Vertical(1, 0, 2, x: 0, halfWidth: 0.05);
         PerimeterFacadePack.Capsule structural = Vertical(2, 0, 10, x: 0.25, halfWidth: 0.2);
 
-        IReadOnlyList<(double From, double To)> covered = PerimeterFacadePack.CoveredAlong(
+        IReadOnlyList<(double From, double To)> covered = PerimeterFacadePack.CalculateCoveredLength(
             structural,
             [insulation, structural],
             [1],

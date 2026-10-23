@@ -11,7 +11,7 @@ public sealed class ThresholdRowTests
     {
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
-            double standard = DimensionAlgorithmSettings.DefaultOf(info.Name);
+            double standard = DimensionAlgorithmSettings.GetDefaultValue(info.Name);
             var row = new ThresholdRow(info, standard);
             int length = row.Hint.Length;
 

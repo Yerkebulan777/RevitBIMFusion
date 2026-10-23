@@ -17,15 +17,15 @@ public sealed class BoundaryWeightCombineTests
     {
         var l = (BoundaryWeight)left;
         var r = (BoundaryWeight)right;
-        Assert.Equal((BoundaryWeight)expected, l.Combine(r));
-        Assert.Equal((BoundaryWeight)expected, r.Combine(l));
+        Assert.Equal((BoundaryWeight)expected, l.ChooseHigherPriority(r));
+        Assert.Equal((BoundaryWeight)expected, r.ChooseHigherPriority(l));
     }
 
     [Fact]
     public void ListDoesNotDependOnOrder()
     {
         BoundaryWeight[] weights = [BoundaryWeight.Invisible, BoundaryWeight.RoomHole, BoundaryWeight.Auxiliary];
-        Assert.Equal(BoundaryWeight.Auxiliary, weights.Combine());
-        Assert.Equal(BoundaryWeight.Auxiliary, Enumerable.Reverse(weights).Combine());
+        Assert.Equal(BoundaryWeight.Auxiliary, weights.ChooseHigherPriority());
+        Assert.Equal(BoundaryWeight.Auxiliary, Enumerable.Reverse(weights).ChooseHigherPriority());
     }
 }

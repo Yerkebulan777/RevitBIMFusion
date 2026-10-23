@@ -22,9 +22,9 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Section { get; }
 
-    public string Order => DimensionSettingsCatalog.Number(Step);
+    public string Order => DimensionSettingsCatalog.GetStageNumber(Step);
 
-    public string Name => DimensionSettingsCatalog.Title(Step);
+    public string Name => DimensionSettingsCatalog.GetStageTitle(Step);
 
     public string DebugTip => Step switch
     {
@@ -44,7 +44,7 @@ public sealed class StepRow : INotifyPropertyChanged
         _ => "Показывать слой после прогона",
     };
 
-    public string Description => DimensionSettingsCatalog.Description(Step);
+    public string Description => DimensionSettingsCatalog.GetStageDescription(Step);
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
@@ -135,7 +135,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
     internal ThresholdRow(ThresholdInfo info, double value)
     {
         Info = info;
-        Default = DimensionAlgorithmSettings.DefaultOf(info.Name);
+        Default = DimensionAlgorithmSettings.GetDefaultValue(info.Name);
         SliderValues = CreateSliderValues();
         _text = ThresholdInfo.Format(value);
         Value = value;
@@ -206,7 +206,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         }
     }
 
-    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => DimensionSettingsCatalog.Number(step) + " " + DimensionSettingsCatalog.Title(step)));
+    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => DimensionSettingsCatalog.GetStageNumber(step) + " " + DimensionSettingsCatalog.GetStageTitle(step)));
 
     public string RangeText
     {
@@ -236,14 +236,14 @@ public sealed class ThresholdRow : INotifyPropertyChanged
                 Value = parsed;
             }
 
-            Raise(nameof(Text));
-            Raise(nameof(IsValid));
-            Raise(nameof(IsModified));
-            Raise(nameof(SliderPosition));
+            NotifyPropertyChanged(nameof(Text));
+            NotifyPropertyChanged(nameof(IsValid));
+            NotifyPropertyChanged(nameof(IsModified));
+            NotifyPropertyChanged(nameof(SliderPosition));
         }
     }
 
-    public void Reset() => Text = DefaultText;
+    public void RestoreDefaultValue() => Text = DefaultText;
 
     private double[] CreateSliderValues()
     {
@@ -252,7 +252,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         double boundaryDistance = Math.Min(lowerDistance, upperDistance);
         double scaleDistance = Math.Min(Default, boundaryDistance);
         double limit = scaleDistance / 3;
-        double rounding = SliderRounding(limit);
+        double rounding = GetSliderRounding(limit);
         double intervals = limit / rounding;
         double wholeIntervals = Math.Floor(intervals);
         double step = wholeIntervals * rounding;
@@ -264,7 +264,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         return values;
     }
 
-    private static double SliderRounding(double limit)
+    private static double GetSliderRounding(double limit)
     {
         double logarithm = Math.Log10(limit);
         double exponent = Math.Floor(logarithm);
@@ -284,5 +284,5 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         return rounding;
     }
 
-    private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    private void NotifyPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

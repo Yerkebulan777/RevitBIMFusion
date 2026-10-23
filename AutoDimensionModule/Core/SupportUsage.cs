@@ -35,7 +35,7 @@ internal sealed class SupportUsage
         }
     }
 
-    internal (double Value, string Details) Shared(DimLine left, DimLine right)
+    internal (double Value, string Details) MeasureSharedSupports(DimLine left, DimLine right)
     {
         IEnumerable<long> shared = left.ReferenceFaces.Select(static face => face.HostId)
             .Intersect(right.ReferenceFaces.Select(static face => face.HostId)).OrderBy(static id => id);

@@ -15,7 +15,7 @@ public class DimensionFacePickTests
         ];
         var dropped = new string?[faces.Length];
 
-        IReadOnlyList<int> kept = DimensionFacePick.Select(faces, maxGap: 30, dropped);
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, dropped);
 
         Assert.Equal([0], kept);
         Assert.Null(dropped[0]);
@@ -32,7 +32,7 @@ public class DimensionFacePickTests
         ];
         var dropped = new string?[faces.Length];
 
-        IReadOnlyList<int> kept = DimensionFacePick.Select(faces, maxGap: 30, dropped);
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, dropped);
 
         Assert.Empty(kept);
         Assert.Equal("ends", dropped[0]);
@@ -50,7 +50,7 @@ public class DimensionFacePickTests
         ];
         var dropped = new string?[faces.Length];
 
-        IReadOnlyList<int> kept = DimensionFacePick.Select(faces, 30, dropped, excluded: [true, false, false]);
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, 30, dropped, excluded: [true, false, false]);
 
         Assert.Equal([1, 2], kept);
         Assert.Equal("crossing", dropped[0]);
@@ -68,10 +68,10 @@ public class DimensionFacePickTests
             new(200, 200, 40, HostId: 1),
             new(200, 1000, 1000, HostId: 3),
         ];
-        IReadOnlyList<int> original = DimensionFacePick.Select(faces, 30);
+        IReadOnlyList<int> original = DimensionFacePick.SelectUsableFaces(faces, 30);
         Assert.Equal([0, 1, 3], original);
 
-        IReadOnlyList<int> selected = DimensionFacePick.Select(faces, 30,
+        IReadOnlyList<int> selected = DimensionFacePick.SelectUsableFaces(faces, 30,
             excluded: [false, true, false, false], protectedFaces: [true, false, false, false]);
 
         Assert.Equal([0, 3], selected);

@@ -36,8 +36,8 @@ public sealed class LabelLayoutMetricsTests
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2) with { GlyphLift = 0.6 };
         var text = new VisibleText(charCount, overridden);
-        LabelMetrics adapted = metrics.ForText(text);
-        Assert.Equal(sampleChars, LabelLayoutConfig.SampleChars(text), 9);
+        LabelMetrics adapted = metrics.WithVisibleTextWidth(text);
+        Assert.Equal(sampleChars, LabelLayoutConfig.CalculateSampleCharacterCount(text), 9);
         Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars) + (2 * metrics.SidePad), adapted.Width, 9);
         Assert.Equal(metrics.Height, adapted.Height, 9);
         Assert.Equal(metrics.GlyphLift, adapted.GlyphLift, 9);
@@ -50,11 +50,11 @@ public sealed class LabelLayoutMetricsTests
     public void PaddedReferenceSitsMidWidthOnTextPoint(int charCount, bool overridden)
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
-        LabelMetrics adapted = metrics.ForText(new VisibleText(charCount, overridden));
+        LabelMetrics adapted = metrics.WithVisibleTextWidth(new VisibleText(charCount, overridden));
         var textPoint = new LabelPoint(10, 20);
         var label = new LayoutLabel(0, 0, 0, 0, textPoint, textPoint, new LabelPoint(1, 0), new LabelPoint(0, 1), adapted.Width, adapted.Height, adapted.BottomPad);
 
-        XyBox box = LabelCandidates.Default(label).Box;
+        XyBox box = LabelCandidates.CreateDefaultCandidate(label).Box;
         Assert.Equal(adapted.Width, box.MaxX - box.MinX, 9);
         Assert.Equal(textPoint.X - box.MinX, box.MaxX - textPoint.X, 9);
     }
@@ -132,8 +132,8 @@ public sealed class LabelLayoutMetricsTests
         LayoutLabel plusV = new(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, 0.4);
         LayoutLabel minusV = plusV with { Normal = new LabelPoint(0, -1) };
 
-        LabelCandidate plus = LabelCandidates.Default(plusV);
-        LabelCandidate minus = LabelCandidates.Default(minusV);
+        LabelCandidate plus = LabelCandidates.CreateDefaultCandidate(plusV);
+        LabelCandidate minus = LabelCandidates.CreateDefaultCandidate(minusV);
 
         Assert.Equal(plus.Box, minus.Box);
         Assert.Equal(plus.Position, minus.Position);
@@ -154,17 +154,17 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal(0.5 * metrics.Height, label.AlongPitch, 9);
         Assert.Equal(1.5 * metrics.Height, label.RowPitch, 9);
         var terminalRole = new LabelRole(LabelKind.LineShort, AlongDirection.Positive);
-        IReadOnlyList<LabelCandidate> terminals = LabelCandidates.Build(label, terminalRole);
+        IReadOnlyList<LabelCandidate> terminals = LabelCandidates.BuildCandidates(label, terminalRole);
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Row == 0 && candidate.Step == 1);
         LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0);
         LabelCandidate raisedNext = Assert.Single(terminals, candidate => candidate.Row == 2 && candidate.Step == 1 && candidate.Side > 0);
         Assert.Equal(metrics.Height, staff.Position.X, 9);
         Assert.Equal(metrics.Height, raised.Position.X, 9);
         Assert.Equal(label.RowPitch, raised.Position.Y, 9);
-        Assert.Equal(LabelLayoutConfig.RowOffset(2, label.RowPitch), raisedNext.Position.Y, 9);
+        Assert.Equal(LabelLayoutConfig.CalculateRowOffset(2, label.RowPitch), raisedNext.Position.Y, 9);
 
         var innerRole = new LabelRole(LabelKind.RowShort, AlongDirection.None);
-        IReadOnlyList<LabelCandidate> inners = LabelCandidates.Build(label, innerRole);
+        IReadOnlyList<LabelCandidate> inners = LabelCandidates.BuildCandidates(label, innerRole);
         LabelCandidate shifted = Assert.Single(inners, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
         Assert.Equal(metrics.Height, shifted.Position.X, 9);
     }

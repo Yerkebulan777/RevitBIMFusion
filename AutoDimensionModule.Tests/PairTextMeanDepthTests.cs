@@ -18,7 +18,7 @@ public sealed class PairTextMeanDepthTests
     {
         PairTextPacking.Segment near = new(new(4.985, 0.5), new(5.015, 0.5));
         PairTextPacking.Segment far = new(new(0, 2), new(10, 2));
-        var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, reverse ? [far, near, near] : [near, far], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, reverse ? [far, near, near] : [near, far], [3]);
 
         Assert.Equal(1.85, result.Space.DepthFt, 9);
         Assert.Equal(1.85 - Metrics.GlyphLift - Metrics.Height, result.Space.GapFt, 9);
@@ -28,7 +28,7 @@ public sealed class PairTextMeanDepthTests
     public void SlopedBoundaryUsesMeanDepthInsteadOfNearestEndpoint()
     {
         var slope = new PairTextPacking.Segment(new(4.85, 0.5), new(5.15, 2));
-        var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [slope], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [slope], [3]);
 
         Assert.Equal(1.25, result.Space.DepthFt, 9);
     }
@@ -37,7 +37,7 @@ public sealed class PairTextMeanDepthTests
     public void CrossingBoundariesUseNearestDepthAtEveryPosition()
     {
         PairTextPacking.Segment[] boundary = [new(new(4.85, 0.5), new(5.15, 2)), new(new(4.85, 2), new(5.15, 0.5))];
-        var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, boundary, [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, boundary, [3]);
 
         Assert.Equal(0.875, result.Space.DepthFt, 9);
     }
@@ -46,7 +46,7 @@ public sealed class PairTextMeanDepthTests
     public void GapBetweenTextsParticipatesWithoutIncludingEmptyEnds()
     {
         PairTextPacking.Segment[] boundary = [new(new(0, 2), new(20, 2)), new(new(9.985, 0.5), new(10.015, 0.5))];
-        var result = new PairTextPacking().Evaluate([0, 10, 20], Frame, Metrics, boundary, [3, 3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10, 20], Frame, Metrics, boundary, [3, 3]);
 
         Assert.Equal(2 - 1.5 * 0.03 / 10.3, result.Space.DepthFt, 9);
     }
@@ -64,7 +64,7 @@ public sealed class PairTextMeanDepthTests
         LabelPoint Point(double x, double y) => along * x + normal * (y + 8);
         var frame = new PairTextPacking.Frame(along, normal, 8);
         PairTextPacking.Segment[] boundary = [new(Point(4.985, 0.5), Point(5.015, 0.5)), new(Point(0, 2), Point(10, 2))];
-        var result = new PairTextPacking().Evaluate([0, 10], frame, Metrics, boundary, [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], frame, Metrics, boundary, [3]);
 
         Assert.Equal(1.85, result.Space.DepthFt, 9);
     }
@@ -73,7 +73,7 @@ public sealed class PairTextMeanDepthTests
     public void OpenPartHasFiniteContributionBesideAnObstacle()
     {
         var near = new PairTextPacking.Segment(new(4.985, 0.5), new(5.015, 0.5));
-        var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [near], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [near], [3]);
         double openDepth = Metrics.GlyphLift + Metrics.Height + 750 / 304.8;
 
         Assert.Equal(0.1 * 0.5 + 0.9 * openDepth, result.Space.DepthFt, 9);
@@ -85,7 +85,7 @@ public sealed class PairTextMeanDepthTests
     {
         PairTextPacking.Segment[] boundary = [new(new(0, 0.5), new(10, 0.5)),
             .. Enumerable.Range(0, 200).Select(i => new PairTextPacking.Segment(new(4.85 + i * 0.001, 2), new(4.95 + i * 0.001, 2)))];
-        var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, boundary, [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, boundary, [3]);
 
         Assert.Equal(0.5, result.Space.DepthFt, 9);
     }
@@ -95,8 +95,8 @@ public sealed class PairTextMeanDepthTests
     {
         var near = new PairTextPacking.Segment(new(4.9, 0.5), new(5.1, 0.5));
         var far = new PairTextPacking.Segment(new(0, 10), new(10, 10));
-        var open = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [near], [3]);
-        var enclosed = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [near, far], [3]);
+        var open = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [near], [3]);
+        var enclosed = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [near, far], [3]);
 
         Assert.Equal(open.Space.GapFt, enclosed.Space.GapFt, 9);
         Assert.Equal(open.Space.DepthFt, enclosed.Space.DepthFt, 9);
@@ -110,7 +110,7 @@ public sealed class PairTextMeanDepthTests
     {
         double drift = Math.Tan(tiltDegrees * Math.PI / 180);
         var partition = new PairTextPacking.Segment(new(5 - drift, -1), new(5 + drift, 1));
-        var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [partition], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [partition], [3]);
 
         Assert.True(GapMm(result) <= 250);
         Assert.Equal(0, result.Space.DepthFt, 9);
@@ -121,7 +121,7 @@ public sealed class PairTextMeanDepthTests
     {
         PairTextPacking.Segment[] boundary = [new(new(-100, 10), new(100, 10)),
             new(new(-0.375, 2.6), new(2.4125, 2.6)), new(new(2.4125, 0.5), new(100, 0.5))];
-        var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
         double height = Metrics.GlyphLift + Metrics.Height;
         double expectedGapMm = (750 + (0.5 - height) * 304.8) / 2;
 
@@ -139,7 +139,7 @@ public sealed class PairTextMeanDepthTests
             slope = slope with { Start = slope.End, End = slope.Start };
         }
 
-        var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [slope], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [slope], [3]);
         double limit = Metrics.GlyphLift + Metrics.Height + 750 / 304.8;
         double expected = limit - (limit - 0.5) * (limit - 0.5) / (2 * 4.5);
 
@@ -159,7 +159,7 @@ public sealed class PairTextMeanDepthTests
             DimensionThresholds.PairWallBufferMaxMm = 0;
             double y = Metrics.GlyphLift + Metrics.Height + gap;
             var wall = new PairTextPacking.Segment(new(0, y), new(10, y));
-            var result = new PairTextPacking().Evaluate([0, 10], Frame, Metrics, [wall], [3]);
+            var result = new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [wall], [3]);
 
             Assert.Equal(clear, result.Space.GapFt > 0);
         }
@@ -175,7 +175,7 @@ public sealed class PairTextMeanDepthTests
     {
         PairTextPacking.Segment[] boundary = [new(new(-100, 10), new(100, 10)),
             new(new(-0.375, 2), new(2.4125, 2)), new(new(2.4125, 0.5), new(100, 0.5))];
-        var result = new PairTextPacking().Evaluate([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace([0, 0.1, 10], Frame, Metrics, boundary, [3, 3]);
         double height = Metrics.GlyphLift + Metrics.Height;
         double limit = height + 750 / 304.8;
         double extra = 0.025;

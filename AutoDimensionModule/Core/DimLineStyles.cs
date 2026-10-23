@@ -138,7 +138,7 @@ public static class DimLineStyles
                 continue;
             }
 
-            _ = DebugLineHelper.EnsureLineStyle(doc, style, ColorOf(style));
+            _ = DebugLineHelper.EnsureLineStyle(doc, style, GetColor(style));
             doc.Settings.Categories
                 .get_Item(BuiltInCategory.OST_Lines)
                 .SubCategories
@@ -147,7 +147,7 @@ public static class DimLineStyles
         }
     }
 
-    internal static string Of(DimStep step)
+    internal static string GetLayerName(DimStep step)
         => step switch
         {
             DimStep.Contour => Contour,
@@ -173,7 +173,7 @@ public static class DimLineStyles
     {
         foreach (DimStep candidate in Enum.GetValues(typeof(DimStep)).Cast<DimStep>())
         {
-            if (Of(candidate) == style)
+            if (GetLayerName(candidate) == style)
             {
                 step = candidate;
                 return true;
@@ -184,10 +184,10 @@ public static class DimLineStyles
         return false;
     }
 
-    internal static string StageName(string section)
-        => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.Title(step) : section;
+    internal static string GetStageTitle(string section)
+        => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.GetStageTitle(step) : section;
 
-    internal static Color ColorOf(string style)
+    internal static Color GetColor(string style)
         => style switch
         {
             Contour => new Color(90, 90, 90),
@@ -209,7 +209,7 @@ public static class DimLineStyles
             _ => new Color(200, 0, 0),
         };
 
-    internal static Color ColorOf(BoundaryWeight weight)
+    internal static Color GetColor(BoundaryWeight weight)
         => weight switch
         {
             BoundaryWeight.Insulation => new Color(230, 120, 0),

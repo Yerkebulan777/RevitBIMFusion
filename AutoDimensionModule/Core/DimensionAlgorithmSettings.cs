@@ -51,9 +51,9 @@ internal sealed class DimensionAlgorithmSettings
         .Cast<DimStep>()
         .ToDictionary(static step => step, static _ => false);
 
-    public bool AnyDebugEnabled => AnyDebug(DebugEnabled.Values);
+    public bool AnyDebugEnabled => IsAnyDebugEnabled(DebugEnabled.Values);
 
-    internal static bool AnyDebug(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
+    internal static bool IsAnyDebugEnabled(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
 
     public bool RoomCategoryShown { get; set; }
 
@@ -71,16 +71,16 @@ internal sealed class DimensionAlgorithmSettings
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
 
-    internal string Summary()
+    internal string DescribeSettings()
     {
         DimStep[] stages = [.. DimensionSettingsCatalog.Stages.Select(static stage => stage.Step)];
-        static string Yes(bool value) => value ? "да" : "нет";
-        static string List(IEnumerable<DimStep> steps) =>
-            string.Join(",", steps.Select(DimensionSettingsCatalog.Number).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "—";
-        return $"Настройки: выключены {List(stages.Where(step => !IsEnabled(step)))}; " +
-            $"отладка {List(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
-            $"видимость {List(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
-            $"категории: помещения {Yes(RoomCategoryShown)}, размеры {Yes(DimensionsCategoryShown)}.";
+        static string FormatBoolean(bool value) => value ? "да" : "нет";
+        static string FormatStageNumbers(IEnumerable<DimStep> steps) =>
+            string.Join(",", steps.Select(DimensionSettingsCatalog.GetStageNumber).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "—";
+        return $"Настройки: выключены {FormatStageNumbers(stages.Where(step => !IsEnabled(step)))}; " +
+            $"отладка {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
+            $"видимость {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
+            $"категории: помещения {FormatBoolean(RoomCategoryShown)}, размеры {FormatBoolean(DimensionsCategoryShown)}.";
     }
 
     public bool AnalysisEnabled { get; set; } = AnalysisThisSession;
@@ -91,7 +91,7 @@ internal sealed class DimensionAlgorithmSettings
 
     public string VerticalTypeName { get; set; } = string.Empty;
 
-    internal static int IndexOfName(string[] typeNames, string? savedName)
+    internal static int FindSavedTypeIndex(string[] typeNames, string? savedName)
         => string.IsNullOrEmpty(savedName) ? 0 : Math.Max(0, Array.IndexOf(typeNames, savedName));
 
     private DimensionAlgorithmSettings(List<DimStepState> steps, Dictionary<string, double> values, Dictionary<DimStep, bool> shown)
@@ -105,31 +105,31 @@ internal sealed class DimensionAlgorithmSettings
         => !DimensionSettingsCatalog.IsJournalOnly(step)
             && debugEnabled;
 
-    internal static bool LayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)
+    internal static bool IsLayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)
         => shown is null || (shown.TryGetValue(step, out bool value) && value);
 
     public static DimensionAlgorithmSettings CreateDefault()
     {
         return new DimensionAlgorithmSettings(
-            DefaultSteps(),
+            CreateDefaultSteps(),
             new Dictionary<string, double>(_defaults, StringComparer.Ordinal),
-            DefaultShown());
+            CreateDefaultLayerVisibility());
     }
 
-    public static double DefaultOf(string name) => _defaults[name];
+    public static double GetDefaultValue(string name) => _defaults[name];
 
-    internal static object TypedValue(Type type, double value)
+    internal static object ConvertThresholdValue(Type type, double value)
         => type == typeof(int) ? (int)Math.Round(value) : (object)value;
 
-    public IEnumerable<DimStepState> StepsOf(StageGroup group)
-        => Steps.Where(state => DimensionSettingsCatalog.Stage(state.Step).Group == group);
+    public IEnumerable<DimStepState> GetStepsInGroup(StageGroup group)
+        => Steps.Where(state => DimensionSettingsCatalog.GetStage(state.Step).Group == group);
 
-    public void Apply()
+    public void ApplyThresholdValues()
     {
         foreach (KeyValuePair<string, double> pair in Values)
         {
             PropertyInfo property = _properties[pair.Key];
-            property.SetValue(null, TypedValue(property.PropertyType, pair.Value));
+            property.SetValue(null, ConvertThresholdValue(property.PropertyType, pair.Value));
         }
     }
 
@@ -179,10 +179,10 @@ internal sealed class DimensionAlgorithmSettings
 
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
-        settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || FlagOn(selection, "Enabled");
-        settings.PlanningEnabled = root.Element(PlanningElement) is { } planning && FlagOn(planning, "Enabled");
+        settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
+        settings.PlanningEnabled = root.Element(PlanningElement) is { } planning && IsXmlFlagEnabled(planning, "Enabled");
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
-            ? FlagOn(dimensionsCategory)
+            ? IsXmlFlagEnabled(dimensionsCategory)
             : settings.Shown[DimStep.Dimensions] && settings.DebugEnabled[DimStep.Dimensions];
         settings.NormalizeVisibility();
         settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
@@ -249,7 +249,7 @@ internal sealed class DimensionAlgorithmSettings
         {
             root.Add(new XElement(PlanningElement, new XAttribute("Enabled", true)));
         }
-        if (!Steps.SequenceEqual(DefaultSteps()))
+        if (!Steps.SequenceEqual(CreateDefaultSteps()))
         {
             root.Add(steps);
         }
@@ -295,11 +295,11 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    private static DimStep[] DefaultOrder() => [.. DimensionSettingsCatalog.PreparationSteps, .. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
+    private static DimStep[] GetDefaultStepOrder() => [.. DimensionSettingsCatalog.PreparationSteps, .. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
 
-    private static List<DimStepState> DefaultSteps() => [.. DefaultOrder().Select(static step => new DimStepState(step, Enabled: true))];
+    private static List<DimStepState> CreateDefaultSteps() => [.. GetDefaultStepOrder().Select(static step => new DimStepState(step, Enabled: true))];
 
-    private static Dictionary<DimStep, bool> DefaultShown()
+    private static Dictionary<DimStep, bool> CreateDefaultLayerVisibility()
         => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, static _ => false);
 
     private void NormalizeVisibility()
@@ -327,7 +327,7 @@ internal sealed class DimensionAlgorithmSettings
             }
             if (Enum.TryParse(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
             {
-                settings.DebugEnabled[step] = FlagOn(element)
+                settings.DebugEnabled[step] = IsXmlFlagEnabled(element)
                     || (step == DimStep.DupRef && settings.DebugEnabled[step]);
             }
         }
@@ -349,18 +349,18 @@ internal sealed class DimensionAlgorithmSettings
             }
             if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
-                settings.Shown[step] = FlagOn(layer)
+                settings.Shown[step] = IsXmlFlagEnabled(layer)
                     || (step == DimStep.DupRef && settings.Shown[step]);
             }
         }
 
         XElement? roomCategory = element.Element("RoomCategory");
-        settings.RoomCategoryShown = roomCategory is not null && FlagOn(roomCategory);
+        settings.RoomCategoryShown = roomCategory is not null && IsXmlFlagEnabled(roomCategory);
     }
 
     private const string PlanningElement = "Planning";
 
-    private static bool FlagOn(XElement element, string attribute = "Value")
+    private static bool IsXmlFlagEnabled(XElement element, string attribute = "Value")
         => !string.Equals((string?)element.Attribute(attribute), "false", StringComparison.OrdinalIgnoreCase);
 
     private static void TryDelete(string path)
@@ -407,7 +407,7 @@ internal sealed class DimensionAlgorithmSettings
                 && DimensionSettingsCatalog.IsMovable(step)
                 && read.All(state => state.Step != step))
             {
-                read.Add(new DimStepState(step, FlagOn(stepElement, "Enabled") || step == DimStep.Faces || DimensionSettingsCatalog.IsRoomStep(step)));
+                read.Add(new DimStepState(step, IsXmlFlagEnabled(stepElement, "Enabled") || step == DimStep.Faces || DimensionSettingsCatalog.IsRoomStep(step)));
             }
         }
 
@@ -415,7 +415,7 @@ internal sealed class DimensionAlgorithmSettings
             (string?)step.Attribute("Name") == nameof(DimStep.Extend)
             && (string?)step.Attribute("Scope") != RoomScope);
 
-        DimStep[] order = DefaultOrder();
+        DimStep[] order = GetDefaultStepOrder();
         for (int i = 0; i < order.Length; i++)
         {
             DimStep step = order[i];
@@ -451,9 +451,9 @@ internal sealed class DimensionAlgorithmSettings
 
         return
         [
-            .. read.Where(static state => DimensionSettingsCatalog.Stage(state.Step).Group == StageGroup.Preparation),
+            .. read.Where(static state => DimensionSettingsCatalog.GetStage(state.Step).Group == StageGroup.Preparation),
             .. read.Where(static state => DimensionSettingsCatalog.IsRoomStep(state.Step)),
-            .. read.Where(static state => DimensionSettingsCatalog.Stage(state.Step).Group == StageGroup.Plan),
+            .. read.Where(static state => DimensionSettingsCatalog.GetStage(state.Step).Group == StageGroup.Plan),
         ];
     }
 }

@@ -6,8 +6,8 @@ namespace AutoDimensionModule.Services;
 
 internal static class LabelMetricsExtensions
 {
-    internal static LabelMetrics ForText(this LabelMetrics metrics, VisibleText text) =>
-        metrics with { Width = LabelLayoutConfig.ReferenceWidth(metrics.Width, text, metrics.SidePad) };
+    internal static LabelMetrics WithVisibleTextWidth(this LabelMetrics metrics, VisibleText text) =>
+        metrics with { Width = LabelLayoutConfig.CalculateReferenceWidth(metrics.Width, text, metrics.SidePad) };
 
     internal static TextOutline CreateProxyOutline(this LabelMetrics metrics, XYZ textPoint, XYZ along)
     {

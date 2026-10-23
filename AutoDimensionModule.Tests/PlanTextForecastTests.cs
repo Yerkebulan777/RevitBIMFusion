@@ -22,24 +22,24 @@ public sealed class PlanTextForecastTests
     [Fact]
     public void LabelSitsMidSegmentOffsetAlongCanonicalPerp()
     {
-        List<PlanTextForecast.Label> labels = PlanTextForecast.Labels(Vertical(3400, 0, 0), Glyph);
+        List<PlanTextForecast.Label> labels = PlanTextForecast.BuildLabels(Vertical(3400, 0, 0), Glyph);
 
         PlanTextForecast.Label label = Assert.Single(labels);
         Assert.Equal(4, label.CharCount);
         Assert.Equal(UnitManager.MmToFoot(1700), label.Origin.Y, 9);
         Assert.Equal(-UnitManager.MmToFoot(1000), label.Origin.X, 9);
         Assert.Equal(label.Origin.X - 0.5, label.DefaultPosition.X, 9);
-        Assert.Equal(Glyph.ForText(new VisibleText(4, false)).Width, label.Width, 9);
+        Assert.Equal(Glyph.WithVisibleTextWidth(new VisibleText(4, false)).Width, label.Width, 9);
     }
 
     [Fact]
     public void CalibrationCountsToleranceBiasAndCountMismatch()
     {
-        List<PlanTextForecast.Label> labels = PlanTextForecast.Labels(Vertical(0, 1000, 2500), Glyph);
+        List<PlanTextForecast.Label> labels = PlanTextForecast.BuildLabels(Vertical(0, 1000, 2500), Glyph);
         var calibration = new PlanTextForecast.Calibration();
 
-        calibration.Add(7, labels, [Fact(labels[0]), Fact(labels[1], shiftFt: Glyph.Height)]);
-        calibration.Add(8, labels, [Fact(labels[0])]);
+        calibration.RecordChainComparison(7, labels, [Fact(labels[0]), Fact(labels[1], shiftFt: Glyph.Height)]);
+        calibration.RecordChainComparison(8, labels, [Fact(labels[0])]);
 
         Assert.Equal(2, calibration.Chains);
         Assert.Equal(1, calibration.CountMismatches);
@@ -47,7 +47,7 @@ public sealed class PlanTextForecastTests
         Assert.Equal(1, calibration.Matched);
         Assert.Equal(UnitManager.FootToMm(Glyph.Height) / 2, calibration.BiasNormalMm, 6);
         Assert.Equal(0, calibration.BiasAlongMm, 6);
-        Assert.Contains("#7[1]", calibration.Summary());
-        Assert.Contains("#8 подписей 2→1", calibration.Summary());
+        Assert.Contains("#7[1]", calibration.DescribeResults());
+        Assert.Contains("#8 подписей 2→1", calibration.DescribeResults());
     }
 }

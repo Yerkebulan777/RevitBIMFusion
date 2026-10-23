@@ -24,11 +24,11 @@ public sealed class CornerReferenceProtectionTests
              new(3000, -100, 100, 4, WitnessHost.Along)], [], 3000, string.Empty, 0);
         var placement = new ReferenceLedger.Placement([donor, other]);
 
-        placement.Confirm(1, [true, true, true]);
+        placement.ConfirmAcceptedReferences(1, [true, true, true]);
 
-        Assert.Equal(corner, placement.Keep(0)[0]);
-        Assert.True(placement.Keep(0)[1]);
-        Assert.True(placement.Keep(1)[1]);
+        Assert.Equal(corner, placement.GetRetainedReferences(0)[0]);
+        Assert.True(placement.GetRetainedReferences(0)[1]);
+        Assert.True(placement.GetRetainedReferences(1)[1]);
     }
 
     [Theory]
@@ -54,7 +54,7 @@ public sealed class CornerReferenceProtectionTests
                  new("cross", 3, new(100, 1000, 3000, 3), false)]),
         ];
 
-        var decisions = DimensionReferenceSelection.Evaluate(inputs);
+        var decisions = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
 
         Assert.Equal(kept, decisions[0].References.Selected.Faces.Contains(0));
         Assert.Equal(!kept, decisions[0].References.ExcludedFaces.Contains("shared"));

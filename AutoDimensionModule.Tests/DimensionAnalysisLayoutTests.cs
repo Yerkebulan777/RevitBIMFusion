@@ -11,8 +11,8 @@ public sealed class DimensionAnalysisLayoutTests
     public void AppliedFactKeepsExactAdaptedFrameAndSolverRow()
     {
         LayoutLabel label = Label();
-        LabelCandidate snapshot = LabelCandidates.Default(label);
-        LabelCandidate chosen = LabelCandidates.ColumnCandidate(label, snapshot, 3);
+        LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(label);
+        LabelCandidate chosen = LabelCandidates.CreateColumnCandidate(label, snapshot, 3);
         LabelFact fact = LabelFact.FromLayout(snapshot, chosen, applied: true, collisions: 9);
 
         Assert.Equal(chosen, fact.Placement);
@@ -27,8 +27,8 @@ public sealed class DimensionAnalysisLayoutTests
     public void UnappliedComponentUsesSnapshotEvenWhenSolverFoundCandidate()
     {
         LayoutLabel label = Label();
-        LabelCandidate snapshot = LabelCandidates.Default(label);
-        LabelCandidate chosen = LabelCandidates.ColumnCandidate(label, snapshot, 3);
+        LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(label);
+        LabelCandidate chosen = LabelCandidates.CreateColumnCandidate(label, snapshot, 3);
         LabelFact fact = LabelFact.FromLayout(snapshot, chosen, applied: false, collisions: 2);
 
         Assert.Equal(snapshot, fact.Placement);
@@ -50,7 +50,7 @@ public sealed class DimensionAnalysisLayoutTests
     {
         ChainVerdict verdict = Assert.Single(DimensionAnalysis.Analyze([Chain(1, [Placed(0), Placed(0)])]));
         Assert.Equal(1, verdict.Tight);
-        Assert.Contains(DimensionAnalysis.Advice(verdict), text => text.Contains("пересечения текста", StringComparison.Ordinal));
+        Assert.Contains(DimensionAnalysis.BuildRecommendations(verdict), text => text.Contains("пересечения текста", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class DimensionAnalysisLayoutTests
     {
         var document = new CommonUtils.FileSystem.MarkdownDocument();
         LabelFact fact = Placed(3) with { ObstacleConflicts = 1 };
-        DimensionAnalysisReport.Upsert(document, "model — plan", DateTime.Today, 100, DimensionAnalysis.Analyze([Chain(1, [fact])]));
+        DimensionAnalysisReport.UpdateViewSection(document, "model — plan", DateTime.Today, 100, DimensionAnalysis.Analyze([Chain(1, [fact])]));
         string section = document.Sections[0].Value;
         Assert.Contains("Ряд солвера: макс.", section);
         Assert.Contains("текст × препятствие 1", section);
@@ -86,7 +86,7 @@ public sealed class DimensionAnalysisLayoutTests
     [Fact]
     public void MissingSolverPlacementKeepsActualSnapshotAndUnresolvedFlag()
     {
-        LabelCandidate snapshot = LabelCandidates.Default(Label());
+        LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(Label());
         LabelFact fact = LabelFact.FromLayout(snapshot, null, applied: true, collisions: 4);
         Assert.Equal(snapshot, fact.Placement);
         Assert.True(fact.Unresolved);
@@ -95,16 +95,16 @@ public sealed class DimensionAnalysisLayoutTests
     [Fact]
     public void FactsUsePositionsReturnedByRealSolverWithAdaptedMetrics()
     {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(0.1).ForText(new VisibleText(5, false));
+        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(0.1).WithVisibleTextWidth(new VisibleText(5, false));
         LayoutLabel[] labels = [.. Enumerable.Range(0, 3).Select(i => Label() with
         {
             Id = i, Sequence = i, Length = 0.05,
             Origin = new LabelPoint(i * 0.05, 0), DefaultPosition = new LabelPoint(i * 0.05, 0),
             Width = metrics.Width, Height = metrics.Height, BottomPad = metrics.BottomPad,
         })];
-        LabelLayoutResult solved = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)Array.Empty<LabelQuad>())]);
+        LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)Array.Empty<LabelQuad>())]);
         Assert.Equal(0, solved.UnresolvedCount);
-        LabelFact[] facts = [.. labels.Select((label, i) => LabelFact.FromLayout(LabelCandidates.Default(label), solved.Placements[i], true, 0))];
+        LabelFact[] facts = [.. labels.Select((label, i) => LabelFact.FromLayout(LabelCandidates.CreateDefaultCandidate(label), solved.Placements[i], true, 0))];
         ChainVerdict verdict = Assert.Single(DimensionAnalysis.Analyze([Chain(1, facts)]));
         Assert.Equal(solved.Placements.Max(candidate => candidate!.Row), verdict.RowsUsed);
         Assert.Equal(0, verdict.Tight);
@@ -117,7 +117,7 @@ public sealed class DimensionAnalysisLayoutTests
         ChainFact first = Chain(1, [Placed(3)]) with { FrontGapMm = 400 };
         ChainFact second = Chain(2, [Placed(3)]) with { FrontGapMm = 400 };
 
-        BandFact band = Assert.Single(DimensionAnalysis.Bands(DimensionAnalysis.Analyze([first, second])));
+        BandFact band = Assert.Single(DimensionAnalysis.BuildBands(DimensionAnalysis.Analyze([first, second])));
 
         Assert.Equal("1", band.Room);
         Assert.Equal("H", band.Direction);
@@ -134,8 +134,8 @@ public sealed class DimensionAnalysisLayoutTests
     public void AppliedFactKeepsRejectedSlotBreakdown()
     {
         LayoutLabel label = Label();
-        LabelCandidate snapshot = LabelCandidates.Default(label);
-        LabelCandidate chosen = LabelCandidates.ColumnCandidate(label, snapshot, 3);
+        LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(label);
+        LabelCandidate chosen = LabelCandidates.CreateColumnCandidate(label, snapshot, 3);
         LabelFact fact = LabelFact.FromLayout(snapshot, chosen, applied: true, collisions: 9, rejectedByObstacle: 4, rejectedByPlaced: 5);
 
         Assert.Equal(4, fact.RejectedByObstacle);
@@ -150,7 +150,7 @@ public sealed class DimensionAnalysisLayoutTests
         ChainFact first = Chain(1, [fact]) with { FrontGapMm = 400 };
         ChainFact second = Chain(2, [Placed(3)]) with { FrontGapMm = 400 };
 
-        DimensionAnalysisReport.Upsert(document, "model — plan", DateTime.Today, 100, DimensionAnalysis.Analyze([first, second]));
+        DimensionAnalysisReport.UpdateViewSection(document, "model — plan", DateTime.Today, 100, DimensionAnalysis.Analyze([first, second]));
         string section = document.Sections[0].Value;
 
         Assert.Contains("### Узкие места", section);
@@ -166,9 +166,9 @@ public sealed class DimensionAnalysisLayoutTests
     public void OldSummaryHeuristicsAreNotReinterpretedAsSolverConflicts()
     {
         var document = new CommonUtils.FileSystem.MarkdownDocument();
-        DimensionAnalysisReport.Upsert(document, "old | model", DateTime.Today, 100, DimensionAnalysis.Analyze([Chain(1, [Placed(0), Placed(0)])]));
+        DimensionAnalysisReport.UpdateViewSection(document, "old | model", DateTime.Today, 100, DimensionAnalysis.Analyze([Chain(1, [Placed(0), Placed(0)])]));
         document.Preamble = document.Preamble.Replace("Неприменённых цепочек", "Рядов мало").Replace("Текст × препятствие", "Вынести");
-        DimensionAnalysisReport.Upsert(document, "new model", DateTime.Today, 100, []);
+        DimensionAnalysisReport.UpdateViewSection(document, "new model", DateTime.Today, 100, []);
         string oldRow = Assert.Single(document.Preamble.Split('\n'), line => line.StartsWith("| old", StringComparison.Ordinal));
         Assert.StartsWith("| old \\| model |", oldRow);
         Assert.EndsWith("| — | — | — |", oldRow.TrimEnd());
@@ -180,7 +180,7 @@ public sealed class DimensionAnalysisLayoutTests
         ChainFact first = Chain(1, [Placed(0)]);
         ChainFact second = Chain(2, [Placed(0)]);
 
-        Assert.Equal(1, DimensionAnalysis.Conflicts([first, second]));
+        Assert.Equal(1, DimensionAnalysis.CountLabelConflicts([first, second]));
         Assert.All(DimensionAnalysis.Analyze([first, second]), static verdict => Assert.Equal(1, verdict.FrameConflicts));
     }
 
@@ -188,8 +188,8 @@ public sealed class DimensionAnalysisLayoutTests
     private static LabelFact Placed(int row, double x = 0)
     {
         LayoutLabel label = Label() with { DefaultPosition = new LabelPoint(x, 0) };
-        LabelCandidate snapshot = LabelCandidates.Default(label);
-        return LabelFact.FromLayout(snapshot, LabelCandidates.ColumnCandidate(label, snapshot, row), true, 0);
+        LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(label);
+        return LabelFact.FromLayout(snapshot, LabelCandidates.CreateColumnCandidate(label, snapshot, row), true, 0);
     }
     private static LabelFact Fact(LabelCandidate candidate) => new(candidate.Frame.HalfWidth * 2 * 304.8, candidate.Frame.HalfHeight * 2 * 304.8, false) { Placement = candidate };
     private static ChainFact Chain(long id, LabelFact[] labels) => new(id, false, 1, 0, 0,

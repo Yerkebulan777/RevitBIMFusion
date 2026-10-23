@@ -46,8 +46,8 @@ internal static class RoomBoundaryCollector
             .Where(static room => room is { Location: LocationPoint, Perimeter: > 5 })];
 
         rooms.Sort(static (left, right) =>
-            RoomIsoperimetricArea.From(right.Area, right.Perimeter)
-                .CompareTo(RoomIsoperimetricArea.From(left.Area, left.Perimeter)));
+            RoomIsoperimetricArea.Calculate(right.Area, right.Perimeter)
+                .CompareTo(RoomIsoperimetricArea.Calculate(left.Area, left.Perimeter)));
         return rooms;
     }
 
@@ -76,13 +76,13 @@ internal static class RoomBoundaryCollector
             state.ByStep[step.Step] = new List<DimLine>(100);
         }
 
-        List<RoomShape> shapes = [.. rooms.Select(room => PrepareRoom(state, room, boundaryOptions))];
+        List<RoomShape> shapes = [.. rooms.Select(room => PrepareRoomBoundary(state, room, boundaryOptions))];
         foreach (RoomShape shape in shapes)
         {
             CollectOneRoom(state, shape);
         }
 
-        DimLineJournal.Snap(DimLineStyles.Finish, state.Finish);
+        DimLineJournal.CaptureSnapshot(DimLineStyles.Finish, state.Finish);
         foreach (DimStepState step in steps)
         {
             if (!step.Enabled)
@@ -90,19 +90,19 @@ internal static class RoomBoundaryCollector
                 continue;
             }
 
-            DimLineJournal.Snap(DimLineStyles.Of(step.Step), state.ByStep[step.Step], perimeter);
+            DimLineJournal.CaptureSnapshot(DimLineStyles.GetLayerName(step.Step), state.ByStep[step.Step], perimeter);
         }
 
         return (state.Result, perimeter);
     }
 
-    private static List<DimLine> ApplyRoom(DimStep step, List<DimLine> lines, CollectState state)
+    private static List<DimLine> ApplyRoomStage(DimStep step, List<DimLine> lines, CollectState state)
     {
         switch (step)
         {
             case DimStep.CornerJoin:
                 List<DimLine> stitched = RoomLineCornerJoin.StitchCorners(lines);
-                return RoomLineCornerJoin.AttachIds(stitched, state.CutElevation, state.Probe.Intersecting);
+                return RoomLineCornerJoin.AttachIds(stitched, state.CutElevation, state.Probe.FindIntersectingElements);
             case DimStep.Weight:
                 return RoomBoundaryFilter.DropShort(lines);
             case DimStep.RoomMerge:
@@ -114,9 +114,9 @@ internal static class RoomBoundaryCollector
             case DimStep.Offset:
                 return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.GapWalls);
             case DimStep.Extend:
-                return RoomLineWallExtender.Extend(lines, state.Grids, state.Context);
+                return RoomLineWallExtender.ExtendLinesToWallsAndGrids(lines, state.Grids, state.Context);
             case DimStep.SmallRoom:
-                return RoomBoundaryFilter.ApplySmallRoom(lines, state.Context);
+                return RoomBoundaryFilter.FilterSmallRoomLines(lines, state.Context);
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты.");
         }
@@ -125,7 +125,7 @@ internal static class RoomBoundaryCollector
     private static void CollectOneRoom(CollectState state, RoomShape shape)
     {
         state.Chords.Clear();
-        ProbeRoom(state, shape);
+        CollectRoomChords(state, shape);
 
         List<DimLine> lines = RoomBoundaryFilter.MergeFinishChords(state.Chords, state.Context);
         state.Finish.AddRange(lines);
@@ -136,7 +136,7 @@ internal static class RoomBoundaryCollector
                 continue;
             }
 
-            lines = ApplyRoom(step.Step, lines, state);
+            lines = ApplyRoomStage(step.Step, lines, state);
 
             state.ByStep[step.Step].AddRange(lines);
         }
@@ -146,7 +146,7 @@ internal static class RoomBoundaryCollector
 
     private readonly record struct RoomShape(Room Room, RoomRef Ref, List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)> Loops, int OuterIndex);
 
-    private static RoomShape PrepareRoom(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
+    private static RoomShape PrepareRoomBoundary(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {
         IList<CurveLoop> curveLoops = ExporterIFCUtils.GetRoomBoundaryAsCurveLoopArray(room, boundaryOptions, cleanCurves: true) ?? Array.Empty<CurveLoop>();
 
@@ -164,7 +164,7 @@ internal static class RoomBoundaryCollector
                 curves.Add(points);
             }
 
-            double absArea = AbsPolygonArea(polygon);
+            double absArea = CalculatePolygonArea(polygon);
             loopBuffers.Add((curves, polygon, absArea));
         }
 
@@ -185,7 +185,7 @@ internal static class RoomBoundaryCollector
             : PlanarMath.Centroid(loopBuffers[outerIndex].Polygon);
         var roomRef = new RoomRef(
             room.Id,
-            RoomIsoperimetricArea.From(room.Area, room.Perimeter),
+            RoomIsoperimetricArea.Calculate(room.Area, room.Perimeter),
             new XYZ(center.X, center.Y, state.CutElevation))
         {
             ShapeComplexity = RoomShapeComplexity.From([.. loopBuffers.Select(static loop => loop.Polygon)]),
@@ -207,7 +207,7 @@ internal static class RoomBoundaryCollector
         return new RoomShape(room, roomRef, loopBuffers, outerIndex);
     }
 
-    private static void ProbeRoom(CollectState state, RoomShape shape)
+    private static void CollectRoomChords(CollectState state, RoomShape shape)
     {
         (Room room, RoomRef roomRef, var loopBuffers, int outerIndex) = shape;
         double minChord = state.View.Document.Application.ShortCurveTolerance;
@@ -222,7 +222,7 @@ internal static class RoomBoundaryCollector
             {
                 for (int pointIndex = 0; pointIndex < points.Count - 1; pointIndex++)
                 {
-                    if (ProbeChord(state, room, roomRef, points[pointIndex], points[pointIndex + 1], isHole, minChord) is DimLine line)
+                    if (CreateProbedChord(state, room, roomRef, points[pointIndex], points[pointIndex + 1], isHole, minChord) is DimLine line)
                     {
                         state.Chords.Add(line);
                     }
@@ -231,7 +231,7 @@ internal static class RoomBoundaryCollector
         }
     }
 
-    private static DimLine? ProbeChord(
+    private static DimLine? CreateProbedChord(
         CollectState state,
         Room room,
         RoomRef roomRef,
@@ -246,9 +246,9 @@ internal static class RoomBoundaryCollector
         }
 
         var pieces = new List<(ElementId Id, BoundaryWeight Weight, string Why)>();
-        foreach ((XYZ _, XYZ _, ElementId resolvedId) in state.Probe.Pieces(start, end))
+        foreach ((XYZ _, XYZ _, ElementId resolvedId) in state.Probe.SplitIntoProbedPieces(start, end))
         {
-            (BoundaryWeight weight, string why) = ResolveWeight(state, resolvedId, isHole);
+            (BoundaryWeight weight, string why) = ResolveBoundaryWeight(state, resolvedId, isHole);
             pieces.Add((resolvedId, weight, why));
         }
 
@@ -257,7 +257,7 @@ internal static class RoomBoundaryCollector
             return null;
         }
 
-        BoundaryWeight combined = pieces.Select(static piece => piece.Weight).Combine();
+        BoundaryWeight combined = pieces.Select(static piece => piece.Weight).ChooseHigherPriority();
         (ElementId host, _, string hostWhy) = pieces.First(piece => piece.Weight == combined);
         return RoomOffsetLineBuilder.BuildFinishLine(Line.CreateBound(start, end), room, roomRef, state.CutElevation, state.Context.TraceIds) with
         {
@@ -268,10 +268,10 @@ internal static class RoomBoundaryCollector
         };
     }
 
-    private static (BoundaryWeight Weight, string Why) ResolveWeight(CollectState state, ElementId elementId, bool isHole)
+    private static (BoundaryWeight Weight, string Why) ResolveBoundaryWeight(CollectState state, ElementId elementId, bool isHole)
     {
         Element? element = state.View.Document.GetElement(elementId);
-        (BoundaryWeight weight, string why) = BoundaryWeightResolver.ResolveWithWhy(element, state.View);
+        (BoundaryWeight weight, string why) = BoundaryWeightResolver.ResolveWeightWithReason(element, state.View);
 
         if (!isHole || weight is BoundaryWeight.Invisible or BoundaryWeight.Auxiliary)
         {
@@ -283,7 +283,7 @@ internal static class RoomBoundaryCollector
         return (BoundaryWeight.RoomHole, "видимый проём");
     }
 
-    private static double AbsPolygonArea(List<XYZ> polygon) =>
+    private static double CalculatePolygonArea(List<XYZ> polygon) =>
         polygon.Count < 3
             ? 0
             : Math.Abs(PlanarMath.SignedArea(polygon));
@@ -314,7 +314,7 @@ internal static class RoomBoundaryCollector
             return source;
         }
 
-        List<PlanarSegment> segments = [.. source.Select(curve => new PlanarSegment(AtCut(curve.GetEndPoint(0)), AtCut(curve.GetEndPoint(1))))];
+        List<PlanarSegment> segments = [.. source.Select(curve => new PlanarSegment(AtCutElevation(curve.GetEndPoint(0)), AtCutElevation(curve.GetEndPoint(1))))];
 
         LoopGapCloseResult closed = LoopGapCloser.Close(segments, IfcGapLimitFt, _ifcConnectedFt, _ifcParallelSin, IfcCollinearPerpFt, IfcLoopIntersectionEpsilon);
 
@@ -325,7 +325,7 @@ internal static class RoomBoundaryCollector
 
         return [.. closed.Segments.Select(static segment => (Curve)Line.CreateBound(segment.Start, segment.End))];
 
-        XYZ AtCut(XYZ point) => new(point.X, point.Y, cutZ);
+        XYZ AtCutElevation(XYZ point) => new(point.X, point.Y, cutZ);
     }
 
 }

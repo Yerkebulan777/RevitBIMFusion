@@ -7,39 +7,39 @@ namespace AutoDimensionModule.Core;
 
 internal static class DimLineLogText
 {
-    public static string Pose(
+    public static string FormatGeometry(
         XYZ direction,
         XYZ shiftNormal,
         double alongMin,
         double alongMax,
         double perpOffset)
     {
-        string along = WholeMm(alongMin) + ".." + WholeMm(alongMax);
-        return Label(direction, "H", "H", "V", "V")
-            + " n=" + Label(shiftNormal, "+X", "-X", "+Y", "-Y")
-            + " " + along + "/" + WholeMm(perpOffset);
+        string along = FormatFeetAsWholeMm(alongMin) + ".." + FormatFeetAsWholeMm(alongMax);
+        return FormatDirection(direction, "H", "H", "V", "V")
+            + " n=" + FormatDirection(shiftNormal, "+X", "-X", "+Y", "-Y")
+            + " " + along + "/" + FormatFeetAsWholeMm(perpOffset);
     }
 
-    internal static bool IsCardinal(XYZ vector) => CardinalIndex(vector) >= 0;
+    internal static bool IsCardinal(XYZ vector) => GetCardinalDirectionIndex(vector) >= 0;
 
-    internal static string NormalLabel(XYZ vector) => Label(vector, "+X", "-X", "+Y", "-Y");
+    internal static string FormatNormal(XYZ vector) => FormatDirection(vector, "+X", "-X", "+Y", "-Y");
 
-    internal static string Oppose(XYZ loser, int loserMm, XYZ winner, int winnerMm, string cmp)
-        => NormalLabel(loser) + ":" + MaxOrMm(loserMm) + cmp + NormalLabel(winner) + ":" + MaxOrMm(winnerMm);
+    internal static string FormatOpposingShifts(XYZ loser, int loserMm, XYZ winner, int winnerMm, string cmp)
+        => FormatNormal(loser) + ":" + FormatDistanceLimit(loserMm) + cmp + FormatNormal(winner) + ":" + FormatDistanceLimit(winnerMm);
 
-    private static string MaxOrMm(int mm) => mm == int.MaxValue ? "max" : mm.ToString(CultureInfo.InvariantCulture);
+    private static string FormatDistanceLimit(int mm) => mm == int.MaxValue ? "max" : mm.ToString(CultureInfo.InvariantCulture);
 
-    private static string Label(XYZ vector, string plusX, string minusX, string plusY, string minusY)
-        => CardinalIndex(vector) switch
+    private static string FormatDirection(XYZ vector, string plusX, string minusX, string plusY, string minusY)
+        => GetCardinalDirectionIndex(vector) switch
         {
             0 => plusX,
             1 => minusX,
             2 => plusY,
             3 => minusY,
-            _ => Degree(vector),
+            _ => FormatAngle(vector),
         };
 
-    private static string Degree(XYZ vector)
+    private static string FormatAngle(XYZ vector)
     {
         int degree = (int)Math.Round(
             Math.Atan2(vector.Y, vector.X) * 180.0 / Math.PI,
@@ -47,7 +47,7 @@ internal static class DimLineLogText
         return degree.ToString("0") + "°";
     }
 
-    private static int CardinalIndex(XYZ vector)
+    private static int GetCardinalDirectionIndex(XYZ vector)
     {
         if (vector.IsAlmostEqualTo(XYZ.BasisX))
         {
@@ -72,41 +72,41 @@ internal static class DimLineLogText
         return -1;
     }
 
-    internal static string WholeMm(double feet)
+    internal static string FormatFeetAsWholeMm(double feet)
         => UnitManager.FootToWholeMm(feet).ToString("0", CultureInfo.InvariantCulture);
 
-    internal static string Mm(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
+    internal static string FormatMillimeters(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
 
-    internal static string OffsetWhy(double baseMm, double gapMm, double shapeMm, double shortMm)
+    internal static string FormatOffsetReason(double baseMm, double gapMm, double shapeMm, double shortMm)
     {
-        string why = "база" + Mm(baseMm);
+        string why = "база" + FormatMillimeters(baseMm);
         if (gapMm != 0)
         {
-            why += "+зазор" + Mm(gapMm);
+            why += "+зазор" + FormatMillimeters(gapMm);
         }
 
         if (shapeMm != 0)
         {
-            why += "+форма" + Mm(shapeMm);
+            why += "+форма" + FormatMillimeters(shapeMm);
         }
 
         if (shortMm != 0)
         {
-            why += "-короткая" + Mm(-shortMm);
+            why += "-короткая" + FormatMillimeters(-shortMm);
         }
 
         return "(" + why + ")";
     }
 
-    internal static string HostWhy(bool own, string? adopted)
+    internal static string DescribeHostSource(bool own, string? adopted)
         => own ? "segment" : adopted is { Length: > 0 } why ? why : "?";
 
-    internal static uint Fingerprint(IEnumerable<DimLine> lines)
+    internal static uint CalculateFingerprint(IEnumerable<DimLine> lines)
     {
         const uint offsetBasis = 2166136261;
         const uint prime = 16777619;
         string text = string.Join("\n", lines
-            .Select(static line => line.TraceId + " " + Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset))
+            .Select(static line => line.TraceId + " " + FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset))
             .OrderBy(static pose => pose, StringComparer.Ordinal));
         uint hash = offsetBasis;
         foreach (char c in text)
@@ -117,24 +117,24 @@ internal static class DimLineLogText
         return hash;
     }
 
-    internal static string Ids(DimLine line)
+    internal static string FormatBoundaryIds(DimLine line)
     {
-        HashSet<long> own = OwnIds(line);
-        string ids = string.Join(",", line.BoundaryRawIds.OrderBy(static id => id).Select(raw => Tag(line, own, raw)));
+        HashSet<long> own = CollectOwnBoundaryIds(line);
+        string ids = string.Join(",", line.BoundaryRawIds.OrderBy(static id => id).Select(raw => FormatHostTag(line, own, raw)));
         return ids.Length == 0 ? string.Empty : "ids=" + ids;
     }
 
-    internal static string IdDelta(DimLine previous, DimLine line)
+    internal static string FormatBoundaryIdChanges(DimLine previous, DimLine line)
     {
         var before = new HashSet<long>(previous.BoundaryRawIds);
         var after = new HashSet<long>(line.BoundaryRawIds);
-        HashSet<long> own = OwnIds(line);
+        HashSet<long> own = CollectOwnBoundaryIds(line);
         List<string> parts =
         [
             .. after
                 .Where(raw => !before.Contains(raw))
                 .OrderBy(static id => id)
-                .Select(raw => "+" + Tag(line, own, raw)),
+                .Select(raw => "+" + FormatHostTag(line, own, raw)),
             .. before
                 .Where(raw => !after.Contains(raw))
                 .OrderBy(static id => id)
@@ -143,18 +143,18 @@ internal static class DimLineLogText
         return parts.Count == 0 ? string.Empty : "Δids=" + string.Join(" ", parts);
     }
 
-    internal static HashSet<long> OwnIds(DimLine line)
+    internal static HashSet<long> CollectOwnBoundaryIds(DimLine line)
         => [.. line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw)];
 
-    internal static string Tag(DimLine line, HashSet<long> own, long raw)
-        => raw + ":" + HostWhy(own.Contains(raw), line.Adopted.TryGetValue(raw, out string? why) ? why : null);
+    internal static string FormatHostTag(DimLine line, HashSet<long> own, long raw)
+        => raw + ":" + DescribeHostSource(own.Contains(raw), line.Adopted.TryGetValue(raw, out string? why) ? why : null);
 
-    internal static string OppositeWhy(IEnumerable<long> roomIds)
+    internal static string FormatOppositeRoomReason(IEnumerable<long> roomIds)
     {
-        string rooms = JoinIds(roomIds);
+        string rooms = JoinDistinctIds(roomIds);
         return rooms.Length == 0 ? "opposite" : "opposite:" + rooms;
     }
 
-    private static string JoinIds(IEnumerable<long> ids)
+    private static string JoinDistinctIds(IEnumerable<long> ids)
         => string.Join("+", ids.Where(static id => id > 0).Distinct().OrderBy(static id => id));
 }

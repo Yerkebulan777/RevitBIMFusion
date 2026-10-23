@@ -18,10 +18,10 @@ public sealed class LabelForecastTests
         };
         LayoutLabel[] labels = [Label(0), Label(1)];
         LabelQuad wall = new(default, along, 20, 0.6);
-        LabelLayoutResult solved = LabelBatchLayout.Run(labels, [[wall], [wall]]);
-        LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.Default)];
+        LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(labels, [[wall], [wall]]);
+        LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.CreateDefaultCandidate)];
 
-        LabelQuad[] forecast = LabelForecast.Frames(solved.Plans, snapshots);
+        LabelQuad[] forecast = LabelForecast.BuildFrames(solved.Plans, snapshots);
 
         Assert.Equal(0, solved.UnresolvedCount);
         Assert.Contains(solved.Placements, chosen => chosen is { HasLeader: true, Row: > 0 });
@@ -38,7 +38,7 @@ public sealed class LabelForecastTests
         LabelCandidate movedFirst = Candidate("a", 2), movedIndependent = Candidate("c", 22);
         LabelComponentPlan[] plans = [new(["a", "b"], [movedFirst, null]), new(["c"], [movedIndependent])];
 
-        LabelQuad[] forecast = LabelForecast.Frames(plans, [first, second, independent]);
+        LabelQuad[] forecast = LabelForecast.BuildFrames(plans, [first, second, independent]);
 
         Assert.Equal(new[] { first.Frame, second.Frame, movedIndependent.Frame }, forecast);
     }
@@ -51,7 +51,7 @@ public sealed class LabelForecastTests
         LabelCandidate snapshot = Candidate("a", 0);
         LabelCandidate chosen = Candidate("a", LabelLayoutConfig.ApplyTolerance * toleranceMultiple) with { HasLeader = leader };
 
-        LabelQuad[] forecast = LabelForecast.Frames([new(["a"], [chosen])], [snapshot]);
+        LabelQuad[] forecast = LabelForecast.BuildFrames([new(["a"], [chosen])], [snapshot]);
 
         Assert.Equal(snapshot.Frame, Assert.Single(forecast));
     }
@@ -62,7 +62,7 @@ public sealed class LabelForecastTests
         LabelCandidate first = Candidate("a", 0), second = Candidate("b", 10);
         LabelCandidate movedFirst = Candidate("a", 2), movedSecond = Candidate("b", 12);
 
-        LabelQuad[] forecast = LabelForecast.Frames([new(["b", "a"], [movedSecond, movedFirst])], [first, second]);
+        LabelQuad[] forecast = LabelForecast.BuildFrames([new(["b", "a"], [movedSecond, movedFirst])], [first, second]);
 
         Assert.Equal(new[] { movedFirst.Frame, movedSecond.Frame }, forecast);
         Assert.Equal(new LabelPoint(0, 0), first.Position);
@@ -80,10 +80,10 @@ public sealed class LabelForecastTests
             new(["b"], [movedSecond]),
         ];
 
-        LabelQuad[] forecast = LabelForecast.Frames(plans, [first, second]);
+        LabelQuad[] forecast = LabelForecast.BuildFrames(plans, [first, second]);
 
         Assert.Equal(new[] { first.Frame, movedSecond.Frame }, forecast);
-        Assert.Empty(LabelForecast.Frames([], []));
+        Assert.Empty(LabelForecast.BuildFrames([], []));
     }
 
     private static LabelCandidate Candidate(string key, double x) =>

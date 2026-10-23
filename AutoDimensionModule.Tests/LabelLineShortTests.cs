@@ -23,11 +23,11 @@ public sealed class LabelLineShortTests
     public void ChainEndsShiftOutwardTowardTheirOwnEdge()
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1)];
-        LabelRole[] roles = LabelClassifier.Classify(labels);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative) { GroupPartnerIndex = 1 }, roles[0]);
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive) { GroupPartnerIndex = 0 }, roles[1]);
-        List<LabelCandidate> first = OnLine(LabelCandidates.Build(labels[0], roles[0]));
-        List<LabelCandidate> last = OnLine(LabelCandidates.Build(labels[1], roles[1]));
+        List<LabelCandidate> first = OnLine(LabelCandidates.BuildCandidates(labels[0], roles[0]));
+        List<LabelCandidate> last = OnLine(LabelCandidates.BuildCandidates(labels[1], roles[1]));
         Assert.NotEmpty(first);
         Assert.NotEmpty(last);
         Assert.All(first, candidate => Assert.True(candidate.AlongShift < 0));
@@ -54,8 +54,8 @@ public sealed class LabelLineShortTests
         LayoutLabel[] chain = EndChain(mirrored, inGroup);
         int endIndex = mirrored ? chain.Length - 1 : 0;
         chain[endIndex] = chain[endIndex] with { StaysInRoom = point => point.Y > 1 };
-        LabelRole role = LabelClassifier.Classify(chain)[endIndex];
-        LabelCandidate[] pool = [.. LabelCandidates.Build(chain[endIndex], role)];
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[endIndex];
+        LabelCandidate[] pool = [.. LabelCandidates.BuildCandidates(chain[endIndex], role)];
         LabelCandidate line = pool.First(candidate => candidate.Row == 0);
         LabelCandidate row = pool.First(candidate => candidate.Row > 0 && candidate.OutOfRoom == 0);
         Assert.True(LabelCandidates.ComparePreference(line, row) < 0);
@@ -80,11 +80,11 @@ public sealed class LabelLineShortTests
         LayoutLabel[] chain = EndChain(mirrored, inGroup);
         int endIndex = mirrored ? chain.Length - 1 : 0;
         chain[endIndex] = chain[endIndex] with { StaysInRoom = point => point.Y > 1 };
-        LabelRole role = LabelClassifier.Classify(chain)[endIndex];
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[endIndex];
         IReadOnlyList<LabelQuad>[] obstacles = [.. chain.Select(_ => (IReadOnlyList<LabelQuad>)Array.Empty<LabelQuad>())];
-        obstacles[endIndex] = [.. LabelCandidates.Build(chain[endIndex], role).Where(candidate => candidate.Row == 0).Select(candidate => candidate.Frame)];
+        obstacles[endIndex] = [.. LabelCandidates.BuildCandidates(chain[endIndex], role).Where(candidate => candidate.Row == 0).Select(candidate => candidate.Frame)];
 
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, obstacles);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, obstacles);
 
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate end = Assert.IsType<LabelCandidate>(result.Placements[endIndex]);
@@ -107,7 +107,7 @@ public sealed class LabelLineShortTests
     public void BlockedLineUsesRows()
     {
         LayoutLabel label = Short(0, 0);
-        XyBox staff = LabelCandidates.Default(label).Box;
+        XyBox staff = LabelCandidates.CreateDefaultCandidate(label).Box;
         double midX = (staff.MinX + staff.MaxX) * 0.5;
         double midY = (staff.MinY + staff.MaxY) * 0.5;
         var blocked = new List<XyBox>
@@ -120,7 +120,7 @@ public sealed class LabelLineShortTests
             blocked.Add(new XyBox(box.MinX + 0.2, box.MinY + 0.2, box.MaxX - 0.2, box.MaxY - 0.2));
         }
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [blocked.ConvertAll(LabelQuad.FromBox)]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [blocked.ConvertAll(LabelQuad.FromBox)]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.Row >= 1);
         Assert.True(result.Placements[0]!.HasLeader);
@@ -151,9 +151,9 @@ public sealed class LabelLineShortTests
     public void TraceCountsRejectedSlotsByBlocker()
     {
         LayoutLabel label = Short(0, 0);
-        XyBox staff = LabelCandidates.Default(label).Box;
+        XyBox staff = LabelCandidates.CreateDefaultCandidate(label).Box;
         XyBox wall = new(staff.MinX - 1, staff.MinY - 1, staff.MaxX + 1, staff.MaxY + 1);
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [[LabelQuad.FromBox(wall)]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[LabelQuad.FromBox(wall)]]);
         LabelTrace trace = result.Traces![0];
         Assert.True(trace.ByObstacle > 0);
         Assert.NotEmpty(trace.Rejected);
@@ -162,7 +162,7 @@ public sealed class LabelLineShortTests
 
     private static List<LabelCandidate> OnLine(IReadOnlyList<LabelCandidate> candidates) => [.. candidates.Where(candidate => candidate.Row == 0)];
 
-    private static IReadOnlyList<LabelCandidate> Build(LayoutLabel label) => LabelCandidates.Build(label, LabelClassifier.Classify([label])[0]);
+    private static IReadOnlyList<LabelCandidate> Build(LayoutLabel label) => LabelCandidates.BuildCandidates(label, LabelClassifier.ClassifyLabels([label])[0]);
 
     private static LayoutLabel[] EndChain(bool mirrored, bool inGroup)
     {

@@ -37,7 +37,7 @@ public sealed class LabelChainEdgeNeighborTests
         LabelCandidate edge = LabelLayoutTestKit.Run(chain).Placements[edgeIndex]!;
         double y = chain[1].RowPitch;
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(edge.Position.X + 1.2, y + 0.1, edge.Position.X + 1.4, y + 0.4))];
-        var result = LabelBatchLayout.Run(chain, [[], wall, []]);
+        var result = LabelBatchLayout.ArrangeLabels(chain, [[], wall, []]);
         LabelCandidate neighbor = Assert.IsType<LabelCandidate>(result.Placements[1]);
 
         Assert.Equal(1, neighbor.Row);
@@ -52,7 +52,7 @@ public sealed class LabelChainEdgeNeighborTests
         LayoutLabel[] chain = Chain(false, 2);
         LabelCandidate edge = LabelLayoutTestKit.Run(chain).Placements[2]!;
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(edge.Position.X - 2, 0.7, edge.Position.X + 2, 100))];
-        var result = LabelBatchLayout.Run(chain, [[], wall, []]);
+        var result = LabelBatchLayout.ArrangeLabels(chain, [[], wall, []]);
         Assert.Null(result.Placements[1]);
         Assert.NotNull(result.Placements[2]);
     }

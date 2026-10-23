@@ -24,7 +24,7 @@ public class RoomLineReachTests
         RoomLineReach.ReachTargets targets,
         double maxReach = double.PositiveInfinity,
         double? wallMaxReach = null) =>
-        RoomLineReach.ResolveEnds(Line(), targets, MinHalf, maxReach, wallMaxReach ?? maxReach).Max;
+        RoomLineReach.FindEndTargets(Line(), targets, MinHalf, maxReach, wallMaxReach ?? maxReach).Max;
 
     [Fact]
     public void CloserWallBeatsFartherGrid()
@@ -130,7 +130,7 @@ public class RoomLineReachTests
     {
         RoomLineCornerJoin.AxisSpan line = Line(perpOffset: 2);
 
-        RoomLineReach.Reach reach = RoomLineReach.ResolveEnds(
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
             line, new RoomLineReach.ReachTargets([VerticalAxis(12)], []), MinHalf, maxReach: double.PositiveInfinity, wallMaxReach: double.PositiveInfinity).Max;
 
         Assert.Equal(2.0, reach.Distance, 6);
@@ -139,7 +139,7 @@ public class RoomLineReachTests
     [Fact]
     public void EndsMoveOnlyForwardAndCanAdoptCrossingGrid()
     {
-        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
+        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(2), VerticalAxis(14)], []),
             MinHalf,
@@ -165,7 +165,7 @@ public class RoomLineReachTests
         var inside = new PlanWallAxes.Axis(direction * (minEnd ? 1 : 9) - normal * 20, normal, 40, 0, 41);
         var outside = new PlanWallAxes.Axis(direction * (minEnd ? -4 : 14) - normal * 20, normal, 40, 0, 42);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([inside, inside, outside], []), new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
         DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
 
@@ -181,7 +181,7 @@ public class RoomLineReachTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(insideX, hostId: 41), VerticalAxis(12, hostId: 42)], []),
             new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
 
@@ -195,7 +195,7 @@ public class RoomLineReachTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(9, hostId: 41), VerticalAxis(14, hostId: 42)], [ThickWall(12, hostId: 7)]),
             new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
 
@@ -209,7 +209,7 @@ public class RoomLineReachTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(5, hostId: 41), VerticalAxis(-6, hostId: 42), VerticalAxis(16, hostId: 43)], []),
             new(MinHalf, 10, 5, 0.5, 0.1, 0.1));
 
@@ -231,7 +231,7 @@ public class RoomLineReachTests
             grids.Add(VerticalAxis(forwardX, hostId: 42));
         }
 
-        RoomLineReach.Reach reach = RoomLineReach.ResolveEnds(line.Span, new(grids, []), MinHalf, 5, 5).Max;
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(line.Span, new(grids, []), MinHalf, 5, 5).Max;
 
         Assert.Equal(0, reach.Distance);
         Assert.Equal(expected ? RoomLineReach.ReachTarget.CrossingGrid : RoomLineReach.ReachTarget.None, reach.Target);
@@ -241,7 +241,7 @@ public class RoomLineReachTests
     [Fact]
     public void InteriorGridDoesNotBlockEnds()
     {
-        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
+        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(5), VerticalAxis(-2), VerticalAxis(14)], []),
             MinHalf,
@@ -257,7 +257,7 @@ public class RoomLineReachTests
     [Fact]
     public void EqualGridsReachBothEnds()
     {
-        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
+        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(-2), VerticalAxis(12)], []),
             MinHalf,
@@ -273,7 +273,7 @@ public class RoomLineReachTests
     [Fact]
     public void UnequalGridsReachBothEnds()
     {
-        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
+        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(-4), VerticalAxis(12)], []),
             MinHalf,
@@ -289,7 +289,7 @@ public class RoomLineReachTests
     [Fact]
     public void WallOnOneEndKeepsOppositeGrid()
     {
-        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
+        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-1, hostId: 7)]),
             MinHalf,
@@ -305,7 +305,7 @@ public class RoomLineReachTests
     [Fact]
     public void FartherWallKeepsNearerOppositeGrid()
     {
-        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
+        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-4, hostId: 7)]),
             MinHalf,
@@ -322,7 +322,7 @@ public class RoomLineReachTests
     [Fact]
     public void BothWallsStay()
     {
-        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.ResolveEnds(
+        (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([], [ThickWall(-2, hostId: 7), ThickWall(14, hostId: 8)]),
             MinHalf,
@@ -492,8 +492,8 @@ public class RoomLineReachTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         PlanWallAxes.Axis wall = VerticalAxis(5, UnitManager.MmToFoot(widthMm) / 2, hostId: 9);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
-            line, new([], [wall, wall]), RoomLineReach.Limits.Current());
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([], [wall, wall]), RoomLineReach.Limits.FromThresholds());
         DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
 
         Assert.Equal(line.AlongMin, moved.AlongMin);
@@ -510,8 +510,8 @@ public class RoomLineReachTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         PlanWallAxes.Axis wall = VerticalAxis(12, UnitManager.MmToFoot(widthMm) / 2, hostId: 9);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(
-            line, new([], [wall]), RoomLineReach.Limits.Current());
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([], [wall]), RoomLineReach.Limits.FromThresholds());
 
         Assert.Equal(line, moved);
         Assert.Empty(hosts);

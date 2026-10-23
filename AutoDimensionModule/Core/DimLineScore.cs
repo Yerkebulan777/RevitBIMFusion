@@ -28,7 +28,7 @@ internal readonly record struct DimLineScore(
 
     public bool IsCritical => CrowdedCount > 0;
 
-    public double Collision => 1 - Ramp(CollisionCount, 1, WorstCollisions);
+    public double Collision => 1 - NormalizeRange(CollisionCount, 1, WorstCollisions);
 
     internal double? OwnWall { get; init; }
 
@@ -46,10 +46,10 @@ internal readonly record struct DimLineScore(
     {
         double best = DimensionThresholds.PairOwnWallBestGapMm;
         double penalty = DimensionThresholds.PairOwnWallPenaltyGapMm;
-        return penalty <= best ? gapMm <= best ? 1 : -1 : 1 - 2 * Ramp(gapMm, best, penalty);
+        return penalty <= best ? gapMm <= best ? 1 : -1 : 1 - 2 * NormalizeRange(gapMm, best, penalty);
     }
 
-    internal static double LengthShare(double lengthMm) => Ramp(lengthMm, ShortLineMm, LongLineMm);
+    internal static double LengthShare(double lengthMm) => NormalizeRange(lengthMm, ShortLineMm, LongLineMm);
 
     internal static double ProportionShare(double forwardGap, double backwardGap)
     {
@@ -62,26 +62,26 @@ internal readonly record struct DimLineScore(
         return 1 - Math.Min(1, Math.Abs(ratioLn - GoldenRatioLn) / (2 * GoldenRatioLn));
     }
 
-    internal static int GapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MaxFaceGapMm : wallGapMm;
+    internal static int ClampWallGapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MaxFaceGapMm : wallGapMm;
 
-    internal static DimLineScore Of(
+    internal static DimLineScore Calculate(
         int wallGapMm,
         double? isoFtSq,
         double centerShare,
         DimensionReferenceDensity.Profile density)
         => new(
-            Ramp(wallGapMm, MinGapMm, BestGapMm),
-            isoFtSq is double iso ? AreaShare(iso) : Neutral,
+            NormalizeRange(wallGapMm, MinGapMm, BestGapMm),
+            isoFtSq is double iso ? CalculateAreaShare(iso) : Neutral,
             centerShare,
             density.StepMm,
             CrowdedCount: density.CrowdedCount);
 
-    internal static double CenterShare(double centerMm) => 1 - Ramp(centerMm, BestCenterMm, MaxCenterMm);
+    internal static double CalculateCenterShare(double centerMm) => 1 - NormalizeRange(centerMm, BestCenterMm, MaxCenterMm);
 
-    private static double AreaShare(double isoFtSq)
-        => 1 - Ramp(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
+    private static double CalculateAreaShare(double isoFtSq)
+        => 1 - NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
 
-    internal static double Ramp(double value, double zeroAt, double oneAt)
+    internal static double NormalizeRange(double value, double zeroAt, double oneAt)
         => Math.Max(0, Math.Min(1, (value - zeroAt) / (oneAt - zeroAt)));
 
     public static int Compare(DimLineScore left, DimLineScore right)
@@ -91,24 +91,24 @@ internal readonly record struct DimLineScore(
     }
 
     public override string ToString()
-        => Format(Total) + " (" + Factors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
+        => FormatValue(Total) + " (" + FormatFactors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
 
-    internal string Factors()
-        => "g=" + Format(Gap) + " + o=" + Format(OwnWall ?? 0) + " + a=" + Format(Area)
-            + " + c=" + Format(Center) + " + d=" + Format(Density)
-            + " + k=" + Format(Collision)
-            + " + Proportion=" + Format(Proportion) + " + Length=" + Format(Length) + " + TextMargin=" + Format(TextMargin)
-            + "; DensityRows=" + Format(DensityRows) + " (вне суммы)";
+    internal string FormatFactors()
+        => "g=" + FormatValue(Gap) + " + o=" + FormatValue(OwnWall ?? 0) + " + a=" + FormatValue(Area)
+            + " + c=" + FormatValue(Center) + " + d=" + FormatValue(Density)
+            + " + k=" + FormatValue(Collision)
+            + " + Proportion=" + FormatValue(Proportion) + " + Length=" + FormatValue(Length) + " + TextMargin=" + FormatValue(TextMargin)
+            + "; DensityRows=" + FormatValue(DensityRows) + " (вне суммы)";
 
-    internal static string Trace(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
+    internal static string FormatComparison(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
     {
         int sign = Compare(left, right);
         char verdict = sign > 0 ? '>' : sign < 0 ? '<' : '=';
-        string tie = sign == 0 ? " tie Δ" + Format(Math.Abs(left.Total - right.Total)) : "";
+        string tie = sign == 0 ? " tie Δ" + FormatValue(Math.Abs(left.Total - right.Total)) : "";
         return "#" + leftId + verdict + "#" + rightId + " " + pass + tie + " " + left + " / " + right
-            + " len " + Format(leftLengthMm) + "/" + Format(rightLengthMm);
+            + " len " + FormatValue(leftLengthMm) + "/" + FormatValue(rightLengthMm);
     }
 
-    internal static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    internal static string FormatValue(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

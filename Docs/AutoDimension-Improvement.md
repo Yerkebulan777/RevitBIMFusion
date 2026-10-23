@@ -11,7 +11,7 @@
 - Адаптивная рамка текста и калибровка прогноза — [TextLayout](AutoDimension-TextLayout.md#рамка), [Planning](AutoDimension-Planning.md).
 - Группы соседей, симуляция, одиночные/парные переносы от стены, бюджет и возврат baseline без улучшения — [Planning](AutoDimension-Planning.md).
 - Сохранение всех пар `R0`, защита всего вида от ухудшения `U/C/X`; сверка принятых references после `NewDimension` без отката — [Planning](AutoDimension-Planning.md#измерения-и-h).
-- Единый `C` через `LabelGeometry.ConflictCount`; чтение позиций и подтверждение `U/C` после Apply — [Planning](AutoDimension-Planning.md).
+- Единый `C` через `LabelGeometry.CountConflicts`; чтение позиций и подтверждение `U/C` после Apply — [Planning](AutoDimension-Planning.md).
 - Анализ 16: полосы, H1–H5, причины дублей/отказов и расхождение позиций — [Analysis](AutoDimension-Analysis.md).
 - Выбор победителя среди похожих линий — [ниже](#выбор-победителя-среди-похожих-линий); сохраняются уникальные и защищённые измерения проигравшей.
 
@@ -56,7 +56,7 @@
 
 #### Выбор победителя среди похожих линий — реализовано
 
-Реализация: `DuplicateLineFilter.Similar` и проход в `DuplicateLineFilter.Apply` до покрытия несколькими линиями. Пороги — `SimilarLineLengthMm`, `SimilarLineEndMm`, `SimilarLineSharedShare`; поперечное расстояние — общий порог соседства 3000 мм.
+Реализация: `DuplicateLineFilter.AreSimilarCandidates` и проход в `DuplicateLineFilter.SelectSurvivingLines` до покрытия несколькими линиями. Пороги — `SimilarLineLengthMm`, `SimilarLineEndMm`, `SimilarLineSharedShare`; поперечное расстояние — общий порог соседства 3000 мм.
 
 Пара участвует в выборе победителя, только если одновременно выполнены все условия:
 

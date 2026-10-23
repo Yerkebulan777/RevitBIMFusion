@@ -12,7 +12,7 @@ public class PlanCoverageTests
         ChainFact vertical = Chain(0, 1, Face(0, 1), Face(500, 4));
         ChainFact single = Chain(1, 0, Face(900, 5));
 
-        HashSet<PlanMeasure> measures = PlanCoverage.Measures([horizontal, vertical, single]);
+        HashSet<PlanMeasure> measures = PlanCoverage.CollectMeasuredPairs([horizontal, vertical, single]);
 
         Assert.Equal(3, measures.Count);
         Assert.Contains(new PlanMeasure(true, 1, 0, 3, 200), measures);
@@ -23,38 +23,38 @@ public class PlanCoverageTests
     [Fact]
     public void OwnerChangeKeepingPairsLosesNothing()
     {
-        HashSet<PlanMeasure> r0 = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(300, 2))]);
-        HashSet<PlanMeasure> moved = PlanCoverage.Measures([Chain(1, 0), Chain(1, 0, Face(300, 2), Face(0, 1), Face(800, 3))]);
+        HashSet<PlanMeasure> r0 = PlanCoverage.CollectMeasuredPairs([Chain(1, 0, Face(0, 1), Face(300, 2))]);
+        HashSet<PlanMeasure> moved = PlanCoverage.CollectMeasuredPairs([Chain(1, 0), Chain(1, 0, Face(300, 2), Face(0, 1), Face(800, 3))]);
 
-        Assert.Empty(PlanCoverage.Lost(r0, moved));
+        Assert.Empty(PlanCoverage.FindLostMeasures(r0, moved));
     }
 
     [Fact]
     public void SameCountWithReplacedMeasureIsLost()
     {
-        HashSet<PlanMeasure> r0 = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(300, 2), Face(600, 3))]);
-        HashSet<PlanMeasure> moved = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(600, 3), Face(900, 4))]);
+        HashSet<PlanMeasure> r0 = PlanCoverage.CollectMeasuredPairs([Chain(1, 0, Face(0, 1), Face(300, 2), Face(600, 3))]);
+        HashSet<PlanMeasure> moved = PlanCoverage.CollectMeasuredPairs([Chain(1, 0, Face(0, 1), Face(600, 3), Face(900, 4))]);
 
         Assert.Equal(r0.Count, moved.Count);
-        Assert.Equal([new PlanMeasure(true, 1, 0, 2, 300), new PlanMeasure(true, 2, 300, 3, 600)], PlanCoverage.Lost(r0, moved));
+        Assert.Equal([new PlanMeasure(true, 1, 0, 2, 300), new PlanMeasure(true, 2, 300, 3, 600)], PlanCoverage.FindLostMeasures(r0, moved));
     }
 
     [Fact]
     public void IntermediateSupportSplittingMeasureIsLost()
     {
-        HashSet<PlanMeasure> r0 = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(625, 2))]);
-        HashSet<PlanMeasure> split = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(200, 3), Face(625, 2))]);
+        HashSet<PlanMeasure> r0 = PlanCoverage.CollectMeasuredPairs([Chain(1, 0, Face(0, 1), Face(625, 2))]);
+        HashSet<PlanMeasure> split = PlanCoverage.CollectMeasuredPairs([Chain(1, 0, Face(0, 1), Face(200, 3), Face(625, 2))]);
 
-        Assert.Equal([new PlanMeasure(true, 1, 0, 2, 625)], PlanCoverage.Lost(r0, split));
+        Assert.Equal([new PlanMeasure(true, 1, 0, 2, 625)], PlanCoverage.FindLostMeasures(r0, split));
     }
 
     [Fact]
     public void LeaveOneOutAfterNewDimensionLosesBothAdjacentMeasures()
     {
-        HashSet<PlanMeasure> r0 = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(300, 2), Face(600, 3))]);
-        HashSet<PlanMeasure> landed = PlanCoverage.Measures([Chain(1, 0, Face(0, 1), Face(600, 3))]);
+        HashSet<PlanMeasure> r0 = PlanCoverage.CollectMeasuredPairs([Chain(1, 0, Face(0, 1), Face(300, 2), Face(600, 3))]);
+        HashSet<PlanMeasure> landed = PlanCoverage.CollectMeasuredPairs([Chain(1, 0, Face(0, 1), Face(600, 3))]);
 
-        Assert.Equal([new PlanMeasure(true, 1, 0, 2, 300), new PlanMeasure(true, 2, 300, 3, 600)], PlanCoverage.Lost(r0, landed));
+        Assert.Equal([new PlanMeasure(true, 1, 0, 2, 300), new PlanMeasure(true, 2, 300, 3, 600)], PlanCoverage.FindLostMeasures(r0, landed));
     }
 
     [Fact]
@@ -62,10 +62,10 @@ public class PlanCoverageTests
     {
         ChainFact before = Chain(1, 0, Face(0, 1), Face(300, 2)) with { TraceId = 663 };
         ChainFact after = Chain(1, 0, Face(0, 1), Face(150, 3), Face(300, 2)) with { TraceId = 666 };
-        PlanMeasure lost = Assert.Single(PlanCoverage.Lost(PlanCoverage.Measures([before]), PlanCoverage.Measures([after])));
+        PlanMeasure lost = Assert.Single(PlanCoverage.FindLostMeasures(PlanCoverage.CollectMeasuredPairs([before]), PlanCoverage.CollectMeasuredPairs([after])));
 
-        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 в #666 [— | 3@150]; 2@300 в #666 [3@150 | —]", PlanCoverage.Explain(lost, [before], [after]));
-        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 нет; 2@300 нет", PlanCoverage.Explain(lost, [before], []));
+        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 в #666 [— | 3@150]; 2@300 в #666 [3@150 | —]", PlanCoverage.DescribeLostMeasure(lost, [before], [after]));
+        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 нет; 2@300 нет", PlanCoverage.DescribeLostMeasure(lost, [before], []));
     }
 
     private static ChainFact Chain(double dx, double dy, params WitnessFact[] witnesses)

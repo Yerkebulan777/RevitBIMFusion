@@ -22,7 +22,7 @@ public sealed class MergeReachScoreTests
     {
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
-        List<DimLine> result = RoomLineMerger.Merge(Enumerable.Range(1, continuations + 2).Select(id => Line(id, 0)).ToArray(),
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms(Enumerable.Range(1, continuations + 2).Select(id => Line(id, 0)).ToArray(),
             Context(new DimensionReferenceCounter { PackingResult = line => F(line, 1) }));
         Assert.Single(result);
         string first = DimLineJournal.Lines.First(text => text.Contains("→"));
@@ -44,7 +44,7 @@ public sealed class MergeReachScoreTests
                 : -1),
         };
         DimLineJournal.Lines.Clear();
-        List<DimLine> result = RoomLineMerger.Merge([Line(1, 0, length: 10000), Line(2, 2000, length: 10000),
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 10000), Line(2, 2000, length: 10000),
             Line(3, -2000, length: 10000), Line(4, -2000, length: 10000)], Context(references));
         Assert.Contains("#1+#" + winner, DimLineJournal.Lines.First(text => text.Contains("→")));
         Assert.Equal(2, result.Count);
@@ -62,7 +62,7 @@ public sealed class MergeReachScoreTests
                 : -0.5),
         };
         DimLineJournal.Lines.Clear();
-        List<DimLine> result = RoomLineMerger.Merge([Line(1, 0, length: 10000), Line(2, 1000, length: 10000),
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 10000), Line(2, 1000, length: 10000),
             Line(3, -2000, length: 10000), Line(4, -2000, length: 10000)], Context(references));
         string first = DimLineJournal.Lines.First(text => text.Contains("→"));
         Assert.Contains("#1+#2", first);
@@ -80,7 +80,7 @@ public sealed class MergeReachScoreTests
             PackingResult = line => F(line, line.OwnBoundaryElementIds.Any(id => id.Value == 2) ? -1 : 1),
         };
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.Merge([Line(1, 0), Line(2, 100), Line(3, 100), Line(4, 100)], Context(references));
+        RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100), Line(3, 100), Line(4, 100)], Context(references));
         Assert.DoesNotContain("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
     [Fact]
@@ -95,7 +95,7 @@ public sealed class MergeReachScoreTests
             .. Enumerable.Range(3, 7).Select(id => Line(id, -2000, length: 10000)),
             .. Enumerable.Range(10, 5).Select(id => Line(id, 2000, length: 10000))];
         DimLineJournal.Lines.Clear();
-        Assert.Equal(2, RoomLineMerger.Merge(lines, Context(references)).Count);
+        Assert.Equal(2, RoomLineMerger.MergeAcrossRooms(lines, Context(references)).Count);
         Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 
@@ -108,7 +108,7 @@ public sealed class MergeReachScoreTests
             PackingResult = line => F(line, line.OwnBoundaryElementIds.Any(id => id.Value == 2) ? 1 : 0),
         };
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.Merge([Line(1, 0), Line(3, 0), Line(2, 0, -1)], Context(references));
+        RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(3, 0), Line(2, 0, -1)], Context(references));
         Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 }

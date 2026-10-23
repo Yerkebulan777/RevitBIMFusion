@@ -20,8 +20,8 @@ public sealed class WallMeanDepthTests
         PlanWallAxes.Axis near = new(new XYZ(start, 1.5, 0), XYZ.BasisX, length, 0.5);
         PlanWallAxes.Axis far = new(new XYZ(0, 6.5, 0), XYZ.BasisX, 10, 0.5);
 
-        Assert.Equal(expectedFace, PlanWallAxes.FaceGapMm(line, [near, far, near]));
-        Assert.Equal(expectedAxis, PlanWallAxes.AxisMeanGapMm(line, [near, far, near]));
+        Assert.Equal(expectedFace, PlanWallAxes.MeasureFaceGapMm(line, [near, far, near]));
+        Assert.Equal(expectedAxis, PlanWallAxes.MeasureMeanAxisGapMm(line, [near, far, near]));
     }
 
     [Theory]
@@ -38,8 +38,8 @@ public sealed class WallMeanDepthTests
         PlanWallAxes.Axis Wall(double start, double length, double depth) => new(along * start + normal * (8 + depth), along, length, 0);
         PlanWallAxes.Axis[] walls = [Wall(20, 10, 6), Wall(22, 4, 2), Wall(24, 4, 1), Wall(20, 10, -1)];
 
-        Assert.Equal(975, PlanWallAxes.FaceGapMm(line, walls));
-        Assert.Equal(975, PlanWallAxes.AxisMeanGapMm(line, Enumerable.Reverse(walls).ToArray()));
+        Assert.Equal(975, PlanWallAxes.MeasureFaceGapMm(line, walls));
+        Assert.Equal(975, PlanWallAxes.MeasureMeanAxisGapMm(line, Enumerable.Reverse(walls).ToArray()));
     }
 
     [Fact]
@@ -50,8 +50,8 @@ public sealed class WallMeanDepthTests
         PlanWallAxes.Axis rising = new(new XYZ(0, 0.02, 0), new XYZ(10000 / length, 0.08 / length, 0), length, 0.03);
         PlanWallAxes.Axis falling = new(new XYZ(0, 0.1, 0), new XYZ(10000 / length, -0.08 / length, 0), length, 0.03);
 
-        Assert.Equal(12, PlanWallAxes.AxisMeanGapMm(line, [rising, falling]));
-        Assert.Equal(3, PlanWallAxes.FaceGapMm(line, [rising, falling]));
+        Assert.Equal(12, PlanWallAxes.MeasureMeanAxisGapMm(line, [rising, falling]));
+        Assert.Equal(3, PlanWallAxes.MeasureFaceGapMm(line, [rising, falling]));
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class WallMeanDepthTests
         RoomLineCornerJoin.AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0);
         PlanWallAxes.Axis wall = new(new XYZ(10, 1, 0), XYZ.BasisX, 2, 0);
 
-        Assert.Equal(int.MaxValue, PlanWallAxes.FaceGapMm(line, [wall]));
-        Assert.Equal(int.MaxValue, PlanWallAxes.AxisMeanGapMm(line, [wall]));
+        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureFaceGapMm(line, [wall]));
+        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureMeanAxisGapMm(line, [wall]));
     }
 }

@@ -50,10 +50,10 @@ internal static class DimensionLineIds
         bool angleMatches = perpendicularOnly
             ? SegmentMergePredicate.ArePerpendicular(ownDirection, neighborDirection)
             : !SegmentMergePredicate.AreParallel(ownDirection, neighborDirection);
-        return angleMatches && PointOnSegment(point, neighbor);
+        return angleMatches && IsPointOnSegment(point, neighbor);
     }
 
-    private static bool PointOnSegment(XYZ point, BoundSegment segment)
+    private static bool IsPointOnSegment(XYZ point, BoundSegment segment)
     {
         XYZ delta = segment.End - segment.Start;
         double length = delta.GetLength();

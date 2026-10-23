@@ -28,7 +28,7 @@ public sealed class SharedFacesScoreTests
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
         DimLineJournal.Lines.Clear();
 
-        List<DimLine> merged = RoomLineMerger.Merge([Line(1, left), Line(2, right)], context);
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, left), Line(2, right)], context);
 
         Assert.Single(merged);
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" faces=" + expected + " ") && text.Contains(" + WallBetween=1 + Unique="));

@@ -13,7 +13,7 @@ internal enum BoundaryWeight
 
 internal static class BoundaryWeightExtensions
 {
-    public static double MinLengthMm(this BoundaryWeight weight, bool cardinal)
+    public static double GetMinLengthMm(this BoundaryWeight weight, bool cardinal)
         => (weight switch
         {
             BoundaryWeight.Insulation => DimensionThresholds.InsulationMinLengthMm,
@@ -23,9 +23,9 @@ internal static class BoundaryWeightExtensions
             _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, null),
         }) * (cardinal ? 1 : 2);
 
-    public static double MergePerpGapMm(BoundaryWeight left, BoundaryWeight right) => (MergePerpMm(left) + MergePerpMm(right)) / 2.0;
+    public static double GetMergeGapMm(BoundaryWeight left, BoundaryWeight right) => (GetMergeToleranceMm(left) + GetMergeToleranceMm(right)) / 2.0;
 
-    private static double MergePerpMm(BoundaryWeight weight) => weight switch
+    private static double GetMergeToleranceMm(BoundaryWeight weight) => weight switch
     {
         BoundaryWeight.Insulation => DimensionThresholds.InsulationMergePerpMm,
         BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMergePerpMm,
@@ -34,25 +34,25 @@ internal static class BoundaryWeightExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Невидимая линия в склейку не входит."),
     };
 
-    public static BoundaryWeight Combine(this BoundaryWeight left, BoundaryWeight right)
+    public static BoundaryWeight ChooseHigherPriority(this BoundaryWeight left, BoundaryWeight right)
         => left == BoundaryWeight.RoomHole && right != BoundaryWeight.Invisible ? right
             : right == BoundaryWeight.RoomHole && left != BoundaryWeight.Invisible ? left
             : left < right ? left : right;
 
-    public static BoundaryWeight Combine(this IEnumerable<BoundaryWeight> weights)
-        => weights.Aggregate(Combine);
+    public static BoundaryWeight ChooseHigherPriority(this IEnumerable<BoundaryWeight> weights)
+        => weights.Aggregate(ChooseHigherPriority);
 }
 
 internal readonly record struct BoundaryWeightSelection(BoundaryWeight Weight, long HostId, string Why)
 {
-    internal static BoundaryWeightSelection Choose(BoundaryWeightSelection? current, BoundaryWeightSelection candidate, long preferredHostId)
+    internal static BoundaryWeightSelection ChoosePreferredBoundary(BoundaryWeightSelection? current, BoundaryWeightSelection candidate, long preferredHostId)
     {
         if (current is not { } selected)
         {
             return candidate;
         }
 
-        BoundaryWeight combined = selected.Weight.Combine(candidate.Weight);
+        BoundaryWeight combined = selected.Weight.ChooseHigherPriority(candidate.Weight);
         bool preferHost = candidate.Weight == selected.Weight
             && (selected.HostId == 0 || candidate.HostId == preferredHostId
                 || (selected.HostId != preferredHostId && candidate.HostId < selected.HostId));

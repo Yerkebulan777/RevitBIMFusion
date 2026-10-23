@@ -29,7 +29,7 @@ public sealed class DimensionTextOffsetTests
         {
             GlyphLift = offset,
         };
-        LabelCandidate candidate = LabelCandidates.Default(label);
+        LabelCandidate candidate = LabelCandidates.CreateDefaultCandidate(label);
 
         Assert.Equal(point, outline.TextPoint);
         Assert.Equal(position, candidate.Position);
@@ -56,8 +56,8 @@ public sealed class DimensionTextOffsetTests
         var position = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, position, position, new LabelPoint(1, 0), new LabelPoint(0, -1), 3, 1);
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
-        var original = LabelCandidates.Build(label, role);
-        var shifted = LabelCandidates.Build(label with { GlyphLift = 0.4 }, role);
+        var original = LabelCandidates.BuildCandidates(label, role);
+        var shifted = LabelCandidates.BuildCandidates(label with { GlyphLift = 0.4 }, role);
         Assert.NotEmpty(original);
         Assert.Equal(original.Count, shifted.Count);
         for (int i = 0; i < original.Count; i++)

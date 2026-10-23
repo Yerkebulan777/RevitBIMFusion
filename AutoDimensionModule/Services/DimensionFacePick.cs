@@ -7,7 +7,7 @@ internal readonly record struct DimensionFacePick(
     long HostId = 0,
     bool IsGrid = false)
 {
-    internal static IReadOnlyList<int> Select(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null, bool[]? protectedFaces = null)
+    internal static IReadOnlyList<int> SelectUsableFaces(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null, bool[]? protectedFaces = null)
     {
         if (faces.Count == 0)
         {
@@ -60,8 +60,8 @@ internal readonly record struct DimensionFacePick(
 
             if (!firstProtected && !secondProtected && sameHost && IsEndFace(first, maxGap) && IsEndFace(second, maxGap))
             {
-                Mark(i, "ends");
-                Mark(i + 1, "ends");
+                MarkRejectedFace(i, "ends");
+                MarkRejectedFace(i + 1, "ends");
                 order.RemoveAt(i + 1);
                 order.RemoveAt(i);
                 if (i > 0)
@@ -72,9 +72,9 @@ internal readonly record struct DimensionFacePick(
                 continue;
             }
 
-            bool keepFirst = firstProtected || (!secondProtected && Beats(first, second));
+            bool keepFirst = firstProtected || (!secondProtected && HasHigherPriority(first, second));
             int drop = keepFirst ? i + 1 : i;
-            Mark(drop, "near");
+            MarkRejectedFace(drop, "near");
             order.RemoveAt(drop);
             if (i > 0)
             {
@@ -85,7 +85,7 @@ internal readonly record struct DimensionFacePick(
         order.Sort();
         return order;
 
-        void Mark(int orderIndex, string reason)
+        void MarkRejectedFace(int orderIndex, string reason)
         {
             if (dropped is not null)
             {
@@ -97,7 +97,7 @@ internal readonly record struct DimensionFacePick(
     private static bool IsEndFace(DimensionFacePick face, double maxGap) =>
         face.FaceLength <= face.Thickness + maxGap;
 
-    private static bool Beats(DimensionFacePick left, DimensionFacePick right)
+    private static bool HasHigherPriority(DimensionFacePick left, DimensionFacePick right)
     {
         if (left.IsGrid != right.IsGrid)
         {

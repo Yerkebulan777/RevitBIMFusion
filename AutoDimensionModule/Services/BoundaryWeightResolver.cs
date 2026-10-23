@@ -12,7 +12,7 @@ internal static class BoundaryWeightResolver
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
 
-    public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
+    public static (BoundaryWeight Weight, string Why) ResolveWeightWithReason(Element? element, View view)
     {
         if (element is null || !view.IsElementVisibleInView(element))
         {
@@ -29,10 +29,10 @@ internal static class BoundaryWeightResolver
             return (BoundaryWeight.Auxiliary, "не стена: " + (element.Category?.Name ?? element.GetType().Name));
         }
 
-        return WeightFromWallType(wall);
+        return ResolveWallWeight(wall);
     }
 
-    public static string TypeName(Element? element)
+    public static string GetElementTypeName(Element? element)
     {
         if (element is null)
         {
@@ -54,7 +54,7 @@ internal static class BoundaryWeightResolver
     public static bool IsThinWall(Wall wall) =>
         !IsCurtain(wall) && wall.Width <= UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm);
 
-    private static (BoundaryWeight Weight, string Why) WeightFromWallType(Wall wall)
+    private static (BoundaryWeight Weight, string Why) ResolveWallWeight(Wall wall)
     {
         WallType? type = wall.WallType;
         if (type is null || type.Kind == WallKind.Curtain)
@@ -77,7 +77,7 @@ internal static class BoundaryWeightResolver
 
         if (widthMm <= DimensionThresholds.BrickworkByWidthMaxMm)
         {
-            (int layers, bool singleInsulation) = PhysicalLayers(structure);
+            (int layers, bool singleInsulation) = CountPhysicalLayers(structure);
             if (widthMm <= DimensionThresholds.InsulationLayersByWidthMaxMm && singleInsulation)
             {
                 return (BoundaryWeight.Insulation, "прослойка");
@@ -91,7 +91,7 @@ internal static class BoundaryWeightResolver
 
         if (widthMm > DimensionThresholds.InsulationByWidthMaxMm)
         {
-            string? name = StructuralMaterialName(type);
+            string? name = GetStructuralMaterialName(type);
             if (name is not null && (name.Length == 0 || ContainsIgnoreCase(name, "кладка")))
             {
                 return (BoundaryWeight.Brickwork, name.Length == 0 ? "параметр пуст" : "кладка");
@@ -109,7 +109,7 @@ internal static class BoundaryWeightResolver
     private static bool ContainsIgnoreCase(string text, string word)
         => CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, word, CompareOptions.OrdinalIgnoreCase) >= 0;
 
-    private static (int Count, bool SingleInsulation) PhysicalLayers(CompoundStructure? structure)
+    private static (int Count, bool SingleInsulation) CountPhysicalLayers(CompoundStructure? structure)
     {
         if (structure is null)
         {
@@ -132,7 +132,7 @@ internal static class BoundaryWeightResolver
         return (count, insulation);
     }
 
-    private static string? StructuralMaterialName(WallType type)
+    private static string? GetStructuralMaterialName(WallType type)
     {
         ElementId? id = type.get_Parameter(BuiltInParameter.STRUCTURAL_MATERIAL_PARAM)?.AsElementId();
         if (id is null || id == ElementId.InvalidElementId)

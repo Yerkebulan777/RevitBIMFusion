@@ -52,7 +52,7 @@ internal static class PerimeterFacadePack
                 if (candidate.Length <= ParallelEpsilon
                     || candidate.IsColumn
                     || pack.Contains(candidate.Id)
-                    || !seeds.Any(seed => Touches(candidate, seed, cellSize)))
+                    || !seeds.Any(seed => TouchesFacade(candidate, seed, cellSize)))
                 {
                     continue;
                 }
@@ -70,7 +70,7 @@ internal static class PerimeterFacadePack
         return added;
     }
 
-    internal static IReadOnlyList<(double From, double To)> CoveredAlong(
+    internal static IReadOnlyList<(double From, double To)> CalculateCoveredLength(
         Capsule candidate,
         IReadOnlyList<Capsule> capsules,
         HashSet<long> packIds,
@@ -88,7 +88,7 @@ internal static class PerimeterFacadePack
             if (seed.Id == candidate.Id
                 || seed.IsColumn
                 || !packIds.Contains(seed.Id)
-                || !Touches(candidate, seed, cellSize))
+                || !TouchesFacade(candidate, seed, cellSize))
             {
                 continue;
             }
@@ -157,7 +157,7 @@ internal static class PerimeterFacadePack
         return any;
     }
 
-    private static bool Touches(Capsule candidate, Capsule seed, double cellSize)
+    private static bool TouchesFacade(Capsule candidate, Capsule seed, double cellSize)
     {
         if (seed.Length <= ParallelEpsilon || !VectorHelper.IsParallel(candidate.Direction, seed.Direction))
         {

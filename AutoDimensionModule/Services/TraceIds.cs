@@ -5,7 +5,7 @@ internal sealed class TraceIds
     private readonly Dictionary<int, int[]> _parents = [];
     private int _next = 1;
 
-    internal int Next(params int[] parents)
+    internal int Allocate(params int[] parents)
     {
         int id = _next++;
         if (parents.Length > 0)

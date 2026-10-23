@@ -2,7 +2,7 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelApply
 {
-    internal static LabelViewApplyResult Run(
+    internal static LabelViewApplyResult ApplyPlannedPositions(
         IReadOnlyList<LabelComponentPlan> plans,
         Func<string, LabelCandidate?> getSnapshot,
         Func<string, LabelCandidate, bool> tryWrite)
@@ -22,7 +22,7 @@ internal static class LabelApply
             abort = component.AbortGroup;
         }
 
-        return Summarize(components, abort);
+        return SummarizeResults(components, abort);
     }
 
     private static LabelApplyComponentResult ApplyComponent(
@@ -71,7 +71,7 @@ internal static class LabelApply
         return new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []);
     }
 
-    internal static LabelViewApplyResult Summarize(IReadOnlyList<LabelApplyComponentResult> components, bool abortTransaction)
+    internal static LabelViewApplyResult SummarizeResults(IReadOnlyList<LabelApplyComponentResult> components, bool abortTransaction)
     {
         int unresolved = 0;
         bool anyFailure = false;
@@ -125,10 +125,10 @@ internal static class LabelApply
             return new LabelViewApplyResult(true, false, false, 0, string.Empty, components);
         }
 
-        return new LabelViewApplyResult(false, true, false, unresolved, BlockedMessage(unresolved, blockedReason), components);
+        return new LabelViewApplyResult(false, true, false, unresolved, DescribeUnresolvedLabels(unresolved, blockedReason), components);
     }
 
-    private static string BlockedMessage(int unresolved, LabelRejectReason reason)
+    private static string DescribeUnresolvedLabels(int unresolved, LabelRejectReason reason)
     {
         string text = "Для " + unresolved + " размерных подписей не найдено допустимое размещение";
         return reason switch

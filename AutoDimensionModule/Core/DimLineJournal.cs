@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Core;
 
 internal static class DimLineJournal
 {
-    internal static readonly string Dimensions = DimensionSettingsCatalog.Title(DimStep.Dimensions);
+    internal static readonly string Dimensions = DimensionSettingsCatalog.GetStageTitle(DimStep.Dimensions);
 
     private const double DirectionMarkMm = 50;
     private static readonly DimLineSnapshots _snapshots = new();
@@ -30,16 +30,16 @@ internal static class DimLineJournal
         _debugEnabled = debugEnabled;
     }
 
-    internal static bool IsDebugEnabled(DimStep step) => DimensionAlgorithmSettings.LayerShown(_debugEnabled, step);
+    internal static bool IsDebugEnabled(DimStep step) => DimensionAlgorithmSettings.IsLayerShown(_debugEnabled, step);
 
-    internal static void Snap(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null)
+    internal static void CaptureSnapshot(string style, IReadOnlyList<DimLine>? rooms, IReadOnlyList<DimLine>? perimeter = null)
     {
-        bool debugEnabled = LogManager.IsEnabled(LogLevel.Debug) && SectionDebugEnabled(style);
-        _snapshots.Snap(style, rooms, perimeter, debugEnabled);
+        bool debugEnabled = LogManager.IsEnabled(LogLevel.Debug) && IsSectionDebugEnabled(style);
+        _snapshots.Capture(style, rooms, perimeter, debugEnabled);
     }
 
-    internal static DebugLineHelper.PlanDebugLineAppearance StageAppearance(View view, string style)
-        => DebugLineHelper.CreateAppearance(view, style, DimLineStyles.ColorOf(style), lineWeight: 5, showCategory: false);
+    internal static DebugLineHelper.PlanDebugLineAppearance CreateStageAppearance(View view, string style)
+        => DebugLineHelper.CreateAppearance(view, style, DimLineStyles.GetColor(style), lineWeight: 5, showCategory: false);
 
     internal static void HideStage(View view, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
@@ -49,9 +49,9 @@ internal static class DimLineJournal
         }
     }
 
-    internal static void Note(string section, string line)
+    internal static void LogStageMessage(string section, string line)
     {
-        if (!LogManager.IsEnabled(LogLevel.Debug) || !SectionDebugEnabled(section))
+        if (!LogManager.IsEnabled(LogLevel.Debug) || !IsSectionDebugEnabled(section))
         {
             return;
         }
@@ -59,30 +59,30 @@ internal static class DimLineJournal
         _log.Add((section, line));
     }
 
-    internal static void NoteDimension(DimLine line, long dimensionId, string miss)
+    internal static void LogCreatedDimension(DimLine line, long dimensionId, string miss)
     {
         if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug) || !IsDebugEnabled(DimStep.Dimensions))
         {
             return;
         }
 
-        string hosts = Hosts(line);
+        string hosts = FormatHosts(line);
         _log.Add((Dimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
     }
 
-    private static string Hosts(DimLine line)
+    private static string FormatHosts(DimLine line)
     {
-        HashSet<long> own = DimLineLogText.OwnIds(line);
+        HashSet<long> own = DimLineLogText.CollectOwnBoundaryIds(line);
         var parts = new List<string>();
         foreach (long id in RoomLineDimensionIdCollector.CollectBoundElementIds(line))
         {
-            parts.Add(DimLineLogText.Tag(line, own, id));
+            parts.Add(DimLineLogText.FormatHostTag(line, own, id));
         }
 
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
     }
 
-    internal static void Draw(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, TraceIds traceIds, PlanViewRun run)
+    internal static void DrawLines(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, TraceIds traceIds, PlanViewRun run)
     {
         if (!LogManager.IsEnabled(LogLevel.Debug))
         {
@@ -91,14 +91,14 @@ internal static class DimLineJournal
 
         DimLineStyles.EnsureAll(doc);
 
-        foreach (DimLineSnapshots.Batch batch in _snapshots.Drain(traceIds))
+        foreach (DimLineSnapshots.Batch batch in _snapshots.WritePendingSnapshots(traceIds))
         {
             bool journalOnly = DimLineStyles.TryGetStep(batch.Style, out DimStep step) && DimensionSettingsCatalog.IsJournalOnly(step);
             bool draw = !journalOnly && batch.Style != DimLineStyles.Text;
             bool duplicateStage = batch.Style == DimLineStyles.DupRef;
             bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage;
-            DebugLineHelper.PlanDebugLineAppearance appearance = draw ? StageAppearance(view, batch.Style) : default;
-            string stage = DimLineStyles.StageName(batch.Style);
+            DebugLineHelper.PlanDebugLineAppearance appearance = draw ? CreateStageAppearance(view, batch.Style) : default;
+            string stage = DimLineStyles.GetStageTitle(batch.Style);
             var same = new List<(string Detail, string Rooms)>();
             foreach (DimLineSnapshots.Entry entry in batch.Lines)
             {
@@ -126,30 +126,30 @@ internal static class DimLineJournal
             {
                 ElementId? detailId = null;
                 bool selected = !duplicateStage || line.AllFacesDuplicated;
-                if (draw && selected && (allLines || change.Length > 0) && run.ToLine(line) is Line geometry)
+                if (draw && selected && (allLines || change.Length > 0) && run.CreateLine(line) is Line geometry)
                 {
-                    OverrideGraphicSettings paint = Paint(line.Weight);
+                    OverrideGraphicSettings paint = CreateWeightOverrides(line.Weight);
                     detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
                     DrawDirectionMark(doc, view, geometry, line, paint, appearance.LineStyle);
                 }
 
                 if (detailId is not null)
                 {
-                    Drawn(batch.Style)[line.TraceId] = ElementIdHelper.GetRaw(detailId);
+                    GetOrCreateDrawnLayer(batch.Style)[line.TraceId] = ElementIdHelper.GetRaw(detailId);
                 }
 
                 if (change.Length == 0)
                 {
-                    same.Add(("#" + line.TraceId + (detailId is null ? "=nodraw" : string.Empty), DimLineSnapshots.Rooms(line)));
+                    same.Add(("#" + line.TraceId + (detailId is null ? "=nodraw" : string.Empty), DimLineSnapshots.FormatRoomIds(line)));
                 }
                 else
                 {
                     string nodraw = detailId is null ? " detail=nodraw" : string.Empty;
-                    string row = change.Length > 0 ? change : " " + DimLineSnapshots.Facts(line);
-                    _log.Add((batch.Style, Format(line, stage, row) + nodraw));
+                    string row = change.Length > 0 ? change : " " + DimLineSnapshots.FormatLineFacts(line);
+                    _log.Add((batch.Style, FormatNumber(line, stage, row) + nodraw));
                 }
 
-                NoteWeight(doc, line);
+                LogBoundaryWeight(doc, line);
             }
         }
 
@@ -172,31 +172,31 @@ internal static class DimLineJournal
             return;
         }
 
-        DebugLineHelper.PlanDebugLineAppearance appearance = StageAppearance(view, DimLineStyles.References);
+        DebugLineHelper.PlanDebugLineAppearance appearance = CreateStageAppearance(view, DimLineStyles.References);
         foreach (DimLine line in lines)
         {
-            using Line? geometry = run.ToLine(line);
+            using Line? geometry = run.CreateLine(line);
             if (geometry is null)
             {
                 continue;
             }
 
-            using OverrideGraphicSettings paint = Paint(line.Weight);
+            using OverrideGraphicSettings paint = CreateWeightOverrides(line.Weight);
             ElementId? id = DebugLineHelper.TryDraw(view.Document, view, geometry, paint, appearance.LineStyle);
             DrawDirectionMark(view.Document, view, geometry, line, paint, appearance.LineStyle);
             if (id is not null)
             {
                 long raw = ElementIdHelper.GetRaw(id);
-                Drawn(DimLineStyles.References)[line.TraceId] = raw;
+                GetOrCreateDrawnLayer(DimLineStyles.References)[line.TraceId] = raw;
             }
 
-            Note(DimLineStyles.References, Format(line, "Отбор общих граней", string.Empty));
+            LogStageMessage(DimLineStyles.References, FormatNumber(line, "Отбор общих граней", string.Empty));
         }
 
         HideStage(view, appearance);
     }
 
-    internal static void Write()
+    internal static void WriteLog()
     {
         if (_log.Count == 0 || !LogManager.IsEnabled(LogLevel.Debug))
         {
@@ -212,7 +212,7 @@ internal static class DimLineJournal
             .GroupBy(static entry => entry.Section)
             .OrderBy(static group => group.Key == Dimensions ? int.MaxValue : Array.IndexOf(DimLineStyles.All, group.Key)))
         {
-            if (!SectionDebugEnabled(section.Key))
+            if (!IsSectionDebugEnabled(section.Key))
             {
                 continue;
             }
@@ -221,7 +221,7 @@ internal static class DimLineJournal
         }
     }
 
-    private static bool SectionDebugEnabled(string section)
+    private static bool IsSectionDebugEnabled(string section)
         => section == Dimensions
             ? IsDebugEnabled(DimStep.Dimensions)
             : !DimLineStyles.TryGetStep(section, out DimStep step) || IsDebugEnabled(step);
@@ -234,11 +234,11 @@ internal static class DimLineJournal
             DateTime.Now,
             LogLevel.Debug,
             nameof(DimLineJournal),
-            TraceToken.Replace("## " + DimLineStyles.StageName(section) + " (" + body.Length + ")\n" + string.Join("\n", body), match => ToElementId(match, section, drawn)),
+            TraceToken.Replace("## " + DimLineStyles.GetStageTitle(section) + " (" + body.Length + ")\n" + string.Join("\n", body), match => ReplaceTraceWithElementId(match, section, drawn)),
             null);
     }
 
-    private static long? Earlier(int trace, string section)
+    private static long? FindEarlierDrawnElement(int trace, string section)
     {
         int index = section == Dimensions ? DimLineStyles.All.Length : Array.IndexOf(DimLineStyles.All, section);
         for (int i = index - 1; i >= 0; i--)
@@ -252,7 +252,7 @@ internal static class DimLineJournal
         return null;
     }
 
-    private static Dictionary<int, long> Drawn(string style)
+    private static Dictionary<int, long> GetOrCreateDrawnLayer(string style)
     {
         if (!_drawn.TryGetValue(style, out Dictionary<int, long>? drawn))
         {
@@ -263,7 +263,7 @@ internal static class DimLineJournal
         return drawn;
     }
 
-    private static void NoteWeight(Document doc, DimLine line)
+    private static void LogBoundaryWeight(Document doc, DimLine line)
     {
         if (!IsDebugEnabled(DimStep.Weight))
         {
@@ -273,7 +273,7 @@ internal static class DimLineJournal
         if (line.HostId > 0)
         {
             Element? element = doc.GetElement(ElementIdHelper.Create(line.HostId));
-            _ = _weightNotes.Add($"host={line.HostId} '{BoundaryWeightResolver.TypeName(element)}' {line.Weight} ({line.WeightWhy})");
+            _ = _weightNotes.Add($"host={line.HostId} '{BoundaryWeightResolver.GetElementTypeName(element)}' {line.Weight} ({line.WeightWhy})");
         }
         else if (line.IsPerimeter)
         {
@@ -281,16 +281,16 @@ internal static class DimLineJournal
         }
     }
 
-    private static string ToElementId(Match match, string section, Dictionary<int, long>? drawn)
+    private static string ReplaceTraceWithElementId(Match match, string section, Dictionary<int, long>? drawn)
     {
         int trace = int.Parse(match.Groups[1].Value);
-        long? id = drawn != null && drawn.TryGetValue(trace, out long own) ? own : Earlier(trace, section);
+        long? id = drawn != null && drawn.TryGetValue(trace, out long own) ? own : FindEarlierDrawnElement(trace, section);
         return id is long found ? found + "(t" + trace + ")" : match.Value;
     }
 
-    private static OverrideGraphicSettings Paint(BoundaryWeight weight)
+    private static OverrideGraphicSettings CreateWeightOverrides(BoundaryWeight weight)
         => new OverrideGraphicSettings()
-            .SetProjectionLineColor(DimLineStyles.ColorOf(weight))
+            .SetProjectionLineColor(DimLineStyles.GetColor(weight))
             .SetProjectionLineWeight(5);
 
     private static void DrawDirectionMark(
@@ -312,7 +312,7 @@ internal static class DimLineJournal
         _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), paint, lineStyle);
     }
 
-    private static string Format(DimLine line, string stage, string change)
+    private static string FormatNumber(DimLine line, string stage, string change)
         => "#" + line.TraceId + " " + stage + change + " "
-            + DimLineLogText.Pose(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
+            + DimLineLogText.FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
 }

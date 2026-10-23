@@ -23,9 +23,9 @@ internal static class DimensionReferenceSelection
     internal sealed record LineDecision(DimLine Line, Decision References, DuplicateLineFilter.Removal? Removal, Dictionary<long, string> Miss);
     internal sealed record Batch(LineDecision[] Lines, List<DimLine> Rooms, List<DimLine> Perimeter);
 
-    internal static Batch Select(IReadOnlyList<Input> inputs, int roomCount, bool filterEnabled)
+    internal static Batch SelectLinesAndReferences(IReadOnlyList<Input> inputs, int roomCount, bool filterEnabled)
     {
-        LineDecision[] lines = Evaluate(inputs);
+        LineDecision[] lines = EvaluateLineCandidates(inputs);
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
         for (int i = 0; i < lines.Length; i++)
@@ -39,9 +39,9 @@ internal static class DimensionReferenceSelection
         return new Batch(lines, rooms, perimeter);
     }
 
-    internal static LineDecision[] Evaluate(IReadOnlyList<Input> inputs)
+    internal static LineDecision[] EvaluateLineCandidates(IReadOnlyList<Input> inputs)
     {
-        Decision[] references = Prepare(inputs);
+        Decision[] references = PrepareReferenceDecisions(inputs);
         var candidates = new DuplicateLineFilter.Candidate[inputs.Count];
         var scores = new DimLineScore[inputs.Count];
         var originalIds = new long[inputs.Count][];
@@ -51,7 +51,7 @@ internal static class DimensionReferenceSelection
             Input input = inputs[i];
             Decision reference = references[i];
             double[] alongMm = [.. reference.Selected.Faces.Select(index => input.Faces[index].AlongMm)];
-            DimensionReferenceDensity.Profile density = DimensionReferenceDensity.Measure(alongMm);
+            DimensionReferenceDensity.Profile density = DimensionReferenceDensity.MeasureSpacing(alongMm);
             scores[i] = input.Line.Score!.Value with { DensityStepMm = density.StepMm, CrowdedCount = density.CrowdedCount };
             string[] faces = [.. reference.Selected.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
                 .Select(index => input.Faces[index].Key).Distinct()];
@@ -64,7 +64,7 @@ internal static class DimensionReferenceSelection
                 .Select(index => input.Faces[index].Key).Distinct()];
         }
 
-        DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.Apply(candidates);
+        DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.SelectSurvivingLines(candidates);
         DimLine[] lines = [.. inputs.Select(static input => input.Line)];
         var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces, lines);
         var result = new LineDecision[inputs.Count];
@@ -116,7 +116,7 @@ internal static class DimensionReferenceSelection
         }
     }
 
-    internal static Decision[] Prepare(IReadOnlyList<Input> inputs)
+    internal static Decision[] PrepareReferenceDecisions(IReadOnlyList<Input> inputs)
     {
         int count = inputs.Count;
         var original = new Result<int>[count];
@@ -127,7 +127,7 @@ internal static class DimensionReferenceSelection
         for (int i = 0; i < count; i++)
         {
             Input input = inputs[i];
-            original[i] = Choose(input, [], [], out _);
+            original[i] = ChooseOwnedReferences(input, [], [], out _);
             owned[i] = [.. original[i].Faces.Where(index => input.Faces[index].CrossesLine).Select(index => input.Faces[index].Key)];
             long[] ids = input.Line.PerpendicularOnly ? [.. input.BoundIds.Union(input.Line.StrippedIds)] : [.. input.BoundIds];
             string[] keys = [.. input.Faces.Select(static face => face.Key).Distinct()];
@@ -144,11 +144,11 @@ internal static class DimensionReferenceSelection
         do
         {
             string[][] owners = [.. owned.Select(static faces => faces.ToArray())];
-            excluded = DuplicateLineFilter.CrossingExclusions(raw, owners);
+            excluded = DuplicateLineFilter.DescribeCrossingExclusions(raw, owners);
             addedOwner = false;
             for (int i = 0; i < count; i++)
             {
-                selected[i] = Choose(inputs[i], excluded[i], owned[i], out dropped[i]);
+                selected[i] = ChooseOwnedReferences(inputs[i], excluded[i], owned[i], out dropped[i]);
                 foreach (int index in selected[i].Faces)
                 {
                     Face face = inputs[i].Faces[index];
@@ -167,16 +167,16 @@ internal static class DimensionReferenceSelection
         })];
     }
 
-    private static Result<int> Choose(Input input, IReadOnlyList<string> excluded, HashSet<string> owned, out string?[] dropped)
+    private static Result<int> ChooseOwnedReferences(Input input, IReadOnlyList<string> excluded, HashSet<string> owned, out string?[] dropped)
     {
         var reasons = new string?[input.Faces.Length];
         bool ownsFallback = owned.Any(key => !input.Faces.Any(face => face.Key == key && input.BoundIds.Contains(face.RawId)));
         List<int>? primary = ownsFallback ? [] : null;
-        Result<int> result = Collect(input.Line, input.BoundIds, Pick, primary);
+        Result<int> result = CollectSelectedReferences(input.Line, input.BoundIds, PickUsableReferenceIndices, primary);
         dropped = reasons;
         return result;
 
-        List<int> Pick(IReadOnlyList<long> ids)
+        List<int> PickUsableReferenceIndices(IReadOnlyList<long> ids)
         {
             Array.Clear(reasons, 0, reasons.Length);
             int[] indices = [.. Enumerable.Range(0, input.Faces.Length).Where(index => ids.Contains(input.Faces[index].RawId))];
@@ -185,7 +185,7 @@ internal static class DimensionReferenceSelection
             var protectedKeys = new HashSet<string>();
             bool[] protect = [.. indices.Select(index => owned.Contains(input.Faces[index].Key) && protectedKeys.Add(input.Faces[index].Key))];
             var rejected = new string?[indices.Length];
-            IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, rejected, mask, protect);
+            IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, rejected, mask, protect);
             for (int i = 0; i < indices.Length; i++)
             {
                 reasons[indices[i]] = rejected[i];
@@ -195,7 +195,7 @@ internal static class DimensionReferenceSelection
         }
     }
 
-    internal static Result<T> Collect<T>(DimLine line, IReadOnlyList<long> ids, Func<IReadOnlyList<long>, List<T>> collect, List<T>? primaryFaces = null)
+    internal static Result<T> CollectSelectedReferences<T>(DimLine line, IReadOnlyList<long> ids, Func<IReadOnlyList<long>, List<T>> collect, List<T>? primaryFaces = null)
     {
         List<T> faces = primaryFaces ?? collect(ids);
         bool usesFallback = faces.Count < 2 && line.PerpendicularOnly && line.StrippedIds.Count > 0;

@@ -21,7 +21,7 @@ public sealed class PairTextPackingBoundaryTests
             boundaries[new ElementId(2)] = [Wall(10)];
         }
 
-        var result = new PairTextPacking().Evaluate(Line(1), Metrics, boundaries, () => [Wall(0.5)], [], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace(Line(1), Metrics, boundaries, () => [Wall(0.5)], [], [3]);
 
         Assert.True(GapMm(result) <= 250);
     }
@@ -36,7 +36,7 @@ public sealed class PairTextPackingBoundaryTests
             [new ElementId(1)] = empty ? [] : [Wall(10)],
         };
 
-        var result = new PairTextPacking().Evaluate(Line(1, 2), Metrics, boundaries, () => [Wall(0.5)], [], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace(Line(1, 2), Metrics, boundaries, () => [Wall(0.5)], [], [3]);
 
         Assert.True(GapMm(result) >= 750);
     }
@@ -53,7 +53,7 @@ public sealed class PairTextPackingBoundaryTests
             [new ElementId(2)] = [blockingRoom == 2 ? blocker : Wall(10)],
         };
 
-        var result = new PairTextPacking().Evaluate(Line(1, 2), Metrics, boundaries, () => [], [], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace(Line(1, 2), Metrics, boundaries, () => [], [], [3]);
 
         Assert.True(GapMm(result) <= 250);
         Assert.Equal(blocker, result.Space.Obstacle);
@@ -69,7 +69,7 @@ public sealed class PairTextPackingBoundaryTests
         };
         var dimensionLine = Wall(200 / 304.8) with { DimLineId = 17 };
 
-        var result = new PairTextPacking().Evaluate(Line(1, 2), Metrics, boundaries, () => [], [dimensionLine], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace(Line(1, 2), Metrics, boundaries, () => [], [dimensionLine], [3]);
 
         Assert.Equal(1, result.Rows);
         Assert.True(GapMm(result) <= 250);
@@ -84,7 +84,7 @@ public sealed class PairTextPackingBoundaryTests
             [new ElementId(1)] = [Wall(10), Wall(-1), new(new(4, 0.5), new(6, 0.5))],
         };
 
-        var result = new PairTextPacking().Evaluate(Line(1), Metrics, boundaries, () => [], [], [3]);
+        var result = new PairTextPacking().EvaluateAvailableSpace(Line(1), Metrics, boundaries, () => [], [], [3]);
 
         Assert.True(GapMm(result) <= 250);
     }
@@ -94,8 +94,8 @@ public sealed class PairTextPackingBoundaryTests
     {
         var scorer = new PairTextPacking();
         var boundaries = new Dictionary<ElementId, PairTextPacking.Segment[]> { [new ElementId(1)] = [Wall(0.5)] };
-        var blocked = scorer.Evaluate(Line(1), Metrics, boundaries, () => [], [Wall(0.4)], [3]);
-        var open = scorer.Evaluate(Line(2), Metrics, boundaries, () => [Wall(10)], [], [3]);
+        var blocked = scorer.EvaluateAvailableSpace(Line(1), Metrics, boundaries, () => [], [Wall(0.4)], [3]);
+        var open = scorer.EvaluateAvailableSpace(Line(2), Metrics, boundaries, () => [Wall(10)], [], [3]);
 
         Assert.True(GapMm(blocked) <= 250);
         Assert.True(GapMm(open) >= 750);
@@ -107,7 +107,7 @@ public sealed class PairTextPackingBoundaryTests
     public void TooFewReferencesHaveNoPackingBonuses(int count)
     {
         DimLine line = Line() with { ReferenceAlongFt = Enumerable.Repeat(0d, count).ToArray() };
-        var result = new PairTextPacking().Evaluate(line, Metrics, new Dictionary<ElementId, PairTextPacking.Segment[]>(), () => [], [], []);
+        var result = new PairTextPacking().EvaluateAvailableSpace(line, Metrics, new Dictionary<ElementId, PairTextPacking.Segment[]>(), () => [], [], []);
 
         Assert.Equal(default, result);
     }

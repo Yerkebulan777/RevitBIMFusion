@@ -10,7 +10,7 @@ internal static class DimLineMeasurement
 {
     internal readonly record struct Face(XYZ[] Corners, long HostId, WitnessHost Host);
 
-    internal static DimLine Scored(DimLine line, Line? geometry, IReadOnlyList<Face> faces, int collisionCount)
+    internal static DimLine MeasureAndScoreLine(DimLine line, Line? geometry, IReadOnlyList<Face> faces, int collisionCount)
     {
         if (geometry is null)
         {

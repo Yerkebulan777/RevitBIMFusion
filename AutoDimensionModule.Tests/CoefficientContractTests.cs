@@ -18,7 +18,7 @@ public sealed class CoefficientContractTests
     [InlineData(1076.391041670972, 0)]
     public void AreaUsesPhysicalSquareFeetRatherThanItsOwnConversionForExpectedValues(double squareFeet, double expected)
     {
-        DimLineScore score = DimLineScore.Of(500, Math.PI / 4 * squareFeet, 0.5, new(double.PositiveInfinity, 0));
+        DimLineScore score = DimLineScore.Calculate(500, Math.PI / 4 * squareFeet, 0.5, new(double.PositiveInfinity, 0));
         Assert.Equal(expected, score.Area, 9);
     }
 
@@ -87,7 +87,7 @@ public sealed class CoefficientContractTests
         PlanWallAxes.Axis wall = new(new XYZ(-1, gapFt + 100 / 304.8, 0), XYZ.BasisX, 12, 100 / 304.8);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 10 }, [], [wall], new TraceIds());
 
-        DimLineScore score = context.Fresh(line).Score!.Value;
+        DimLineScore score = context.PrepareAndScoreLine(line).Score!.Value;
 
         Assert.Equal(expectedGap, score.Gap, 9);
         Assert.Equal(0.5, score.Area, 9);
@@ -144,10 +144,10 @@ public sealed class CoefficientContractTests
         usage.Add(right);
         usage.Add(other);
 
-        Assert.Equal(expected, usage.UniqueShare(faces, left, right));
-        Assert.Equal(expected, usage.UniqueShare(Enumerable.Reverse(faces).ToArray(), right, left));
+        Assert.Equal(expected, usage.CalculateUniqueShare(faces, left, right));
+        Assert.Equal(expected, usage.CalculateUniqueShare(Enumerable.Reverse(faces).ToArray(), right, left));
         usage.Remove(other);
-        Assert.Equal(1, usage.UniqueShare(faces, left, right));
+        Assert.Equal(1, usage.CalculateUniqueShare(faces, left, right));
     }
 
     [Theory]
@@ -179,7 +179,7 @@ public sealed class CoefficientContractTests
     [InlineData(750, 1)]
     public void AbsoluteMarginUsesWholeMillimeters(double gapMm, double expected)
     {
-        Assert.Equal(expected, PairTextPacking.AbsoluteMargin(Text(gapMm, 1, 1)), 9);
+        Assert.Equal(expected, PairTextPacking.CalculateAbsoluteMargin(Text(gapMm, 1, 1)), 9);
     }
 
     [Theory]
@@ -199,7 +199,7 @@ public sealed class CoefficientContractTests
             DimensionThresholds.PairWallBufferMaxMm = maximum;
             double cap = Math.Max(minimum, maximum);
             PairTextPacking.Result capped = Text(cap, 5, -1);
-            Assert.Equal(expected, PairTextPacking.AbsoluteMargin(capped), 9);
+            Assert.Equal(expected, PairTextPacking.CalculateAbsoluteMargin(capped), 9);
         }
         finally
         {
@@ -223,13 +223,13 @@ public sealed class CoefficientContractTests
             var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
             int[] characters = [3, 3, 3, 3, 3, 3];
             var packing = new PairTextPacking();
-            PairTextPacking.Result open = packing.Evaluate(references, frame, metrics, [], characters);
-            PairTextPacking.Result capped = packing.Evaluate(references, frame, metrics, [new(new(-100, 100), new(100, 100))], characters);
+            PairTextPacking.Result open = packing.EvaluateAvailableSpace(references, frame, metrics, [], characters);
+            PairTextPacking.Result capped = packing.EvaluateAvailableSpace(references, frame, metrics, [new(new(-100, 100), new(100, 100))], characters);
 
             Assert.Equal(5, capped.Rows);
             Assert.Equal(-1, capped.DensityRows);
-            Assert.Equal(PairTextPacking.AbsoluteMargin(open), PairTextPacking.AbsoluteMargin(capped), 9);
-            Assert.InRange(PairTextPacking.AbsoluteMargin(capped), 0.99, 1);
+            Assert.Equal(PairTextPacking.CalculateAbsoluteMargin(open), PairTextPacking.CalculateAbsoluteMargin(capped), 9);
+            Assert.InRange(PairTextPacking.CalculateAbsoluteMargin(capped), 0.99, 1);
         }
         finally
         {
@@ -261,9 +261,9 @@ public sealed class CoefficientContractTests
             var second = first with { PerpOffset = 1200 / 304.8 };
             PlanWallAxes.Axis[] walls = [new(direction * (startMm / 304.8) + normal * (offsetMm / 304.8), direction, lengthMm / 304.8, 0)];
 
-            Assert.Equal(expected, PlanWallAxes.WallBetweenShare(first, second, walls));
-            Assert.Equal(expected, PlanWallAxes.WallBetweenShare(second, first, walls));
-            Assert.Equal(expected, PlanWallAxes.WallBetweenShare(first.Reversed, second.Reversed, walls));
+            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first, second, walls));
+            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(second, first, walls));
+            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first.Reversed, second.Reversed, walls));
         }
     }
 
@@ -276,8 +276,8 @@ public sealed class CoefficientContractTests
         var second = first with { PerpOffset = 1200 / 304.8 };
         var left = new PlanWallAxes.Axis(new XYZ(0, 600 / 304.8, 0), XYZ.BasisX, 600 / 304.8, 0);
         var right = left with { Start = new XYZ(400 / 304.8, 600 / 304.8, 0), Length = secondLengthMm / 304.8 };
-        Assert.Equal(expected, PlanWallAxes.WallBetweenShare(first, second, [left, right, left, right]));
-        Assert.Equal(expected, PlanWallAxes.WallBetweenShare(second, first, [right, left]));
+        Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first, second, [left, right, left, right]));
+        Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(second, first, [right, left]));
     }
 
     [Theory]
@@ -289,7 +289,7 @@ public sealed class CoefficientContractTests
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
         Assert.Equal(4 + wallBetween, pair.Total);
-        Assert.Equal(rejected, RoomLineMerger.ScoreMiss(line with { Length = 2.5 }, pair, 0) is not null);
+        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Length = 2.5 }, pair, 0) is not null);
     }
     private static PairTextPacking.Result Text(double gapMm, int rows, double density)
         => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };

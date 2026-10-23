@@ -9,7 +9,7 @@ internal static class RoomLineDimensionIdCollector
 {
     private static double PadFt => UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm);
 
-    public static List<DimLine> Attach(
+    public static List<DimLine> AttachNearbyElementIds(
         IReadOnlyList<DimLine> lines,
         PlanHostSnapshot hosts)
     {
@@ -20,7 +20,7 @@ internal static class RoomLineDimensionIdCollector
             DimLine line = lines[index];
             if (line.PerpendicularOnly)
             {
-                Dictionary<long, XYZ> directions = wallDirections ??= WallDirections(hosts);
+                Dictionary<long, XYZ> directions = wallDirections ??= CollectWallDirections(hosts);
                 line = line.WithPerpendicularWallsOnly(raw => directions.TryGetValue(raw, out XYZ? direction) ? [direction] : []);
             }
 
@@ -32,7 +32,7 @@ internal static class RoomLineDimensionIdCollector
         return result;
     }
 
-    private static Dictionary<long, XYZ> WallDirections(PlanHostSnapshot hosts)
+    private static Dictionary<long, XYZ> CollectWallDirections(PlanHostSnapshot hosts)
     {
         var directions = new Dictionary<long, XYZ>();
         foreach (PlanHostSnapshot.Host host in hosts.Hosts)

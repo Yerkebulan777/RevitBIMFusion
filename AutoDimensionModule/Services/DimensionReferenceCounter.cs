@@ -13,18 +13,18 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private LabelMetrics? _verticalMetrics;
     private int[] _textCharacters = [];
 
-    internal DimLine Scored(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
+    internal DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
     {
-        using Line? geometry = run.ToLine(line);
+        using Line? geometry = run.CreateLine(line);
         if (geometry is null)
         {
-            return DimLineMeasurement.Scored(line, null, [], DimLineScore.WorstCollisions);
+            return DimLineMeasurement.MeasureAndScoreLine(line, null, [], DimLineScore.WorstCollisions);
         }
 
         faces ??= PlanLineDimensioner.CollectReferences(
             view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
         DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(static face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host))];
-        return DimLineMeasurement.Scored(line, geometry, measuredFaces, hosts.CollisionCount(geometry.GetEndPoint(0), geometry.GetEndPoint(1)));
+        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, hosts.CountCollisions(geometry.GetEndPoint(0), geometry.GetEndPoint(1)));
     }
 
     internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)
@@ -45,29 +45,29 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         _roomBoundaries[room] = [.. boundary];
     }
 
-    internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback, bool includeForecast = false)
+    internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback, bool includeForecast = false)
     {
         if (line.ReferenceAlongFt.Count < 2)
         {
             return default;
         }
 
-        DimensionType type = run.TypeFor(line.Direction);
+        DimensionType type = run.GetDimensionType(line.Direction);
         bool horizontal = type.Id == run.HorizontalType.Id;
         LabelMetrics metrics = horizontal
-            ? (_horizontalMetrics ??= PackingMetrics(type))
-            : (_verticalMetrics ??= PackingMetrics(type));
-        PrepareCharacters(line.ReferenceAlongFt, type);
-        return scorer.Evaluate(line, metrics, _roomBoundaries, fallback, [], _textCharacters, includeForecast);
+            ? (_horizontalMetrics ??= CreatePackingMetrics(type))
+            : (_verticalMetrics ??= CreatePackingMetrics(type));
+        PrepareTextCharacterCounts(line.ReferenceAlongFt, type);
+        return scorer.EvaluateAvailableSpace(line, metrics, _roomBoundaries, fallback, [], _textCharacters, includeForecast);
     }
 
-    private LabelMetrics PackingMetrics(DimensionType type)
+    private LabelMetrics CreatePackingMetrics(DimensionType type)
     {
-        LabelMetrics metrics = DimensionTextMetrics.FromDimensionType(type, view.Scale);
+        LabelMetrics metrics = DimensionTextMetrics.ReadFromDimensionType(type, view.Scale);
         return metrics.AnchoredAtLine(metrics.TextToLineDistance);
     }
 
-    private void PrepareCharacters(IReadOnlyList<double> references, DimensionType type)
+    private void PrepareTextCharacterCounts(IReadOnlyList<double> references, DimensionType type)
     {
         int capacity = references.Count - 1;
         if (_textCharacters.Length < capacity)
@@ -87,12 +87,12 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
                 continue;
             }
 
-            _textCharacters[i - 1] = FormattedCharacters(type, length);
+            _textCharacters[i - 1] = GetFormattedCharacterCount(type, length);
             left = right;
         }
     }
 
-    private int FormattedCharacters(DimensionType type, double length)
+    private int GetFormattedCharacterCount(DimensionType type, double length)
     {
         var key = (type.Id, length);
         if (_formattedCharacters.TryGetValue(key, out int characters))

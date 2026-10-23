@@ -59,9 +59,9 @@ public class RoomOffsetTests
     [Fact]
     public void OffsetReasonNamesBaseAndNonZeroCorrections()
     {
-        Assert.Equal("(база250)", DimLineLogText.OffsetWhy(250, 0, 0, 0));
-        Assert.Equal("(база500+зазор150+форма100)", DimLineLogText.OffsetWhy(500, 150, 100, 0));
-        Assert.Equal("(база250+зазор50-короткая150)", DimLineLogText.OffsetWhy(250, 50, 0, -150));
+        Assert.Equal("(база250)", DimLineLogText.FormatOffsetReason(250, 0, 0, 0));
+        Assert.Equal("(база500+зазор150+форма100)", DimLineLogText.FormatOffsetReason(500, 150, 100, 0));
+        Assert.Equal("(база250+зазор50-короткая150)", DimLineLogText.FormatOffsetReason(250, 50, 0, -150));
     }
 
     [Fact]

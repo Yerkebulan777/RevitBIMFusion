@@ -23,7 +23,7 @@ internal static class ReferenceLedger
         internal Placement(IReadOnlyList<ChainFact> chains)
         {
             _chains = chains;
-            Owners = Assign(chains);
+            Owners = AssignWitnessOwners(chains);
             _landed = new bool[]?[chains.Count];
             _owns = new bool[chains.Count];
             var gives = new bool[chains.Count];
@@ -39,7 +39,7 @@ internal static class ReferenceLedger
                     }
                 }
 
-                density[i] = DimensionReferenceDensity.Measure(
+                density[i] = DimensionReferenceDensity.MeasureSpacing(
                     [.. chains[i].Witnesses.Where((_, k) => Owners[i][k] is null).Select(static witness => witness.AlongMm)]).StepMm;
             }
 
@@ -67,7 +67,7 @@ internal static class ReferenceLedger
             var expectedLanded = new bool[]?[chains.Count];
             foreach (int chain in Order)
             {
-                bool[] keep = Drop(chain, [.. Owners[chain].Select(owner => owner is not LedgerOwner found || expectedLanded[found.Chain]?[found.Witness] != true)]);
+                bool[] keep = ExcludeRedundantGridOnlyReferences(chain, [.. Owners[chain].Select(owner => owner is not LedgerOwner found || expectedLanded[found.Chain]?[found.Witness] != true)]);
                 _expected[chain] = keep;
                 expectedLanded[chain] = keep.Count(static kept => kept) >= 2 ? keep : null;
             }
@@ -75,18 +75,18 @@ internal static class ReferenceLedger
 
         internal bool IsOwner(int chain) => _owns[chain];
 
-        internal bool[] Keep(int chain, out bool gridOnly)
+        internal bool[] GetRetainedReferences(int chain, out bool gridOnly)
         {
             bool[] keep = [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
-            gridOnly = GridOnly(chain, keep);
+            gridOnly = IsRedundantGridOnlyChain(chain, keep);
             return gridOnly ? new bool[keep.Length] : keep;
         }
 
-        internal bool[] Keep(int chain) => Keep(chain, out _);
+        internal bool[] GetRetainedReferences(int chain) => GetRetainedReferences(chain, out _);
 
         // Остались только оси, и эту пару осей меряет цепочка со своими гранями: Revit такой размер отвергает (#30), а нового он не даёт.
         // shortcut: соседа проверяем по всем его граням, а не по оставшимся после ledger; уточнить, если пара осей пропадёт с чертежа.
-        private bool GridOnly(int chain, bool[] keep)
+        private bool IsRedundantGridOnlyChain(int chain, bool[] keep)
         {
             long[] grids = [.. _chains[chain].Witnesses.Where((witness, k) => keep[k] && witness.Host == WitnessHost.Grid).Select(static witness => witness.HostId).Distinct()];
             return keep.Count(static kept => kept) >= 2
@@ -96,11 +96,11 @@ internal static class ReferenceLedger
                     && grids.All(grid => other.Witnesses.Any(witness => witness.HostId == grid)));
         }
 
-        private bool[] Drop(int chain, bool[] keep) => GridOnly(chain, keep) ? new bool[keep.Length] : keep;
+        private bool[] ExcludeRedundantGridOnlyReferences(int chain, bool[] keep) => IsRedundantGridOnlyChain(chain, keep) ? new bool[keep.Length] : keep;
 
-        internal bool[] Expected(int chain) => (bool[])_expected[chain].Clone();
+        internal bool[] GetExpectedReferences(int chain) => (bool[])_expected[chain].Clone();
 
-        internal void Confirm(int chain, bool[] landed)
+        internal void ConfirmAcceptedReferences(int chain, bool[] landed)
         {
             if (landed.Length != Owners[chain].Length)
             {
@@ -111,7 +111,7 @@ internal static class ReferenceLedger
         }
     }
 
-    internal static LedgerOwner?[][] Assign(IReadOnlyList<ChainFact> chains)
+    internal static LedgerOwner?[][] AssignWitnessOwners(IReadOnlyList<ChainFact> chains)
     {
         int count = chains.Count;
         var density = new double[count];
@@ -133,7 +133,7 @@ internal static class ReferenceLedger
             neighbours[i] = [];
             for (int j = 0; j < count; j++)
             {
-                if (j != i && DimensionAnalysis.AreNeighbours(chain, chains[j]))
+                if (j != i && DimensionAnalysis.AreNeighboringChains(chain, chains[j]))
                 {
                     neighbours[i].Add(j);
                 }
@@ -153,7 +153,7 @@ internal static class ReferenceLedger
         var covered = new bool[count];
         for (int i = 0; i < count; i++)
         {
-            int cover = CoverOf(i, neighbours[i]);
+            int cover = FindCoveringChain(i, neighbours[i]);
             if (cover < 0)
             {
                 continue;
@@ -163,7 +163,7 @@ internal static class ReferenceLedger
             IReadOnlyList<WitnessFact> witnesses = chains[i].Witnesses;
             for (int k = 0; k < witnesses.Count; k++)
             {
-                owners[i][k] = new LedgerOwner(cover, DimensionAnalysis.WitnessIndex(chains[cover], witnesses[k].AlongMm, witnesses[k].HostId));
+                owners[i][k] = new LedgerOwner(cover, DimensionAnalysis.FindWitnessIndex(chains[cover], witnesses[k].AlongMm, witnesses[k].HostId));
             }
         }
 
@@ -181,7 +181,7 @@ internal static class ReferenceLedger
         RemoveCycles(owners);
         return owners;
 
-        int CoverOf(int i, List<int> neighbours)
+        int FindCoveringChain(int i, List<int> neighbours)
         {
             ChainFact chain = chains[i];
             if (chain.Witnesses.Count < 2)
@@ -198,21 +198,21 @@ internal static class ReferenceLedger
                     continue;
                 }
 
-                int shared = chain.Witnesses.Count(witness => InCover(witness, chain, other));
-                if (shared > 0 && Protected(chain, other))
+                int shared = chain.Witnesses.Count(witness => IsWitnessCovered(witness, chain, other));
+                if (shared > 0 && IsProtectedFrom(chain, other))
                 {
                     return -1;
                 }
 
                 if (shared < chain.Witnesses.Count
-                    || (other.Witnesses.Count == shared && !DimensionAnalysis.Weaker(chain, density[i], other, density[j])))
+                    || (other.Witnesses.Count == shared && !DimensionAnalysis.HasLowerPriority(chain, density[i], other, density[j])))
                 {
                     continue;
                 }
 
                 if (best < 0
                     || other.Witnesses.Count > chains[best].Witnesses.Count
-                    || (other.Witnesses.Count == chains[best].Witnesses.Count && DimensionAnalysis.Weaker(chains[best], density[best], other, density[j])))
+                    || (other.Witnesses.Count == chains[best].Witnesses.Count && DimensionAnalysis.HasLowerPriority(chains[best], density[best], other, density[j])))
                 {
                     best = j;
                 }
@@ -238,7 +238,7 @@ internal static class ReferenceLedger
             {
                 ChainFact other = chains[j];
                 int index = other.IsPerimeter
-                    ? DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId)
+                    ? DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm, witness.HostId)
                     : -1;
                 double perp = Math.Abs(chain.PerpMm - other.PerpMm);
                 if (index >= 0 && perp < nearest)
@@ -258,7 +258,7 @@ internal static class ReferenceLedger
             foreach (int j in neighbours)
             {
                 ChainFact other = chains[j];
-                int index = DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId);
+                int index = DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm, witness.HostId);
                 if (index < 0 || DimensionAnalysis.CrossesBoth(witness, chain, other) || (chain.IsPerimeter && !other.IsPerimeter))
                 {
                     continue;
@@ -269,16 +269,16 @@ internal static class ReferenceLedger
                     return new LedgerOwner(j, index);
                 }
 
-                if (Protected(chain, other))
+                if (IsProtectedFrom(chain, other))
                 {
                     continue;
                 }
 
                 bool originalEnd = IsEnd(i, witness);
                 bool otherEnd = IsEnd(j, other.Witnesses[index]);
-                bool originalGives = Protected(other, chain)
+                bool originalGives = IsProtectedFrom(other, chain)
                     || (originalEnd && !otherEnd)
-                    || (!originalEnd && !otherEnd && DimensionAnalysis.Weaker(chain, density[i], other, density[j]));
+                    || (!originalEnd && !otherEnd && DimensionAnalysis.HasLowerPriority(chain, density[i], other, density[j]));
                 if (!originalGives)
                 {
                     continue;
@@ -286,15 +286,15 @@ internal static class ReferenceLedger
 
                 int keeper = owner?.Chain ?? i;
                 ChainFact current = chains[keeper];
-                if (Protected(current, other))
+                if (IsProtectedFrom(current, other))
                 {
                     continue;
                 }
 
                 bool currentEnd = IsEnd(keeper, witness);
-                bool gives = Protected(other, current)
+                bool gives = IsProtectedFrom(other, current)
                     || (currentEnd && !otherEnd)
-                    || (!currentEnd && !otherEnd && DimensionAnalysis.Weaker(current, density[keeper], other, density[j]));
+                    || (!currentEnd && !otherEnd && DimensionAnalysis.HasLowerPriority(current, density[keeper], other, density[j]));
                 if (gives)
                 {
                     owner = new LedgerOwner(j, index);
@@ -305,7 +305,7 @@ internal static class ReferenceLedger
         }
     }
 
-    internal static List<(int Chain, int Other, string Verdict)> CoverNotes(IReadOnlyList<ChainFact> chains)
+    internal static List<(int Chain, int Other, string Verdict)> DescribeChainCoverage(IReadOnlyList<ChainFact> chains)
     {
         var notes = new List<(int, int, string)>();
         for (int i = 0; i < chains.Count; i++)
@@ -320,44 +320,44 @@ internal static class ReferenceLedger
                     continue;
                 }
 
-                notes.Add((i, j, Verdict(chain, other)));
+                notes.Add((i, j, DescribeCoverageDecision(chain, other)));
             }
         }
 
         return notes;
 
-        static string Verdict(ChainFact chain, ChainFact other)
+        static string DescribeCoverageDecision(ChainFact chain, ChainFact other)
         {
             foreach (WitnessFact witness in chain.Witnesses)
             {
-                if (DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId) < 0)
+                if (DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm, witness.HostId) < 0)
                 {
                     WitnessFact near = other.Witnesses.Where(found => found.HostId == witness.HostId)
                         .OrderBy(found => Math.Abs(found.AlongMm - witness.AlongMm)).First();
-                    return "грань " + Face(witness) + " у соседа сдвинута вдоль на " + Mm(near.AlongMm - witness.AlongMm) + " мм, поперёк "
-                        + Mm(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм" + (DimensionAnalysis.AreNeighbours(chain, other) ? "" : ", не сосед")
-                        + "; своя: " + Side(chain, witness) + "; соседа: " + Side(other, near);
+                    return "грань " + FormatWitness(witness) + " у соседа сдвинута вдоль на " + FormatMillimeters(near.AlongMm - witness.AlongMm) + " мм, поперёк "
+                        + FormatMillimeters(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм" + (DimensionAnalysis.AreNeighboringChains(chain, other) ? "" : ", не сосед")
+                        + "; своя: " + DescribeWitnessSide(chain, witness) + "; соседа: " + DescribeWitnessSide(other, near);
                 }
             }
 
-            if (!DimensionAnalysis.AreNeighbours(chain, other))
+            if (!DimensionAnalysis.AreNeighboringChains(chain, other))
             {
-                return "не сосед: поперёк " + Mm(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм";
+                return "не сосед: поперёк " + FormatMillimeters(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм";
             }
 
-            WitnessFact[] crossing = [.. chain.Witnesses.Where(witness => !InCover(witness, chain, other))];
+            WitnessFact[] crossing = [.. chain.Witnesses.Where(witness => !IsWitnessCovered(witness, chain, other))];
             if (crossing.Length > 0)
             {
-                return "грань " + Face(crossing[0]) + " пересекает свою линию, но не линию соседа";
+                return "грань " + FormatWitness(crossing[0]) + " пересекает свою линию, но не линию соседа";
             }
 
-            if (Protected(chain, other))
+            if (IsProtectedFrom(chain, other))
             {
                 return "защищённый периметр";
             }
 
             if (other.Witnesses.Count == chain.Witnesses.Count
-                && !DimensionAnalysis.Weaker(chain, chain.Density, other, other.Density))
+                && !DimensionAnalysis.HasLowerPriority(chain, chain.Density, other, other.Density))
             {
                 return "наборы равны, цепочка сильнее";
             }
@@ -365,25 +365,25 @@ internal static class ReferenceLedger
             return "покрыта";
         }
 
-        static string Face(WitnessFact witness) => witness.HostId + "@" + Mm(witness.AlongMm);
+        static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
 
         // По линии, протяжённости грани поперёк и помещению видно, с какой стороны стены грань.
-        static string Side(ChainFact chain, WitnessFact witness)
-            => "линия " + Mm(chain.PerpMm) + ", грань поперёк " + Mm(witness.PerpMinMm) + ".." + Mm(witness.PerpMaxMm)
+        static string DescribeWitnessSide(ChainFact chain, WitnessFact witness)
+            => "линия " + FormatMillimeters(chain.PerpMm) + ", грань поперёк " + FormatMillimeters(witness.PerpMinMm) + ".." + FormatMillimeters(witness.PerpMaxMm)
                 + (witness.CrossesLine ? ", пересекает линию" : "") + (witness.IsCorner ? ", угол" : "")
                 + (chain.Room.Length == 0 ? "" : ", помещение " + chain.Room);
 
-        static string Mm(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
+        static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
     }
 
-    private static bool InCover(WitnessFact witness, ChainFact chain, ChainFact other)
+    private static bool IsWitnessCovered(WitnessFact witness, ChainFact chain, ChainFact other)
     {
-        int index = DimensionAnalysis.WitnessIndex(other, witness.AlongMm, witness.HostId);
+        int index = DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm, witness.HostId);
         return index >= 0
             && (!witness.CrossesLine || other.Witnesses[index].CrossesLine || DimensionAnalysis.CrossesBoth(witness, chain, other));
     }
 
-    private static bool Protected(ChainFact chain, ChainFact other)
+    private static bool IsProtectedFrom(ChainFact chain, ChainFact other)
         => chain.Weight == BoundaryWeight.Insulation && (chain.RoomCount == 0 || chain.RoomCount < other.RoomCount);
 
     private static void RemoveCycles(LedgerOwner?[][] owners)
@@ -416,7 +416,7 @@ internal static class ReferenceLedger
         }
     }
 
-    internal static (double MinMm, double MaxMm)? Trim(ChainFact chain, bool[] keep, double minMm, double maxMm)
+    internal static (double MinMm, double MaxMm)? FindRetainedExtent(ChainFact chain, bool[] keep, double minMm, double maxMm)
     {
         double min = double.PositiveInfinity;
         double max = double.NegativeInfinity;
@@ -439,7 +439,7 @@ internal static class ReferenceLedger
         return (start, end);
     }
 
-    internal static List<LabelFact> Labels(IReadOnlyList<WitnessFact> witnesses, Func<int, double> widthMm, double heightMm)
+    internal static List<LabelFact> BuildSegmentLabels(IReadOnlyList<WitnessFact> witnesses, Func<int, double> widthMm, double heightMm)
     {
         double[] along = [.. witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
         var labels = new List<LabelFact>(Math.Max(0, along.Length - 1));
@@ -493,7 +493,7 @@ internal static class ReferenceLedger
                 bool shared = false;
                 foreach (int other in owners)
                 {
-                    if (other != i && Shares(i, other))
+                    if (other != i && SharesUsableReferences(i, other))
                     {
                         HashSet<int> partners = partnerSets[i] ??= [];
                         _ = partners.Add(other);
@@ -510,12 +510,12 @@ internal static class ReferenceLedger
 
         return (counts, [.. partnerSets.Select(static set => set is null ? [] : set.ToArray())]);
 
-        bool Shares(int i, int other)
+        bool SharesUsableReferences(int i, int other)
         {
             var pair = i < other ? (i, other) : (other, i);
             if (!sharedPairs.TryGetValue(pair, out bool shared))
             {
-                shared = DimensionAnalysis.AreNeighbours(lines[i], lines[other]) && sets[i].Overlaps(sets[other]);
+                shared = DimensionAnalysis.AreNeighboringChains(lines[i], lines[other]) && sets[i].Overlaps(sets[other]);
                 sharedPairs.Add(pair, shared);
             }
 

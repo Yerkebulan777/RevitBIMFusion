@@ -11,7 +11,7 @@ public sealed class DimensionResultTests
     {
         string[] keys = Enumerable.Range(0, 511).Select(i => $"c:{i}").ToArray();
         var component = new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, keys);
-        LabelViewApplyResult layout = LabelApply.Summarize([component], abortTransaction: false);
+        LabelViewApplyResult layout = LabelApply.SummarizeResults([component], abortTransaction: false);
         DimensionResult result = new DimensionResult(true, layout.Message);
 
         Assert.False(layout.Succeeded);

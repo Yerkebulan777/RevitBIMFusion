@@ -54,7 +54,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         }
     }
 
-    internal static PlanHostSnapshot Collect(ViewPlan view, double cutElevation)
+    internal static PlanHostSnapshot CaptureVisibleHosts(ViewPlan view, double cutElevation)
     {
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
         var hosts = new List<Host>();
@@ -74,7 +74,7 @@ internal sealed class PlanHostSnapshot : IDisposable
                 FamilyInstance column => CollectColumnAxes(column, locationCurve, shortCurveTolerance, cutElevation),
                 _ => [],
             };
-            Outline section = PlanOutline.FromXy(viewBox.Min.X, viewBox.Min.Y, viewBox.Max.X, viewBox.Max.Y, cutElevation);
+            Outline section = PlanOutline.CreateFromBounds(viewBox.Min.X, viewBox.Min.Y, viewBox.Max.X, viewBox.Max.Y, cutElevation);
             hosts.Add(new Host(
                 element.Id,
                 viewBox,
@@ -101,7 +101,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         var snapshot = new PlanHostSnapshot(hosts, cutElevation, index, view);
         for (int i = 0; i < hosts.Count; i++)
         {
-            snapshot._footprints[i] ??= snapshot.Footprints(i);
+            snapshot._footprints[i] ??= snapshot.GetHostFootprints(i);
         }
 
         return snapshot;
@@ -115,16 +115,16 @@ internal sealed class PlanHostSnapshot : IDisposable
             return [];
         }
 
-        Outline area = PlanOutline.FromLine(
-            RoomLineCornerJoin.PointAt(line, line.AlongMin, CutElevation),
-            RoomLineCornerJoin.PointAt(line, line.AlongMax, CutElevation),
+        Outline area = PlanOutline.CreateAroundLine(
+            RoomLineCornerJoin.GetPointAt(line, line.AlongMin, CutElevation),
+            RoomLineCornerJoin.GetPointAt(line, line.AlongMax, CutElevation),
             pad,
             pad,
             CutElevation);
         var ids = new SortedSet<long>();
         VisitIntersecting(area, host =>
         {
-            if (host.Id != ElementId.InvalidElementId && Hits(host, area, line.Direction))
+            if (host.Id != ElementId.InvalidElementId && IntersectsRelevantHost(host, area, line.Direction))
             {
                 _ = ids.Add(ElementIdHelper.GetRaw(host.Id));
             }
@@ -135,7 +135,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. ids];
     }
 
-    internal int CollisionCount(XYZ start, XYZ end)
+    internal int CountCollisions(XYZ start, XYZ end)
     {
         double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
         if (start.DistanceTo(end) <= minOverlap)
@@ -148,7 +148,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
         _index.Visit(XyBox.FromUnordered(start.X, start.Y, end.X, end.Y), index =>
         {
-            if (Crosses(index, segment, options, minOverlap))
+            if (IntersectsHostSolids(index, segment, options, minOverlap))
             {
                 count++;
             }
@@ -157,7 +157,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return count;
     }
 
-    internal HashSet<long> CrossingIds(Line segment)
+    internal HashSet<long> CollectCrossingHostIds(Line segment)
     {
         var ids = new HashSet<long>();
         double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
@@ -167,7 +167,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         XyBox area = XyBox.FromUnordered(start.X, start.Y, end.X, end.Y);
         _index.Visit(area, index =>
         {
-            if (Crosses(index, segment, options, minOverlap))
+            if (IntersectsHostSolids(index, segment, options, minOverlap))
             {
                 ids.Add(ElementIdHelper.GetRaw(Hosts[index].Id));
             }
@@ -176,10 +176,10 @@ internal sealed class PlanHostSnapshot : IDisposable
         return ids;
     }
 
-    private bool Crosses(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)
+    private bool IntersectsHostSolids(int index, Line segment, SolidCurveIntersectionOptions options, double minOverlap)
     {
         double length = 0;
-        foreach (Solid solid in SolidsOf(index))
+        foreach (Solid solid in GetHostSolids(index))
         {
             try
             {
@@ -204,7 +204,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return false;
     }
 
-    private Solid[] SolidsOf(int index) => _solids[index] ??= LoadSolids(index);
+    private Solid[] GetHostSolids(int index) => _solids[index] ??= LoadSolids(index);
 
     internal void DropSolids()
     {
@@ -283,12 +283,12 @@ internal sealed class PlanHostSnapshot : IDisposable
         for (int i = 0; i < Hosts.Count; i++)
         {
             Host host = Hosts[i];
-            if (host.IsWall && !Participates(host, dimensionDirection))
+            if (host.IsWall && !CanReferenceWall(host, dimensionDirection))
             {
                 continue;
             }
 
-            _footprints[i] ??= Footprints(i);
+            _footprints[i] ??= GetHostFootprints(i);
             string source = $"{(host.IsWall ? "стена" : "колонна")} ElementId={host.Id}";
             foreach (LabelQuad frame in _footprints[i]!)
             {
@@ -299,22 +299,22 @@ internal sealed class PlanHostSnapshot : IDisposable
         return obstacles;
     }
 
-    private LabelQuad[] Footprints(int index)
+    private LabelQuad[] GetHostFootprints(int index)
     {
         Host host = Hosts[index];
         if (host.IsWall && host.LocationCurve is Line line)
         {
-            LabelQuad[]? section = SectionQuads(index, line);
+            LabelQuad[]? section = GetSectionFrames(index, line);
             if (section is not null)
             {
                 return section;
             }
         }
 
-        return [Footprint(host, _view)];
+        return [CreateHostFootprint(host, _view)];
     }
 
-    private LabelQuad[]? SectionQuads(int index, Line line)
+    private LabelQuad[]? GetSectionFrames(int index, Line line)
     {
         Host host = Hosts[index];
         if (CutElevation < host.ViewBox.Min.Z || CutElevation > host.ViewBox.Max.Z)
@@ -324,18 +324,18 @@ internal sealed class PlanHostSnapshot : IDisposable
 
         if (_view.Document.GetElement(host.Id) is Wall wall)
         {
-            LabelQuad[]? wallSection = WallSectionQuads(wall, line);
+            LabelQuad[]? wallSection = TryGetWallSectionFrames(wall, line);
             if (wallSection is not null)
             {
                 return wallSection;
             }
         }
 
-        LabelQuad[] solidSection = SolidSectionQuads(index, line);
+        LabelQuad[] solidSection = BuildSolidSectionFrames(index, line);
         return solidSection.Length > 0 ? solidSection : null;
     }
 
-    private LabelQuad[]? WallSectionQuads(Wall wall, Line line)
+    private LabelQuad[]? TryGetWallSectionFrames(Wall wall, Line line)
     {
         if (!wall.IsValidObject || wall.IsStackedWall || BoundaryWeightResolver.IsCurtain(wall))
         {
@@ -412,7 +412,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. result];
     }
 
-    private LabelQuad[] SolidSectionQuads(int index, Line line)
+    private LabelQuad[] BuildSolidSectionFrames(int index, Line line)
     {
         if (!TryPlanBasis(line.Direction, out XYZ axis, out XYZ up))
         {
@@ -421,7 +421,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         var spans = new List<(double A, double B)>();
         double minUp = double.PositiveInfinity;
         double maxUp = double.NegativeInfinity;
-        foreach (Solid solid in SolidsOf(index))
+        foreach (Solid solid in GetHostSolids(index))
         {
             FaceArray faces;
             try
@@ -500,7 +500,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. quads];
     }
 
-    private static LabelQuad Footprint(Host host, View view)
+    private static LabelQuad CreateHostFootprint(Host host, View view)
     {
         Outline section = host.Section;
         LabelQuad bounds = LabelQuad.FromBox(new XyBox(section.MinimumPoint.X, section.MinimumPoint.Y, section.MaximumPoint.X, section.MaximumPoint.Y));
@@ -524,7 +524,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         double maxUp = double.NegativeInfinity;
         using Options options = new() { View = view };
         using GeometryElement? geometry = element.get_Geometry(options);
-        foreach (XYZ point in Points(geometry))
+        foreach (XYZ point in EnumerateGeometryPoints(geometry))
         {
             double along = point.DotProduct(axis);
             double across = point.DotProduct(up);
@@ -543,7 +543,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return new LabelQuad(new LabelPoint(center.X, center.Y), new LabelPoint(axis.X, axis.Y), (maxAlong - minAlong) / 2, (maxUp - minUp) / 2);
     }
 
-    private static IEnumerable<XYZ> Points(GeometryElement? geometry)
+    private static IEnumerable<XYZ> EnumerateGeometryPoints(GeometryElement? geometry)
     {
         if (geometry is null)
         {
@@ -556,7 +556,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             {
                 Solid solid => solid.Edges.Cast<Edge>().SelectMany(edge => edge.Tessellate()),
                 Curve curve => curve.Tessellate(),
-                GeometryInstance instance => Points(instance.GetInstanceGeometry()),
+                GeometryInstance instance => EnumerateGeometryPoints(instance.GetInstanceGeometry()),
                 _ => [],
             };
             foreach (XYZ point in points)
@@ -566,8 +566,8 @@ internal sealed class PlanHostSnapshot : IDisposable
         }
     }
 
-    private static bool Hits(Host host, Outline area, XYZ lineDirection) =>
-        host.Section.Intersects(area, 0) && (!host.IsWall || Participates(host, lineDirection));
+    private static bool IntersectsRelevantHost(Host host, Outline area, XYZ lineDirection) =>
+        host.Section.Intersects(area, 0) && (!host.IsWall || CanReferenceWall(host, lineDirection));
 
     private static bool IsDeadGeometry(Exception ex)
         => ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException;
@@ -585,7 +585,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return true;
     }
 
-    private static bool Participates(Host host, XYZ dimensionDirection)
+    private static bool CanReferenceWall(Host host, XYZ dimensionDirection)
         => host.WallAxes.Any(axis => LineDimensionWitness.IncludesHost(dimensionDirection, axis.End - axis.Start));
 
     private static IReadOnlyList<RoomBoundaryWallProbe.WallAxis> CollectColumnAxes(

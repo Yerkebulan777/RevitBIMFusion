@@ -79,9 +79,9 @@ public sealed class LabelRoomStayTests
 
     private static LabelLayoutResult RunWithBlockedLine(LayoutLabel label)
     {
-        LabelRole role = LabelClassifier.Classify([label])[0];
-        LabelQuad[] blocked = [.. LabelCandidates.Build(label, role).Where(candidate => candidate.Row == 0).Select(candidate => candidate.Frame)];
-        return LabelBatchLayout.Run([label], [blocked]);
+        LabelRole role = LabelClassifier.ClassifyLabels([label])[0];
+        LabelQuad[] blocked = [.. LabelCandidates.BuildCandidates(label, role).Where(candidate => candidate.Row == 0).Select(candidate => candidate.Frame)];
+        return LabelBatchLayout.ArrangeLabels([label], [blocked]);
     }
 
     private static LayoutLabel Chain(int id, int sequence, double x, double length) =>

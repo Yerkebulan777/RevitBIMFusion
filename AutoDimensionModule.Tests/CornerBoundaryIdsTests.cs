@@ -170,7 +170,7 @@ public sealed class CornerBoundaryIdsTests
     {
         XYZ direction = (end - start).Normalize();
         var normal = new XYZ(-direction.Y, direction.X, 0);
-        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.Of(start, end, direction, normal);
+        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.CreateAxisSpan(start, end, direction, normal);
         return new DimLine(direction, normal, span.AlongMin, span.AlongMax, span.PerpOffset, [])
         {
             TraceId = id,

@@ -14,18 +14,18 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public double ItemLength => ItemAlongMax - ItemAlongMin;
     public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
-    public double AxisPerp => Item.ShiftOpposes(Frame)
+    public double AxisPerp => Item.HasOpposingShift(Frame)
         ? MidPerpOffset
         : Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
-    public (double Perp, RoomLineCornerJoin.AxisSpan Span) LoserAxis()
+    public (double Perp, RoomLineCornerJoin.AxisSpan Span) GetLowerPriorityAxis()
     {
-        int order = RoomMergePair.SmallCompare(Frame, Item);
+        int order = RoomMergePair.CompareSmallRoomPriority(Frame, Item);
         bool frameLoses = order > 0;
         if (frameLoses)
         {
             double framePerp = Frame.PerpOffset;
-            RoomLineCornerJoin.AxisSpan frameSpan = SpanAt(framePerp);
+            RoomLineCornerJoin.AxisSpan frameSpan = CreateSpanAtOffset(framePerp);
             return (framePerp, frameSpan);
         }
 
@@ -35,29 +35,29 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
         return (itemPerp, itemSpan);
     }
 
-    public RoomLineCornerJoin.AxisSpan SpanAt(double perpOffset)
+    public RoomLineCornerJoin.AxisSpan CreateSpanAtOffset(double perpOffset)
         => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
 
     public RoomLineCornerJoin.AxisSpan ItemSpan
         => new(Frame.Direction, Frame.ShiftNormal, ItemAlongMin, ItemAlongMax, ItemPerpOffset);
 
-    public bool ParallelWithin(double perpMaxMm)
+    public bool AreParallelWithinGap(double perpMaxMm)
         => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
             && UnitManager.WholeMmWithin(Frame.PerpOffset, ItemPerpOffset, perpMaxMm);
 
-    public bool SameShiftWithin(double perpMaxMm) => ParallelWithin(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
+    public bool HaveSameShiftWithinGap(double perpMaxMm) => AreParallelWithinGap(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
 
-    public double ByShift(double sameShiftMm) => Item.ShiftOpposes(Frame) ? sameShiftMm / 2.0 : sameShiftMm;
+    public double GetGapLimitForShift(double sameShiftMm) => Item.HasOpposingShift(Frame) ? sameShiftMm / 2.0 : sameShiftMm;
 
-    public bool ParallelWithinByShift(double sameShiftMm) => ParallelWithin(ByShift(sameShiftMm));
+    public bool AreParallelWithinShiftLimit(double sameShiftMm) => AreParallelWithinGap(GetGapLimitForShift(sameShiftMm));
 
     public bool CoversItem(double slackMm)
         => CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);
 
-    public bool SameEnds(double slackMm)
+    public bool HaveMatchingEnds(double slackMm)
         => CoversItem(slackMm) && CoversShortLine(ItemAlongMin, ItemAlongMax, Frame.AlongMin, Frame.AlongMax, slackMm);
 
-    public bool AlongConnected(double gapFt)
+    public bool AreAlongRangesConnected(double gapFt)
         => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
 
     private static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)
@@ -68,7 +68,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
             && UnitManager.FootToWholeMm(shortAlongMax - wallMax) <= slackMm;
     }
 
-    public static MergeFrame Of(DimLine left, DimLine right)
+    public static MergeFrame Create(DimLine left, DimLine right)
     {
         (DimLine frame, DimLine item) = right.Length > left.Length ? (right, left) : (left, right);
         (double itemAlongMin, double itemAlongMax, double itemPerpOffset) = item.ProjectInto(frame);
@@ -80,7 +80,7 @@ internal static class RoomMergePair
 {
     internal const double CollinearSameLineMm = 50;
 
-    internal static int SmallCompare(DimLine line, DimLine sibling)
+    internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
     {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
         if (byScore != 0)
@@ -92,51 +92,51 @@ internal static class RoomMergePair
         return byLength != 0 ? byLength : DimLine.CompareTieBreak(line, sibling);
     }
 
-    internal static RoomLineCornerJoin.AxisSpan PreferredInside(MergeFrame pair)
-        => pair.Item.ShiftOpposes(pair.Frame)
-            ? pair.LoserAxis().Span
-            : pair.SpanAt(pair.AxisPerp);
+    internal static RoomLineCornerJoin.AxisSpan GetPreferredInsideAxis(MergeFrame pair)
+        => pair.Item.HasOpposingShift(pair.Frame)
+            ? pair.GetLowerPriorityAxis().Span
+            : pair.CreateSpanAtOffset(pair.AxisPerp);
 
-    internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) WallRuledAxis(
+    internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) ChooseWallConstrainedAxis(
         MergeFrame pair,
         RoomLineCornerJoin.AxisSpan preferred,
         IReadOnlyList<PlanWallAxes.Axis> walls,
         ILookup<long, PlanWallAxes.Axis> own,
         bool allowShift)
     {
-        if (pair.ParallelWithin(CollinearSameLineMm))
+        if (pair.AreParallelWithinGap(CollinearSameLineMm))
         {
             return (preferred, false, string.Empty);
         }
 
-        if (OwnWallMiss(pair, preferred.PerpOffset, own) is string ownMiss)
+        if (GetOwnWallRejectionReason(pair, preferred.PerpOffset, own) is string ownMiss)
         {
             return (null, false, ownMiss);
         }
 
-        if (NearWallBlock(pair, preferred, walls) is not PlanWallAxes.ParallelWallBlock block)
+        if (FindNearbyWallBlock(pair, preferred, walls) is not PlanWallAxes.ParallelWallBlock block)
         {
             return (preferred, false, string.Empty);
         }
 
-        if (AxisOnLine(pair, walls, own) is RoomLineCornerJoin.AxisSpan onLine)
+        if (FindValidOriginalAxis(pair, walls, own) is RoomLineCornerJoin.AxisSpan onLine)
         {
             return (onLine, false, string.Empty);
         }
 
         (RoomLineCornerJoin.AxisSpan? shiftedAxis, string? shiftWhy) = allowShift
-            ? ShiftFromWall(pair, block, walls, own)
+            ? TryShiftAwayFromWall(pair, block, walls, own)
             : (null, null);
         if (shiftedAxis is RoomLineCornerJoin.AxisSpan shifted)
         {
             return (shifted, true, string.Empty);
         }
 
-        string text = NearWallText(block);
+        string text = DescribeNearbyWallBlock(block);
         return (null, false, shiftWhy is null ? text : text + ", shift " + shiftWhy);
     }
 
-    internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) ShiftFromWall(
+    internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) TryShiftAwayFromWall(
         MergeFrame pair,
         PlanWallAxes.ParallelWallBlock block,
         IReadOnlyList<PlanWallAxes.Axis> walls,
@@ -156,23 +156,23 @@ internal static class RoomMergePair
         bool frameNear = frameFaces && frameMm < DimensionThresholds.MergeWallAxisMinMm;
         bool itemNear = itemFaces && itemMm < DimensionThresholds.MergeWallAxisMinMm;
 
-        if ((frameFaces && InBand(frameMm)) || (itemFaces && InBand(itemMm)) || !(frameNear || itemNear))
+        if ((frameFaces && IsGapInShiftBand(frameMm)) || (itemFaces && IsGapInShiftBand(itemMm)) || !(frameNear || itemNear))
         {
             return (null, null);
         }
 
-        int side = shiftSide ?? (pair.Item.ShiftOpposes(pair.Frame)
-            ? OpposeShiftSide(pair, walls)
+        int side = shiftSide ?? (pair.Item.HasOpposingShift(pair.Frame)
+            ? ChooseOpposingShiftSide(pair, walls)
             : pair.MidPerpOffset < wallPerp ? -1 : 1);
         double shiftedPerp = wallPerp + side * UnitManager.MmToFoot(DimensionThresholds.MergeWallAxisHardMinMm);
-        RoomLineCornerJoin.AxisSpan shifted = pair.SpanAt(shiftedPerp);
-        string? axisWhy = AxisMiss(pair, shifted, walls, own);
+        RoomLineCornerJoin.AxisSpan shifted = pair.CreateSpanAtOffset(shiftedPerp);
+        string? axisWhy = GetAxisRejectionReason(pair, shifted, walls, own);
         if (axisWhy is not null)
         {
             return (null, axisWhy);
         }
 
-        if (NearOtherParallelWall(shifted, pair.Frame.Span, pair.ItemSpan, wallPerp, walls) is PlanWallAxes.Axis other)
+        if (FindNearbyParallelWall(shifted, pair.Frame.Span, pair.ItemSpan, wallPerp, walls) is PlanWallAxes.Axis other)
         {
             return (null, "other-wall " + other.HostId);
         }
@@ -180,11 +180,11 @@ internal static class RoomMergePair
         return (shifted, null);
     }
 
-    internal static string? PlanAxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis,
+    internal static string? GetPlanAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis,
         IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
-        => pair.ParallelWithin(CollinearSameLineMm) ? null : AxisMiss(pair, axis, walls, own);
+        => pair.AreParallelWithinGap(CollinearSameLineMm) ? null : GetAxisRejectionReason(pair, axis, walls, own);
 
-    internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) ShiftPlanAxis(
+    internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) TryShiftPlanAxis(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan middle, IReadOnlyList<PlanWallAxes.Axis> walls,
         ILookup<long, PlanWallAxes.Axis> own, int side)
     {
@@ -193,13 +193,13 @@ internal static class RoomMergePair
         double near = side > 0 ? Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset) : Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
         foreach (double perp in new[] { far, middle.PerpOffset, near }.Distinct())
         {
-            if (NearWallBlock(pair, pair.SpanAt(perp), walls) is not PlanWallAxes.ParallelWallBlock block)
+            if (FindNearbyWallBlock(pair, pair.CreateSpanAtOffset(perp), walls) is not PlanWallAxes.ParallelWallBlock block)
             {
                 continue;
             }
 
-            (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = ShiftFromWall(pair, block, walls, own, side);
-            if (shifted is RoomLineCornerJoin.AxisSpan axis && PlanAxisMiss(pair, axis, walls, own) is null)
+            (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = TryShiftAwayFromWall(pair, block, walls, own, side);
+            if (shifted is RoomLineCornerJoin.AxisSpan axis && GetPlanAxisRejectionReason(pair, axis, walls, own) is null)
             {
                 return (axis, null);
             }
@@ -210,16 +210,16 @@ internal static class RoomMergePair
         return (null, why);
     }
 
-    internal static string? OwnWallMiss(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
-        => OwnWallAxisMiss(
-            WallsOf(pair.Frame, own),
-            WallsOf(pair.Item, own),
+    internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
+        => GetPairWallDistanceRejection(
+            EnumerateOwnWalls(pair.Frame, own),
+            EnumerateOwnWalls(pair.Item, own),
             pair.Frame.ShiftNormal,
             newPerp,
             pair.Frame.TraceId,
             pair.Item.TraceId);
 
-    internal static string? OwnWallAxisMiss(
+    internal static string? GetPairWallDistanceRejection(
         IEnumerable<PlanWallAxes.Axis> frameWalls,
         IEnumerable<PlanWallAxes.Axis> itemWalls,
         XYZ shiftNormal,
@@ -228,23 +228,23 @@ internal static class RoomMergePair
         int itemTraceId)
     {
         double limitMm = DimensionThresholds.OwnWallMaxMm;
-        return OwnWallAxisMissOne(frameWalls, shiftNormal, newPerp, limitMm, frameTraceId)
-            ?? OwnWallAxisMissOne(itemWalls, shiftNormal, newPerp, limitMm, itemTraceId);
+        return GetWallDistanceRejection(frameWalls, shiftNormal, newPerp, limitMm, frameTraceId)
+            ?? GetWallDistanceRejection(itemWalls, shiftNormal, newPerp, limitMm, itemTraceId);
     }
 
-    private static string? OwnWallAxisMissOne(
+    private static string? GetWallDistanceRejection(
         IEnumerable<PlanWallAxes.Axis> walls, XYZ shiftNormal, double newPerp, double limitMm, int traceId)
-        => PlanWallAxes.FarOwnWall(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
-            ? "wall-axis #" + traceId + " " + wall.HostId + " " + DimLineLogText.WholeMm(Math.Abs(gap)) + ">" + DimLineLogText.Mm(limitMm)
+        => PlanWallAxes.FindOwnWallBeyondLimit(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
+            ? "wall-axis #" + traceId + " " + wall.HostId + " " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(gap)) + ">" + DimLineLogText.FormatMillimeters(limitMm)
             : null;
 
-    private static IEnumerable<PlanWallAxes.Axis> WallsOf(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
+    private static IEnumerable<PlanWallAxes.Axis> EnumerateOwnWalls(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
         => line.BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)]);
 
-    internal static double? OwnWallOrNull(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
+    internal static double? FindFarthestOwnWallGap(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
         double? farthest = null;
-        foreach (PlanWallAxes.Axis wall in WallsOf(line, own))
+        foreach (PlanWallAxes.Axis wall in EnumerateOwnWalls(line, own))
         {
             if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
             {
@@ -258,67 +258,67 @@ internal static class RoomMergePair
         return farthest is double distance ? DimLineScore.OwnWallShare(UnitManager.FootToWholeMm(distance)) : null;
     }
 
-    private static RoomLineCornerJoin.AxisSpan? AxisOnLine(
+    private static RoomLineCornerJoin.AxisSpan? FindValidOriginalAxis(
         MergeFrame pair,
         IReadOnlyList<PlanWallAxes.Axis> walls,
         ILookup<long, PlanWallAxes.Axis> own)
-        => AxisIfFree(pair, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own)
-            ?? AxisIfFree(pair, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own);
+        => FindValidAxisAtOffset(pair, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own)
+            ?? FindValidAxisAtOffset(pair, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own);
 
-    private static RoomLineCornerJoin.AxisSpan? AxisIfFree(
+    private static RoomLineCornerJoin.AxisSpan? FindValidAxisAtOffset(
         MergeFrame pair,
         double perp,
         IReadOnlyList<PlanWallAxes.Axis> walls,
         ILookup<long, PlanWallAxes.Axis> own)
     {
-        RoomLineCornerJoin.AxisSpan axis = pair.SpanAt(perp);
-        return AxisMiss(pair, axis, walls, own) is null ? axis : null;
+        RoomLineCornerJoin.AxisSpan axis = pair.CreateSpanAtOffset(perp);
+        return GetAxisRejectionReason(pair, axis, walls, own) is null ? axis : null;
     }
 
-    private static PlanWallAxes.ParallelWallBlock? NearWallBlock(
+    private static PlanWallAxes.ParallelWallBlock? FindNearbyWallBlock(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
-        => PlanWallAxes.BlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
+        => PlanWallAxes.FindBlockingParallelWall(axis, pair.Frame.Span, pair.ItemSpan, walls, DimensionThresholds.MergeWallAxisMinMm, DimensionThresholds.MergeWallAxisHardMinMm);
 
-    private static int OpposeShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
+    private static int ChooseOpposingShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        RoomLineCornerJoin.AxisSpan middle = pair.SpanAt(pair.MidPerpOffset);
-        return PlanWallAxes.AxisGapMm(middle.Reversed, walls) > PlanWallAxes.AxisGapMm(middle, walls) ? -1 : 1;
+        RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
+        return PlanWallAxes.MeasureAxisGapMm(middle.Reversed, walls) > PlanWallAxes.MeasureAxisGapMm(middle, walls) ? -1 : 1;
     }
 
-    internal static (int Side, string Note) OpposeSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static (int Side, string Note) ChooseOpposingSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        RoomLineCornerJoin.AxisSpan middle = pair.SpanAt(pair.MidPerpOffset);
+        RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
         RoomLineCornerJoin.AxisSpan back = middle.Reversed;
-        int frontMm = PlanWallAxes.AxisMeanGapMm(middle, walls);
-        int backMm = PlanWallAxes.AxisMeanGapMm(back, walls);
+        int frontMm = PlanWallAxes.MeasureMeanAxisGapMm(middle, walls);
+        int backMm = PlanWallAxes.MeasureMeanAxisGapMm(back, walls);
         int upLeft = DimLine.CompareShiftDirection(middle.ShiftNormal, back.ShiftNormal);
         bool priority = upLeft != 0 && (upLeft > 0 ? backMm : frontMm) > DimensionThresholds.MergePreferredNormalMinDepthMm;
         bool flip = priority ? upLeft > 0 : backMm > frontMm;
         string cmp = priority ? "priority->" : flip ? "<" : "<=";
         return flip
-            ? (-1, DimLineLogText.Oppose(middle.ShiftNormal, frontMm, back.ShiftNormal, backMm, cmp))
-            : (1, DimLineLogText.Oppose(back.ShiftNormal, backMm, middle.ShiftNormal, frontMm, cmp));
+            ? (-1, DimLineLogText.FormatOpposingShifts(middle.ShiftNormal, frontMm, back.ShiftNormal, backMm, cmp))
+            : (1, DimLineLogText.FormatOpposingShifts(back.ShiftNormal, backMm, middle.ShiftNormal, frontMm, cmp));
     }
 
-    private static string? AxisMiss(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
+    private static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
     {
-        if (OwnWallMiss(pair, axis.PerpOffset, own) is string ownMiss)
+        if (GetOwnWallRejectionReason(pair, axis.PerpOffset, own) is string ownMiss)
         {
             return ownMiss;
         }
 
-        if (NearWallBlock(pair, axis, walls) is PlanWallAxes.ParallelWallBlock block)
+        if (FindNearbyWallBlock(pair, axis, walls) is PlanWallAxes.ParallelWallBlock block)
         {
-            return NearWallText(block);
+            return DescribeNearbyWallBlock(block);
         }
 
         return null;
     }
 
-    private static string NearWallText(PlanWallAxes.ParallelWallBlock block)
-        => "near-wall " + block.Wall.HostId + " " + DimLineLogText.WholeMm(Math.Abs(block.Gap)) + "<" + block.BoundMm;
+    private static string DescribeNearbyWallBlock(PlanWallAxes.ParallelWallBlock block)
+        => "near-wall " + block.Wall.HostId + " " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(block.Gap)) + "<" + block.BoundMm;
 
-    private static PlanWallAxes.Axis? NearOtherParallelWall(
+    private static PlanWallAxes.Axis? FindNearbyParallelWall(
         RoomLineCornerJoin.AxisSpan shifted,
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
@@ -348,7 +348,7 @@ internal static class RoomMergePair
         return null;
     }
 
-    private static bool InBand(double gapMm)
+    private static bool IsGapInShiftBand(double gapMm)
         => gapMm > DimensionThresholds.MergeWallAxisHardMinMm && gapMm < DimensionThresholds.MergeWallAxisMinMm;
 
 }

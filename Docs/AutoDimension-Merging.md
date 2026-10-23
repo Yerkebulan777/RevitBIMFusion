@@ -81,14 +81,14 @@
 
 В логе `wall-axis #<линия> <Id стены> <зазор>><порог>`: зазор дальше порога. На 10 строка содержит номера пары. На 12 этой проверки нет.
 
-В коде — `RoomMergePair.OwnWallMiss` / `OwnWallAxisMiss` (`DimensionThresholds.OwnWallMaxMm`). На 08 и в торцах 10 — `RoomLineMerger.TryMergeInside` → `RoomMergePair.WallRuledAxis`; на 11 — `RoomLineMerger.TryBuildAwayFromWall` → `PlanAxisMiss` / `ShiftPlanAxis`. Проход пар 10 проверяет остающуюся ось через `RoomBoundaryFilter.KeptAxisMiss`.
+В коде — `RoomMergePair.GetOwnWallRejectionReason` / `OwnWallAxisMiss` (`DimensionThresholds.OwnWallMaxMm`). На 08 и в торцах 10 — `RoomLineMerger.TryMergeInside` → `RoomMergePair.ChooseWallConstrainedAxis`; на 11 — `RoomLineMerger.TryBuildAwayFromWall` → `PlanAxisMiss` / `ShiftPlanAxis`. Проход пар 10 проверяет остающуюся ось через `RoomBoundaryFilter.KeptAxisMiss`.
 
 ## Где менять правила
 
 | Изменение | Код | Описание |
 |---|---|---|
 | Пара и склейка 08/10 | `RoomLineMerger.TryMergeInside`, `RoomBoundaryFilter` | [08](AutoDimension-Rooms.md#08-склейка-линий-помещения), [10](AutoDimension-Rooms.md#10-пары-малого-помещения) |
-| Допуск, вид и сосед на 11 | `RoomLineMerger.GapMiss`, `MergePerpLimit`, `TryJoin`, `Merge` | [11](AutoDimension-Rooms.md#11-склейка-по-всему-плану) |
-| Исходная и запасная ось | `RoomMergePair.PreferredInside`, `WallRuledAxis` (08/10); `PlanAxisMiss`, `ShiftPlanAxis` (11) | [Ось](AutoDimension-Rooms.md#ось-и-нормаль-результата), [стеновой шлюз](#не-ближе-стены-вдоль-линии) |
+| Допуск, вид и сосед на 11 | `RoomLineMerger.GetGapRejectionReason`, `MergePerpLimit`, `TryJoin`, `Merge` | [11](AutoDimension-Rooms.md#11-склейка-по-всему-плану) |
+| Исходная и запасная ось | `RoomMergePair.GetPreferredInsideAxis`, `WallRuledAxis` (08/10); `PlanAxisMiss`, `ShiftPlanAxis` (11) | [Ось](AutoDimension-Rooms.md#ось-и-нормаль-результата), [стеновой шлюз](#не-ближе-стены-вдоль-линии) |
 | Коэффициенты линии/пары и упаковка текста | `DimLineScore`, `DimPairScore`, `PairTextPacking` | [Счёт](AutoDimension-Model.md#счёт-dimlinescore) |
 | Порог или его подпись в Settings | `DimensionThresholds`, `DimensionSettingsCatalog.Items` | Порог рядом с соответствующим правилом; [порядок обновления](AutoDimension.md#как-обновлять-документацию) |

@@ -7,7 +7,7 @@ internal static class PlanOutline
     private const double Epsilon = 1e-7;
     private const double ZHalfExtent = 5.0;
 
-    internal static Outline FromLine(XYZ start, XYZ end, double alongMargin, double perpendicularMargin, double cutZ)
+    internal static Outline CreateAroundLine(XYZ start, XYZ end, double alongMargin, double perpendicularMargin, double cutZ)
     {
         double deltaX = end.X - start.X;
         double deltaY = end.Y - start.Y;
@@ -21,10 +21,10 @@ internal static class PlanOutline
         XYZ halfAcross = across * perpendicularMargin;
         double extentX = Math.Abs(halfAlong.X) + Math.Abs(halfAcross.X);
         double extentY = Math.Abs(halfAlong.Y) + Math.Abs(halfAcross.Y);
-        return FromXy(centerX - extentX, centerY - extentY, centerX + extentX, centerY + extentY, cutZ);
+        return CreateFromBounds(centerX - extentX, centerY - extentY, centerX + extentX, centerY + extentY, cutZ);
     }
 
-    internal static Outline FromXy(double minX, double minY, double maxX, double maxY, double cutZ)
+    internal static Outline CreateFromBounds(double minX, double minY, double maxX, double maxY, double cutZ)
     {
         if (minX > maxX)
         {

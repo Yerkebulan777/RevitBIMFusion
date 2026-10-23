@@ -32,7 +32,7 @@ public sealed class LabelAlongPreferenceTests
             Label(2, 2, 9, 0.7) with { CharCount = 3 },
             Label(3, 3, 20, 10),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.Equal(0, roles[1].StackGroupId);
@@ -49,7 +49,7 @@ public sealed class LabelAlongPreferenceTests
     public void ShortGroupEndsNextToLongShiftTowardThatLong()
     {
         LayoutLabel[] chain = RoomlessShortsAroundLong();
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.Equal(AlongDirection.Negative, roles[4].AlongPreference);
@@ -76,7 +76,7 @@ public sealed class LabelAlongPreferenceTests
             Roomless(Label(3, 3, 9.4, 0.7) with { CharCount = 2 }),
             Label(4, 4, 20, 10),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[3].AlongPreference);
@@ -97,7 +97,7 @@ public sealed class LabelAlongPreferenceTests
             Label(1, 1, x + 0.35, 0.7),
             Label(2, 2, x + 0.7 + (after * 0.5), after),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         var expectedRole = new LabelRole(LabelKind.LineShort, AlongDirection.Both, expected) { LineDirections = expected };
         Assert.Equal(expectedRole, roles[1]);
 
@@ -118,7 +118,7 @@ public sealed class LabelAlongPreferenceTests
             Label(2, 2, 10.7, 10),
             Label(3, 3, 20, 10),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         var expectedRole = new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Negative) { LineDirections = AlongDirection.Negative };
         Assert.Equal(expectedRole, roles[1]);
     }
@@ -148,7 +148,7 @@ public sealed class LabelAlongPreferenceTests
                 : Label(sequence, sequence, sequence * 12, 10));
         }
 
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[first].AlongPreference);
         Assert.Equal(expected, roles[first + 1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[first + 2].AlongPreference);
@@ -169,7 +169,7 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 9.4, 0.7) with { CharCount = after },
             Label(4, 4, 20, 10),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(expected, roles[2].AlongPreference);
         int neighbor = expected == AlongDirection.Negative ? 1 : 3;
         Assert.True(roles[2].StackGroupId > 0);
@@ -205,7 +205,7 @@ public sealed class LabelAlongPreferenceTests
 
         int towardFit = groupAtEnd ? 1 : 2;
         int middle = groupAtEnd ? 2 : 1;
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         AlongDirection toFit = groupAtEnd ? AlongDirection.Negative : AlongDirection.Positive;
         AlongDirection toEdge = groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative;
         Assert.Equal(toFit, roles[towardFit].AlongPreference);
@@ -228,7 +228,7 @@ public sealed class LabelAlongPreferenceTests
             Label(2, 2, 11.05, 0.7) with { CharCount = 3 },
             Label(3, 3, 11.8, 0.8) with { CharCount = 3 },
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(LabelKind.RowShort, roles[1].Kind);
         Assert.Equal(AlongDirection.Negative, roles[1].LineDirections);
         Assert.Equal(AlongDirection.None, roles[1].Directions);
@@ -276,7 +276,7 @@ public sealed class LabelAlongPreferenceTests
             Label(2, 2, 18.7, 16),
         ];
         IReadOnlyList<LabelQuad> empty = [];
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, [empty, [.. obstacles.Select(LabelQuad.FromBox)], empty]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, [.. obstacles.Select(LabelQuad.FromBox)], empty]);
         Assert.Equal(0, result.UnresolvedCount);
         return result.Placements[1]!;
     }

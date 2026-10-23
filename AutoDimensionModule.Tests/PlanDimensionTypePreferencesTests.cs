@@ -38,16 +38,16 @@ public sealed class PlanDimensionTypePreferencesTests : IDisposable
     public void IndexOfNameSelectsSavedTypeWhenPresent()
     {
         string[] types = ["A", "B", "C"];
-        Assert.Equal(2, DimensionAlgorithmSettings.IndexOfName(types, "C"));
+        Assert.Equal(2, DimensionAlgorithmSettings.FindSavedTypeIndex(types, "C"));
     }
 
     [Fact]
     public void IndexOfNameFallsBackToFirstWhenSavedTypeIsAbsent()
     {
         string[] types = ["A", "B"];
-        Assert.Equal(0, DimensionAlgorithmSettings.IndexOfName(types, "Missing"));
-        Assert.Equal(0, DimensionAlgorithmSettings.IndexOfName(types, null));
-        Assert.Equal(0, DimensionAlgorithmSettings.IndexOfName(types, ""));
+        Assert.Equal(0, DimensionAlgorithmSettings.FindSavedTypeIndex(types, "Missing"));
+        Assert.Equal(0, DimensionAlgorithmSettings.FindSavedTypeIndex(types, null));
+        Assert.Equal(0, DimensionAlgorithmSettings.FindSavedTypeIndex(types, ""));
     }
 
     [Fact]

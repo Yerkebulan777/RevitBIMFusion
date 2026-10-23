@@ -122,7 +122,7 @@ public sealed class LabelQuadRotationTests
     }
 
     private static LabelLayoutResult Run(LayoutLabel[] labels, LabelQuad[] walls) =>
-        LabelBatchLayout.Run(labels, Enumerable.Repeat<IReadOnlyList<LabelQuad>>(walls, labels.Length).ToArray());
+        LabelBatchLayout.ArrangeLabels(labels, Enumerable.Repeat<IReadOnlyList<LabelQuad>>(walls, labels.Length).ToArray());
 
     private static LabelQuad RandomQuad(Random random) =>
         new(

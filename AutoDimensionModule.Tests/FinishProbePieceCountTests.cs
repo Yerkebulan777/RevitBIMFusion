@@ -13,5 +13,5 @@ public sealed class FinishProbePieceCountTests
     [InlineData(2500, 1000, 3)]
     [InlineData(2210, 0, 1)]
     public void PieceCountSplitsLongChordNearStep(double lengthMm, double stepMm, int expected)
-        => Assert.Equal(expected, DimensionThresholds.FinishProbePieceCount(lengthMm, stepMm));
+        => Assert.Equal(expected, DimensionThresholds.CalculateProbePieceCount(lengthMm, stepMm));
 }

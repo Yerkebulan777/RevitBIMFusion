@@ -10,7 +10,7 @@ public sealed class LabelSlotSidePreferenceTests
     {
         LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
-        List<LabelCandidate> slots = [.. LabelCandidates.Build(label, role)];
+        List<LabelCandidate> slots = [.. LabelCandidates.BuildCandidates(label, role)];
 
         LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
         LabelCandidate oppositeNear = slots.First(c => c.Side < 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
@@ -23,7 +23,7 @@ public sealed class LabelSlotSidePreferenceTests
     {
         LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
-        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate own = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
         LabelCandidate opposite = slots.First(c => c.Side < 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
@@ -35,7 +35,7 @@ public sealed class LabelSlotSidePreferenceTests
     {
         LayoutLabel label = RowShortLabel() with { DefaultPosition = new LabelPoint(0, 0.5) };
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
-        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate own = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
         LabelCandidate opposite = slots.First(c => c.Side < 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
@@ -47,7 +47,7 @@ public sealed class LabelSlotSidePreferenceTests
     {
         LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
-        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
         LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxRows && c.Step == 1 && c.AlongShift > 0);
@@ -59,7 +59,7 @@ public sealed class LabelSlotSidePreferenceTests
     {
         LayoutLabel label = RowShortLabel() with { StaysInRoom = point => Math.Abs(point.X) > 2.75 };
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
-        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate nearOutside = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == 2 && c.AlongShift > 0);
         LabelCandidate lastInside = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
@@ -75,7 +75,7 @@ public sealed class LabelSlotSidePreferenceTests
     {
         LayoutLabel label = RowShortLabel() with { StaysInRoom = point => point.X > 0, RoomAlong = segmentCenterOutsideRoom ? AlongDirection.Positive : AlongDirection.None };
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative);
-        IReadOnlyList<LabelCandidate> slots = LabelCandidates.Build(label, role);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate preferredOutside = slots.First(c => !c.IsLineFallback && c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift < 0);
         LabelCandidate otherInside = slots.First(c => !c.IsLineFallback && c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
@@ -93,7 +93,7 @@ public sealed class LabelSlotSidePreferenceTests
     [InlineData(new[] { false, true, false }, 0, true)]
     public void RoomNearbyChecksSegmentAndChainNeighbours(bool[] inRoom, int sequence, bool expected)
     {
-        Assert.Equal(expected, LabelRoomAlongProbe.RoomNearby(inRoom, [0, 1, 2], sequence));
+        Assert.Equal(expected, LabelRoomAlongProbe.IsRoomNearby(inRoom, [0, 1, 2], sequence));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class LabelSlotSidePreferenceTests
             Short(2, 1.4, 2) with { StaysInRoom = null },
             Fit(3, 5.0, 10),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[0].AlongPreference);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.True(roles[0].StackGroupId > 0);

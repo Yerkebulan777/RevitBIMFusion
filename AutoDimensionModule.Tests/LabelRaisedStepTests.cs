@@ -27,7 +27,7 @@ public sealed class LabelRaisedStepTests
             obstacles.Add(new(postInner, -20, postOuter, -1.1));
         }
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
 
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
@@ -51,11 +51,11 @@ public sealed class LabelRaisedStepTests
         ];
 
         var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, role);
         LabelCandidate farOwn = Assert.Single(candidates, candidate => candidate.Row == 1 && candidate.Side == 1 && candidate.Step == LabelLayoutConfig.MaxAlongSteps && candidate.AlongShift > 0);
         Assert.All(obstacles, obstacle => Assert.False(farOwn.Box.Intersects(obstacle)));
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
         Assert.Equal(-1, chosen.Side);
@@ -74,7 +74,7 @@ public sealed class LabelRaisedStepTests
         LabelKind kind = terminal ? LabelKind.LineShort : LabelKind.RowShort;
         var role = new LabelRole(kind, AlongDirection.Both);
 
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.Build(label, role);
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, role);
 
         foreach (double shift in new[] { 1.0, 3.0 })
         {
@@ -99,7 +99,7 @@ public sealed class LabelRaisedStepTests
             new(-20, 1.2, 20, 20),
         ];
 
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
         AssertOppositeInner(result, 0, obstacles);
     }
 
@@ -116,7 +116,7 @@ public sealed class LabelRaisedStepTests
             new(-20, 1.2, 20, 20),
         ];
 
-        LabelLayoutResult result = LabelBatchLayout.Run([fit, terminal], [[], [.. obstacles.Select(LabelQuad.FromBox)]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([fit, terminal], [[], [.. obstacles.Select(LabelQuad.FromBox)]]);
         AssertOppositeInner(result, 1, obstacles);
     }
 

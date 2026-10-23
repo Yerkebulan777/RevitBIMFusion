@@ -8,7 +8,7 @@ internal static class DimensionReferenceDensity
 
     internal readonly record struct Profile(double StepMm, int CrowdedCount);
 
-    internal static Profile Measure(IReadOnlyList<double> alongMm, double criticalStepMm)
+    internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm, double criticalStepMm)
     {
         if (alongMm.Count < 2)
         {
@@ -58,9 +58,9 @@ internal static class DimensionReferenceDensity
         return new Profile(step, crowdedCount);
     }
 
-    internal static Profile Measure(IReadOnlyList<double> alongMm) => Measure(alongMm, DimensionThresholds.CriticalDensityStepMm);
+    internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm, DimensionThresholds.CriticalDensityStepMm);
 
-    internal static double StepMm(IReadOnlyList<double> alongMm) => Measure(alongMm).StepMm;
+    internal static double CalculateSpacingMm(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm).StepMm;
 
     internal static string FormatMm(double stepMm)
         => double.IsPositiveInfinity(stepMm) ? "∞" : stepMm.ToString("0", CultureInfo.InvariantCulture);

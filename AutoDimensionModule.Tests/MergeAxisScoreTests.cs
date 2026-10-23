@@ -28,7 +28,7 @@ public sealed class MergeAxisScoreTests
         {
             PackingResult = line => F(line, Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset) - target) < 1 ? 1 : -1),
         };
-        DimLine merged = Assert.Single(RoomLineMerger.Merge([Line(7009805, 0, sign), Line(7009807, gap, sign)], Context(references)));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(7009805, 0, sign), Line(7009807, gap, sign)], Context(references)));
         Assert.Equal(target, UnitManager.FootToWholeMm(merged.PerpOffset));
         Assert.Equal(sign, merged.ShiftNormal.Y, 6);
         Assert.Equal([7009805L, 7009807L], merged.OwnBoundaryElementIds.Select(id => id.Value).Order());
@@ -51,7 +51,7 @@ public sealed class MergeAxisScoreTests
                 _ => 1 + near,
             }),
         };
-        DimLine merged = Assert.Single(RoomLineMerger.Merge([Line(1, 0), Line(2, 100)], Context(references)));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(references)));
         Assert.Equal(expected, UnitManager.FootToWholeMm(merged.PerpOffset));
     }
 

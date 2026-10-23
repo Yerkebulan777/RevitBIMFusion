@@ -17,7 +17,7 @@ public sealed class PlanOutlineTests
         double x0, double y0, double x1, double y1, double alongMargin, double perpendicularMargin,
         double minX, double minY, double maxX, double maxY)
     {
-        var outline = PlanOutline.FromLine(new XYZ(x0, y0, -100), new XYZ(x1, y1, 100), alongMargin, perpendicularMargin, 7);
+        var outline = PlanOutline.CreateAroundLine(new XYZ(x0, y0, -100), new XYZ(x1, y1, 100), alongMargin, perpendicularMargin, 7);
 
         Assert.Equal(minX, outline.MinimumPoint.X, 9);
         Assert.Equal(minY, outline.MinimumPoint.Y, 9);

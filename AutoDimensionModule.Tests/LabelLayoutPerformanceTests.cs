@@ -46,7 +46,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     [Fact]
     public void IncrementalIndexFindsEveryExactConflictIncludingLeaders()
     {
-        var index = new PlanXyIndex(LabelLayoutConfig.SpatialCellSize(1));
+        var index = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(1));
         var placed = new List<LabelCandidate>();
         var random = new Random(881);
         for (int i = 0; i < 250; i++)
@@ -57,7 +57,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
                 Along = i % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
                 Normal = i % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
             };
-            LabelCandidate candidate = LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None))[i % 20];
+            LabelCandidate candidate = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.RowShort, AlongDirection.None))[i % 20];
             var found = new HashSet<int>();
             _ = index.Visit(candidate.Envelope.Expand(LabelLayoutConfig.GeometryTolerance), id =>
             {
@@ -99,17 +99,17 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             double y = random.Next(8) * 5;
             return new XyBox(x, y, x + 1, y + 4);
         }).ToArray();
-        Assert.All(LabelClassifier.Classify(labels), role => Assert.Equal(-1, role.GroupPartnerIndex));
+        Assert.All(LabelClassifier.ClassifyLabels(labels), role => Assert.Equal(-1, role.GroupPartnerIndex));
         Assert.Equal(Reference(labels, walls), Run(labels, walls).Placements);
     }
 
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<XyBox> walls)
     {
         LabelQuad[] quads = [.. walls.Select(LabelQuad.FromBox)];
-        LabelRole[] roles = LabelClassifier.Classify(labels);
-        LabelCandidate[] defaults = labels.Select(LabelCandidates.Default).ToArray();
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
+        LabelCandidate[] defaults = labels.Select(LabelCandidates.CreateDefaultCandidate).ToArray();
         int[] order = Enumerable.Range(0, labels.Length)
-            .OrderByDescending(i => LabelClassifier.IsFit(labels[i]))
+            .OrderByDescending(i => LabelClassifier.FitsOnSegment(labels[i]))
             .ThenBy(i => labels[i].ChainId)
             .ThenBy(i => roles[i].AlongPreference == AlongDirection.Negative)
             .ThenBy(i => roles[i].AlongPreference == AlongDirection.Negative ? labels[i].Sequence : -labels[i].Sequence)
@@ -120,11 +120,11 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         foreach (int i in order)
         {
             var cache = new Dictionary<string, LabelCandidate> { [defaults[i].CandidateKey] = defaults[i] };
-            LabelCandidate? chosen = LabelCandidates.Enumerate(labels[i], roles[i], cache)
+            LabelCandidate? chosen = LabelCandidates.EnumerateCandidates(labels[i], roles[i], cache)
                 .FirstOrDefault(candidate =>
                     !quads.Any(wall => candidate.Frame.Intersects(wall))
                     && !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
-            if (chosen is null && LabelClassifier.IsFit(labels[i]))
+            if (chosen is null && LabelClassifier.FitsOnSegment(labels[i]))
             {
                 chosen = defaults[i];
             }
@@ -141,7 +141,7 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     private static LabelLayoutResult Run(LayoutLabel[] labels, IReadOnlyList<XyBox> walls)
     {
         IReadOnlyList<LabelQuad> quads = [.. walls.Select(LabelQuad.FromBox)];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(quads, labels.Length).ToArray());
+        return LabelBatchLayout.ArrangeLabels(labels, Enumerable.Repeat(quads, labels.Length).ToArray());
     }
 
     private static LayoutLabel Label(int id, double x, double y, bool fit) =>

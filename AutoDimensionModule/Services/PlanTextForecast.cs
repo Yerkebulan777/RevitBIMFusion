@@ -13,7 +13,7 @@ internal static class PlanTextForecast
 
     internal readonly record struct Label(LabelPoint Origin, LabelPoint DefaultPosition, int CharCount, double Width, double Height, double Length);
 
-    internal static List<Label> Labels(ChainFact chain, LabelMetrics glyph)
+    internal static List<Label> BuildLabels(ChainFact chain, LabelMetrics glyph)
     {
         double[] along = [.. chain.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
         var normal = new LabelPoint(-chain.Dy, chain.Dx);
@@ -29,7 +29,7 @@ internal static class PlanTextForecast
             double midMm = (along[k] + along[k - 1]) / 2;
             LabelPoint origin = new LabelPoint(chain.Dx, chain.Dy) * UnitManager.MmToFoot(midMm) + normal * UnitManager.MmToFoot(chain.PerpMm);
             int chars = value.ToString(CultureInfo.InvariantCulture).Length;
-            LabelMetrics text = glyph.ForText(new VisibleText(chars, Overridden: false));
+            LabelMetrics text = glyph.WithVisibleTextWidth(new VisibleText(chars, Overridden: false));
             labels.Add(new Label(origin, origin + (normal * glyph.TextToLineDistance), chars, text.Width, text.Height, UnitManager.MmToFoot(along[k] - along[k - 1])));
         }
 
@@ -59,7 +59,7 @@ internal static class PlanTextForecast
 
         internal double BiasNormalMm => Compared == 0 ? 0 : _biasNormalMm / Compared;
 
-        internal void Add(int traceId, IReadOnlyList<Label> forecast, IReadOnlyList<LayoutLabel> fact)
+        internal void RecordChainComparison(int traceId, IReadOnlyList<Label> forecast, IReadOnlyList<LayoutLabel> fact)
         {
             Chains++;
             if (forecast.Count != fact.Count)
@@ -92,21 +92,21 @@ internal static class PlanTextForecast
                 else
                 {
                     _worst.Add((Math.Max(defaultMm, Math.Max(originMm, widthMm)),
-                        $"#{traceId}[{i}] origin={Format(originMm)} text={Format(defaultMm)} width={Format(widthMm)} chars={predicted.CharCount}→{actual.CharCount}"));
+                        $"#{traceId}[{i}] origin={FormatNumber(originMm)} text={FormatNumber(defaultMm)} width={FormatNumber(widthMm)} chars={predicted.CharCount}→{actual.CharCount}"));
                 }
             }
         }
 
-        internal string Summary()
+        internal string DescribeResults()
         {
-            string share = Compared == 0 ? "—" : Format(100.0 * Matched / Compared) + " %";
+            string share = Compared == 0 ? "—" : FormatNumber(100.0 * Matched / Compared) + " %";
             string worst = string.Join("; ", _worst.OrderByDescending(static item => item.DefaultMm).Take(WorstCount).Select(static item => item.Text));
             return $"Прогноз подписей (шаг 0): цепочек {Chains}, другое число подписей {CountMismatches}, подписей {Compared}, в допуске {Matched} ({share}), " +
-                $"символов не совпало {CharMismatches}; макс., мм: origin {Format(_maxOriginMm)}, текст {Format(_maxDefaultMm)}, ширина {Format(_maxWidthMm)}; " +
-                $"смещение текста факт−прогноз, мм: вдоль {Format(BiasAlongMm)}, поперёк {Format(BiasNormalMm)}" +
+                $"символов не совпало {CharMismatches}; макс., мм: origin {FormatNumber(_maxOriginMm)}, текст {FormatNumber(_maxDefaultMm)}, ширина {FormatNumber(_maxWidthMm)}; " +
+                $"смещение текста факт−прогноз, мм: вдоль {FormatNumber(BiasAlongMm)}, поперёк {FormatNumber(BiasNormalMm)}" +
                 (worst.Length == 0 ? string.Empty : "; худшие: " + worst);
         }
 
-        private static string Format(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+        private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
 }

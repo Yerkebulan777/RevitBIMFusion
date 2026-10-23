@@ -48,7 +48,7 @@ internal static class PlanLineDimensioner
 
         internal double CutZ { get; } = cutZ;
 
-        internal string StableKey(Reference reference, Document doc)
+        internal string GetStableReferenceKey(Reference reference, Document doc)
         {
             if (!_stableKeys.TryGetValue(reference, out string? key))
             {
@@ -59,7 +59,7 @@ internal static class PlanLineDimensioner
             return key;
         }
 
-        internal Reference? GridReference(Grid grid, View view)
+        internal Reference? GetGridReference(Grid grid, View view)
         {
             if (!_gridReferences.TryGetValue(grid.Id, out Reference? reference))
             {
@@ -71,7 +71,7 @@ internal static class PlanLineDimensioner
             return reference;
         }
 
-        internal IReadOnlyList<CachedFace> SideFaces(Wall wall)
+        internal IReadOnlyList<CachedFace> GetWallSideFaces(Wall wall)
         {
             if (_sideFaces.TryGetValue(wall.Id, out IReadOnlyList<CachedFace>? cached))
             {
@@ -83,7 +83,7 @@ internal static class PlanLineDimensioner
             {
                 if (wall.GetGeometryObjectFromReference(reference) is PlanarFace planar)
                 {
-                    faces.Add(FromPlanar(reference, planar, wall));
+                    faces.Add(CachePlanarFace(reference, planar, wall));
                 }
             }
 
@@ -91,7 +91,7 @@ internal static class PlanLineDimensioner
             return faces;
         }
 
-        internal IReadOnlyList<CachedFace> SolidFaces(Wall wall)
+        internal IReadOnlyList<CachedFace> GetWallSolidFaces(Wall wall)
         {
             if (_solidFaces.TryGetValue(wall.Id, out IReadOnlyList<CachedFace>? cached))
             {
@@ -115,8 +115,8 @@ internal static class PlanLineDimensioner
             {
                 if (host.IsWall && doc.GetElement(host.Id) is Wall wall)
                 {
-                    _ = SideFaces(wall);
-                    _ = SolidFaces(wall);
+                    _ = GetWallSideFaces(wall);
+                    _ = GetWallSolidFaces(wall);
                 }
             }
         }
@@ -141,7 +141,7 @@ internal static class PlanLineDimensioner
         List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
         IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
         string?[]? dropped = miss is null ? null : new string?[candidates.Count];
-        IReadOnlyList<int> kept = DimensionFacePick.Select(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
         if (miss is not null)
         {
             DimensionReferenceSelection.UpdateMissing(candidates, kept, dropped, miss, static candidate => candidate.RawId);
@@ -169,7 +169,7 @@ internal static class PlanLineDimensioner
             }
 
             int before = faces.Count;
-            string? skip = Witness(view, line, cache, rawId, faces);
+            string? skip = GetWitnessRejectionReason(view, line, cache, rawId, faces);
             if (faces.Count == before)
             {
                 if (miss is not null && skip is not null)
@@ -189,7 +189,7 @@ internal static class PlanLineDimensioner
         return candidates;
     }
 
-    private static string? Witness(
+    private static string? GetWitnessRejectionReason(
         View view,
         Line line,
         GeometryCache cache,
@@ -235,15 +235,15 @@ internal static class PlanLineDimensioner
         }
 
         Document doc = view.Document;
-        Dimension? made = TryCreate(view, dimensionLine, references, type);
+        Dimension? made = TryCreateWithReferenceFallback(view, dimensionLine, references, type);
         HashSet<ElementId> landed = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
         if (!references.Any(reference => doc.GetElement(reference.ElementId) is Grid && !landed.Contains(reference.ElementId)))
         {
-            return made ?? NotCreated(view, references, traceId);
+            return made ?? LogCreationFailure(view, references, traceId);
         }
 
         List<Reference> byElement = [.. references.Select(reference => doc.GetElement(reference.ElementId) is Grid grid ? new Reference(grid) : reference)];
-        Dimension? retry = TryNewDimension(view, dimensionLine, byElement, type, failureLogger: null);
+        Dimension? retry = TryCreateInSubTransaction(view, dimensionLine, byElement, type, failureLogger: null);
         gridRetryHelped = retry is not null && retry.References.Size > landed.Count;
         if (gridRetryHelped == true)
         {
@@ -260,11 +260,11 @@ internal static class PlanLineDimensioner
             _ = doc.Delete(retry.Id);
         }
 
-        return made ?? NotCreated(view, references, traceId);
+        return made ?? LogCreationFailure(view, references, traceId);
     }
 
     // Пишется после повтора со ссылкой элемента оси: размер, который спас повтор, создан.
-    private static Dimension? NotCreated(View view, List<Reference> references, int traceId)
+    private static Dimension? LogCreationFailure(View view, List<Reference> references, int traceId)
     {
         _logger.LogWarning(
             "Цепочка #{Trace} не создана: исключение каждой привязки не помогло. Привязок: {Count} ({Hosts}).",
@@ -274,9 +274,9 @@ internal static class PlanLineDimensioner
         return null;
     }
 
-    private static Dimension? TryCreate(View view, Line dimensionLine, List<Reference> references, DimensionType type)
+    private static Dimension? TryCreateWithReferenceFallback(View view, Line dimensionLine, List<Reference> references, DimensionType type)
     {
-        if (TryNewDimension(view, dimensionLine, references, type, _logger) is Dimension accepted)
+        if (TryCreateInSubTransaction(view, dimensionLine, references, type, _logger) is Dimension accepted)
         {
             return accepted;
         }
@@ -284,7 +284,7 @@ internal static class PlanLineDimensioner
         for (int drop = 0; drop < references.Count; drop++)
         {
             List<Reference> without = [.. references.Where((_, index) => index != drop)];
-            if (TryNewDimension(view, dimensionLine, without, type, failureLogger: null) is Dimension kept)
+            if (TryCreateInSubTransaction(view, dimensionLine, without, type, failureLogger: null) is Dimension kept)
             {
                 return kept;
             }
@@ -293,7 +293,7 @@ internal static class PlanLineDimensioner
         return null;
     }
 
-    private static Dimension? TryNewDimension(
+    private static Dimension? TryCreateInSubTransaction(
         View view,
         Line dimensionLine,
         List<Reference> references,
@@ -377,7 +377,7 @@ internal static class PlanLineDimensioner
         WitnessHost host = WitnessHost.Other;
         if (wall.Location is LocationCurve { Curve: Line locationLine })
         {
-            host = LineDimensionWitness.Classify(line.Direction, locationLine.Direction);
+            host = LineDimensionWitness.ClassifyHostDirection(line.Direction, locationLine.Direction);
             if (host == WitnessHost.Other)
             {
                 return "skew";
@@ -415,8 +415,8 @@ internal static class PlanLineDimensioner
         if (grid.Curve is not Line axis
             || !axis.IsBound
             || line.Direction.IsZeroLength()
-            || LineDimensionWitness.Classify(line.Direction, axis.Direction) != WitnessHost.Crossing
-            || cache.GridReference(grid, view) is not Reference reference)
+            || LineDimensionWitness.ClassifyHostDirection(line.Direction, axis.Direction) != WitnessHost.Crossing
+            || cache.GetGridReference(grid, view) is not Reference reference)
         {
             return false;
         }
@@ -424,9 +424,9 @@ internal static class PlanLineDimensioner
         XYZ origin = line.GetEndPoint(0);
         XYZ direction = line.Direction.Normalize();
         XYZ[] ends = [axis.GetEndPoint(0), axis.GetEndPoint(1)];
-        DimensionFaceClip.ClipSpan span = DimensionFaceClip.Of(origin, direction, ends);
+        DimensionFaceClip.ClipSpan span = DimensionFaceClip.ProjectFaceCorners(origin, direction, ends);
         double clipLength = line.IsBound ? line.Length : span.AlongMax;
-        if (!DimensionFaceClip.Hits(span, clipLength))
+        if (!DimensionFaceClip.IntersectsClip(span, clipLength))
         {
             return false;
         }
@@ -437,7 +437,7 @@ internal static class PlanLineDimensioner
             new DimensionFacePick(
                 Thickness: 0,
                 FaceLength: UnitManager.FootToWholeMm(axis.ApproximateLength),
-                Along: UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(span, clipLength)),
+                Along: UnitManager.FootToWholeMm(DimensionFaceClip.GetPickPosition(span, clipLength)),
                 HostId: gridId,
                 IsGrid: true)));
         return true;
@@ -452,7 +452,7 @@ internal static class PlanLineDimensioner
             View = view,
         };
 
-        string state = $"«{grid.Name}» концы {Extent(grid, DatumEnds.End0, view)}/{Extent(grid, DatumEnds.End1, view)} скрыта {(grid.IsHidden(view) ? "да" : "нет")}";
+        string state = $"«{grid.Name}» концы {DescribeGridExtent(grid, DatumEnds.End0, view)}/{DescribeGridExtent(grid, DatumEnds.End1, view)} скрыта {(grid.IsHidden(view) ? "да" : "нет")}";
         GeometryElement? geometry;
         try
         {
@@ -482,7 +482,7 @@ internal static class PlanLineDimensioner
         return (null, $"{state}; геометрия [{kinds}], линии со ссылкой нет");
     }
 
-    private static string Extent(Grid grid, DatumEnds end, View view)
+    private static string DescribeGridExtent(Grid grid, DatumEnds end, View view)
     {
         try
         {
@@ -510,7 +510,7 @@ internal static class PlanLineDimensioner
 
         XYZ normal = targetNormal.Normalize();
         var planes = new List<(XYZ Origin, XYZ Normal)>();
-        foreach (CachedFace face in cache.SideFaces(wall).Concat(cache.SolidFaces(wall)))
+        foreach (CachedFace face in cache.GetWallSideFaces(wall).Concat(cache.GetWallSolidFaces(wall)))
         {
             TryAddCachedFace(face, host, normal, clipTo, cache.CutZ, planes, faces, ref flags);
         }
@@ -532,13 +532,13 @@ internal static class PlanLineDimensioner
             {
                 if (face is PlanarFace planar && planar.Reference is not null)
                 {
-                    faces.Add(FromPlanar(planar.Reference, planar, wall));
+                    faces.Add(CachePlanarFace(planar.Reference, planar, wall));
                 }
             }
         }
     }
 
-    private static CachedFace FromPlanar(Reference reference, PlanarFace planar, Wall wall)
+    private static CachedFace CachePlanarFace(Reference reference, PlanarFace planar, Wall wall)
     {
         Wall host = wall.Document.GetElement(reference.ElementId) is Wall fromRef ? fromRef : wall;
         if (host.Document.GetElement(host.StackedWallOwnerId) is Wall owner)
@@ -546,13 +546,13 @@ internal static class PlanLineDimensioner
             host = owner;
         }
 
-        XYZ[] corners = FaceCorners(planar);
+        XYZ[] corners = GetFaceCorners(planar);
         return new CachedFace(
             reference,
             planar.FaceNormal,
-            FaceCenter(planar),
+            GetFaceCenter(planar),
             UnitManager.FootToWholeMm(host.Width),
-            FaceLengthMm(planar),
+            CalculateFaceLengthMm(planar),
             Math.Min(Math.Min(corners[0].Z, corners[1].Z), Math.Min(corners[2].Z, corners[3].Z)),
             Math.Max(Math.Max(corners[0].Z, corners[1].Z), Math.Max(corners[2].Z, corners[3].Z)),
             corners,
@@ -581,15 +581,15 @@ internal static class PlanLineDimensioner
         }
 
         XYZ origin = clipTo.GetEndPoint(0);
-        DimensionFaceClip.ClipSpan span = DimensionFaceClip.Of(origin, clipTo.Direction, face.Corners);
+        DimensionFaceClip.ClipSpan span = DimensionFaceClip.ProjectFaceCorners(origin, clipTo.Direction, face.Corners);
         double clipLength = clipTo.IsBound ? clipTo.Length : span.AlongMax;
-        if (!DimensionFaceClip.Hits(span, clipLength))
+        if (!DimensionFaceClip.IntersectsClip(span, clipLength))
         {
             flags |= RejectClip;
             return;
         }
 
-        if (IsCoplanarAdded(planes, face.Center))
+        if (IsPlaneAlreadyAdded(planes, face.Center))
         {
             flags |= RejectCoplanar;
             return;
@@ -601,7 +601,7 @@ internal static class PlanLineDimensioner
             new DimensionFacePick(
                 face.ThicknessMm,
                 face.LengthMm,
-                UnitManager.FootToWholeMm(DimensionFaceClip.AlongForPick(span, clipLength)),
+                UnitManager.FootToWholeMm(DimensionFaceClip.GetPickPosition(span, clipLength)),
                 face.HostId)));
     }
 
@@ -623,7 +623,7 @@ internal static class PlanLineDimensioner
         return result;
     }
 
-    internal static XYZ[] FaceCorners(PlanarFace face)
+    internal static XYZ[] GetFaceCorners(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
         UV minUMaxV = new(box.Min.U, box.Max.V);
@@ -637,14 +637,14 @@ internal static class PlanLineDimensioner
         ];
     }
 
-    private static XYZ FaceCenter(PlanarFace face)
+    private static XYZ GetFaceCenter(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
         UV mid = new((box.Min.U + box.Max.U) * 0.5, (box.Min.V + box.Max.V) * 0.5);
         return face.Evaluate(mid);
     }
 
-    private static double FaceLengthMm(PlanarFace face)
+    private static double CalculateFaceLengthMm(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
         XYZ u = face.XVector;
@@ -654,7 +654,7 @@ internal static class PlanLineDimensioner
         return UnitManager.FootToWholeMm(Math.Max(alongU, alongV));
     }
 
-    private static bool IsCoplanarAdded(List<(XYZ Origin, XYZ Normal)> planes, XYZ origin)
+    private static bool IsPlaneAlreadyAdded(List<(XYZ Origin, XYZ Normal)> planes, XYZ origin)
     {
         foreach ((XYZ addedOrigin, XYZ addedNormal) in planes)
         {

@@ -14,13 +14,13 @@ public class DimLineScoreTests
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
     private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, double? centerMm = null, int collisions = 0)
-        => DimLineScore.Of(wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CenterShare(mm) : 0.5, DimensionReferenceDensity.Measure([])) with { CollisionCount = collisions };
+        => DimLineScore.Calculate(wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CalculateCenterShare(mm) : 0.5, DimensionReferenceDensity.MeasureSpacing([])) with { CollisionCount = collisions };
 
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
 
     private static DimLineScore OfFaces(IEnumerable<double> alongMm)
-        => DimLineScore.Of(500, null, 0.5, DimensionReferenceDensity.Measure([.. alongMm]));
+        => DimLineScore.Calculate(500, null, 0.5, DimensionReferenceDensity.MeasureSpacing([.. alongMm]));
 
     [Theory]
     [InlineData(0, 0)]
@@ -133,7 +133,7 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1);
+        DimPairScore pair = DimPairScore.Calculate(0, rooms: 1, shift: 1);
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(3, pair.Total, 9);
         Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0)", pair.ToString());
@@ -149,7 +149,7 @@ public class DimLineScoreTests
     public void MergeScoreBelowMinimumIsRefused(double gap, double length, double pair, double minScore, string? why)
     {
         DimLineScore score = new DimLineScore(gap, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10) with { Length = length };
-        Assert.Equal(why, RoomLineMerger.ScoreMiss(score, Pair(proximity: pair), minScore));
+        Assert.Equal(why, RoomLineMerger.GetScoreRejectionReason(score, Pair(proximity: pair), minScore));
     }
 
     private static DimPairScore Pair(double proximity = 0) => new(proximity, 0, 0);
@@ -184,7 +184,7 @@ public class DimLineScoreTests
     {
         DimLineScore merge = new DimLineScore(0, 0, 0, 0) with { Proportion = 0.5, Length = 0.5 };
         Assert.Equal(3, merge.Total, 9);
-        Assert.Contains("Proportion=0.5 + Length=0.5 + TextMargin=0; DensityRows=0 (вне суммы)", merge.Factors());
+        Assert.Contains("Proportion=0.5 + Length=0.5 + TextMargin=0; DensityRows=0 (вне суммы)", merge.FormatFactors());
     }
 
     [Theory]
@@ -199,7 +199,7 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalAndFactorsIncludeOverlap()
     {
-        DimPairScore pair = DimPairScore.Of(0, rooms: 1, shift: 1) with { Overlap = 0.5 };
+        DimPairScore pair = DimPairScore.Calculate(0, rooms: 1, shift: 1) with { Overlap = 0.5 };
         Assert.Equal(3.5, pair.Total, 9);
         Assert.Contains(" + Overlap=0.5 ", pair.ToString());
     }
@@ -223,15 +223,15 @@ public class DimLineScoreTests
         usage.Add(head);
         usage.Add(partner);
         usage.Add(third);
-        Assert.Equal(0.5, usage.UniqueShare([a, b], head, partner));
-        Assert.Equal(0, usage.UniqueShare([a], head, partner));
-        Assert.Equal(0.5, usage.UniqueShare([c, new(9, 0, 0, 0)], head, partner));
-        Assert.Equal(1, usage.UniqueShare([new(9, 0, 0, 0)], head, partner));
-        Assert.Equal(0, usage.UniqueShare([], head, partner));
-        Assert.Equal(0.75, usage.UniqueShare([a, b, new(9, 0, 0, 0), new(10, 0, 0, 0)], head, partner));
-        Assert.Equal(0.25, usage.UniqueShare([a, c, d, new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(0.5, usage.CalculateUniqueShare([a, b], head, partner));
+        Assert.Equal(0, usage.CalculateUniqueShare([a], head, partner));
+        Assert.Equal(0.5, usage.CalculateUniqueShare([c, new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(1, usage.CalculateUniqueShare([new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(0, usage.CalculateUniqueShare([], head, partner));
+        Assert.Equal(0.75, usage.CalculateUniqueShare([a, b, new(9, 0, 0, 0), new(10, 0, 0, 0)], head, partner));
+        Assert.Equal(0.25, usage.CalculateUniqueShare([a, c, d, new(9, 0, 0, 0)], head, partner));
         usage.Remove(third);
-        Assert.Equal(1, usage.UniqueShare([a, b], head, partner));
+        Assert.Equal(1, usage.CalculateUniqueShare([a, b], head, partner));
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class DimLineScoreTests
 
         Assert.Equal(scoreBoth.Area, scoreEntered.Area, 9);
         Assert.Equal(scoreBoth.Center, scoreEntered.Center, 9);
-        Assert.Equal(10, entered.MeanIsoperimetricAreaFtSq());
+        Assert.Equal(10, entered.CalculateMeanIsoperimetricAreaFtSq());
     }
 
     [Fact]
@@ -290,11 +290,11 @@ public class DimLineScoreTests
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
             "#3>#8 winner 3.6 (g=0.6 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) / 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) len 6000/3000",
-            DimLineScore.Trace(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
+            DimLineScore.FormatComparison(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
             "#3=#8 winner tie Δ0 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) / 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) len 3000/3000",
-            DimLineScore.Trace(3, 8, "winner", Base, Base, 3000, 3000));
+            DimLineScore.FormatComparison(3, 8, "winner", Base, Base, 3000, 3000));
 }

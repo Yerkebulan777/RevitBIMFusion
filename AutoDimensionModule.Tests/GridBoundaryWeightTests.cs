@@ -23,9 +23,9 @@ public class GridBoundaryWeightTests
         var grid = new PlanWallAxes.Axis(new XYZ(finalLength, -1, 0), XYZ.BasisY, 2, 0, gridId.Value);
         var targets = new RoomLineReach.ReachTargets([grid], []);
 
-        (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, RoomLineReach.Limits.Current());
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, RoomLineReach.Limits.FromThresholds());
         DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
-        DimLine fresh = new DimLineContext(view, new DimensionReferenceCounter(), [], [], new TraceIds()).Fresh(adopted);
+        DimLine fresh = new DimLineContext(view, new DimensionReferenceCounter(), [], [], new TraceIds()).PrepareAndScoreLine(adopted);
 
         Assert.Equal(finalLength, fresh.Length, 6);
         Assert.Equal(line.Weight, fresh.Weight);

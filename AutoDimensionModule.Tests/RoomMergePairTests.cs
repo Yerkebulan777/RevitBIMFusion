@@ -17,16 +17,16 @@ public sealed class RoomMergePairTests
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(1500), 0, 1);
-        MergeFrame pair = MergeFrame.Of(first, second);
+        MergeFrame pair = MergeFrame.Create(first, second);
 
-        (RoomLineCornerJoin.AxisSpan? axis, bool shifted, string why) = RoomMergePair.WallRuledAxis(
-            pair, pair.SpanAt(pair.AxisPerp), [wall], NoOwn(), allowShift: true);
+        (RoomLineCornerJoin.AxisSpan? axis, bool shifted, string why) = RoomMergePair.ChooseWallConstrainedAxis(
+            pair, pair.CreateSpanAtOffset(pair.AxisPerp), [wall], NoOwn(), allowShift: true);
 
         Assert.NotNull(axis);
         Assert.False(shifted);
         Assert.Equal(250, UnitManager.FootToWholeMm(axis.Value.PerpOffset));
         Assert.Empty(why);
-        Assert.Null(RoomMergePair.PlanAxisMiss(pair, pair.SpanAt(Mm(500)), [wall], NoOwn()));
+        Assert.Null(RoomMergePair.GetPlanAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(500)), [wall], NoOwn()));
     }
 
     [Fact]
@@ -34,10 +34,10 @@ public sealed class RoomMergePairTests
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1);
         DimLine second = Segment(2, along0: 0, along1: 1000, yMm: -1000, normalY: -1);
-        MergeFrame pair = MergeFrame.Of(first, second);
-        DimLine loser = RoomMergePair.SmallCompare(first, second) > 0 ? first : second;
+        MergeFrame pair = MergeFrame.Create(first, second);
+        DimLine loser = RoomMergePair.CompareSmallRoomPriority(first, second) > 0 ? first : second;
 
-        RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.PreferredInside(pair);
+        RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.GetPreferredInsideAxis(pair);
 
         Assert.Equal(loser.ShiftNormal.Y, preferred.ShiftNormal.Y, 6);
         double loserPosition = loser.ShiftNormal.Y * loser.PerpOffset;
@@ -51,8 +51,8 @@ public sealed class RoomMergePairTests
         DimLine down = Segment(1, 0, 3000, normalY: -1);
         DimLine up = Segment(2, 0, 3000, normalY: 1);
 
-        Assert.True(RoomMergePair.SmallCompare(down, up) > 0);
-        Assert.True(RoomMergePair.SmallCompare(up, down) < 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(down, up) > 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(up, down) < 0);
     }
 
     [Fact]
@@ -61,8 +61,8 @@ public sealed class RoomMergePairTests
         DimLine left = Segment(1, 0, 3000) with { Direction = XYZ.BasisY, ShiftNormal = new XYZ(-1, 0, 0) };
         DimLine right = left with { TraceId = 2, ShiftNormal = new XYZ(1, 0, 0) };
 
-        Assert.True(RoomMergePair.SmallCompare(left, right) < 0);
-        Assert.True(RoomMergePair.SmallCompare(right, left) > 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(left, right) < 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(right, left) > 0);
     }
 
     [Fact]
@@ -71,8 +71,8 @@ public sealed class RoomMergePairTests
         DimLine longer = Segment(2, 0, 4000);
         DimLine shorter = Segment(1, 0, 3000);
 
-        Assert.True(RoomMergePair.SmallCompare(shorter, longer) > 0);
-        Assert.True(RoomMergePair.SmallCompare(Segment(1, 0, 3000), Segment(2, 0, 3000)) < 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(shorter, longer) > 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(Segment(1, 0, 3000), Segment(2, 0, 3000)) < 0);
     }
 
     [Fact]

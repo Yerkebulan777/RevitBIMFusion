@@ -14,10 +14,10 @@ internal static class RoomBoundaryElementProbe
         private readonly double _cutElevation = snapshot.CutElevation;
         private readonly double _halfSizeFt = UnitManager.MmToFoot(squareMm) * 0.5;
 
-        internal List<(XYZ Start, XYZ End, ElementId Id)> Pieces(XYZ start, XYZ end)
+        internal List<(XYZ Start, XYZ End, ElementId Id)> SplitIntoProbedPieces(XYZ start, XYZ end)
         {
             double lengthFt = start.DistanceTo(end);
-            int count = DimensionThresholds.FinishProbePieceCount(
+            int count = DimensionThresholds.CalculateProbePieceCount(
                 UnitManager.FootToMm(lengthFt),
                 DimensionThresholds.AlongProbeStepMm);
             var pieces = new List<(XYZ Start, XYZ End, ElementId Id)>(count);
@@ -27,17 +27,17 @@ internal static class RoomBoundaryElementProbe
                 XYZ pieceStart = start + (delta * (index / (double)count));
                 XYZ pieceEnd = start + (delta * ((index + 1) / (double)count));
                 XYZ midpoint = (pieceStart + pieceEnd) * 0.5;
-                pieces.Add((pieceStart, pieceEnd, Resolve(midpoint, [pieceStart, pieceEnd])));
+                pieces.Add((pieceStart, pieceEnd, FindNearestElement(midpoint, [pieceStart, pieceEnd])));
             }
 
             return pieces;
         }
 
-        public ElementId Resolve(XYZ midpoint, IList<XYZ> points)
+        public ElementId FindNearestElement(XYZ midpoint, IList<XYZ> points)
         {
             ElementId best = ElementId.InvalidElementId;
             double bestDistance = double.PositiveInfinity;
-            Visit(midpoint, points, (id, distance) =>
+            VisitNearbyElements(midpoint, points, (id, distance) =>
             {
                 if (distance < bestDistance - BoxEpsilonFt
                     || (Math.Abs(distance - bestDistance) <= BoxEpsilonFt && IsLowerId(id, best)))
@@ -49,21 +49,21 @@ internal static class RoomBoundaryElementProbe
             return best;
         }
 
-        internal List<ElementId> Intersecting(XYZ midpoint, IList<XYZ> points)
+        internal List<ElementId> FindIntersectingElements(XYZ midpoint, IList<XYZ> points)
         {
             var ids = new List<ElementId>();
-            Visit(midpoint, points, (id, _) => ids.Add(id));
+            VisitNearbyElements(midpoint, points, (id, _) => ids.Add(id));
             return ids;
         }
 
-        private void Visit(XYZ midpoint, IList<XYZ> points, Action<ElementId, double> accept)
+        private void VisitNearbyElements(XYZ midpoint, IList<XYZ> points, Action<ElementId, double> accept)
         {
             if (!TryCreateSquare(midpoint, points, out RoomBoundaryWallProbe.ProbeSquare square))
             {
                 return;
             }
 
-            Outline probeBox = PlanOutline.FromXy(
+            Outline probeBox = PlanOutline.CreateFromBounds(
                 midpoint.X - _halfSizeFt,
                 midpoint.Y - _halfSizeFt,
                 midpoint.X + _halfSizeFt,
@@ -78,8 +78,8 @@ internal static class RoomBoundaryElementProbe
                 }
 
                 double distance = host.IsWall
-                    ? WallDistance(square, host.WallAxes)
-                    : DistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ViewBox);
+                    ? CalculateWallDistance(square, host.WallAxes)
+                    : CalculateDistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ViewBox);
                 if (!double.IsPositiveInfinity(distance))
                 {
                     accept(host.Id, distance);
@@ -112,23 +112,23 @@ internal static class RoomBoundaryElementProbe
         return true;
     }
 
-    private static double WallDistance(RoomBoundaryWallProbe.ProbeSquare square, IReadOnlyList<RoomBoundaryWallProbe.WallAxis> axes)
+    private static double CalculateWallDistance(RoomBoundaryWallProbe.ProbeSquare square, IReadOnlyList<RoomBoundaryWallProbe.WallAxis> axes)
         => axes.Select(axis => RoomBoundaryWallProbe.TryWallDistance(square, axis, out double distance) ? distance : double.PositiveInfinity)
             .DefaultIfEmpty(double.PositiveInfinity)
             .Min();
 
-    private static double DistanceXy(XYZ probe, Curve? curve, XYZ? point, BoundingBoxXYZ box)
+    private static double CalculateDistanceXy(XYZ probe, Curve? curve, XYZ? point, BoundingBoxXYZ box)
     {
         if (curve is not null)
         {
-            return DistanceToCurveXy(probe, curve);
+            return CalculateDistanceToCurveXy(probe, curve);
         }
 
         XYZ target = point ?? ((box.Min + box.Max) * 0.5);
         return PlanarMath.DistanceXy(target, probe);
     }
 
-    private static double DistanceToCurveXy(XYZ probe, Curve curve)
+    private static double CalculateDistanceToCurveXy(XYZ probe, Curve curve)
     {
         XYZ onCurve = new(probe.X, probe.Y, curve.GetEndPoint(0).Z);
         IntersectionResult? projection = curve.Project(onCurve);

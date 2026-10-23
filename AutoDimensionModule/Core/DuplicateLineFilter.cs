@@ -17,7 +17,7 @@ internal static class DuplicateLineFilter
     }
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
 
-    internal static string[][] CrossingExclusions(IReadOnlyList<Candidate> candidates, IReadOnlyList<string[]> owners)
+    internal static string[][] DescribeCrossingExclusions(IReadOnlyList<Candidate> candidates, IReadOnlyList<string[]> owners)
     {
         long[][] ids = [.. candidates.Select(static candidate => candidate.Ids)];
         string[][] faces = [.. candidates.Select(static candidate => candidate.Faces)];
@@ -35,7 +35,7 @@ internal static class DuplicateLineFilter
         return excluded;
     }
 
-    internal static CandidateDecision[] Apply(IReadOnlyList<Candidate> candidates)
+    internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates)
     {
         int count = candidates.Count;
         var ids = new long[count][];
@@ -57,7 +57,7 @@ internal static class DuplicateLineFilter
         var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces, lines);
         var indices = Enumerable.Range(0, count);
         var scorePriority = indices.OrderByDescending(i => candidates[i].Score)
-            .ThenByDescending(i => TextMargin(i))
+            .ThenByDescending(i => GetTextMargin(i))
             .ThenBy(i => candidates[i].TraceId);
         int[] scoreOrder = [.. scorePriority.ThenBy(i => i)];
         foreach (int i in scoreOrder)
@@ -88,7 +88,7 @@ internal static class DuplicateLineFilter
                     continue;
                 }
 
-                if (!protectedTies[partner] && Beats(i, partner) && faceSets[partner].IsSubsetOf(faceSets[i]) && Similar(candidates[i], candidates[partner]))
+                if (!protectedTies[partner] && HasHigherPriority(i, partner) && faceSets[partner].IsSubsetOf(faceSets[i]) && AreSimilarCandidates(candidates[i], candidates[partner]))
                 {
                     // shortcut: при уникальных гранях проигравшая остаётся целиком, без сокращения остатка; сокращать — когда появится перенос граней между цепочками.
                     removals[partner] = new Removal(false, [i]) { Similar = true };
@@ -98,24 +98,24 @@ internal static class DuplicateLineFilter
 
         int[] PartnerOrder(int index)
             => [.. diagnostics.Partners[index]
-                .OrderByDescending(partner => SameHost(index, partner))
+                .OrderByDescending(partner => HaveSameHost(index, partner))
                 .ThenByDescending(partner => candidates[partner].Score)
-                .ThenByDescending(TextMargin)
+                .ThenByDescending(GetTextMargin)
                 .ThenBy(partner => candidates[partner].TraceId)];
 
-        bool SameHost(int index, int partner) => candidates[index].Line.HostId == candidates[partner].Line.HostId;
+        bool HaveSameHost(int index, int partner) => candidates[index].Line.HostId == candidates[partner].Line.HostId;
 
-        bool Beats(int index, int partner)
+        bool HasHigherPriority(int index, int partner)
         {
             double first = candidates[index].Score;
             double second = candidates[partner].Score;
             return first > second
                 || (first == second
-                    && (TextMargin(index) > TextMargin(partner)
-                        || (TextMargin(index) == TextMargin(partner) && candidates[index].TraceId < candidates[partner].TraceId)));
+                    && (GetTextMargin(index) > GetTextMargin(partner)
+                        || (GetTextMargin(index) == GetTextMargin(partner) && candidates[index].TraceId < candidates[partner].TraceId)));
         }
 
-        double TextMargin(int index) => candidates[index].Line.Score?.TextMargin ?? 0;
+        double GetTextMargin(int index) => candidates[index].Line.Score?.TextMargin ?? 0;
 
         var coveragePriority = indices.OrderByDescending(i => faceSets[i].Count).ThenBy(i => candidates[i].Score);
         int[] coverageOrder = [.. coveragePriority.ThenBy(i => candidates[i].TraceId).ThenBy(i => i)];
@@ -143,10 +143,10 @@ internal static class DuplicateLineFilter
     }
 
     // Победитель забирает только те похожие линии, все грани которых уже измеряет сам: уникальные и защищённые остаются.
-    internal static bool Similar(Candidate first, Candidate second)
+    internal static bool AreSimilarCandidates(Candidate first, Candidate second)
     {
-        HashSet<string> firstFaces = Faces(first.Faces);
-        HashSet<string> secondFaces = Faces(second.Faces);
+        HashSet<string> firstFaces = CollectUsableFaceKeys(first.Faces);
+        HashSet<string> secondFaces = CollectUsableFaceKeys(second.Faces);
         if (firstFaces.Count == 0 || secondFaces.Count == 0 || !new HashSet<long>(first.Ids).Overlaps(second.Ids))
         {
             return false;
@@ -158,13 +158,13 @@ internal static class DuplicateLineFilter
         return shared > 0
             && (double)shared / firstFaces.Count >= share
             && (double)shared / secondFaces.Count >= share
-            && SimilarGeometry(first.Line, second.Line);
+            && HasSimilarGeometry(first.Line, second.Line);
     }
 
-    private static HashSet<string> Faces(IEnumerable<string> faces)
+    private static HashSet<string> CollectUsableFaceKeys(IEnumerable<string> faces)
         => new(faces.Where(static face => face.Length > 0), StringComparer.Ordinal);
 
-    private static bool SimilarGeometry(DimLine first, DimLine second)
+    private static bool HasSimilarGeometry(DimLine first, DimLine second)
     {
         if (!SegmentMergePredicate.AreParallel(first.Direction, second.Direction))
         {

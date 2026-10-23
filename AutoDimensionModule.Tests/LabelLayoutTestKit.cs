@@ -8,7 +8,7 @@ internal static class LabelLayoutTestKit
     internal static LabelLayoutResult Run(IReadOnlyList<LayoutLabel> labels)
     {
         IReadOnlyList<LabelQuad> empty = [];
-        return LabelBatchLayout.Run(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
+        return LabelBatchLayout.ArrangeLabels(labels, Enumerable.Repeat(empty, labels.Count).ToArray());
     }
 
     internal static LayoutLabel Fit(int id, double x, double length = 10) =>

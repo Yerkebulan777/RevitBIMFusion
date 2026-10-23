@@ -104,10 +104,10 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         DimensionThresholds.MergeMinScore = 100;
         PlanWallAxes.Axis wall = new(new XYZ(0, UnitManager.MmToFoot(90), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, 99);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());
-        Assert.Equal(count, RoomLineMerger.Merge([Line(1, BoundaryWeight.Insulation), Line(2, BoundaryWeight.Insulation, offsetMm)], context).Count);
+        Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, BoundaryWeight.Insulation), Line(2, BoundaryWeight.Insulation, offsetMm)], context).Count);
     }
     private static List<DimLine> Merge(DimLine first, DimLine second)
-        => RoomLineMerger.Merge([first, second], new(new View(), new DimensionReferenceCounter(), [], [], new TraceIds()));
+        => RoomLineMerger.MergeAcrossRooms([first, second], new(new View(), new DimensionReferenceCounter(), [], [], new TraceIds()));
 
     private static DimLine Line(int id, BoundaryWeight weight, double offsetMm = 0, int normal = 1) => new(new XYZ(1, 0, 0), new XYZ(0, normal, 0), UnitManager.MmToFoot((id - 1) * 1000), UnitManager.MmToFoot(id * 1000), UnitManager.MmToFoot(offsetMm * normal), [])
     {

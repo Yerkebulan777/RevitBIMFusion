@@ -54,7 +54,7 @@ internal static class LabelLayoutConfig
     internal static double SameValueTolerance => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
     internal static bool IsLineNeighbor(double length) => Math.Round(UnitManager.FootToMm(length)) >= DimensionThresholds.TextLineMinNeighborLengthMm;
 
-    internal static double SpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
+    internal static double CalculateSpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
     internal const int MaxAlongSteps = 5;
     internal const int MaxRows = 5;
@@ -63,17 +63,17 @@ internal static class LabelLayoutConfig
     internal const int EdgeNearRows = 3;
     internal const int EdgeLineSteps = 3;
 
-    internal static double DefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
+    internal static double CalculateDefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 
-    internal static double AlongOffset(int step, double height, double alongPitch) =>
+    internal static double CalculateAlongOffset(int step, double height, double alongPitch) =>
         step <= 0 ? 0 : (height * FirstAlongHeightFactor) + ((step - 1) * alongPitch);
 
-    internal static double RowOffset(int row, double rowPitch) =>
+    internal static double CalculateRowOffset(int row, double rowPitch) =>
         row <= 0 ? 0 : row * rowPitch;
 
-    internal static double DefaultRowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
+    internal static double CalculateDefaultRowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 
-    internal static double DistanceFromDefault(double alongShift, double rowShift, double alongPitch, double rowPitch)
+    internal static double CalculateNormalizedDistance(double alongShift, double rowShift, double alongPitch, double rowPitch)
     {
         double alongNorm = alongPitch > GeometryTolerance ? Math.Abs(alongShift) / alongPitch : 0;
         double rowNorm = rowPitch > GeometryTolerance ? Math.Abs(rowShift) / rowPitch : 0;
@@ -87,11 +87,11 @@ internal static class LabelLayoutConfig
         return value == 0 ? default : new VisibleText(value + (prefix?.Length ?? 0) + (suffix?.Length ?? 0), overridden);
     }
 
-    internal static double SampleChars(VisibleText text) =>
+    internal static double CalculateSampleCharacterCount(VisibleText text) =>
         text.Overridden ? text.CharCount : Math.Min(Math.Max(text.CharCount, 2), 5);
 
-    internal static double ReferenceWidth(double sampleWidth, VisibleText text, double pad) =>
-        (sampleWidth * SampleChars(text) / SampleCharCount) + (2 * pad);
+    internal static double CalculateReferenceWidth(double sampleWidth, VisibleText text, double pad) =>
+        (sampleWidth * CalculateSampleCharacterCount(text) / SampleCharCount) + (2 * pad);
 
     internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1, double typeOffset = 0)
     {
@@ -122,10 +122,10 @@ internal static class LabelChainKeys
             .ThenBy(index => centers[index].Y)
             .ThenBy(index => index)];
 
-    internal static string FromSource(string sourceUniqueId, LabelPoint along, IReadOnlyList<LabelPoint> centers)
-        => FromSource(sourceUniqueId, along, centers, OrderByAlong(centers, along));
+    internal static string BuildFromSource(string sourceUniqueId, LabelPoint along, IReadOnlyList<LabelPoint> centers)
+        => BuildFromSource(sourceUniqueId, along, centers, OrderByAlong(centers, along));
 
-    internal static string FromSource(
+    internal static string BuildFromSource(
         string sourceUniqueId,
         LabelPoint along,
         IReadOnlyList<LabelPoint> centers,
@@ -149,12 +149,12 @@ internal static class LabelRoomAlongProbe
 {
     internal const int MaxAlongProbeMultiples = 5;
 
-    internal static bool RoomNearby(IReadOnlyList<bool> inRoomBySegment, IReadOnlyList<int> order, int sequence) =>
+    internal static bool IsRoomNearby(IReadOnlyList<bool> inRoomBySegment, IReadOnlyList<int> order, int sequence) =>
         inRoomBySegment[order[sequence]]
         || (sequence > 0 && inRoomBySegment[order[sequence - 1]])
         || (sequence + 1 < order.Count && inRoomBySegment[order[sequence + 1]]);
 
-    internal static (T? Home, AlongDirection Along) TryNearest<T>(
+    internal static (T? Home, AlongDirection Along) FindNearestRoom<T>(
         LabelPoint center,
         LabelPoint along,
         double stepFt,

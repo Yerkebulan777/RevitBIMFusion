@@ -7,43 +7,43 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineWallExtender
 {
-    public static List<DimLine> Extend(
+    public static List<DimLine> ExtendLinesToWallsAndGrids(
         IReadOnlyList<DimLine> lines,
         IReadOnlyList<PlanWallAxes.Axis> grids,
         DimLineContext context)
     {
-        RoomLineReach.Limits limits = RoomLineReach.Limits.Current();
+        RoomLineReach.Limits limits = RoomLineReach.Limits.FromThresholds();
         var targets = new RoomLineReach.ReachTargets(grids, context.WallAxes);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
         {
-            if (!RoomLineReach.Reaches(line))
+            if (!RoomLineReach.CanExtend(line))
             {
-                NoteReach(line, "none noweight " + line.Weight);
+                LogExtension(line, "none noweight " + line.Weight);
                 extended.Add(line);
                 continue;
             }
 
-            (DimLine moved, List<long> hosts) = RoomLineReach.Resolve(line, targets, limits);
-            NoteReach(line, hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id)));
+            (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, limits);
+            LogExtension(line, hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id)));
             (moved, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, moved, context.RoomOutlines);
             if (entered.Count > 0)
             {
-                NoteReach(line, "tail room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+                LogExtension(line, "tail room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id))));
             }
 
-            extended.Add(context.Fresh(WithReachHosts(moved, hosts)));
+            extended.Add(context.PrepareAndScoreLine(WithReachHosts(moved, hosts)));
         }
 
         return extended;
     }
 
-    private static void NoteReach(DimLine line, string outcome)
+    private static void LogExtension(DimLine line, string outcome)
     {
         if (line.TraceId != 0)
         {
-            DimLineJournal.Note(DimLineStyles.Extend, "#" + line.TraceId + " reach " + outcome);
+            DimLineJournal.LogStageMessage(DimLineStyles.Extend, "#" + line.TraceId + " reach " + outcome);
         }
     }
 

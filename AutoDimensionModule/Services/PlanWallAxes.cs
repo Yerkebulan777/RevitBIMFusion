@@ -13,7 +13,7 @@ internal static class PlanWallAxes
 
     internal readonly record struct AxisHit(double Distance, long HostId);
 
-    internal static PairTextPacking.Segment[] PackingBoundary(IReadOnlyList<Axis> walls, HashSet<long> excludeIds)
+    internal static PairTextPacking.Segment[] BuildPackingBoundary(IReadOnlyList<Axis> walls, HashSet<long> excludeIds)
     {
         var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);
         foreach (Axis wall in walls)
@@ -37,13 +37,13 @@ internal static class PlanWallAxes
         return [.. boundary];
     }
 
-    internal static double? NearestAxisHit(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
-        => NearestAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
+    internal static double? FindNearestAxisDistance(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
+        => FindNearestAxisAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
 
-    internal static bool WithinWallAxes(IReadOnlyList<double> axes, double newPerp)
-        => axes.All(axis => WithinWallAxis(Math.Abs(newPerp - axis)));
+    internal static bool AreAllWallAxesWithinLimit(IReadOnlyList<double> axes, double newPerp)
+        => axes.All(axis => IsWithinWallAxisLimit(Math.Abs(newPerp - axis)));
 
-    internal static (Axis Wall, double Gap)? FarOwnWall(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
+    internal static (Axis Wall, double Gap)? FindOwnWallBeyondLimit(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
     {
         foreach (Axis wall in ownWalls)
         {
@@ -53,7 +53,7 @@ internal static class PlanWallAxes
             }
 
             double gap = Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal));
-            if (!WithinWallAxis(gap, limitMm))
+            if (!IsWithinWallAxisLimit(gap, limitMm))
             {
                 return (wall, gap);
             }
@@ -62,15 +62,15 @@ internal static class PlanWallAxes
         return null;
     }
 
-    internal static bool WithinWallAxis(double perpDistance, double limitMm) =>
+    internal static bool IsWithinWallAxisLimit(double perpDistance, double limitMm) =>
         UnitManager.FootToWholeMm(perpDistance) <= limitMm;
 
-    internal static bool WithinWallAxis(double perpDistance) =>
-        WithinWallAxis(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
+    internal static bool IsWithinWallAxisLimit(double perpDistance) =>
+        IsWithinWallAxisLimit(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
 
     internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
 
-    internal static ParallelWallBlock? BlockingParallelWall(
+    internal static ParallelWallBlock? FindBlockingParallelWall(
         RoomLineCornerJoin.AxisSpan axis,
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
@@ -78,8 +78,8 @@ internal static class PlanWallAxes
         double limitMm,
         double hardMinMm = 0)
     {
-        bool frameMoved = Moved(axis, frame);
-        bool itemMoved = Moved(axis, item);
+        bool frameMoved = HasAxisMoved(axis, frame);
+        bool itemMoved = HasAxisMoved(axis, item);
         if (!frameMoved && !itemMoved)
         {
             return null;
@@ -104,8 +104,8 @@ internal static class PlanWallAxes
                 continue;
             }
 
-            (double wallMin, double wallMax) = WallAlong(axis, wall);
-            int boundMm = PairWallBoundMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, reachBound);
+            (double wallMin, double wallMax) = ProjectWallAlongLine(axis, wall);
+            int boundMm = CalculatePairWallLimitMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, reachBound);
             if (boundMm == 0 && OverlapsAnyLine(frame, item, wallMin, wallMax))
             {
                 boundMm = hardBound;
@@ -120,20 +120,20 @@ internal static class PlanWallAxes
         return blocking;
     }
 
-    internal static double WallBetweenShare(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
+    internal static double CalculateWallSeparationScore(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
     {
-        if (WallBetween(first, second, walls) is not null || WallBetween(second, first, walls) is not null)
+        if (FindSeparatingWall(first, second, walls) is not null || FindSeparatingWall(second, first, walls) is not null)
         {
             return -1;
         }
 
-        return WallsBetween(first, second, walls).Any() || WallsBetween(second, first, walls).Any() ? 0 : 1;
+        return EnumerateWallsBetween(first, second, walls).Any() || EnumerateWallsBetween(second, first, walls).Any() ? 0 : 1;
     }
 
-    internal static Axis? WallBetween(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    internal static Axis? FindSeparatingWall(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
-        List<(Axis Wall, double Min, double Max)> between = WallsBetween(axis, line, walls).ToList();
-        if (UnitManager.FootToWholeMm(CoveredFt(line, between.Select(static w => (w.Min, w.Max)))) <= DimensionThresholds.WallBetweenMaxMm)
+        List<(Axis Wall, double Min, double Max)> between = EnumerateWallsBetween(axis, line, walls).ToList();
+        if (UnitManager.FootToWholeMm(CalculateCoveredLength(line, between.Select(static w => (w.Min, w.Max)))) <= DimensionThresholds.WallBetweenMaxMm)
         {
             return null;
         }
@@ -141,7 +141,7 @@ internal static class PlanWallAxes
         return between.Where(w => OverlapsAlong(line, w.Min, w.Max)).Select(static w => (Axis?)w.Wall).FirstOrDefault();
     }
 
-    private static IEnumerable<(Axis Wall, double Min, double Max)> WallsBetween(
+    private static IEnumerable<(Axis Wall, double Min, double Max)> EnumerateWallsBetween(
         RoomLineCornerJoin.AxisSpan a, RoomLineCornerJoin.AxisSpan b, IReadOnlyList<Axis> walls)
     {
         double lo = Math.Min(a.PerpOffset, b.PerpOffset);
@@ -156,13 +156,13 @@ internal static class PlanWallAxes
             double wallPerp = wall.Start.DotProduct(a.ShiftNormal);
             if (UnitManager.FootToWholeMm(wallPerp - lo) > 0 && UnitManager.FootToWholeMm(hi - wallPerp) > 0)
             {
-                (double min, double max) = WallAlong(a, wall);
+                (double min, double max) = ProjectWallAlongLine(a, wall);
                 yield return (wall, min, max);
             }
         }
     }
 
-    private static double CoveredFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
+    private static double CalculateCoveredLength(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
     {
         double covered = 0;
         double reached = line.AlongMin;
@@ -185,7 +185,7 @@ internal static class PlanWallAxes
 
     internal static bool FacesLine(RoomLineCornerJoin.AxisSpan line, Axis wall)
     {
-        (double wallMin, double wallMax) = WallAlong(line, wall);
+        (double wallMin, double wallMax) = ProjectWallAlongLine(line, wall);
         return OverlapsAlong(line, wallMin, wallMax);
     }
 
@@ -195,10 +195,10 @@ internal static class PlanWallAxes
     private static bool OverlapsAnyLine(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, double wallMin, double wallMax)
         => OverlapsAlong(frame, wallMin, wallMax) || OverlapsAlong(item, wallMin, wallMax);
 
-    private static bool Moved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
+    private static bool HasAxisMoved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
         => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
 
-    private static int PairWallBoundMm(
+    private static int CalculatePairWallLimitMm(
         RoomLineCornerJoin.AxisSpan axis,
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
@@ -245,14 +245,14 @@ internal static class PlanWallAxes
         return closestPriorMm is int prior ? Math.Min(prior, limitBound) : 0;
     }
 
-    private static (double Min, double Max) WallAlong(RoomLineCornerJoin.AxisSpan line, Axis wall)
+    private static (double Min, double Max) ProjectWallAlongLine(RoomLineCornerJoin.AxisSpan line, Axis wall)
     {
         double along0 = wall.Start.DotProduct(line.Direction);
         double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
         return (Math.Min(along0, along1), Math.Max(along0, along1));
     }
 
-    internal static double? NearestParallelAxisPerp(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    internal static double? FindNearestParallelAxisOffset(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double? bestGap = null;
         double? bestPerp = null;
@@ -270,7 +270,7 @@ internal static class PlanWallAxes
                 continue;
             }
 
-            (double wallMin, double wallMax) = WallAlong(line, wall);
+            (double wallMin, double wallMax) = ProjectWallAlongLine(line, wall);
             if (wallMax < line.AlongMin || wallMin > line.AlongMax)
             {
                 continue;
@@ -285,10 +285,10 @@ internal static class PlanWallAxes
 
     internal const int MeanGapCapMm = 5000;
 
-    internal static int AxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    internal static int MeasureAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double? nearest = null;
-        foreach (double? hit in StationHits(line, walls))
+        foreach (double? hit in SampleAxisDistances(line, walls))
         {
             if (hit < (nearest ?? double.PositiveInfinity))
             {
@@ -299,27 +299,27 @@ internal static class PlanWallAxes
         return nearest is double ft ? (int)UnitManager.FootToWholeMm(ft) : int.MaxValue;
     }
 
-    internal static int AxisMeanGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => CappedMeanDepthMm(line, walls, toFace: false);
+    internal static int MeasureMeanAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+        => MeasureCappedMeanDepthMm(line, walls, toFace: false);
 
-    private static double?[] StationHits(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    private static double?[] SampleAxisDistances(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
-        int stations = Math.Max(ProbePieces(line), 2);
+        int stations = Math.Max(CalculateProbeCount(line), 2);
         double pieceFt = line.Length / stations;
         var hits = new double?[stations - 1];
         for (int index = 1; index < stations; index++)
         {
             double along = line.AlongMin + (index * pieceFt);
-            hits[index - 1] = NearestAxisHit(line, along, line.ShiftNormal, walls);
+            hits[index - 1] = FindNearestAxisDistance(line, along, line.ShiftNormal, walls);
         }
 
         return hits;
     }
 
-    private static int ProbePieces(RoomLineCornerJoin.AxisSpan line)
-        => DimensionThresholds.FinishProbePieceCount(UnitManager.FootToMm(line.Length), DimensionThresholds.AlongProbeStepMm);
+    private static int CalculateProbeCount(RoomLineCornerJoin.AxisSpan line)
+        => DimensionThresholds.CalculateProbePieceCount(UnitManager.FootToMm(line.Length), DimensionThresholds.AlongProbeStepMm);
 
-    private static int CappedMeanDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
+    private static int MeasureCappedMeanDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
     {
         if (line.Length <= 0)
         {
@@ -372,15 +372,15 @@ internal static class PlanWallAxes
         }
 
         double limit = UnitManager.MmToFoot(MeanGapCapMm);
-        var result = new MeanDepthProfile().Measure(boundary, line.AlongMin, line.AlongMax, limit);
+        var result = new MeanDepthProfile().MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit);
         double meanMm = UnitManager.FootToMm(result.Depth);
         return double.IsPositiveInfinity(result.Depth) ? int.MaxValue : (int)Math.Round(meanMm, MidpointRounding.AwayFromZero);
     }
 
-    internal static int FaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => CappedMeanDepthMm(line, walls, toFace: true);
+    internal static int MeasureFaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+        => MeasureCappedMeanDepthMm(line, walls, toFace: true);
 
-    internal static AxisHit? NearestAlongRay(
+    internal static AxisHit? FindNearestAxisAlongRay(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
@@ -389,7 +389,7 @@ internal static class PlanWallAxes
         bool padEnds,
         bool includeOrigin = false)
     {
-        XYZ rayOrigin = RoomLineCornerJoin.PointAt(line, along);
+        XYZ rayOrigin = RoomLineCornerJoin.GetPointAt(line, along);
         AxisHit? nearest = null;
 
         foreach (Axis target in targets)

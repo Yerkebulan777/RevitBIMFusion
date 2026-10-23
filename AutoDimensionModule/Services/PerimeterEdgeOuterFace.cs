@@ -21,7 +21,7 @@ internal static class PerimeterEdgeOuterFace
 
     private readonly record struct OutwardSide(GridFloodFill? Grid, double Reach, XYZ Centroid);
 
-    internal static IReadOnlyList<OuterEdge> Apply(
+    internal static IReadOnlyList<OuterEdge> AlignToOuterFaces(
         IReadOnlyList<WallContourEdge> edges,
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         GridFloodFill? floodGrid,
@@ -35,8 +35,8 @@ internal static class PerimeterEdgeOuterFace
             return [];
         }
 
-        List<PackLayer> walls = PackLayers(wallSegments, minWallWidth, minWallLength);
-        OutwardSide side = new(floodGrid, OutwardReach(walls, floodGrid, maxPerpendicularGap), Centroid(edges));
+        List<PackLayer> walls = PackWallLayers(wallSegments, minWallWidth, minWallLength);
+        OutwardSide side = new(floodGrid, CalculateOutwardReach(walls, floodGrid, maxPerpendicularGap), CalculateCentroid(edges));
 
         List<OuterEdge> shifted = [.. edges.Select(edge => ShiftToOuterFace(edge, walls, side, maxPerpendicularGap))];
 
@@ -46,7 +46,7 @@ internal static class PerimeterEdgeOuterFace
 
     private readonly record struct PackLayer(long Id, XYZ Start, XYZ End, XYZ Direction, double Length, double HalfWidth, bool IsLong, bool IsFace);
 
-    private static List<PackLayer> PackLayers(
+    private static List<PackLayer> PackWallLayers(
         IReadOnlyList<WallContourSourceSegment> wallSegments,
         double minWallWidth,
         double minWallLength)
@@ -83,7 +83,7 @@ internal static class PerimeterEdgeOuterFace
 
         XYZ direction = delta / length;
         XYZ perpendicular = XYZ.BasisZ.CrossProduct(direction);
-        XYZ outward = ResolveOutward(edge.Start, edge.End, perpendicular, side);
+        XYZ outward = ResolveOutwardNormal(edge.Start, edge.End, perpendicular, side);
         var overlapping = new List<PackLayer>(walls.Count);
         foreach (PackLayer wall in walls)
         {
@@ -122,7 +122,7 @@ internal static class PerimeterEdgeOuterFace
             }
         }
 
-        if (OuterFaceShift(edge.Start, outward, faces) is not double shift)
+        if (CalculateOuterFaceShift(edge.Start, outward, faces) is not double shift)
         {
             return new OuterEdge(edge, outward, layerIds, behind);
         }
@@ -156,7 +156,7 @@ internal static class PerimeterEdgeOuterFace
         return kept;
     }
 
-    private static double? OuterFaceShift(XYZ origin, XYZ outward, List<PackLayer> walls)
+    private static double? CalculateOuterFaceShift(XYZ origin, XYZ outward, List<PackLayer> walls)
     {
         double? outermostFace = null;
         double? longestFace = null;
@@ -197,7 +197,7 @@ internal static class PerimeterEdgeOuterFace
             && PlanarMath.SegmentsHaveAlongOverlap(wall.Start, wall.End, origin, end, direction, Tolerance);
     }
 
-    private static double OutwardReach(List<PackLayer> walls, GridFloodFill? floodGrid, double maxPerpendicularGap)
+    private static double CalculateOutwardReach(List<PackLayer> walls, GridFloodFill? floodGrid, double maxPerpendicularGap)
     {
         if (floodGrid is null)
         {
@@ -215,7 +215,7 @@ internal static class PerimeterEdgeOuterFace
         return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
     }
 
-    private static XYZ ResolveOutward(XYZ start, XYZ end, XYZ perpendicular, OutwardSide side)
+    private static XYZ ResolveOutwardNormal(XYZ start, XYZ end, XYZ perpendicular, OutwardSide side)
     {
         int vote = side.Grid?.OutsideSideVote(start, end, side.Reach, MaxOutwardSamples) ?? 0;
         if (vote == 0)
@@ -259,7 +259,7 @@ internal static class PerimeterEdgeOuterFace
                     continue;
                 }
 
-                if (Intersect(shifted[first].Edge, shifted[second].Edge, minTurnSin) is not XYZ corner)
+                if (IntersectEdgeAxes(shifted[first].Edge, shifted[second].Edge, minTurnSin) is not XYZ corner)
                 {
                     continue;
                 }
@@ -271,7 +271,7 @@ internal static class PerimeterEdgeOuterFace
         }
     }
 
-    private static XYZ? Intersect(
+    private static XYZ? IntersectEdgeAxes(
         WallContourEdge first,
         WallContourEdge second,
         double minTurnSin)
@@ -305,7 +305,7 @@ internal static class PerimeterEdgeOuterFace
     private static WallContourEdge WithTip(WallContourEdge edge, int tip, XYZ point) =>
         tip == 0 ? edge with { Start = point } : edge with { End = point };
 
-    private static XYZ Centroid(IReadOnlyList<WallContourEdge> edges)
+    private static XYZ CalculateCentroid(IReadOnlyList<WallContourEdge> edges)
     {
         double sumX = 0;
         double sumY = 0;

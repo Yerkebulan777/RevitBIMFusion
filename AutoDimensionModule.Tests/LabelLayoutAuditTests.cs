@@ -11,9 +11,9 @@ public sealed class LabelLayoutAuditTests
     public void FitSlidesAlongWhenObstacleCoversDefault()
     {
         LayoutLabel label = Fit(0, 0, 10.5);
-        LabelCandidate staff = LabelCandidates.Default(label);
+        LabelCandidate staff = LabelCandidates.CreateDefaultCandidate(label);
         XyBox staffInterior = new(staff.Box.MinX + 0.2, staff.Box.MinY + 0.2, staff.Box.MaxX - 0.2, staff.Box.MaxY - 0.2);
-        LabelLayoutResult result = LabelBatchLayout.Run([label], [[LabelQuad.FromBox(staffInterior)]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[LabelQuad.FromBox(staffInterior)]]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.NotEqual(staff.CandidateKey, result.Placements[0]!.CandidateKey);
         Assert.True(result.Placements[0]!.HasLeader);
@@ -48,19 +48,19 @@ public sealed class LabelLayoutAuditTests
     public void LineShortHasBothAlongDirections()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Both));
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.LineShort, AlongDirection.Both));
         Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0);
-        Assert.Contains(LabelCandidates.Build(label, new LabelRole(LabelKind.RowShort, AlongDirection.None)), candidate => candidate.Side < 0);
+        Assert.Contains(LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.RowShort, AlongDirection.None)), candidate => candidate.Side < 0);
     }
 
     [Fact]
     public void ChainEndTerminalAddsOppositeRaisedLikeInner()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.Build(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
         Assert.Contains(pool, candidate => candidate.Row == 0 && candidate.Side > 0 && candidate.AlongShift > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift < 0);
@@ -71,7 +71,7 @@ public sealed class LabelLayoutAuditTests
     [Fact]
     public void ObstacleBlockedHasExplicitReason()
     {
-        LabelLayoutResult result = LabelBatchLayout.Run([Short(0, 0, 0)], [[LabelQuad.FromBox(new XyBox(-1000, -1000, 1000, 1000))]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([Short(0, 0, 0)], [[LabelQuad.FromBox(new XyBox(-1000, -1000, 1000, 1000))]]);
         Assert.Equal(1, result.UnresolvedCount);
         Assert.Equal(LabelRejectReason.ObstacleBlocked, Assert.Single(result.Plans).RejectReason);
     }
@@ -80,7 +80,7 @@ public sealed class LabelLayoutAuditTests
     public void LabelsCrowdedOutByTextHaveTextReason()
     {
         LayoutLabel[] labels = [.. Enumerable.Range(0, 60).Select(static i => Short(i, 0, i))];
-        LabelLayoutResult result = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])]);
         Assert.True(result.UnresolvedCount > 0);
         Assert.Equal(LabelRejectReason.TextBlocked, Assert.Single(result.Plans, static plan => plan.RejectReason != LabelRejectReason.None).RejectReason);
         Assert.Equal(0, result.Traces!.Sum(static trace => trace.ByOtherChain));
@@ -90,7 +90,7 @@ public sealed class LabelLayoutAuditTests
     public void TextRejectsCountBlockersFromOtherChains()
     {
         LayoutLabel[] labels = [.. Enumerable.Range(0, 60).Select(static i => Short(i, 0, i) with { ChainId = i % 2 })];
-        LabelLayoutResult result = LabelBatchLayout.Run(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])]);
         int other = result.Traces!.Sum(static trace => trace.ByOtherChain);
         Assert.InRange(other, 1, result.Traces!.Sum(static trace => trace.ByPlaced) - 1);
     }

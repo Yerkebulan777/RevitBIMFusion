@@ -13,10 +13,10 @@ public sealed class DimensionTextMetricsTests
         var type = new DimensionType(new ElementId(1), 0.01, 0.8);
         var sameId = new DimensionType(new ElementId(1), 0.02, 1.2);
 
-        LabelMetrics first = metrics.Get(type);
+        LabelMetrics first = metrics.GetForType(type);
 
-        Assert.Equal(first, metrics.Get(type));
-        Assert.Equal(first, metrics.Get(sameId));
+        Assert.Equal(first, metrics.GetForType(type));
+        Assert.Equal(first, metrics.GetForType(sameId));
         Assert.Equal(3, type.ParameterReads);
         Assert.Equal(0, sameId.ParameterReads);
         Assert.Equal(LabelLayoutConfig.ReferenceHeightFactor, first.Height, 9);
@@ -32,9 +32,9 @@ public sealed class DimensionTextMetricsTests
         var first = new DimensionType(new ElementId(1), 0.01, 1);
         var second = new DimensionType(new ElementId(2), 0.02, 0.8);
 
-        LabelMetrics firstMetrics = metrics.Get(first);
-        LabelMetrics secondMetrics = metrics.Get(second);
-        LabelMetrics scaledMetrics = otherScale.Get(first);
+        LabelMetrics firstMetrics = metrics.GetForType(first);
+        LabelMetrics secondMetrics = metrics.GetForType(second);
+        LabelMetrics scaledMetrics = otherScale.GetForType(first);
 
         Assert.Equal(firstMetrics.Height * 2, secondMetrics.Height, 9);
         Assert.Equal(firstMetrics.Width * 1.6, secondMetrics.Width, 9);
@@ -48,13 +48,13 @@ public sealed class DimensionTextMetricsTests
         var metrics = new DimensionTextMetrics(100);
         var type = new DimensionType(new ElementId(1), 0, 1);
 
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => metrics.Get(type));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => metrics.GetForType(type));
 
         Assert.Contains("TEXT_SIZE", error.Message);
         Assert.Contains(type.Name, error.Message);
         Assert.IsType<InvalidOperationException>(error.InnerException);
         type.Parameters[BuiltInParameter.TEXT_SIZE] = 0.01;
-        Assert.True(metrics.Get(type).Height > 0);
+        Assert.True(metrics.GetForType(type).Height > 0);
         Assert.Equal(6, type.ParameterReads);
     }
 
@@ -62,8 +62,8 @@ public sealed class DimensionTextMetricsTests
     public void TypeTextOffsetExtendsReferenceDownwardsWithoutRaisingTop()
     {
         var metrics = new DimensionTextMetrics(100);
-        LabelMetrics plain = metrics.Get(new DimensionType(new ElementId(1), 0.01, 1));
-        LabelMetrics shifted = metrics.Get(new DimensionType(new ElementId(2), 0.01, 1, textOffset: 0.02));
+        LabelMetrics plain = metrics.GetForType(new DimensionType(new ElementId(1), 0.01, 1));
+        LabelMetrics shifted = metrics.GetForType(new DimensionType(new ElementId(2), 0.01, 1, textOffset: 0.02));
         double offset = 0.02 * 100;
 
         Assert.Equal(plain.Height + offset, shifted.Height, 9);

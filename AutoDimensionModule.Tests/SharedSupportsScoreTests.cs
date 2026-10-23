@@ -26,8 +26,8 @@ public sealed class SharedSupportsScoreTests
             usage.Add(line);
         }
 
-        Assert.Equal(expected, usage.Shared(lines[0], lines[1]).Value, 12);
-        Assert.Equal(expected, usage.Shared(lines[1], lines[0]).Value, 12);
+        Assert.Equal(expected, usage.MeasureSharedSupports(lines[0], lines[1]).Value, 12);
+        Assert.Equal(expected, usage.MeasureSharedSupports(lines[1], lines[0]).Value, 12);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class SharedSupportsScoreTests
         usage.Add(left);
         usage.Add(right);
 
-        var score = usage.Shared(left, right);
+        var score = usage.MeasureSharedSupports(left, right);
 
         Assert.Equal(0.5, score.Value);
         Assert.Equal("supports=[10:2] evidence=1", score.Details);
@@ -55,8 +55,8 @@ public sealed class SharedSupportsScoreTests
         usage.Add(left);
         usage.Add(right);
 
-        Assert.Equal(0, usage.Shared(left, right).Value);
-        Assert.Equal("supports=[] evidence=0", usage.Shared(left, right).Details);
+        Assert.Equal(0, usage.MeasureSharedSupports(left, right).Value);
+        Assert.Equal("supports=[] evidence=0", usage.MeasureSharedSupports(left, right).Details);
     }
 
     [Fact]
@@ -70,11 +70,11 @@ public sealed class SharedSupportsScoreTests
         usage.Add(Line(4, new XYZ(1, 1, 0).Normalize(), 10));
         usage.Add(Line(5, XYZ.BasisX.Negate(), 10));
 
-        var score = usage.Shared(left, right);
+        var score = usage.MeasureSharedSupports(left, right);
 
         Assert.Equal(2.0 / 3, score.Value, 12);
         Assert.Equal("supports=[10:3] evidence=2", score.Details);
-        Assert.Equal(score, usage.Shared(right, left));
+        Assert.Equal(score, usage.MeasureSharedSupports(right, left));
     }
 
     [Fact]
@@ -92,8 +92,8 @@ public sealed class SharedSupportsScoreTests
         usage.Add(Line(3, Direction(-0.09), 10));
         usage.Add(Line(4, Direction(0.045), 10));
 
-        Assert.Equal("supports=[10:3] evidence=2", usage.Shared(left, right).Details);
-        Assert.Equal(usage.Shared(left, right), usage.Shared(right, left));
+        Assert.Equal("supports=[10:3] evidence=2", usage.MeasureSharedSupports(left, right).Details);
+        Assert.Equal(usage.MeasureSharedSupports(left, right), usage.MeasureSharedSupports(right, left));
     }
 
     [Fact]
@@ -105,17 +105,17 @@ public sealed class SharedSupportsScoreTests
         {
             usage.Add(line);
         }
-        Assert.Equal(0.8, usage.Shared(lines[2], lines[3]).Value);
+        Assert.Equal(0.8, usage.MeasureSharedSupports(lines[2], lines[3]).Value);
 
         usage.Remove(lines[0]);
         usage.Remove(lines[1]);
         DimLine merged = Line(6, XYZ.BasisX, 10, 10);
         usage.Add(merged);
 
-        Assert.Equal(0.75, usage.Shared(lines[2], lines[3]).Value);
-        Assert.Equal("supports=[10:4] evidence=3", usage.Shared(merged, lines[4]).Details);
+        Assert.Equal(0.75, usage.MeasureSharedSupports(lines[2], lines[3]).Value);
+        Assert.Equal("supports=[10:4] evidence=3", usage.MeasureSharedSupports(merged, lines[4]).Details);
         usage.Remove(merged);
-        Assert.Equal("supports=[10:3] evidence=2", usage.Shared(lines[2], lines[3]).Details);
+        Assert.Equal("supports=[10:3] evidence=2", usage.MeasureSharedSupports(lines[2], lines[3]).Details);
     }
 
     [Fact]
@@ -126,10 +126,10 @@ public sealed class SharedSupportsScoreTests
         DimPairScore enough = below with { Common = 0.5 };
         DimLineScore goodMerge = line with { Length = 2.5 };
 
-        Assert.StartsWith("pair-score", RoomLineMerger.ScoreMiss(goodMerge, below, 0));
+        Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(goodMerge, below, 0));
         Assert.Equal(3.5, enough.Total);
-        Assert.Null(RoomLineMerger.ScoreMiss(goodMerge, enough, 0));
-        Assert.StartsWith("merge-score", RoomLineMerger.ScoreMiss(line, enough, 0));
+        Assert.Null(RoomLineMerger.GetScoreRejectionReason(goodMerge, enough, 0));
+        Assert.StartsWith("merge-score", RoomLineMerger.GetScoreRejectionReason(line, enough, 0));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class SharedSupportsScoreTests
         var context = new DimLineContext(new View(), references, [], [], new TraceIds());
         DimLineJournal.Lines.Clear();
 
-        List<DimLine> merged = RoomLineMerger.Merge([Line(1, XYZ.BasisX), Line(2, XYZ.BasisX), Line(3, XYZ.BasisX)], context);
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, XYZ.BasisX), Line(2, XYZ.BasisX), Line(3, XYZ.BasisX)], context);
 
         Assert.Single(merged);
         string[] joins = [.. DimLineJournal.Lines.Where(static text => text.Contains("→"))];
@@ -159,7 +159,7 @@ public sealed class SharedSupportsScoreTests
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
         DimLineJournal.Lines.Clear();
 
-        RoomLineMerger.Merge([Line(1, XYZ.BasisX, 10), Line(2, XYZ.BasisX, 20), Line(3, XYZ.BasisX, 10)], context);
+        RoomLineMerger.MergeAcrossRooms([Line(1, XYZ.BasisX, 10), Line(2, XYZ.BasisX, 20), Line(3, XYZ.BasisX, 10)], context);
 
         string first = DimLineJournal.Lines.First(static text => text.Contains("→"));
         Assert.Contains("#1+#3", first);

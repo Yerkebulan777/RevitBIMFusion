@@ -10,8 +10,8 @@ public class DimensionFaceClipTests
     [Fact]
     public void LongCrossingFaceHitsWhenLineCrossesNearEnd()
     {
-        Assert.Equal(0, DimensionFaceClip.DistanceToClip(-1, 19));
-        Assert.True(DimensionFaceClip.Hits(
+        Assert.Equal(0, DimensionFaceClip.CalculateDistanceToClip(-1, 19));
+        Assert.True(DimensionFaceClip.IntersectsClip(
             alongMin: 5,
             alongMax: 5.2,
             signedPerpMin: -1,
@@ -21,7 +21,7 @@ public class DimensionFaceClipTests
 
     [Fact]
     public void AlongWallEndFaceHitsWithinThreeMetres() =>
-        Assert.True(DimensionFaceClip.Hits(
+        Assert.True(DimensionFaceClip.IntersectsClip(
             alongMin: 10,
             alongMax: 10,
             signedPerpMin: UnitManager.MmToFoot(2900),
@@ -30,7 +30,7 @@ public class DimensionFaceClipTests
 
     [Fact]
     public void FaceBeyondThreeMetresDrops() =>
-        Assert.False(DimensionFaceClip.Hits(
+        Assert.False(DimensionFaceClip.IntersectsClip(
             alongMin: 5,
             alongMax: 5.2,
             signedPerpMin: UnitManager.MmToFoot(3001),
@@ -39,7 +39,7 @@ public class DimensionFaceClipTests
 
     [Fact]
     public void FaceOutsideClipAlongDrops() =>
-        Assert.False(DimensionFaceClip.Hits(
+        Assert.False(DimensionFaceClip.IntersectsClip(
             alongMin: -2,
             alongMax: -1,
             signedPerpMin: -1,
@@ -48,7 +48,7 @@ public class DimensionFaceClipTests
 
     [Fact]
     public void FaceOverlappingClipStartHits() =>
-        Assert.True(DimensionFaceClip.Hits(
+        Assert.True(DimensionFaceClip.IntersectsClip(
             alongMin: -0.05,
             alongMax: 0.1,
             signedPerpMin: 0,
@@ -57,9 +57,9 @@ public class DimensionFaceClipTests
 
     [Fact]
     public void EntirelyNegativePerpUsesNearEdge() =>
-        Assert.Equal(1, DimensionFaceClip.DistanceToClip(-5, -1));
+        Assert.Equal(1, DimensionFaceClip.CalculateDistanceToClip(-5, -1));
 
     [Fact]
     public void AlongForPickUsesOverlapMidpoint() =>
-        Assert.Equal(5.1, DimensionFaceClip.AlongForPick(5, 5.2, 10), 6);
+        Assert.Equal(5.1, DimensionFaceClip.GetPickPosition(5, 5.2, 10), 6);
 }

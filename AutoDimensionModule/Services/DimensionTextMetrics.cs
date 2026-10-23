@@ -7,19 +7,19 @@ internal sealed class DimensionTextMetrics(int viewScale)
 {
     private readonly Dictionary<ElementId, LabelMetrics> _types = [];
 
-    internal LabelMetrics Get(DimensionType type)
+    internal LabelMetrics GetForType(DimensionType type)
     {
         if (_types.TryGetValue(type.Id, out LabelMetrics cached))
         {
             return cached;
         }
 
-        LabelMetrics metrics = FromDimensionType(type, viewScale);
+        LabelMetrics metrics = ReadFromDimensionType(type, viewScale);
         _types.Add(type.Id, metrics);
         return metrics;
     }
 
-    internal static LabelMetrics FromDimensionType(DimensionType dimensionType, int viewScale)
+    internal static LabelMetrics ReadFromDimensionType(DimensionType dimensionType, int viewScale)
     {
         double glyphHeight = (dimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0) * viewScale;
         Parameter widthParameter = dimensionType.get_Parameter(BuiltInParameter.TEXT_WIDTH_SCALE)

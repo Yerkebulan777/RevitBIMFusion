@@ -6,11 +6,11 @@ internal sealed class FaceUsage
 {
     private readonly Dictionary<FaceKey, int> _lines = [];
 
-    internal void Add(IReadOnlyList<FaceKey> faces) => Shift(faces, 1);
+    internal void Add(IReadOnlyList<FaceKey> faces) => AdjustUsageCounts(faces, 1);
 
-    internal void Remove(IReadOnlyList<FaceKey> faces) => Shift(faces, -1);
+    internal void Remove(IReadOnlyList<FaceKey> faces) => AdjustUsageCounts(faces, -1);
 
-    internal double UniqueShare(IReadOnlyList<FaceKey> faces, IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
+    internal double CalculateUniqueShare(IReadOnlyList<FaceKey> faces, IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
         int unique = 0;
         foreach (FaceKey key in faces)
@@ -24,7 +24,7 @@ internal sealed class FaceUsage
         return faces.Count == 0 ? 0 : (double)unique / faces.Count;
     }
 
-    private void Shift(IReadOnlyList<FaceKey> faces, int delta)
+    private void AdjustUsageCounts(IReadOnlyList<FaceKey> faces, int delta)
     {
         foreach (FaceKey key in faces)
         {

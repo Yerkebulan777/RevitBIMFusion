@@ -8,9 +8,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineReach
 {
-    internal static List<long> Hosts(DimLine line, IReadOnlyList<PlanWallAxes.Axis> wallAxes)
-        => Reaches(line)
-            ? Resolve(line, new ReachTargets([], wallAxes), Limits.Current()).Hosts
+    internal static List<long> CollectReachHosts(DimLine line, IReadOnlyList<PlanWallAxes.Axis> wallAxes)
+        => CanExtend(line)
+            ? ExtendToTargets(line, new ReachTargets([], wallAxes), Limits.FromThresholds()).Hosts
             : [];
 
     internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyList<RoomOutline> outlines)
@@ -21,9 +21,9 @@ internal static class RoomLineReach
         }
 
         List<RoomRef> entered = [];
-        foreach (double along in TailMiddles(line, moved))
+        foreach (double along in EnumerateExtensionMidpoints(line, moved))
         {
-            XYZ point = RoomLineCornerJoin.PointAt(moved.Span, along);
+            XYZ point = RoomLineCornerJoin.GetPointAt(moved.Span, along);
             foreach (RoomOutline outline in outlines)
             {
                 RoomRef room = outline.Room;
@@ -39,7 +39,7 @@ internal static class RoomLineReach
         return entered.Count == 0 ? (moved, []) : (moved with { EnteredRooms = [.. line.EnteredRooms, .. entered] }, entered);
     }
 
-    private static IEnumerable<double> TailMiddles(DimLine line, DimLine moved)
+    private static IEnumerable<double> EnumerateExtensionMidpoints(DimLine line, DimLine moved)
     {
         if (moved.AlongMin < line.AlongMin)
         {
@@ -52,7 +52,7 @@ internal static class RoomLineReach
         }
     }
 
-    internal static bool Reaches(DimLine line)
+    internal static bool CanExtend(DimLine line)
         => line.IsPerimeter
             || line.Weight is BoundaryWeight.RoomHole
             or BoundaryWeight.Insulation
@@ -61,7 +61,7 @@ internal static class RoomLineReach
 
     internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare, double PerimeterHalfSquare)
     {
-        public static Limits Current() => new(
+        public static Limits FromThresholds() => new(
             UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0,
             UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm),
             UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm),
@@ -70,12 +70,12 @@ internal static class RoomLineReach
             UnitManager.MmToFoot(DimensionThresholds.PerimeterSquareMm) * 0.5);
     }
 
-    internal static (DimLine Moved, List<long> Hosts) Resolve(
+    internal static (DimLine Moved, List<long> Hosts) ExtendToTargets(
         DimLine line,
         ReachTargets targets,
         Limits limits)
     {
-        (Reach min, Reach max) = ResolveEnds(
+        (Reach min, Reach max) = FindEndTargets(
             line.Span,
             targets,
             limits.MinHalfWidth,
@@ -83,8 +83,8 @@ internal static class RoomLineReach
             limits.WallMaxReach);
         DimLine moved = line with
         {
-            AlongMin = line.AlongMin - Shift(min),
-            AlongMax = line.AlongMax + Shift(max),
+            AlongMin = line.AlongMin - CalculateExtensionDistance(min),
+            AlongMax = line.AlongMax + CalculateExtensionDistance(max),
         };
         var hosts = new List<long>();
         if (min.Target == ReachTarget.CrossingGrid && min.HostId != 0)
@@ -99,8 +99,8 @@ internal static class RoomLineReach
 
         AppendCrossingWallHosts(
             moved.Span, targets.Walls, UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm) / 2.0, hosts);
-        XYZ? minPoint = Probe(min, line.AlongMin, -1);
-        XYZ? maxPoint = Probe(max, line.AlongMax, +1);
+        XYZ? minPoint = GetExtensionProbe(min, line.AlongMin, -1);
+        XYZ? maxPoint = GetExtensionProbe(max, line.AlongMax, +1);
         if (minPoint is not null || maxPoint is not null)
         {
             AppendEndHosts(
@@ -114,13 +114,13 @@ internal static class RoomLineReach
 
         return (moved, hosts);
 
-        double Shift(Reach reach)
+        double CalculateExtensionDistance(Reach reach)
             => reach.Distance + (reach.Target == ReachTarget.Wall ? limits.PastWall : 0);
 
-        XYZ? Probe(Reach reach, double along, int sign)
+        XYZ? GetExtensionProbe(Reach reach, double along, int sign)
             => reach.Target is ReachTarget.None or ReachTarget.CrossingGrid
                 ? null
-                : RoomLineCornerJoin.PointAt(line.Span, along + (sign * reach.Distance));
+                : RoomLineCornerJoin.GetPointAt(line.Span, along + (sign * reach.Distance));
     }
 
     internal readonly record struct ReachTargets(IReadOnlyList<PlanWallAxes.Axis> Grids, IReadOnlyList<PlanWallAxes.Axis> Walls);
@@ -135,21 +135,21 @@ internal static class RoomLineReach
 
     internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
 
-    internal static (Reach Min, Reach Max) ResolveEnds(
+    internal static (Reach Min, Reach Max) FindEndTargets(
         RoomLineCornerJoin.AxisSpan line,
         ReachTargets targets,
         double minWallHalfWidth,
         double maxReach,
         double wallMaxReach)
     {
-        Reach min = WallOrGridReach(
+        Reach min = FindWallOrGridReach(
             line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
-        Reach max = WallOrGridReach(
+        Reach max = FindWallOrGridReach(
             line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach);
         return (min, max);
     }
 
-    private static Reach WallOrGridReach(
+    private static Reach FindWallOrGridReach(
         RoomLineCornerJoin.AxisSpan line,
         double along,
         XYZ rayDirection,
@@ -159,14 +159,14 @@ internal static class RoomLineReach
         double maxReach,
         double wallMaxReach)
     {
-        PlanWallAxes.AxisHit? wall = PlanWallAxes.NearestAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true, includeOrigin: true);
+        PlanWallAxes.AxisHit? wall = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true, includeOrigin: true);
         if (wall is { } hitWall && hitWall.Distance <= wallMaxReach)
         {
             return new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
         }
 
-        PlanWallAxes.AxisHit? grid = PlanWallAxes.NearestAlongRay(line, along, rayDirection, grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
-        PlanWallAxes.AxisHit? crossing = PlanWallAxes.NearestAlongRay(line, along, rayDirection.Negate(), grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
+        PlanWallAxes.AxisHit? grid = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection, grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
+        PlanWallAxes.AxisHit? crossing = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection.Negate(), grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
         if (crossing is { } hitCrossing
             && hitCrossing.Distance <= line.Length
             && hitCrossing.Distance <= maxReach
@@ -195,16 +195,16 @@ internal static class RoomLineReach
         {
             if (wall.HalfWidth >= minWallHalfWidth)
             {
-                TryAdd(wall);
+                TryAddReachHost(wall);
             }
         }
 
         foreach (PlanWallAxes.Axis grid in targets.Grids)
         {
-            TryAdd(grid);
+            TryAddReachHost(grid);
         }
 
-        void TryAdd(PlanWallAxes.Axis axis)
+        void TryAddReachHost(PlanWallAxes.Axis axis)
         {
             if (axis.HostId != 0
                 && !hosts.Contains(axis.HostId)
@@ -221,7 +221,7 @@ internal static class RoomLineReach
         double minWallHalfWidth,
         List<long> hosts)
     {
-        XYZ origin = RoomLineCornerJoin.PointAt(line, line.AlongMin);
+        XYZ origin = RoomLineCornerJoin.GetPointAt(line, line.AlongMin);
         double length = line.Length;
 
         foreach (PlanWallAxes.Axis wall in walls)
@@ -263,9 +263,9 @@ internal static class RoomLineReach
         XYZ perp = new(-dir.Y, dir.X, 0);
         double halfAlong = (axis.Length * 0.5) + axis.HalfWidth;
         XYZ center = axis.Start + (dir * (axis.Length * 0.5));
-        return !Separated(dir) && !Separated(perp) && !Separated(XYZ.BasisX) && !Separated(XYZ.BasisY);
+        return !IsSeparatedByWall(dir) && !IsSeparatedByWall(perp) && !IsSeparatedByWall(XYZ.BasisX) && !IsSeparatedByWall(XYZ.BasisY);
 
-        bool Separated(XYZ probe)
+        bool IsSeparatedByWall(XYZ probe)
         {
             double wallRadius = (Math.Abs(probe.DotProduct(dir)) * halfAlong) + (Math.Abs(probe.DotProduct(perp)) * axis.HalfWidth);
             double squareRadius = (Math.Abs(probe.X) + Math.Abs(probe.Y)) * halfSize;

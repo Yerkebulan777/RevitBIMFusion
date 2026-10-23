@@ -35,35 +35,35 @@ internal sealed class DimLineContext(
         .Concat(GapWalls)
         .ToLookup(static wall => wall.HostId);
 
-    internal DimLine Fresh(DimLine line)
-        => Score(Settle(line).WithWallAxisGap(GapWalls));
+    internal DimLine PrepareAndScoreLine(DimLine line)
+        => RecalculateScore(ResolveBoundarySources(line).WithWallAxisGap(GapWalls));
 
-    internal DimLine Score(DimLine line)
+    internal DimLine RecalculateScore(DimLine line)
     {
-        DimLine scored = References.Scored(line with { OwnWall = RoomMergePair.OwnWallOrNull(line, Own) });
-        return FullScore(scored);
+        DimLine scored = References.MeasureAndScoreLine(line with { OwnWall = RoomMergePair.FindFarthestOwnWallGap(line, Own) });
+        return AddTextAndGapScores(scored);
     }
 
-    private DimLine FullScore(DimLine line)
+    private DimLine AddTextAndGapScores(DimLine line)
     {
         DimLineScore baseScore = line.Score!.Value;
-        int forwardMm = PlanWallAxes.AxisMeanGapMm(line.Span, GapWalls);
-        int backwardMm = PlanWallAxes.AxisMeanGapMm(line.Span.Reversed, GapWalls);
-        PairTextPacking.Result text = References.Packing(
-            line, _packing, () => PlanWallAxes.PackingBoundary(GapWalls, line.BoundaryRawIds), includeForecast: true);
+        int forwardMm = PlanWallAxes.MeasureMeanAxisGapMm(line.Span, GapWalls);
+        int backwardMm = PlanWallAxes.MeasureMeanAxisGapMm(line.Span.Reversed, GapWalls);
+        PairTextPacking.Result text = References.EvaluateTextPacking(
+            line, _packing, () => PlanWallAxes.BuildPackingBoundary(GapWalls, line.BoundaryRawIds), includeForecast: true);
         DimLineScore score = baseScore with
         {
             Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : DimLineScore.ProportionShare(forwardMm, backwardMm),
             Length = DimLineScore.LengthShare(UnitManager.FootToWholeMm(line.Length)),
-            TextMargin = PairTextPacking.AbsoluteMargin(text),
+            TextMargin = PairTextPacking.CalculateAbsoluteMargin(text),
             DensityRows = text.DensityRows,
         };
         return line with { Score = score, TextPacking = text };
     }
 
-    internal DimLine Settle(DimLine line)
+    internal DimLine ResolveBoundarySources(DimLine line)
         => line.WithoutParallelWalls(Own).WithBoundaryWeight(View);
 
     internal DimLine EnsureScored(DimLine line)
-        => line.Score is null ? Score(line) : line;
+        => line.Score is null ? RecalculateScore(line) : line;
 }

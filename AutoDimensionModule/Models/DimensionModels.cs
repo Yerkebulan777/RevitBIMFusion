@@ -67,9 +67,9 @@ internal sealed record DimLine(
     internal double Length => AlongMax - AlongMin;
 
     internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible
-        && UnitManager.FootToWholeMm(Length) >= Weight.MinLengthMm(DimLineLogText.IsCardinal(Direction));
+        && UnitManager.FootToWholeMm(Length) >= Weight.GetMinLengthMm(DimLineLogText.IsCardinal(Direction));
 
-    internal double? MeanIsoperimetricAreaFtSq()
+    internal double? CalculateMeanIsoperimetricAreaFtSq()
         => Rooms.Count == 0 ? null : Rooms.Average(static room => room.IsoperimetricAreaFtSq);
 
     internal bool IsPerimeter => Rooms.Count == 0;
@@ -113,9 +113,9 @@ internal sealed record DimLine(
                 continue;
             }
 
-            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWithWhy(element, view);
+            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWeightWithReason(element, view);
             var candidate = new BoundaryWeightSelection(weight, raw, reason);
-            selection = BoundaryWeightSelection.Choose(selection, candidate, HostId);
+            selection = BoundaryWeightSelection.ChoosePreferredBoundary(selection, candidate, HostId);
         }
 
         return selection is not { } selected || (Weight == selected.Weight && HostId == selected.HostId && WeightWhy == selected.Why)
@@ -129,7 +129,7 @@ internal sealed record DimLine(
         => SegmentMergePredicate.ProjectInto(
             frame.Direction, frame.ShiftNormal, Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
-    internal bool ShiftOpposes(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
+    internal bool HasOpposingShift(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
@@ -138,15 +138,15 @@ internal sealed record DimLine(
             return this;
         }
 
-        double? axis = PlanWallAxes.NearestParallelAxisPerp(Span, walls);
+        double? axis = PlanWallAxes.FindNearestParallelAxisOffset(Span, walls);
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
     internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
         => this with
         {
-            WallAxisGapMm = PlanWallAxes.AxisGapMm(Span, walls),
-            ScoreGapMm = PlanWallAxes.FaceGapMm(Span, walls),
+            WallAxisGapMm = PlanWallAxes.MeasureAxisGapMm(Span, walls),
+            ScoreGapMm = PlanWallAxes.MeasureFaceGapMm(Span, walls),
         };
 
     internal DimLine KeepBoundaryIds(Func<long, bool> keep)
@@ -166,12 +166,12 @@ internal sealed record DimLine(
         => KeepBoundaryIds(raw => IsPerpendicularOrAxisless(axesOf(raw)));
 
     internal DimLine WithoutParallelWalls(ILookup<long, PlanWallAxes.Axis> own)
-        => PerpendicularOnly ? WithPerpendicularWallsOnly(raw => StraightAxes(own[raw])) : this;
+        => PerpendicularOnly ? WithPerpendicularWallsOnly(raw => GetParallelAxisDirections(own[raw])) : this;
 
     private bool IsPerpendicularOrAxisless(XYZ[] axes)
         => axes.Length == 0 || axes.Any(axis => SegmentMergePredicate.ArePerpendicular(Direction, axis));
 
-    private static XYZ[] StraightAxes(IEnumerable<PlanWallAxes.Axis> axes)
+    private static XYZ[] GetParallelAxisDirections(IEnumerable<PlanWallAxes.Axis> axes)
     {
         XYZ[] directions = [.. axes.Select(static axis => axis.Direction)];
         return directions.All(direction => VectorHelper.IsParallel(directions[0], direction)) ? directions : [];
@@ -183,7 +183,7 @@ internal sealed record DimLine(
         Dictionary<long, string>? adopted = null;
         foreach (ElementId id in ids)
         {
-            if (Accepts(id) && known.Add(id))
+            if (IsValidElementId(id) && known.Add(id))
             {
                 adopted ??= Adopted.ToDictionary(static pair => pair.Key, static pair => pair.Value);
                 adopted[ElementIdHelper.GetRaw(id)] = why;
@@ -210,7 +210,7 @@ internal sealed record DimLine(
         return adopted;
     }
 
-    private static bool Accepts(ElementId id) => ElementIdHelper.GetRaw(id) > 0;
+    private static bool IsValidElementId(ElementId id) => ElementIdHelper.GetRaw(id) > 0;
 
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
@@ -218,11 +218,11 @@ internal sealed record DimLine(
     internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
-        var score = DimLineScore.Of(
+        var score = DimLineScore.Calculate(
             ScoreGapMm,
             scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
-            scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CenterShare(CenterGapMm(room.Center))),
-            DimensionReferenceDensity.Measure(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall };
+            scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CalculateCenterShare(CalculateCenterGapMm(room.Center))),
+            DimensionReferenceDensity.MeasureSpacing(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall };
         return this with { Score = score };
     }
 
@@ -230,11 +230,11 @@ internal sealed record DimLine(
     {
         var seen = new HashSet<long>();
         var rooms = new List<RoomRef>();
-        Add(left);
-        Add(right);
+        AddUniqueRooms(left);
+        AddUniqueRooms(right);
         return rooms;
 
-        void Add(DimLine line)
+        void AddUniqueRooms(DimLine line)
         {
             foreach (RoomRef room in line.Rooms)
             {
@@ -270,7 +270,7 @@ internal sealed record DimLine(
         return [.. rooms.Where(room => seen.Add(ElementIdHelper.GetRaw(room.Id)))];
     }
 
-    private double CenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));
+    private double CalculateCenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));
 
     internal Line? TryToLine(double cutZ, double minLength)
     {

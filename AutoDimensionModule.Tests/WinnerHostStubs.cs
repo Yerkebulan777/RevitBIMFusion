@@ -26,7 +26,7 @@ namespace AutoDimensionModule.Core
     {
         internal static List<string> Lines { get; } = [];
 
-        internal static void Note(string section, string line) => Lines.Add(section + " " + line);
+        internal static void LogStageMessage(string section, string line) => Lines.Add(section + " " + line);
 
         internal static bool CornerJoinDebugEnabled { get; set; }
 
@@ -44,17 +44,17 @@ namespace AutoDimensionModule.Services
 
         internal int CollisionCount { get; init; }
 
-        internal DimLine Scored(DimLine line)
+        internal DimLine MeasureAndScoreLine(DimLine line)
         {
             Line? geometry = line.TryToLine(0, 1e-6);
             if (geometry is null)
             {
-                return DimLineMeasurement.Scored(line, null, [], CollisionCount);
+                return DimLineMeasurement.MeasureAndScoreLine(line, null, [], CollisionCount);
             }
 
             if (Faces is { } collect)
             {
-                return DimLineMeasurement.Scored(line, geometry, collect(line), CollisionCount);
+                return DimLineMeasurement.MeasureAndScoreLine(line, geometry, collect(line), CollisionCount);
             }
 
             return line.WithScore([], CollisionCount) with
@@ -68,7 +68,7 @@ namespace AutoDimensionModule.Services
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        internal PairTextPacking.Result Packing(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback, bool includeForecast = false)
+        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback, bool includeForecast = false)
         {
             if (PackingResult is not null)
             {
@@ -77,13 +77,13 @@ namespace AutoDimensionModule.Services
 
             var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
             int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
-            return scorer.Evaluate(line, metrics, RoomBoundaries, fallback, [], characters, includeForecast);
+            return scorer.EvaluateAvailableSpace(line, metrics, RoomBoundaries, fallback, [], characters, includeForecast);
         }
     }
 
     internal static class BoundaryWeightResolver
     {
-        public static (BoundaryWeight Weight, string Why) ResolveWithWhy(Element? element, View view)
+        public static (BoundaryWeight Weight, string Why) ResolveWeightWithReason(Element? element, View view)
             => element switch
             {
                 WeightedBoundaryElement weighted => (weighted.Weight, weighted.Why),

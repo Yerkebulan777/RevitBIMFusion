@@ -22,13 +22,13 @@ public class DimensionReferenceDensityTests
         return along;
     }
 
-    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.StepMm(Faces(segmentsMm));
+    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.CalculateSpacingMm(Faces(segmentsMm));
 
     private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
 
-    private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.Measure(alongMm, S).CrowdedCount;
+    private static int CrowdedAt(IReadOnlyList<double> alongMm) => DimensionReferenceDensity.MeasureSpacing(alongMm, S).CrowdedCount;
 
-    private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.Measure(Faces(segmentsMm), S);
+    private static DimensionReferenceDensity.Profile ProfileOf(params double[] segmentsMm) => DimensionReferenceDensity.MeasureSpacing(Faces(segmentsMm), S);
 
     private static double[] RoundTrip(double startMm, params double[] alongMm)
         => [.. alongMm.Select(mm => UnitManager.FootToMm(UnitManager.MmToFoot(startMm + mm)))];
@@ -146,7 +146,7 @@ public class DimensionReferenceDensityTests
 
     [Fact]
     public void CrowdedFollowsCriticalStep() =>
-        Assert.Equal(0, DimensionReferenceDensity.Measure(Faces(2000, 149, 120, 149, 2000), 40).CrowdedCount);
+        Assert.Equal(0, DimensionReferenceDensity.MeasureSpacing(Faces(2000, 149, 120, 149, 2000), 40).CrowdedCount);
 
     [Fact]
     public void ThreeInRowGiveAverageOverThree() => Assert.Equal(400d / 9, StepOf(2000, 140, 120, 140, 2000), 9);
@@ -176,13 +176,13 @@ public class DimensionReferenceDensityTests
     [Fact]
     public void OrderOfFacesDoesNotMatter() =>
         Assert.Equal(
-            DimensionReferenceDensity.StepMm([0, 5000, 5100, 5200, 5300, 10000]),
-            DimensionReferenceDensity.StepMm([5200, 10000, 0, 5300, 5100, 5000]));
+            DimensionReferenceDensity.CalculateSpacingMm([0, 5000, 5100, 5200, 5300, 10000]),
+            DimensionReferenceDensity.CalculateSpacingMm([5200, 10000, 0, 5300, 5100, 5000]));
 
     [Fact]
     public void CoincidentFacesAreZeroSegments()
     {
-        Assert.Equal(0, DimensionReferenceDensity.StepMm([0, 0, 0, 0]));
+        Assert.Equal(0, DimensionReferenceDensity.CalculateSpacingMm([0, 0, 0, 0]));
         Assert.Equal(3, CrowdedAt([0, 0, 0, 0]));
     }
 
@@ -191,7 +191,7 @@ public class DimensionReferenceDensityTests
     [InlineData(new[] { 1500d })]
     public void FewerThanTwoFacesGiveInfinity(double[] along)
     {
-        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.Measure(along, S);
+        DimensionReferenceDensity.Profile profile = DimensionReferenceDensity.MeasureSpacing(along, S);
         Assert.True(double.IsPositiveInfinity(profile.StepMm));
         Assert.Equal(0, profile.CrowdedCount);
     }
@@ -214,7 +214,7 @@ public class DimensionReferenceDensityTests
         DimLine noneLater = Queued(6, 100);
         DimLine largeDense = Queued(7, 10, 400);
 
-        int[] order = [.. RoomLineMerger.QueueOrder([dense, small, none, large, mixed, noneLater, largeDense]).Select(static line => line.TraceId)];
+        int[] order = [.. RoomLineMerger.OrderMergeCandidates([dense, small, none, large, mixed, noneLater, largeDense]).Select(static line => line.TraceId)];
 
         Assert.Equal([1, 4, 7, 5, 2, 3, 6], order);
     }

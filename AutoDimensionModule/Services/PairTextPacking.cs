@@ -38,7 +38,7 @@ internal sealed class PairTextPacking
 
     private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
 
-    internal Result Evaluate(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters, bool includeForecast = false)
+    internal Result EvaluateAvailableSpace(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters, bool includeForecast = false)
     {
         _packingBoundary.Clear();
         bool hasBoundary = false;
@@ -61,18 +61,18 @@ internal sealed class PairTextPacking
             new(line.Direction.X, line.Direction.Y),
             new(line.ShiftNormal.X, line.ShiftNormal.Y),
             line.PerpOffset);
-        return Evaluate(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters, includeForecast);
+        return EvaluateAvailableSpace(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters, includeForecast);
     }
 
-    internal Result Evaluate(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters, bool includeForecast = false)
+    internal Result EvaluateAvailableSpace(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters, bool includeForecast = false)
     {
-        Result packing = Pack(sortedReferences, frame, metrics, textCharacters);
-        BufferSpace space = MeasureSpace(frame, metrics, boundary, packing.Rows);
+        Result packing = PackTextRows(sortedReferences, frame, metrics, textCharacters);
+        BufferSpace space = MeasureBufferSpace(frame, metrics, boundary, packing.Rows);
         packing = packing with { Space = space };
-        return includeForecast && packing.Rows > 0 ? packing with { Forecast = Forecast(frame, space) } : packing;
+        return includeForecast && packing.Rows > 0 ? packing with { Forecast = ForecastTextFrames(frame, space) } : packing;
     }
 
-    private Result Pack(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
+    private Result PackTextRows(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
     {
         _textCount = 0;
         if (frame.Along.Length < Tolerance || frame.Normal.Length < Tolerance)
@@ -91,7 +91,7 @@ internal sealed class PairTextPacking
         return new Result(rows, density);
     }
 
-    internal static double AbsoluteMargin(Result result)
+    internal static double CalculateAbsoluteMargin(Result result)
     {
         if (result.Rows == 0)
         {
@@ -116,7 +116,7 @@ internal sealed class PairTextPacking
         return Math.Max(-1, Math.Min(1, 2 * (gapMm - min) / (max - min) - 1));
     }
 
-    private LabelQuad[] Forecast(Frame frame, BufferSpace space)
+    private LabelQuad[] ForecastTextFrames(Frame frame, BufferSpace space)
     {
         if (_textCount == 0 || double.IsPositiveInfinity(space.DepthFt) || space.DepthFt <= Tolerance)
         {
@@ -137,14 +137,14 @@ internal sealed class PairTextPacking
         return [new LabelQuad(center, frame.Along, (max - min) / 2, space.DepthFt / 2)];
     }
 
-    internal BufferSpace MeasureSpace(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
+    internal BufferSpace MeasureBufferSpace(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
     {
         if (_textCount == 0 || rows == 0)
         {
             return default;
         }
 
-        double rowPitch = LabelLayoutConfig.DefaultRowPitch(metrics.Height);
+        double rowPitch = LabelLayoutConfig.CalculateDefaultRowPitch(metrics.Height);
         double minGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMinMm);
         double maxGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMaxMm);
         double width = 0;
@@ -152,14 +152,14 @@ internal sealed class PairTextPacking
         double heightSum = 0;
         double worstGap = double.PositiveInfinity;
         Segment? nearest = null;
-        double alongPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height);
+        double alongPitch = LabelLayoutConfig.CalculateDefaultAlongPitch(metrics.Height);
         for (int k = 0; k < _textCount; k++)
         {
             double height = metrics.GlyphLift - metrics.BottomPad + metrics.Height + _packedRows[k] * rowPitch;
             double limit = height + (maxGap > minGap ? maxGap : minGap + Tolerance);
             int firstStep = Math.Abs(_edgeSteps[k]);
             int lastStep = firstStep == 0 ? 0 : LabelLayoutConfig.MaxAlongSteps;
-            double firstShift = LabelLayoutConfig.AlongOffset(firstStep, metrics.Height, alongPitch);
+            double firstShift = LabelLayoutConfig.CalculateAlongOffset(firstStep, metrics.Height, alongPitch);
             double best = double.NegativeInfinity;
             Segment? bestObstacle = null;
             double textStart = _starts[k] + _halfPitch;
@@ -168,10 +168,10 @@ internal sealed class PairTextPacking
             double end = k + 1 == _textCount ? textEnd : Math.Max(textEnd, (_ends[k] + _starts[k + 1]) / 2);
             for (int step = firstStep; step <= lastStep; step++)
             {
-                double shift = LabelLayoutConfig.AlongOffset(step, metrics.Height, alongPitch);
+                double shift = LabelLayoutConfig.CalculateAlongOffset(step, metrics.Height, alongPitch);
                 double delta = Math.Sign(_edgeSteps[k]) * (shift - firstShift);
                 var band = new DepthBand(start + delta, end + delta, textStart + delta, textEnd + delta, limit);
-                (double current, Segment? obstacle) = Clearance(boundary, frame, band);
+                (double current, Segment? obstacle) = MeasureClearance(boundary, frame, band);
 
                 if (current > best)
                 {
@@ -215,7 +215,7 @@ internal sealed class PairTextPacking
         }
 
         _textCount = 0;
-        _halfPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height) / 2;
+        _halfPitch = LabelLayoutConfig.CalculateDefaultAlongPitch(metrics.Height) / 2;
         if (references.Count == 0)
         {
             return;
@@ -231,7 +231,7 @@ internal sealed class PairTextPacking
             }
 
             var text = new VisibleText(textCharacters[i - 1], false);
-            double width = LabelLayoutConfig.ReferenceWidth(metrics.Width, text, metrics.SidePad);
+            double width = LabelLayoutConfig.CalculateReferenceWidth(metrics.Width, text, metrics.SidePad);
             double halfWidth = width / 2 + _halfPitch;
             double center = (left + right) / 2;
             bool shortText = right - left < width;
@@ -240,10 +240,10 @@ internal sealed class PairTextPacking
             {
                 double endGap = metrics.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
                 double needed = (right - left + width) / 2 + endGap;
-                double alongPitch = LabelLayoutConfig.DefaultAlongPitch(metrics.Height);
+                double alongPitch = LabelLayoutConfig.CalculateDefaultAlongPitch(metrics.Height);
                 for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
                 {
-                    double shift = LabelLayoutConfig.AlongOffset(step, metrics.Height, alongPitch);
+                    double shift = LabelLayoutConfig.CalculateAlongOffset(step, metrics.Height, alongPitch);
                     if (shift + Tolerance >= needed)
                     {
                         int sign = _textCount == 0 ? -1 : 1;
@@ -307,7 +307,7 @@ internal sealed class PairTextPacking
         return rows;
     }
 
-    private (double Depth, Segment? Obstacle) Clearance(IReadOnlyList<Segment> boundary, Frame frame, DepthBand band)
+    private (double Depth, Segment? Obstacle) MeasureClearance(IReadOnlyList<Segment> boundary, Frame frame, DepthBand band)
     {
         _depthBoundary.Clear();
         double perpendicularSlope = Math.Tan(VectorHelper.ParallelAngle);
@@ -358,7 +358,7 @@ internal sealed class PairTextPacking
             }
         }
 
-        var result = _depthProfile.Measure(_depthBoundary, band.Min, band.Max, band.OpenDepth);
+        var result = _depthProfile.MeasureMeanDepth(_depthBoundary, band.Min, band.Max, band.OpenDepth);
         Segment? obstacle = result.Obstacle < 0 ? null : boundary[result.Obstacle];
         return (result.Depth, obstacle);
     }

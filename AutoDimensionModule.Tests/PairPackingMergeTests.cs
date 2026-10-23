@@ -33,7 +33,7 @@ public class PairPackingMergeTests
         DimensionThresholds.MergePairMinScore = minimum;
         try
         {
-            RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 0, 1000)], Context(references));
+            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 0, 1000)], Context(references));
 
             Assert.Equal(measured, mergedMeasurements > 0);
         }
@@ -73,7 +73,7 @@ public class PairPackingMergeTests
         DimensionThresholds.MergePairMinScore = 8;
         try
         {
-            var result = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(references));
+            var result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(references));
 
             Assert.Equal(2, result.Count);
             Assert.Equal(0, mergedMeasurements);
@@ -96,7 +96,7 @@ public class PairPackingMergeTests
         DimLineJournal.AnalysisDebugEnabled = true;
         try
         {
-            var result = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 100000, 101000)], Context(references));
+            var result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 100000, 101000)], Context(references));
 
             Assert.Same(forecast, result.Single(line => line.TraceId == 1).TextForecast);
             Assert.Empty(result.Single(line => line.TraceId == 2).TextForecast);
@@ -112,7 +112,7 @@ public class PairPackingMergeTests
     {
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
+        RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
     }
 
@@ -123,7 +123,7 @@ public class PairPackingMergeTests
         foreach (int[] neighbors in new[] { new[] { 3, 2 }, new[] { 2, 3 } })
         {
             DimLineJournal.Lines.Clear();
-            RoomLineMerger.Merge([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter()));
+            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter()));
             Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
     }
@@ -145,7 +145,7 @@ public class PairPackingMergeTests
                 },
             };
             DimLineJournal.Lines.Clear();
-            RoomLineMerger.Merge([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(references));
+            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(references));
             Assert.Contains("#1+#4", DimLineJournal.Lines.First(text => text.Contains("→")));
         }
     }
@@ -162,7 +162,7 @@ public class PairPackingMergeTests
         references.RoomBoundaries[new ElementId(101)] = firstBoundary;
         references.RoomBoundaries[new ElementId(102)] = secondBoundary;
         DimLineJournal.Lines.Clear();
-        List<DimLine> merged = RoomLineMerger.Merge([first, second], Context(references));
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
@@ -179,7 +179,7 @@ public class PairPackingMergeTests
         references.RoomBoundaries[new ElementId(102)] = [new(new(-10, 200 / 304.8), new(30, 200 / 304.8))];
 
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.Merge([first, second], Context(references));
+        RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
 
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=-1;"));
     }
@@ -194,7 +194,7 @@ public class PairPackingMergeTests
         DimLine second = Line(2, 1000, 2000) with { PerpendicularOnly = true };
 
         DimLineJournal.Lines.Clear();
-        DimLine merged = Assert.Single(RoomLineMerger.Merge([first, second], context));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
 
         Assert.Empty(merged.BoundaryElementIds);
         Assert.Equal([1L, 2L], merged.StrippedIds.OrderBy(static id => id));
@@ -209,7 +209,7 @@ public class PairPackingMergeTests
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Box(1), Box(2)], new TraceIds());
 
         DimLineJournal.Lines.Clear();
-        List<DimLine> merged = RoomLineMerger.Merge([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
 
         Assert.Equal(2, merged.Count);
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("merge-score") && text.Contains(" + TextMargin=1;")
@@ -237,7 +237,7 @@ public class PairPackingMergeTests
         DimLine second = Line(2, lengthMm / 2, lengthMm) with { Direction = direction, ShiftNormal = normal };
 
         DimLineJournal.Lines.Clear();
-        Assert.Single(RoomLineMerger.Merge([first, second], context));
+        Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("Proportion=" + expected + " + Length="));
     }
 
@@ -263,7 +263,7 @@ public class PairPackingMergeTests
         DimLine second = Line(2, 1000, 2000) with { Direction = direction, ShiftNormal = normal };
 
         DimLineJournal.Lines.Clear();
-        Assert.Single(RoomLineMerger.Merge([first, second], context));
+        Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
         Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("Proportion=1 + Length="));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());

@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) Build(
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(
         ViewPlan view,
         PlanHostSnapshot hosts,
         DimensionAlgorithmSettings settings,
@@ -19,10 +19,10 @@ internal static class RoomBoundaryPipeline
     {
         var references = new DimensionReferenceCounter(view, geometry, hosts, run);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        DimStepState[] roomSteps = [.. settings.StepsOf(StageGroup.Room)];
+        DimStepState[] roomSteps = [.. settings.GetStepsInGroup(StageGroup.Room)];
         List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var context = new DimLineContext(view, references, wallAxes, thickWalls, traceIds);
-        (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.Time(
+        (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.MeasureDuration(
             "Границы помещений",
             () => RoomBoundaryCollector.CollectBoundaryLines(
                 rooms,
@@ -32,28 +32,28 @@ internal static class RoomBoundaryPipeline
                 [.. perimeterLines],
                 context));
 
-        foreach (DimStepState step in settings.StepsOf(StageGroup.Plan))
+        foreach (DimStepState step in settings.GetStepsInGroup(StageGroup.Plan))
         {
             if (!step.Enabled)
             {
                 continue;
             }
 
-            (lines, perimeter) = DimensionRunProfile.Time(
-                DimensionSettingsCatalog.Title(step.Step),
+            (lines, perimeter) = DimensionRunProfile.MeasureDuration(
+                DimensionSettingsCatalog.GetStageTitle(step.Step),
                 () => step.Step switch
                 {
-                    DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.Merge([.. lines, .. perimeter], context)),
+                    DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.MergeAcrossRooms([.. lines, .. perimeter], context)),
                     _ => throw new ArgumentOutOfRangeException(nameof(settings), step, "Шаг не из группы плана."),
                 });
-            lines = [.. lines.Select(context.Settle)];
-            perimeter = [.. perimeter.Select(context.Settle)];
-            DimLineJournal.Snap(DimLineStyles.Of(step.Step), lines, perimeter);
+            lines = [.. lines.Select(context.ResolveBoundarySources)];
+            perimeter = [.. perimeter.Select(context.ResolveBoundarySources)];
+            DimLineJournal.CaptureSnapshot(DimLineStyles.GetLayerName(step.Step), lines, perimeter);
         }
 
-        List<DimLine> roomLines = DimensionRunProfile.Time(
+        List<DimLine> roomLines = DimensionRunProfile.MeasureDuration(
             "Привязка граней к линиям",
-            () => RoomLineDimensionIdCollector.Attach(lines, hosts));
+            () => RoomLineDimensionIdCollector.AttachNearbyElementIds(lines, hosts));
         return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
     }
 

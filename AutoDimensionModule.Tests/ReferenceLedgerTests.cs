@@ -14,7 +14,7 @@ public class ReferenceLedgerTests
         ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([corridor, room]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([corridor, room]);
 
         Assert.Equal([null, new LedgerOwner(1, 1), new LedgerOwner(1, 2), null], owners[0]);
         Assert.All(owners[1], static owner => Assert.Null(owner));
@@ -26,7 +26,7 @@ public class ReferenceLedgerTests
         ChainFact sparse = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(1000), Jamb(2000), Cross(4000, -3000, -100, 2));
         ChainFact dense = Horizontal(1, 500, Jamb(1000), Jamb(2000), Cross(2300, 100, 3000, 3));
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([sparse, dense]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([sparse, dense]);
 
         Assert.All(owners[0], static owner => Assert.Null(owner));
         Assert.Equal([new LedgerOwner(0, 1), new LedgerOwner(0, 2), null], owners[1]);
@@ -38,7 +38,7 @@ public class ReferenceLedgerTests
         ChainFact first = Horizontal(0, -500, Cross(-500, -3000, -100, 5), Cross(1000, -3000, 3000, 1), Cross(2000, -3000, -100, 6));
         ChainFact second = Horizontal(1, 500, Cross(-800, 100, 3000, 7), Cross(1000, -3000, 3000, 1), Cross(2500, 100, 3000, 8));
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([first, second]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
         Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
     }
@@ -49,7 +49,7 @@ public class ReferenceLedgerTests
         ChainFact perimeter = Horizontal(0, -1500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2)) with { IsPerimeter = true, RoomCount = 0, Weight = BoundaryWeight.Insulation };
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([perimeter, room]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([perimeter, room]);
 
         Assert.All(owners[0], static owner => Assert.Null(owner));
         Assert.Equal([null, new LedgerOwner(0, 1), new LedgerOwner(0, 2), null], owners[1]);
@@ -63,7 +63,7 @@ public class ReferenceLedgerTests
         ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), first, second, Cross(625, -3000, -100, 2));
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), first, second, Cross(3000, 100, 3000, 4));
 
-        LedgerOwner?[][] owners = ReferenceLedger.Assign([corridor, room]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([corridor, room]);
 
         Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
     }
@@ -71,7 +71,7 @@ public class ReferenceLedgerTests
     [Fact]
     public void LabelsTakeWidthFromDigitsOfSegmentValue()
     {
-        List<LabelFact> labels = ReferenceLedger.Labels([Jamb(12400), Jamb(0), Jamb(625), Jamb(625)], Width, 250);
+        List<LabelFact> labels = ReferenceLedger.BuildSegmentLabels([Jamb(12400), Jamb(0), Jamb(625), Jamb(625)], Width, 250);
 
         Assert.Equal([300.0, 500.0], labels.Select(static label => label.WidthMm));
     }
@@ -88,12 +88,12 @@ public class ReferenceLedgerTests
         Assert.Equal([1, 0], placement.Order);
         Assert.False(placement.IsOwner(0));
         Assert.True(placement.IsOwner(1));
-        Assert.Equal([true, true, true, true], placement.Keep(0));
-        placement.Confirm(1, partial ? [true, true, false, true] : [true, true, true, true]);
+        Assert.Equal([true, true, true, true], placement.GetRetainedReferences(0));
+        placement.ConfirmAcceptedReferences(1, partial ? [true, true, false, true] : [true, true, true, true]);
 
         bool[] expected = partial ? [true, false, true, true] : [true, false, false, true];
-        Assert.Equal(expected, placement.Keep(0));
-        Assert.Equal([true, true, true, true], placement.Keep(1));
+        Assert.Equal(expected, placement.GetRetainedReferences(0));
+        Assert.Equal([true, true, true, true], placement.GetRetainedReferences(1));
     }
 
     [Fact]
@@ -105,10 +105,10 @@ public class ReferenceLedgerTests
 
         foreach (int chain in placement.Order)
         {
-            Assert.Equal([true, true, true, true], placement.Keep(chain));
+            Assert.Equal([true, true, true, true], placement.GetRetainedReferences(chain));
             if (chain == 0)
             {
-                placement.Confirm(chain, [true, true, true, true]);
+                placement.ConfirmAcceptedReferences(chain, [true, true, true, true]);
             }
         }
     }
@@ -122,7 +122,7 @@ public class ReferenceLedgerTests
         var placement = new ReferenceLedger.Placement([room, perimeter, vertical]);
 
         Assert.Equal([1, 0, 2], placement.Order);
-        Assert.Equal([true, true, true], placement.Keep(1));
+        Assert.Equal([true, true, true], placement.GetRetainedReferences(1));
     }
 
     [Fact]
@@ -146,12 +146,12 @@ public class ReferenceLedgerTests
 
         foreach (int chain in placement.Order)
         {
-            Assert.Equal(placement.Expected(chain), placement.Keep(chain));
-            placement.Confirm(chain, [true, true, true]);
+            Assert.Equal(placement.GetExpectedReferences(chain), placement.GetRetainedReferences(chain));
+            placement.ConfirmAcceptedReferences(chain, [true, true, true]);
         }
 
-        Assert.Contains(false, placement.Expected(placement.Order[1]));
-        Assert.DoesNotContain(false, placement.Expected(placement.Order[0]));
+        Assert.Contains(false, placement.GetExpectedReferences(placement.Order[1]));
+        Assert.DoesNotContain(false, placement.GetExpectedReferences(placement.Order[0]));
     }
 
     [Fact]
@@ -167,13 +167,13 @@ public class ReferenceLedgerTests
 
         foreach (int chain in placement.Order)
         {
-            bool[] keep = placement.Keep(chain);
-            Assert.Equal(keep, placement.Expected(chain));
-            placement.Confirm(chain, keep);
+            bool[] keep = placement.GetRetainedReferences(chain);
+            Assert.Equal(keep, placement.GetExpectedReferences(chain));
+            placement.ConfirmAcceptedReferences(chain, keep);
         }
 
-        Assert.Equal([true, false, true], placement.Expected(1));
-        Assert.Equal([true, true], placement.Expected(0));
+        Assert.Equal([true, false, true], placement.GetExpectedReferences(1));
+        Assert.Equal([true, true], placement.GetExpectedReferences(0));
     }
 
     [Fact]
@@ -186,8 +186,8 @@ public class ReferenceLedgerTests
         Assert.Equal(new LedgerOwner(1, 2), placement.Owners[0][0]);
         Assert.Single(placement.Owners[1], static owner => owner is null);
 
-        Assert.Equal([false, true, false, false], placement.Expected(1));
-        Assert.Equal([true, true], placement.Expected(0));
+        Assert.Equal([false, true, false, false], placement.GetExpectedReferences(1));
+        Assert.Equal([true, true], placement.GetExpectedReferences(0));
     }
 
     [Fact]
@@ -197,8 +197,8 @@ public class ReferenceLedgerTests
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
         var placement = new ReferenceLedger.Placement([corridor, room]);
 
-        Assert.Throws<ArgumentException>(() => placement.Confirm(1, [true]));
-        Assert.Equal([true, true, true, true], placement.Keep(0));
+        Assert.Throws<ArgumentException>(() => placement.ConfirmAcceptedReferences(1, [true]));
+        Assert.Equal([true, true, true, true], placement.GetRetainedReferences(0));
     }
 
     [Fact]
@@ -209,15 +209,15 @@ public class ReferenceLedgerTests
         var placement = new ReferenceLedger.Placement([corridor, room]);
         bool[] landed = [true, true, false, true];
 
-        placement.Confirm(1, landed);
+        placement.ConfirmAcceptedReferences(1, landed);
         landed[2] = true;
 
-        Assert.Equal([true, false, true, true], placement.Keep(0));
+        Assert.Equal([true, false, true, true], placement.GetRetainedReferences(0));
     }
     private static double Width(int chars) => chars * 100;
 
     private static ChainFact Horizontal(long id, double perpMm, params WitnessFact[] witnesses)
-        => new(id, false, 1, 0, perpMm, witnesses, ReferenceLedger.Labels(witnesses, Width, 250), 3000, string.Empty, 0);
+        => new(id, false, 1, 0, perpMm, witnesses, ReferenceLedger.BuildSegmentLabels(witnesses, Width, 250), 3000, string.Empty, 0);
 
     private static WitnessFact Jamb(double alongMm) => new(alongMm, -100, 100, CommonWall, WitnessHost.Along);
 

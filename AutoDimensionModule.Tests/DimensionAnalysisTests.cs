@@ -85,7 +85,7 @@ public class DimensionAnalysisTests
             Witness(0, -3000, 3000, 1, WitnessHost.Crossing),
             Witness(3000, 100, 3000, 5, WitnessHost.Crossing));
 
-        Assert.Null(DimensionAnalysis.Duplicate(first, second));
+        Assert.Null(DimensionAnalysis.FindDuplicateWitnesses(first, second));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class DimensionAnalysisTests
         ChainDuplicate duplicate = Assert.Single(verdicts[0].Duplicates);
         Assert.Equal(DuplicateKind.Full, duplicate.Kind);
         Assert.True(duplicate.Yields);
-        Assert.StartsWith("убрать дубли: цепочка 2", DimensionAnalysis.Advice(verdicts[0])[0]);
+        Assert.StartsWith("убрать дубли: цепочка 2", DimensionAnalysis.BuildRecommendations(verdicts[0])[0]);
         Assert.False(Assert.Single(verdicts[1].Duplicates).Yields);
     }
 
@@ -148,9 +148,9 @@ public class DimensionAnalysisTests
         var document = new MarkdownDocument();
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(OpeningPair());
 
-        DimensionAnalysisReport.Upsert(document, "house — L1", new DateTime(2026, 10, 1), 100, verdicts);
-        DimensionAnalysisReport.Upsert(document, "house — L1", new DateTime(2026, 10, 2), 100, verdicts);
-        DimensionAnalysisReport.Upsert(document, "office — L2", new DateTime(2026, 10, 2), 100, verdicts);
+        DimensionAnalysisReport.UpdateViewSection(document, "house — L1", new DateTime(2026, 10, 1), 100, verdicts);
+        DimensionAnalysisReport.UpdateViewSection(document, "house — L1", new DateTime(2026, 10, 2), 100, verdicts);
+        DimensionAnalysisReport.UpdateViewSection(document, "office — L2", new DateTime(2026, 10, 2), 100, verdicts);
         MarkdownDocument reloaded = MarkdownDocument.Parse(document.ToString());
 
         Assert.Equal(["house — L1", "office — L2"], reloaded.Sections.Select(static section => section.Key));
@@ -175,7 +175,7 @@ public class DimensionAnalysisTests
         };
         chains[1] = chains[1] with { Labels = [new LabelFact(500, 250, false, 15)] };
 
-        DimensionAnalysisReport.Upsert(document, "house — L1", new DateTime(2026, 10, 1), 100, DimensionAnalysis.Analyze(chains));
+        DimensionAnalysisReport.UpdateViewSection(document, "house — L1", new DateTime(2026, 10, 1), 100, DimensionAnalysis.Analyze(chains));
         string section = document.Sections[0].Value;
 
         Assert.Contains("### Критично: текст не разложен", section);

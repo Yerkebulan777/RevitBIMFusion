@@ -43,7 +43,7 @@ public sealed class ResultScoreTests
     {
         var line = new DimLineScore(lineTotal, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10);
         var pair = new DimPairScore(pairTotal, 0, 0);
-        string? why = RoomLineMerger.ScoreMiss(line with { Length = mergeTotal }, pair, 0);
+        string? why = RoomLineMerger.GetScoreRejectionReason(line with { Length = mergeTotal }, pair, 0);
         if (rejection is null)
         {
             Assert.Null(why);

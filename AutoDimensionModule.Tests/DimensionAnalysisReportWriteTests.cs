@@ -15,7 +15,7 @@ public sealed class DimensionAnalysisReportWriteTests
         File.WriteAllText(path, "previous report");
         using (var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            Assert.False(DimensionAnalysisReport.TryWrite(path, "model — plan", 100, [], NullLogger.Instance));
+            Assert.False(DimensionAnalysisReport.TryWriteReport(path, "model — plan", 100, [], NullLogger.Instance));
         }
 
         Assert.Equal("previous report", File.ReadAllText(path));
@@ -27,7 +27,7 @@ public sealed class DimensionAnalysisReportWriteTests
     {
         using var temp = new TempDirectory();
         string path = temp.Create();
-        Assert.False(DimensionAnalysisReport.TryWrite(path, "model — plan", 100, [], NullLogger.Instance));
+        Assert.False(DimensionAnalysisReport.TryWriteReport(path, "model — plan", 100, [], NullLogger.Instance));
         Assert.True(Directory.Exists(path));
         Assert.False(File.Exists(path + ".tmp"));
     }
@@ -37,9 +37,9 @@ public sealed class DimensionAnalysisReportWriteTests
     {
         using var temp = new TempDirectory();
         string path = Path.Combine(temp.Create(), "analysis.md");
-        Assert.True(DimensionAnalysisReport.TryWrite(path, "model — plan", 100, [], NullLogger.Instance));
-        Assert.True(DimensionAnalysisReport.TryWrite(path, "model — other", 100, [], NullLogger.Instance));
-        Assert.True(DimensionAnalysisReport.TryWrite(path, "model — plan", 50, [], NullLogger.Instance));
+        Assert.True(DimensionAnalysisReport.TryWriteReport(path, "model — plan", 100, [], NullLogger.Instance));
+        Assert.True(DimensionAnalysisReport.TryWriteReport(path, "model — other", 100, [], NullLogger.Instance));
+        Assert.True(DimensionAnalysisReport.TryWriteReport(path, "model — plan", 50, [], NullLogger.Instance));
 
         MarkdownDocument report = MarkdownDocument.Load(path);
         Assert.Equal(2, report.Sections.Count);

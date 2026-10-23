@@ -77,7 +77,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        DimStepState corners = loaded.StepsOf(StageGroup.Room).First();
+        DimStepState corners = loaded.GetStepsInGroup(StageGroup.Room).First();
         Assert.Equal("CornerJoin", corners.Step.ToString());
         Assert.True(corners.Enabled);
         Assert.False(loaded.DebugEnabled[corners.Step]);
@@ -112,7 +112,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.RoomCategoryShown = false;
         settings.DimensionsCategoryShown = true;
 
-        Assert.Equal("Настройки: выключены 11,16; отладка 14,15; видимость 15; категории: помещения нет, размеры да.", settings.Summary());
+        Assert.Equal("Настройки: выключены 11,16; отладка 14,15; видимость 15; категории: помещения нет, размеры да.", settings.DescribeSettings());
     }
 
     [Fact]
@@ -293,8 +293,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(DimensionAlgorithmSettings.DefaultOf(nameof(DimensionThresholds.MergeMinScore)), loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
-        Assert.Equal(DimensionAlgorithmSettings.DefaultOf(nameof(DimensionThresholds.MergePairMinScore)), loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.MergeMinScore)), loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
+        Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.MergePairMinScore)), loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimStep[] expected = [DimStep.Faces, DimStep.CornerJoin, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom, DimStep.CrossMerge];
 #endif
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.Equal(expected[1..^1], loaded.StepsOf(StageGroup.Room).Select(static state => state.Step));
+        Assert.Equal(expected[1..^1], loaded.GetStepsInGroup(StageGroup.Room).Select(static state => state.Step));
         Assert.True(loaded.IsEnabled(DimStep.Faces));
         Assert.False(loaded.IsEnabled(DimStep.CrossMerge));
         Assert.True(loaded.TrySave(path));
@@ -388,7 +388,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             ThresholdInfo info = DimensionSettingsCatalog.Items.Single(item => item.Name == property.Name);
             Assert.Equal(property.PropertyType == typeof(int), info.Integer);
             Assert.NotEmpty(info.Steps);
-            Assert.True(info.Accepts(DimensionAlgorithmSettings.DefaultOf(info.Name)), info.Name);
+            Assert.True(info.IsValidValue(DimensionAlgorithmSettings.GetDefaultValue(info.Name)), info.Name);
         }
     }
 
@@ -584,14 +584,14 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     [Fact]
     public void LayerShownTreatsNullAsAllVisibleAndMissingKeyAsHidden()
     {
-        Assert.True(DimensionAlgorithmSettings.LayerShown(null, DimStep.DupRef));
+        Assert.True(DimensionAlgorithmSettings.IsLayerShown(null, DimStep.DupRef));
 
         var shown = new Dictionary<DimStep, bool> { [DimStep.DupRef] = true };
-        Assert.True(DimensionAlgorithmSettings.LayerShown(shown, DimStep.DupRef));
-        Assert.False(DimensionAlgorithmSettings.LayerShown(shown, DimStep.Weight));
+        Assert.True(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.DupRef));
+        Assert.False(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.Weight));
 
         shown[DimStep.DupRef] = false;
-        Assert.False(DimensionAlgorithmSettings.LayerShown(shown, DimStep.DupRef));
+        Assert.False(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.DupRef));
     }
 
     [Fact]
@@ -700,8 +700,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.Equal(DimensionSettingsCatalog.RoomSteps, loaded.StepsOf(StageGroup.Room).Select(static state => state.Step));
-        Assert.Equal(DimensionSettingsCatalog.PlanSteps, loaded.StepsOf(StageGroup.Plan).Select(static state => state.Step));
+        Assert.Equal(DimensionSettingsCatalog.RoomSteps, loaded.GetStepsInGroup(StageGroup.Room).Select(static state => state.Step));
+        Assert.Equal(DimensionSettingsCatalog.PlanSteps, loaded.GetStepsInGroup(StageGroup.Plan).Select(static state => state.Step));
     }
 
     [Fact]
@@ -721,8 +721,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             : DimensionAlgorithmSettings.CreateDefault().Steps;
         Assert.Equal(expected, loaded.Steps);
         DimStep firstRoomStep = DimensionAlgorithmSettings.CanReorderSteps ? DimStep.Extend : DimStep.CornerJoin;
-        Assert.Equal(firstRoomStep, loaded.StepsOf(StageGroup.Room).First().Step);
-        Assert.DoesNotContain(loaded.StepsOf(StageGroup.Plan), static state => state.Step == DimStep.Extend);
+        Assert.Equal(firstRoomStep, loaded.GetStepsInGroup(StageGroup.Room).First().Step);
+        Assert.DoesNotContain(loaded.GetStepsInGroup(StageGroup.Plan), static state => state.Step == DimStep.Extend);
     }
 
     [Fact]
@@ -815,10 +815,10 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     [Fact]
     public void IntThresholdIsBoxedAsInt32()
     {
-        object boxed = DimensionAlgorithmSettings.TypedValue(typeof(int), 2.6);
+        object boxed = DimensionAlgorithmSettings.ConvertThresholdValue(typeof(int), 2.6);
 
         Assert.IsType<int>(boxed);
         Assert.Equal(3, boxed);
-        Assert.IsType<double>(DimensionAlgorithmSettings.TypedValue(typeof(double), 2.6));
+        Assert.IsType<double>(DimensionAlgorithmSettings.ConvertThresholdValue(typeof(double), 2.6));
     }
 }

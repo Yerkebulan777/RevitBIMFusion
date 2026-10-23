@@ -20,7 +20,7 @@ internal static class PerimeterContour
     private static double GuideMinWidth => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
     private static double GuideMinLength => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinLengthMm);
 
-    internal static List<DimLine> Build(
+    internal static List<DimLine> BuildDimensionLines(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
         IReadOnlyList<WallContourSourceSegment> rawColumnAxisSegments,
         View view,
@@ -70,7 +70,7 @@ internal static class PerimeterContour
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
 
-        IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.Apply(
+        IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.AlignToOuterFaces(
             contour.Edges,
             guidedWallSegments,
             floodGrid,
@@ -173,7 +173,7 @@ internal static class PerimeterContour
             long[] left = [.. ids.Where(id => !noted.Adopted.ContainsKey(id))];
             if (left.Length > 0)
             {
-                DimLineJournal.Note(DimLineStyles.Contour, "#" + noted.TraceId + " " + kind + " " + string.Join(",", left));
+                DimLineJournal.LogStageMessage(DimLineStyles.Contour, "#" + noted.TraceId + " " + kind + " " + string.Join(",", left));
             }
         }
 
@@ -188,16 +188,16 @@ internal static class PerimeterContour
         {
             RoomLineCornerJoin.AxisSpan span = lines[index].Span;
             segments[index] = new(
-                RoomLineCornerJoin.PointAt(span, span.AlongMin, elevation),
-                RoomLineCornerJoin.PointAt(span, span.AlongMax, elevation));
+                RoomLineCornerJoin.GetPointAt(span, span.AlongMin, elevation),
+                RoomLineCornerJoin.GetPointAt(span, span.AlongMax, elevation));
             cornerIds[index] = [];
         }
 
         DimensionLineIds.NeighborEndIndex neighbors = new(segments);
         for (int index = 0; index < lines.Count; index++)
         {
-            Adopt(index, segments[index].Start);
-            Adopt(index, segments[index].End);
+            AdoptNearbyCornerIds(index, segments[index].Start);
+            AdoptNearbyCornerIds(index, segments[index].End);
         }
 
         for (int index = 0; index < lines.Count; index++)
@@ -217,7 +217,7 @@ internal static class PerimeterContour
             lines[index] = (adopted with { DimensionElementIds = [.. ids] }).WithBoundaryWeight(view);
         }
 
-        void Adopt(int index, XYZ point)
+        void AdoptNearbyCornerIds(int index, XYZ point)
         {
             neighbors.CollectNear(point, hit =>
             {
@@ -227,7 +227,7 @@ internal static class PerimeterContour
                 }
 
                 DimensionLineIds.BoundSegment segment = segments[index];
-                foreach (ElementId id in probe.Intersecting(point, [segment.Start, segment.End]))
+                foreach (ElementId id in probe.FindIntersectingElements(point, [segment.Start, segment.End]))
                 {
                     cornerIds[index].Add(id);
                     cornerIds[hit].Add(id);
@@ -264,19 +264,19 @@ internal static class PerimeterContour
         var adopted = new Dictionary<long, string>();
         if (source != 0)
         {
-            Take(source, "contour");
+            AddAdoptedId(source, "contour");
             foreach (long layer in layerIds)
             {
-                Take(layer, "contour");
+                AddAdoptedId(layer, "contour");
             }
         }
 
-        List<(XYZ Start, XYZ End, ElementId Id)> pieces = probe.Pieces(line.GetEndPoint(0), line.GetEndPoint(1));
+        List<(XYZ Start, XYZ End, ElementId Id)> pieces = probe.SplitIntoProbedPieces(line.GetEndPoint(0), line.GetEndPoint(1));
         foreach ((XYZ _, XYZ _, ElementId id) in pieces)
         {
             if (id != ElementId.InvalidElementId)
             {
-                Take(ElementIdHelper.GetRaw(id), "probe");
+                AddAdoptedId(ElementIdHelper.GetRaw(id), "probe");
             }
         }
 
@@ -284,7 +284,7 @@ internal static class PerimeterContour
         var skip = new SortedSet<long>();
         foreach ((XYZ start, XYZ end, _) in pieces)
         {
-            foreach (ElementId id in probe.Intersecting((start + end) * 0.5, [start, end]))
+            foreach (ElementId id in probe.FindIntersectingElements((start + end) * 0.5, [start, end]))
             {
                 long raw = ElementIdHelper.GetRaw(id);
                 if (raw != 0 && !adopted.ContainsKey(raw) && seen.Add(raw))
@@ -306,10 +306,10 @@ internal static class PerimeterContour
             HostId = source,
             Adopted = adopted,
             DimensionElementIds = [.. adopted.Keys.OrderBy(static raw => raw)],
-            TraceId = traceIds.Next(),
+            TraceId = traceIds.Allocate(),
         }.WithBoundaryWeight(view), [.. skip]);
 
-        void Take(long raw, string reason)
+        void AddAdoptedId(long raw, string reason)
         {
             if (raw != 0 && !adopted.ContainsKey(raw))
             {
@@ -327,7 +327,7 @@ internal static class PerimeterContour
         }
 
         XYZ direction = delta.Normalize();
-        return RoomLineCornerJoin.Of(start, end, direction, VectorHelper.ShiftToward(direction, outward));
+        return RoomLineCornerJoin.CreateAxisSpan(start, end, direction, VectorHelper.ShiftToward(direction, outward));
     }
 
     private static bool TryCreateLine(

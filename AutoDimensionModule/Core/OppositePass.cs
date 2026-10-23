@@ -2,7 +2,7 @@ namespace AutoDimensionModule.Core;
 
 internal static class OppositePass
 {
-    internal static void Run(
+    internal static void ResolveOpposingPairs(
         int count,
         Func<int, IReadOnlyList<int>> shared,
         Func<int, int, bool> isPair,
@@ -14,22 +14,22 @@ internal static class OppositePass
         var retry = new Queue<int>();
         for (int lineIndex = 0; lineIndex < count; lineIndex++)
         {
-            Drain(lineIndex);
+            ResolveLinePairs(lineIndex);
         }
 
         while (retry.Count > 0)
         {
-            Drain(retry.Dequeue());
+            ResolveLinePairs(retry.Dequeue());
         }
 
-        void Drain(int lineIndex)
+        void ResolveLinePairs(int lineIndex)
         {
-            while (!drop[lineIndex] && Step(lineIndex))
+            while (!drop[lineIndex] && TryResolveNextPair(lineIndex))
             {
             }
         }
 
-        bool Step(int lineIndex)
+        bool TryResolveNextPair(int lineIndex)
         {
             foreach (int siblingIndex in shared(lineIndex))
             {
@@ -56,7 +56,7 @@ internal static class OppositePass
                 {
                     takeFrom(siblingIndex, lineIndex);
                     drop[lineIndex] = true;
-                    Release(siblingIndex);
+                    ForgetWinnerComparisons(siblingIndex);
                     if (siblingIndex < lineIndex)
                     {
                         retry.Enqueue(siblingIndex);
@@ -69,7 +69,7 @@ internal static class OppositePass
                 {
                     takeFrom(lineIndex, siblingIndex);
                     drop[siblingIndex] = true;
-                    Release(lineIndex);
+                    ForgetWinnerComparisons(lineIndex);
                     return true;
                 }
             }
@@ -77,6 +77,6 @@ internal static class OppositePass
             return false;
         }
 
-        void Release(int winner) => judged.RemoveWhere(pair => pair.Left == winner || pair.Right == winner);
+        void ForgetWinnerComparisons(int winner) => judged.RemoveWhere(pair => pair.Left == winner || pair.Right == winner);
     }
 }

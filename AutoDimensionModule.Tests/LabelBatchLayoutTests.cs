@@ -11,8 +11,8 @@ public class LabelBatchLayoutTests
     public void FitPoolIsStaffThenAlongWithinSegmentThenRaisedRows()
     {
         var label = Label(0, 0, 0, 10);
-        var candidates = LabelCandidates.Build(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
-        Assert.Equal(LabelCandidates.Default(label), candidates[0]);
+        var candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        Assert.Equal(LabelCandidates.CreateDefaultCandidate(label), candidates[0]);
         Assert.False(candidates[0].HasLeader);
         double maxShift = label.Length * 0.5;
         Assert.All(candidates.Where(c => c.Row == 0), c =>
@@ -35,7 +35,7 @@ public class LabelBatchLayoutTests
         LayoutLabel second = Label(1, 0, 0, 10.5);
         LabelLayoutResult result = Run([first, second]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(LabelCandidates.Default(first), result.Placements[0]);
+        Assert.Equal(LabelCandidates.CreateDefaultCandidate(first), result.Placements[0]);
         Assert.NotNull(result.Placements[1]);
         Assert.True(result.Placements[1]!.HasLeader);
         Assert.Equal(0, result.Placements[1]!.Row);
@@ -48,7 +48,7 @@ public class LabelBatchLayoutTests
     {
         LabelLayoutResult result = Run([Label(0, 0, 0, 10)]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(LabelCandidates.Default(Label(0, 0, 0, 10)), result.Placements[0]);
+        Assert.Equal(LabelCandidates.CreateDefaultCandidate(Label(0, 0, 0, 10)), result.Placements[0]);
         Assert.False(result.Placements[0]!.HasLeader);
     }
 
@@ -57,9 +57,9 @@ public class LabelBatchLayoutTests
     {
         LayoutLabel fit = Label(0, 0, 0, 10);
         var wall = LabelQuad.FromBox(new XyBox(-500, -500, 500, 500));
-        LabelLayoutResult result = LabelBatchLayout.Run([fit], [[wall]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([fit], [[wall]]);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(LabelCandidates.Default(fit), result.Placements[0]);
+        Assert.Equal(LabelCandidates.CreateDefaultCandidate(fit), result.Placements[0]);
         Assert.False(result.Placements[0]!.HasLeader);
     }
 
@@ -68,7 +68,7 @@ public class LabelBatchLayoutTests
     {
         LayoutLabel fit = Label(0, 0, 0, 10);
         var wall = LabelQuad.FromBox(new XyBox(-10, -0.6, 10, 0.6));
-        LabelLayoutResult result = LabelBatchLayout.Run([fit], [[wall]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([fit], [[wall]]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.Row > 0);
         Assert.True(result.Placements[0]!.HasLeader);
@@ -89,7 +89,7 @@ public class LabelBatchLayoutTests
     {
         LayoutLabel blocked = Label(0, 0, 0, 0.7);
         LayoutLabel free = Label(1, 10000, 0, 0.7);
-        var result = LabelBatchLayout.Run(
+        var result = LabelBatchLayout.ArrangeLabels(
             [blocked, free],
             [[LabelQuad.FromBox(new XyBox(-500, -500, 500, 500))], []]);
         Assert.Null(result.Placements[0]);

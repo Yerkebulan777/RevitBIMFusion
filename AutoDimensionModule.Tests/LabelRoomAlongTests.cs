@@ -15,7 +15,7 @@ public sealed class LabelRoomAlongTests
             Short(0, 0, 0) with { RoomAlong = AlongDirection.Positive },
             Fit(1, 1, 10),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[0].AlongPreference);
         Assert.Equal(AlongDirection.Negative, roles[0].Directions);
         Assert.Equal(LabelKind.LineShort, roles[0].Kind);
@@ -63,9 +63,9 @@ public sealed class LabelRoomAlongTests
             Short(2, 2, 2.4) with { StaysInRoom = RightRoom },
             Short(3, 3, 3.1) with { StaysInRoom = RightRoom },
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.True(roles[1].DirectionFirst);
-        LabelCandidate first = LabelCandidates.Build(chain[1], roles[1])[0];
+        LabelCandidate first = LabelCandidates.BuildCandidates(chain[1], roles[1])[0];
         Assert.True(first.AlongShift < 0);
         Assert.Equal(1, first.OutOfRoom);
     }
@@ -83,7 +83,7 @@ public sealed class LabelRoomAlongTests
             Short(4, 4, 12.1) with { StaysInRoom = LeftRoom },
             Fit(5, 5, 20) with { StaysInRoom = LeftRoom },
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[2].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[3].AlongPreference);
         Assert.True(roles[2].DirectionOverRoom);
@@ -99,7 +99,7 @@ public sealed class LabelRoomAlongTests
     public void RoomlessChainEdgeStackKeepsRoomOrderingFlagOff()
     {
         LayoutLabel[] chain = [Short(0, 0, 1), Short(1, 1, 1.7), Short(2, 2, 2.4), Short(3, 3, 3.1)];
-        Assert.All(LabelClassifier.Classify(chain), role => Assert.False(role.DirectionFirst));
+        Assert.All(LabelClassifier.ClassifyLabels(chain), role => Assert.False(role.DirectionFirst));
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class LabelRoomAlongTests
             Short(1, 1, 5.35) with { StaysInRoom = null, RoomAlong = AlongDirection.Positive },
             Fit(2, 2, 18),
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Positive, roles[1].AlongPreference);
     }
 
@@ -140,7 +140,7 @@ public sealed class LabelRoomAlongTests
             Short(2, 2, 11.05) with { CharCount = 3 },
             Short(3, 3, 11.8) with { CharCount = 3, RoomAlong = AlongDirection.Negative },
         ];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[3].AlongPreference);
@@ -165,7 +165,7 @@ public sealed class LabelRoomAlongTests
             StaysInRoom = point => point.X > 3,
         };
         var wall = LabelQuad.FromBox(new XyBox(-1.75, -0.6, 1.75, 0.6));
-        LabelLayoutResult result = LabelBatchLayout.Run([left, right], [[wall], [wall]]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([left, right], [[wall], [wall]]);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.Placements[0]!.Row > 0);
         Assert.Equal(0, result.Placements[1]!.Row);
@@ -180,7 +180,7 @@ public sealed class LabelRoomAlongTests
     [Fact]
     public void ProbePrefersNegativeOnSameRing()
     {
-        (string? home, AlongDirection along) = LabelRoomAlongProbe.TryNearest(
+        (string? home, AlongDirection along) = LabelRoomAlongProbe.FindNearestRoom(
             new LabelPoint(0, 0),
             new LabelPoint(1, 0),
             stepFt: 1,
@@ -193,7 +193,7 @@ public sealed class LabelRoomAlongTests
     [Fact]
     public void ProbeFindsPositiveWhenOnlyPositiveHasRoom()
     {
-        (string? home, AlongDirection along) = LabelRoomAlongProbe.TryNearest(
+        (string? home, AlongDirection along) = LabelRoomAlongProbe.FindNearestRoom(
             new LabelPoint(0, 0),
             new LabelPoint(1, 0),
             stepFt: 1,
@@ -206,7 +206,7 @@ public sealed class LabelRoomAlongTests
     [Fact]
     public void ProbeRaisesMaxToStepWhenSettingsWouldSkipLoop()
     {
-        (string? home, AlongDirection along) = LabelRoomAlongProbe.TryNearest(
+        (string? home, AlongDirection along) = LabelRoomAlongProbe.FindNearestRoom(
             new LabelPoint(0, 0),
             new LabelPoint(1, 0),
             stepFt: 1.5,
@@ -219,7 +219,7 @@ public sealed class LabelRoomAlongTests
     [Fact]
     public void ProbeReturnsNoneBeyondMax()
     {
-        (string? home, AlongDirection along) = LabelRoomAlongProbe.TryNearest(
+        (string? home, AlongDirection along) = LabelRoomAlongProbe.FindNearestRoom(
             new LabelPoint(0, 0),
             new LabelPoint(1, 0),
             stepFt: 1,

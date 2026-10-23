@@ -53,13 +53,13 @@ internal readonly record struct DimPairScore(
     internal static double CollinearityShare(double perpGapMm, double alongGapMm)
         => alongGapMm > CollinearityAlongGapMm
             ? 0
-            : 1 - DimLineScore.Ramp(Math.Abs(perpGapMm), CollinearityBestGapMm, CollinearityMaxGapMm);
+            : 1 - DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestGapMm, CollinearityMaxGapMm);
 
-    internal static DimPairScore Of(double gapMm, double rooms, double shift)
+    internal static DimPairScore Calculate(double gapMm, double rooms, double shift)
         => new(ProximityShare(gapMm), rooms, shift);
 
     internal static double ProximityShare(double gapMm)
-        => Math.Abs(gapMm) >= PenaltyPairGapMm ? -1 : 1 - DimLineScore.Ramp(Math.Abs(gapMm), BestPairGapMm, MaxPairGapMm);
+        => Math.Abs(gapMm) >= PenaltyPairGapMm ? -1 : 1 - DimLineScore.NormalizeRange(Math.Abs(gapMm), BestPairGapMm, MaxPairGapMm);
 
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
         => !leftHasRoom || !rightHasRoom ? 0 : sharesRoom ? 1 : 0.5;
@@ -67,17 +67,17 @@ internal readonly record struct DimPairScore(
     internal static double ShiftShare(bool opposes) => !opposes ? 1 : 0;
 
     internal static double OverlapShare(double overlap, double shortLength)
-        => shortLength <= 0 ? 0 : DimLineScore.Ramp(overlap, 0, shortLength);
+        => shortLength <= 0 ? 0 : DimLineScore.NormalizeRange(overlap, 0, shortLength);
 
-    internal string Factors()
-        => "Rooms=" + DimLineScore.Format(Rooms)
-            + " + Overlap=" + DimLineScore.Format(Overlap)
-            + " + Shift=" + DimLineScore.Format(Shift)
-            + " + Proximity=" + DimLineScore.Format(Proximity)
-            + " + Collinearity=" + DimLineScore.Format(Collinearity)
-            + " + Common=" + DimLineScore.Format(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
-            + " + WallBetween=" + DimLineScore.Format(WallBetween)
-            + " + Unique=" + DimLineScore.Format(Unique);
+    internal string FormatFactors()
+        => "Rooms=" + DimLineScore.FormatValue(Rooms)
+            + " + Overlap=" + DimLineScore.FormatValue(Overlap)
+            + " + Shift=" + DimLineScore.FormatValue(Shift)
+            + " + Proximity=" + DimLineScore.FormatValue(Proximity)
+            + " + Collinearity=" + DimLineScore.FormatValue(Collinearity)
+            + " + Common=" + DimLineScore.FormatValue(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
+            + " + WallBetween=" + DimLineScore.FormatValue(WallBetween)
+            + " + Unique=" + DimLineScore.FormatValue(Unique);
 
-    public override string ToString() => DimLineScore.Format(Total) + " (" + Factors() + ")";
+    public override string ToString() => DimLineScore.FormatValue(Total) + " (" + FormatFactors() + ")";
 }

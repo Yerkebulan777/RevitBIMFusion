@@ -4,7 +4,7 @@ internal sealed class MeanDepthProfile
 {
     internal readonly record struct Span(double Min, double Max, double Start, double End, int Obstacle = 0)
     {
-        internal double At(double along) => double.IsPositiveInfinity(Start) ? Start : Start + (End - Start) * (along - Min) / (Max - Min);
+        internal double InterpolateDepth(double along) => double.IsPositiveInfinity(Start) ? Start : Start + (End - Start) * (along - Min) / (Max - Min);
     }
 
     internal readonly record struct Result(double Depth, int Obstacle);
@@ -12,7 +12,7 @@ internal sealed class MeanDepthProfile
     private List<Span> _spans = [];
     private List<Span> _nextSpans = [];
 
-    internal Result Measure(IReadOnlyList<Span> boundary, double min, double max, double limit)
+    internal Result MeasureMeanDepth(IReadOnlyList<Span> boundary, double min, double max, double limit)
     {
         _spans.Clear();
         if (max <= min)
@@ -26,7 +26,7 @@ internal sealed class MeanDepthProfile
             Span span = boundary[index];
             if (span.Max > span.Min)
             {
-                Overlay(span);
+                OverlayNearestDepth(span);
             }
         }
 
@@ -73,7 +73,7 @@ internal sealed class MeanDepthProfile
         return new(obstacle < 0 ? double.PositiveInfinity : area / (max - min), obstacle);
     }
 
-    private void Overlay(Span incoming)
+    private void OverlayNearestDepth(Span incoming)
     {
         _nextSpans.Clear();
         foreach (Span span in _spans)
@@ -86,8 +86,8 @@ internal sealed class MeanDepthProfile
                 continue;
             }
 
-            double from = span.At(start) - incoming.At(start);
-            double to = span.At(end) - incoming.At(end);
+            double from = span.InterpolateDepth(start) - incoming.InterpolateDepth(start);
+            double to = span.InterpolateDepth(end) - incoming.InterpolateDepth(end);
             if (from <= 0 && to <= 0)
             {
                 _nextSpans.Add(span);
@@ -96,26 +96,26 @@ internal sealed class MeanDepthProfile
 
             if (span.Min < start)
             {
-                _nextSpans.Add(span with { Max = start, End = span.At(start) });
+                _nextSpans.Add(span with { Max = start, End = span.InterpolateDepth(start) });
             }
 
             if (double.IsPositiveInfinity(from) || from * to >= 0)
             {
                 Span chosen = from + to >= 0 ? incoming : span;
-                _nextSpans.Add(new(start, end, chosen.At(start), chosen.At(end), chosen.Obstacle));
+                _nextSpans.Add(new(start, end, chosen.InterpolateDepth(start), chosen.InterpolateDepth(end), chosen.Obstacle));
             }
             else
             {
                 double cross = start + (end - start) * from / (from - to);
                 Span first = from > 0 ? incoming : span;
                 Span last = to > 0 ? incoming : span;
-                _nextSpans.Add(new(start, cross, first.At(start), first.At(cross), first.Obstacle));
-                _nextSpans.Add(new(cross, end, last.At(cross), last.At(end), last.Obstacle));
+                _nextSpans.Add(new(start, cross, first.InterpolateDepth(start), first.InterpolateDepth(cross), first.Obstacle));
+                _nextSpans.Add(new(cross, end, last.InterpolateDepth(cross), last.InterpolateDepth(end), last.Obstacle));
             }
 
             if (span.Max > end)
             {
-                _nextSpans.Add(span with { Min = end, Start = span.At(end) });
+                _nextSpans.Add(span with { Min = end, Start = span.InterpolateDepth(end) });
             }
         }
 

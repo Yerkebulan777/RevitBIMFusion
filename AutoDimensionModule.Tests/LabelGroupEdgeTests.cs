@@ -21,10 +21,10 @@ public sealed class LabelGroupEdgeTests
     public void EdgeWithShortNeighborTriesFiveAlongStepsPerRowThenReverseSideThenFarRows()
     {
         LayoutLabel[] chain = Pair(5);
-        LabelRole role = LabelClassifier.Classify(chain)[2];
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[2];
         Assert.True(role.GroupEdge);
 
-        var slots = LabelCandidates.Build(chain[2], role);
+        var slots = LabelCandidates.BuildCandidates(chain[2], role);
         Assert.Equal(2 * LabelLayoutConfig.MaxRows * LabelLayoutConfig.EdgeAlongSteps, slots.Count);
         Assert.All(slots, candidate => Assert.True(candidate.AlongShift > 0));
         Assert.All(slots.Take(5), candidate => Assert.Equal((1, 1), (candidate.Row, candidate.Side)));
@@ -38,8 +38,8 @@ public sealed class LabelGroupEdgeTests
     public void EdgeWithLongNeighborTriesRowOneThenThreeLineStepsOnly()
     {
         LayoutLabel[] chain = Pair(10);
-        LabelRole role = LabelClassifier.Classify(chain)[2];
-        var slots = LabelCandidates.Build(chain[2], role);
+        LabelRole role = LabelClassifier.ClassifyLabels(chain)[2];
+        var slots = LabelCandidates.BuildCandidates(chain[2], role);
         Assert.Equal(LabelLayoutConfig.EdgeAlongSteps + LabelLayoutConfig.EdgeLineSteps, slots.Count);
         Assert.All(slots.Take(5), candidate => Assert.Equal(1, candidate.Row));
         Assert.All(slots.Skip(5), candidate => Assert.Equal(0, candidate.Row));
@@ -49,12 +49,12 @@ public sealed class LabelGroupEdgeTests
     public void BlockedGroupEdgeRetriesOverChainEdgePartner()
     {
         LayoutLabel[] chain = [Label(0, 10, 0.7), Label(1, 10.7, 0.9), Label(2, 20, 5)];
-        LabelRole[] roles = LabelClassifier.Classify(chain);
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.Equal(1, roles[0].GroupPartnerIndex);
         Assert.Equal(0, roles[1].GroupPartnerIndex);
 
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(11.5, -100, 1000, 100))];
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, [wall, wall, wall]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [wall, wall, wall]);
         LabelCandidate edge = result.Placements[0]!;
         LabelCandidate blocked = result.Placements[1]!;
         Assert.True(edge.AlongShift < 0);
@@ -67,7 +67,7 @@ public sealed class LabelGroupEdgeTests
     {
         LayoutLabel[] chain = Pair(5, rightLength: 0.9);
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(11.5, -100, 1000, 100))];
-        LabelLayoutResult result = LabelBatchLayout.Run(chain, [wall, wall, wall, wall]);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [wall, wall, wall, wall]);
 
         LabelCandidate left = result.Placements[1]!;
         LabelCandidate right = result.Placements[2]!;

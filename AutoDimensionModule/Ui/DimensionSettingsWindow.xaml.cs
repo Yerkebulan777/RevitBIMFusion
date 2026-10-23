@@ -45,7 +45,7 @@ public partial class DimensionSettingsWindow : Window
         ((CollectionViewSource)Resources["StepsView"]).Source = _steps;
         StatusText.ToolTip = DimensionAlgorithmSettings.FilePath;
         StepList.SelectedIndex = 0;
-        RefreshStatus();
+        RefreshValidationStatus();
     }
 
     private void BindDimensionTypes(Document? document, DimensionAlgorithmSettings settings)
@@ -71,22 +71,22 @@ public partial class DimensionSettingsWindow : Window
         combo.IsEnabled = true;
         combo.ItemsSource = types;
         combo.DisplayMemberPath = nameof(Element.Name);
-        combo.SelectedIndex = DimensionAlgorithmSettings.IndexOfName(names, savedName);
+        combo.SelectedIndex = DimensionAlgorithmSettings.FindSavedTypeIndex(names, savedName);
     }
 
     private void BindSteps(DimensionAlgorithmSettings settings)
     {
         _steps.Clear();
-        AddFixed(DimStep.Contour, PerimeterSection, settings);
-        AddFixed(DimStep.Perim, PerimeterSection, settings);
+        AddFixedStage(DimStep.Contour, PerimeterSection, settings);
+        AddFixedStage(DimStep.Perim, PerimeterSection, settings);
         AddSteps(StageGroup.Preparation, PerimeterSection, settings);
-        AddFixed(DimStep.Finish, RoomSection, settings);
+        AddFixedStage(DimStep.Finish, RoomSection, settings);
         AddSteps(StageGroup.Room, RoomSection, settings);
         AddSteps(StageGroup.Plan, PlanSection, settings);
-        AddFixed(DimStep.DupRef, PlanSection, settings);
-        AddFixed(DimStep.Planning, PlanSection, settings);
-        AddFixed(DimStep.Dimensions, DimensionsSection, settings);
-        AddFixed(DimStep.Text, DimensionsSection, settings);
+        AddFixedStage(DimStep.DupRef, PlanSection, settings);
+        AddFixedStage(DimStep.Planning, PlanSection, settings);
+        AddFixedStage(DimStep.Dimensions, DimensionsSection, settings);
+        AddFixedStage(DimStep.Text, DimensionsSection, settings);
         _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection)
         {
             Enabled = settings.AnalysisEnabled,
@@ -97,7 +97,7 @@ public partial class DimensionSettingsWindow : Window
 
     private void AddSteps(StageGroup group, string section, DimensionAlgorithmSettings settings)
     {
-        foreach (DimStepState state in settings.StepsOf(group))
+        foreach (DimStepState state in settings.GetStepsInGroup(group))
         {
             _steps.Add(new StepRow(state.Step, section)
             {
@@ -114,7 +114,7 @@ public partial class DimensionSettingsWindow : Window
         DimensionsCategoryBox.IsChecked = settings.DimensionsCategoryShown;
     }
 
-    private void AddFixed(DimStep step, string section, DimensionAlgorithmSettings settings)
+    private void AddFixedStage(DimStep step, string section, DimensionAlgorithmSettings settings)
         => _steps.Add(new StepRow(step, section) { Enabled = settings.IsEnabled(step), DebugEnabled = settings.DebugEnabled[step], Shown = settings.Shown[step] });
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
@@ -160,7 +160,7 @@ public partial class DimensionSettingsWindow : Window
     {
         if (sender is FrameworkElement { DataContext: ThresholdRow row })
         {
-            row.Reset();
+            row.RestoreDefaultValue();
         }
     }
 
@@ -173,7 +173,7 @@ public partial class DimensionSettingsWindow : Window
 
         foreach (ThresholdRow row in shown)
         {
-            row.Reset();
+            row.RestoreDefaultValue();
         }
     }
 
@@ -181,36 +181,36 @@ public partial class DimensionSettingsWindow : Window
     {
         foreach (ThresholdRow row in _rows)
         {
-            row.Reset();
+            row.RestoreDefaultValue();
         }
 
         DimStep? selected = SelectedStep?.Step;
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
         BindSteps(defaults);
         BindFlags(defaults);
-        Reselect(selected);
+        ReselectStage(selected);
     }
 
     private void DefaultOrder_Click(object sender, RoutedEventArgs e)
     {
         DimStep? selected = SelectedStep?.Step;
         StepRow.RestoreDefaultOrder(_steps);
-        Reselect(selected);
+        ReselectStage(selected);
     }
 
-    private void Reselect(DimStep? selected)
+    private void ReselectStage(DimStep? selected)
     {
         StepList.SelectedItem = _steps.FirstOrDefault(step => step.Step == selected) ?? _steps[0];
-        RefreshStatus();
+        RefreshValidationStatus();
     }
 
-    private void Up_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
+    private void Up_Click(object sender, RoutedEventArgs e) => MoveSelectedStage(-1);
 
-    private void Down_Click(object sender, RoutedEventArgs e) => MoveSelected(+1);
+    private void Down_Click(object sender, RoutedEventArgs e) => MoveSelectedStage(+1);
 
-    private void MoveSelected(int delta)
+    private void MoveSelectedStage(int delta)
     {
-        if (SelectedStep is not StepRow step || !CanMove(step, delta))
+        if (SelectedStep is not StepRow step || !CanMoveStage(step, delta))
         {
             return;
         }
@@ -220,10 +220,10 @@ public partial class DimensionSettingsWindow : Window
         StepList.SelectedItem = step;
         StepList.ScrollIntoView(step);
         UpdateMoveButtons();
-        RefreshStatus();
+        RefreshValidationStatus();
     }
 
-    private bool CanMove(StepRow step, int delta)
+    private bool CanMoveStage(StepRow step, int delta)
     {
         int target = _steps.IndexOf(step) + delta;
         return DimensionAlgorithmSettings.CanReorderSteps
@@ -237,19 +237,19 @@ public partial class DimensionSettingsWindow : Window
     private void UpdateMoveButtons()
     {
         StepRow? step = SelectedStep;
-        ButtonUp.IsEnabled = step is not null && CanMove(step, -1);
-        ButtonDown.IsEnabled = step is not null && CanMove(step, +1);
+        ButtonUp.IsEnabled = step is not null && CanMoveStage(step, -1);
+        ButtonDown.IsEnabled = step is not null && CanMoveStage(step, +1);
     }
 
     private void Row_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ThresholdRow.IsModified))
         {
-            RefreshStatus();
+            RefreshValidationStatus();
         }
     }
 
-    private void RefreshStatus()
+    private void RefreshValidationStatus()
     {
         int modified = _rows.Count(static row => row.IsModified);
         int invalid = _rows.Count(static row => !row.IsValid);

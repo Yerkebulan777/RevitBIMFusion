@@ -20,7 +20,7 @@ internal static class RoomLineCornerJoin
         internal AxisSpan Reversed => this with { ShiftNormal = ShiftNormal.Negate(), PerpOffset = -PerpOffset };
     }
 
-    internal static AxisSpan Of(XYZ start, XYZ end, XYZ direction, XYZ shiftNormal)
+    internal static AxisSpan CreateAxisSpan(XYZ start, XYZ end, XYZ direction, XYZ shiftNormal)
     {
         double alongStart = start.DotProduct(direction);
         double alongEnd = end.DotProduct(direction);
@@ -32,7 +32,7 @@ internal static class RoomLineCornerJoin
             start.DotProduct(shiftNormal));
     }
 
-    internal static XYZ PointAt(AxisSpan span, double along, double cutZ = 0)
+    internal static XYZ GetPointAt(AxisSpan span, double along, double cutZ = 0)
     {
         XYZ alongVector = span.Direction * along;
         XYZ offsetVector = span.ShiftNormal * span.PerpOffset;
@@ -40,10 +40,10 @@ internal static class RoomLineCornerJoin
         return alongVector + offsetVector + elevation;
     }
 
-    internal static XyBox PaddedEnvelope(AxisSpan span, double pad)
+    internal static XyBox CreatePaddedBounds(AxisSpan span, double pad)
     {
-        XYZ start = PointAt(span, span.AlongMin);
-        XYZ end = PointAt(span, span.AlongMax);
+        XYZ start = GetPointAt(span, span.AlongMin);
+        XYZ end = GetPointAt(span, span.AlongMax);
         return XyBox.FromCorners(start.X, start.Y, end.X, end.Y, pad);
     }
 
@@ -76,10 +76,10 @@ internal static class RoomLineCornerJoin
                     continue;
                 }
 
-                XYZ startA = End(a, atMax: false);
-                XYZ endA = End(a, atMax: true);
-                XYZ startB = End(b, atMax: false);
-                XYZ endB = End(b, atMax: true);
+                XYZ startA = GetEndpoint(a, atMax: false);
+                XYZ endA = GetEndpoint(a, atMax: true);
+                XYZ startB = GetEndpoint(b, atMax: false);
+                XYZ endB = GetEndpoint(b, atMax: true);
                 double nearestGap = double.PositiveInfinity;
                 (bool AtMaxA, bool AtMaxB, double Gap)? best = null;
                 foreach (bool atMaxA in new[] { false, true })
@@ -100,26 +100,26 @@ internal static class RoomLineCornerJoin
 
                 if (outsideAngle)
                 {
-                    Note("stay angle");
+                    LogCornerJoin("stay angle");
                     continue;
                 }
 
                 if (best is not (bool stitchAtMaxA, bool stitchAtMaxB, _))
                 {
-                    Note(nearestGap > gapFt ? "stay gap" : "stay endpoint-used");
+                    LogCornerJoin(nearestGap > gapFt ? "stay gap" : "stay endpoint-used");
                     continue;
                 }
 
                 if (PlanarMath.LineIntersection(startA, a.Direction, startB, b.Direction, 1e-9) is not XYZ corner)
                 {
-                    Note("stay no-intersection");
+                    LogCornerJoin("stay no-intersection");
                     continue;
                 }
 
                 if (MoveEnd(a, stitchAtMaxA, corner) is not DimLine movedA
                     || MoveEnd(b, stitchAtMaxB, corner) is not DimLine movedB)
                 {
-                    Note("stay invalid-length", corner);
+                    LogCornerJoin("stay invalid-length", corner);
                     continue;
                 }
 
@@ -127,9 +127,9 @@ internal static class RoomLineCornerJoin
                 lines[j] = movedB;
                 stitched.Add((i, stitchAtMaxA));
                 stitched.Add((j, stitchAtMaxB));
-                Note("joined", corner);
+                LogCornerJoin("joined", corner);
 
-                void Note(string outcome, XYZ? intersection = null)
+                void LogCornerJoin(string outcome, XYZ? intersection = null)
                 {
                     if (!logPairs)
                     {
@@ -139,7 +139,7 @@ internal static class RoomLineCornerJoin
                     double angleDeg = Math.Acos(Math.Min(1, cos)) * 180 / Math.PI;
                     string message = FormattableString.Invariant($"#{a.TraceId}x#{b.TraceId} corner {outcome} angle={angleDeg:0.######}deg gap={UnitManager.FootToMm(nearestGap, 6):0.######}mm");
                     message += FormattableString.Invariant($" limits={DimensionThresholds.RoomCornerStitchMinDeg:0.######}..{DimensionThresholds.RoomCornerStitchMaxDeg:0.######}deg/{DimensionThresholds.RoomCornerStitchMaxGapMm:0.######}mm");
-                    message += " | A " + Geometry(a, startA, endA) + " | B " + Geometry(b, startB, endB);
+                    message += " | A " + DescribeGeometry(a, startA, endA) + " | B " + DescribeGeometry(b, startB, endB);
                     if (!outsideAngle && best is { } selected)
                     {
                         message += FormattableString.Invariant($" | selected={(selected.AtMaxA ? "max" : "min")}/{(selected.AtMaxB ? "max" : "min")} gap={UnitManager.FootToMm(selected.Gap, 6):0.######}mm");
@@ -147,7 +147,7 @@ internal static class RoomLineCornerJoin
 
                     if (intersection is not null)
                     {
-                        message += " intersection=" + Point(intersection);
+                        message += " intersection=" + FormatPoint(intersection);
                         if (best is { } ends)
                         {
                             double lengthA = ends.AtMaxA ? intersection.DotProduct(a.Direction) - a.AlongMin : a.AlongMax - intersection.DotProduct(a.Direction);
@@ -156,7 +156,7 @@ internal static class RoomLineCornerJoin
                         }
                     }
 
-                    DimLineJournal.Note(DimLineStyles.CornerJoin, message);
+                    DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin, message);
                 }
             }
         }
@@ -170,7 +170,7 @@ internal static class RoomLineCornerJoin
         Func<XYZ, IList<XYZ>, IReadOnlyList<ElementId>> probe)
     {
         DimensionLineIds.BoundSegment[] segments = [.. lines.Select(line => new DimensionLineIds.BoundSegment(
-            PointAt(line.Span, line.AlongMin, cutZ), PointAt(line.Span, line.AlongMax, cutZ)))];
+            GetPointAt(line.Span, line.AlongMin, cutZ), GetPointAt(line.Span, line.AlongMax, cutZ)))];
         var neighbors = new DimensionLineIds.NeighborEndIndex(segments);
         HashSet<ElementId>[] adopted = [.. lines.Select(static _ => new HashSet<ElementId>())];
         var probed = new Dictionary<(int Line, long X, long Y), IReadOnlyList<ElementId>>();
@@ -182,10 +182,10 @@ internal static class RoomLineCornerJoin
                 continue;
             }
 
-            AdoptAt(segments[own].Start);
-            AdoptAt(segments[own].End);
+            AdoptIdsAtCorner(segments[own].Start);
+            AdoptIdsAtCorner(segments[own].End);
 
-            void AdoptAt(XYZ point)
+            void AdoptIdsAtCorner(XYZ point)
             {
                 neighbors.CollectNear(point, hit =>
                 {
@@ -195,8 +195,8 @@ internal static class RoomLineCornerJoin
                         return;
                     }
 
-                    AdoptCandidates(ProbeAt(own, point));
-                    AdoptCandidates(ProbeAt(hit, point));
+                    AdoptCandidates(FindNearbyIds(own, point));
+                    AdoptCandidates(FindNearbyIds(hit, point));
 
                     void AdoptCandidates(IReadOnlyList<ElementId> candidates)
                     {
@@ -222,7 +222,7 @@ internal static class RoomLineCornerJoin
         }
         return result;
 
-        IReadOnlyList<ElementId> ProbeAt(int line, XYZ point)
+        IReadOnlyList<ElementId> FindNearbyIds(int line, XYZ point)
         {
             var key = (line, (long)Math.Round(UnitManager.FootToMm(point.X)), (long)Math.Round(UnitManager.FootToMm(point.Y)));
             if (probed.TryGetValue(key, out IReadOnlyList<ElementId>? candidates))
@@ -235,24 +235,24 @@ internal static class RoomLineCornerJoin
             if (log)
             {
                 string hits = string.Join(",", candidates.Where(static id => id != ElementId.InvalidElementId).Select(ElementIdHelper.GetRaw).OrderBy(static id => id));
-                DimLineJournal.Note(DimLineStyles.CornerJoin,
-                    FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={Point(point)} square={DimensionThresholds.RoomSquareMm:0.######}mm hits={hits}"));
+                DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin,
+                    FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={FormatPoint(point)} square={DimensionThresholds.RoomSquareMm:0.######}mm hits={hits}"));
             }
             return candidates;
         }
     }
 
-    private static string Geometry(DimLine line, XYZ start, XYZ end)
-        => FormattableString.Invariant($"dir=({line.Direction.X:0.######},{line.Direction.Y:0.######}) ends={Point(start)}..{Point(end)} weight={line.Weight}")
-            + FormattableString.Invariant($" min={line.Weight.MinLengthMm(DimLineLogText.IsCardinal(line.Direction)):0.######}mm");
+    private static string DescribeGeometry(DimLine line, XYZ start, XYZ end)
+        => FormattableString.Invariant($"dir=({line.Direction.X:0.######},{line.Direction.Y:0.######}) ends={FormatPoint(start)}..{FormatPoint(end)} weight={line.Weight}")
+            + FormattableString.Invariant($" min={line.Weight.GetMinLengthMm(DimLineLogText.IsCardinal(line.Direction)):0.######}mm");
 
-    private static string Point(XYZ point)
+    private static string FormatPoint(XYZ point)
         => FormattableString.Invariant($"({UnitManager.FootToMm(point.X, 6):0.######},{UnitManager.FootToMm(point.Y, 6):0.######})");
 
-    private static XYZ End(DimLine line, bool atMax)
+    private static XYZ GetEndpoint(DimLine line, bool atMax)
     {
         double along = atMax ? line.AlongMax : line.AlongMin;
-        return PointAt(line.Span, along);
+        return GetPointAt(line.Span, along);
     }
 
     private static DimLine? MoveEnd(DimLine line, bool atMax, XYZ corner)

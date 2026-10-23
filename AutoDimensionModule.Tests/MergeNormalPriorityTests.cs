@@ -35,7 +35,7 @@ public sealed class MergeNormalPriorityTests
                 ];
                 var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
 
-                DimLine merged = Assert.Single(RoomLineMerger.Merge(reverse ? [second, first] : [first, second], context));
+                DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms(reverse ? [second, first] : [first, second], context));
 
                 Assert.Equal(expected == 0 ? (reverse ? -1 : 1) : expected, merged.ShiftNormal.DotProduct(preferred), 6);
                 Assert.Equal(0, merged.PerpOffset, 6);

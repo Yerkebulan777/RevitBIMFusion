@@ -13,12 +13,12 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine line = Line(traces.Next());
-        snapshots.Snap("hidden", [line], debugEnabled: true);
-        snapshots.Snap("disabled", [line with { PerpOffset = Mm(100) }], debugEnabled: false);
-        snapshots.Snap("next", [line]);
+        DimLine line = Line(traces.Allocate());
+        snapshots.Capture("hidden", [line], debugEnabled: true);
+        snapshots.Capture("disabled", [line with { PerpOffset = Mm(100) }], debugEnabled: false);
+        snapshots.Capture("next", [line]);
 
-        DimLineSnapshots.Batch[] batches = snapshots.Drain(traces).ToArray();
+        DimLineSnapshots.Batch[] batches = snapshots.WritePendingSnapshots(traces).ToArray();
 
         Assert.Equal(2, batches.Length);
         Assert.Equal("hidden", batches[0].Style);
@@ -31,18 +31,18 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine line = Line(traces.Next());
-        snapshots.Snap("first", [line]);
-        _ = snapshots.Drain(traces).ToArray();
+        DimLine line = Line(traces.Allocate());
+        snapshots.Capture("first", [line]);
+        _ = snapshots.WritePendingSnapshots(traces).ToArray();
 
         foreach (int offset in new[] { 1, 2, 3, 4, 6 })
         {
-            snapshots.Snap("next", [line with { PerpOffset = Mm(offset) }]);
-            string change = Assert.Single(Assert.Single(snapshots.Drain(traces)).Lines).Change;
+            snapshots.Capture("next", [line with { PerpOffset = Mm(offset) }]);
+            string change = Assert.Single(Assert.Single(snapshots.WritePendingSnapshots(traces)).Lines).Change;
             Assert.Equal(offset is 3 or 6 ? " Δperp=+3мм" : string.Empty, change);
         }
 
-        Assert.Empty(snapshots.Drain(traces));
+        Assert.Empty(snapshots.WritePendingSnapshots(traces));
     }
 
     [Fact]
@@ -50,13 +50,13 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine room = Line(traces.Next());
-        DimLine perimeter = Line(traces.Next());
-        snapshots.Snap("both", [room], [perimeter]);
-        snapshots.Snap("rooms", [], perimeter: null);
-        snapshots.Snap("perimeter", rooms: null, perimeter: []);
+        DimLine room = Line(traces.Allocate());
+        DimLine perimeter = Line(traces.Allocate());
+        snapshots.Capture("both", [room], [perimeter]);
+        snapshots.Capture("rooms", [], perimeter: null);
+        snapshots.Capture("perimeter", rooms: null, perimeter: []);
 
-        DimLineSnapshots.Batch[] batches = snapshots.Drain(traces).ToArray();
+        DimLineSnapshots.Batch[] batches = snapshots.WritePendingSnapshots(traces).ToArray();
 
         Assert.Empty(batches[0].Dropped);
         Assert.Equal(new[] { room.TraceId }, batches[1].Dropped);
@@ -68,15 +68,15 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine a = Line(traces.Next());
-        DimLine b = Line(traces.Next());
-        DimLine c = Line(traces.Next());
-        int intermediate = traces.Next(a.TraceId, b.TraceId);
-        DimLine merged = Line(traces.Next(intermediate, c.TraceId));
-        snapshots.Snap("before", [a, b, c]);
-        snapshots.Snap("merge", [merged]);
+        DimLine a = Line(traces.Allocate());
+        DimLine b = Line(traces.Allocate());
+        DimLine c = Line(traces.Allocate());
+        int intermediate = traces.Allocate(a.TraceId, b.TraceId);
+        DimLine merged = Line(traces.Allocate(intermediate, c.TraceId));
+        snapshots.Capture("before", [a, b, c]);
+        snapshots.Capture("merge", [merged]);
 
-        DimLineSnapshots.Batch[] batches = snapshots.Drain(traces).ToArray();
+        DimLineSnapshots.Batch[] batches = snapshots.WritePendingSnapshots(traces).ToArray();
 
         string change = Assert.Single(batches[1].Lines).Change;
         Assert.StartsWith(" #1+#2+#3→ ", change);
@@ -88,16 +88,16 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        int a = traces.Next();
-        int b = traces.Next();
-        int c = traces.Next();
-        DimLine intermediate = Line(traces.Next(a, b));
-        snapshots.Snap("recorded", [intermediate, Line(c)]);
-        _ = snapshots.Drain(traces).ToArray();
-        DimLine merged = Line(traces.Next(intermediate.TraceId, c));
-        snapshots.Snap("merged", [merged]);
+        int a = traces.Allocate();
+        int b = traces.Allocate();
+        int c = traces.Allocate();
+        DimLine intermediate = Line(traces.Allocate(a, b));
+        snapshots.Capture("recorded", [intermediate, Line(c)]);
+        _ = snapshots.WritePendingSnapshots(traces).ToArray();
+        DimLine merged = Line(traces.Allocate(intermediate.TraceId, c));
+        snapshots.Capture("merged", [merged]);
 
-        DimLineSnapshots.Batch batch = Assert.Single(snapshots.Drain(traces));
+        DimLineSnapshots.Batch batch = Assert.Single(snapshots.WritePendingSnapshots(traces));
 
         Assert.StartsWith(" #3+#4→ ", Assert.Single(batch.Lines).Change);
         Assert.Empty(batch.Dropped);
@@ -108,14 +108,14 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine line = Line(traces.Next());
-        snapshots.Snap("old", [line]);
-        _ = snapshots.Drain(traces).ToArray();
-        snapshots.Snap("pending", []);
+        DimLine line = Line(traces.Allocate());
+        snapshots.Capture("old", [line]);
+        _ = snapshots.WritePendingSnapshots(traces).ToArray();
+        snapshots.Capture("pending", []);
 
         snapshots.Reset();
-        snapshots.Snap("new", [line]);
-        DimLineSnapshots.Batch batch = Assert.Single(snapshots.Drain(traces));
+        snapshots.Capture("new", [line]);
+        DimLineSnapshots.Batch batch = Assert.Single(snapshots.WritePendingSnapshots(traces));
 
         Assert.Equal("new", batch.Style);
         Assert.StartsWith(" + ", Assert.Single(batch.Lines).Change);
@@ -127,12 +127,12 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine line = Line(traces.Next());
+        DimLine line = Line(traces.Allocate());
         var lines = new List<DimLine> { line, Line(0) };
-        snapshots.Snap("captured", lines);
+        snapshots.Capture("captured", lines);
         lines.Clear();
 
-        DimLineSnapshots.Batch batch = Assert.Single(snapshots.Drain(traces));
+        DimLineSnapshots.Batch batch = Assert.Single(snapshots.WritePendingSnapshots(traces));
 
         Assert.Same(line, Assert.Single(batch.Lines).Line);
     }
@@ -142,8 +142,8 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine line = Line(traces.Next()) with { OwnBoundaryElementIds = [new ElementId(10)] };
-        snapshots.Snap("before", [line]);
+        DimLine line = Line(traces.Allocate()) with { OwnBoundaryElementIds = [new ElementId(10)] };
+        snapshots.Capture("before", [line]);
         DimLine changed = line with
         {
             AlongMin = Mm(-3),
@@ -155,9 +155,9 @@ public class DimLineSnapshotsTests
             Oppose = "loser:10<=winner:20",
             OwnBoundaryElementIds = [new ElementId(20)],
         };
-        snapshots.Snap("after", [changed]);
+        snapshots.Capture("after", [changed]);
 
-        DimLineSnapshots.Batch[] batches = snapshots.Drain(traces).ToArray();
+        DimLineSnapshots.Batch[] batches = snapshots.WritePendingSnapshots(traces).ToArray();
         string change = Assert.Single(batches[1].Lines).Change;
 
         Assert.Contains("Δalong=-3/+4мм", change);
@@ -173,13 +173,13 @@ public class DimLineSnapshotsTests
     {
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
-        DimLine line = Line(traces.Next());
+        DimLine line = Line(traces.Allocate());
         DimLine shifted = line with { PerpOffset = Mm(300), OffsetWhy = "(база250+зазор50)" };
-        snapshots.Snap("before", [line]);
-        snapshots.Snap("offset", [shifted]);
-        snapshots.Snap("after", [shifted]);
+        snapshots.Capture("before", [line]);
+        snapshots.Capture("offset", [shifted]);
+        snapshots.Capture("after", [shifted]);
 
-        DimLineSnapshots.Batch[] batches = snapshots.Drain(traces).ToArray();
+        DimLineSnapshots.Batch[] batches = snapshots.WritePendingSnapshots(traces).ToArray();
 
         Assert.Equal(" Δperp=+300мм (база250+зазор50)", Assert.Single(batches[1].Lines).Change);
         Assert.Empty(Assert.Single(batches[2].Lines).Change);

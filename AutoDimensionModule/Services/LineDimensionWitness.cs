@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class LineDimensionWitness
 {
-    internal static WitnessHost Classify(XYZ lineDirection, XYZ wallDirection)
+    internal static WitnessHost ClassifyHostDirection(XYZ lineDirection, XYZ wallDirection)
     {
         if (lineDirection.IsZeroLength() || wallDirection.IsZeroLength())
         {
@@ -21,5 +21,5 @@ internal static class LineDimensionWitness
     }
 
     internal static bool IncludesHost(XYZ lineDirection, XYZ hostDirection)
-        => Classify(lineDirection, hostDirection) != WitnessHost.Other;
+        => ClassifyHostDirection(lineDirection, hostDirection) != WitnessHost.Other;
 }

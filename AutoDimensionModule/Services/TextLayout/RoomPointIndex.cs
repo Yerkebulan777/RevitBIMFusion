@@ -23,12 +23,12 @@ internal sealed class RoomPointIndex<TRoom>
         _rooms.Add((room, kept));
     }
 
-    internal TRoom? At(LabelPoint point)
+    internal TRoom? FindRoomAt(LabelPoint point)
     {
         int found = int.MaxValue;
         _index.Visit(new XyBox(point.X, point.Y, point.X, point.Y), id =>
         {
-            if (id < found && Inside(_rooms[id].Loops, point))
+            if (id < found && IsInsideBoundary(_rooms[id].Loops, point))
             {
                 found = id;
             }
@@ -38,7 +38,7 @@ internal sealed class RoomPointIndex<TRoom>
         return found == int.MaxValue ? null : _rooms[found].Room;
     }
 
-    private static bool Inside(LabelPoint[][] loops, LabelPoint point)
+    private static bool IsInsideBoundary(LabelPoint[][] loops, LabelPoint point)
     {
         bool inside = false;
         foreach (LabelPoint[] loop in loops)

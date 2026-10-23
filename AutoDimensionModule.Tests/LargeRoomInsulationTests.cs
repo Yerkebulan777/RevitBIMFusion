@@ -273,7 +273,7 @@ public sealed class LargeRoomInsulationTests
 
     private static DimLine Apply(DimLine line, View view)
     {
-        List<DimLine> result = RoomBoundaryFilter.ApplySmallRoom([line], new DimLineContext(view, new DimensionReferenceCounter(), [], [], new TraceIds()));
+        List<DimLine> result = RoomBoundaryFilter.FilterSmallRoomLines([line], new DimLineContext(view, new DimensionReferenceCounter(), [], [], new TraceIds()));
         return Assert.Single(result);
     }
 }

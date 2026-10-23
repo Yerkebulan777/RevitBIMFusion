@@ -18,7 +18,7 @@ public sealed class OppositePassTests
         int[] score = [30, 10, 20, 5];
         var drop = new bool[4];
 
-        OppositePass.Run(
+        OppositePass.ResolveOpposingPairs(
             4,
             Shared,
             IsPair,
@@ -59,7 +59,7 @@ public sealed class OppositePassTests
         int[][] neighbors = [[1, 2], [0], [0]];
         var drop = new bool[3];
 
-        OppositePass.Run(
+        OppositePass.ResolveOpposingPairs(
             3,
             index => neighbors[index],
             (_, _) => true,
@@ -79,7 +79,7 @@ public sealed class OppositePassTests
         int[][] neighbors = [[1, 2], [0], [0]];
         var drop = new bool[3];
 
-        OppositePass.Run(
+        OppositePass.ResolveOpposingPairs(
             3,
             index => neighbors[index],
             (line, sibling) => wide || line == 2 || sibling == 2,
@@ -96,7 +96,7 @@ public sealed class OppositePassTests
     public void TieKeepsBoth()
     {
         var drop = new bool[2];
-        OppositePass.Run(
+        OppositePass.ResolveOpposingPairs(
             2,
             static line => [line == 0 ? 1 : 0],
             static (_, _) => true,
