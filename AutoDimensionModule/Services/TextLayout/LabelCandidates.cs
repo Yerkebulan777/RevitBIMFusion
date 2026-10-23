@@ -95,7 +95,7 @@ internal static class LabelCandidates
         double shift = alongShift ?? locked.AlongShift;
         LabelPoint position = label.DefaultPosition
             + (label.Along * shift)
-            + (label.Normal * (locked.Side * LabelLayoutConfig.CalculateRowOffset(row, label.RowPitch)));
+            + (label.Normal * (locked.Side * LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch)));
         int sign = shift < -LabelLayoutConfig.GeometryTolerance ? -1 : Math.Abs(shift) <= LabelLayoutConfig.GeometryTolerance ? 0 : 1;
         return CreateCandidate(
             label,
@@ -266,7 +266,7 @@ internal static class LabelCandidates
         }
 
         double along = (position - label.Origin).Dot(label.Along);
-        return Math.Round(Math.Sqrt((along * along) + Math.Pow(LabelLayoutConfig.CalculateRowOffset(row, label.RowPitch), 2)) / label.RowPitch, 6);
+        return Math.Round(Math.Sqrt((along * along) + Math.Pow(LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch), 2)) / label.RowPitch, 6);
     }
 
     private static int GetOutOfRoomPenalty(LayoutLabel label, LabelPoint position) =>
@@ -291,7 +291,7 @@ internal static class LabelCandidates
     private static LabelPoint CalculateSlotPosition(LayoutLabel label, Slot slot)
     {
         double along = slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch);
-        return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.RowPitch)));
+        return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.Height, label.RowPitch)));
     }
 
     private static void CalculateLeaderShelf(LayoutLabel label, LabelPoint position, out LabelPoint elbow, out LabelPoint end)

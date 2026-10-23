@@ -34,7 +34,7 @@ public sealed class LabelRoomStayTests
     [Fact]
     public void RoomIsCheckedAtTheTextFrameCenter()
     {
-        LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y > 1.8 && point.Y < 2.2 };
+        LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y > 1.55 && point.Y < 1.95 };
         LabelLayoutResult result = RunWithBlockedLine(label);
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(0, result.Placements[0]!.OutOfRoom);

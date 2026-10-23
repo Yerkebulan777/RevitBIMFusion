@@ -27,7 +27,7 @@ internal static class LabelLayoutConfig
     internal const double SampleCharCount = 3;
 
     internal const double GlyphLiftHeightFactor = 0.3;
-    internal const double FirstAlongHeightFactor = 1;
+    internal const double FirstAlongHeightFactor = 1.25;
     internal const double AlongPitchHeightFactor = 0.5;
     internal const double SegmentEndGapHeightFactor = 0.5;
     internal const double RowPitchHeightFactor = 1.5;
@@ -68,8 +68,8 @@ internal static class LabelLayoutConfig
     internal static double CalculateAlongOffset(int step, double height, double alongPitch) =>
         step <= 0 ? 0 : (height * FirstAlongHeightFactor) + ((step - 1) * alongPitch);
 
-    internal static double CalculateRowOffset(int row, double rowPitch) =>
-        row <= 0 ? 0 : row * rowPitch;
+    internal static double CalculateRowOffset(int row, double height, double rowPitch) =>
+        CalculateAlongOffset(row, height, rowPitch);
 
     internal static double CalculateDefaultRowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 

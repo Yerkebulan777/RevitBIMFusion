@@ -454,7 +454,7 @@ public class PairTextPackingTests
     [InlineData(750)]
     public void RaisedTextGapUsesTopOfItsOwnFrame(double gapMm)
     {
-        double top = Metrics.GlyphLift + Metrics.Height + LabelLayoutConfig.CalculateDefaultRowPitch(Metrics.Height);
+        double top = Metrics.GlyphLift + (2.25 * Metrics.Height);
         var wall = new PairTextPacking.Segment(new(9, top + gapMm / 304.8), new(11, top + gapMm / 304.8));
         var result = Evaluate(new PairTextPacking(), [0, 10, 10.1, 20], Frame, Metrics, [wall]);
         double meanGapMm = 750 - (750 - gapMm) * 2 / 10.35;
