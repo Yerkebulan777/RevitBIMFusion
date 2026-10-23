@@ -20,16 +20,18 @@ internal readonly record struct DimLineScore(
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
     internal const double Neutral = 0.5;
-    internal const int WorstCollisions = 10;
+    internal const int WorstCollisions = 9;
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
     private static readonly double GoldenRatioLn = Math.Log((1 + Math.Sqrt(5)) / 2);
 
-    public double Density => IsCritical ? 0 : 1;
+    public double Density => IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
 
     public bool IsCritical => CrowdedCount > 0;
 
-    public double Collision => 1 - NormalizeRange(CollisionCount, 1, WorstCollisions);
+    public double Collision => 1 - 2 * NormalizeRange(CollisionCount + LineCrossings, 1, WorstCollisions);
+
+    internal int LineCrossings { get; init; }
 
     internal double? OwnWall { get; init; }
 
@@ -93,7 +95,7 @@ internal readonly record struct DimLineScore(
 
     public override string ToString()
         => FormatValue(Total) + " (" + FormatFactors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
-            + (IsCritical ? " crowded " + CrowdedCount : "") + ")";
+            + (IsCritical ? " crowded " + CrowdedCount : "") + (LineCrossings > 0 ? " crossLines " + LineCrossings : "") + ")";
 
     internal string FormatFactors()
         => "g=" + FormatValue(Gap) + " + o=" + FormatValue(OwnWall ?? 0) + " + a=" + FormatValue(Area)

@@ -72,7 +72,7 @@ public sealed class DimLineMeasurementTests
         DimLine measured = counter.MeasureAndScoreLine(Line());
 
         Assert.Equal(6, measured.Score!.Value.CollisionCount);
-        Assert.Equal(4.0 / 9, measured.Score.Value.Collision, 10);
+        Assert.Equal(-0.25, measured.Score.Value.Collision, 10);
     }
 
     [Fact]
@@ -85,8 +85,8 @@ public sealed class DimLineMeasurementTests
 
         Assert.Empty(measured.ReferenceAlongFt);
         Assert.Empty(measured.ReferenceFaces);
-        Assert.Equal(10, measured.Score!.Value.CollisionCount);
-        Assert.Equal(0, measured.Score.Value.Collision);
+        Assert.Equal(DimLineScore.WorstCollisions, measured.Score!.Value.CollisionCount);
+        Assert.Equal(-1, measured.Score.Value.Collision);
     }
 
     [Fact]

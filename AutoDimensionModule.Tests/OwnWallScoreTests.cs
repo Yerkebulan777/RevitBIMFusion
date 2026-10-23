@@ -46,7 +46,7 @@ public sealed class OwnWallScoreTests
     [Fact]
     public void GapAndOwnWallContributeSeparatelyAndWithoutWallsOwnWallIsZero()
     {
-        var withOwn = new DimLineScore(1, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10) { OwnWall = -0.5 };
+        var withOwn = new DimLineScore(1, 0, 0, 0, CollisionCount: 5) { OwnWall = -0.5 };
         Assert.Equal(0.5, withOwn.Total, 9);
         Assert.Contains("g=1 + o=-0.5", withOwn.FormatFactors());
         var withoutOwn = withOwn with { OwnWall = null };

@@ -32,14 +32,14 @@ public sealed class CoefficientContractTests
     [InlineData("Crowding")]
     public void EachLineCoefficientContributesExactlyOnce(string factor)
     {
-        var zero = new DimLineScore(0, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10);
+        var zero = new DimLineScore(0, 0, 0, 0, CollisionCount: 5);
         DimLineScore score = factor switch
         {
             "Gap" => zero with { Gap = 1 },
             "OwnWall" => zero with { OwnWall = 1 },
             "Area" => zero with { Area = 1 },
             "Center" => zero with { Center = 1 },
-            "Density" => zero with { CrowdedCount = 0 },
+            "Density" => zero with { DensityStepMm = double.PositiveInfinity },
             "Collision" => zero with { CollisionCount = 0 },
             "Crowding" => zero with { Crowding = 1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
@@ -87,7 +87,7 @@ public sealed class CoefficientContractTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0,
             [new(new ElementId(1), 148.00376822975866 * Math.PI / 4, new XYZ(0, 5500 / 304.8, 0))]);
         PlanWallAxes.Axis wall = new(new XYZ(-1, gapFt + 100 / 304.8, 0), XYZ.BasisX, 12, 100 / 304.8);
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 10 }, [], [wall], new TraceIds());
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 5 }, [], [wall], new TraceIds());
 
         DimLineScore score = context.PrepareAndScoreLine(line).Score!.Value;
 

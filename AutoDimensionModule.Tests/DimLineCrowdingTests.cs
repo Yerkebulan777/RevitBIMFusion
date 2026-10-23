@@ -61,6 +61,32 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
+    public void CrossingLinesCountButCornerTouchDoesNot()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        DimLine crossing = Line(2, along0Mm: -1000, along1Mm: 1000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -2000);
+        DimLine corner = Line(3, along0Mm: 0, along1Mm: 1000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -4000);
+        DimLine parallel = Line(4, along0Mm: 0, along1Mm: 4000, perpMm: 300);
+
+        Assert.Equal(1, DimLineCrowding.CountCrossings(line, [line, crossing, corner, parallel]));
+        Assert.Equal(1, DimLineCrowding.Apply(line, [line, crossing], []).Score!.Value.LineCrossings);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1)]
+    [InlineData(1, 0, 1)]
+    [InlineData(5, 0, 0)]
+    [InlineData(3, 2, 0)]
+    [InlineData(9, 0, -1)]
+    [InlineData(4, 6, -1)]
+    public void CollisionRunsFromOneToMinusOneAndCountsLineCrossings(int hosts, int crossings, double expected)
+    {
+        DimLineScore score = new DimLineScore(0, 0, 0, 0, CollisionCount: hosts) with { LineCrossings = crossings };
+
+        Assert.Equal(expected, score.Collision, 9);
+    }
+
+    [Fact]
     public void TotalSubtractsCrowding()
     {
         DimLineScore score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0));
@@ -78,6 +104,7 @@ public sealed class DimLineCrowdingTests
         };
 
         Assert.Equal(0.5, line.WithScore([], 0).Score!.Value.Crowding, 9);
+        Assert.Equal(2, (line with { Score = line.Score!.Value with { LineCrossings = 2 } }).WithScore([], 0).Score!.Value.LineCrossings);
     }
 
     private static DimLine Line(

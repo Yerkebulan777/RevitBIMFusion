@@ -41,7 +41,7 @@ public sealed class ResultScoreTests
     [InlineData(2.5, 3.5, 1.5, null)]
     public void EachScorePassesItsOwnHalfCoefficientMinimum(double lineTotal, double pairTotal, double mergeTotal, string? rejection)
     {
-        var line = new DimLineScore(lineTotal, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10);
+        var line = new DimLineScore(lineTotal, 0, 0, 0, CollisionCount: 5);
         var pair = new DimPairScore(pairTotal, 0, 0);
         string? why = RoomLineMerger.GetScoreRejectionReason(line with { Length = mergeTotal }, pair, 0);
         if (rejection is null)

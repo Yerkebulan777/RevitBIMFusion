@@ -94,7 +94,7 @@ public sealed class CombinedMergeTests
         double savedPair = DimensionThresholds.MergePairMinScore;
         try
         {
-            var line = new DimLineScore(1, 1, 0.5, double.PositiveInfinity, CrowdedCount: 1, CollisionCount: 10);
+            var line = new DimLineScore(1, 1, 0.5, 0, CollisionCount: 5);
             var pair = new DimPairScore(1, 1, 1);
             DimensionThresholds.MergeLineMinScore = 3;
             DimensionThresholds.MergePairMinScore = 3;

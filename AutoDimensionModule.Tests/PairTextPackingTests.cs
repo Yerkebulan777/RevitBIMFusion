@@ -121,7 +121,7 @@ public class PairTextPackingTests
     [Fact]
     public void RowsAreOnlyLoggedAndBufferIsAdditive()
     {
-        var merge = new DimLineScore(0, 0, 0, 0) with { DensityRows = 0.5, TextMargin = 0.25 };
+        var merge = new DimLineScore(0, 0, 0, double.PositiveInfinity) with { DensityRows = 0.5, TextMargin = 0.25 };
         Assert.Equal(2.25, merge.Total);
         Assert.Contains("TextMargin=0.25; DensityRows=0.5 (not in total)", merge.FormatFactors());
     }

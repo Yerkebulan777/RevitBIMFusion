@@ -218,12 +218,12 @@ internal sealed record DimLine(
     internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
-        // shortcut: Crowding from the last DimLineCrowding.Apply is kept, not re-measured; Apply again after the line set changes.
+        // shortcut: Crowding and LineCrossings from the last DimLineCrowding.Apply are kept, not re-measured; Apply again after the line set changes.
         var score = DimLineScore.Calculate(
             ScoreGapMm,
             scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
             scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CalculateCenterShare(CalculateCenterGapMm(room.Center))),
-            DimensionReferenceDensity.MeasureSpacing(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall, Crowding = Score?.Crowding ?? 0 };
+            DimensionReferenceDensity.MeasureSpacing(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall, Crowding = Score?.Crowding ?? 0, LineCrossings = Score?.LineCrossings ?? 0 };
         return this with { Score = score };
     }
 

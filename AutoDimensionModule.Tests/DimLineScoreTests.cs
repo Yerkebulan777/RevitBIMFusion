@@ -61,10 +61,11 @@ public class DimLineScoreTests
     [InlineData(400, 1)]
     [InlineData(150, 1)]
     [InlineData(100, 1)]
-    [InlineData(50, 1)]
-    [InlineData(49, 0)]
-    [InlineData(10, 0)]
-    public void DensityIsZeroOnlyWhenCritical(double densityStepMm, double expected)
+    [InlineData(99, 0)]
+    [InlineData(50, 0)]
+    [InlineData(49, -1)]
+    [InlineData(10, -1)]
+    public void DensityIsMinusOneWhenCriticalZeroBelowDoubleStep(double densityStepMm, double expected)
     {
         DimLineScore score = double.IsPositiveInfinity(densityStepMm) ? Of() : OfFaces(Row(0, 3 * densityStepMm, 4));
         Assert.Equal(densityStepMm, score.DensityStepMm);
@@ -77,7 +78,7 @@ public class DimLineScoreTests
     {
         DimLineScore score = OfFaces(Row(6000, 100, 4).Prepend(0).Append(12000));
         Assert.Equal(3, score.CrowdedCount);
-        Assert.Equal(0, score.Density, 9);
+        Assert.Equal(-1, score.Density, 9);
     }
 
     [Fact]
@@ -101,10 +102,11 @@ public class DimLineScoreTests
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 1)]
-    [InlineData(5, 5.0 / 9)]
-    [InlineData(10, 0)]
-    [InlineData(12, 0)]
-    public void CollisionIsOneUpTo1AndZeroFrom10(int collisions, double expected) =>
+    [InlineData(3, 0.5)]
+    [InlineData(5, 0)]
+    [InlineData(9, -1)]
+    [InlineData(12, -1)]
+    public void CollisionIsOneUpTo1ZeroAt5AndMinusOneFrom9(int collisions, double expected) =>
         Assert.Equal(expected, Of(collisions: collisions).Collision, 9);
 
     [Theory]
@@ -148,7 +150,7 @@ public class DimLineScoreTests
     [InlineData(2.5, 1.5, 5, 12.01, "score 9<12.01 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.5 + TextMargin=0; DensityRows=0 (not in total) Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
     public void MergeScoreBelowMinimumIsRefused(double gap, double length, double pair, double minScore, string? why)
     {
-        DimLineScore score = new DimLineScore(gap, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10) with { Length = length };
+        DimLineScore score = new DimLineScore(gap, 0, 0, 0, CollisionCount: 5) with { Length = length };
         Assert.Equal(why, RoomLineMerger.GetScoreRejectionReason(score, Pair(proximity: pair), minScore));
     }
 
@@ -182,7 +184,7 @@ public class DimLineScoreTests
     [Fact]
     public void MergeTotalAndFactorsIncludeProportionAndLength()
     {
-        DimLineScore merge = new DimLineScore(0, 0, 0, 0) with { Proportion = 0.5, Length = 0.5 };
+        DimLineScore merge = new DimLineScore(0, 0, 0, double.PositiveInfinity) with { Proportion = 0.5, Length = 0.5 };
         Assert.Equal(3, merge.Total, 9);
         Assert.Contains("Proportion=0.5 + Length=0.5 + TextMargin=0; DensityRows=0 (not in total)", merge.FormatFactors());
     }
@@ -262,9 +264,9 @@ public class DimLineScoreTests
     public void WithScoreCarriesCollisionCountIntoTheScore()
     {
         var line = new DimLine(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 1, 0, []);
-        DimLineScore score = line.WithScore([], collisionCount: 10).Score!.Value;
-        Assert.Equal(10, score.CollisionCount);
-        Assert.Equal(0, score.Collision, 9);
+        DimLineScore score = line.WithScore([], collisionCount: 9).Score!.Value;
+        Assert.Equal(9, score.CollisionCount);
+        Assert.Equal(-1, score.Collision, 9);
     }
 
     [Fact]

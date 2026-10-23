@@ -21,10 +21,48 @@ internal static class DimLineCrowding
         }
 
         double crowding = Measure(line, lines, walls);
-        return Math.Abs(crowding - score.Crowding) < 1e-9
+        int crossings = CountCrossings(line, lines);
+        return Math.Abs(crowding - score.Crowding) < 1e-9 && crossings == score.LineCrossings
             ? line
-            : line with { Score = score with { Crowding = crowding } };
+            : line with { Score = score with { Crowding = crowding, LineCrossings = crossings } };
     }
+
+    internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines)
+    {
+        LabelPoint start = PointAt(line, line.AlongMin);
+        LabelPoint span = PointAt(line, line.AlongMax) - start;
+        double tolerance = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+        int count = 0;
+        foreach (DimLine other in lines)
+        {
+            if (other.TraceId == line.TraceId)
+            {
+                continue;
+            }
+
+            LabelPoint otherStart = PointAt(other, other.AlongMin);
+            LabelPoint otherSpan = PointAt(other, other.AlongMax) - otherStart;
+            double cross = Cross(span, otherSpan);
+            if (Math.Abs(cross) <= 1e-9)
+            {
+                continue;
+            }
+
+            // Strictly inside both segments: lines meeting end to end at a corner do not cross.
+            LabelPoint offset = otherStart - start;
+            double along = Cross(offset, otherSpan) / cross * span.Length;
+            double otherAlong = Cross(offset, span) / cross * otherSpan.Length;
+            if (along > tolerance && along < span.Length - tolerance
+                && otherAlong > tolerance && otherAlong < otherSpan.Length - tolerance)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static double Cross(LabelPoint left, LabelPoint right) => (left.X * right.Y) - (left.Y * right.X);
 
     internal static double Measure(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
