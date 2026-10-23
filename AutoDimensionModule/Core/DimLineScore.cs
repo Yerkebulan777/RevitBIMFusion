@@ -9,7 +9,8 @@ internal readonly record struct DimLineScore(
     double Center,
     double DensityStepMm,
     int CrowdedCount = 0,
-    int CollisionCount = 0)
+    int CollisionCount = 0,
+    double Crowding = 0)
 {
     internal const int MaxFaceGapMm = 5000;
     private const double MinGapMm = 500;
@@ -32,7 +33,7 @@ internal readonly record struct DimLineScore(
 
     internal double? OwnWall { get; init; }
 
-    public double Total => Gap + (OwnWall ?? 0) + Area + Center + Density + Collision + TextMargin + Proportion + Length;
+    public double Total => Gap + (OwnWall ?? 0) + Area + Center + Density + Collision + TextMargin + Proportion + Length - Crowding;
 
     internal double Proportion { get; init; }
 
@@ -99,6 +100,7 @@ internal readonly record struct DimLineScore(
             + " + c=" + FormatValue(Center) + " + d=" + FormatValue(Density)
             + " + k=" + FormatValue(Collision)
             + " + Proportion=" + FormatValue(Proportion) + " + Length=" + FormatValue(Length) + " + TextMargin=" + FormatValue(TextMargin)
+            + (Crowding > 0 ? " - crowd=" + FormatValue(Crowding) : "")
             + "; DensityRows=" + FormatValue(DensityRows) + " (not in total)";
 
     internal static string FormatComparison(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)

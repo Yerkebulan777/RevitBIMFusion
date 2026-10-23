@@ -29,6 +29,7 @@ public sealed class CoefficientContractTests
     [InlineData("Center")]
     [InlineData("Density")]
     [InlineData("Collision")]
+    [InlineData("Crowding")]
     public void EachLineCoefficientContributesExactlyOnce(string factor)
     {
         var zero = new DimLineScore(0, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10);
@@ -40,10 +41,11 @@ public sealed class CoefficientContractTests
             "Center" => zero with { Center = 1 },
             "Density" => zero with { CrowdedCount = 0 },
             "Collision" => zero with { CollisionCount = 0 },
+            "Crowding" => zero with { Crowding = 1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
         Assert.Equal(0, zero.Total);
-        Assert.Equal(1, score.Total);
+        Assert.Equal(factor == "Crowding" ? -1 : 1, score.Total);
     }
 
     [Theory]

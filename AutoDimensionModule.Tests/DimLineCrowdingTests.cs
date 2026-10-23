@@ -1,0 +1,102 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
+using RevitUtils.Helpers;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public sealed class DimLineCrowdingTests
+{
+    private const long OwnHost = 1;
+    private const long OtherHost = 2;
+
+    [Fact]
+    public void LoneLineHasNoCrowding()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line], []));
+    }
+
+    [Fact]
+    public void PerpendicularNeighbourCountsAsCrowding()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        DimLine crossing = Line(2, along0Mm: -1000, along1Mm: 4000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -2000);
+
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line, crossing], []), 9);
+    }
+
+    [Fact]
+    public void ParallelNeighbourCountsByDistance()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        DimLine neighbour = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 300);
+
+        Assert.Equal(0.9, DimLineCrowding.Measure(line, [line, neighbour], []), 9);
+    }
+
+    [Fact]
+    public void OwnWallIsIgnoredAndOtherWallCountsAfterHalfWidth()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(hostId: OwnHost, yMm: 400, halfWidthMm: 0);
+        PlanWallAxes.Axis other = Wall(hostId: OtherHost, yMm: -400, halfWidthMm: 0);
+
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line], [own]));
+        Assert.Equal(0.7, DimLineCrowding.Measure(line, [line], [other]), 9);
+    }
+
+    [Fact]
+    public void ApplyWritesCrowdingIntoScore()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        DimLine neighbour = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 300);
+
+        DimLine applied = DimLineCrowding.Apply(line, [line, neighbour], []);
+
+        Assert.Equal(0.9, applied.Score!.Value.Crowding, 9);
+    }
+
+    [Fact]
+    public void TotalSubtractsCrowding()
+    {
+        DimLineScore score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0));
+        DimLineScore crowded = score with { Crowding = 0.75 };
+
+        Assert.Equal(0.75, score.Total - crowded.Total, 9);
+    }
+
+    [Fact]
+    public void WithScoreKeepsCrowding()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000) with
+        {
+            Score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0)) with { Crowding = 0.5 },
+        };
+
+        Assert.Equal(0.5, line.WithScore([], 0).Score!.Value.Crowding, 9);
+    }
+
+    private static DimLine Line(
+        int trace,
+        double along0Mm,
+        double along1Mm,
+        XYZ? direction = null,
+        XYZ? normal = null,
+        double perpMm = 0,
+        long[]? hosts = null)
+        => new(direction ?? XYZ.BasisX, normal ?? XYZ.BasisY, Mm(along0Mm), Mm(along1Mm), Mm(perpMm), [])
+        {
+            TraceId = trace,
+            OwnBoundaryElementIds = [.. (hosts ?? []).Select(static host => new ElementId(host))],
+            Score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0)),
+        };
+
+    private static PlanWallAxes.Axis Wall(long hostId, double yMm, double halfWidthMm)
+        => new(new XYZ(0, Mm(yMm), 0), XYZ.BasisX, Mm(4000), Mm(halfWidthMm), hostId);
+
+    private static double Mm(double millimeters) => UnitManager.MmToFoot(millimeters);
+}

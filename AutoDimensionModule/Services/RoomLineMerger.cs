@@ -32,18 +32,20 @@ internal static class RoomLineMerger
 
     public static List<DimLine> MergeAcrossRooms(IReadOnlyList<DimLine> rawLines, DimLineContext context)
     {
-        (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
+        (List<DimLine> visibleRaw, List<DimLine> invisible) = SeparateInvisible(rawLines);
+        List<DimLine> visible = DimLineCrowding.Apply([.. visibleRaw.Select(context.PrepareAndScoreLine)], context.GapWalls);
         List<DimLine> merged = MergeByPriority(
-            visible.Select(context.PrepareAndScoreLine),
+            visible,
             MergeEnvelopeFt,
             context);
-        return [.. merged, .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls))];
+        List<DimLine> result = [.. merged, .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls))];
+        return DimLineCrowding.Apply(result, context.GapWalls);
     }
 
     private static List<DimLine> MergeByPriority(IEnumerable<DimLine> scored, double padFt, DimLineContext context)
     {
         const string style = DimLineStyles.CrossMerge;
-        DimLineJournal.LogStageMessage(style, "Factors (higher is better): line g=front gap o=own wall proximity (0 without own walls) a=area c=center d=density k=collisions Proportion=clearance ratio Length=length TextMargin=text margin DensityRows=rows (not in total); "
+        DimLineJournal.LogStageMessage(style, "Factors (higher is better): line g=front gap o=own wall proximity (0 without own walls) a=area c=center d=density k=collisions Proportion=clearance ratio Length=length TextMargin=text margin crowd=crowding penalty DensityRows=rows (not in total); "
             + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements W/(W+1); W=sum(n-1), n=live parallel lines) WallBetween=walls between (+1 none, 0, -1 overlap over threshold) Unique=unique faces of the result (share, 0 if none); ReachShare=reach");
         List<DimLine> lines = [.. OrderMergeCandidates(scored)];
         var alive = new List<bool>(lines.Count);

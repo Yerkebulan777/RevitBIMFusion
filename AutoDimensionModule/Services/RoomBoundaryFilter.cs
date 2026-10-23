@@ -42,7 +42,12 @@ internal static class RoomBoundaryFilter
             var dropped = new bool[lines.Count];
             if (holes.Length >= 2)
             {
-                LineFacts[] facts = [.. holes.Select(index => new LineFacts(context.PrepareAndScoreLine(lines[index])))];
+                DimLine[] source = [.. lines];
+                List<DimLine> scoredHoles = [.. holes.Select(index => DimLineCrowding.Apply(
+                    context.PrepareAndScoreLine(source[index]),
+                    source,
+                    context.GapWalls))];
+                LineFacts[] facts = [.. scoredHoles.Select(static line => new LineFacts(line))];
                 var holeDrop = new bool[holes.Length];
                 DropRoomHoleDuplicates(facts, holeDrop, context.Own);
                 for (int hole = 0; hole < holes.Length; hole++)
@@ -122,7 +127,9 @@ internal static class RoomBoundaryFilter
         DimLineContext context,
         bool stripParallel)
     {
-        LineFacts[] facts = [.. lines.Select(line => new LineFacts(context.PrepareAndScoreLine(line)))];
+        LineFacts[] facts = [.. DimLineCrowding
+            .Apply([.. lines.Select(context.PrepareAndScoreLine)], context.GapWalls)
+            .Select(static line => new LineFacts(line))];
         var drop = new bool[facts.Length];
         IReadOnlyList<int> GetOtherLineIndices(int lineIndex) => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)];
         DropRoomHoleDuplicates(facts, drop, context.Own);
@@ -193,8 +200,13 @@ internal static class RoomBoundaryFilter
                 int winner = compare > 0 ? siblingIndex : lineIndex;
                 drop[loser] = true;
                 facts[winner].Line = facts[winner].Line with { Oppose = "roomhole-dup #" + facts[loser].Line.TraceId };
+                double loserCrowding = facts[loser].Line.Score!.Value.Crowding;
+                double winnerCrowding = facts[winner].Line.Score!.Value.Crowding;
                 DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom,
-                    "#" + facts[loser].Line.TraceId + "→#" + facts[winner].Line.TraceId + " roomhole-dup");
+                    "#" + facts[loser].Line.TraceId + "→#" + facts[winner].Line.TraceId + " roomhole-dup"
+                    + (loserCrowding > 0 || winnerCrowding > 0
+                        ? " crowd " + DimLineScore.FormatValue(loserCrowding) + "/" + DimLineScore.FormatValue(winnerCrowding)
+                        : string.Empty));
             }
         }
     }
