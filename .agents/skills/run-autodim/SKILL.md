@@ -13,13 +13,13 @@ description: Run AUTODIM on all suitable floor plans through WorkerBridge when a
 
 2. Check the shared settings `~/Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml`. `HorizontalType` and `VerticalType` must be real dimension types in the model. Change the XML only if the task needs it; keep the user's other settings. The script never changes this file.
 
-3. Run the script once, using the model path directly — no copy needed:
+3. Run the script once:
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-autodim.ps1 -FilePath "<path to RVT>"
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-autodim.ps1
    ```
 
-   The run never saves the RVT. Optional flags: `-OutputDirectory` (must be new or empty), `-RevitVersion` (default 2023), `-RevitPath`, `-TimeoutSeconds` (default 1800). Pass `-ReplaceForeignDimensions` only with the user's permission.
+   The first run asks for the RVT path once and remembers it; later runs reuse it automatically. Pass `-FilePath` to switch to another file. The run never saves the RVT. Optional flags: `-OutputDirectory` (must be new or empty), `-RevitVersion` (default 2023), `-RevitPath`, `-TimeoutSeconds` (default 1800). Pass `-ReplaceForeignDimensions` only with the user's permission.
 
 4. Wait for it to finish, then read `result.xml`, `artifacts/report.md`, `artifacts/opening.log`, and the log of every failed or partial view. Exit codes: 0 complete, 1 failed/partial, 2 preflight error, 3 protocol error, 124 timeout. Keep the output folder on failures.
 

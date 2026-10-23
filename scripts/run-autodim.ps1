@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$FilePath,
+    [string]$FilePath,
     [string]$OutputDirectory,
     [ValidateRange(2019, 2026)][int]$RevitVersion = 2023,
     [string]$RevitPath,
@@ -26,8 +26,22 @@ function Assert-XmlSchema([string]$Path, [string]$SchemaPath) {
 }
 
 try {
+    # First run asks for the RVT path once and remembers it; later runs reuse it.
+    $pathCache = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RevitBIMFusion\run-autodim-path.txt'
+    if (-not $FilePath) {
+        if (Test-Path -LiteralPath $pathCache) {
+            $cached = [IO.File]::ReadAllText($pathCache).Trim()
+            if ($cached -and (Test-Path -LiteralPath $cached)) { $FilePath = $cached }
+        }
+        if (-not $FilePath) {
+            $FilePath = Read-Host 'RVT model path (asked once)'
+            if (-not $FilePath) { throw 'FilePath is required on the first run: pass -FilePath or answer the prompt.' }
+        }
+    }
     $model = (Resolve-Path -LiteralPath $FilePath).ProviderPath
     if ([IO.Path]::GetExtension($model) -ine '.rvt') { throw 'FilePath must be an existing RVT file.' }
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($pathCache)) | Out-Null
+    [IO.File]::WriteAllText($pathCache, $model, (New-Object System.Text.UTF8Encoding($false)))
     if (-not $RevitPath) { $RevitPath = Join-Path $env:ProgramFiles "Autodesk\Revit $RevitVersion\Revit.exe" }
     $revit = (Resolve-Path -LiteralPath $RevitPath).ProviderPath
     $settingsPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RevitBIMFusion\AutoDimensionAlgorithm.xml'

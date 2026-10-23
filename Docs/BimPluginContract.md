@@ -131,10 +131,10 @@ Add-in атомарно записывает файл результата (`.tm
 Из корня репозитория:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-autodim.ps1 -FilePath "C:\Projects\building.rvt"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-autodim.ps1
 ```
 
-Параметры: `-OutputDirectory` (новая/пустая папка запуска; внутри создаётся artifacts), `-RevitVersion` (2023 по умолчанию), `-RevitPath`, `-ReplaceForeignDimensions` и `-TimeoutSeconds` (1800). Путь RVT и XML формируются через XML API; пробелы, Unicode и специальные символы сохраняются.
+`-FilePath` необязателен: при первом запуске скрипт спрашивает путь RVT один раз и запоминает его в `Documents/RevitBIMFusion/run-autodim-path.txt`; следующие прогоны используют запомненный путь автоматически, явный `-FilePath` его меняет. Остальные параметры: `-OutputDirectory` (новая/пустая папка запуска; внутри создаётся artifacts), `-RevitVersion` (2023 по умолчанию), `-RevitPath`, `-ReplaceForeignDimensions` и `-TimeoutSeconds` (1800). Путь RVT и XML формируются через XML API; пробелы, Unicode и специальные символы сохраняются.
 
 Runner создаёт уникальные TaskFile/ResultFile, передаёт env только дочернему Revit с `/language RUS`, ждёт его завершения и проверяет ResultFile по XSD. `request.xml` сохраняет исходный запрос, `runner.json` — PID, пути и SHA256 модели/настроек/развёрнутых DLL. На timeout завершается только созданный процесс; артефакты сохраняются. При выходе без ResultFile или повреждённом результате успешность по exit code Revit не предполагается.
 
