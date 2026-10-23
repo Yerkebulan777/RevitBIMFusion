@@ -8,6 +8,7 @@ internal sealed class PairMinScoreScope : IDisposable
 
     private readonly double _savedResult = DimensionThresholds.MergeResultMinScore;
     private readonly double _savedTotal = DimensionThresholds.MergeMinScore;
+    private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
 
     internal PairMinScoreScope()
     {
@@ -21,5 +22,6 @@ internal sealed class PairMinScoreScope : IDisposable
         DimensionThresholds.MergePairMinScore = _saved;
         DimensionThresholds.MergeResultMinScore = _savedResult;
         DimensionThresholds.MergeMinScore = _savedTotal;
+        DimensionThresholds.MergeLineMinScore = _savedLine;
     }
 }

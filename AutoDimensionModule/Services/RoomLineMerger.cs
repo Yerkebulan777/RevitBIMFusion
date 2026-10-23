@@ -54,7 +54,6 @@ internal static class RoomLineMerger
         var index = new PlanXyIndex(padFt);
         var faceUsage = new FaceUsage();
         var supportUsage = new SupportUsage();
-        var segments = new List<DimLineCrowding.Segment>(lines.Count);
         var crowdNear = new List<int>();
         var queue = new Queue<int>();
         for (int i = 0; i < lines.Count; i++)
@@ -182,16 +181,15 @@ internal static class RoomLineMerger
         return [.. lines.Where((_, i) => alive[i])];
 
         // Crowding of a candidate is measured against live lines except its two sources.
-        List<DimLineCrowding.Segment> CollectCrowdingNeighbours(DimLine joined, int head, int partner)
+        List<DimLine> CollectCrowdingNeighbours(DimLine joined, int head, int partner)
         {
             CollectNearbyCandidates(index, RoomLineCornerJoin.CreatePaddedBounds(joined.Span, DimLineCrowding.ReachFt),
                 other => other != head && other != partner && alive[other], crowdNear);
-            return [.. crowdNear.Select(other => segments[other])];
+            return [.. crowdNear.Select(other => lines[other])];
         }
 
         void EnqueueMergeCandidate(int i)
         {
-            segments.Add(DimLineCrowding.ToSegment(lines[i]));
             index.Add(i, RoomLineCornerJoin.CreatePaddedBounds(lines[i].Span, padFt));
             faceUsage.Add(lines[i].ReferenceFaces);
             supportUsage.Add(lines[i]);
@@ -206,7 +204,7 @@ internal static class RoomLineMerger
         DimPairScore pairScore,
         DimLineContext context,
         FaceUsage faceUsage,
-        Func<DimLine, IReadOnlyList<DimLineCrowding.Segment>> crowdingNeighbours,
+        Func<DimLine, IReadOnlyList<DimLine>> crowdingNeighbours,
         out DimPairScore scoredPair)
     {
         scoredPair = pairScore;

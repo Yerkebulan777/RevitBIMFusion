@@ -1,6 +1,7 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -10,52 +11,43 @@ internal static class DimLineCrowding
     private const double MinDistanceMm = 250;
     private const double MaxDistanceMm = 750;
 
+    // A parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
+    private const double SameAxisPerpMm = 150;
+
     internal static double ReachFt => UnitManager.MmToFoot(MaxDistanceMm);
 
-    internal readonly record struct Segment(int TraceId, LabelPoint Start, LabelPoint End);
-
     internal static List<DimLine> Apply(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
-    {
-        Segment[] segments = ToSegments(lines);
-        return [.. lines.Select(line => Apply(line, segments, walls))];
-    }
+        => [.. lines.Select(line => Apply(line, lines, walls))];
 
     internal static DimLine Apply(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
-        => Apply(line, ToSegments(lines), walls);
-
-    internal static DimLine Apply(DimLine line, IReadOnlyList<Segment> others, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         if (line.Score is not DimLineScore score)
         {
             return line;
         }
 
-        double crowding = Measure(line, others, walls);
-        int crossings = CountCrossings(ToSegment(line), others);
+        double crowding = Measure(line, lines, walls);
+        int crossings = CountCrossings(line, lines);
         return Math.Abs(crowding - score.Crowding) < 1e-9 && crossings == score.LineCrossings
             ? line
             : line with { Score = score with { Crowding = crowding, LineCrossings = crossings } };
     }
 
-    internal static Segment[] ToSegments(IReadOnlyList<DimLine> lines) => [.. lines.Select(ToSegment)];
-
-    internal static Segment ToSegment(DimLine line) => new(line.TraceId, PointAt(line, line.AlongMin), PointAt(line, line.AlongMax));
-
-    internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines) => CountCrossings(ToSegment(line), ToSegments(lines));
-
-    private static int CountCrossings(Segment line, IReadOnlyList<Segment> others)
+    internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines)
     {
-        LabelPoint span = line.End - line.Start;
+        LabelPoint start = PointAt(line, line.AlongMin);
+        LabelPoint span = PointAt(line, line.AlongMax) - start;
         double tolerance = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
         int count = 0;
-        foreach (Segment other in others)
+        foreach (DimLine other in lines)
         {
             if (other.TraceId == line.TraceId)
             {
                 continue;
             }
 
-            LabelPoint otherSpan = other.End - other.Start;
+            LabelPoint otherStart = PointAt(other, other.AlongMin);
+            LabelPoint otherSpan = PointAt(other, other.AlongMax) - otherStart;
             double cross = Cross(span, otherSpan);
             if (Math.Abs(cross) <= 1e-9)
             {
@@ -63,7 +55,7 @@ internal static class DimLineCrowding
             }
 
             // Strictly inside both segments: lines meeting end to end at a corner do not cross.
-            LabelPoint offset = other.Start - line.Start;
+            LabelPoint offset = otherStart - start;
             double along = Cross(offset, otherSpan) / cross * span.Length;
             double otherAlong = Cross(offset, span) / cross * otherSpan.Length;
             if (along > tolerance && along < span.Length - tolerance
@@ -79,23 +71,21 @@ internal static class DimLineCrowding
     private static double Cross(LabelPoint left, LabelPoint right) => (left.X * right.Y) - (left.Y * right.X);
 
     internal static double Measure(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
-        => Measure(line, ToSegments(lines), walls);
-
-    private static double Measure(DimLine line, IReadOnlyList<Segment> others, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         HashSet<long> own = line.BoundaryRawIds;
-        Segment self = ToSegment(line);
-        Segment[] obstacles = [.. others.Where(other => other.TraceId != line.TraceId && !IsSameAxis(self, other))];
+        (LabelPoint Start, LabelPoint End)[] obstacles = [.. lines
+            .Where(other => other.TraceId != line.TraceId && !IsSameAxis(line, other))
+            .Select(static other => (PointAt(other, other.AlongMin), PointAt(other, other.AlongMax)))];
         double reach = ReachFt;
         double worst = 0;
         foreach (LabelPoint center in TextCenters(line))
         {
             double open = 1;
-            foreach (Segment other in obstacles)
+            foreach ((LabelPoint start, LabelPoint end) in obstacles)
             {
-                if (IsNear(center, other.Start, other.End, reach))
+                if (IsNear(center, start, end, reach))
                 {
-                    open *= 1 - Weight(Distance(center, other.Start, other.End));
+                    open *= 1 - Weight(Distance(center, start, end));
                 }
             }
 
@@ -126,29 +116,16 @@ internal static class DimLineCrowding
         return worst;
     }
 
-    // A parallel line on the same axis is a merge or duplicate partner, not an obstacle for the text.
-    internal static bool IsSameAxis(Segment line, Segment other)
+    private static bool IsSameAxis(DimLine line, DimLine other)
     {
-        LabelPoint span = line.End - line.Start;
-        LabelPoint otherSpan = other.End - other.Start;
-        double length = span.Length;
-        double otherLength = otherSpan.Length;
-        if (length <= 1e-9 || otherLength <= 1e-9 || Math.Abs(Cross(span, otherSpan)) > 1e-3 * length * otherLength)
+        if (!SegmentMergePredicate.AreParallel(line.Direction, other.Direction))
         {
             return false;
         }
 
-        LabelPoint axis = span * (1 / length);
-        double perpTolerance = UnitManager.MmToFoot(DimPairScore.BestPairGapMm);
-        if (Math.Abs(Cross(axis, other.Start - line.Start)) > perpTolerance || Math.Abs(Cross(axis, other.End - line.Start)) > perpTolerance)
-        {
-            return false;
-        }
-
-        double first = axis.Dot(other.Start - line.Start);
-        double second = axis.Dot(other.End - line.Start);
-        double gap = Math.Max(Math.Min(first, second) - length, -Math.Max(first, second));
-        return gap <= UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        (double alongMin, double alongMax, double perp) = other.ProjectInto(line);
+        return Math.Abs(perp - line.PerpOffset) <= UnitManager.MmToFoot(SameAxisPerpMm)
+            && Math.Max(alongMin - line.AlongMax, line.AlongMin - alongMax) <= UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
     }
 
     private static bool IsNear(LabelPoint point, LabelPoint start, LabelPoint end, double pad)

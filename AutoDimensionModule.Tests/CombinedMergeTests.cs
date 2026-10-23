@@ -122,30 +122,28 @@ public sealed class CombinedMergeTests
     }
 
     [Fact]
-    public void MergeCandidateCrowdingIsMeasuredAgainstOtherLines()
+    public void CrowdedMergeCandidateFailsLineMinimum()
     {
         using var pairMin = new PairMinScoreScope();
-        double savedMin = DimensionThresholds.MergeMinScore;
-        double savedLine = DimensionThresholds.MergeLineMinScore;
-        try
+        DimensionThresholds.MergeMinScore = -100;
+        DimensionThresholds.MergeLineMinScore = -100;
+        DimLine perpendicular = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(300), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1000), [])
         {
-            DimensionThresholds.MergeMinScore = -100;
-            DimensionThresholds.MergeLineMinScore = -100;
-            DimLineJournal.Lines.Clear();
-            DimLine perpendicular = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(300), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1000), [])
-            {
-                TraceId = 4,
-                Weight = BoundaryWeight.Brickwork,
-                OwnBoundaryElementIds = [new ElementId(4)],
-            };
-            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context());
-            Assert.Contains("crowd=", DimLineJournal.Lines.First(text => text.Contains("#1+#2→")));
-        }
-        finally
-        {
-            DimensionThresholds.MergeMinScore = savedMin;
-            DimensionThresholds.MergeLineMinScore = savedLine;
-        }
+            TraceId = 4,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(4)],
+        };
+
+        // Alone, the candidate is not crowded by its own two sources.
+        DimLine alone = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
+        Assert.Equal(0, alone.Score!.Value.Crowding);
+        DimensionThresholds.MergeLineMinScore = alone.Score!.Value.Total - 0.5;
+        Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
+
+        // A perpendicular line 300 mm from the label centre (crowd 0.9) pushes the same candidate below the minimum.
+        DimLineJournal.Lines.Clear();
+        Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context()).Count);
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("line-score") && text.Contains("crowd="));
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());
