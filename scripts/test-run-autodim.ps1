@@ -42,12 +42,15 @@ $fakeAssembly = Join-Path $testDirectory 'RevitBIMFusion.dll'
 [IO.File]::WriteAllText($fakeAssembly, 'test assembly identity')
 [IO.File]::WriteAllText((Join-Path $testDirectory 'AutoDimensionModule.dll'), 'test module identity')
 $addin = [xml]'<RevitAddIns><AddIn><Assembly /></AddIn></RevitAddIns>'
-$addin.RevitAddIns.AddIn.Assembly = $fakeAssembly
+$addin.SelectSingleNode('/RevitAddIns/AddIn/Assembly').InnerText = $fakeAssembly
 $addin.Save((Join-Path $addinDirectory 'RevitBIMFusion.addin'))
 $model = Join-Path $testDirectory 'модель & пробел.rvt'
 [IO.File]::WriteAllText($model, 'fake model, must remain unchanged')
 $previousAppData = $env:APPDATA
 $previousTask = $env:REVITBIMFUSION_TASK_FILE
+$pathCache = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RevitBIMFusion\run-autodim-path.txt'
+$cacheExisted = Test-Path -LiteralPath $pathCache
+$cacheOriginal = if ($cacheExisted) { [IO.File]::ReadAllText($pathCache) } else { $null }
 $sentinel = $null
 try {
     $env:APPDATA = $fakeAppData
@@ -68,11 +71,31 @@ try {
     [IO.File]::WriteAllText($preserved, 'preserve existing files')
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-autodim.ps1') -FilePath $model -RevitPath $fakeRevit -OutputDirectory $occupied
     if ($LASTEXITCODE -ne 2 -or [IO.File]::ReadAllText($preserved) -ne 'preserve existing files') { throw 'Occupied output directory changed.' }
+
+    # Remembered-path branch: a seeded cache is used without prompting.
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($pathCache)) | Out-Null
+    [IO.File]::WriteAllText($pathCache, $model, (New-Object System.Text.UTF8Encoding($false)))
+    $cachedOut = Join-Path $testDirectory 'cached'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-autodim.ps1') -RevitPath $fakeRevit -OutputDirectory $cachedOut -TimeoutSeconds 2
+    if ($LASTEXITCODE -ne 0) { throw "Remembered path: expected 0, got $LASTEXITCODE" }
+
+    # First-run branch without a prompt: a non-interactive host must fail with exit 2.
+    Remove-Item -LiteralPath $pathCache
+    $noCacheOut = Join-Path $testDirectory 'nocache'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-autodim.ps1') -RevitPath $fakeRevit -OutputDirectory $noCacheOut -TimeoutSeconds 2
+    if ($LASTEXITCODE -ne 2) { throw "No remembered path: expected 2, got $LASTEXITCODE" }
+
     Write-Host "Runner self-check passed; fixtures retained in $testDirectory"
 }
 finally {
     $env:APPDATA = $previousAppData
     $env:REVITBIMFUSION_TASK_FILE = $previousTask
+    if ($cacheExisted) {
+        [IO.File]::WriteAllText($pathCache, $cacheOriginal, (New-Object System.Text.UTF8Encoding($false)))
+    }
+    else {
+        Remove-Item -LiteralPath $pathCache -ErrorAction SilentlyContinue
+    }
     if ($sentinel) {
         if (-not $sentinel.HasExited) { $sentinel.Kill(); [void]$sentinel.WaitForExit(5000) }
         $sentinel.Dispose()

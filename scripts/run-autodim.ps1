@@ -34,14 +34,13 @@ try {
             if ($cached -and (Test-Path -LiteralPath $cached)) { $FilePath = $cached }
         }
         if (-not $FilePath) {
-            $FilePath = Read-Host 'RVT model path (asked once)'
+            try { $FilePath = Read-Host 'RVT model path (asked once)' }
+            catch { throw 'FilePath is required on the first run: pass -FilePath or answer the prompt.' }
             if (-not $FilePath) { throw 'FilePath is required on the first run: pass -FilePath or answer the prompt.' }
         }
     }
     $model = (Resolve-Path -LiteralPath $FilePath).ProviderPath
     if ([IO.Path]::GetExtension($model) -ine '.rvt') { throw 'FilePath must be an existing RVT file.' }
-    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($pathCache)) | Out-Null
-    [IO.File]::WriteAllText($pathCache, $model, (New-Object System.Text.UTF8Encoding($false)))
     if (-not $RevitPath) { $RevitPath = Join-Path $env:ProgramFiles "Autodesk\Revit $RevitVersion\Revit.exe" }
     $revit = (Resolve-Path -LiteralPath $RevitPath).ProviderPath
     $settingsPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RevitBIMFusion\AutoDimensionAlgorithm.xml'
@@ -94,6 +93,10 @@ try {
     $repoRoot = Split-Path $PSScriptRoot
     Assert-XmlSchema $taskPath (Join-Path $repoRoot 'Docs\TaskFile.schema.xsd')
     Copy-Item -LiteralPath $taskPath -Destination (Join-Path $runDirectory 'request.xml')
+
+    # Remember the accepted path only once preflight has passed.
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($pathCache)) | Out-Null
+    [IO.File]::WriteAllText($pathCache, $model, (New-Object System.Text.UTF8Encoding($false)))
 
     $modelHash = (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash
     $settingsHash = (Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256).Hash
