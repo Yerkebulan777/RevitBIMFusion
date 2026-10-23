@@ -74,7 +74,7 @@ internal static class DimLineCrowding
     {
         HashSet<long> own = line.BoundaryRawIds;
         (LabelPoint Start, LabelPoint End)[] obstacles = [.. lines
-            .Where(other => other.TraceId != line.TraceId && !IsSameAxis(line, other))
+            .Where(other => other.TraceId != line.TraceId && IsObstacle(line, other))
             .Select(static other => (PointAt(other, other.AlongMin), PointAt(other, other.AlongMax)))];
         double reach = ReachFt;
         double worst = 0;
@@ -116,16 +116,18 @@ internal static class DimLineCrowding
         return worst;
     }
 
-    private static bool IsSameAxis(DimLine line, DimLine other)
+    // Only a line inside this line's along range crowds its text; ends touching at a corner do not.
+    private static bool IsObstacle(DimLine line, DimLine other)
     {
-        if (!SegmentMergePredicate.AreParallel(line.Direction, other.Direction))
+        (double alongMin, double alongMax, double perp) = other.ProjectInto(line);
+        double tolerance = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+        if (alongMax <= line.AlongMin + tolerance || alongMin >= line.AlongMax - tolerance)
         {
             return false;
         }
 
-        (double alongMin, double alongMax, double perp) = other.ProjectInto(line);
-        return Math.Abs(perp - line.PerpOffset) <= UnitManager.MmToFoot(SameAxisPerpMm)
-            && Math.Max(alongMin - line.AlongMax, line.AlongMin - alongMax) <= UnitManager.MmToFoot(DimensionThresholds.CollinearGapMm);
+        return !SegmentMergePredicate.AreParallel(line.Direction, other.Direction)
+            || Math.Abs(perp - line.PerpOffset) > UnitManager.MmToFoot(SameAxisPerpMm);
     }
 
     private static bool IsNear(LabelPoint point, LabelPoint start, LabelPoint end, double pad)

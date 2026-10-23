@@ -39,6 +39,19 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
+    public void LinesOutsideAlongRangeAreNotCrowding()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 1000);
+        DimLine corner = Line(2, along0Mm: 0, along1Mm: 2000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -1000);
+        DimLine beyondEnd = Line(3, along0Mm: 0, along1Mm: 2000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -1200);
+        DimLine parallelAhead = Line(4, along0Mm: 1100, along1Mm: 3000, perpMm: 300);
+        DimLine inside = Line(5, along0Mm: 0, along1Mm: 2000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -800);
+
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line, corner, beyondEnd, parallelAhead], []));
+        Assert.Equal(0.9, DimLineCrowding.Measure(line, [line, inside], []), 9);
+    }
+
+    [Fact]
     public void SameAxisNeighbourIsNotCrowding()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
