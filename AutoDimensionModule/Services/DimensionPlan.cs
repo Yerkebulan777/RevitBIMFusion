@@ -15,18 +15,7 @@ internal static class DimensionPlan
     private const double BodyHalfThicknessMm = 1;
     private const double ObstacleCellFt = 5;
 
-    private sealed record Chain(DimLine Line, DimensionType Type, ChainFact Fact, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
-    {
-        internal double CalculateShiftRows(int axis) => Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm;
-
-        internal double CalculateShiftMm(int axis) => Sign * (AxesMm[axis] - AxesMm[0]);
-
-        internal ChainFact GetFactAtAxis(int axis) => Fact with
-        {
-            PerpMm = AxesMm[axis],
-            FrontGapMm = Fact.FrontGapMm == int.MaxValue ? int.MaxValue : Fact.FrontGapMm - (int)Math.Round(CalculateShiftMm(axis)),
-        };
-    }
+    private sealed record Chain(DimLine Line, PlanEvaluation.Chain Prepared);
 
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains, ConflictReport Conflicts) OptimizeLinePositions(
         Document document,
@@ -37,6 +26,7 @@ internal static class DimensionPlan
         PlanViewRun run)
     {
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionPlacement.PrepareRequestsAndFacts(session, perimeterLines, roomLines, prepared, run);
+        TextLayoutPreparation<ElementId> preparation = session.GetPreparation(document);
         var indexes = new Dictionary<LabelObstacles, PlanXyIndex>();
         List<Chain> chains = [];
         for (int i = 0; i < requests.Count; i++)
@@ -58,25 +48,30 @@ internal static class DimensionPlan
                 indexes.Add(obstacles, index);
             }
 
-            var chain = new Chain(request.Source, request.Type, fact, rowPitchMm, sign == 0 ? 1 : sign, [], obstacles, index);
-            chains.Add(chain with { AxesMm = BuildCandidateAxes(session, chain) });
+            XYZ shift = request.Source.ShiftNormal.IsZeroLength() ? new XYZ(-fact.Dy, fact.Dx, 0) : request.Source.ShiftNormal.Normalize();
+            var normal = new LabelPoint(shift.X, shift.Y);
+            var data = new PlanEvaluation.Chain(fact, glyph, normal, rowPitchMm, sign == 0 ? 1 : sign, [], obstacles, index);
+            var chain = new Chain(request.Source, data);
+            double[] axes = BuildCandidateAxes(preparation, chain);
+            chains.Add(chain with { Prepared = data with { AxesMm = axes } });
         }
 
-        var simulator = new Simulator(document, session, chains);
-        XyBox[] zones = [.. chains.Select((_, i) => simulator.BuildCandidateZone(i))];
+        PlanEvaluation.Chain[] preparedChains = [.. chains.Select(static chain => chain.Prepared)];
+        var simulator = new PlanEvaluation(preparedChains, preparation.Forecast);
+        XyBox[] zones = [.. chains.Select((chain, i) => BuildCandidateZone(chain, simulator.GetMaximumLabelWidthMm(i)))];
         int budget = DimensionThresholds.PlanMaxSimulations;
         var stops = new SortedDictionary<string, int>(StringComparer.Ordinal);
         int simulations = 0, screens = 0;
         var moved = new Dictionary<int, double>();
         var layoutTime = new System.Diagnostics.Stopwatch();
-        (int Queries, double Ms) roomsBefore = session.RoomCost;
+        (int Queries, double Ms) roomsBefore = (preparation.RoomQueries, preparation.RoomMs);
         int pruned = 0, winnerRank = -1;
         int[][] components = PlanGroups.GroupOverlappingZones(zones);
         var pieces = components.SelectMany(group => PlanGroups.SplitLargeGroup(group, zones, DimensionThresholds.PlanMaxGroup)
             .Select(piece => (Piece: piece, Context: PlanGroups.FindNeighboringChains(piece, zones, group)))).ToList();
         foreach ((int[] group, int[] context) in pieces)
         {
-            PlanChain[] planChains = [.. group.Select(i => new PlanChain(chains[i].Line.TraceId, chains[i].AxesMm, chains[i].RowPitchMm))];
+            PlanChain[] planChains = [.. group.Select(i => new PlanChain(chains[i].Line.TraceId, chains[i].Prepared.AxesMm, chains[i].Prepared.RowPitchMm))];
             (int, int)[] pairs = [.. group.SelectMany((a, ia) => group.Skip(ia + 1).Select((b, ib) => (ia, B: ia + 1 + ib, Overlap: zones[a].Overlaps(zones[b])))).Where(static pair => pair.Overlap).Select(static pair => (pair.ia, pair.B))];
             PlanResult result = PlanSearch.FindBestAxisPositions(
                 planChains,
@@ -102,9 +97,9 @@ internal static class DimensionPlan
                 simulator.Current[group[j]] = result.Choice[j];
                 if (result.Choice[j] != 0)
                 {
-                    double shiftMm = chain.CalculateShiftMm(result.Choice[j]);
+                    double shiftMm = chain.Prepared.CalculateShiftMm(result.Choice[j]);
                     moved[chain.Line.TraceId] = shiftMm;
-                    DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan: axis +{FormatNumber(chain.CalculateShiftRows(result.Choice[j]))} rows ({FormatNumber(shiftMm)} mm); group {DescribePlanKey(result.Baseline)} -> {DescribePlanKey(result.Key)}, stop={result.Stop}");
+                    DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan: axis +{FormatNumber(chain.Prepared.CalculateShiftRows(result.Choice[j]))} rows ({FormatNumber(shiftMm)} mm); group {DescribePlanKey(result.Baseline)} -> {DescribePlanKey(result.Key)}, stop={result.Stop}");
                 }
             }
         }
@@ -116,7 +111,7 @@ internal static class DimensionPlan
         var tried = new HashSet<(int, int)>();
         foreach ((int a, int b) in blockedPairs)
         {
-            if (!tried.Add((Math.Min(a, b), Math.Max(a, b))) || chains[a].AxesMm.Length * chains[b].AxesMm.Length < 2)
+            if (!tried.Add((Math.Min(a, b), Math.Max(a, b))) || chains[a].Prepared.AxesMm.Length * chains[b].Prepared.AxesMm.Length < 2)
             {
                 continue;
             }
@@ -124,8 +119,8 @@ internal static class DimensionPlan
             int[] pair = [a, b];
             int[] context = PlanGroups.FindNeighboringChains(pair, zones, all);
             PlanResult result = PlanSearch.FindBestPairPositions(
-                new PlanChain(chains[a].Line.TraceId, chains[a].AxesMm, chains[a].RowPitchMm),
-                new PlanChain(chains[b].Line.TraceId, chains[b].AxesMm, chains[b].RowPitchMm),
+                new PlanChain(chains[a].Line.TraceId, chains[a].Prepared.AxesMm, chains[a].Prepared.RowPitchMm),
+                new PlanChain(chains[b].Line.TraceId, chains[b].Prepared.AxesMm, chains[b].Prepared.RowPitchMm),
                 [simulator.Current[a], simulator.Current[b]],
                 choice =>
                 {
@@ -161,7 +156,7 @@ internal static class DimensionPlan
             {
                 Chain chain = chains[pair[j]];
                 simulator.Current[pair[j]] = result.Choice[j];
-                double shiftMm = chain.CalculateShiftMm(result.Choice[j]);
+                double shiftMm = chain.Prepared.CalculateShiftMm(result.Choice[j]);
                 if (result.Choice[j] == 0)
                 {
                     _ = moved.Remove(chain.Line.TraceId);
@@ -171,7 +166,7 @@ internal static class DimensionPlan
                     moved[chain.Line.TraceId] = shiftMm;
                 }
 
-                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan pair: axis +{FormatNumber(chain.CalculateShiftRows(result.Choice[j]))} rows ({FormatNumber(shiftMm)} mm) with #{chains[pair[1 - j]].Line.TraceId}; group {DescribePlanKey(result.Baseline)} -> {DescribePlanKey(result.Key)}, view -> {DescribePlanKey(viewKey)}");
+                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan pair: axis +{FormatNumber(chain.Prepared.CalculateShiftRows(result.Choice[j]))} rows ({FormatNumber(shiftMm)} mm) with #{chains[pair[1 - j]].Line.TraceId}; group {DescribePlanKey(result.Baseline)} -> {DescribePlanKey(result.Key)}, view -> {DescribePlanKey(viewKey)}");
             }
         }
 
@@ -191,7 +186,7 @@ internal static class DimensionPlan
         int[] sizes = [.. pieces.Select(static piece => piece.Piece.Length).OrderBy(static size => size)];
         string groups = sizes.Length == 0 ? "0" : $"{components.Length} -> {sizes.Length} pieces (chains: median {sizes[sizes.Length / 2]}, max {sizes[^1]}; neighbors max {pieces.Max(static piece => piece.Context.Length)})";
         string perLayout = simulations == 0 ? "none" : FormatNumber(layoutTime.Elapsed.TotalMilliseconds / simulations);
-        (int Queries, double Ms) rooms = session.RoomCost;
+        (int Queries, double Ms) rooms = (preparation.RoomQueries, preparation.RoomMs);
         string message = $"Placement: chains {chains.Count}, R0 {simulator.R0.Count}, groups {groups}, axes moved {moved.Count}, " +
             $"trial layouts {simulations} of {budget} ({perLayout} ms per layout), screens {screens}, of them without X/H layout {pruned}, worst rank of accepted move in screens {winnerRank}; " +
             $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(viewAfter)}, plan {verdict}; " +
@@ -214,19 +209,26 @@ internal static class DimensionPlan
             }
             : line)];
 
-    private static double[] BuildCandidateAxes(DimensionTextLayoutSession session, Chain chain)
+    private static XyBox BuildCandidateZone(Chain chain, double widthMm)
     {
-        ChainFact fact = chain.Fact;
+        ChainFact fact = chain.Prepared.Fact;
+        double depthMm = chain.Prepared.RowPitchMm;
+        return PlanGroups.CreateZone(fact.Dx, fact.Dy, fact.AlongMinMm - widthMm, fact.AlongMaxMm + widthMm, chain.Prepared.AxesMm.Min() - depthMm, chain.Prepared.AxesMm.Max() + depthMm);
+    }
+
+    private static double[] BuildCandidateAxes(TextLayoutPreparation<ElementId> preparation, Chain chain)
+    {
+        ChainFact fact = chain.Prepared.Fact;
         DimLine line = chain.Line;
         double p0 = fact.PerpMm;
         int baseHits = CountAxisObstacleHits(chain, p0);
-        ElementId? baseRoom = line.IsPerimeter ? null : session.FindRoomAt(GetAxisMidpoint(fact, p0));
+        ElementId? baseRoom = line.IsPerimeter ? null : preparation.FindRoomAt(GetAxisMidpoint(fact, p0));
         bool baseInRooms = baseRoom is not null && line.Rooms.Any(room => room.Id == baseRoom);
-        double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(line.ShiftNormal.X, line.ShiftNormal.Y) + (chain.RowPitchMm / 2);
+        double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(line.ShiftNormal.X, line.ShiftNormal.Y) + (chain.Prepared.RowPitchMm / 2);
         var axes = new List<double> { p0 };
         for (int k = 1; k <= DimensionThresholds.PlanAxisRows; k++)
         {
-            double shiftMm = k * chain.RowPitchMm;
+            double shiftMm = k * chain.Prepared.RowPitchMm;
             if (GetAxisRejectionReason(shiftMm) is { } why)
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{line.TraceId} plan axis +{k}: {why}");
@@ -237,21 +239,21 @@ internal static class DimensionPlan
                     DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{line.TraceId} plan axis +0.5: {half ?? "accepted"}");
                     if (half is null)
                     {
-                        axes.Add(p0 + (chain.Sign * shiftMm / 2));
+                        axes.Add(p0 + (chain.Prepared.Sign * shiftMm / 2));
                     }
                 }
 
                 break;
             }
 
-            axes.Add(p0 + (chain.Sign * shiftMm));
+            axes.Add(p0 + (chain.Prepared.Sign * shiftMm));
         }
 
         return [.. axes];
 
         string? GetAxisRejectionReason(double shiftMm)
         {
-            double p = p0 + (chain.Sign * shiftMm);
+            double p = p0 + (chain.Prepared.Sign * shiftMm);
             foreach (WitnessFact witness in fact.Witnesses)
             {
                 if (GetWitnessSide(witness, p) != GetWitnessSide(witness, p0))
@@ -280,7 +282,7 @@ internal static class DimensionPlan
                 return "wall - beyond perimeter wall axes";
             }
 
-            return baseInRooms && session.FindRoomAt(GetAxisMidpoint(fact, p)) is var room && !line.Rooms.Any(r => r.Id == room) ? "room" : null;
+            return baseInRooms && preparation.FindRoomAt(GetAxisMidpoint(fact, p)) is var room && !line.Rooms.Any(r => r.Id == room) ? "room" : null;
         }
     }
 
@@ -294,7 +296,7 @@ internal static class DimensionPlan
 
     private static int CountAxisObstacleHits(Chain chain, double perpMm)
     {
-        ChainFact fact = chain.Fact;
+        ChainFact fact = chain.Prepared.Fact;
         double halfMm = (fact.LengthMm / 2) - BodyEndMarginMm;
         if (halfMm <= 0)
         {
@@ -303,7 +305,7 @@ internal static class DimensionPlan
 
         var axis = new LabelQuad(GetAxisMidpoint(fact, perpMm), new LabelPoint(fact.Dx, fact.Dy), UnitManager.MmToFoot(halfMm), UnitManager.MmToFoot(BodyHalfThicknessMm));
         int hits = 0;
-        chain.ObstacleIndex.Visit(axis.Bounds, k => hits += axis.Intersects(chain.Obstacles.Frames[k]) ? 1 : 0);
+        chain.Prepared.ObstacleIndex.Visit(axis.Bounds, k => hits += axis.Intersects(chain.Prepared.Obstacles.Frames[k]) ? 1 : 0);
         return hits;
     }
 
@@ -313,204 +315,4 @@ internal static class DimensionPlan
 
     private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
-    private sealed class Simulator(Document document, DimensionTextLayoutSession session, IReadOnlyList<Chain> chains)
-    {
-        private readonly Dictionary<(int Chain, int Axis, string Keep), List<LayoutLabel>> _labels = [];
-        private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
-        private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
-
-        internal string Times => $"faces {FormatNumber(_ledger.Elapsed.TotalMilliseconds)}, labels {FormatNumber(_build.Elapsed.TotalMilliseconds)}, " +
-            $"crossings {FormatNumber(_crossings.Elapsed.TotalMilliseconds)}, layout {FormatNumber(_layout.Elapsed.TotalMilliseconds)}, conflicts {FormatNumber(_conflicts.Elapsed.TotalMilliseconds)}";
-
-        internal int[] Current { get; } = new int[chains.Count];
-
-        internal int LastLabels { get; private set; }
-
-        internal string[] LastBlocked { get; private set; } = [];
-
-        internal (int Chain, int Blocker)[] LastBlockedPairs { get; private set; } = [];
-
-        internal ConflictReport LastConflicts { get; private set; } = ConflictReport.Empty;
-
-        private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = BuildBaseline(chains);
-
-        internal ChainFact[] R0Chains => _r0.Chains;
-
-        internal HashSet<PlanMeasure> R0 => _r0.Measures;
-
-        private static (ChainFact[] Chains, HashSet<PlanMeasure> Measures) BuildBaseline(IReadOnlyList<Chain> chains)
-        {
-            ChainFact[] kept = AssignReferences(chains, new int[chains.Count]).Kept;
-            return (kept, PlanCoverage.CollectMeasuredPairs(kept));
-        }
-
-        internal PlanMeasure[] FindLostMeasures(int[] axes) => PlanCoverage.FindLostMeasures(R0, PlanCoverage.CollectMeasuredPairs(AssignReferences(chains, axes).Kept));
-
-        private static (ChainFact[] Kept, bool[][] Keep, int[] Rank) AssignReferences(IReadOnlyList<Chain> chains, int[] axes)
-        {
-            ChainFact[] facts = [.. chains.Select((chain, i) => chain.GetFactAtAxis(axes[i]))];
-            var ledger = new ReferenceLedger.Placement(facts);
-            int[] rank = new int[chains.Count];
-            for (int r = 0; r < ledger.Order.Length; r++)
-            {
-                rank[ledger.Order[r]] = r;
-            }
-
-            bool[][] keep = [.. Enumerable.Range(0, chains.Count).Select(ledger.GetExpectedReferences)];
-            ChainFact[] kept = [.. facts.Select((fact, i) => fact with { Witnesses = [.. fact.Witnesses.Where((_, k) => keep[i][k])] })];
-            return (kept, keep, rank);
-        }
-
-        internal XyBox BuildCandidateZone(int index)
-        {
-            Chain chain = chains[index];
-            ChainFact fact = chain.Fact;
-            double widthMm = GetLabelsAtAxis(index, 0, [.. fact.Witnesses.Select(static _ => true)]).Select(static label => UnitManager.FootToMm(label.Width)).DefaultIfEmpty().Max();
-            double depthMm = chain.RowPitchMm;
-            return PlanGroups.CreateZone(fact.Dx, fact.Dy, fact.AlongMinMm - widthMm, fact.AlongMaxMm + widthMm, chain.AxesMm.Min() - depthMm, chain.AxesMm.Max() + depthMm);
-        }
-
-        internal PlanKey EvaluatePlan(int[] group, int[] choice, int[] context, bool layout)
-        {
-            int[] axes = [.. Current];
-            for (int j = 0; j < group.Length; j++)
-            {
-                axes[group[j]] = choice[j];
-            }
-
-            _ledger.Start();
-            (ChainFact[] kept, bool[][] keep, int[] rank) = AssignReferences(chains, axes);
-            HashSet<PlanMeasure> measures = PlanCoverage.CollectMeasuredPairs(kept);
-            int coverage = R0.Count(measures.Contains);
-            _ledger.Stop();
-
-            _build.Start();
-            var inGroup = new HashSet<int>(group);
-            int[] members = [.. group.Concat(context).OrderBy(m => rank[m])];
-            var labels = new List<LayoutLabel>();
-            var obstacles = new List<IReadOnlyList<LabelQuad>>();
-            var owners = new List<Chain>();
-            var ownerIndex = new List<int>();
-            double shift = group.Sum(g => chains[g].CalculateShiftRows(axes[g]));
-            foreach (int m in members)
-            {
-                foreach (LayoutLabel label in GetLabelsAtAxis(m, axes[m], keep[m]))
-                {
-                    labels.Add(label with { Id = labels.Count, ChainId = rank[m] });
-                    obstacles.Add(chains[m].Obstacles.Frames);
-                    owners.Add(chains[m]);
-                    ownerIndex.Add(m);
-                }
-            }
-
-            _build.Stop();
-            _crossings.Start();
-            int crossings = 0;
-            foreach (int a in members)
-            {
-                foreach (int b in members)
-                {
-                    crossings += a == b || (!inGroup.Contains(a) && !inGroup.Contains(b)) ? 0 : DimensionAnalysis.CountWitnessCrossings(kept[a], kept[b], DimensionAnalysis.IsParallel(kept[a], kept[b]));
-                }
-            }
-
-            _crossings.Stop();
-            _layout.Start();
-            LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.CreateDefaultCandidate)];
-            LabelCandidate[] final = snapshots;
-            LabelCandidate?[] placements = [];
-            IReadOnlyList<LabelTrace>? traces = null;
-            int unresolved = 0;
-            if (layout && labels.Count > 0)
-            {
-                LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes);
-                unresolved = result.UnresolvedCount;
-                final = LabelForecast.BuildCandidates(result.Plans, snapshots);
-                placements = result.Placements;
-                traces = result.Traces;
-                if (group.Length == chains.Count)
-                {
-                    LastBlocked = DescribeBlockedLabels(result, ownerIndex, axes);
-                }
-                for (int i = 0; i < labels.Count && i < result.Placements.Length; i++)
-                {
-                    if (result.Placements[i] is { } placed)
-                    {
-                        shift += (placed.Position - snapshots[i].Position).Length / labels[i].RowPitch;
-                    }
-                }
-            }
-
-            _layout.Stop();
-            LastLabels = labels.Count;
-            _conflicts.Start();
-            Func<int, LabelCandidate, int> hits = (i, candidate) => CountObstacleHits(owners[i], candidate.Frame);
-            int conflicts;
-            if (group.Length == chains.Count)
-            {
-                LastConflicts = LabelGeometry.BuildConflictReport(labels, snapshots, final, hits, i => owners[i].Line.TraceId, i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries, traces);
-                conflicts = LastConflicts.Pairs.Length;
-            }
-            else
-            {
-                conflicts = LabelGeometry.CountConflicts(final, hits);
-            }
-
-            _conflicts.Stop();
-            return new PlanKey(unresolved, conflicts, coverage, crossings, M: shift);
-        }
-
-        // Блокеры — по первым LabelTrace.MaxRejected отказам каждой подписи.
-        private string[] DescribeBlockedLabels(LabelLayoutResult result, List<int> owner, int[] axes)
-        {
-            var byChain = new Dictionary<int, (int Count, SortedSet<int> Blockers)>();
-            for (int i = 0; i < result.Placements.Length && result.Traces is { } traces; i++)
-            {
-                if (result.Placements[i] is not null)
-                {
-                    continue;
-                }
-
-                int chain = owner[i];
-                (int count, SortedSet<int> blockers) = byChain.TryGetValue(chain, out var entry) ? entry : (0, []);
-                foreach ((_, int blocker) in traces[i].Rejected)
-                {
-                    if (blocker >= 0 && owner[blocker] != chain)
-                    {
-                        _ = blockers.Add(owner[blocker]);
-                    }
-                }
-
-                byChain[chain] = (count + 1, blockers);
-            }
-
-            LastBlockedPairs = [.. byChain.SelectMany(static item => item.Value.Blockers.Select(blocker => (Chain: item.Key, Blocker: blocker)))];
-
-            return [.. byChain.OrderByDescending(static item => item.Value.Count).ThenBy(item => chains[item.Key].Line.TraceId)
-                .Select(item => $"{DescribeChainAxis(item.Key)} labels {item.Value.Count} <- {(item.Value.Blockers.Count == 0 ? "none" : string.Join(", ", item.Value.Blockers.Select(DescribeChainAxis)))}")];
-
-            string DescribeChainAxis(int chain) => $"#{chains[chain].Line.TraceId} (axis +{FormatNumber(chains[chain].CalculateShiftRows(axes[chain]))} of +{FormatNumber(chains[chain].CalculateShiftRows(chains[chain].AxesMm.Length - 1))})";
-        }
-
-        private static int CountObstacleHits(Chain owner, LabelQuad frame)
-        {
-            var near = new List<LabelQuad>();
-            owner.ObstacleIndex.Visit(frame.Bounds, k => near.Add(owner.Obstacles.Frames[k]));
-            return LabelGeometry.CountObstacleHits(frame, near);
-        }
-
-        private List<LayoutLabel> GetLabelsAtAxis(int chain, int axis, bool[] keep)
-        {
-            string mask = new([.. keep.Select(static kept => kept ? '1' : '0')]);
-            if (!_labels.TryGetValue((chain, axis, mask), out List<LayoutLabel>? labels))
-            {
-                Chain item = chains[chain];
-                ChainFact fact = item.GetFactAtAxis(axis) with { Witnesses = [.. item.Fact.Witnesses.Where((_, k) => keep[k])] };
-                labels = fact.Witnesses.Count < 2 ? [] : session.ForecastLabels(document, fact, item.Type, item.Line.ShiftNormal, 0, 0);
-                _labels.Add((chain, axis, mask), labels);
-            }
-
-            return labels;
-        }
-    }
 }

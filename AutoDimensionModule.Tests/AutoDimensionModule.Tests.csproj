@@ -62,6 +62,9 @@
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\Label*.cs" Link="Services\TextLayout\%(Filename)%(Extension)" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextMetrics.cs" Link="Services\DimensionTextMetrics.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutPreparation.cs" Link="Services\TextLayout\TextLayoutPreparation.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\PlanEvaluation.cs" Link="Services\PlanEvaluation.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\PlanVerification.cs" Link="Core\PlanVerification.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanTextForecast.cs" Link="Services\PlanTextForecast.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\RoomPointIndex.cs" Link="Services\TextLayout\RoomPointIndex.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanOutline.cs" Link="Services\PlanOutline.cs" />

@@ -254,13 +254,13 @@ public static class PlanDimensionCoordinator
                     lockedOutlines,
                     logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
                     verifyRooms: algorithm.AnalysisEnabled);
-                (PlanKey Key, int Labels, ChainFact[] R0Chains, ConflictReport Conflicts)? planForecast = null;
+                PlanVerification.Forecast? planForecast = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {
                     (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0, ConflictReport forecastConflicts) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStageTitle(DimStep.Planning),
                         () => DimensionPlan.OptimizeLinePositions(doc, session, perimeterLines, roomLines, prepared, run));
-                    planForecast = (forecastKey, forecastLabels, r0, forecastConflicts);
+                    planForecast = new PlanVerification.Forecast(forecastKey, forecastLabels, r0, forecastConflicts);
                     DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, roomLines, perimeterLines);
                 }
 
@@ -297,59 +297,56 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.MeasureDuration("Find text positions", textLayout.CalculateTextLayout);
-                if (planForecast is (PlanKey expected, int expectedLabels, ChainFact[] r0Chains, ConflictReport expectedConflicts))
+                if (planForecast is (PlanKey expected, int expectedLabels, _, _))
                 {
-                    HashSet<PlanMeasure> r0Expected = PlanCoverage.CollectMeasuredPairs(r0Chains);
                     ChainFact[] landed = [.. textLayout.Landed];
-                    PlanMeasure[] lost = PlanCoverage.FindLostMeasures(r0Expected, PlanCoverage.CollectMeasuredPairs(landed));
                     ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
+                    PlanVerification.Creation comparison = PlanVerification.CompareCreation(planForecast, landed, solved, factConflicts);
                     _logger.LogInformation(
                         "Placement check: forecast U {ForecastU}, C {ForecastC}, labels {ForecastLabels}, R0 {ForecastR0}; actual U {FactU}, C {FactC}, labels {FactLabels}, R0 {FactR0}{Regress}.",
-                        expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length, r0Expected.Count - lost.Length,
-                        solved.UnresolvedCount != expected.U || solved.Placements.Length != expectedLabels || lost.Length > 0 ? " - mismatch (plan-regress)" : string.Empty);
-                    if (lost.Length > 0)
+                        expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length, comparison.Coverage,
+                        comparison.Regressed ? " - mismatch (plan-regress)" : string.Empty);
+                    if (comparison.Lost.Length > 0)
                     {
                         _logger.LogWarning(
                             "Placement: R0 lost after NewDimension {Lost} of {Total}:{Measures}",
-                            lost.Length, r0Expected.Count, string.Concat(lost.Take(10).Select(measure => Environment.NewLine + PlanCoverage.DescribeLostMeasure(measure, r0Chains, landed))));
+                            comparison.Lost.Length, comparison.Total, string.Concat(comparison.LostDetails.Select(static line => Environment.NewLine + line)));
                     }
 
-                    (string[] onlyForecast, string[] onlyFact) = LabelGeometry.CompareConflictSets(expectedConflicts.Pairs, factConflicts.Pairs);
+                    string[] onlyForecast = comparison.OnlyForecast, onlyFact = comparison.OnlyFact;
                     if (onlyForecast.Length + onlyFact.Length > 0)
                     {
                         _logger.LogInformation(
                             "Placement C: forecast only {OnlyForecast} - {ForecastPairs}; actual only {OnlyFact} - {FactPairs}.",
                             onlyForecast.Length, string.Join(", ", onlyForecast.Take(10)), onlyFact.Length, string.Join(", ", onlyFact.Take(10)));
-                        string[] names = [.. onlyForecast.Concat(onlyFact).SelectMany(static pair => pair.Split('×')).Where(static name => name != "obstacle").Distinct().OrderBy(static name => name, StringComparer.Ordinal).Take(12)];
                         _logger.LogInformation(
                             "Placement C, labels (along/across from segment middle, mm):{Labels}",
-                            string.Concat(names.Select(name => Environment.NewLine + name + ": forecast " + (expectedConflicts.Labels.TryGetValue(name, out string? planned) ? planned : "none")
-                                + "; actual " + (factConflicts.Labels.TryGetValue(name, out string? actual) ? actual : "none"))));
+                            string.Concat(comparison.ConflictLabels.Select(static line => Environment.NewLine + line)));
                     }
 
-                    string[] counts = LabelGeometry.DescribeChainCountDifferences(expectedConflicts.Names, factConflicts.Names);
+                    string[] counts = comparison.ChainCounts;
                     if (counts.Length > 0)
                     {
                         _logger.LogInformation("Placement, labels per chain (forecast->actual): {Counts}.", string.Join(", ", counts));
                     }
 
-                    (int inputDiffs, string[] inputLines) = LabelGeometry.DescribeInputDifferences(expectedConflicts, factConflicts, max: 20);
-                    if (inputDiffs > 0)
+                    PlanVerification.Differences inputDifferences = comparison.InputDifferences;
+                    if (inputDifferences.Count > 0)
                     {
                         _logger.LogInformation(
                             "Placement, layout inputs differ forecast/actual for {Count} labels (first in forecast order):{Labels}",
-                            inputDiffs, string.Concat(inputLines.Select(static line => Environment.NewLine + line)));
+                            inputDifferences.Count, string.Concat(inputDifferences.Lines.Select(static line => Environment.NewLine + line)));
                     }
 
-                    (int placementDiffs, string[] placementLines) = LabelGeometry.DescribePlacementDifferences(expectedConflicts, factConflicts, max: 10);
-                    if (placementDiffs > 0)
+                    PlanVerification.Differences placementDifferences = comparison.PlacementDifferences;
+                    if (placementDifferences.Count > 0)
                     {
                         _logger.LogInformation(
                             "Placement, positions differ forecast/actual for {Count} labels (first in forecast order):{Labels}",
-                            placementDiffs, string.Concat(placementLines.Select(static line => Environment.NewLine + line)));
+                            placementDifferences.Count, string.Concat(placementDifferences.Lines.Select(static line => Environment.NewLine + line)));
                     }
 
-                    string[] onlyPlanned = LabelGeometry.FindLabelsPlacedOnlyInForecast(expectedConflicts, factConflicts);
+                    string[] onlyPlanned = comparison.OnlyPlanned;
                     if (onlyPlanned.Length > 0)
                     {
                         _logger.LogInformation(
@@ -376,11 +373,13 @@ public static class PlanDimensionCoordinator
                         if (planForecast is (PlanKey planned, _, _, _))
                         {
                             (int confirmedU, int confirmedC, int unread) = textLayout.MeasureAppliedLayout(solved, applied);
+                            var confirmed = new PlanVerification.Applied(confirmedU, confirmedC, unread, applied.AbortTransaction);
+                            PlanVerification.ApplyCheck comparison = PlanVerification.CompareApply(planned, confirmed);
                             _logger.LogInformation(
                                 "Placement after Apply: forecast U {ForecastU}, C {ForecastC}; confirmed from read positions U {ConfirmedU}, C {ConfirmedC}, unread {Unread}{Abort}{Regress}.",
-                                planned.U, planned.C, confirmedU, confirmedC, unread,
-                                applied.AbortTransaction ? ", Apply cancelled" : string.Empty,
-                                confirmedU > planned.U || confirmedC > planned.C ? " - worse than forecast (plan-regress)" : string.Empty);
+                                planned.U, planned.C, comparison.U, comparison.C, comparison.Unread,
+                                comparison.Cancelled ? ", Apply cancelled" : string.Empty,
+                                comparison.Regressed ? " - worse than forecast (plan-regress)" : string.Empty);
                         }
                         if (algorithm.DebugEnabled[DimStep.Text])
                         {

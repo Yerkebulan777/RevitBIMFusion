@@ -16,26 +16,16 @@ internal sealed class DimensionTextLayoutSession(
     bool logLayoutDetail,
     bool verifyRooms = false)
 {
-    private const int ProbeSampleStep = 50;
-    private readonly List<(LabelPoint Point, ElementId? Indexed, bool Segment)> _roomSamples = [];
     private Document? _document;
 
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
-    private RoomPointIndex<ElementId>? _rooms;
-    private readonly Dictionary<(ElementId Home, double X, double Y), bool> _nearRoom = [];
-    private bool? _hasRooms;
-
-    private readonly System.Diagnostics.Stopwatch _roomQueryTime = new();
-    private int _roomQueries;
+    private TextLayoutPreparation<ElementId>? _preparation;
     private string _solveCost = string.Empty;
 
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
-
-    private static readonly (double X, double Y)[] RoomProbes = [.. Enumerable.Range(0, 8).Select(static i =>
-        (Math.Cos(Math.PI / 4 * i), Math.Sin(Math.PI / 4 * i)))];
 
     private readonly record struct ConfirmedLabel(LabelCandidate Placement, bool Applied, double MismatchMm, bool Unread);
 
@@ -119,9 +109,9 @@ internal sealed class DimensionTextLayoutSession(
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
-        (int queries, double roomMs) = (_roomQueries, _roomQueryTime.Elapsed.TotalMilliseconds);
+        (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
-        _solveCost = DescribeLayoutCost(result.ObstacleChecks, result.PlacedConflictChecks, result.CandidateCount, _roomQueries - queries, _roomQueryTime.Elapsed.TotalMilliseconds - roomMs);
+        _solveCost = DescribeLayoutCost(result.ObstacleChecks, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
         return result;
     }
 
@@ -149,7 +139,7 @@ internal sealed class DimensionTextLayoutSession(
 
         var times = new List<(double Ms, string Band, int Labels, int Unresolved)>(bands.Count);
         var stopwatch = new System.Diagnostics.Stopwatch();
-        (int queries, double roomMs) = (_roomQueries, _roomQueryTime.Elapsed.TotalMilliseconds);
+        (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
         long obstacleRejects = 0, placedChecks = 0, candidates = 0;
         foreach (var band in bands)
         {
@@ -173,7 +163,7 @@ internal sealed class DimensionTextLayoutSession(
             $"unresolved {times.Sum(static time => time.Unresolved)}; ms per band: median {FormatDuration(CalculatePercentile(0.5))}, p90 {FormatDuration(CalculatePercentile(0.9))}, " +
             $"max {FormatDuration(sorted[^1])}, total {FormatDuration(sorted.Sum())}; slowest: {slowest}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
-        string bandCost = DescribeLayoutCost(obstacleRejects, placedChecks, candidates, _roomQueries - queries, _roomQueryTime.Elapsed.TotalMilliseconds - roomMs);
+        string bandCost = DescribeLayoutCost(obstacleRejects, placedChecks, candidates, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), $"Layout cost: whole view - {_solveCost}; bands total - {bandCost}", null);
 
         static string FormatDuration(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
@@ -399,13 +389,15 @@ internal sealed class DimensionTextLayoutSession(
         string chainKey = LabelChainKeys.BuildFromSource(dimension.UniqueId, alongPoint, textPositions, order);
         _document = dimension.Document;
         LabelMetrics typeMetrics = Metrics.GetForType(dimension.DimensionType);
-        SegmentText[] segments = [.. order.Select(index =>
+        TextLayoutSegmentData[] segments = [.. order.Select(index =>
         {
             XYZ origin = handles[index] is { } handle ? handle.Origin : dimension.Origin;
             TextLayoutSegment layout = layoutSegments[index];
-            return new SegmentText(layout.Length, new LabelPoint(origin.X, origin.Y), textPositions[index], typeMetrics.WithVisibleTextWidth(layout.Text), layout.Text.CharCount);
+            return new TextLayoutSegmentData(layout.Length, new LabelPoint(origin.X, origin.Y), textPositions[index], typeMetrics.WithVisibleTextWidth(layout.Text), layout.Text.CharCount);
         })];
-        (List<LayoutLabel> labels, ElementId?[] homes) = BuildLabels(_document, _pending.Count, chainId, chainKey, alongPoint, new LabelPoint(normal.X, normal.Y), segments, sampleSegments: true);
+        TextLayoutPreparation<ElementId> preparation = GetPreparation(_document);
+        var chain = new TextLayoutPreparation<ElementId>.Chain(_pending.Count, chainId, chainKey, alongPoint, new LabelPoint(normal.X, normal.Y));
+        (List<LayoutLabel> labels, ElementId?[] homes) = preparation.Prepare(chain, segments, sampleSegments: true);
         for (int sequence = 0; sequence < labels.Count; sequence++)
         {
             LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(labels[sequence]);
@@ -415,135 +407,33 @@ internal sealed class DimensionTextLayoutSession(
         }
     }
 
-    private readonly record struct SegmentText(double Length, LabelPoint Origin, LabelPoint Text, LabelMetrics Metrics, int CharCount);
-
-    private (List<LayoutLabel> Labels, ElementId?[] Homes) BuildLabels(
-        Document document, int firstId, int chainId, string chainKey, LabelPoint along, LabelPoint normal, IReadOnlyList<SegmentText> segments, bool sampleSegments)
-    {
-        ElementId?[] homes = [.. segments.Select(segment => FindRoomAtPoint(segment.Origin, segment: sampleSegments))];
-        bool[] inRoom = [.. homes.Select(static home => home is not null)];
-        int[] order = [.. Enumerable.Range(0, segments.Count)];
-        bool hasRooms = HasPlacedRooms(document);
-        var labels = new List<LayoutLabel>(segments.Count);
-        for (int sequence = 0; sequence < segments.Count; sequence++)
-        {
-            SegmentText segment = segments[sequence];
-            ElementId? home = homes[sequence];
-            AlongDirection roomAlong = AlongDirection.None;
-            if (home is null && hasRooms && LabelRoomAlongProbe.IsRoomNearby(inRoom, order, sequence))
-            {
-                (home, roomAlong) = LabelRoomAlongProbe.FindNearestRoom(
-                    segment.Origin,
-                    along,
-                    UnitManager.MmToFoot(DimensionThresholds.ElementSearchMm),
-                    UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm) * LabelRoomAlongProbe.MaxAlongProbeMultiples,
-                    point => FindRoomAtPoint(point));
-                homes[sequence] = home;
-            }
-
-            labels.Add(new LayoutLabel(
-                firstId + sequence,
-                chainId,
-                sequence,
-                segment.Length,
-                segment.Origin,
-                segment.Text,
-                along,
-                normal,
-                segment.Metrics.Width,
-                segment.Metrics.Height,
-                segment.Metrics.BottomPad,
-                chainKey,
-                segment.CharCount)
-            {
-                GlyphLift = segment.Metrics.GlyphLift,
-                RoomAlong = roomAlong,
-                StaysInRoom = home is not null ? point => IsNearHomeRoom(point, home)
-                    : hasRooms ? null
-                    : LayoutLabel.AnyPoint,
-            });
-        }
-
-        return (labels, homes);
-    }
-
-    internal List<LayoutLabel> ForecastLabels(Document document, ChainFact fact, DimensionType type, XYZ shiftNormal, int firstId, int chainId)
-    {
-        LabelMetrics glyph = Metrics.GetForType(type);
-        var along = new LabelPoint(fact.Dx, fact.Dy);
-        XYZ shift = shiftNormal.IsZeroLength() ? new XYZ(-fact.Dy, fact.Dx, 0) : shiftNormal.Normalize();
-        SegmentText[] segments = [.. PlanTextForecast.BuildLabels(fact, glyph).Select(label =>
-            new SegmentText(label.Length, label.Origin, label.DefaultPosition, glyph.WithVisibleTextWidth(new VisibleText(label.CharCount, Overridden: false)), label.CharCount))];
-        return BuildLabels(document, firstId, chainId, "plan#" + fact.TraceId, along, new LabelPoint(shift.X, shift.Y), segments, sampleSegments: false).Labels;
-    }
-
     internal LabelObstacles GetObstaclesForDirection(XYZ along) => CollectObstacles(VectorHelper.CanonicalPlanAxis(along));
 
-    internal (int Queries, double Ms) RoomCost => (_roomQueries, _roomQueryTime.Elapsed.TotalMilliseconds);
-
-    internal ElementId? FindRoomAt(LabelPoint point) => FindRoomAtPoint(point);
-
-    private bool HasPlacedRooms(Document document) =>
-        _hasRooms ??= new FilteredElementCollector(document)
-            .OfCategory(BuiltInCategory.OST_Rooms)
-            .WhereElementIsNotElementType()
-            .OfType<SpatialElement>()
-            .Any(static room => room.Area > 0);
-
-    private bool IsNearHomeRoom(LabelPoint point, ElementId home)
+    internal TextLayoutPreparation<ElementId> GetPreparation(Document document)
     {
-        if (!_nearRoom.TryGetValue((home, point.X, point.Y), out bool near))
+        if (_preparation is null)
         {
-            near = _nearRoom[(home, point.X, point.Y)] = ProbeNearbyRoom(point, home);
+            bool hasRooms = new FilteredElementCollector(document)
+                .OfCategory(BuiltInCategory.OST_Rooms)
+                .WhereElementIsNotElementType()
+                .OfType<SpatialElement>()
+                .Any(static room => room.Area > 0);
+            _preparation = new TextLayoutPreparation<ElementId>(GetRoomIndex(), hasRooms, verifyRooms);
         }
 
-        return near;
-    }
-
-    private bool ProbeNearbyRoom(LabelPoint point, ElementId home)
-    {
-        if (FindRoomAtPoint(point) == home)
-        {
-            return true;
-        }
-
-        double reach = UnitManager.MmToFoot(LabelLayoutConfig.RoomProbeMm);
-        foreach ((double x, double y) in RoomProbes)
-        {
-            if (FindRoomAtPoint(new LabelPoint(point.X + (reach * x), point.Y + (reach * y))) == home)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private ElementId? FindRoomAtPoint(LabelPoint point, bool segment = false)
-    {
-        _rooms ??= GetRoomIndex();
-        _roomQueries++;
-        _roomQueryTime.Start();
-        ElementId? id = _rooms.FindRoomAt(point);
-        _roomQueryTime.Stop();
-        if (verifyRooms && (segment || _roomQueries % ProbeSampleStep == 0))
-        {
-            _roomSamples.Add((point, id, segment));
-        }
-
-        return id;
+        return _preparation;
     }
 
     internal void VerifyRooms()
     {
-        if (_document is null || _roomSamples.Count == 0)
+        if (_document is null || _preparation is null || _preparation.Samples.Count == 0)
         {
             return;
         }
 
         int segments = 0, segmentMisses = 0, probes = 0, probeMisses = 0, indexOnly = 0, revitOnly = 0, different = 0;
         var examples = new List<string>();
-        foreach ((LabelPoint point, ElementId? indexed, bool segment) in _roomSamples)
+        foreach ((LabelPoint point, ElementId? indexed, bool segment) in _preparation.Samples)
         {
             ElementId? revit = null;
             try
@@ -573,7 +463,7 @@ internal sealed class DimensionTextLayoutSession(
         }
 
         string message = $"Room check with GetRoomAtPoint: segments {segments}, mismatches {segmentMisses}; " +
-            $"probes {probes} (every {ProbeSampleStep}), mismatches {probeMisses}; " +
+            $"probes {probes} (every {TextLayoutPreparation<ElementId>.ProbeSampleStep}), mismatches {probeMisses}; " +
             $"index only {indexOnly}, Revit only {revitOnly}, different rooms {different}" +
             (examples.Count == 0 ? string.Empty : "; examples, mm: " + string.Join("; ", examples));
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);

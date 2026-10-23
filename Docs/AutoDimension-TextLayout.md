@@ -62,6 +62,8 @@
 
 ## Помещение
 
+`TextLayoutPreparation` объединяет подготовку подписей и комнатные правила для факта и прогноза. `DimensionTextLayoutSession` читает сегменты, метрики и контуры Revit; чистая подготовка использует снимок комнат и хранит пробы, кеш и статистику на один прогон. Калибровка прогноза по прочитанным сегментам и проверка комнат через Revit сохраняются.
+
 Принадлежность места проверяется по **центру рамки**, а помещение сегмента — по `DimensionSegment.Origin` (`Dimension.Origin` у одиночного размера). `TextPosition` не влияет на выбор помещения и начало пробы. Помещение точки — `RoomPointIndex`: правило чётности по контурам finish-границы помещений уровня вида (те же, что у `RoomBoundaryCollector`) с сеточным индексом, без `GetRoomAtPoint`.
 
 - Центр сегмента внутри — это своё помещение.
@@ -168,5 +170,6 @@ H — полная высота эталонной рамки с запасам�
 | [`LabelBatchLayout`](../AutoDimensionModule/Services/TextLayout/LabelBatchLayout.cs)          | Очередь, коллизии и столбики                                                                                                                     |
 | [`LabelApply`](../AutoDimensionModule/Services/TextLayout/LabelApply.cs)                      | Применение плана                                                                                                                                 |
 | [`LabelForecast`](../AutoDimensionModule/Services/TextLayout/LabelForecast.cs)                | Прогноз рамок по тому же плану и правилам Apply без записи в Revit                                                                               |
+| [`TextLayoutPreparation`](../AutoDimensionModule/Services/TextLayout/TextLayoutPreparation.cs) | Общая подготовка подписей факта и прогноза, комнаты, пробы и кеш на прогон |
 | [`DimensionTextLayoutSession`](../AutoDimensionModule/Services/DimensionTextLayoutSession.cs) | Снимок, запись, контур и журнал                                                                                                                  |
 | [`DimensionTextMetrics`](../AutoDimensionModule/Services/DimensionTextMetrics.cs)             | Общий кэш метрик типа для сохранённых размеров и раскладки; экземпляр привязан к масштабу вида. Размещение читает кэш сессии до создания размера |

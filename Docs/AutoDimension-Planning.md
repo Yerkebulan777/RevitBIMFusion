@@ -24,7 +24,7 @@
 
 ## Модель
 
-Чистая логика — `Core/`, тесты — `AutoDimensionModule.Tests`.
+Поиск и охват — `Core/PlanSearch.cs`, полная оценка — `Services/PlanEvaluation.cs`, сверка — `Core/PlanVerification.cs`; тесты — `AutoDimensionModule.Tests`.
 
 | Тип | Содержимое |
 | --- | --- |
@@ -35,7 +35,7 @@
 | `PlanSearch` | `FindBestAxisPositions(chains, pairs, simulate, screen, budget, maxPasses) → PlanResult`; `FindBestPairPositions(...)` — проход пар |
 | `PlanSpread` | Не реализован; целевой `S`, пока `S = 1` |
 
-Revit-симулятор — `Services/DimensionPlan.Simulator`; подписи и калибровка — `Services/PlanTextForecast`.
+Чистая оценка подготовленного плана — `Services/PlanEvaluation`; Revit-данные и кандидаты осей готовит `Services/DimensionPlan`. Подписи и калибровка — `Services/PlanTextForecast`, общий комнатный контекст — `Services/TextLayout/TextLayoutPreparation`. Сверку прогноза с фактом собирает `Core/PlanVerification`.
 
 ### Измерения и `H`
 
@@ -54,7 +54,7 @@ Revit-симулятор — `Services/DimensionPlan.Simulator`; подписи 
 
 ### Симуляция и ключ
 
-`DimensionTextLayoutSession.ForecastLabels` строит подписи тем же `BuildLabels`, что и рабочая раскладка. `LabelBatchLayout.ArrangeLabels` по куску и соседям даёт прогноз; `C` — `LabelGeometry.CountConflicts` (рамки/выноски + рамка × препятствие), `X` — `DimensionAnalysis.CountWitnessCrossings`, `H` — сохранённые `R0`, `M` — сдвиг в рядах + смещение текста / шаг ряда. В текущей версии `S = 1`, `Q = 0`. Ограничения baseline: `U ≤ U0`, `C ≤ C0`, `X ≤ X0` по отдельности и сохранение каждого `R0`.
+`PlanEvaluation` строит прогнозные подписи через `TextLayoutPreparation` — ту же подготовку сегментов и комнатных правил, что использует фактическая раскладка. Оценка получает подготовленные факты, метрики, оси и препятствия, без `Document`, `DimensionType` или живой `DimensionTextLayoutSession`; порядок ledger и кеш подписей по маске сохранённых граней остаются внутри неё. `LabelBatchLayout.ArrangeLabels` по куску и соседям даёт прогноз; `C` — `LabelGeometry.CountConflicts` (рамки/выноски + рамка × препятствие), `X` — `DimensionAnalysis.CountWitnessCrossings`, `H` — сохранённые `R0`, `M` — сдвиг в рядах + смещение текста / шаг ряда. В текущей версии `S = 1`, `Q = 0`. Ограничения baseline: `U ≤ U0`, `C ≤ C0`, `X ≤ X0` по отдельности и сохранение каждого `R0`.
 
 ### Группы и поиск
 
@@ -64,13 +64,13 @@ Revit-симулятор — `Services/DimensionPlan.Simulator`; подписи 
 
 **Отбор ходов.** Каждый ход получает пробную раскладку; оценка без раскладки (рамки в штатной позиции, `C`, `X`, `M`, `U = 0`) только упорядочивает ходы. Мемоизация по выбору осей: повтор варианта раскладку не повторяет. Двухэтапный отбор лучших двух ходов отложен до подтверждения корректности.
 
-**Проход пар.** По раскладке всего вида берутся пары «подпись не размещена — блокер» (`Simulator.LastBlockedPairs`, первые 8 отказов); `PlanSearch.FindBestPairPositions` перебирает сочетания осей пары с соседями. Лучший ключ пары принимается, только если раскладка всего вида тоже лучше и `PreservesBaseline` текущую. Остановки: `pair-gain`, `view-reject`, `no-gain`, `budget`.
+**Проход пар.** По раскладке всего вида берутся пары «подпись не размещена — блокер» (`PlanEvaluation.LastBlockedPairs`, первые 8 отказов); `PlanSearch.FindBestPairPositions` перебирает сочетания осей пары с соседями. Лучший ключ пары принимается, только если раскладка всего вида тоже лучше и `PreservesBaseline` текущую. Остановки: `pair-gain`, `view-reject`, `no-gain`, `budget`.
 
 ## Применение
 
 1. Выбранный `PerpMm` → `DimLine with { PerpOffset, WallAxisGapMm }`; причина — `PlanWhy` для журнала.
 2. Дальше штатно: 14 (`ReferenceLedger` переназначает на тех же гранях), `CaptureTextPositions`, `CalculateTextLayout`, `ApplyTextPositions`.
-3. После `CalculateTextLayout` сверяются `U`, число подписей, `R0` и `C` прогноза и факта; расхождение — `plan-regress`, автоматического отката нет.
+3. `PlanVerification` после `CalculateTextLayout` сравнивает `U`, число подписей, `R0`, конфликты, входы и позиции прогноза и факта; координатор пишет журнал. Вердикт `plan-regress` сохраняет прежнее правило: отличается `U` или число подписей либо потерян `R0`; отличие только `C` выводится отдельно. После Apply отдельно сверяются подтверждённые `U/C`, отмена и непрочитанные позиции. Автоматического отката по сверке нет.
 4. Для приёмки хранить отдельно baseline, выбранный прогноз, результат по принятым references и подтверждённый результат после `ApplyTextPositions`; проверять `R0`, `H`, `U/C/X`, после внедрения `S`.
 
 ## Журнал 13 (при отладке этапа 13)
@@ -87,7 +87,7 @@ Revit-симулятор — `Services/DimensionPlan.Simulator`; подписи 
 
 ## Тесты
 
-`AutoDimensionModule.Tests` (`<Compile Include>`). Ниже — целевая приёмка; пункты по `PlanSpread`, `S` и `Q` пока не реализованы.
+`AutoDimensionModule.Tests` (`<Compile Include>`). Общая подготовка, полная оценка и составная сверка проверяются сценариями без Revit; существующие тесты поиска, ledger и геометрических сравнений сохраняются. Ниже — целевая приёмка; пункты по `PlanSpread`, `S` и `Q` пока не реализованы.
 
 - `PlanKey` — лексикографический порядок и примеры из [общего счёта](AutoDimension-Improvement.md#общий-счёт-плана); ничьи детерминированы.
 - `PlanSpread` — пара без перекрытия → 0 штрафа; `d ≥ p` → насыщение; три линии хуже пары; длинная свободная цепочка не маскирует плотный участок.
