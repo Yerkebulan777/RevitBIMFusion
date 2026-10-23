@@ -13,7 +13,7 @@
 
 Лента:
 - **EXPORT** — активный документ → `ExportCoordinator` (без XML); итог — `ResultFileMapper` / `TaskDialog`.
-- **AUTODIM** — pulldown: **Run** (Floor Plan, Architectural, Project North) и **Settings** (`AutoDimensionSettingsHandler`); только лента ([`AutoDimensionModule`](../AutoDimensionModule/AGENTS.md)).
+- **AUTODIM** — pulldown: **Run** (Floor Plan, Architectural, Project North) и **Settings** (`AutoDimensionSettingsHandler`); для агента — отдельная Worker-команда AUTODIM и [run-autodim](../.agents/skills/run-autodim/SKILL.md) ([`AutoDimensionModule`](../AutoDimensionModule/AGENTS.md)).
 - **INFO** — элементы → текст в буфер ([`ElementInfoModule`](../ElementInfoModule/AGENTS.md)).
 
 Новый модуль — [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля): `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.

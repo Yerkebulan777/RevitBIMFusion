@@ -21,7 +21,8 @@ public static class PlanDimensionCoordinator
         BuiltInCategory.OST_RoomSeparationLines,
     ];
 
-    public static DimensionResult DimensionPlanView(ViewPlan view)
+    public static DimensionResult DimensionPlanView(ViewPlan view, bool? replaceForeignDimensions = null,
+        string? analysisReportPath = null, string? settingsSnapshotPath = null)
     {
         Document doc = view.Document;
         _logger.LogInformation("View {ViewId}: {ViewName}, scale 1:{Scale}.", view.Id, view.Name, view.Scale);
@@ -32,7 +33,7 @@ public static class PlanDimensionCoordinator
             return ReportFailure("No linear dimension type found.");
         }
 
-        DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(settingsSnapshotPath ?? DimensionAlgorithmSettings.FilePath);
         if (FindSavedTypes(dimensionTypes, algorithm) is not (DimensionType horizontalType, DimensionType verticalType))
         {
             return ReportFailure("Choose dimension types: AUTODIM > Settings.");
@@ -52,7 +53,7 @@ public static class PlanDimensionCoordinator
             DimensionRunProfile.Reset();
             DimLineJournal.Reset(algorithm.DebugEnabled);
             GeometryHelper.ClearRoomPolygonCache();
-            return RunDimensioningPipeline(view, algorithm, run);
+            return RunDimensioningPipeline(view, algorithm, run, replaceForeignDimensions, analysisReportPath);
         }
         catch (InvalidOperationException ex)
         {
@@ -178,7 +179,8 @@ public static class PlanDimensionCoordinator
         }
     }
 
-    private static DimensionResult RunDimensioningPipeline(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run)
+    private static DimensionResult RunDimensioningPipeline(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run,
+        bool? replaceForeignDimensions, string? analysisReportPath)
     {
         Document doc = view.Document;
         PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
@@ -204,9 +206,10 @@ public static class PlanDimensionCoordinator
         Dictionary<ElementId, List<LabelFact>> labels = [];
         LabelQuad[] forecast = [];
         int textContourLineCount = 0;
+        bool dimensionsComplete = true;
 
         int foreign = ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view);
-        if (foreign > 0 && !ConfirmForeignDimensionDeletion(foreign))
+        if (foreign > 0 && !(replaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
         {
             return ReportFailure($"Cancelled: {foreign} linear dimensions on the view are not from AUTODIM.");
         }
@@ -286,6 +289,7 @@ public static class PlanDimensionCoordinator
                             "Dimension chains",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
                         created = placement.Created;
+                        dimensionsComplete = placement.Complete;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
                         roomLines = [.. placement.Lines.Where(static line => !line.IsPerimeter)];
                         perimeterLines = [.. placement.Lines.Where(static line => line.IsPerimeter)];
@@ -402,16 +406,20 @@ public static class PlanDimensionCoordinator
                 DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + textContourLineCount + ".");
             }
 
-            _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
+            bool visibilityCommitted = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
                 DimStyleToggle.SetShown(view, DimStyleToggle.GetDimensionsCategory(doc), algorithm.DimensionsCategoryShown));
             if (algorithm.AnalysisEnabled)
             {
-                DimensionRunProfile.MeasureDuration("Dimension analysis", () => DimensionAnalysisCollector.WriteReport(
+                bool reportWritten = DimensionRunProfile.MeasureDuration("Dimension analysis", () => DimensionAnalysisCollector.WriteReport(
                     view, new DimensionAnalysisCollector.RunData(created, labels, forecast, run.CutZ,
-                        algorithm.DebugEnabled[DimStep.Analysis], algorithm.Shown[DimStep.Analysis])));
+                        algorithm.DebugEnabled[DimStep.Analysis], algorithm.Shown[DimStep.Analysis]), analysisReportPath));
+                if (!reportWritten && analysisReportPath is not null)
+                {
+                    return ReportFailure("Could not write dimension analysis report.");
+                }
             }
 
-            return ToDimensionResult(textResult);
+            return DimensionResult.FromLayout(textResult, dimensionsComplete, visibilityCommitted);
         }
 
         return textResult.AbortTransaction ? new DimensionResult(false, failure) : ReportFailure(failure);
@@ -500,6 +508,4 @@ public static class PlanDimensionCoordinator
             .OrderBy(type => type.Name, NaturalStringComparer.Instance)
             .ToList();
 
-    private static DimensionResult ToDimensionResult(LabelViewApplyResult applied)
-        => new(applied.Succeeded || applied.Partial, applied.Message);
 }

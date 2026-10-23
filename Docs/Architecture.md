@@ -47,3 +47,5 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 3. Интерактив — кнопка в `RibbonPanelBuilder`. Headless — `IWorkerCommand` в `AppServices` (`WorkerCommandHandler` не править).
 
 Релиз: [`CONTRIBUTING.md`](../CONTRIBUTING.md#release-versioning--process). MSI: [`Installer/AGENTS.md`](../Installer/AGENTS.md).
+
+AUTODIM Worker: host `AutoDimensionWorkerCommand` реализует `IWorkerCommand` и вызывает `AutoDimensionModule.Core.DimensionBatch`; WorkerBridge остаётся независимым от AutoDimensionModule. Лента и batch используют общий coordinator и проверку вида; batch задаёт политику чужих размеров и путь анализа, сохраняет per-view диагностику и откатывает каждый вид. Полный протокол — [BimPluginContract.md#autodim](BimPluginContract.md#autodim).

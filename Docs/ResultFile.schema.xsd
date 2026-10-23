@@ -5,7 +5,7 @@
       <xs:sequence>
         <xs:element name="status">
           <xs:annotation>
-            <xs:documentation>done means complete success; incomplete exports are failed. There is no partial-success state.</xs:documentation>
+            <xs:documentation>done means complete success; incomplete exports and AUTODIM runs are failed. There is no partial-success state.</xs:documentation>
           </xs:annotation>
           <xs:simpleType>
             <xs:restriction base="xs:string">
@@ -25,7 +25,7 @@
         <xs:element name="outputFiles" type="xs:string" minOccurs="0" />
         <xs:element name="temporaryDirectoryPath" type="xs:string" minOccurs="0">
           <xs:annotation>
-            <xs:documentation>Temporary export directory that Worker removes after the Revit process exits. Must be absent for RESAVE.</xs:documentation>
+            <xs:documentation>Temporary export directory that Worker removes after the Revit process exits. Must be absent for RESAVE and AUTODIM.</xs:documentation>
           </xs:annotation>
         </xs:element>
         <xs:element name="executionTimeMilliseconds" type="xs:long" minOccurs="0" />

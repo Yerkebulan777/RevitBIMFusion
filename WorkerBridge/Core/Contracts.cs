@@ -15,6 +15,10 @@ public sealed record TaskFile
 
     public string ResultFilePath { get; init; } = string.Empty;
 
+    public string OutputDirectory { get; init; } = string.Empty;
+
+    public bool ReplaceForeignDimensions { get; init; }
+
 }
 
 public sealed record ResultFile

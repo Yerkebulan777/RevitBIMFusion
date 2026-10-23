@@ -22,15 +22,31 @@ public static class TaskFileParser
         var document = XDocument.Load(taskFilePath, LoadOptions.None);
         XElement root = document.Root ?? throw new InvalidDataException($"Task file has no root element: {taskFilePath}");
 
+        bool autoDimension = string.Equals(ReadString(root, "commandText"), "AUTODIM", StringComparison.OrdinalIgnoreCase);
+        XElement? options = autoDimension ? FindElement(root, "options") : null;
         var task = new TaskFile
         {
             CommandText = ReadString(root, "commandText"),
             FilePath = ReadString(root, "filePath"),
             ResultFilePath = ReadString(root, "resultFilePath"),
+            OutputDirectory = options is null ? string.Empty : ReadString(options, "outputDirectory"),
+            ReplaceForeignDimensions = options is not null && ReadOptionalString(options, "replaceForeignDimensions") is { } replace
+                && System.Xml.XmlConvert.ToBoolean(replace),
         };
 
         EnsureRequiredFields(task);
 
+        if (autoDimension)
+        {
+            string rootPath = Path.GetPathRoot(task.OutputDirectory) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(task.OutputDirectory) || !Path.IsPathRooted(task.OutputDirectory)
+                || !string.Equals(rootPath.Replace('/', '\\'),
+                    (Path.GetPathRoot(Path.GetFullPath(task.OutputDirectory)) ?? string.Empty).Replace('/', '\\'),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("AUTODIM options.outputDirectory must be an absolute directory path.");
+            }
+        }
         return !CommonUtils.FileSystem.PathValidator.IsValidFilePath(task.ResultFilePath)
             ? throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}")
             : task;

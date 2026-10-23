@@ -181,6 +181,10 @@ internal sealed class DimensionAlgorithmSettings
         ReadDebug(root.Element("Debug"), settings);
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
         settings.PlanningEnabled = root.Element(PlanningElement) is { } planning && IsXmlFlagEnabled(planning, "Enabled");
+        if (root.Element(nameof(DimStep.Analysis)) is { } analysis)
+        {
+            settings.AnalysisEnabled = IsXmlFlagEnabled(analysis, "Enabled");
+        }
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
             ? IsXmlFlagEnabled(dimensionsCategory)
             : settings.Shown[DimStep.Dimensions] && settings.DebugEnabled[DimStep.Dimensions];

@@ -6,19 +6,31 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DimensionResultTests
 {
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void WorkerRequiresDimensionCreationAndVisibilityCommit(bool dimensionsComplete, bool visibilityCommitted, bool complete)
+    {
+        LabelViewApplyResult layout = LabelApply.SummarizeResults([], abortTransaction: false);
+        DimensionResult result = DimensionResult.FromLayout(layout, dimensionsComplete, visibilityCommitted);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(complete, result.IsComplete);
+    }
     [Fact]
     public void PartialUnresolvedIsSuccessfulRibbonResultWithoutAbort()
     {
         string[] keys = Enumerable.Range(0, 511).Select(i => $"c:{i}").ToArray();
         var component = new LabelApplyComponentResult(LabelApplyStatus.NotApplied, false, keys);
         LabelViewApplyResult layout = LabelApply.SummarizeResults([component], abortTransaction: false);
-        DimensionResult result = new DimensionResult(true, layout.Message);
+        DimensionResult result = DimensionResult.FromLayout(layout);
 
         Assert.False(layout.Succeeded);
         Assert.True(layout.Partial);
         Assert.False(layout.AbortTransaction);
         Assert.Equal(511, layout.UnresolvedCount);
         Assert.True(result.IsSuccess);
+        Assert.False(result.IsComplete);
         Assert.Equal(layout.Message, result.Message);
     }
 }

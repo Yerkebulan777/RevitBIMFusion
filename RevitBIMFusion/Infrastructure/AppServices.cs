@@ -64,6 +64,7 @@ public static class AppServices
             new ExportWorkerCommand(ExportType.Ifc, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
             new ExportWorkerCommand(ExportType.Data, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
             new ResaveWorkerCommand(documentResaver),
+            new AutoDimensionWorkerCommand(LoggerFactory.CreateLogger<AutoDimensionWorkerCommand>()),
         ];
 
         HandlerRegistry.SetResolver(ResolveHandlerType);

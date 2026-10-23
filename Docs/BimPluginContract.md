@@ -23,10 +23,10 @@
 | Поле             | Тип     | Обяз. | Описание                                                                 |
 | ---------------- | ------- | :---: | ------------------------------------------------------------------------ |
 | `commandId`      | int     |  нет  | Идентификатор корреляции для оркестратора; воркер не читает              |
-| `commandText`    | string  |  да   | Команда: `PDF`, `DWG`, `NWC`, `IFC`, `DATA`, `RESAVE` (регистр не важен) |
+| `commandText`    | string  |  да   | Команда: `PDF`, `DWG`, `NWC`, `IFC`, `DATA`, `RESAVE`, `AUTODIM` (регистр не важен) |
 | `filePath`       | string  |  да   | Абсолютный путь к исходному `.rvt`                                       |
 | `resultFilePath` | string  |  да   | Целевой абсолютный путь для записи ResultFile                            |
-| `options`        | element |  нет  | Зарезервировано; воркер не читает                                        |
+| `options`        | element |  нет  | Для AUTODIM: outputDirectory и replaceForeignDimensions; остальные команды игнорируют                                        |
 
 `filePath` и `resultFilePath` должны быть абсолютными: относительные пути воркер отвергает (`InvalidDataException`).
 
@@ -51,8 +51,8 @@ Add-in атомарно записывает файл результата (`.tm
 | `errorMessage`              | Пользовательское сообщение об ошибке: `{полный путь к .rvt}: {причина}`                                          |
 | `warningMessage`            | Предупреждение при статусе `done` (например, удалены недействительные связи)                                     |
 | `errorDetails`              | Трассировка стека исключения                                                                                     |
-| `outputFiles`               | Строка пути: файл (PDF, NWC, IFC, DATA), папка (DWG) или путь к `.rvt` (RESAVE)                                  |
-| `temporaryDirectoryPath`    | Необязательная уникальная директория временного RVT; отсутствует при fresh-skip, RESAVE и ошибке до её выделения |
+| `outputFiles`               | Строка пути: файл (PDF, NWC, IFC, DATA), папка (DWG) или путь к `.rvt` (RESAVE); для AUTODIM — папка артефактов                                  |
+| `temporaryDirectoryPath`    | Необязательная уникальная директория временного RVT; отсутствует при fresh-skip, RESAVE, AUTODIM и ошибке до её выделения |
 | `executionTimeMilliseconds` | Время выполнения команды в миллисекундах                                                                         |
 
 **Критично для `RESAVE`:** `temporaryDirectoryPath` всегда отсутствует (`null` в модели результата). Пустой XML-элемент не записывается, потому что команда пересохраняет исходный RVT по `TaskFile.filePath` и не создаёт временную директорию.
@@ -63,8 +63,8 @@ Add-in атомарно записывает файл результата (`.tm
 
 1. **Запуск процесса Revit:**
    ```cmd
-   Revit.exe /language RUS
    set REVITBIMFUSION_TASK_FILE=C:\Tasks\task_42.xml
+   Revit.exe /language RUS
    ```
    Оркестратор **обязан** запускать Revit с параметром `/language RUS` (русская локаль API и UI).
 2. **Передача управления:**
@@ -99,3 +99,51 @@ Add-in атомарно записывает файл результата (`.tm
 | -------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `PDF` / `DWG` / `NWC` / `IFC` / `DATA` | Экспорт формата                     | Fresh skip ≤ 30 дней; `DATA` `outputFiles` = `.md`                                                              |
 | `RESAVE`                               | Audit/detach + сжатие по `filePath` | Без fresh-skip; `temporaryDirectoryPath` нет; `Compact`, `MaximumBackups = 25`, `SaveAsCentral` если workshared |
+| `AUTODIM` | Диагностический прогон всех подходящих планов | Без сохранения RVT и fresh-skip; логи/отчёт, строгий полный Apply; [контракт](#autodim) |
+
+## AUTODIM
+
+Диагностический прогон всех подходящих планов через тот же headless handoff. Команда не вызывает Save/SaveAs: исходный RVT остаётся неизменным, результат — папка логов и отчётов. После каждого вида вся его работа, включая размеры, текст, видимость и отладку, откатывается внешней TransactionGroup; следующий вид получает прежнее состояние модели.
+
+```xml
+<taskFile>
+  <commandText>AUTODIM</commandText>
+  <filePath>C:/Projects/building.rvt</filePath>
+  <resultFilePath>C:/Runs/run-unique/result.xml</resultFilePath>
+  <options>
+    <outputDirectory>C:/Runs/run-unique/artifacts</outputDirectory>
+    <replaceForeignDimensions>false</replaceForeignDimensions>
+  </options>
+</taskFile>
+```
+
+- `options.outputDirectory` — обязательный абсолютный путь, новая или пустая папка. `replaceForeignDimensions` — XML boolean, необязателен, по умолчанию false. Без разрешения вид с чужими заменяемыми размерами получает failed; свои AUTODIM, locked и Grid-размеры обрабатываются по существующей политике.
+- Перечень — все ViewPlan, отсортированные по числовому ElementId. Запускаются FloorPlan, не являющиеся шаблонами, с GenLevel, Architectural и Project North; шаблоны и остальные планы записываются как skipped с причиной. Основные и зависимые планы обрабатываются независимо. Ноль подходящих видов — failed.
+- Обычная ошибка вида не останавливает остальные. Если невозможно откатить группу или сохранить обязательную диагностику, пакет останавливается: продолжение из неизвестного состояния недопустимо. Оставшиеся виды остаются pending/running в отчёте с fatal error.
+- `done` — каждый подходящий вид выполнен полностью. Partial Apply, отказ записи, неполное создание размера или отклонённые Revit ссылки дают failed. U/C и другие показатели качества записываются отдельно; сам по себе численный показатель не задаёт порог успешности. Поведение ribbon Run с частичным результатом сохраняется.
+- Настройки читаются один раз из текущего общего `Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml`; фактический снимок — `settings.xml` в папке артефактов. Missing/malformed XML или отсутствующие типы H/V не открывают Settings. Общий XML прогон не меняет. `<Analysis Enabled="true" />` явно включает подробный анализ 16; это входной XML-флаг, окно Settings его не сохраняет. Без него обязательная пакетная сводка создаётся всё равно.
+- Артефакты: `report.md` (обновляется по видам), `<viewId>.log`, необязательные `<viewId>.analysis.md`, `settings.xml`, `opening.log`; при фатальном сбое — `error.txt`. Логи сохраняются и при полном успехе. Качество/профилирование содержатся в логах и подробном анализе согласно выбранным XML-флагам.
+- `outputFiles` — папка артефактов, в том числе при failed после начала прогона. `temporaryDirectoryPath` отсутствует: временный RVT не создаётся и чистить выход как экспортный TEMP нельзя.
+- Требуется отдельный headless-процесс без уже открытых документов. Используются audit/detach options и существующий RevitDialogMonitor для распознаваемых диалогов открытия; ссылки не удаляются экспортным LinkHelper. Неизвестный диалог может потребовать timeout. Agent-side UI automation не участвует.
+
+### Скрипт и навык агента
+
+Из корня репозитория:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-autodim.ps1 -FilePath "C:\Projects\building.rvt"
+```
+
+Параметры: `-OutputDirectory` (новая/пустая папка запуска; внутри создаётся artifacts), `-RevitVersion` (2023 по умолчанию), `-RevitPath`, `-ReplaceForeignDimensions` и `-TimeoutSeconds` (1800). Путь RVT и XML формируются через XML API; пробелы, Unicode и специальные символы сохраняются.
+
+Runner создаёт уникальные TaskFile/ResultFile, передаёт env только дочернему Revit с `/language RUS`, ждёт его завершения и проверяет ResultFile по XSD. `request.xml` сохраняет исходный запрос, `runner.json` — PID, пути и SHA256 модели/настроек/развёрнутых DLL. На timeout завершается только созданный процесс; артефакты сохраняются. При выходе без ResultFile или повреждённом результате успешность по exit code Revit не предполагается.
+
+| Exit code | Значение |
+| --- | --- |
+| 0 | Все подходящие виды выполнены полностью, отчёт существует |
+| 1 | ResultFile failed/cancelled, включая Partial |
+| 2 | Ошибка подготовки: пути, XML, deployment или занятая папка результата |
+| 3 | Протокол: нет/повреждён ResultFile, нет отчёта при done, изменились source/settings |
+| 124 | Timeout; остановлен только собственный Revit |
+
+Скрипт не собирает add-in, не меняет XML и не делает commit/push. Нужен актуальный deploy хоста для выбранной версии. Навык: [run-autodim](../.agents/skills/run-autodim/SKILL.md). Проверка протокола без Revit: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-run-autodim.ps1` (подставной процесс, текущий XML настроек читается без изменений).

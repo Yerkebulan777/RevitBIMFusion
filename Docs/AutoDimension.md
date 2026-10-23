@@ -47,7 +47,7 @@
 
 ## Настройки алгоритма (Settings)
 
-Окно — `DimensionSettingsWindow`. **Применить** (Ctrl+S) сохраняет `Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml`, закрывает окно и применяет видимость к активному виду. Прогон запускается только через **Run**; он читает файл и вызывает `Load → ApplyThresholdValues`. Ошибка записи XML оставляет окно открытым. **Отмена** ничего не сохраняет.
+Окно — `DimensionSettingsWindow`. **Применить** (Ctrl+S) сохраняет `Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml`, закрывает окно и применяет видимость к активному виду. Интерактивный прогон запускается через **Run**; автоматический — через [AUTODIM Worker](BimPluginContract.md#autodim); он читает файл и вызывает `Load → ApplyThresholdValues`. Ошибка записи XML оставляет окно открытым. **Отмена** ничего не сохраняет.
 
 ### Выполнение и порядок
 

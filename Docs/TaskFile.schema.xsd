@@ -10,9 +10,9 @@
         <xs:element name="options" minOccurs="0">
           <xs:complexType>
             <xs:sequence>
-              <!-- Зарезервировано для будущих параметров команды. stopOnFirstError убран:
-                   обеспечивается остановкой SheetExportService после первой ошибки,
-                   частичный успех контрактом ResultFile не допускается. -->
+              <xs:element name="outputDirectory" type="xs:string" minOccurs="0" />
+              <xs:element name="replaceForeignDimensions" type="xs:boolean" minOccurs="0" />
+              <!-- AUTODIM options; export/RESAVE ignore these fields. -->
             </xs:sequence>
           </xs:complexType>
         </xs:element>

@@ -393,6 +393,13 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
+    public void AnalysisCanBeExplicitlyEnabledInXmlForWorkerRuns()
+    {
+        string path = Path.Combine(_temp.Create(), "worker.xml");
+        File.WriteAllText(path, "<AutoDimensionAlgorithm><Analysis Enabled=\"true\" /></AutoDimensionAlgorithm>");
+        Assert.True(DimensionAlgorithmSettings.Load(path).AnalysisEnabled);
+    }
+    [Fact]
     public void AnalysisIsOffByDefaultAndNeverSaved()
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");

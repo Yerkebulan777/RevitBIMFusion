@@ -22,35 +22,14 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
         }
 
         View? view = uidoc.ActiveView;
-
+        string? validation = view is null ? "ActiveView: null." : DimensionBatch.GetViewValidationError(view);
+        if (validation is not null)
+        {
+            message = validation;
+            return Result.Failed;
+        }
         if (view is ViewPlan viewPlan)
         {
-            if (viewPlan.GenLevel == null)
-            {
-                message = "Level: null.";
-                return Result.Failed;
-            }
-
-            if (viewPlan.ViewType != ViewType.FloorPlan)
-            {
-                message = $"ActiveView: {viewPlan.ViewType}.";
-                return Result.Failed;
-            }
-
-            if (viewPlan.Discipline != ViewDiscipline.Architectural)
-            {
-                message = $"Discipline: {viewPlan.Discipline}.";
-                return Result.Failed;
-            }
-
-            Parameter orientationParam = viewPlan.get_Parameter(BuiltInParameter.PLAN_VIEW_NORTH);
-
-            if (!orientationParam.HasValue || orientationParam.AsInteger() != 0)
-            {
-                message = "Orientation: Требуется Project North.";
-                return Result.Failed;
-            }
-
             message = "Floor Plan Discipline: Architectural, Orientation: Project North.";
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");

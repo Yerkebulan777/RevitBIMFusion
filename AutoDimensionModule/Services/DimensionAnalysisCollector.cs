@@ -20,26 +20,30 @@ internal static class DimensionAnalysisCollector
         bool DebugEnabled,
         bool Shown);
 
-    internal static void WriteReport(ViewPlan view, RunData run)
+    internal static bool WriteReport(ViewPlan view, RunData run, string? outputPath = null)
     {
         ILogger logger = CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector));
+        string path = outputPath ?? DimensionAnalysisReport.FilePath;
+        bool written = false;
         try
         {
             List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(CollectChainFacts(view, run));
-            if (DimensionAnalysisReport.TryWriteReport(DimensionAnalysisReport.FilePath, BuildViewHeading(view), view.Scale, verdicts, logger))
+            written = DimensionAnalysisReport.TryWriteReport(path, BuildViewHeading(view), view.Scale, verdicts, logger);
+            if (written)
             {
-                DimensionRunProfile.AddEntry("Analysis report: " + verdicts.Count + " chains -> " + DimensionAnalysisReport.FilePath);
+                DimensionRunProfile.AddEntry("Analysis report: " + verdicts.Count + " chains -> " + path);
             }
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
-            logger.LogWarning(ex, "Analysis failed: {Path}", DimensionAnalysisReport.FilePath);
+            logger.LogWarning(ex, "Analysis failed: {Path}", path);
         }
 
         if (run.DebugEnabled)
         {
             DrawTextZones(view, run);
         }
+        return written;
     }
 
     private static void DrawTextZones(ViewPlan view, RunData run)
