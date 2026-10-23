@@ -54,6 +54,8 @@ internal static class RoomLineMerger
         var index = new PlanXyIndex(padFt);
         var faceUsage = new FaceUsage();
         var supportUsage = new SupportUsage();
+        var segments = new List<DimLineCrowding.Segment>(lines.Count);
+        var crowdNear = new List<int>();
         var queue = new Queue<int>();
         for (int i = 0; i < lines.Count; i++)
         {
@@ -101,7 +103,8 @@ internal static class RoomLineMerger
                         }
 
                         Join join = EvaluateMerge(
-                            attempt, lines[head], lines[candidate], pairScore, context, faceUsage, out DimPairScore attemptPair);
+                            attempt, lines[head], lines[candidate], pairScore, context, faceUsage,
+                            joined => CollectCrowdingNeighbours(joined, head, candidate), out DimPairScore attemptPair);
                         if (join.Line is DimLine joined)
                         {
                             options.Add(new JoinOption(candidate, joined, join.Kind, 0, attemptPair, join.Oppose));
@@ -178,8 +181,17 @@ internal static class RoomLineMerger
 
         return [.. lines.Where((_, i) => alive[i])];
 
+        // Crowding of a candidate is measured against live lines except its two sources.
+        List<DimLineCrowding.Segment> CollectCrowdingNeighbours(DimLine joined, int head, int partner)
+        {
+            CollectNearbyCandidates(index, RoomLineCornerJoin.CreatePaddedBounds(joined.Span, DimLineCrowding.ReachFt),
+                other => other != head && other != partner && alive[other], crowdNear);
+            return [.. crowdNear.Select(other => segments[other])];
+        }
+
         void EnqueueMergeCandidate(int i)
         {
+            segments.Add(DimLineCrowding.ToSegment(lines[i]));
             index.Add(i, RoomLineCornerJoin.CreatePaddedBounds(lines[i].Span, padFt));
             faceUsage.Add(lines[i].ReferenceFaces);
             supportUsage.Add(lines[i]);
@@ -194,14 +206,18 @@ internal static class RoomLineMerger
         DimPairScore pairScore,
         DimLineContext context,
         FaceUsage faceUsage,
+        Func<DimLine, IReadOnlyList<DimLineCrowding.Segment>> crowdingNeighbours,
         out DimPairScore scoredPair)
     {
         scoredPair = pairScore;
         join = ScoreMergedLine(join, context);
-        if (join.Line is not DimLine joined)
+        if (join.Line is not DimLine scored)
         {
             return join;
         }
+
+        DimLine joined = DimLineCrowding.Apply(scored, crowdingNeighbours(scored), context.GapWalls);
+        join = join with { Line = joined };
 
         scoredPair = pairScore with { Unique = faceUsage.CalculateUniqueShare(joined.ReferenceFaces, left.ReferenceFaces, right.ReferenceFaces) };
         string packing = joined.TextPacking is PairTextPacking.Result text ? " " + DescribeTextPacking(text) : string.Empty;

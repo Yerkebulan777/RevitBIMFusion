@@ -7,7 +7,7 @@ internal readonly record struct DimPairScore(
     double Rooms,
     double Shift)
 {
-    private const double BestPairGapMm = 150;
+    internal const double BestPairGapMm = 150;
     private const double MaxPairGapMm = 1500;
     private const double PenaltyPairGapMm = 3000;
     private const double CollinearityBestGapMm = 50;

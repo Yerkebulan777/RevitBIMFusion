@@ -121,6 +121,33 @@ public sealed class CombinedMergeTests
         Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 
+    [Fact]
+    public void MergeCandidateCrowdingIsMeasuredAgainstOtherLines()
+    {
+        using var pairMin = new PairMinScoreScope();
+        double savedMin = DimensionThresholds.MergeMinScore;
+        double savedLine = DimensionThresholds.MergeLineMinScore;
+        try
+        {
+            DimensionThresholds.MergeMinScore = -100;
+            DimensionThresholds.MergeLineMinScore = -100;
+            DimLineJournal.Lines.Clear();
+            DimLine perpendicular = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(300), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1000), [])
+            {
+                TraceId = 4,
+                Weight = BoundaryWeight.Brickwork,
+                OwnBoundaryElementIds = [new ElementId(4)],
+            };
+            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context());
+            Assert.Contains("crowd=", DimLineJournal.Lines.First(text => text.Contains("#1+#2→")));
+        }
+        finally
+        {
+            DimensionThresholds.MergeMinScore = savedMin;
+            DimensionThresholds.MergeLineMinScore = savedLine;
+        }
+    }
+
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());
 
     private static DimLine Line(int id, double from, double to, double offsetMm = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(from), UnitManager.MmToFoot(to), UnitManager.MmToFoot(offsetMm), [])

@@ -190,7 +190,8 @@ public sealed class MergeInsideRoomTests
     public void CollinearWithinFiftyMmMergesDespiteNearWall()
     {
         using var pairMin = new PairMinScoreScope();
-        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
+        // The near wall is the line's own (host 1 + 1000 in GapWallsOnly): a foreign wall at 90 mm crowds the text and blocks the merge.
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)], OwnBoundaryElementIds = [new ElementId(1), new ElementId(1001)] };
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 3, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
 

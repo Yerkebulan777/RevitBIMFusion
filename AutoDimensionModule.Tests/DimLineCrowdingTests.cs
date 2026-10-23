@@ -39,6 +39,18 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
+    public void SameAxisNeighbourIsNotCrowding()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        DimLine overlap = Line(2, along0Mm: 1000, along1Mm: 3000, perpMm: 150);
+        DimLine endToEnd = Line(3, along0Mm: 4500, along1Mm: 8000);
+        DimLine offAxis = Line(4, along0Mm: 1000, along1Mm: 3000, perpMm: 200);
+
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line, overlap, endToEnd], []));
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line, offAxis], []), 9);
+    }
+
+    [Fact]
     public void OwnWallIsIgnoredAndOtherWallCountsAfterHalfWidth()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
