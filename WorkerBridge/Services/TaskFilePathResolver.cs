@@ -15,13 +15,8 @@ public static class TaskFilePathResolver
         if (!string.IsNullOrWhiteSpace(candidate) && Path.IsPathRooted(candidate) && PathValidator.IsValidFilePath(candidate)
             && candidate.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && File.Exists(candidate))
         {
-            string fullPath = Path.GetFullPath(candidate);
-
-            if (string.Equals(fullPath, candidate, StringComparison.Ordinal))
-            {
-                taskFilePath = fullPath;
-                return true;
-            }
+            taskFilePath = Path.GetFullPath(candidate);
+            return true;
         }
 
         return false;

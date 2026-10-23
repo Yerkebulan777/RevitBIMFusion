@@ -20,9 +20,9 @@ Stateless Revit API helpers 2019–2026; модули зовут их, не сы
 - `ElementIdHelper`: `int` в R19, `long` с R24.
 - `RevitDialogMonitor`: 3 с → safe click; ambiguous — оставить.
 - `DebugLineHelper`: `CreateAppearance` раз на прогон → `TryDraw`.
-- `AssemblyResolver` **до** `AppServices.Initialize()`; чужой `AssemblyResolve` сверяет имя со снимком DLL, на диск не ходит. `FindMissingDependencies(requiredAssemblies)` — LoadFrom неподписанных; переданные имена — только по файлу, без загрузки. PDF: `TryLoadBundled` перед печатью, не на старте Revit.
+- `AssemblyResolver` **до** `AppServices.Initialize()`; чужой `AssemblyResolve` сверяет имя со снимком DLL, на диск не ходит. `FindMissingDependencies(requiredAssemblies, lazyAssemblies)` — LoadFrom неподписанных, кроме `lazy`; переданные имена — только по файлу, без загрузки. PDF: `TryLoadBundled` перед печатью, не на старте Revit.
 - `LinkHelper.ManageDocumentLinks` (только воркер, на отсоединённой копии; в открытой модели пользователя не звать): снимок Id → `Delete` (не во время iterator). Битый `GetExternalFileReference` → удалить связь + warning, экспорт не падает.
 
 ## Печать PDF
 
-`SheetPrintHelper.TryPrintSheetToFile` → `ViewHelper.TryOpenZoomAndRefreshSheet` (hide за штампом, закрыть чужие вкладки, `ZoomSheetSize`, `PumpNativeUi` на HWND — не WPF Dispatcher) → `PrintRange.Current` + Zoom 100% → `SubmitPrint`. `TitleBlockHelper.TryPrepareSheetLayout` — одна TX, hide при перекрытии штампа < 50% площади; без штампа — no-op; `Commit` уже регенерирует. Лист в логе — `Sheet {номер}`.
+`SheetPrintHelper.TryPrintSheetToFile` → `ViewHelper.TryOpenZoomAndRefreshSheet` (hide за штампом, закрыть чужие вкладки, `ZoomSheetSize`, `PumpNativeUi` на HWND — не WPF Dispatcher) → `PrintRange.Current` + Zoom 100% → `SubmitPrint`. `TitleBlockHelper.TryPrepareSheetLayout` — одна TX, hide при перекрытии штампа < 50% площади; без штампа — no-op; `Commit` уже регенерирует. После печати `RestoreHiddenElements` снимает скрытие. Лист в логе — `Sheet {номер}`.

@@ -115,9 +115,7 @@ public static class PlanDimensionCoordinator
             }
         }
 
-        List<DimLine> markedRooms = [.. selection.Lines.Take(rooms.Count).Select(static item => item.Line)];
-        List<DimLine> markedPerimeter = [.. selection.Lines.Skip(rooms.Count).Select(static item => item.Line)];
-        DimLineJournal.Snap(DimLineStyles.DupRef, markedRooms, markedPerimeter);
+        DimLineJournal.Snap(DimLineStyles.DupRef, selection.Rooms, selection.Perimeter);
         return (selection.Rooms, selection.Perimeter);
     }
 
@@ -167,7 +165,8 @@ public static class PlanDimensionCoordinator
             return;
         }
 
-        string reason = removal.SameFaces ? "одинаковые грани, меньший общий счёт" : "меньше граней, покрытых частями нескольких линий";
+        string reason = removal.Similar ? "похожая линия, все грани у победителя"
+            : removal.SameFaces ? "одинаковые грани, меньший общий счёт" : "меньше граней, покрытых частями нескольких линий";
         string total = lines[index].Score!.Value.Total.ToString("G17", CultureInfo.InvariantCulture);
         string covering = string.Join("; ", removal.CoveringLines.Select(CoveringLine));
         DimLineJournal.Note(DimLineStyles.DupRef, "#" + lines[index].TraceId + " remove: " + reason + " L=" + total + "; " + covering);

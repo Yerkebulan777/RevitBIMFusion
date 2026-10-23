@@ -101,7 +101,9 @@ public static class AssemblyResolver
         }
     }
 
-    public static IReadOnlyList<string> FindMissingDependencies(IEnumerable<string> requiredAssemblies)
+    public static IReadOnlyList<string> FindMissingDependencies(
+        IEnumerable<string> requiredAssemblies,
+        IEnumerable<string>? lazyAssemblies = null)
     {
         string? addinDir = AddinDirectory();
         if (addinDir is null)
@@ -109,6 +111,7 @@ public static class AssemblyResolver
             return [];
         }
 
+        var lazy = new HashSet<string>(lazyAssemblies ?? [], StringComparer.OrdinalIgnoreCase);
         string[] files = Directory.GetFiles(addinDir, "*.dll", SearchOption.TopDirectoryOnly);
         HashSet<string> present = new(StringComparer.OrdinalIgnoreCase);
         foreach (string file in files)
@@ -129,6 +132,11 @@ public static class AssemblyResolver
         foreach (string path in files)
         {
             string fileStem = Path.GetFileNameWithoutExtension(path);
+            if (lazy.Contains(fileStem))
+            {
+                continue;
+            }
+
             Assembly? assembly = loaded.TryGetValue(fileStem, out Assembly? cached) ? cached : null;
             AssemblyName name;
             if (assembly is not null)

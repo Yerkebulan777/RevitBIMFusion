@@ -20,7 +20,7 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
             return ExportResult.Failure($"Processor for {request.ExportType} not found");
         }
 
-        if (CannotExport(uidoc, out string failureReason))
+        if (CannotExport(uidoc, request.ExportType, out string failureReason))
         {
             _logger.LogWarning("{ExportType} export skipped: {Reason}", request.ExportType, failureReason);
             return ExportResult.Failure($"{request.ExportType} export skipped: {failureReason}");
@@ -38,7 +38,7 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
     }
 
 
-    private static bool CannotExport(UIDocument? uidoc, out string failureReason)
+    private static bool CannotExport(UIDocument? uidoc, ExportType exportType, out string failureReason)
     {
         Document? doc = uidoc?.Document;
 
@@ -48,12 +48,15 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
             return true;
         }
 
-        var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
-
-        if (!SheetModelHelper.GetBrowserVisibleSheets(doc, organization).Any())
+        if (exportType is ExportType.Pdf or ExportType.Dwg)
         {
-            failureReason = "document contains no sheets";
-            return true;
+            var organization = BrowserOrganization.GetCurrentBrowserOrganizationForSheets(doc);
+
+            if (!SheetModelHelper.GetBrowserVisibleSheets(doc, organization).Any())
+            {
+                failureReason = "document contains no sheets";
+                return true;
+            }
         }
 
         failureReason = string.Empty;

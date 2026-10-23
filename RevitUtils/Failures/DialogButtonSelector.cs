@@ -10,12 +10,6 @@ internal static class DialogButtonSelector
         "Открыть",
         "Всегда загружать",
         "Игнорировать и продолжить открытие проекта",
-        "Удалить размер(ы)",
-        "Нет",
-        "Не сохранять проект",
-        "Освободить все элементы и рабочие наборы",
-        "Освободить элементы и рабочие наборы",
-        "Освободить неизмененные элементы и рабочие наборы",
     ];
 
     internal static int? GetPreferredControlId(string dialogId) => dialogId switch
@@ -67,6 +61,7 @@ internal static class DialogButtonSelector
 
     private static bool IsChoiceButtonLabel(string normalized) =>
         string.Equals(normalized, "Да", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(normalized, "Нет", StringComparison.OrdinalIgnoreCase)
         || string.Equals(normalized, "Yes", StringComparison.OrdinalIgnoreCase)
         || string.Equals(normalized, "No", StringComparison.OrdinalIgnoreCase);
 

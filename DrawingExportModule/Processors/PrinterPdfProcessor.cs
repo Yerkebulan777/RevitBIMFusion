@@ -37,6 +37,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             VirtualPrinterBase printer = queue.Printer;
 
             string tempDir = DirectoryLocator.CreateTempDirectory();
+            PrintManagerState? printSettings = PrintManagerState.TryCapture(uidoc.Document, logger);
 
             try
             {
@@ -75,6 +76,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             }
             finally
             {
+                printSettings?.Restore(uidoc.Document, logger);
+
                 try
                 {
                     printer.ResetToDefaults();

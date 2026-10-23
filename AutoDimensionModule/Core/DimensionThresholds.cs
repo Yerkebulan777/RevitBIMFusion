@@ -136,6 +136,9 @@ internal static class DimensionThresholds
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
     public static double DimLineScoreTieShare { get; set; } = 0.05;
+    public static double SimilarLineLengthMm { get; set; } = 500;
+    public static double SimilarLineEndMm { get; set; } = 500;
+    public static double SimilarLineSharedShare { get; set; } = 0.5;
     public static double PairWallBufferMinMm { get; set; } = 250;
 
     public static double PairWallBufferMaxMm { get; set; } = 750;

@@ -26,6 +26,7 @@ public static class AppServices
         }
 
         _ = LogManager.ResolveLogger();
+        PrintSettingsManager.RestoreAbandonedVirtualPrinters();
 
 
         var nwcViewService = new NwcViewService(LoggerFactory.CreateLogger<NwcViewService>());

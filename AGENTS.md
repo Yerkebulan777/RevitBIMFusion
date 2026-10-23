@@ -39,7 +39,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 | `ElementInfoModule`   | INFO → clipboard                                                                  | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
 | `Installer`           | WiX 4 per-user MSI                                                                | [AGENTS](Installer/AGENTS.md)                                              |
 
-Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText}.log` (задача; прошлый прогон — `… {CommandText} {yyyyMMdd-HHmmss}.log`, 3 дня).
+Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText}.log` (задача; прошлый прогон — `… {CommandText} {yyyyMMdd-HHmmss}.log`, 3 дня; если файл уже открыт другим процессом — суффикс ` (1)`).
 
 ## Development
 

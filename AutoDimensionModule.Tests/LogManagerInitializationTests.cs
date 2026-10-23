@@ -12,7 +12,8 @@ public sealed class LogManagerInitializationTests
     {
         string model = Guid.NewGuid().ToString("N");
         const string command = "TESTINITIALIZE";
-        string path = Path.Combine(LogManager.LogsDirectory, command, model + " " + command + ".log");
+        string folder = Path.Combine(LogManager.LogsDirectory, command);
+        string path = Path.Combine(folder, model + " " + command + ".log");
         LogLevel previous = LogManager.MinimumLevel;
         try
         {
@@ -29,25 +30,60 @@ public sealed class LogManagerInitializationTests
             Assert.Contains("second run", text, StringComparison.Ordinal);
             Assert.DoesNotContain("first run", text, StringComparison.Ordinal);
             Assert.False(logger.HadError);
-            string archived = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!, model + " " + command + " *.log"));
+            string archived = Assert.Single(Directory.GetFiles(folder, model + " " + command + " *.log"));
             Assert.Contains("first run", File.ReadAllText(archived), StringComparison.Ordinal);
         }
         finally
         {
             LogManager.Shutdown();
             LogManager.MinimumLevel = previous;
-            File.Delete(path);
-            string logs = Path.GetDirectoryName(path)!;
-            foreach (string archived in Directory.Exists(logs) ? Directory.GetFiles(logs, model + " *.log") : [])
-            {
-                File.Delete(archived);
-            }
+            Cleanup(folder, model);
+        }
+    }
 
-            string folder = Path.GetDirectoryName(path)!;
-            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+    [Fact]
+    public void BusyLogFallsBackToSuffixedFile()
+    {
+        string model = Guid.NewGuid().ToString("N");
+        const string command = "TESTBUSY";
+        string folder = Path.Combine(LogManager.LogsDirectory, command);
+        string primary = Path.Combine(folder, model + " " + command + ".log");
+        LogLevel previous = LogManager.MinimumLevel;
+        try
+        {
+            _ = Directory.CreateDirectory(folder);
+            using (new FileStream(primary, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                Directory.Delete(folder);
+                LogManager.Initialize(model, command);
+                string actual = LogManager.ResolveLogger().FilePath;
+
+                Assert.NotEqual(primary, actual);
+                Assert.StartsWith(model + " " + command + " (", Path.GetFileName(actual), StringComparison.Ordinal);
             }
+        }
+        finally
+        {
+            LogManager.Shutdown();
+            LogManager.MinimumLevel = previous;
+            Cleanup(folder, model);
+        }
+    }
+
+    private static void Cleanup(string folder, string model)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
+        foreach (string file in Directory.GetFiles(folder, model + " *.log"))
+        {
+            File.Delete(file);
+        }
+
+        if (!Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            Directory.Delete(folder);
         }
     }
 }

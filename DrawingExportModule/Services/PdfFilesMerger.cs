@@ -19,27 +19,31 @@ public static class PdfFilesMerger
         out string? failureReason)
     {
         failureReason = null;
+        string temporaryPath = outputPath + ".tmp";
+        int merged = 0;
 
         try
         {
-            FileCleaner.DeleteExistsFile(outputPath, logger);
-            mergedSheets = MergePages(items, outputPath, logger);
+            FileCleaner.DeleteExistsFile(temporaryPath, logger);
+            mergedSheets = MergePages(items, temporaryPath, logger);
+            merged = mergedSheets;
 
             if (mergedSheets == items.Count)
             {
+                FileCleaner.MoveOver(temporaryPath, outputPath);
                 return true;
             }
 
             failureReason = $"слито {mergedSheets} из {items.Count} листов (часть temp-PDF недоступна или повреждена)";
             logger.LogError("PDF merge incomplete: {Merged}/{Total}", mergedSheets, items.Count);
-            FileCleaner.DeleteExistsFile(outputPath, logger);
+            FileCleaner.DeleteExistsFile(temporaryPath, logger);
             return false;
         }
         catch (Exception ex)
         {
-            FileCleaner.DeleteExistsFile(outputPath, logger);
+            FileCleaner.DeleteExistsFile(temporaryPath, logger);
             logger.LogError(ex, "PDF merge failed");
-            mergedSheets = 0;
+            mergedSheets = merged;
             failureReason = DescribeMergeException(ex);
             return false;
         }

@@ -7,8 +7,18 @@ namespace RevitUtils.Helpers;
 public static class TitleBlockHelper
 {
     public static bool TryPrepareSheetLayout(Document doc, ViewSheet sheet, ILogger? logger, out string? failureReason)
+        => TryPrepareSheetLayout(doc, sheet, logger, out failureReason, out _);
+
+
+    public static bool TryPrepareSheetLayout(
+        Document doc,
+        ViewSheet sheet,
+        ILogger? logger,
+        out string? failureReason,
+        out IReadOnlyList<ElementId> hiddenIds)
     {
         failureReason = null;
+        hiddenIds = [];
 
         if (FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet) is not { Enabled: true } tbBox)
         {
@@ -27,7 +37,7 @@ public static class TitleBlockHelper
 
         try
         {
-            if (!TryHideElementsOutsideTitleblock(doc, sheet, tbBox, logger, out failureReason))
+            if (!TryHideElementsOutsideTitleblock(doc, sheet, tbBox, logger, out failureReason, out IReadOnlyList<ElementId> toHide))
             {
                 if (!trx.HasEnded())
                 {
@@ -40,6 +50,7 @@ public static class TitleBlockHelper
             TransactionStatus commitStatus = trx.Commit();
             if (commitStatus == TransactionStatus.Committed)
             {
+                hiddenIds = toHide;
                 return true;
             }
 
@@ -66,9 +77,11 @@ public static class TitleBlockHelper
         ViewSheet sheet,
         BoundingBoxXYZ tbBox,
         ILogger? logger,
-        out string? failureReason)
+        out string? failureReason,
+        out IReadOnlyList<ElementId> hiddenIds)
     {
         failureReason = null;
+        hiddenIds = [];
 
         try
         {
@@ -92,6 +105,7 @@ public static class TitleBlockHelper
             }
 
             sheet.HideElements(hideable);
+            hiddenIds = hideable;
             logger?.LogDebug("Sheet {Number}: hid {Count} outside titleblock", sheet.SheetNumber, hideable.Count);
             return true;
         }
@@ -100,6 +114,34 @@ public static class TitleBlockHelper
             failureReason = "hide outside titleblock failed";
             logger?.LogWarning(ex, "Sheet {Number}: {Reason}", sheet.SheetNumber, failureReason);
             return false;
+        }
+    }
+
+
+    public static void RestoreHiddenElements(ViewSheet sheet, IReadOnlyList<ElementId> hiddenIds, ILogger? logger = null)
+    {
+        if (hiddenIds.Count == 0)
+        {
+            return;
+        }
+
+        Document doc = sheet.Document;
+        List<ElementId> existing = [.. hiddenIds.Where(id => doc.GetElement(id) is not null)];
+        if (existing.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!TransactionHelper.CreateTransaction(doc, "Restore sheet layout", () => sheet.UnhideElements(existing), logger))
+            {
+                logger?.LogWarning("Sheet {SheetNumber}: unhide transaction did not complete", sheet.SheetNumber);
+            }
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            logger?.LogWarning(ex, "Sheet {SheetNumber}: unhide failed", sheet.SheetNumber);
         }
     }
 

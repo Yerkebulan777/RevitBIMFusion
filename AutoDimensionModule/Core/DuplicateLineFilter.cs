@@ -1,4 +1,6 @@
 using AutoDimensionModule.Models;
+using GeometryUtils;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
@@ -9,7 +11,10 @@ internal static class DuplicateLineFilter
         internal string[] CrossingFaces { get; init; } = [];
         internal string[] CornerFaces { get; init; } = [];
     }
-    internal readonly record struct Removal(bool SameFaces, int[] CoveringLines);
+    internal readonly record struct Removal(bool SameFaces, int[] CoveringLines)
+    {
+        internal bool Similar { get; init; }
+    }
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
 
     internal static string[][] CrossingExclusions(IReadOnlyList<Candidate> candidates, IReadOnlyList<string[]> owners)
@@ -51,7 +56,9 @@ internal static class DuplicateLineFilter
         DimLine[] lines = [.. candidates.Select(static candidate => candidate.Line)];
         var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces, lines);
         var indices = Enumerable.Range(0, count);
-        var scorePriority = indices.OrderByDescending(i => candidates[i].Score).ThenBy(i => candidates[i].TraceId);
+        var scorePriority = indices.OrderByDescending(i => candidates[i].Score)
+            .ThenByDescending(i => TextMargin(i))
+            .ThenBy(i => candidates[i].TraceId);
         int[] scoreOrder = [.. scorePriority.ThenBy(i => i)];
         foreach (int i in scoreOrder)
         {
@@ -60,23 +67,55 @@ internal static class DuplicateLineFilter
                 continue;
             }
 
-            foreach (int partner in diagnostics.Partners[i])
+            foreach (int partner in PartnerOrder(i))
             {
-                if (removals[partner] is not null || !faceSets[i].SetEquals(faceSets[partner]))
+                if (removals[partner] is not null)
                 {
                     continue;
                 }
 
-                if (!protectedTies[partner] && candidates[i].Score > candidates[partner].Score)
+                if (faceSets[i].SetEquals(faceSets[partner]))
                 {
-                    removals[partner] = new Removal(true, [i]);
+                    if (!protectedTies[partner] && candidates[i].Score > candidates[partner].Score)
+                    {
+                        removals[partner] = new Removal(true, [i]);
+                    }
+                    else if (candidates[i].Score == candidates[partner].Score)
+                    {
+                        protectedTies[i] = protectedTies[partner] = true;
+                    }
+
+                    continue;
                 }
-                else if (candidates[i].Score == candidates[partner].Score)
+
+                if (!protectedTies[partner] && Beats(i, partner) && faceSets[partner].IsSubsetOf(faceSets[i]) && Similar(candidates[i], candidates[partner]))
                 {
-                    protectedTies[i] = protectedTies[partner] = true;
+                    // shortcut: при уникальных гранях проигравшая остаётся целиком, без сокращения остатка; сокращать — когда появится перенос граней между цепочками.
+                    removals[partner] = new Removal(false, [i]) { Similar = true };
                 }
             }
         }
+
+        int[] PartnerOrder(int index)
+            => [.. diagnostics.Partners[index]
+                .OrderByDescending(partner => SameHost(index, partner))
+                .ThenByDescending(partner => candidates[partner].Score)
+                .ThenByDescending(TextMargin)
+                .ThenBy(partner => candidates[partner].TraceId)];
+
+        bool SameHost(int index, int partner) => candidates[index].Line.HostId == candidates[partner].Line.HostId;
+
+        bool Beats(int index, int partner)
+        {
+            double first = candidates[index].Score;
+            double second = candidates[partner].Score;
+            return first > second
+                || (first == second
+                    && (TextMargin(index) > TextMargin(partner)
+                        || (TextMargin(index) == TextMargin(partner) && candidates[index].TraceId < candidates[partner].TraceId)));
+        }
+
+        double TextMargin(int index) => candidates[index].Line.Score?.TextMargin ?? 0;
 
         var coveragePriority = indices.OrderByDescending(i => faceSets[i].Count).ThenBy(i => candidates[i].Score);
         int[] coverageOrder = [.. coveragePriority.ThenBy(i => candidates[i].TraceId).ThenBy(i => i)];
@@ -101,6 +140,52 @@ internal static class DuplicateLineFilter
         }
 
         return decisions;
+    }
+
+    // Победитель забирает только те похожие линии, все грани которых уже измеряет сам: уникальные и защищённые остаются.
+    internal static bool Similar(Candidate first, Candidate second)
+    {
+        HashSet<string> firstFaces = Faces(first.Faces);
+        HashSet<string> secondFaces = Faces(second.Faces);
+        if (firstFaces.Count == 0 || secondFaces.Count == 0 || !new HashSet<long>(first.Ids).Overlaps(second.Ids))
+        {
+            return false;
+        }
+
+        int shared = firstFaces.Count(secondFaces.Contains);
+        double share = DimensionThresholds.SimilarLineSharedShare;
+        // Деление, а не умножение: граница ровно 7 из 25 при доле 0,28 иначе промахивается на округлении.
+        return shared > 0
+            && (double)shared / firstFaces.Count >= share
+            && (double)shared / secondFaces.Count >= share
+            && SimilarGeometry(first.Line, second.Line);
+    }
+
+    private static HashSet<string> Faces(IEnumerable<string> faces)
+        => new(faces.Where(static face => face.Length > 0), StringComparer.Ordinal);
+
+    private static bool SimilarGeometry(DimLine first, DimLine second)
+    {
+        if (!SegmentMergePredicate.AreParallel(first.Direction, second.Direction))
+        {
+            return false;
+        }
+
+        (double alongMin, double alongMax, double perp) = second.ProjectInto(first);
+        if (Math.Abs((first.AlongMax - first.AlongMin) - (alongMax - alongMin)) > UnitManager.MmToFoot(DimensionThresholds.SimilarLineLengthMm))
+        {
+            return false;
+        }
+
+        double endTolerance = UnitManager.MmToFoot(DimensionThresholds.SimilarLineEndMm);
+        if (Math.Abs(first.AlongMin - alongMin) > endTolerance || Math.Abs(first.AlongMax - alongMax) > endTolerance)
+        {
+            return false;
+        }
+
+        double overlap = Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin);
+        return overlap > UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm)
+            && Math.Abs(first.PerpOffset - perp) <= UnitManager.MmToFoot(DimensionAnalysis.AdjacentPerpMm);
     }
 
     private static int[] FindCoveringLines(int index, int[] partners, HashSet<string>[] faces, Removal?[] removals, IReadOnlyList<Candidate> candidates)

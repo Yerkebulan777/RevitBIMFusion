@@ -32,7 +32,37 @@ public static class LogManager
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();
         Archive(logPath);
-        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath));
+        logPath = ResolveAvailablePath(logPath, out StreamWriter? writer);
+        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath, writer));
+    }
+
+
+    internal static string ResolveAvailablePath(string logPath, out StreamWriter? writer)
+    {
+        if (AppLogger.TryOpenWriter(logPath, out writer))
+        {
+            return logPath;
+        }
+
+        string? directory = Path.GetDirectoryName(logPath);
+        if (string.IsNullOrEmpty(directory))
+        {
+            return logPath;
+        }
+
+        string stem = Path.GetFileNameWithoutExtension(logPath);
+        for (int suffix = 1; suffix <= 99; suffix++)
+        {
+            string candidate = Path.Combine(directory, $"{stem} ({suffix}).log");
+            if (AppLogger.TryOpenWriter(candidate, out writer))
+            {
+                return candidate;
+            }
+        }
+
+        string fallback = Path.Combine(directory, $"{stem} ({Guid.NewGuid():N}).log");
+        _ = AppLogger.TryOpenWriter(fallback, out writer);
+        return fallback;
     }
 
     private static void Archive(string logPath)
