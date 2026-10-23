@@ -7,13 +7,14 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionResultTests
 {
     [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(false, true, false)]
-    [InlineData(true, false, false)]
-    public void WorkerRequiresDimensionCreationAndVisibilityCommit(bool dimensionsComplete, bool visibilityCommitted, bool complete)
+    [InlineData(true, true, true, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, false, false)]
+    public void WorkerRequiresCompleteCreationCaptureAndVisibility(bool dimensionsComplete, bool visibilityCommitted, bool textCaptured, bool complete)
     {
         LabelViewApplyResult layout = LabelApply.SummarizeResults([], abortTransaction: false);
-        DimensionResult result = DimensionResult.FromLayout(layout, dimensionsComplete, visibilityCommitted);
+        DimensionResult result = DimensionResult.FromLayout(layout, dimensionsComplete, visibilityCommitted, textCaptured);
         Assert.True(result.IsSuccess);
         Assert.Equal(complete, result.IsComplete);
     }

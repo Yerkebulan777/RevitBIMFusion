@@ -207,6 +207,7 @@ public static class PlanDimensionCoordinator
         LabelQuad[] forecast = [];
         int textContourLineCount = 0;
         bool dimensionsComplete = true;
+        bool textCaptured = false;
 
         int foreign = ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view);
         if (foreign > 0 && !(replaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
@@ -296,7 +297,7 @@ public static class PlanDimensionCoordinator
                         DimLineJournal.CaptureSnapshot(DimLineStyles.Text, roomLines, perimeterLines);
                         DimLineJournal.DrawLines(doc, view, [], traceIds, run);
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
-                        DimensionRunProfile.MeasureDuration("Read dimension text", session.CaptureTextPositions);
+                        textCaptured = DimensionRunProfile.MeasureDuration("Read dimension text", session.CaptureTextPositions);
                         return session;
                     }));
 
@@ -419,7 +420,7 @@ public static class PlanDimensionCoordinator
                 }
             }
 
-            return DimensionResult.FromLayout(textResult, dimensionsComplete, visibilityCommitted);
+            return DimensionResult.FromLayout(textResult, dimensionsComplete, visibilityCommitted, textCaptured);
         }
 
         return textResult.AbortTransaction ? new DimensionResult(false, failure) : ReportFailure(failure);

@@ -53,7 +53,7 @@ internal sealed class DimensionTextLayoutSession(
         return createdLines;
     }
 
-    internal void CaptureTextPositions()
+    internal bool CaptureTextPositions()
     {
         var layoutSegments = new List<TextLayoutSegment>();
         var handles = new List<DimensionSegment?>();
@@ -98,6 +98,8 @@ internal sealed class DimensionTextLayoutSession(
         {
             LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), calibration.DescribeResults(), null);
         }
+
+        return skippedLabels == 0;
     }
 
     internal LabelLayoutResult CalculateTextLayout()

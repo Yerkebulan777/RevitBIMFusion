@@ -53,8 +53,13 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
 
     private static LayoutLabel[] Labels() => [.. Enumerable.Range(0, 64).Select(i =>
     {
-        double angle = (i % 4) * Math.PI / 4;
-        var along = new LabelPoint(Math.Cos(angle), Math.Sin(angle));
+        LabelPoint along = (i % 4) switch
+        {
+            0 => new(1, 0),
+            1 => new(0.7071067811865476, 0.7071067811865476),
+            2 => new(6.123233995736766E-17, 1),
+            _ => new(-0.7071067811865475, 0.7071067811865476),
+        };
         var origin = new LabelPoint(i % 7, i % 5);
         return new LayoutLabel(i, i / 8, i % 8, i % 3 == 0 ? 10 : 0.7,
             origin, origin + along * (i % 3 - 1), along, along.Perp, 3, 1,
