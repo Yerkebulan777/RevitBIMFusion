@@ -192,6 +192,21 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
+    public void BigRoomRoomHoleKeepsCrowdingAndLogsIt()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [], BigIsoFtSq);
+        DimLine second = Line(22, yMm: 500, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [], BigIsoFtSq);
+
+        DimLine kept = Assert.Single(RoomBoundaryFilter.FilterSmallRoomLines(
+            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds())));
+
+        Assert.Equal(11, kept.TraceId);
+        Assert.Equal(0.5, kept.Score!.Value.Crowding, 9);
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("crowd 0.5/0.5", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BigRoomMixedWeightsWriteNoRoomHoleSkip()
     {
         DimLineJournal.Lines.Clear();

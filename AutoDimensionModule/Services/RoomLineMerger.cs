@@ -33,13 +33,15 @@ internal static class RoomLineMerger
     public static List<DimLine> MergeAcrossRooms(IReadOnlyList<DimLine> rawLines, DimLineContext context)
     {
         (List<DimLine> visibleRaw, List<DimLine> invisible) = SeparateInvisible(rawLines);
-        List<DimLine> visible = DimLineCrowding.Apply([.. visibleRaw.Select(context.PrepareAndScoreLine)], context.GapWalls);
         List<DimLine> merged = MergeByPriority(
-            visible,
+            [.. visibleRaw.Select(context.PrepareAndScoreLine)],
             MergeEnvelopeFt,
             context);
-        List<DimLine> result = [.. merged, .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls))];
-        return DimLineCrowding.Apply(result, context.GapWalls);
+        return
+        [
+            .. DimLineCrowding.Apply(merged, context.GapWalls),
+            .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls)),
+        ];
     }
 
     private static List<DimLine> MergeByPriority(IEnumerable<DimLine> scored, double padFt, DimLineContext context)

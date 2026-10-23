@@ -7,6 +7,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimLineCrowding
 {
+    private const double MinDistanceMm = 250;
+    private const double MaxDistanceMm = 750;
+
     internal static List<DimLine> Apply(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
         => [.. lines.Select(line => Apply(line, lines, walls))];
 
@@ -101,7 +104,7 @@ internal static class DimLineCrowding
         double millimeters = UnitManager.FootToMm(Math.Max(0, distanceFt));
         return 1 - DimLineScore.NormalizeRange(
             millimeters,
-            DimensionThresholds.PairWallBufferMinMm,
-            DimensionThresholds.PairWallBufferMaxMm);
+            MinDistanceMm,
+            MaxDistanceMm);
     }
 }

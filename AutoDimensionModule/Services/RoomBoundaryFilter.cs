@@ -42,10 +42,9 @@ internal static class RoomBoundaryFilter
             var dropped = new bool[lines.Count];
             if (holes.Length >= 2)
             {
-                DimLine[] source = [.. lines];
                 List<DimLine> scoredHoles = [.. holes.Select(index => DimLineCrowding.Apply(
-                    context.PrepareAndScoreLine(source[index]),
-                    source,
+                    context.PrepareAndScoreLine(lines[index]),
+                    lines,
                     context.GapWalls))];
                 LineFacts[] facts = [.. scoredHoles.Select(static line => new LineFacts(line))];
                 var holeDrop = new bool[holes.Length];
@@ -53,7 +52,7 @@ internal static class RoomBoundaryFilter
                 for (int hole = 0; hole < holes.Length; hole++)
                 {
                     dropped[holes[hole]] = holeDrop[hole];
-                    keptLines[holes[hole]] = lines[holes[hole]] with { Oppose = facts[hole].Line.Oppose };
+                    keptLines[holes[hole]] = facts[hole].Line;
                 }
             }
 
