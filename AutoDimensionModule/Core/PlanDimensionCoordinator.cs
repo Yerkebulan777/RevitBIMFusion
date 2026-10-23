@@ -427,9 +427,15 @@ public static class PlanDimensionCoordinator
 
         int requested = grids.Values.Sum(static count => count.Requested);
         int accepted = grids.Values.Sum(static count => count.Accepted);
+        if (accepted == requested)
+        {
+            _logger.LogInformation("Grids in dimensions: accepted {Accepted} of {Requested} references.", accepted, requested);
+            return;
+        }
+
         string lines = string.Concat(grids.Select(pair => Environment.NewLine + pair.Key + " " + pair.Value.Accepted + "/" + pair.Value.Requested
             + (notes.TryGetValue(pair.Key, out string? note) ? " " + note : string.Empty)));
-        _logger.Log(accepted < requested ? LogLevel.Warning : LogLevel.Information, "Grids in dimensions: accepted {Accepted} of {Requested} references:{Grids}", accepted, requested, lines);
+        _logger.LogWarning("Grids in dimensions: accepted {Accepted} of {Requested} references:{Grids}", accepted, requested, lines);
     }
 
     private static void LogLinesFingerprint(IReadOnlyList<DimLine> rooms, IReadOnlyList<DimLine> perimeter)

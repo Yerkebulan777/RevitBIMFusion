@@ -29,7 +29,8 @@ public static class DimensionHelper
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger?.LogWarning("Could not create dimension: {Message}", ex.Message);
+            // Отказ одной попытки — ожидаемый путь: вызывающий повторяет без грани и сам пишет итог.
+            logger?.LogDebug("Dimension attempt failed: {Message}", ex.Message);
             return null;
         }
     }
