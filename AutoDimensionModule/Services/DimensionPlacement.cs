@@ -103,9 +103,10 @@ internal static class DimensionPlacement
             if (made is Dimension dimension)
             {
                 ExistingLinearDimensionPolicy.MarkAsAutoDimension(dimension);
-                bool[] landed = dimension.References.Size == references.Count ? keep : GetAcceptedReferences(view.Document, chainReferences.Faces, keep, dimension);
-                referencesChanged |= !landed.SequenceEqual(keep);
-                if (!landed.SequenceEqual(keep))
+                bool[] landed = dimension.References.Size == references.Count ? keep : GetAcceptedReferences(view.Document, chainReferences.Faces, keep, dimension, accepted);
+                bool referencesRejected = !landed.SequenceEqual(keep);
+                referencesChanged |= referencesRejected;
+                if (referencesRejected)
                 {
                     DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => keep[k] && !landed[k]));
                 }
@@ -293,11 +294,10 @@ internal static class DimensionPlacement
             : " miss " + string.Join(" ", parts.Select(static pair => pair.Key + "=" + pair.Value));
     }
 
-    private static bool[] GetAcceptedReferences(Document doc, List<PlanLineDimensioner.PickedFace> faces, bool[] keep, Dimension dimension)
+    private static bool[] GetAcceptedReferences(Document doc, List<PlanLineDimensioner.PickedFace> faces, bool[] keep, Dimension dimension, HashSet<ElementId> accepted)
     {
         HashSet<string> references = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
-        HashSet<ElementId> elements = [.. dimension.References.Cast<Reference>().Select(static reference => reference.ElementId)];
-        return [.. faces.Select((face, k) => keep[k] && (references.Contains(face.StableKey) || (face.Host == WitnessHost.Grid && elements.Contains(face.Reference.ElementId))))];
+        return [.. faces.Select((face, k) => keep[k] && (references.Contains(face.StableKey) || (face.Host == WitnessHost.Grid && accepted.Contains(face.Reference.ElementId))))];
     }
 
     private static Line WithOverhang(Line line, bool extendStart, bool extendEnd)
