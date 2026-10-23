@@ -87,4 +87,26 @@ public sealed class PlanEvaluationTests
         Assert.Equal(count, calls.Count);
     }
 
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.73)]
+    public void IndexedObstacleCountMatchesFullScan(double angle)
+    {
+        var random = new Random(819);
+        LabelQuad[] frames = [.. Enumerable.Range(0, 80).Select(_ => new LabelQuad(
+            new LabelPoint(random.NextDouble() * 8 - 4, random.NextDouble() * 8 - 4),
+            new LabelPoint(Math.Cos(angle), Math.Sin(angle)), 0.8, 0.4)),
+            new LabelQuad(new LabelPoint(0, 0), new LabelPoint(1, 0), 1000, 1000)];
+        var obstacles = new LabelObstacles([.. frames.Select(frame => new LabelObstacle(frame, "body"))]);
+        var label = new LayoutLabel(0, 0, 0, 10, new LabelPoint(0, 0), new LabelPoint(0, 0),
+            new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+        var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0], obstacles)], (_, _, _) => [label]);
+
+        PlanKey result = evaluation.EvaluatePlan([0], [0], [], false);
+
+        LabelCandidate candidate = Assert.Single(evaluation.LastConflicts.Final);
+        Assert.Equal(LabelGeometry.CountObstacleHits(candidate.Frame, frames), result.C);
+    }
+
 }

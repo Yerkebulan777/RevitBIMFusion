@@ -6,9 +6,11 @@ internal static class LabelCandidates
 {
     private readonly record struct Slot(int Row, int Step, int Sign, int Side);
 
-    private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OffLine, int Ring, int FarAlong, int RoomTier, double Reach, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, string CandidateKey) : IComparable<SlotScore>
+    private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OffLine, int Ring, int FarAlong, int RoomTier, double Reach, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, int Row, int Step, string? CandidateKey) : IComparable<SlotScore>
     {
-        internal static SlotScore Create(int side, int row, int step, double reach, int againstPreferred, int outOfRoom, double distance, double leaderLength, double alongShift, string candidateKey, bool isLineFallback = false, bool isPrimaryLine = false, bool directionFirst = false, bool directionOverRoom = false) =>
+        private string Key => CandidateKey ?? BuildCandidateKey(OppositeSide != 0 ? -1 : 1, Row, Step, AlongShift);
+
+        internal static SlotScore Create(int side, int row, int step, double reach, int againstPreferred, int outOfRoom, double distance, double leaderLength, double alongShift, string? candidateKey, bool isLineFallback = false, bool isPrimaryLine = false, bool directionFirst = false, bool directionOverRoom = false) =>
             new(
                 isLineFallback ? 1 : isPrimaryLine ? -1 : 0,
                 directionFirst ? againstPreferred : 0,
@@ -22,14 +24,16 @@ internal static class LabelCandidates
                 againstPreferred,
                 distance,
                 leaderLength,
-                Math.Abs(alongShift),
+                alongShift,
+                row,
+                step,
                 candidateKey);
 
         public int CompareTo(SlotScore other)
         {
-            int order = (LineFallback, DirectionFirst, OffLine, Ring, FarAlong, RoomTier, Reach, OppositeSide, LineStep, AgainstPreferred, Distance, LeaderLength, AlongShift)
-                .CompareTo((other.LineFallback, other.DirectionFirst, other.OffLine, other.Ring, other.FarAlong, other.RoomTier, other.Reach, other.OppositeSide, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, other.AlongShift));
-            return order != 0 ? order : string.CompareOrdinal(CandidateKey, other.CandidateKey);
+            int order = (LineFallback, DirectionFirst, OffLine, Ring, FarAlong, RoomTier, Reach, OppositeSide, LineStep, AgainstPreferred, Distance, LeaderLength, Math.Abs(AlongShift))
+                .CompareTo((other.LineFallback, other.DirectionFirst, other.OffLine, other.Ring, other.FarAlong, other.RoomTier, other.Reach, other.OppositeSide, other.LineStep, other.AgainstPreferred, other.Distance, other.LeaderLength, Math.Abs(other.AlongShift)));
+            return order != 0 ? order : string.CompareOrdinal(Key, other.Key);
         }
     }
 
@@ -61,19 +65,18 @@ internal static class LabelCandidates
         }
 
         var order = new int[slots.Count];
-        var scores = new SlotScore[slots.Count];
+        SlotScore[] scores = role.GroupEdge ? [] : new SlotScore[slots.Count];
         for (int i = 0; i < slots.Count; i++)
         {
             order[i] = i;
+            if (!role.GroupEdge)
+            {
+                scores[i] = CalculatePreference(label, slots[i], preferred, role);
+            }
         }
 
         if (!role.GroupEdge)
         {
-            for (int i = 0; i < slots.Count; i++)
-            {
-                scores[i] = CalculatePreference(label, slots[i], preferred, role);
-            }
-
             Array.Sort(order, (left, right) =>
             {
                 int prefer = scores[left].CompareTo(scores[right]);
@@ -251,7 +254,7 @@ internal static class LabelCandidates
             LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch),
             moved ? CalculateLeaderLength(label, position) : 0,
             alongShift,
-            BuildCandidateKey(slot.Side, slot.Row, slot.Step, alongShift),
+            null,
             role.Kind == LabelKind.RowShort && slot.Row == 0,
             role.Kind == LabelKind.LineShort && role.LineDirections == role.Directions && slot.Row == 0,
             role.DirectionFirst,

@@ -197,9 +197,15 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     private static int CountObstacleHits(Chain owner, LabelQuad frame)
     {
-        var near = new List<LabelQuad>();
-        owner.ObstacleIndex.Visit(frame.Bounds, k => near.Add(owner.Obstacles.Frames[k]));
-        return LabelGeometry.CountObstacleHits(frame, near);
+        int hits = 0;
+        owner.ObstacleIndex.Visit(frame.Bounds, k =>
+        {
+            if (frame.Intersects(owner.Obstacles.Frames[k]))
+            {
+                hits++;
+            }
+        });
+        return hits;
     }
 
     private List<LayoutLabel> GetLabelsAtAxis(int chain, int axis, bool[] keep)
