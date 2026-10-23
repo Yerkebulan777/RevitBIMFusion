@@ -23,7 +23,7 @@ internal static class RoomBoundaryPipeline
         List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
         var context = new DimLineContext(view, references, wallAxes, thickWalls, traceIds);
         (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.MeasureDuration(
-            "Границы помещений",
+            "Room bounds",
             () => RoomBoundaryCollector.CollectBoundaryLines(
                 rooms,
                 view,
@@ -52,7 +52,7 @@ internal static class RoomBoundaryPipeline
         }
 
         List<DimLine> roomLines = DimensionRunProfile.MeasureDuration(
-            "Привязка граней к линиям",
+            "Faces to lines",
             () => RoomLineDimensionIdCollector.AttachNearbyElementIds(lines, hosts));
         return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
     }

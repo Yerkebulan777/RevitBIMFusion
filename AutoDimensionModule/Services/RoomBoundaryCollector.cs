@@ -276,11 +276,11 @@ internal static class RoomBoundaryCollector
         if (!isHole || weight is BoundaryWeight.Invisible or BoundaryWeight.Auxiliary)
         {
             return isHole && weight == BoundaryWeight.Invisible
-                ? (BoundaryWeight.Invisible, "проём скрыт/разделитель")
+                ? (BoundaryWeight.Invisible, "opening hidden or separator")
                 : (weight, why);
         }
 
-        return (BoundaryWeight.RoomHole, "видимый проём");
+        return (BoundaryWeight.RoomHole, "visible opening");
     }
 
     private static double CalculatePolygonArea(List<XYZ> polygon) =>

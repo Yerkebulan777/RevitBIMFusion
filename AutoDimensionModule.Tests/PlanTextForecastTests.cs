@@ -48,6 +48,6 @@ public sealed class PlanTextForecastTests
         Assert.Equal(UnitManager.FootToMm(Glyph.Height) / 2, calibration.BiasNormalMm, 6);
         Assert.Equal(0, calibration.BiasAlongMm, 6);
         Assert.Contains("#7[1]", calibration.DescribeResults());
-        Assert.Contains("#8 подписей 2→1", calibration.DescribeResults());
+        Assert.Contains("#8 labels 2->1", calibration.DescribeResults());
     }
 }

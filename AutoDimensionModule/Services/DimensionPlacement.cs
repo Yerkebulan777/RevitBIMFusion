@@ -38,7 +38,7 @@ internal static class DimensionPlacement
         IReadOnlyDictionary<int, PreparedDimensionReferences> prepared,
         PlanViewRun run)
     {
-        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "miss: gone=нет элемента, level=не на GenLevel, skip=не стена и не ось, curtain=витраж, skew=ось не ||/⊥, grid=ось мимо, z=грань мимо CutZ, clip=проекция мимо отрезка, coplanar=та же плоскость, noface=нет граней, near=задавлена соседней гранью (порог NearbyParallelFaceMm), ends=оба торца, ledger=отдана другой цепочке");
+        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (NearbyParallelFaceMm), ends=both ends, ledger=given to another chain");
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = PrepareRequestsAndFacts(textLayout, perimeterLines, roomLines, prepared, run);
         foreach (DimensionPlacementRequest request in requests.Where(static request => request.References.UsesParallelFallback))
         {
@@ -68,7 +68,7 @@ internal static class DimensionPlacement
             DimLine? source = TrimToRetainedReferences(request.Source, facts[index], keep);
             if (source is null)
             {
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + (gridOnly ? " ledger drop: остались только оси, их пару меряет другая цепочка" : " ledger drop: нет оставшихся граней") + miss);
+                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + (gridOnly ? " ledger drop: only grids left, their pair is measured by another chain" : " ledger drop: no faces left") + miss);
                 continue;
             }
 
@@ -85,7 +85,7 @@ internal static class DimensionPlacement
             if (gridRetryHelped is bool helped)
             {
                 gridRetries = (gridRetries.Tried + 1, gridRetries.Helped + (helped ? 1 : 0));
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " оси ссылкой элемента: " + (helped ? "помогло" : "не помогло"));
+                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " grid element reference: " + (helped ? "helped" : "did not help"));
             }
 
             HashSet<ElementId> accepted = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
@@ -107,7 +107,7 @@ internal static class DimensionPlacement
                 referencesChanged |= !landed.SequenceEqual(keep);
                 if (!landed.SequenceEqual(keep))
                 {
-                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " NewDimension не принял " + FormatWitnesses(facts[index], k => keep[k] && !landed[k]));
+                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => keep[k] && !landed[k]));
                 }
 
                 if (ledger.IsOwner(index))
@@ -256,7 +256,7 @@ internal static class DimensionPlacement
 
         if (source.TraceId != 0 && Enumerable.Range(0, keep.Length).Any(k => keep[k] && assignedOwners[k] is not null))
         {
-            DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger returned (владелец не принял) " +
+            DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + source.TraceId + " ledger returned (owner did not accept) " +
                 FormatWitnesses(fact, k => keep[k] && assignedOwners[k] is not null, k => " ← #" + requests[assignedOwners[k]!.Value.Chain].Source.TraceId));
         }
     }

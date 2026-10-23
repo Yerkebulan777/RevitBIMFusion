@@ -128,7 +128,7 @@ internal sealed class DimLineSnapshots
 
     internal static string FormatLineFacts(DimLine line)
     {
-        string length = UnitManager.FootToWholeMm(line.Length).ToString("0") + "мм";
+        string length = UnitManager.FootToWholeMm(line.Length).ToString("0") + " mm";
         string text = line.Weight + " " + length;
         string rooms = FormatRoomIds(line);
         if (rooms.Length > 0)
@@ -175,7 +175,7 @@ internal sealed class DimLineSnapshots
         double perpMm = UnitManager.FootToWholeMm(line.PerpOffset - previous.PerpOffset);
         if (Math.Abs(perpMm) >= ChangeMinMm)
         {
-            parts.Add("Δperp=" + perpMm.ToString("+0;-0") + "мм");
+            parts.Add("Δperp=" + perpMm.ToString("+0;-0") + " mm");
         }
 
         if (line.OffsetWhy.Length > 0 && previous.OffsetWhy != line.OffsetWhy)
@@ -187,7 +187,7 @@ internal sealed class DimLineSnapshots
         double maxMm = UnitManager.FootToWholeMm(line.AlongMax - previous.AlongMax);
         if (Math.Abs(minMm) >= ChangeMinMm || Math.Abs(maxMm) >= ChangeMinMm)
         {
-            parts.Add("Δalong=" + minMm.ToString("+0;-0") + "/" + maxMm.ToString("+0;-0") + "мм");
+            parts.Add("Δalong=" + minMm.ToString("+0;-0") + "/" + maxMm.ToString("+0;-0") + " mm");
         }
 
         if (previous.Weight != line.Weight)

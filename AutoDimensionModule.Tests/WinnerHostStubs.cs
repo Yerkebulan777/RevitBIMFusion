@@ -87,8 +87,8 @@ namespace AutoDimensionModule.Services
             => element switch
             {
                 WeightedBoundaryElement weighted => (weighted.Weight, weighted.Why),
-                null => (BoundaryWeight.Invisible, "скрыт на виде"),
-                _ => (BoundaryWeight.Auxiliary, "не стена: " + element.GetType().Name),
+                null => (BoundaryWeight.Invisible, "hidden in view"),
+                _ => (BoundaryWeight.Auxiliary, "not a wall: " + element.GetType().Name),
             };
     }
 

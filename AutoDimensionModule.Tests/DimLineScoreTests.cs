@@ -140,12 +140,12 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(2.49, 0, 7, 5, "line-score 2.49<2.5 g=2.49 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы)")]
+    [InlineData(2.49, 0, 7, 5, "line-score 2.49<2.5 g=2.49 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total)")]
     [InlineData(2.5, 0, 3.49, 5, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
-    [InlineData(2.5, 1.49, 7, 5, "merge-score 1.49<1.5 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.49 + TextMargin=0; DensityRows=0 (вне суммы)")]
+    [InlineData(2.5, 1.49, 7, 5, "merge-score 1.49<1.5 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.49 + TextMargin=0; DensityRows=0 (not in total)")]
     [InlineData(2.5, 1.5, 7, 10, null)]
     [InlineData(2.5, 1.5, 7, 11, null)]
-    [InlineData(2.5, 1.5, 5, 12.01, "score 9<12.01 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.5 + TextMargin=0; DensityRows=0 (вне суммы) Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
+    [InlineData(2.5, 1.5, 5, 12.01, "score 9<12.01 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.5 + TextMargin=0; DensityRows=0 (not in total) Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
     public void MergeScoreBelowMinimumIsRefused(double gap, double length, double pair, double minScore, string? why)
     {
         DimLineScore score = new DimLineScore(gap, 0, 0, 0, CrowdedCount: 1, CollisionCount: 10) with { Length = length };
@@ -184,7 +184,7 @@ public class DimLineScoreTests
     {
         DimLineScore merge = new DimLineScore(0, 0, 0, 0) with { Proportion = 0.5, Length = 0.5 };
         Assert.Equal(3, merge.Total, 9);
-        Assert.Contains("Proportion=0.5 + Length=0.5 + TextMargin=0; DensityRows=0 (вне суммы)", merge.FormatFactors());
+        Assert.Contains("Proportion=0.5 + Length=0.5 + TextMargin=0; DensityRows=0 (not in total)", merge.FormatFactors());
     }
 
     [Theory]
@@ -289,12 +289,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.6 (g=0.6 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) / 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) len 6000/3000",
+            "#3>#8 winner 3.6 (g=0.6 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total); densityStep ∞) / 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total); densityStep ∞) len 6000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) / 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (вне суммы); densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total); densityStep ∞) / 3.5 (g=0.5 + o=0 + a=0.5 + c=0.5 + d=1 + k=1 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total); densityStep ∞) len 3000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base, Base, 3000, 3000));
 }

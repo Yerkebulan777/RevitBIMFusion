@@ -245,13 +245,13 @@ public class ReferenceLedgerRulesTests
         ChainFact far = small with { PerpMm = 5000 };
         ChainFact crossing = small with { Witnesses = [.. small.Witnesses.Select(static witness => witness with { CrossesLine = true })] };
 
-        Assert.Equal([(0, 1, "покрыта")], ReferenceLedger.DescribeChainCoverage([small, large]));
-        Assert.Equal([(0, 1, "покрыта")], ReferenceLedger.DescribeChainCoverage([through, large]));
-        Assert.Equal([(0, 1, "грань 10@1000 пересекает свою линию, но не линию соседа")], ReferenceLedger.DescribeChainCoverage([crossing, large]));
-        Assert.Equal([(0, 1, "не сосед: поперёк 4850 мм")], ReferenceLedger.DescribeChainCoverage([far, large]));
+        Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([small, large]));
+        Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([through, large]));
+        Assert.Equal([(0, 1, "face 10@1000 crosses its own line but not the neighbor line")], ReferenceLedger.DescribeChainCoverage([crossing, large]));
+        Assert.Equal([(0, 1, "not a neighbor: across 4850 mm")], ReferenceLedger.DescribeChainCoverage([far, large]));
         ChainFact shifted = small with { Witnesses = [small.Witnesses[0] with { AlongMm = 1200 }, small.Witnesses[1]] };
-        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 300 мм; своя: линия -150, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.DescribeChainCoverage([shifted, large]));
-        Assert.Equal([(0, 1, "грань 10@1200 у соседа сдвинута вдоль на -200 мм, поперёк 4850 мм, не сосед; своя: линия 5000, грань поперёк -100..100; соседа: линия 150, грань поперёк -100..100")], ReferenceLedger.DescribeChainCoverage([shifted with { PerpMm = 5000 }, large]));
+        Assert.Equal([(0, 1, "face 10@1200 at neighbor shifted along by -200 mm, across 300 mm; own: line -150, face across -100..100; neighbor: line 150, face across -100..100")], ReferenceLedger.DescribeChainCoverage([shifted, large]));
+        Assert.Equal([(0, 1, "face 10@1200 at neighbor shifted along by -200 mm, across 4850 mm, not a neighbor; own: line 5000, face across -100..100; neighbor: line 150, face across -100..100")], ReferenceLedger.DescribeChainCoverage([shifted with { PerpMm = 5000 }, large]));
     }
 
     [Fact]

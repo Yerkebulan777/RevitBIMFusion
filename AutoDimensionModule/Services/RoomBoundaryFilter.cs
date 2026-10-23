@@ -34,7 +34,7 @@ internal static class RoomBoundaryFilter
             if (maxM2 < double.MaxValue)
             {
                 string skipM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "skip-pairs " + skipM2 + "м²");
+                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "skip-pairs " + skipM2 + " m2");
             }
 
             int[] holes = [.. Enumerable.Range(0, lines.Count).Where(index => lines[index].Weight == BoundaryWeight.RoomHole)];
@@ -66,7 +66,7 @@ internal static class RoomBoundaryFilter
             .Distinct()
             .OrderBy(static id => id)];
         string areaM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + "м²");
+        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + " m2");
 
         List<DimLine> afterPairs = DropSmallPairs(lines, context, stripParallel);
         return [.. RoomLineMerger.MergeInsideRoom(

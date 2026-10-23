@@ -72,7 +72,7 @@ public class GridBoundaryWeightTests
 
         Assert.Equal(BoundaryWeight.Auxiliary, refreshed.Weight);
         Assert.Equal(hostId.Value, refreshed.HostId);
-        Assert.Equal("не стена: Element", refreshed.WeightWhy);
+        Assert.Equal("not a wall: Element", refreshed.WeightWhy);
         Assert.Contains(gridId, refreshed.BoundaryElementIds);
         Assert.Contains(hostId, refreshed.BoundaryElementIds);
     }
@@ -113,7 +113,7 @@ public class GridBoundaryWeightTests
 
         Assert.Equal(BoundaryWeight.Auxiliary, refreshed.Weight);
         Assert.Equal(hostId.Value, refreshed.HostId);
-        Assert.Equal("не стена: Element", refreshed.WeightWhy);
+        Assert.Equal("not a wall: Element", refreshed.WeightWhy);
         Assert.Contains(gridId, refreshed.BoundaryElementIds);
     }
 

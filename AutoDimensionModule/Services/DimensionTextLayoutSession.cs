@@ -101,7 +101,7 @@ internal sealed class DimensionTextLayoutSession(
 
         if (skippedLabels > 0)
         {
-            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), $"Раскладка: пропущено {skippedLabels} подписей в {skippedChains} размерах — недоступны TextPosition или Value.", null);
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), $"Layout: skipped {skippedLabels} labels in {skippedChains} dimensions - TextPosition or Value unavailable.", null);
         }
 
         if (calibration.Chains > 0)
@@ -126,8 +126,8 @@ internal sealed class DimensionTextLayoutSession(
     }
 
     private static string DescribeLayoutCost(long obstacleRejects, long placedChecks, long candidates, int roomQueries, double roomMs) =>
-        $"отказов по препятствию {obstacleRejects}, проверок с текстом {placedChecks}, кандидатов {candidates}, " +
-        $"запросов помещения {roomQueries} ({roomMs.ToString("0", CultureInfo.InvariantCulture)} мс)";
+        $"obstacle rejects {obstacleRejects}, text checks {placedChecks}, candidates {candidates}, " +
+        $"room queries {roomQueries} ({roomMs.ToString("0", CultureInfo.InvariantCulture)} ms)";
 
     internal void MeasureBandLayoutDurations()
     {
@@ -161,20 +161,20 @@ internal sealed class DimensionTextLayoutSession(
             obstacleRejects += result.ObstacleChecks;
             placedChecks += result.PlacedConflictChecks;
             candidates += result.CandidateCount;
-            string name = (band.Key.Room < 0 ? "вне помещений" : band.Key.Room.ToString(CultureInfo.InvariantCulture)) + "/" + band.Key.Axis;
+            string name = (band.Key.Room < 0 ? "outside rooms" : band.Key.Room.ToString(CultureInfo.InvariantCulture)) + "/" + band.Key.Axis;
             times.Add((stopwatch.Elapsed.TotalMilliseconds, name, labels.Count, result.UnresolvedCount));
         }
 
         double[] sorted = [.. times.Select(static time => time.Ms).OrderBy(static ms => ms)];
         double CalculatePercentile(double share) => sorted[Math.Max(0, (int)Math.Ceiling(share * sorted.Length) - 1)];
         string slowest = string.Join("; ", times.OrderByDescending(static time => time.Ms).Take(5)
-            .Select(static time => $"{time.Band} {FormatDuration(time.Ms)} мс ({time.Labels} подп., не разложено {time.Unresolved})"));
-        string message = $"Раскладка по полосам (к шагу 1): полос {times.Count}, подписей {times.Sum(static time => time.Labels)}, " +
-            $"не разложено {times.Sum(static time => time.Unresolved)}; мс на полосу: медиана {FormatDuration(CalculatePercentile(0.5))}, p90 {FormatDuration(CalculatePercentile(0.9))}, " +
-            $"макс {FormatDuration(sorted[^1])}, сумма {FormatDuration(sorted.Sum())}; самые медленные: {slowest}";
+            .Select(static time => $"{time.Band} {FormatDuration(time.Ms)} ms ({time.Labels} labels, unresolved {time.Unresolved})"));
+        string message = $"Band layout (to step 1): bands {times.Count}, labels {times.Sum(static time => time.Labels)}, " +
+            $"unresolved {times.Sum(static time => time.Unresolved)}; ms per band: median {FormatDuration(CalculatePercentile(0.5))}, p90 {FormatDuration(CalculatePercentile(0.9))}, " +
+            $"max {FormatDuration(sorted[^1])}, total {FormatDuration(sorted.Sum())}; slowest: {slowest}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
         string bandCost = DescribeLayoutCost(obstacleRejects, placedChecks, candidates, _roomQueries - queries, _roomQueryTime.Elapsed.TotalMilliseconds - roomMs);
-        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), $"Стоимость раскладки: весь вид — {_solveCost}; сумма полос — {bandCost}", null);
+        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), $"Layout cost: whole view - {_solveCost}; bands total - {bandCost}", null);
 
         static string FormatDuration(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
@@ -254,7 +254,7 @@ internal sealed class DimensionTextLayoutSession(
         {
             message += " " + applied.Message;
         }
-        string body = "## Раскладка текста (" + _pending.Count + ")\n" + message;
+        string body = "## Text layout (" + _pending.Count + ")\n" + message;
         if (logLayoutDetail && LogManager.IsEnabled(LogLevel.Debug))
         {
             body += "\n" + string.Join("\n", DescribeLayoutDecisions(result));
@@ -287,16 +287,16 @@ internal sealed class DimensionTextLayoutSession(
         LayoutLabel label = _pending[i].Label;
         double segMm = UnitManager.FootToMm(label.Length);
         double widthMm = UnitManager.FootToMm(label.Width);
-        string role = $"{trace.Role.Kind} к={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" столбик={trace.Role.StackGroupId}" : string.Empty);
+        string role = $"{trace.Role.Kind} along={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" stack={trace.Role.StackGroupId}" : string.Empty);
         bool fitAlong = LabelClassifier.FitsOnSegment(label)
             && chosen is not null
             && chosen.Row == 0
             && Math.Abs(chosen.AlongShift) > LabelLayoutConfig.GeometryTolerance;
         string place = chosen is null
-            ? "места нет, штатная позиция"
-            : DescribeSlot(chosen) + (fitAlong ? " уехал вдоль" : string.Empty);
+            ? "no space, default position"
+            : DescribeSlot(chosen) + (fitAlong ? " moved along" : string.Empty);
         string neighbors = fitAlong ? DescribeNeighbors(i, placements) : string.Empty;
-        string swap = trace.SwappedWith < 0 ? string.Empty : $"; обмен с {FormatNumber(trace.SwappedWith)}";
+        string swap = trace.SwappedWith < 0 ? string.Empty : $"; swapped with {FormatNumber(trace.SwappedWith)}";
         string rejected = string.Empty;
         if (trace.Rejected.Count > 0)
         {
@@ -304,25 +304,25 @@ internal sealed class DimensionTextLayoutSession(
                 ? $" ({trace.Rejected.Count}/{trace.RejectedCount})"
                 : string.Empty;
             PendingText pending = _pending[i];
-            rejected = $"; отказы{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item =>
+            rejected = $"; rejects{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item =>
             {
                 string blocker = item.Blocker < 0
-                    ? "препятствие " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles.Entries)
-                    : "текст " + FormatNumber(item.Blocker);
+                    ? "obstacle " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles.Entries)
+                    : "text " + FormatNumber(item.Blocker);
                 return $"{DescribeSlot(item.Candidate)} {blocker}";
             }));
         }
 
-        return $"Текст {FormatNumber(i)} {segMm:0}мм шир{widthMm:0}мм {label.CharCount}зн {role}: {place}{neighbors}{swap}; отклонено: препятствие {trace.ByObstacle}, текст {trace.ByPlaced} (своя цепочка {trace.ByPlaced - trace.ByOtherChain}, соседние {trace.ByOtherChain}){rejected}";
+        return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: {place}{neighbors}{swap}; rejected: obstacle {trace.ByObstacle}, text {trace.ByPlaced} (own chain {trace.ByPlaced - trace.ByOtherChain}, other chains {trace.ByOtherChain}){rejected}";
     }
 
     private string FormatNumber(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
 
     private static string DescribeAlongShift(LabelCandidate candidate) =>
-        $"сдвиг {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0}мм";
+        $"shift {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0} mm";
 
     private static string DescribeSlot(LabelCandidate candidate) =>
-        $"ряд{candidate.Row} шаг{candidate.Step} {(candidate.Side > 0 ? "своя" : "обратная")} {DescribeAlongShift(candidate)}{(candidate.OutOfRoom != 0 ? " вне помещения" : string.Empty)}";
+        $"row{candidate.Row} step{candidate.Step} {(candidate.Side > 0 ? "own" : "reverse")} {DescribeAlongShift(candidate)}{(candidate.OutOfRoom != 0 ? " outside room" : string.Empty)}";
 
     private string DescribeNeighbors(int i, LabelCandidate?[] placements)
     {
@@ -343,11 +343,11 @@ internal sealed class DimensionTextLayoutSession(
             }
 
             LabelCandidate? slot = j < placements.Length ? placements[j] : null;
-            string shift = slot is null ? "нет места" : DescribeAlongShift(slot);
-            parts.Add($"[{neighbor}] {UnitManager.FootToMm(_pending[j].Label.Length):0}мм {shift}");
+            string shift = slot is null ? "no space" : DescribeAlongShift(slot);
+            parts.Add($"[{neighbor}] {UnitManager.FootToMm(_pending[j].Label.Length):0} mm {shift}");
         }
 
-        return parts.Count == 0 ? string.Empty : "; соседи: " + string.Join(", ", parts);
+        return parts.Count == 0 ? string.Empty : "; neighbors: " + string.Join(", ", parts);
     }
 
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult applied)
@@ -377,8 +377,8 @@ internal sealed class DimensionTextLayoutSession(
         LabelTrace[] blocked = [.. (result.Traces ?? []).Where((_, i) => i < result.Placements.Length && result.Placements[i] is null)];
         string reasons = blocked.Length == 0
             ? string.Empty
-            : $" (отказы: препятствие {blocked.Sum(static t => t.ByObstacle)}, своя цепочка {blocked.Sum(static t => t.ByPlaced - t.ByOtherChain)}, соседние цепочки {blocked.Sum(static t => t.ByOtherChain)})";
-        return $"Перемещено: {writes}; не размещено: {applied.UnresolvedCount}{reasons}.";
+            : $" (rejects: obstacle {blocked.Sum(static t => t.ByObstacle)}, own chain {blocked.Sum(static t => t.ByPlaced - t.ByOtherChain)}, other chains {blocked.Sum(static t => t.ByOtherChain)})";
+        return $"Moved: {writes}; not placed: {applied.UnresolvedCount}{reasons}.";
     }
 
     private void RegisterSegmentLabels(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
@@ -568,18 +568,18 @@ internal sealed class DimensionTextLayoutSession(
             different += indexed is not null && revit is not null ? 1 : 0;
             if (examples.Count < 8)
             {
-                examples.Add($"{(segment ? "сегмент" : "проба")} ({FormatFeetAsMillimeters(point.X)}, {FormatFeetAsMillimeters(point.Y)}) индекс={FormatRoomId(indexed)} Revit={FormatRoomId(revit)}");
+                examples.Add($"{(segment ? "segment" : "probe")} ({FormatFeetAsMillimeters(point.X)}, {FormatFeetAsMillimeters(point.Y)}) index={FormatRoomId(indexed)} Revit={FormatRoomId(revit)}");
             }
         }
 
-        string message = $"Сверка помещений с GetRoomAtPoint: сегментов {segments}, расхождений {segmentMisses}; " +
-            $"проб {probes} (каждая {ProbeSampleStep}-я), расхождений {probeMisses}; " +
-            $"только индекс {indexOnly}, только Revit {revitOnly}, разные помещения {different}" +
-            (examples.Count == 0 ? string.Empty : "; примеры, мм: " + string.Join("; ", examples));
+        string message = $"Room check with GetRoomAtPoint: segments {segments}, mismatches {segmentMisses}; " +
+            $"probes {probes} (every {ProbeSampleStep}), mismatches {probeMisses}; " +
+            $"index only {indexOnly}, Revit only {revitOnly}, different rooms {different}" +
+            (examples.Count == 0 ? string.Empty : "; examples, mm: " + string.Join("; ", examples));
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
 
         static string FormatFeetAsMillimeters(double feet) => UnitManager.FootToMm(feet).ToString("0", CultureInfo.InvariantCulture);
-        static string FormatRoomId(ElementId? id) => id is null ? "нет" : ElementIdHelper.GetRaw(id).ToString(CultureInfo.InvariantCulture);
+        static string FormatRoomId(ElementId? id) => id is null ? "none" : ElementIdHelper.GetRaw(id).ToString(CultureInfo.InvariantCulture);
     }
 
     private static RoomPointIndex<ElementId> GetRoomIndex()
@@ -674,7 +674,7 @@ internal sealed class DimensionTextLayoutSession(
         List<LabelObstacle> entries = hosts.CollectObstacles(along);
         foreach (TextOutline outline in placedTextOutlines)
         {
-            entries.Add(new LabelObstacle(outline.ToQuad(), $"сохранённый текст размера ElementId={outline.DimensionId}"));
+            entries.Add(new LabelObstacle(outline.ToQuad(), $"saved dimension text ElementId={outline.DimensionId}"));
         }
         var obstacles = new LabelObstacles(entries);
         _obstacles.Add(key, obstacles);

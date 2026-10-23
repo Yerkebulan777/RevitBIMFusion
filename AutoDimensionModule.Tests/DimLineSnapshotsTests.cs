@@ -39,7 +39,7 @@ public class DimLineSnapshotsTests
         {
             snapshots.Capture("next", [line with { PerpOffset = Mm(offset) }]);
             string change = Assert.Single(Assert.Single(snapshots.WritePendingSnapshots(traces)).Lines).Change;
-            Assert.Equal(offset is 3 or 6 ? " Δperp=+3мм" : string.Empty, change);
+            Assert.Equal(offset is 3 or 6 ? " Δperp=+3 mm" : string.Empty, change);
         }
 
         Assert.Empty(snapshots.WritePendingSnapshots(traces));
@@ -160,7 +160,7 @@ public class DimLineSnapshotsTests
         DimLineSnapshots.Batch[] batches = snapshots.WritePendingSnapshots(traces).ToArray();
         string change = Assert.Single(batches[1].Lines).Change;
 
-        Assert.Contains("Δalong=-3/+4мм", change);
+        Assert.Contains("Δalong=-3/+4 mm", change);
         Assert.Contains(line.Weight + "→Auxiliary", change);
         Assert.Contains("dup=2 #8,#9", change);
         Assert.Contains("oppose=loser:10<=winner:20", change);
@@ -174,14 +174,14 @@ public class DimLineSnapshotsTests
         var snapshots = new DimLineSnapshots();
         var traces = new TraceIds();
         DimLine line = Line(traces.Allocate());
-        DimLine shifted = line with { PerpOffset = Mm(300), OffsetWhy = "(база250+зазор50)" };
+        DimLine shifted = line with { PerpOffset = Mm(300), OffsetWhy = "(base250+gap50)" };
         snapshots.Capture("before", [line]);
         snapshots.Capture("offset", [shifted]);
         snapshots.Capture("after", [shifted]);
 
         DimLineSnapshots.Batch[] batches = snapshots.WritePendingSnapshots(traces).ToArray();
 
-        Assert.Equal(" Δperp=+300мм (база250+зазор50)", Assert.Single(batches[1].Lines).Change);
+        Assert.Equal(" Δperp=+300 mm (base250+gap50)", Assert.Single(batches[1].Lines).Change);
         Assert.Empty(Assert.Single(batches[2].Lines).Change);
     }
 

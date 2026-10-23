@@ -197,7 +197,7 @@ internal sealed class LabelTrace
     }
 
     internal static string DescribeSlot(LabelCandidate candidate) =>
-        $"ряд {candidate.Row} шаг {candidate.Step} сторона {candidate.Side} вдоль {Math.Sign(candidate.AlongShift)}";
+        $"row {candidate.Row} step {candidate.Step} side {candidate.Side} along {Math.Sign(candidate.AlongShift)}";
 }
 
 internal sealed record LabelLayoutResult(

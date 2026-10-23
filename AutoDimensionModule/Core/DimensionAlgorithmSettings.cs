@@ -74,13 +74,13 @@ internal sealed class DimensionAlgorithmSettings
     internal string DescribeSettings()
     {
         DimStep[] stages = [.. DimensionSettingsCatalog.Stages.Select(static stage => stage.Step)];
-        static string FormatBoolean(bool value) => value ? "да" : "нет";
+        static string FormatBoolean(bool value) => value ? "yes" : "no";
         static string FormatStageNumbers(IEnumerable<DimStep> steps) =>
-            string.Join(",", steps.Select(DimensionSettingsCatalog.GetStageNumber).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "—";
-        return $"Настройки: выключены {FormatStageNumbers(stages.Where(step => !IsEnabled(step)))}; " +
-            $"отладка {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
-            $"видимость {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
-            $"категории: помещения {FormatBoolean(RoomCategoryShown)}, размеры {FormatBoolean(DimensionsCategoryShown)}.";
+            string.Join(",", steps.Select(DimensionSettingsCatalog.GetStageNumber).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "none";
+        return $"Settings: disabled {FormatStageNumbers(stages.Where(step => !IsEnabled(step)))}; " +
+            $"debug {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
+            $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
+            $"categories: rooms {FormatBoolean(RoomCategoryShown)}, dimensions {FormatBoolean(DimensionsCategoryShown)}.";
     }
 
     public bool AnalysisEnabled { get; set; } = AnalysisThisSession;

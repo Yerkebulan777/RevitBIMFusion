@@ -12,7 +12,7 @@ public static class DimensionHelper
     {
         if (view is null || line is null || references is null || references.Size < 2 || !line.IsBound || line.Length < Epsilon)
         {
-            logger?.LogWarning("Создание размера отменено: некорректные параметры (ссылок: {Count})", references?.Size ?? 0);
+            logger?.LogWarning("Dimension creation cancelled: invalid parameters (references: {Count})", references?.Size ?? 0);
             return null;
         }
 
@@ -29,7 +29,7 @@ public static class DimensionHelper
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger?.LogWarning("Не удалось создать размер: {Message}", ex.Message);
+            logger?.LogWarning("Could not create dimension: {Message}", ex.Message);
             return null;
         }
     }

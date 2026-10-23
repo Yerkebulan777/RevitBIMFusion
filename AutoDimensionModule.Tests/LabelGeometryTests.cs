@@ -126,7 +126,7 @@ public sealed class LabelGeometryTests
 
         string[] names = LabelGeometry.DescribeConflicts([first, second], ["#2@10", "#1@20"], (_, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, obstacles));
 
-        Assert.Equal(["#1@20×#2@10", "#1@20×препятствие", "#2@10×препятствие"], names);
+        Assert.Equal(["#1@20×#2@10", "#1@20×obstacle", "#2@10×obstacle"], names);
         (string[] onlyForecast, string[] onlyFact) = LabelGeometry.CompareConflictSets(["a", "b", "b"], ["b", "c"]);
         Assert.Equal(["a", "b"], onlyForecast);
         Assert.Equal(["c"], onlyFact);
@@ -147,8 +147,8 @@ public sealed class LabelGeometryTests
         LabelCandidate stayed = Box(0, 0, 2, 1);
         LabelCandidate blocker = Box(11, 0, 13, 1);
         LabelCandidate far = Box(30, 0, 32, 1);
-        LabelObstacle wall = new(LabelQuad.FromBox(new XyBox(11.5, -1, 11.6, 2)), "стена ElementId=5");
-        LabelObstacle away = new(LabelQuad.FromBox(new XyBox(50, -1, 51, 2)), "колонна ElementId=6");
+        LabelObstacle wall = new(LabelQuad.FromBox(new XyBox(11.5, -1, 11.6, 2)), "wall ElementId=5");
+        LabelObstacle away = new(LabelQuad.FromBox(new XyBox(50, -1, 51, 2)), "column ElementId=6");
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 10, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, 0.1);
         LayoutLabel[] inputs = [label, label, label];
@@ -158,11 +158,11 @@ public sealed class LabelGeometryTests
         var fact = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [stayed, blocker, far], [false, true, false], [[wall, away], [], []], inputs, [factTrace, new LabelTrace { Rank = 0 }, null]);
 
         Assert.Equal(
-            ["#48@3412 ряд 0 шаг 3 сторона 1 вдоль 0: подписи факта #468@100; препятствия стена ElementId=5; отказ факта в этом слоте: подпись #468@100 (порядок 0, итог ряд 0 шаг 0 сторона 1 вдоль 0); порядок прогноз 1, факт 2; в помещении прогноз да, факт да"],
+            ["#48@3412 row 0 step 3 side 1 along 0: fact labels #468@100; obstacles wall ElementId=5; fact reject in this slot: label #468@100 (rank 0, result row 0 step 0 side 1 along 0); rank forecast 1, fact 2; in room forecast yes, fact yes"],
             LabelGeometry.FindLabelsPlacedOnlyInForecast(forecast, fact));
         (int count, string[] lines) = LabelGeometry.DescribeInputDifferences(forecast, fact, max: 5);
         Assert.Equal(1, count);
-        Assert.Equal(["#48@3412: прогноз порядок 1, роль Fit к=None на линии None, помещение любое, препятствий 0; факт порядок 2, роль Fit к=None на линии None, помещение любое, препятствий 2"], lines);
+        Assert.Equal(["#48@3412: forecast rank 1, role Fit along=None on line None, room any, obstacles 0; fact rank 2, role Fit along=None on line None, room any, obstacles 2"], lines);
     }
 
     [Fact]
@@ -178,10 +178,10 @@ public sealed class LabelGeometryTests
         (int count, string[] lines) = LabelGeometry.DescribePlacementDifferences(forecast, fact, max: 1);
 
         Assert.Equal(2, count);
-        Assert.StartsWith("#1@10: порядок прогноз 0, факт 0;", Assert.Single(lines));
-        Assert.Contains("ряд 0 шаг 0", lines[0]);
-        Assert.Contains("ряд 1 шаг 1", lines[0]);
-        Assert.Contains("отказ факта в прогнозном слоте: слот не проверялся", lines[0]);
+        Assert.StartsWith("#1@10: rank forecast 0, fact 0;", Assert.Single(lines));
+        Assert.Contains("row 0 step 0", lines[0]);
+        Assert.Contains("row 1 step 1", lines[0]);
+        Assert.Contains("fact reject in forecast slot: slot not checked", lines[0]);
     }
 
     [Theory]
@@ -209,7 +209,7 @@ public sealed class LabelGeometryTests
         LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(label);
         LabelCandidate chosen = snapshot with { Position = new LabelPoint(0.5, 2), Row = 1, Step = 2, Side = -1 };
 
-        Assert.Equal("штатно 0.00/304.80 → 152.40/609.60 ряд 1 шаг 2 сторона -1", LabelGeometry.DescribePlacement(label, snapshot, chosen));
+        Assert.Equal("default 0.00/304.80 -> 152.40/609.60 row 1 step 2 side -1", LabelGeometry.DescribePlacement(label, snapshot, chosen));
     }
 
     private static LabelCandidate Box(double minX, double minY, double maxX, double maxY)

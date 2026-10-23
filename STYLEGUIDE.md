@@ -323,6 +323,7 @@ _logger.LogInformation("Sheets: {SheetList}", sb.ToString());
 
 - Levels: `LogDebug` — trace data, internal state. `LogInformation` — observable progress, successful operations that matter to operators. `LogWarning` — recoverable issues, degraded mode. `LogError` — failures requiring attention; always include the exception when available.
 - One log per operation at the highest relevant level — do NOT duplicate the same event up the call stack.
+- **Log text is plain, concise English** — what happened, why, ids and counts. Runtime logs are read by support, not shown in the UI, so they stay English while UI strings, dialogs and reports stay Russian. Units: `mm`, `m2`, `ms`; separators/arrows: `->`, `x`, `<=`, `>=`. No verbose duplicated Russian diagnostics in log paths.
 
 ## Error Handling
 

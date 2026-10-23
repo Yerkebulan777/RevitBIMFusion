@@ -99,7 +99,7 @@ internal readonly record struct DimLineScore(
             + " + c=" + FormatValue(Center) + " + d=" + FormatValue(Density)
             + " + k=" + FormatValue(Collision)
             + " + Proportion=" + FormatValue(Proportion) + " + Length=" + FormatValue(Length) + " + TextMargin=" + FormatValue(TextMargin)
-            + "; DensityRows=" + FormatValue(DensityRows) + " (вне суммы)";
+            + "; DensityRows=" + FormatValue(DensityRows) + " (not in total)";
 
     internal static string FormatComparison(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
     {

@@ -65,12 +65,12 @@ public sealed class WallBetweenScoreTests
         Assert.Contains(" + WallBetween=-1", score.FormatFactors());
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
-        string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Коэффициенты"));
+        string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Factors"));
         foreach (string label in new[] { "g=", "o=", "a=", "c=", "d=", "k=", "Rooms=", "Proportion=", "Unique=", "Overlap=", "Shift=", "Length=", "Proximity=", "DensityRows=", "TextMargin=", "Collinearity=", "Common=", "faces=", "WallBetween=", "ReachShare=" })
         {
             Assert.Contains(label, legend);
         }
-        Assert.Contains("вне суммы", legend);
+        Assert.Contains("not in total", legend);
     }
 
     [Theory]

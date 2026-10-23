@@ -43,8 +43,8 @@ internal static class RoomLineMerger
     private static List<DimLine> MergeByPriority(IEnumerable<DimLine> scored, double padFt, DimLineContext context)
     {
         const string style = DimLineStyles.CrossMerge;
-        DimLineJournal.LogStageMessage(style, "Коэффициенты (больше — лучше): линия g=зазор вперёд o=близость к своей стене (без своих стен 0) a=площадь c=центр d=плотность k=коллизии Proportion=золотое сечение просвета Length=длина TextMargin=запас текста DensityRows=ряды (вне суммы); "
-            + "пара Rooms=комнаты Overlap=перекрытие Shift=нормали Proximity=близость Collinearity=коллинеарность Common=общие опоры, max(faces=доля общих граней, bonus=общие элементы W/(W+1); W=сумма(n-1), n=живые параллельные линии) WallBetween=стены между (+1 нет, 0, -1 перекрытие больше порога) Unique=уникальность граней результата (доля, нет уникальных — 0); ReachShare=охват");
+        DimLineJournal.LogStageMessage(style, "Factors (higher is better): line g=front gap o=own wall proximity (0 without own walls) a=area c=center d=density k=collisions Proportion=clearance ratio Length=length TextMargin=text margin DensityRows=rows (not in total); "
+            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements W/(W+1); W=sum(n-1), n=live parallel lines) WallBetween=walls between (+1 none, 0, -1 overlap over threshold) Unique=unique faces of the result (share, 0 if none); ReachShare=reach");
         List<DimLine> lines = [.. OrderMergeCandidates(scored)];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);

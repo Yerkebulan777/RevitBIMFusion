@@ -75,11 +75,11 @@ Revit-симулятор — `Services/DimensionPlan.Simulator`; подписи 
 
 ## Журнал 13 (при отладке этапа 13)
 
-- `plan axis +k: причина` — почему ось не подошла; `plan: ось +k` — принятый ход.
-- `plan pair: …` / `отказ по виду` — проход пар.
-- `План размещения: …` — цепочки, группы, куски, сдвинутые оси, пробные раскладки и мс на раскладку, отсевы по `X/H`, `весь вид U C X H M → …, план принят | откат | без изменений`, остановки, время ключа, запросы помещения.
-- `План размещения, сверка: прогноз U …, подписей …, R0 …; факт …` — после `CalculateTextLayout`. При отличии `C` — `План размещения, C: только в прогнозе … ; только в факте …` (до 10 пар). `План размещения, позиции прогноз/факт` — первые 10 различий по порядку обработки. `План размещения, после Apply` — подтверждённые по прочитанным позициям `U/C`, число непрочитанных и `plan-regress`.
-- `plan не размещено: #id (ось +k из +n) подписей m ← #блокер …` — кто кому мешает после плана.
+- `plan axis +0.5: <reason>` — почему ось не подошла; `plan: axis +k rows (mm); group …; stop=…` — принятый ход.
+- `plan pair: …` / `view reject with #id` — проход пар.
+- `Placement: chains …, R0 …, groups …, axes moved …, trial layouts … of … (… ms per layout), screens …, of them without X/H layout …, worst rank of accepted move in screens …; whole view U C X H M -> …, plan accepted | rollback | unchanged; stops: …, key time, ms: …, room point queries … in … ms, groups … Pieces (chains: median …, max …; neighbors max …)`.
+- `Placement check: forecast U …, C …, labels …, R0 …; actual U …, C …, labels …, R0 … [ - mismatch (plan-regress)]` — после `CalculateTextLayout`. При отличии `C` — `Placement C: forecast only … - …; actual only … - …` (до 10 пар). `Placement, positions differ forecast/actual` — первые 10 различий по порядку обработки. `Placement, label placed only in forecast` — подтверждённые по прочитанным позициям `U/C`, число непрочитанных и `plan-regress`.
+- `not placed: #id (axis +k of +n) labels m <- #blocker …` — кто кому мешает после плана.
 
 ## Настройки
 

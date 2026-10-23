@@ -24,18 +24,18 @@ public static class PlanDimensionCoordinator
     public static DimensionResult DimensionPlanView(ViewPlan view)
     {
         Document doc = view.Document;
-        _logger.LogInformation("Вид {ViewId}: «{ViewName}», масштаб 1:{Scale}.", view.Id, view.Name, view.Scale);
+        _logger.LogInformation("View {ViewId}: {ViewName}, scale 1:{Scale}.", view.Id, view.Name, view.Scale);
         List<DimensionType> dimensionTypes = CollectLinearDimensionTypes(doc);
 
         if (dimensionTypes.Count == 0)
         {
-            return ReportFailure("Не удалось найти ни одного типа для линейных размеров.");
+            return ReportFailure("No linear dimension type found.");
         }
 
         DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         if (FindSavedTypes(dimensionTypes, algorithm) is not (DimensionType horizontalType, DimensionType verticalType))
         {
-            return ReportFailure("Выберите типы размеров: AUTODIM → Settings.");
+            return ReportFailure("Choose dimension types: AUTODIM > Settings.");
         }
 
         var run = new PlanViewRun(
@@ -106,7 +106,7 @@ public static class PlanDimensionCoordinator
             prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss, reference.Selected.UsesParallelFallback);
             if (decision.References.ExcludedFaces.Length > 0)
             {
-                DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: исключено кандидатов граней " + decision.References.ExcludedFaces.Length);
+                DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: excluded face candidates " + decision.References.ExcludedFaces.Length);
             }
 
             if (filterEnabled && decision.Removal is DuplicateLineFilter.Removal removal)
@@ -165,8 +165,8 @@ public static class PlanDimensionCoordinator
             return;
         }
 
-        string reason = removal.Similar ? "похожая линия, все грани у победителя"
-            : removal.SameFaces ? "одинаковые грани, меньший общий счёт" : "меньше граней, покрытых частями нескольких линий";
+        string reason = removal.Similar ? "similar line, winner has all faces"
+            : removal.SameFaces ? "same faces, lower total score" : "fewer faces covered by parts of several lines";
         string total = lines[index].Score!.Value.Total.ToString("G17", CultureInfo.InvariantCulture);
         string covering = string.Join("; ", removal.CoveringLines.Select(DescribeCoveringLine));
         DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[index].TraceId + " remove: " + reason + " L=" + total + "; " + covering);
@@ -182,23 +182,23 @@ public static class PlanDimensionCoordinator
     {
         Document doc = view.Document;
         PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
-            "Геометрия плана",
+            "Plan geometry",
             () => PlanHostSnapshot.CaptureVisibleHosts(view, run.CutZ));
         using PlanHostSnapshot snapshot = hosts;
         IList<Element> collected = DimensionRunProfile.MeasureDuration(
-            "Сбор элементов вида",
+            "View elements",
             () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
         List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
         var traceIds = new TraceIds();
         List<DimLine> perimeterLines = DimensionRunProfile.MeasureDuration(
-            "Периметр",
+            "Perimeter",
             () => BuildPerimeter(view, collected, hosts, thickWalls, traceIds).ToList());
         if (perimeterLines.Count == 0)
         {
-            return ReportFailure("Не найден наружный периметр.");
+            return ReportFailure("No outer perimeter found.");
         }
 
-        string failure = "Не удалось зафиксировать транзакцию размеров.";
+        string failure = "Could not commit the dimension transaction.";
         LabelViewApplyResult textResult = LabelApply.SummarizeResults([], abortTransaction: false);
         List<(DimLine Source, Dimension Dimension)> created = [];
         Dictionary<ElementId, List<LabelFact>> labels = [];
@@ -208,13 +208,13 @@ public static class PlanDimensionCoordinator
         int foreign = ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view);
         if (foreign > 0 && !ConfirmForeignDimensionDeletion(foreign))
         {
-            return ReportFailure($"Отменено: на виде {foreign} линейных размеров не от AUTODIM.");
+            return ReportFailure($"Cancelled: {foreign} linear dimensions on the view are not from AUTODIM.");
         }
 
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
             {
                 List<TextOutline> lockedOutlines = DimensionRunProfile.MeasureDuration(
-                    "Удаление прошлых авторазмеров",
+                    "Delete previous AUTODIM",
                     () => TransactionHelper.CreateTransaction(
                         doc,
                         "Delete Previous AUTODIM",
@@ -240,7 +240,7 @@ public static class PlanDimensionCoordinator
                     }
 
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
-                        "Обработка линий помещений",
+                        "Room lines",
                         () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStageTitle(DimStep.DupRef),
@@ -270,12 +270,12 @@ public static class PlanDimensionCoordinator
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
                     }))
                 {
-                    failure = "Не удалось зафиксировать линии этапов.";
+                    failure = "Could not commit stage lines.";
                     return false;
                 }
 
                 DimensionTextLayoutSession textLayout = DimensionRunProfile.MeasureDuration(
-                    "Создание размеров",
+                    "Create dimensions",
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
                     {
                         DimStyleToggle.SetShown(view, DimStyleToggle.GetDimensionsCategory(doc), shown: true);
@@ -283,7 +283,7 @@ public static class PlanDimensionCoordinator
                         _ = TextShiftHelper.TryEnableTypeLeader(run.VerticalType);
 
                         DimensionPlacementResult placement = DimensionRunProfile.MeasureDuration(
-                            "Размерные цепочки",
+                            "Dimension chains",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
                         created = placement.Created;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
@@ -292,11 +292,11 @@ public static class PlanDimensionCoordinator
                         DimLineJournal.CaptureSnapshot(DimLineStyles.Text, roomLines, perimeterLines);
                         DimLineJournal.DrawLines(doc, view, [], traceIds, run);
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
-                        DimensionRunProfile.MeasureDuration("Чтение размерного текста", session.CaptureTextPositions);
+                        DimensionRunProfile.MeasureDuration("Read dimension text", session.CaptureTextPositions);
                         return session;
                     }));
 
-                LabelLayoutResult solved = DimensionRunProfile.MeasureDuration("Поиск позиций текста", textLayout.CalculateTextLayout);
+                LabelLayoutResult solved = DimensionRunProfile.MeasureDuration("Find text positions", textLayout.CalculateTextLayout);
                 if (planForecast is (PlanKey expected, int expectedLabels, ChainFact[] r0Chains, ConflictReport expectedConflicts))
                 {
                     HashSet<PlanMeasure> r0Expected = PlanCoverage.CollectMeasuredPairs(r0Chains);
@@ -304,13 +304,13 @@ public static class PlanDimensionCoordinator
                     PlanMeasure[] lost = PlanCoverage.FindLostMeasures(r0Expected, PlanCoverage.CollectMeasuredPairs(landed));
                     ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
                     _logger.LogInformation(
-                        "План размещения, сверка: прогноз U {ForecastU}, C {ForecastC}, подписей {ForecastLabels}, R0 {ForecastR0}; факт U {FactU}, C {FactC}, подписей {FactLabels}, R0 {FactR0}{Regress}.",
+                        "Placement check: forecast U {ForecastU}, C {ForecastC}, labels {ForecastLabels}, R0 {ForecastR0}; actual U {FactU}, C {FactC}, labels {FactLabels}, R0 {FactR0}{Regress}.",
                         expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length, r0Expected.Count - lost.Length,
-                        solved.UnresolvedCount != expected.U || solved.Placements.Length != expectedLabels || lost.Length > 0 ? " — расхождение (plan-regress)" : string.Empty);
+                        solved.UnresolvedCount != expected.U || solved.Placements.Length != expectedLabels || lost.Length > 0 ? " - mismatch (plan-regress)" : string.Empty);
                     if (lost.Length > 0)
                     {
                         _logger.LogWarning(
-                            "План размещения: после NewDimension потеряно R0 {Lost} из {Total}:{Measures}",
+                            "Placement: R0 lost after NewDimension {Lost} of {Total}:{Measures}",
                             lost.Length, r0Expected.Count, string.Concat(lost.Take(10).Select(measure => Environment.NewLine + PlanCoverage.DescribeLostMeasure(measure, r0Chains, landed))));
                     }
 
@@ -318,26 +318,26 @@ public static class PlanDimensionCoordinator
                     if (onlyForecast.Length + onlyFact.Length > 0)
                     {
                         _logger.LogInformation(
-                            "План размещения, C: только в прогнозе {OnlyForecast} — {ForecastPairs}; только в факте {OnlyFact} — {FactPairs}.",
+                            "Placement C: forecast only {OnlyForecast} - {ForecastPairs}; actual only {OnlyFact} - {FactPairs}.",
                             onlyForecast.Length, string.Join(", ", onlyForecast.Take(10)), onlyFact.Length, string.Join(", ", onlyFact.Take(10)));
-                        string[] names = [.. onlyForecast.Concat(onlyFact).SelectMany(static pair => pair.Split('×')).Where(static name => name != "препятствие").Distinct().OrderBy(static name => name, StringComparer.Ordinal).Take(12)];
+                        string[] names = [.. onlyForecast.Concat(onlyFact).SelectMany(static pair => pair.Split('×')).Where(static name => name != "obstacle").Distinct().OrderBy(static name => name, StringComparer.Ordinal).Take(12)];
                         _logger.LogInformation(
-                            "План размещения, C, подписи (вдоль/поперёк от середины сегмента, мм):{Labels}",
-                            string.Concat(names.Select(name => Environment.NewLine + name + ": прогноз " + (expectedConflicts.Labels.TryGetValue(name, out string? planned) ? planned : "нет")
-                                + "; факт " + (factConflicts.Labels.TryGetValue(name, out string? actual) ? actual : "нет"))));
+                            "Placement C, labels (along/across from segment middle, mm):{Labels}",
+                            string.Concat(names.Select(name => Environment.NewLine + name + ": forecast " + (expectedConflicts.Labels.TryGetValue(name, out string? planned) ? planned : "none")
+                                + "; actual " + (factConflicts.Labels.TryGetValue(name, out string? actual) ? actual : "none"))));
                     }
 
                     string[] counts = LabelGeometry.DescribeChainCountDifferences(expectedConflicts.Names, factConflicts.Names);
                     if (counts.Length > 0)
                     {
-                        _logger.LogInformation("План размещения, подписей по цепочкам (прогноз→факт): {Counts}.", string.Join(", ", counts));
+                        _logger.LogInformation("Placement, labels per chain (forecast->actual): {Counts}.", string.Join(", ", counts));
                     }
 
                     (int inputDiffs, string[] inputLines) = LabelGeometry.DescribeInputDifferences(expectedConflicts, factConflicts, max: 20);
                     if (inputDiffs > 0)
                     {
                         _logger.LogInformation(
-                            "План размещения, входы раскладки прогноз/факт различаются у {Count} подписей (первые по порядку прогноза):{Labels}",
+                            "Placement, layout inputs differ forecast/actual for {Count} labels (first in forecast order):{Labels}",
                             inputDiffs, string.Concat(inputLines.Select(static line => Environment.NewLine + line)));
                     }
 
@@ -345,7 +345,7 @@ public static class PlanDimensionCoordinator
                     if (placementDiffs > 0)
                     {
                         _logger.LogInformation(
-                            "План размещения, позиции прогноз/факт различаются у {Count} подписей (первые по порядку прогноза):{Labels}",
+                            "Placement, positions differ forecast/actual for {Count} labels (first in forecast order):{Labels}",
                             placementDiffs, string.Concat(placementLines.Select(static line => Environment.NewLine + line)));
                     }
 
@@ -353,14 +353,14 @@ public static class PlanDimensionCoordinator
                     if (onlyPlanned.Length > 0)
                     {
                         _logger.LogInformation(
-                            "План размещения, подпись размещена только в прогнозе — что в факте пересекает её прогнозную рамку:{Labels}",
+                            "Placement, label placed only in forecast - what crosses its forecast frame in the actual layout:{Labels}",
                             string.Concat(onlyPlanned.Select(static line => Environment.NewLine + line)));
                     }
                 }
                 if (algorithm.AnalysisEnabled)
                 {
-                    DimensionRunProfile.MeasureDuration("Раскладка по полосам (замер)", textLayout.MeasureBandLayoutDurations);
-                    DimensionRunProfile.MeasureDuration("Сверка помещений", textLayout.VerifyRooms);
+                    DimensionRunProfile.MeasureDuration("Band layout timing", textLayout.MeasureBandLayoutDurations);
+                    DimensionRunProfile.MeasureDuration("Room check", textLayout.VerifyRooms);
                 }
 
                 if (algorithm.DebugEnabled[DimStep.Analysis])
@@ -369,7 +369,7 @@ public static class PlanDimensionCoordinator
                 }
 
                 textResult = DimensionRunProfile.MeasureDuration(
-                    "Применение позиций текста",
+                    "Apply text positions",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
                         LabelViewApplyResult applied = textLayout.ApplyTextPositions(solved);
@@ -377,10 +377,10 @@ public static class PlanDimensionCoordinator
                         {
                             (int confirmedU, int confirmedC, int unread) = textLayout.MeasureAppliedLayout(solved, applied);
                             _logger.LogInformation(
-                                "План размещения, после Apply: прогноз U {ForecastU}, C {ForecastC}; подтверждено по прочитанным позициям U {ConfirmedU}, C {ConfirmedC}, не прочитано {Unread}{Abort}{Regress}.",
+                                "Placement after Apply: forecast U {ForecastU}, C {ForecastC}; confirmed from read positions U {ConfirmedU}, C {ConfirmedC}, unread {Unread}{Abort}{Regress}.",
                                 planned.U, planned.C, confirmedU, confirmedC, unread,
-                                applied.AbortTransaction ? ", Apply отменён" : string.Empty,
-                                confirmedU > planned.U || confirmedC > planned.C ? " — хуже прогноза (plan-regress)" : string.Empty);
+                                applied.AbortTransaction ? ", Apply cancelled" : string.Empty,
+                                confirmedU > planned.U || confirmedC > planned.C ? " - worse than forecast (plan-regress)" : string.Empty);
                         }
                         if (algorithm.DebugEnabled[DimStep.Text])
                         {
@@ -400,14 +400,14 @@ public static class PlanDimensionCoordinator
         {
             if (textContourLineCount > 0)
             {
-                DimLineJournal.LogStageMessage(DimLineStyles.Text, "Созданы линии контуров эталона: " + textContourLineCount + ".");
+                DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + textContourLineCount + ".");
             }
 
             _ = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
                 DimStyleToggle.SetShown(view, DimStyleToggle.GetDimensionsCategory(doc), algorithm.DimensionsCategoryShown));
             if (algorithm.AnalysisEnabled)
             {
-                DimensionRunProfile.MeasureDuration("Анализ размеров", () => DimensionAnalysisCollector.WriteReport(
+                DimensionRunProfile.MeasureDuration("Dimension analysis", () => DimensionAnalysisCollector.WriteReport(
                     view, new DimensionAnalysisCollector.RunData(created, labels, forecast, run.CutZ,
                         algorithm.DebugEnabled[DimStep.Analysis], algorithm.Shown[DimStep.Analysis])));
             }
@@ -422,20 +422,20 @@ public static class PlanDimensionCoordinator
     {
         if (retries.Tried > 0)
         {
-            _logger.LogWarning("Оси: повтор размера со ссылкой элемента оси — цепочек {Tried}, помогло {Helped}.", retries.Tried, retries.Helped);
+            _logger.LogWarning("Grids: dimension retry with element reference - chains {Tried}, helped {Helped}.", retries.Tried, retries.Helped);
         }
 
         int requested = grids.Values.Sum(static count => count.Requested);
         int accepted = grids.Values.Sum(static count => count.Accepted);
         string lines = string.Concat(grids.Select(pair => Environment.NewLine + pair.Key + " " + pair.Value.Accepted + "/" + pair.Value.Requested
             + (notes.TryGetValue(pair.Key, out string? note) ? " " + note : string.Empty)));
-        _logger.Log(accepted < requested ? LogLevel.Warning : LogLevel.Information, "Оси в размерах: принято ссылок {Accepted} из {Requested}:{Grids}", accepted, requested, lines);
+        _logger.Log(accepted < requested ? LogLevel.Warning : LogLevel.Information, "Grids in dimensions: accepted {Accepted} of {Requested} references:{Grids}", accepted, requested, lines);
     }
 
     private static void LogLinesFingerprint(IReadOnlyList<DimLine> rooms, IReadOnlyList<DimLine> perimeter)
     {
         uint hash = DimLineLogText.CalculateFingerprint(rooms.Concat(perimeter));
-        _logger.LogInformation("Линии после отбора: помещения {Rooms}, периметр {Perimeter}, отпечаток {Hash:X8}.", rooms.Count, perimeter.Count, hash);
+        _logger.LogInformation("Lines after selection: rooms {Rooms}, perimeter {Perimeter}, fingerprint {Hash:X8}.", rooms.Count, perimeter.Count, hash);
     }
 
     private static bool ConfirmForeignDimensionDeletion(int count)
@@ -466,7 +466,7 @@ public static class PlanDimensionCoordinator
         (IReadOnlyList<ElementId>? elementIds, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? rawWallSegments, IReadOnlyList<GeometryUtils.WallContourSourceSegment>? columnAxisSegments, GridFloodFill? floodGrid) = PerimeterElementFinder.FindPerimeterElements(collected, hosts.CutElevation);
         if (floodGrid is not null)
         {
-            DimensionRunProfile.AddEntry("Сетка: " + floodGrid.Cols + "×" + floodGrid.Rows + " ячеек");
+            DimensionRunProfile.AddEntry("Grid: " + floodGrid.Cols + "x" + floodGrid.Rows + " cells");
         }
 
         if (elementIds.Count == 0)

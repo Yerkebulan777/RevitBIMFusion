@@ -334,44 +334,44 @@ internal static class ReferenceLedger
                 {
                     WitnessFact near = other.Witnesses.Where(found => found.HostId == witness.HostId)
                         .OrderBy(found => Math.Abs(found.AlongMm - witness.AlongMm)).First();
-                    return "грань " + FormatWitness(witness) + " у соседа сдвинута вдоль на " + FormatMillimeters(near.AlongMm - witness.AlongMm) + " мм, поперёк "
-                        + FormatMillimeters(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм" + (DimensionAnalysis.AreNeighboringChains(chain, other) ? "" : ", не сосед")
-                        + "; своя: " + DescribeWitnessSide(chain, witness) + "; соседа: " + DescribeWitnessSide(other, near);
+                    return "face " + FormatWitness(witness) + " at neighbor shifted along by " + FormatMillimeters(near.AlongMm - witness.AlongMm) + " mm, across "
+                        + FormatMillimeters(Math.Abs(chain.PerpMm - other.PerpMm)) + " mm" + (DimensionAnalysis.AreNeighboringChains(chain, other) ? "" : ", not a neighbor")
+                        + "; own: " + DescribeWitnessSide(chain, witness) + "; neighbor: " + DescribeWitnessSide(other, near);
                 }
             }
 
             if (!DimensionAnalysis.AreNeighboringChains(chain, other))
             {
-                return "не сосед: поперёк " + FormatMillimeters(Math.Abs(chain.PerpMm - other.PerpMm)) + " мм";
+                return "not a neighbor: across " + FormatMillimeters(Math.Abs(chain.PerpMm - other.PerpMm)) + " mm";
             }
 
             WitnessFact[] crossing = [.. chain.Witnesses.Where(witness => !IsWitnessCovered(witness, chain, other))];
             if (crossing.Length > 0)
             {
-                return "грань " + FormatWitness(crossing[0]) + " пересекает свою линию, но не линию соседа";
+                return "face " + FormatWitness(crossing[0]) + " crosses its own line but not the neighbor line";
             }
 
             if (IsProtectedFrom(chain, other))
             {
-                return "защищённый периметр";
+                return "protected perimeter";
             }
 
             if (other.Witnesses.Count == chain.Witnesses.Count
                 && !DimensionAnalysis.HasLowerPriority(chain, chain.Density, other, other.Density))
             {
-                return "наборы равны, цепочка сильнее";
+                return "same sets, chain is stronger";
             }
 
-            return "покрыта";
+            return "covered";
         }
 
         static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
 
         // По линии, протяжённости грани поперёк и помещению видно, с какой стороны стены грань.
         static string DescribeWitnessSide(ChainFact chain, WitnessFact witness)
-            => "линия " + FormatMillimeters(chain.PerpMm) + ", грань поперёк " + FormatMillimeters(witness.PerpMinMm) + ".." + FormatMillimeters(witness.PerpMaxMm)
-                + (witness.CrossesLine ? ", пересекает линию" : "") + (witness.IsCorner ? ", угол" : "")
-                + (chain.Room.Length == 0 ? "" : ", помещение " + chain.Room);
+            => "line " + FormatMillimeters(chain.PerpMm) + ", face across " + FormatMillimeters(witness.PerpMinMm) + ".." + FormatMillimeters(witness.PerpMaxMm)
+                + (witness.CrossesLine ? ", crosses line" : "") + (witness.IsCorner ? ", corner" : "")
+                + (chain.Room.Length == 0 ? "" : ", room " + chain.Room);
 
         static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
     }

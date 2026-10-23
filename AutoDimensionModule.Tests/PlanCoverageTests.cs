@@ -64,8 +64,8 @@ public class PlanCoverageTests
         ChainFact after = Chain(1, 0, Face(0, 1), Face(150, 3), Face(300, 2)) with { TraceId = 666 };
         PlanMeasure lost = Assert.Single(PlanCoverage.FindLostMeasures(PlanCoverage.CollectMeasuredPairs([before]), PlanCoverage.CollectMeasuredPairs([after])));
 
-        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 в #666 [— | 3@150]; 2@300 в #666 [3@150 | —]", PlanCoverage.DescribeLostMeasure(lost, [before], [after]));
-        Assert.Equal("H 1@0–2@300: R0 #663; факт: 1@0 нет; 2@300 нет", PlanCoverage.DescribeLostMeasure(lost, [before], []));
+        Assert.Equal("H 1@0–2@300: R0 #663; fact: 1@0 in #666 [none | 3@150]; 2@300 in #666 [3@150 | none]", PlanCoverage.DescribeLostMeasure(lost, [before], [after]));
+        Assert.Equal("H 1@0–2@300: R0 #663; fact: 1@0 none; 2@300 none", PlanCoverage.DescribeLostMeasure(lost, [before], []));
     }
 
     private static ChainFact Chain(double dx, double dy, params WitnessFact[] witnesses)

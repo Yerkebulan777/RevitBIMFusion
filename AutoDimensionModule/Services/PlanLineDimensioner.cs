@@ -267,7 +267,7 @@ internal static class PlanLineDimensioner
     private static Dimension? LogCreationFailure(View view, List<Reference> references, int traceId)
     {
         _logger.LogWarning(
-            "Цепочка #{Trace} не создана: исключение каждой привязки не помогло. Привязок: {Count} ({Hosts}).",
+            "Chain #{Trace} not created: dropping each reference did not help. References: {Count} ({Hosts}).",
             traceId,
             references.Count,
             FailureService.DescribeReferences(view.Document, references));
@@ -327,7 +327,7 @@ internal static class PlanLineDimensioner
         {
             if (DimLineJournal.IsDebugEnabled(DimStep.Dimensions))
             {
-                failureLogger?.LogDebug("Попытка отклонена: нулевой или отрицательный размер. Привязок: {Count}.", references.Count);
+                failureLogger?.LogDebug("Attempt rejected: zero or negative size. References: {Count}.", references.Count);
             }
 
             return null;
@@ -452,7 +452,7 @@ internal static class PlanLineDimensioner
             View = view,
         };
 
-        string state = $"«{grid.Name}» концы {DescribeGridExtent(grid, DatumEnds.End0, view)}/{DescribeGridExtent(grid, DatumEnds.End1, view)} скрыта {(grid.IsHidden(view) ? "да" : "нет")}";
+        string state = $"\"{grid.Name}\" ends {DescribeGridExtent(grid, DatumEnds.End0, view)}/{DescribeGridExtent(grid, DatumEnds.End1, view)} hidden {(grid.IsHidden(view) ? "yes" : "no")}";
         GeometryElement? geometry;
         try
         {
@@ -460,13 +460,13 @@ internal static class PlanLineDimensioner
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Ось {GridId} пропущена: геометрия недоступна.", grid.Id);
-            return (null, state + "; геометрия недоступна");
+            _logger.LogWarning(ex, "Grid {GridId} skipped: geometry unavailable.", grid.Id);
+            return (null, state + "; geometry unavailable");
         }
 
         if (geometry is null)
         {
-            return (null, state + "; геометрии нет");
+            return (null, state + "; no geometry");
         }
 
         GeometryObject[] objects = [.. geometry];
@@ -475,11 +475,11 @@ internal static class PlanLineDimensioner
         {
             if (objects[i] is Line { Reference: { } lineReference })
             {
-                return (lineReference, $"{state}; геометрия [{kinds}], выбран {i}, ref {lineReference.ConvertToStableRepresentation(grid.Document)}");
+                return (lineReference, $"{state}; geometry [{kinds}], selected {i}, ref {lineReference.ConvertToStableRepresentation(grid.Document)}");
             }
         }
 
-        return (null, $"{state}; геометрия [{kinds}], линии со ссылкой нет");
+        return (null, $"{state}; geometry [{kinds}], no line with reference");
     }
 
     private static string DescribeGridExtent(Grid grid, DatumEnds end, View view)
@@ -617,7 +617,7 @@ internal static class PlanLineDimensioner
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Стена {WallId}: грани прочитаны частично. Привязок: {Count}.", wall.Id, result.Count);
+            _logger.LogWarning(ex, "Wall {WallId}: faces read partially. References: {Count}.", wall.Id, result.Count);
         }
 
         return result;

@@ -289,7 +289,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             }
 
             _footprints[i] ??= GetHostFootprints(i);
-            string source = $"{(host.IsWall ? "стена" : "колонна")} ElementId={host.Id}";
+            string source = $"{(host.IsWall ? "wall" : "column")} ElementId={host.Id}";
             foreach (LabelQuad frame in _footprints[i]!)
             {
                 obstacles.Add(new LabelObstacle(frame, source));

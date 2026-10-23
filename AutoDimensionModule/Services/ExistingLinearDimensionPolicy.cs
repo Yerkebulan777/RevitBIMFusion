@@ -26,7 +26,7 @@ internal static class ExistingLinearDimensionPolicy
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(ExistingLinearDimensionPolicy), $"Метка AUTODIM не записана на размер {dimension.Id}: {ex.Message}", null);
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(ExistingLinearDimensionPolicy), $"AUTODIM mark not written on dimension {dimension.Id}: {ex.Message}", null);
         }
     }
 

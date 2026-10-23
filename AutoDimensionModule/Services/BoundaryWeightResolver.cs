@@ -16,17 +16,17 @@ internal static class BoundaryWeightResolver
     {
         if (element is null || !view.IsElementVisibleInView(element))
         {
-            return (BoundaryWeight.Invisible, "скрыт на виде");
+            return (BoundaryWeight.Invisible, "hidden in view");
         }
 
         if (element.Category?.Id == _roomSeparationCategoryId)
         {
-            return (BoundaryWeight.Invisible, "разделитель помещений");
+            return (BoundaryWeight.Invisible, "room separator");
         }
 
         if (element is not Wall wall)
         {
-            return (BoundaryWeight.Auxiliary, "не стена: " + (element.Category?.Name ?? element.GetType().Name));
+            return (BoundaryWeight.Auxiliary, "not a wall: " + (element.Category?.Name ?? element.GetType().Name));
         }
 
         return ResolveWallWeight(wall);
@@ -59,7 +59,7 @@ internal static class BoundaryWeightResolver
         WallType? type = wall.WallType;
         if (type is null || type.Kind == WallKind.Curtain)
         {
-            return (BoundaryWeight.Auxiliary, "витраж");
+            return (BoundaryWeight.Auxiliary, "curtain wall");
         }
 
         double widthMm = UnitManager.FootToWholeMm(wall.Width);
@@ -67,12 +67,12 @@ internal static class BoundaryWeightResolver
         CompoundStructure? structure = type.GetCompoundStructure();
         if (isStacked && widthMm >= DimensionThresholds.InsulationByWidthMaxMm)
         {
-            return (BoundaryWeight.Brickwork, "составная");
+            return (BoundaryWeight.Brickwork, "stacked");
         }
 
         if (!isStacked && widthMm <= DimensionThresholds.InsulationByWidthMaxMm)
         {
-            return (BoundaryWeight.Insulation, $"толщина {widthMm:0}≤{DimensionThresholds.InsulationByWidthMaxMm:0}мм");
+            return (BoundaryWeight.Insulation, $"width {widthMm:0}<={DimensionThresholds.InsulationByWidthMaxMm:0} mm");
         }
 
         if (widthMm <= DimensionThresholds.BrickworkByWidthMaxMm)
@@ -80,12 +80,12 @@ internal static class BoundaryWeightResolver
             (int layers, bool singleInsulation) = CountPhysicalLayers(structure);
             if (widthMm <= DimensionThresholds.InsulationLayersByWidthMaxMm && singleInsulation)
             {
-                return (BoundaryWeight.Insulation, "прослойка");
+                return (BoundaryWeight.Insulation, "interlayer");
             }
 
             if (layers >= BrickworkMinLayerCount)
             {
-                return (BoundaryWeight.Brickwork, $"слоёв {layers}≥{BrickworkMinLayerCount}");
+                return (BoundaryWeight.Brickwork, $"layers {layers}>={BrickworkMinLayerCount}");
             }
         }
 
@@ -94,16 +94,16 @@ internal static class BoundaryWeightResolver
             string? name = GetStructuralMaterialName(type);
             if (name is not null && (name.Length == 0 || ContainsIgnoreCase(name, "кладка")))
             {
-                return (BoundaryWeight.Brickwork, name.Length == 0 ? "параметр пуст" : "кладка");
+                return (BoundaryWeight.Brickwork, name.Length == 0 ? "empty parameter" : "brickwork");
             }
 
             if (name is not null && ContainsIgnoreCase(name, "бетон"))
             {
-                return (BoundaryWeight.Auxiliary, "бетон");
+                return (BoundaryWeight.Auxiliary, "concrete");
             }
         }
 
-        return (BoundaryWeight.Auxiliary, "иначе");
+        return (BoundaryWeight.Auxiliary, "otherwise");
     }
 
     private static bool ContainsIgnoreCase(string text, string word)

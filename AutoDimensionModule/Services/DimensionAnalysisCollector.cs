@@ -28,12 +28,12 @@ internal static class DimensionAnalysisCollector
             List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(CollectChainFacts(view, run));
             if (DimensionAnalysisReport.TryWriteReport(DimensionAnalysisReport.FilePath, BuildViewHeading(view), view.Scale, verdicts, logger))
             {
-                DimensionRunProfile.AddEntry("Отчёт анализа: " + verdicts.Count + " цепочек → " + DimensionAnalysisReport.FilePath);
+                DimensionRunProfile.AddEntry("Analysis report: " + verdicts.Count + " chains -> " + DimensionAnalysisReport.FilePath);
             }
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
-            logger.LogWarning(ex, "Сбой анализа: {Path}", DimensionAnalysisReport.FilePath);
+            logger.LogWarning(ex, "Analysis failed: {Path}", DimensionAnalysisReport.FilePath);
         }
 
         if (run.DebugEnabled)
@@ -76,12 +76,12 @@ internal static class DimensionAnalysisCollector
 
                 return created;
             });
-            DimensionRunProfile.AddEntry("Линии прогноза текста и полосы запаса (" + DimLineStyles.Analysis + "): " + count);
+            DimensionRunProfile.AddEntry("Text forecast lines and margin band (" + DimLineStyles.Analysis + "): " + count);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
         {
             CommonUtils.Logging.LoggerFactory.CreateLogger(nameof(DimensionAnalysisCollector))
-                .LogWarning(ex, "Не удалось нарисовать прогноз размерного текста и полосу запаса.");
+                .LogWarning(ex, "Could not draw text forecast and margin band.");
         }
     }
 
@@ -134,7 +134,7 @@ internal static class DimensionAnalysisCollector
     {
         if (line.IsPerimeter)
         {
-            return ("периметр", 0);
+            return ("perimeter", 0);
         }
 
         if (doc.GetElement(line.Rooms[0].Id) is not Room room)

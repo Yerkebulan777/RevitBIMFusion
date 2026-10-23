@@ -42,7 +42,7 @@ public static class DebugLineHelper
             _ = doc.Delete(stale);
         }
 
-        logger?.LogDebug("debug-линии: удалено с прошлого запуска {Count}", stale.Count);
+        logger?.LogDebug("debug lines: removed from previous run {Count}", stale.Count);
     }
 
 

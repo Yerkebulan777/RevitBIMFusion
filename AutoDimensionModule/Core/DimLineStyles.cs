@@ -185,7 +185,7 @@ public static class DimLineStyles
     }
 
     internal static string GetStageTitle(string section)
-        => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.GetStageTitle(step) : section;
+        => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.GetStageLogTitle(step) : section;
 
     internal static Color GetColor(string style)
         => style switch

@@ -79,20 +79,20 @@ internal static class DimLineLogText
 
     internal static string FormatOffsetReason(double baseMm, double gapMm, double shapeMm, double shortMm)
     {
-        string why = "база" + FormatMillimeters(baseMm);
+        string why = "base" + FormatMillimeters(baseMm);
         if (gapMm != 0)
         {
-            why += "+зазор" + FormatMillimeters(gapMm);
+            why += "+gap" + FormatMillimeters(gapMm);
         }
 
         if (shapeMm != 0)
         {
-            why += "+форма" + FormatMillimeters(shapeMm);
+            why += "+shape" + FormatMillimeters(shapeMm);
         }
 
         if (shortMm != 0)
         {
-            why += "-короткая" + FormatMillimeters(-shortMm);
+            why += "-short" + FormatMillimeters(-shortMm);
         }
 
         return "(" + why + ")";

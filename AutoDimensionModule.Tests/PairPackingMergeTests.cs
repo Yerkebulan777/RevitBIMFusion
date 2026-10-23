@@ -113,7 +113,7 @@ public class PairPackingMergeTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (not in total)") && text.Contains("ReachShare=0)"));
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (вне суммы)") && text.Contains("ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (not in total)") && text.Contains("ReachShare=0)"));
     }
 
     [Fact]

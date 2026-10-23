@@ -123,7 +123,7 @@ public class PairTextPackingTests
     {
         var merge = new DimLineScore(0, 0, 0, 0) with { DensityRows = 0.5, TextMargin = 0.25 };
         Assert.Equal(2.25, merge.Total);
-        Assert.Contains("TextMargin=0.25; DensityRows=0.5 (вне суммы)", merge.FormatFactors());
+        Assert.Contains("TextMargin=0.25; DensityRows=0.5 (not in total)", merge.FormatFactors());
     }
 
     [Theory]

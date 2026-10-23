@@ -45,8 +45,8 @@ internal static class PlanCoverage
     internal static string DescribeLostMeasure(PlanMeasure measure, IReadOnlyList<ChainFact> r0, IReadOnlyList<ChainFact> landed)
     {
         HashSet<int> owners = [.. r0.Where(fact => CollectMeasuredPairs([fact]).Contains(measure)).Select(static fact => fact.TraceId)];
-        string before = string.Join(" ", owners.Select(static id => "#" + id).DefaultIfEmpty("—"));
-        return $"{measure}: R0 {before}; факт: {DescribeSupportOwners(measure.A)}; {DescribeSupportOwners(measure.B)}";
+        string before = string.Join(" ", owners.Select(static id => "#" + id).DefaultIfEmpty("none"));
+        return $"{measure}: R0 {before}; fact: {DescribeSupportOwners(measure.A)}; {DescribeSupportOwners(measure.B)}";
 
         string DescribeSupportOwners((long Along, long Host) face)
         {
@@ -58,12 +58,12 @@ internal static class PlanCoverage
                 .Where(static chain => chain.Index >= 0)
                 .Take(3)
                 .Select(static chain => $"#{chain.TraceId} [{FormatSupport(chain.Faces, chain.Index - 1)} | {FormatSupport(chain.Faces, chain.Index + 1)}]")];
-            return FormatSupport([face], 0) + (places.Length == 0 ? " нет" : " в " + string.Join(", ", places));
+            return FormatSupport([face], 0) + (places.Length == 0 ? " none" : " in " + string.Join(", ", places));
         }
     }
 
     private static string FormatSupport((long Along, long Host)[] faces, int index) =>
-        index < 0 || index >= faces.Length ? "—" : $"{faces[index].Host}@{faces[index].Along}";
+        index < 0 || index >= faces.Length ? "none" : $"{faces[index].Host}@{faces[index].Along}";
 
     private static bool IsHorizontal(ChainFact fact) => Math.Abs(fact.Dx) >= Math.Abs(fact.Dy);
 

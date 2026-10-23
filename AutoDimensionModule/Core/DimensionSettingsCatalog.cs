@@ -156,6 +156,27 @@ internal static class DimensionSettingsCatalog
 
     public static string GetStageTitle(DimStep step) => GetStage(step).Title;
 
+    public static string GetStageLogTitle(DimStep step) => step switch
+    {
+        DimStep.Contour => "contour",
+        DimStep.Perim => "perimeter",
+        DimStep.Faces => "faces",
+        DimStep.Finish => "room bounds",
+        DimStep.Weight => "weight filter",
+        DimStep.Offset => "room offset",
+        DimStep.RoomMerge => "room merge",
+        DimStep.Extend => "end extend",
+        DimStep.SmallRoom => "small room",
+        DimStep.CrossMerge => "cross merge",
+        DimStep.DupRef => "duplicates",
+        DimStep.Planning => "placement",
+        DimStep.Dimensions => "dimensions",
+        DimStep.Text => "text layout",
+        DimStep.Analysis => "analysis",
+        DimStep.CornerJoin => "corner join",
+        _ => step.ToString(),
+    };
+
     public static string GetStageDescription(DimStep step) => GetStage(step).Description;
 
     private static DimStep[] GetStepsInGroup(StageGroup group) => [.. Stages.Where(stage => stage.Group == group).OrderBy(stage => GetStageNumber(stage.Step)).Select(static stage => stage.Step)];

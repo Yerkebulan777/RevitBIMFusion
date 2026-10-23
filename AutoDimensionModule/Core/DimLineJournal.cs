@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Core;
 
 internal static class DimLineJournal
 {
-    internal static readonly string Dimensions = DimensionSettingsCatalog.GetStageTitle(DimStep.Dimensions);
+    internal static readonly string Dimensions = DimensionSettingsCatalog.GetStageLogTitle(DimStep.Dimensions);
 
     private const double DirectionMarkMm = 50;
     private static readonly DimLineSnapshots _snapshots = new();
@@ -190,7 +190,7 @@ internal static class DimLineJournal
                 GetOrCreateDrawnLayer(DimLineStyles.References)[line.TraceId] = raw;
             }
 
-            LogStageMessage(DimLineStyles.References, FormatNumber(line, "Отбор общих граней", string.Empty));
+            LogStageMessage(DimLineStyles.References, FormatNumber(line, "shared faces", string.Empty));
         }
 
         HideStage(view, appearance);
@@ -205,7 +205,7 @@ internal static class DimLineJournal
 
         if (_weightNotes.Count > 0 && IsDebugEnabled(DimStep.Weight))
         {
-            WriteSection("Веса", _weightNotes);
+            WriteSection("weights", _weightNotes);
         }
 
         foreach (IGrouping<string, (string Section, string Line)> section in _log
@@ -277,7 +277,7 @@ internal static class DimLineJournal
         }
         else if (line.IsPerimeter)
         {
-            _ = _weightNotes.Add("замыкание разрыва → Auxiliary (нет стены)");
+            _ = _weightNotes.Add("gap closure -> Auxiliary (no wall)");
         }
     }
 

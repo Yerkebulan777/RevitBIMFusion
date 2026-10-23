@@ -104,7 +104,7 @@ internal static class DimensionPlan
                 {
                     double shiftMm = chain.CalculateShiftMm(result.Choice[j]);
                     moved[chain.Line.TraceId] = shiftMm;
-                    DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan: ось +{FormatNumber(chain.CalculateShiftRows(result.Choice[j]))} ряд(а) ({FormatNumber(shiftMm)} мм); группа {DescribePlanKey(result.Baseline)} → {DescribePlanKey(result.Key)}, stop={result.Stop}");
+                    DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan: axis +{FormatNumber(chain.CalculateShiftRows(result.Choice[j]))} rows ({FormatNumber(shiftMm)} mm); group {DescribePlanKey(result.Baseline)} -> {DescribePlanKey(result.Key)}, stop={result.Stop}");
                 }
             }
         }
@@ -151,7 +151,7 @@ internal static class DimensionPlan
             if (!viewKey.PreservesBaseline(viewCurrent) || viewKey.CompareTo(viewCurrent) <= 0)
             {
                 IncrementStopCount(stops, "pair view-reject");
-                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chains[a].Line.TraceId} plan pair: отказ по виду с #{chains[b].Line.TraceId}; группа {DescribePlanKey(result.Baseline)} → {DescribePlanKey(result.Key)}, вид {DescribePlanKey(viewCurrent)} → {DescribePlanKey(viewKey)}");
+                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chains[a].Line.TraceId} plan pair: view reject with #{chains[b].Line.TraceId}; group {DescribePlanKey(result.Baseline)} -> {DescribePlanKey(result.Key)}, view {DescribePlanKey(viewCurrent)} -> {DescribePlanKey(viewKey)}");
                 continue;
             }
 
@@ -171,36 +171,36 @@ internal static class DimensionPlan
                     moved[chain.Line.TraceId] = shiftMm;
                 }
 
-                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan pair: ось +{FormatNumber(chain.CalculateShiftRows(result.Choice[j]))} ряд(а) ({FormatNumber(shiftMm)} мм) с #{chains[pair[1 - j]].Line.TraceId}; группа {DescribePlanKey(result.Baseline)} → {DescribePlanKey(result.Key)}, вид → {DescribePlanKey(viewKey)}");
+                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan pair: axis +{FormatNumber(chain.CalculateShiftRows(result.Choice[j]))} rows ({FormatNumber(shiftMm)} mm) with #{chains[pair[1 - j]].Line.TraceId}; group {DescribePlanKey(result.Baseline)} -> {DescribePlanKey(result.Key)}, view -> {DescribePlanKey(viewKey)}");
             }
         }
 
         PlanKey viewBefore = simulator.EvaluatePlan(all, new int[chains.Count], [], layout: true);
         PlanKey viewAfter = moved.Count == 0 ? viewBefore : simulator.EvaluatePlan(all, [.. simulator.Current], [], layout: true);
-        string verdict = moved.Count == 0 ? "без изменений" : "принят";
+        string verdict = moved.Count == 0 ? "unchanged" : "accepted";
         if (!viewAfter.PreservesBaseline(viewBefore))
         {
-            verdict = "откат (plan-regress)";
+            verdict = "rollback (plan-regress)";
             PlanMeasure[] lost = simulator.FindLostMeasures([.. simulator.Current]);
-            string lostText = lost.Length == 0 ? string.Empty : $"; потеряно R0 {lost.Length}: {string.Join(", ", lost.Take(3))}";
-            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"plan-regress: весь вид {DescribePlanKey(viewBefore)} → {DescribePlanKey(viewAfter)}{lostText}, оси не меняются");
+            string lostText = lost.Length == 0 ? string.Empty : $"; lost R0 {lost.Length}: {string.Join(", ", lost.Take(3))}";
+            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"plan-regress: whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(viewAfter)}{lostText}, axes unchanged");
             moved.Clear();
             viewAfter = simulator.EvaluatePlan(all, new int[chains.Count], [], layout: true);
         }
 
         int[] sizes = [.. pieces.Select(static piece => piece.Piece.Length).OrderBy(static size => size)];
-        string groups = sizes.Length == 0 ? "0" : $"{components.Length} → кусков {sizes.Length} (цепочек: медиана {sizes[sizes.Length / 2]}, макс {sizes[^1]}; соседей макс {pieces.Max(static piece => piece.Context.Length)})";
-        string perLayout = simulations == 0 ? "—" : FormatNumber(layoutTime.Elapsed.TotalMilliseconds / simulations);
+        string groups = sizes.Length == 0 ? "0" : $"{components.Length} -> {sizes.Length} pieces (chains: median {sizes[sizes.Length / 2]}, max {sizes[^1]}; neighbors max {pieces.Max(static piece => piece.Context.Length)})";
+        string perLayout = simulations == 0 ? "none" : FormatNumber(layoutTime.Elapsed.TotalMilliseconds / simulations);
         (int Queries, double Ms) rooms = session.RoomCost;
-        string message = $"План размещения: цепочек {chains.Count}, R0 {simulator.R0.Count}, групп {groups}, сдвинуто осей {moved.Count}, " +
-            $"пробных раскладок {simulations} из {budget} (мс на раскладку {perLayout}), отсевов {screens}, из них без раскладки по X/H {pruned}, худшее место принятого хода в отсеве {winnerRank}; " +
-            $"весь вид {DescribePlanKey(viewBefore)} → {DescribePlanKey(viewAfter)}, план {verdict}; " +
-            "остановки: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value)) +
-            $"; время ключа, мс: {simulator.Times}, помещения точки {rooms.Queries - roomsBefore.Queries} запросов {FormatNumber(rooms.Ms - roomsBefore.Ms)}";
+        string message = $"Placement: chains {chains.Count}, R0 {simulator.R0.Count}, groups {groups}, axes moved {moved.Count}, " +
+            $"trial layouts {simulations} of {budget} ({perLayout} ms per layout), screens {screens}, of them without X/H layout {pruned}, worst rank of accepted move in screens {winnerRank}; " +
+            $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(viewAfter)}, plan {verdict}; " +
+            "stops: " + string.Join(", ", stops.Select(static stop => stop.Key + " " + stop.Value)) +
+            $"; key time, ms: {simulator.Times}, room point queries {rooms.Queries - roomsBefore.Queries} in {FormatNumber(rooms.Ms - roomsBefore.Ms)} ms";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         foreach (string blocked in simulator.LastBlocked)
         {
-            DimLineJournal.LogStageMessage(DimLineStyles.Planning, "plan не размещено: " + blocked);
+            DimLineJournal.LogStageMessage(DimLineStyles.Planning, "not placed: " + blocked);
         }
         return (ApplyAxisShifts(roomLines, moved), ApplyAxisShifts(perimeterLines, moved), viewAfter, simulator.LastLabels, simulator.R0Chains, simulator.LastConflicts);
     }
@@ -234,7 +234,7 @@ internal static class DimensionPlan
                 {
                     // Полшага — когда целый ряд запрещён: те же проверки, подписи встают между рядами соседей.
                     string? half = GetAxisRejectionReason(shiftMm / 2);
-                    DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{line.TraceId} plan axis +0.5: {half ?? "принята"}");
+                    DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{line.TraceId} plan axis +0.5: {half ?? "accepted"}");
                     if (half is null)
                     {
                         axes.Add(p0 + (chain.Sign * shiftMm / 2));
@@ -260,24 +260,24 @@ internal static class DimensionPlan
                     double exitMm = Math.Abs(p - edge);
                     if (exitMm > DimensionThresholds.CrossesToleranceMm)
                     {
-                        return $"crosses — грань {witness.HostId}@{FormatNumber(witness.AlongMm)}, выход {FormatNumber(exitMm)} мм";
+                        return $"crosses - face {witness.HostId}@{FormatNumber(witness.AlongMm)}, exit {FormatNumber(exitMm)} mm";
                     }
                 }
             }
 
             if (CountAxisObstacleHits(chain, p) is var hits && hits > baseHits)
             {
-                return $"body — препятствий {hits} > {baseHits}";
+                return $"body - obstacles {hits} > {baseHits}";
             }
 
             if (!line.IsPerimeter && line.WallAxisGapMm != int.MaxValue && line.WallAxisGapMm - shiftMm < frontMinMm)
             {
-                return $"wall — зазор {FormatNumber(line.WallAxisGapMm - shiftMm)} мм, нужно {FormatNumber(frontMinMm)} мм";
+                return $"wall - gap {FormatNumber(line.WallAxisGapMm - shiftMm)} mm, need {FormatNumber(frontMinMm)} mm";
             }
 
             if (line.IsPerimeter && !PlanWallAxes.AreAllWallAxesWithinLimit(line.WallAxes ?? [], line.PerpOffset + UnitManager.MmToFoot(shiftMm)))
             {
-                return "wall — за осями стен периметра";
+                return "wall - beyond perimeter wall axes";
             }
 
             return baseInRooms && session.FindRoomAt(GetAxisMidpoint(fact, p)) is var room && !line.Rooms.Any(r => r.Id == room) ? "room" : null;
@@ -319,8 +319,8 @@ internal static class DimensionPlan
         private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
         private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
 
-        internal string Times => $"грани {FormatNumber(_ledger.Elapsed.TotalMilliseconds)}, подписи {FormatNumber(_build.Elapsed.TotalMilliseconds)}, " +
-            $"пересечения {FormatNumber(_crossings.Elapsed.TotalMilliseconds)}, раскладка {FormatNumber(_layout.Elapsed.TotalMilliseconds)}, конфликты {FormatNumber(_conflicts.Elapsed.TotalMilliseconds)}";
+        internal string Times => $"faces {FormatNumber(_ledger.Elapsed.TotalMilliseconds)}, labels {FormatNumber(_build.Elapsed.TotalMilliseconds)}, " +
+            $"crossings {FormatNumber(_crossings.Elapsed.TotalMilliseconds)}, layout {FormatNumber(_layout.Elapsed.TotalMilliseconds)}, conflicts {FormatNumber(_conflicts.Elapsed.TotalMilliseconds)}";
 
         internal int[] Current { get; } = new int[chains.Count];
 
@@ -487,9 +487,9 @@ internal static class DimensionPlan
             LastBlockedPairs = [.. byChain.SelectMany(static item => item.Value.Blockers.Select(blocker => (Chain: item.Key, Blocker: blocker)))];
 
             return [.. byChain.OrderByDescending(static item => item.Value.Count).ThenBy(item => chains[item.Key].Line.TraceId)
-                .Select(item => $"{DescribeChainAxis(item.Key)} подписей {item.Value.Count} ← {(item.Value.Blockers.Count == 0 ? "—" : string.Join(", ", item.Value.Blockers.Select(DescribeChainAxis)))}")];
+                .Select(item => $"{DescribeChainAxis(item.Key)} labels {item.Value.Count} <- {(item.Value.Blockers.Count == 0 ? "none" : string.Join(", ", item.Value.Blockers.Select(DescribeChainAxis)))}")];
 
-            string DescribeChainAxis(int chain) => $"#{chains[chain].Line.TraceId} (ось +{FormatNumber(chains[chain].CalculateShiftRows(axes[chain]))} из +{FormatNumber(chains[chain].CalculateShiftRows(chains[chain].AxesMm.Length - 1))})";
+            string DescribeChainAxis(int chain) => $"#{chains[chain].Line.TraceId} (axis +{FormatNumber(chains[chain].CalculateShiftRows(axes[chain]))} of +{FormatNumber(chains[chain].CalculateShiftRows(chains[chain].AxesMm.Length - 1))})";
         }
 
         private static int CountObstacleHits(Chain owner, LabelQuad frame)
