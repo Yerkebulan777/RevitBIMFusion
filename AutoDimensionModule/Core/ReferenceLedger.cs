@@ -370,16 +370,68 @@ internal static class ReferenceLedger
             return "covered";
         }
 
-        static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
-
         // По линии, протяжённости грани поперёк и помещению видно, с какой стороны стены грань.
         static string DescribeWitnessSide(ChainFact chain, WitnessFact witness)
             => "line " + FormatMillimeters(chain.PerpMm) + ", face across " + FormatMillimeters(witness.PerpMinMm) + ".." + FormatMillimeters(witness.PerpMaxMm)
                 + (witness.CrossesLine ? ", crosses line" : "") + (witness.IsCorner ? ", corner" : "")
                 + (chain.Room.Length == 0 ? "" : ", room " + chain.Room);
-
-        static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
     }
+
+    // Дубль грани, который ни одна из двух соседних цепочек не отдала, — с причинами, по которым он остался у обеих.
+    internal static List<(int Chain, int Witness, int Other, string Reason)> DescribeKeptDuplicates(IReadOnlyList<ChainFact> chains, LedgerOwner?[][] owners)
+    {
+        var notes = new List<(int, int, int, string)>();
+        for (int i = 0; i < chains.Count; i++)
+        {
+            for (int j = i + 1; j < chains.Count; j++)
+            {
+                ChainFact chain = chains[i];
+                ChainFact other = chains[j];
+                if (!DimensionAnalysis.AreNeighboringChains(chain, other))
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < chain.Witnesses.Count; k++)
+                {
+                    WitnessFact witness = chain.Witnesses[k];
+                    int index = DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm);
+                    if (index >= 0 && owners[i][k] is null && owners[j][index] is null)
+                    {
+                        notes.Add((i, k, j, DescribeKeptReason(chain, witness, other, other.Witnesses[index])));
+                    }
+                }
+            }
+        }
+
+        return notes;
+
+        static string DescribeKeptReason(ChainFact chain, WitnessFact witness, ChainFact other, WitnessFact match)
+        {
+            var reasons = new List<string>();
+            if (witness.IsCorner || match.IsCorner)
+            {
+                reasons.Add("corner");
+            }
+
+            if (IsProtectedFrom(chain, other) || IsProtectedFrom(other, chain))
+            {
+                reasons.Add("protected perimeter");
+            }
+
+            if ((DimensionAnalysis.IsEnd(chain, witness) && !CoversNextWitness(other, chain, witness))
+                || (DimensionAnalysis.IsEnd(other, match) && !CoversNextWitness(chain, other, match)))
+            {
+                reasons.Add("end face, neighbor does not reach next face");
+            }
+
+            return reasons.Count == 0 ? "no owner: ownership cycle or covered neighbor" : string.Join(", ", reasons);
+        }
+    }
+
+    internal static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
+
+    private static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
 
     private static bool IsWitnessCovered(WitnessFact witness, ChainFact other)
     {

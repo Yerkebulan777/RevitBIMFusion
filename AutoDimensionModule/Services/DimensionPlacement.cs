@@ -54,6 +54,12 @@ internal static class DimensionPlacement
             DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[chain].Source.TraceId + " ⊂ #" + requests[other].Source.TraceId + " ledger cover: " + verdict);
         }
 
+        foreach ((int chain, int witness, int other, string reason) in ReferenceLedger.DescribeKeptDuplicates(facts, ledger.Owners))
+        {
+            DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[chain].Source.TraceId + " ledger kept duplicate " + ReferenceLedger.FormatWitness(facts[chain].Witnesses[witness])
+                + " on both with #" + requests[other].Source.TraceId + ": " + reason);
+        }
+
         var created = new List<(DimLine Source, Dimension Dimension)>();
         bool complete = true;
         var survivors = new DimLine?[requests.Count];

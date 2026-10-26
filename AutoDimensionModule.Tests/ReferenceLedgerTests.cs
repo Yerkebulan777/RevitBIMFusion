@@ -82,6 +82,17 @@ public class ReferenceLedgerTests
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([left, right]);
 
         Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
+        Assert.Equal([(0, 1, 1, "end face, neighbor does not reach next face")], ReferenceLedger.DescribeKeptDuplicates([left, right], owners));
+    }
+
+    [Fact]
+    public void GivenDuplicateIsNotReportedAsKept()
+    {
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
+        ChainFact[] chains = [corridor, room];
+
+        Assert.Empty(ReferenceLedger.DescribeKeptDuplicates(chains, ReferenceLedger.AssignWitnessOwners(chains)));
     }
 
     [Fact]
