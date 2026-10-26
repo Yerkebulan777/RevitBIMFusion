@@ -18,7 +18,6 @@ This repo is single-context:
 ├── GLOSSARY.md
 ├── Docs/
 │   └── adr/
-│       └── 0001-dimension-thresholds-stay-static.md
 ├── AutoDimensionModule/
 └── ...
 ```
