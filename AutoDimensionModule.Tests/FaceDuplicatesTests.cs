@@ -31,12 +31,11 @@ public class FaceDuplicatesTests
     }
 
     [Fact]
-    public void PairTotalIncludesDuplicates()
+    public void PairTotalExcludesDuplicates()
     {
         DimPairScore pair = new(0, 0, 0) { Duplicates = 0.75 };
 
-        Assert.Equal(0.75, pair.Total);
-        Assert.Equal(0, pair.GateTotal);
-        Assert.Contains("Duplicates=0.75", pair.FormatFactors());
+        Assert.Equal(0, pair.Total);
+        Assert.EndsWith("; Duplicates=0.75 (not in total)", pair.FormatFactors());
     }
 }

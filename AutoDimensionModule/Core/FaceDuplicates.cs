@@ -67,6 +67,6 @@ internal static class FaceDuplicates
         }
 
         (int faces, int segments) = Count(leftMm, rightMm);
-        return (double)(faces + segments) / (fewer + Math.Max(0, fewer - 1));
+        return (double)(faces + segments) / (2 * fewer - 1);
     }
 }
