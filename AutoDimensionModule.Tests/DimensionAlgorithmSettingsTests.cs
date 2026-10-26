@@ -112,7 +112,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.RoomCategoryShown = false;
         settings.DimensionsCategoryShown = true;
 
-        Assert.Equal("Settings: disabled 11,16; debug 14,15; visible 15; categories: rooms no, dimensions yes.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 11,17; debug 14,16; visible 16; categories: rooms no, dimensions yes.", settings.DescribeSettings());
     }
 
     [Fact]
@@ -473,6 +473,23 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
+    public void LegacyDimensionsDebugAlsoEnablesCreationStage()
+    {
+        string path = Path.Combine(_temp.Create(), "legacy.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Debug><Step Name="Dimensions" Value="true"/></Debug>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+
+        Assert.True(loaded.DebugEnabled[DimStep.Dimensions]);
+        Assert.True(loaded.DebugEnabled[DimStep.Creation]);
+        Assert.False(loaded.Shown[DimStep.Creation]);
+    }
+
+    [Fact]
     public void LegacyDimensionsCategoryNeedsStage12Debug()
     {
         string path = Path.Combine(_temp.Create(), "legacy.xml");
@@ -549,6 +566,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
     [Theory]
     [InlineData((int)DimStep.Faces, false)]
+    [InlineData((int)DimStep.Creation, false)]
     [InlineData((int)DimStep.DupRef, true)]
     public void StageVisibilityHonorsJournalOnlyWithDebug(int stageNumber, bool expectedShown)
     {

@@ -12,6 +12,8 @@ internal static class DimLineJournal
 {
     internal static readonly string Dimensions = DimensionSettingsCatalog.GetStageLogTitle(DimStep.Dimensions);
 
+    internal static readonly string CreateDimensions = DimensionSettingsCatalog.GetStageLogTitle(DimStep.Creation);
+
     private const double DirectionMarkMm = 50;
     private static readonly DimLineSnapshots _snapshots = new();
     private static readonly List<(string Section, string Line)> _log = [];
@@ -61,13 +63,13 @@ internal static class DimLineJournal
 
     internal static void LogCreatedDimension(DimLine line, long dimensionId, string miss)
     {
-        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug) || !IsDebugEnabled(DimStep.Dimensions))
+        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug) || !IsDebugEnabled(DimStep.Creation))
         {
             return;
         }
 
         string hosts = FormatHosts(line);
-        _log.Add((Dimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
+        _log.Add((CreateDimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
     }
 
     private static string FormatHosts(DimLine line)
@@ -153,13 +155,13 @@ internal static class DimLineJournal
             }
         }
 
-        if (IsDebugEnabled(DimStep.Dimensions))
+        if (IsDebugEnabled(DimStep.Creation))
         {
             foreach (DimLine line in witnesses)
             {
                 if (line.TraceId != 0 && line.DimensionElementIds.Count > 0)
                 {
-                    _log.Add((Dimensions, "#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds)));
+                    _log.Add((CreateDimensions, "#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds)));
                 }
             }
         }
@@ -210,7 +212,7 @@ internal static class DimLineJournal
 
         foreach (IGrouping<string, (string Section, string Line)> section in _log
             .GroupBy(static entry => entry.Section)
-            .OrderBy(static group => group.Key == Dimensions ? int.MaxValue : Array.IndexOf(DimLineStyles.All, group.Key)))
+            .OrderBy(static group => group.Key == Dimensions ? int.MaxValue : group.Key == CreateDimensions ? int.MaxValue - 1 : Array.IndexOf(DimLineStyles.All, group.Key)))
         {
             if (!IsSectionDebugEnabled(section.Key))
             {
@@ -224,6 +226,8 @@ internal static class DimLineJournal
     private static bool IsSectionDebugEnabled(string section)
         => section == Dimensions
             ? IsDebugEnabled(DimStep.Dimensions)
+            : section == CreateDimensions
+            ? IsDebugEnabled(DimStep.Creation)
             : !DimLineStyles.TryGetStep(section, out DimStep step) || IsDebugEnabled(step);
 
     private static void WriteSection(string section, IEnumerable<string> lines)
@@ -240,7 +244,7 @@ internal static class DimLineJournal
 
     private static long? FindEarlierDrawnElement(int trace, string section)
     {
-        int index = section == Dimensions ? DimLineStyles.All.Length : Array.IndexOf(DimLineStyles.All, section);
+        int index = section == Dimensions || section == CreateDimensions ? DimLineStyles.All.Length : Array.IndexOf(DimLineStyles.All, section);
         for (int i = index - 1; i >= 0; i--)
         {
             if (_drawn.TryGetValue(DimLineStyles.All[i], out Dictionary<int, long>? layer) && layer.TryGetValue(trace, out long id))

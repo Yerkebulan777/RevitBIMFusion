@@ -20,8 +20,9 @@ public static class DimLineStyles
     public const string DupRef = "12 DIM LineSelection";
     public const string Planning = "13 DIM Placement";
     public const string References = "14 DIM References";
-    public const string Text = "15 DIM Text";
-    public const string Analysis = "16 DIM Analysis";
+    public const string Creation = "15 DIM Creation";
+    public const string Text = "16 DIM Text";
+    public const string Analysis = "17 DIM Analysis";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -45,6 +46,8 @@ public static class DimLineStyles
 
     private static readonly string[] _former =
     [
+        "15 DIM Text",
+        "16 DIM Analysis",
         "05 DIM Weight",
         "06 DIM Offset",
         "07 DIM RoomMerge",
@@ -164,6 +167,7 @@ public static class DimLineStyles
             DimStep.DupRef => DupRef,
             DimStep.Planning => Planning,
             DimStep.Dimensions => References,
+            DimStep.Creation => Creation,
             DimStep.Text => Text,
             DimStep.Analysis => Analysis,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),

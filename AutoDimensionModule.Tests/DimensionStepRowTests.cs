@@ -54,8 +54,8 @@ public sealed class DimensionStepRowTests
     [Fact]
     public void UiNumbersFollowExecutionOrderAndKeepStepKeys()
     {
-        DimStep[] steps = [DimStep.DupRef, Enum.Parse<DimStep>("Planning"), DimStep.Dimensions, DimStep.Text, DimStep.Analysis];
-        Assert.Equal(new[] { "12", "13", "14", "15", "16" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
+        DimStep[] steps = [DimStep.DupRef, Enum.Parse<DimStep>("Planning"), DimStep.Dimensions, DimStep.Creation, DimStep.Text, DimStep.Analysis];
+        Assert.Equal(new[] { "12", "13", "14", "15", "16", "17" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
         Assert.Equal(12, (int)DimStep.Dimensions);
     }
 
@@ -85,10 +85,10 @@ public sealed class DimensionStepRowTests
             Assert.False(row.Shown);
 
             row.DebugEnabled = true;
-            Assert.Equal(step != DimStep.Faces, row.CanShow);
+            Assert.Equal(!DimensionSettingsCatalog.IsJournalOnly(step), row.CanShow);
             Assert.False(row.Shown);
             row.Shown = true;
-            Assert.Equal(step != DimStep.Faces, row.Shown);
+            Assert.Equal(!DimensionSettingsCatalog.IsJournalOnly(step), row.Shown);
 
             notifications.Clear();
             row.DebugEnabled = false;

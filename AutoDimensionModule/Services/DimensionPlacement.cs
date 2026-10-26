@@ -41,7 +41,7 @@ internal static class DimensionPlacement
         IReadOnlyDictionary<int, PreparedDimensionReferences> prepared,
         PlanViewRun run)
     {
-        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (NearbyParallelFaceMm), ends=both ends, ledger=given to another chain");
+        DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (NearbyParallelFaceMm), ends=both ends, ledger=given to another chain");
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = PrepareRequestsAndFacts(textLayout, perimeterLines, roomLines, prepared, run);
         foreach (DimensionPlacementRequest request in requests.Where(static request => request.References.UsesParallelFallback))
         {
@@ -95,7 +95,7 @@ internal static class DimensionPlacement
             if (gridRetryHelped is bool helped)
             {
                 gridRetries = (gridRetries.Tried + 1, gridRetries.Helped + (helped ? 1 : 0));
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " grid element reference: " + (helped ? "helped" : "did not help"));
+                DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "#" + request.Source.TraceId + " grid element reference: " + (helped ? "helped" : "did not help"));
             }
 
             complete &= references.Count < 2 || made is not null;
@@ -120,7 +120,7 @@ internal static class DimensionPlacement
                 complete &= !referencesRejected;
                 if (referencesRejected)
                 {
-                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => keep[k] && !landed[k]));
+                    DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => keep[k] && !landed[k]));
                 }
 
                 if (ledger.IsOwner(index))
@@ -139,7 +139,7 @@ internal static class DimensionPlacement
             }
             else if (request.Source.TraceId != 0)
             {
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " nodim" + miss);
+                DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "#" + request.Source.TraceId + " nodim" + miss);
             }
 
             survivors[index] = source;

@@ -325,7 +325,7 @@ internal static class PlanLineDimensioner
 
         if (HasNonPositiveValue(created))
         {
-            if (DimLineJournal.IsDebugEnabled(DimStep.Dimensions))
+            if (DimLineJournal.IsDebugEnabled(DimStep.Creation))
             {
                 failureLogger?.LogDebug("Attempt rejected: zero or negative size. References: {Count}.", references.Count);
             }

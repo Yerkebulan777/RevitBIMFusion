@@ -46,7 +46,9 @@ public sealed class DimensionStageDebugTests : IDisposable
             Assert.Equal(expectedDebug, loaded.DebugEnabled[step]);
             Assert.Equal(expectedDebug, loaded.AnyDebugEnabled);
             Assert.Equal(expectedShown, loaded.Shown[step]);
-            Assert.All(loaded.DebugEnabled.Where(pair => pair.Key != step), pair => Assert.False(pair.Value));
+            // Прежняя отладка 14 «Общие грани и размеры» при загрузке включает и новый этап 15 «Создание размеров».
+            DimStep legacyPair = step == DimStep.Dimensions ? DimStep.Creation : step;
+            Assert.All(loaded.DebugEnabled.Where(pair => pair.Key != step && pair.Key != legacyPair), pair => Assert.False(pair.Value));
         }
     }
 

@@ -333,6 +333,11 @@ internal sealed class DimensionAlgorithmSettings
             {
                 settings.DebugEnabled[step] = IsXmlFlagEnabled(element)
                     || (step == DimStep.DupRef && settings.DebugEnabled[step]);
+                // Прежняя отладка 14 «Общие грани и размеры» включала и журнал создания размеров.
+                if (step == DimStep.Dimensions && settings.DebugEnabled[step])
+                {
+                    settings.DebugEnabled[DimStep.Creation] = true;
+                }
             }
         }
     }

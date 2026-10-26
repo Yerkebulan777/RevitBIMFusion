@@ -256,7 +256,7 @@ public static class PlanDimensionCoordinator
                     view.Scale,
                     hosts,
                     lockedOutlines,
-                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Dimensions),
+                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
                     verifyRooms: algorithm.AnalysisEnabled);
                 PlanVerification.Forecast? planForecast = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
