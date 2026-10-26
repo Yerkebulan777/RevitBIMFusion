@@ -44,7 +44,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 ## Development
 
 - Смена public API, контракта или архитектуры — документация в том же коммите (stale docs = bug).
-- Конфиг: `Directory.{Version,Build,Packages}.props`, `Directory.Build.targets`, `RevitBIMFusion.addin`. Релиз: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
+- Конфиг: `Directory.{Version,Build,Packages}.props`, `Directory.Build.targets`, `global.json` (SDK 10.x, как в CI — пин, чтобы локальный RC-SDK не расходился), `RevitBIMFusion.addin`. Релиз: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
 - Git: коммит и push прямо в `master` допустимы; ветка (кроме `pr/*`) в конце хода вливается в `master` глобальным Stop-хуком `~/.claude/hooks/auto-merge-master.sh` — незакоммиченное или конфликт хук вернёт агенту. Нужен PR — ветка `pr/<тема>`. Force-push в `master` запрещён.
 - PR: не подписываться на события (`subscribe_pr_activity`) и не планировать проверки (`send_later`) — CI и ревью смотрит пользователь.
 - Реализованное не откатывать без подтверждения; критичную ошибку — сначала объяснить.
