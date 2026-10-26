@@ -26,7 +26,13 @@ internal readonly record struct DimPairScore(
 
     internal double Unique { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique;
+    // Доля дублей граней и сегментов меньшей линии у соседа: склейка их убирает, такие пары идут первыми.
+    internal double Duplicates { get; init; }
+
+    public double Total => GateTotal + Duplicates;
+
+    // Минимумы склейки сравниваются без Duplicates: дубль только упорядочивает пары и не склеивает линии через стену.
+    internal double GateTotal => Proximity + Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique;
 
     internal static double CommonShare(double facesShare, double supportsShare) => Math.Max(facesShare, supportsShare);
 
@@ -77,7 +83,8 @@ internal readonly record struct DimPairScore(
             + " + Collinearity=" + DimLineScore.FormatValue(Collinearity)
             + " + Common=" + DimLineScore.FormatValue(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
             + " + WallBetween=" + DimLineScore.FormatValue(WallBetween)
-            + " + Unique=" + DimLineScore.FormatValue(Unique);
+            + " + Unique=" + DimLineScore.FormatValue(Unique)
+            + " + Duplicates=" + DimLineScore.FormatValue(Duplicates);
 
     public override string ToString() => DimLineScore.FormatValue(Total) + " (" + FormatFactors() + ")";
 }

@@ -48,8 +48,10 @@ internal static class RoomLineMerger
     {
         const string style = DimLineStyles.CrossMerge;
         DimLineJournal.LogStageMessage(style, "Factors (higher is better): line g=front gap o=own wall proximity (0 without own walls) a=area c=center d=density k=collisions (walls, columns, crossed dim lines) Proportion=clearance ratio Length=length TextMargin=text margin crowd=crowding penalty DensityRows=rows (not in total); "
-            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements W/(W+1); W=sum(n-1), n=live parallel lines) WallBetween=walls between (+1 none, 0, -1 overlap over threshold) Unique=unique faces of the result (share, 0 if none); ReachShare=reach");
-        List<DimLine> lines = [.. OrderMergeCandidates(scored)];
+            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements W/(W+1); W=sum(n-1), n=live parallel lines) WallBetween=walls between (+1 none, 0, -1 overlap over threshold) Unique=unique faces of the result (share, 0 if none) Duplicates=face and segment duplicates of the shorter line (share; lines with duplicates go first in the queue); ReachShare=reach");
+        // shortcut: линии с дублями — в голову очереди перебором всех пар; убрать после очереди по лучшему счёту (шаг 4 плана).
+        List<DimLine> ordered = [.. OrderMergeCandidates(scored)];
+        List<DimLine> lines = [.. ordered.OrderByDescending(line => HasDuplicateNeighbour(line, ordered))];
         var alive = new List<bool>(lines.Count);
         var index = new PlanXyIndex(padFt);
         var faceUsage = new FaceUsage();
@@ -90,10 +92,10 @@ internal static class RoomLineMerger
                         {
                             pairScore = CalculatePairScore(lines[head], lines[candidate], context.GapWalls, supportUsage);
                             DimPairScore bestPair = pairScore with { Unique = 1 };
-                            if (bestPair.Total < DimensionThresholds.MergePairMinScore)
+                            if (bestPair.GateTotal < DimensionThresholds.MergePairMinScore)
                             {
                                 misses.Add("#" + lines[candidate].TraceId + " pair-score upper-bound "
-                                    + DimLineScore.FormatValue(bestPair.Total) + "<" + DimLineScore.FormatValue(DimensionThresholds.MergePairMinScore)
+                                    + DimLineScore.FormatValue(bestPair.GateTotal) + "<" + DimLineScore.FormatValue(DimensionThresholds.MergePairMinScore)
                                     + " " + bestPair.FormatFactors());
                                 break;
                             }
@@ -255,7 +257,7 @@ internal static class RoomLineMerger
         }
 
         double pairMin = DimensionThresholds.MergePairMinScore;
-        double pairTotal = pair.Total;
+        double pairTotal = pair.GateTotal;
         if (pairTotal < pairMin)
         {
             return "pair-score " + DimLineScore.FormatValue(pairTotal) + "<" + DimLineScore.FormatValue(pairMin) + " " + pair.FormatFactors();
@@ -293,7 +295,26 @@ internal static class RoomLineMerger
             Common = DimPairScore.CommonShare(facesShare, supportShare),
             CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails,
             WallBetween = PlanWallAxes.CalculateWallSeparationScore(pair.Frame.Span, pair.ItemSpan, walls),
+            Duplicates = FaceDuplicates.Share(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
         };
+    }
+
+    // Позиции граней вдоль направления линии frame, мм, по возрастанию.
+    // shortcut: проекция на своё направление со знаком frame; для линий с наклоном до 0,1° вдали от начала координат ошибка растёт, перейти на MergeFrame, если дубли наклонных линий не найдутся.
+    internal static double[] ReferenceAlongMm(DimLine line, DimLine frame)
+    {
+        double sign = line.Direction.DotProduct(frame.Direction) < 0 ? -1 : 1;
+        double[] along = [.. line.ReferenceAlongFt.Select(feet => UnitManager.FootToMm(feet * sign))];
+        Array.Sort(along);
+        return along;
+    }
+
+    private static bool HasDuplicateNeighbour(DimLine line, IReadOnlyList<DimLine> lines)
+    {
+        double[] own = ReferenceAlongMm(line, line);
+        return lines.Any(other => !ReferenceEquals(other, line)
+            && DimensionAnalysis.AreNeighboringChains(line, other)
+            && FaceDuplicates.Count(own, ReferenceAlongMm(other, line)).Faces > 0);
     }
 
     private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimPairScore Pair, string? Oppose = null)

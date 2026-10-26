@@ -138,16 +138,16 @@ public class DimLineScoreTests
         DimPairScore pair = DimPairScore.Calculate(0, rooms: 1, shift: 1);
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(3, pair.Total, 9);
-        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0)", pair.ToString());
+        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0 + Duplicates=0)", pair.ToString());
     }
 
     [Theory]
     [InlineData(2.49, 0, 7, 5, "line-score 2.49<2.5 g=2.49 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total)")]
-    [InlineData(2.5, 0, 3.49, 5, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
+    [InlineData(2.5, 0, 3.49, 5, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0 + Duplicates=0")]
     [InlineData(2.5, 1.49, 7, 5, "merge-score 1.49<1.5 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.49 + TextMargin=0; DensityRows=0 (not in total)")]
     [InlineData(2.5, 1.5, 7, 10, null)]
     [InlineData(2.5, 1.5, 7, 11, null)]
-    [InlineData(2.5, 1.5, 5, 12.01, "score 9<12.01 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.5 + TextMargin=0; DensityRows=0 (not in total) Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0")]
+    [InlineData(2.5, 1.5, 5, 12.01, "score 9<12.01 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.5 + TextMargin=0; DensityRows=0 (not in total) Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0 + Duplicates=0")]
     public void MergeScoreBelowMinimumIsRefused(double gap, double length, double pair, double minScore, string? why)
     {
         DimLineScore score = new DimLineScore(gap, 0, 0, 0, CollisionCount: 5) with { Length = length };

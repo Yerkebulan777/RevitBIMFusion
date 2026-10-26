@@ -176,8 +176,6 @@ internal static class DimensionAnalysis
 {
     internal const double AdjacentPerpMm = 3000;
 
-    internal const double FaceDuplicateMm = 30;
-
     internal const int HeavyCollisions = 16;
 
     private const double ParallelSin = 0.00175;
@@ -497,30 +495,8 @@ internal static class DimensionAnalysis
     internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
         => witness.AlongMm - alongMinMm <= DimensionThresholds.CornerJoinMm || alongMaxMm - witness.AlongMm <= DimensionThresholds.CornerJoinMm;
 
-    // Дубль грани один к одному: ближайшая грань соседа, для которой ближайшая в цепочке — эта же грань.
     internal static int FindDuplicateIndex(ChainFact chain, int witness, ChainFact other)
-    {
-        int index = FindWitnessIndex(other, chain.Witnesses[witness].AlongMm);
-        return index >= 0 && FindWitnessIndex(chain, other.Witnesses[index].AlongMm) == witness ? index : -1;
-    }
-
-    // Грань любого элемента или ось ближе FaceDuplicateMm вдоль; берётся ближайшая.
-    internal static int FindWitnessIndex(ChainFact chain, double alongMm)
-    {
-        int found = -1;
-        double nearest = FaceDuplicateMm;
-        for (int k = 0; k < chain.Witnesses.Count; k++)
-        {
-            double distance = Math.Abs(chain.Witnesses[k].AlongMm - alongMm);
-            if (distance < nearest)
-            {
-                found = k;
-                nearest = distance;
-            }
-        }
-
-        return found;
-    }
+        => FaceDuplicates.FindMatch(chain.Witnesses, witness, other.Witnesses, static found => found.AlongMm);
 
     private static WitnessFact? FindWitnessAt(ChainFact chain, double alongMm)
     {

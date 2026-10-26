@@ -533,7 +533,7 @@ internal static class ReferenceLedger
         }
 
         double nearest = atStart ? next.Min() : next.Max();
-        return neighbor.AlongMinMm - DimensionAnalysis.FaceDuplicateMm < nearest && nearest < neighbor.AlongMaxMm + DimensionAnalysis.FaceDuplicateMm;
+        return neighbor.AlongMinMm - FaceDuplicates.AlongMm < nearest && nearest < neighbor.AlongMaxMm + FaceDuplicates.AlongMm;
     }
 
     private static bool IsProtectedFrom(ChainFact chain, ChainFact other)

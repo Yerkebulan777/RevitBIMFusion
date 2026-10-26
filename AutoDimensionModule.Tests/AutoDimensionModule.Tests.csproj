@@ -79,6 +79,7 @@
         <Compile Include="..\AutoDimensionModule\Services\PairTextPacking.cs" Link="Services\PairTextPacking.cs" />
         <Compile Include="..\AutoDimensionModule\Services\MeanDepthProfile.cs" Link="Services\MeanDepthProfile.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimPairScore.cs" Link="Core\DimPairScore.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\FaceDuplicates.cs" Link="Core\FaceDuplicates.cs" />
         <Compile Include="..\AutoDimensionModule\Core\FaceUsage.cs" Link="Core\FaceUsage.cs" />
         <Compile Include="..\AutoDimensionModule\Core\SupportUsage.cs" Link="Core\SupportUsage.cs" />
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />
