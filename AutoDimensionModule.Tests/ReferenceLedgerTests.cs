@@ -33,12 +33,53 @@ public class ReferenceLedgerTests
     }
 
     [Fact]
-    public void FaceThroughBothLinesStaysWithBoth()
+    public void FaceThroughBothLinesStaysWithOneChain()
     {
         ChainFact first = Horizontal(0, -500, Cross(-500, -3000, -100, 5), Cross(1000, -3000, 3000, 1), Cross(2000, -3000, -100, 6));
         ChainFact second = Horizontal(1, 500, Cross(-800, 100, 3000, 7), Cross(1000, -3000, 3000, 1), Cross(2500, 100, 3000, 8));
 
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
+
+        Assert.Single(owners.SelectMany(static chain => chain), static owner => owner is not null);
+    }
+
+    [Theory]
+    [InlineData(29, true)]
+    [InlineData(30, false)]
+    public void FaceOfOtherElementCloserThanThirtyMillimetresIsDuplicate(double shiftMm, bool gives)
+    {
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Cross(200 + shiftMm, 100, 3000, 9), Jamb(400), Cross(3000, 100, 3000, 4));
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([corridor, room]);
+
+        Assert.Equal(gives, owners[0][1] == new LedgerOwner(1, 1));
+        Assert.Equal(new LedgerOwner(1, 2), owners[0][2]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GridGivesWayToWallFace(bool gridInDenseChain)
+    {
+        WitnessFact grid = new(200, -3000, 3000, 50, WitnessHost.Grid) { CrossesLine = true };
+        WitnessFact wall = Jamb(210);
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), gridInDenseChain ? grid : wall, Jamb(400), Cross(625, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), gridInDenseChain ? wall : grid, Jamb(400), Cross(3000, 100, 3000, 4));
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([corridor, room]);
+
+        Assert.Equal(gridInDenseChain ? new LedgerOwner(1, 1) : null, owners[0][1]);
+        Assert.Equal(gridInDenseChain ? null : new LedgerOwner(0, 1), owners[1][1]);
+    }
+
+    [Fact]
+    public void StaggeredEndFacesStayWhenNeighbourDoesNotReachNextFace()
+    {
+        ChainFact left = Horizontal(0, -500, Cross(0, -3000, -100, 1), Cross(1000, -3000, -100, 2));
+        ChainFact right = Horizontal(1, 500, Cross(990, 100, 3000, 3), Cross(2000, 100, 3000, 4));
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([left, right]);
 
         Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
     }
@@ -56,16 +97,20 @@ public class ReferenceLedgerTests
     }
 
     [Fact]
-    public void CrossingElementFacesAreNotGivenAwayByTextDensity()
+    public void CrossingFacesOnBothChainsGoByTextDensityButCrossingBeatsNonCrossing()
     {
         WitnessFact first = Jamb(200) with { CrossesLine = true };
         WitnessFact second = Jamb(400) with { CrossesLine = true };
         ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), first, second, Cross(625, -3000, -100, 2));
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), first, second, Cross(3000, 100, 3000, 4));
+        ChainFact plainRoom = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
 
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([corridor, room]);
+        LedgerOwner?[][] crossingWins = ReferenceLedger.AssignWitnessOwners([corridor, plainRoom]);
 
-        Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
+        Assert.Equal([null, new LedgerOwner(1, 1), new LedgerOwner(1, 2), null], owners[0]);
+        Assert.All(crossingWins[0], static owner => Assert.Null(owner));
+        Assert.Equal([null, new LedgerOwner(0, 1), new LedgerOwner(0, 2), null], crossingWins[1]);
     }
 
     [Fact]
@@ -157,7 +202,7 @@ public class ReferenceLedgerTests
     [Fact]
     public void FacePassedOnByOwnerReturnsToFirstChainInForecastAsInFact()
     {
-        ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(3000, -3000, -1000, 1));
+        ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(1200, -3000, -1000, 1));
         ChainFact middle = Horizontal(1, 0, Cross(700, -500, 500, 2), Jamb(1000), Cross(1300, -500, 500, 3));
         ChainFact last = Horizontal(2, 1500, Cross(0, 1000, 2000, 4), Jamb(1000), Cross(2000, 1000, 2000, 5));
         var placement = new ReferenceLedger.Placement([first, middle, last]);
@@ -179,7 +224,7 @@ public class ReferenceLedgerTests
     [Fact]
     public void FaceStaysWhenOwnerGivesAwayAllItsFacesAndCreatesNoDimension()
     {
-        ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(3000, -3000, -1000, 1));
+        ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(1200, -3000, -1000, 1));
         ChainFact middle = Horizontal(1, 0, Cross(700, -500, 500, 2), Cross(850, -500, 500, 6), Jamb(1000), Cross(1300, -500, 500, 3));
         ChainFact last = Horizontal(2, 1500, Cross(0, 1000, 2000, 4), Cross(700, 1000, 2000, 2), Jamb(1000), Cross(1300, 1000, 2000, 3), Cross(2000, 1000, 2000, 5));
         var placement = new ReferenceLedger.Placement([first, middle, last]);

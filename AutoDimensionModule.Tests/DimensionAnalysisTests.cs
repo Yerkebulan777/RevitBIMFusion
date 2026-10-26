@@ -31,11 +31,11 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
-    public void DistantChainsOrOtherWallsAreNotDuplicates()
+    public void DistantChainsOrFacesThirtyMillimetresAlongAreNotDuplicates()
     {
         ChainFact near = Horizontal(1, -500, Labels(1, 500), Jamb(1000), Jamb(2000));
         ChainFact far = Horizontal(2, 9500, Labels(1, 500), Jamb(1000), Jamb(2000));
-        ChainFact otherWall = Horizontal(3, 500, Labels(1, 500), Witness(1000, -100, 100, 99, WitnessHost.Along), Witness(2000, -100, 100, 99, WitnessHost.Along));
+        ChainFact otherWall = Horizontal(3, 500, Labels(1, 500), Witness(1030, -100, 100, 99, WitnessHost.Along), Witness(2030, -100, 100, 99, WitnessHost.Along));
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([near, far, otherWall]);
 
@@ -76,7 +76,7 @@ public class DimensionAnalysisTests
         => Assert.Equal(first ? 1 : -1, Math.Sign(DimensionAnalysis.KeepShare(gapMm, density, otherGapMm, otherDensity)));
 
     [Fact]
-    public void SharedWallCrossingBothLinesIsNotDuplicate()
+    public void SharedWallCrossingBothLinesIsDuplicate()
     {
         ChainFact first = Horizontal(1, -500, Labels(1, 500),
             Witness(0, -3000, 3000, 1, WitnessHost.Crossing),
@@ -85,11 +85,11 @@ public class DimensionAnalysisTests
             Witness(0, -3000, 3000, 1, WitnessHost.Crossing),
             Witness(3000, 100, 3000, 5, WitnessHost.Crossing));
 
-        Assert.Null(DimensionAnalysis.FindDuplicateWitnesses(first, second));
+        Assert.Equal((1, DuplicateKind.Partial), DimensionAnalysis.FindDuplicateWitnesses(first, second));
     }
 
     [Fact]
-    public void ElementCrossingLineKeepsFacesOutsideTheirProjectedExtent()
+    public void FacesOfElementsCrossingLinesAreStillDuplicates()
     {
         ChainFact[] chains = [.. OpeningPair().Select(chain => chain with
         {
@@ -98,7 +98,7 @@ public class DimensionAnalysisTests
 
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(chains);
 
-        Assert.All(verdicts, verdict => Assert.Empty(verdict.Duplicates));
+        Assert.All(verdicts, verdict => Assert.NotEmpty(verdict.Duplicates));
     }
 
     [Fact]

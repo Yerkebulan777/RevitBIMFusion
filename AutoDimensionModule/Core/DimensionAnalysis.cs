@@ -17,9 +17,6 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
 {
     internal bool CrossesLine { get; init; }
     internal bool IsCorner { get; init; }
-
-    internal bool ContainsPerpendicularPosition(double perpMm)
-        => PerpMinMm - DimensionThresholds.CornerJoinMm <= perpMm && perpMm <= PerpMaxMm + DimensionThresholds.CornerJoinMm;
 }
 
 internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved, int Collisions = 0)
@@ -178,6 +175,8 @@ internal sealed record ChainVerdict(
 internal static class DimensionAnalysis
 {
     internal const double AdjacentPerpMm = 3000;
+
+    internal const double FaceDuplicateMm = 30;
 
     internal const int HeavyCollisions = 16;
 
@@ -462,9 +461,6 @@ internal static class DimensionAnalysis
         return perpMm <= AdjacentPerpMm && overlapMm > DimensionThresholds.CornerJoinMm;
     }
 
-    internal static bool CrossesBoth(WitnessFact witness, ChainFact chain, ChainFact other)
-        => witness.ContainsPerpendicularPosition(chain.PerpMm) && witness.ContainsPerpendicularPosition(other.PerpMm);
-
     internal static double CalculateRelativeDifference(double value, double other)
     {
         double max = Math.Max(value, other);
@@ -478,14 +474,8 @@ internal static class DimensionAnalysis
         bool opening = true;
         foreach (WitnessFact witness in chain.Witnesses)
         {
-            bool sharedWitness = HasWitness(other, witness.AlongMm, witness.HostId);
-            if (witness.CrossesLine || (sharedWitness && CrossesBoth(witness, chain, other)))
-            {
-                continue;
-            }
-
             own++;
-            if (!sharedWitness)
+            if (!HasWitness(other, witness.AlongMm))
             {
                 continue;
             }
@@ -507,20 +497,24 @@ internal static class DimensionAnalysis
     internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
         => witness.AlongMm - alongMinMm <= DimensionThresholds.CornerJoinMm || alongMaxMm - witness.AlongMm <= DimensionThresholds.CornerJoinMm;
 
-    private static bool HasWitness(ChainFact chain, double alongMm, long hostId) => FindWitnessIndex(chain, alongMm, hostId) >= 0;
+    private static bool HasWitness(ChainFact chain, double alongMm) => FindWitnessIndex(chain, alongMm) >= 0;
 
-    internal static int FindWitnessIndex(ChainFact chain, double alongMm, long hostId)
+    // Дубль грани: грань любого элемента или ось ближе FaceDuplicateMm вдоль; берётся ближайшая.
+    internal static int FindWitnessIndex(ChainFact chain, double alongMm)
     {
+        int found = -1;
+        double nearest = FaceDuplicateMm;
         for (int k = 0; k < chain.Witnesses.Count; k++)
         {
-            WitnessFact witness = chain.Witnesses[k];
-            if (witness.HostId == hostId && Math.Abs(witness.AlongMm - alongMm) <= DimensionThresholds.CornerJoinMm)
+            double distance = Math.Abs(chain.Witnesses[k].AlongMm - alongMm);
+            if (distance < nearest)
             {
-                return k;
+                found = k;
+                nearest = distance;
             }
         }
 
-        return -1;
+        return found;
     }
 
     private static WitnessFact? FindWitnessAt(ChainFact chain, double alongMm)

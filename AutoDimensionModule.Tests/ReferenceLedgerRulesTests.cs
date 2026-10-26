@@ -80,14 +80,14 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void SameEndpointOnBothChainsStaysOnBoth()
+    public void SameEndpointOnBothChainsGoesByPriority()
     {
         ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Brickwork, 1000, 2000, 4000);
         ChainFact second = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000, 4500);
 
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
-        Assert.Null(owners[0][0]);
+        Assert.Equal(new LedgerOwner(1, 0), owners[0][0]);
         Assert.Null(owners[1][0]);
     }
 
