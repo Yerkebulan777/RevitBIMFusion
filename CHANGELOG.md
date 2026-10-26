@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- AutoDIM склейка 11: минимумы `MergeLineMinScore` и `MergePairMinScore` по умолчанию подняты до 5 (было 2,5 и 3,5). Схемы `PairScoreVersion="2"` и `LineScoreVersion="4"`: в сохранённых настройках прежние значения этих порогов (и `MergeMinScore`) заменяются умолчаниями один раз. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
+
 ### Fixed
 
 - AutoDIM **`Crowding`**: у кандидата склейки 11 теснота и `LineCrossings` теперь мерятся до порога `MergeLineMinScore`; раньше кандидат создавался без них (0), и тесная склейка проходила порог. Теснотой считаются только линии в диапазоне вдоль линии (проекция внутри `AlongMin…AlongMax`); параллельные на той же оси (≤ 150 мм поперёк) — нет. Расчёт быстрее: отрезки считаются один раз, препятствия дальше 750 мм отсекаются, зажатая подпись завершает расчёт. [Model](Docs/AutoDimension-Model.md#теснота-crowding).

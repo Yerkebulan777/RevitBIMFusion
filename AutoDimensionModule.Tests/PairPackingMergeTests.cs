@@ -204,6 +204,7 @@ public class PairPackingMergeTests
     [Fact]
     public void MergeExcludesOwnWallsFromTextBufferFallback()
     {
+        using var minimums = PairMinScoreScope.Legacy();
         PlanWallAxes.Axis Box(long host) => new(
             new XYZ(0, 0, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(100), host);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Box(1), Box(2)], new TraceIds());

@@ -288,6 +288,7 @@ public sealed class CoefficientContractTests
     [InlineData(1, false)]
     public void WallBetweenBonusAndPenaltyAreAppliedBeforePairMinimum(double wallBetween, bool rejected)
     {
+        using var minimums = PairMinScoreScope.Legacy();
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
         Assert.Equal(4 + wallBetween, pair.Total);

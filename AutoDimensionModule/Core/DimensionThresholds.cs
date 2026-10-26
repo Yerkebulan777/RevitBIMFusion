@@ -149,9 +149,9 @@ internal static class DimensionThresholds
 
     public static double MergeMinScore { get; set; } = 8.5;
 
-    public static double MergeLineMinScore { get; set; } = 2.5;
+    public static double MergeLineMinScore { get; set; } = 5;
 
-    public static double MergePairMinScore { get; set; } = 3.5;
+    public static double MergePairMinScore { get; set; } = 5;
 
     public static double MergeResultMinScore { get; set; } = 1.5;
 

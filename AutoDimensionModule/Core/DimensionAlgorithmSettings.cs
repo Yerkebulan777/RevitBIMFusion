@@ -17,11 +17,11 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
-    private const string PairScoreVersion = "1";
+    private const string PairScoreVersion = "2";
 
     private const string ResultScoreVersion = "2";
 
-    private const string LineScoreVersion = "3";
+    private const string LineScoreVersion = "4";
 
     private const string RoomScope = "Room";
 

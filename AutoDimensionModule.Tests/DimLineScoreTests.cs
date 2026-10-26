@@ -150,6 +150,7 @@ public class DimLineScoreTests
     [InlineData(2.5, 1.5, 5, 12.01, "score 9<12.01 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.5 + TextMargin=0; DensityRows=0 (not in total) Rooms=0 + Overlap=0 + Shift=0 + Proximity=5 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0; Duplicates=0 (not in total)")]
     public void MergeScoreBelowMinimumIsRefused(double gap, double length, double pair, double minScore, string? why)
     {
+        using var minimums = PairMinScoreScope.Legacy();
         DimLineScore score = new DimLineScore(gap, 0, 0, 0, CollisionCount: 5) with { Length = length };
         Assert.Equal(why, RoomLineMerger.GetScoreRejectionReason(score, Pair(proximity: pair), minScore));
     }
