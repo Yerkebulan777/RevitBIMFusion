@@ -99,6 +99,7 @@ public class ReferenceLedgerRulesTests
         var placement = new ReferenceLedger.Placement([shortPerimeter, longPerimeter]);
 
         Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
+        Assert.All(placement.DescribeKeptDuplicates(), static kept => Assert.Equal((KeepReason.Protected, KeepReason.Protected), (kept.Own, kept.Neighbor)));
         placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
         Assert.Equal([true, true], placement.GetRetainedReferences(0));
         placement.ConfirmAcceptedReferences(0, [true, true]);
@@ -275,6 +276,57 @@ public class ReferenceLedgerRulesTests
         var alone = new ReferenceLedger.Placement([gridOnly]);
         Assert.Equal([true, true], alone.GetRetainedReferences(0, out bool isAloneDropped));
         Assert.False(isAloneDropped);
+    }
+
+    [Fact]
+    public void RoomEndFaceStaysWhenPerimeterDoesNotReachItsNextFace()
+    {
+        ChainFact room = Chain(0, 0, 10, 1, BoundaryWeight.Auxiliary, 0, 1000);
+        ChainFact perimeter = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, 990, 5000);
+
+        var placement = new ReferenceLedger.Placement([room, perimeter]);
+
+        Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
+        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.EndNotCovered, KeepReason.Perimeter)], placement.DescribeKeptDuplicates());
+    }
+
+    [Fact]
+    public void PerimeterGridGivesWayToRoomWallFace()
+    {
+        ChainFact room = Chain(0, 0, 10, 1, BoundaryWeight.Auxiliary, 0, 210, 1000);
+        ChainFact perimeter = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, -500, 200, 2000);
+        perimeter = perimeter with { Witnesses = [perimeter.Witnesses[0], new WitnessFact(200, -3000, 3000, 50, WitnessHost.Grid) { CrossesLine = true }, perimeter.Witnesses[2]] };
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([room, perimeter]);
+
+        Assert.Null(owners[0][1]);
+        Assert.Equal(new LedgerOwner(0, 1), owners[1][1]);
+    }
+
+    [Fact]
+    public void KeeperEndIsCheckedAtItsOwnFace()
+    {
+        // Грань 225 сначала уходит защищённой K, у которой совпавшая грань 200 — край; затем O, где 230 внутренняя, забирает её у K.
+        ChainFact chain = Chain(0, 0, 10000, 2, BoundaryWeight.Brickwork, 0, 225, 1000);
+        ChainFact keeper = Chain(1, 500, 10, 1, BoundaryWeight.Insulation, 200, 2000);
+        ChainFact other = Chain(2, -500, 10, 1, BoundaryWeight.Brickwork, -500, 230, 1500);
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([chain, keeper, other]);
+
+        Assert.Equal(new LedgerOwner(2, 1), owners[0][1]);
+    }
+
+    [Fact]
+    public void CornerOnBothChainsIsReportedWithCornerReasons()
+    {
+        ChainFact first = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000);
+        ChainFact second = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, -500, 1000, 2500);
+        first = first with { Witnesses = [first.Witnesses[0], first.Witnesses[1] with { IsCorner = true }, first.Witnesses[2]] };
+        second = second with { Witnesses = [second.Witnesses[0], second.Witnesses[1] with { IsCorner = true }, second.Witnesses[2]] };
+
+        var placement = new ReferenceLedger.Placement([first, second]);
+
+        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.Corner, KeepReason.Corner)], placement.DescribeKeptDuplicates());
     }
 
     private static ChainFact Corners(ChainFact chain)

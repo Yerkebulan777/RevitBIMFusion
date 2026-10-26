@@ -472,16 +472,16 @@ internal static class DimensionAnalysis
         int own = 0;
         int shared = 0;
         bool opening = true;
-        foreach (WitnessFact witness in chain.Witnesses)
+        for (int k = 0; k < chain.Witnesses.Count; k++)
         {
             own++;
-            if (!HasWitness(other, witness.AlongMm))
+            if (FindDuplicateIndex(chain, k, other) < 0)
             {
                 continue;
             }
 
             shared++;
-            opening &= witness.Host == WitnessHost.Along;
+            opening &= chain.Witnesses[k].Host == WitnessHost.Along;
         }
 
         if (shared == 0)
@@ -497,9 +497,14 @@ internal static class DimensionAnalysis
     internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
         => witness.AlongMm - alongMinMm <= DimensionThresholds.CornerJoinMm || alongMaxMm - witness.AlongMm <= DimensionThresholds.CornerJoinMm;
 
-    private static bool HasWitness(ChainFact chain, double alongMm) => FindWitnessIndex(chain, alongMm) >= 0;
+    // Дубль грани один к одному: ближайшая грань соседа, для которой ближайшая в цепочке — эта же грань.
+    internal static int FindDuplicateIndex(ChainFact chain, int witness, ChainFact other)
+    {
+        int index = FindWitnessIndex(other, chain.Witnesses[witness].AlongMm);
+        return index >= 0 && FindWitnessIndex(chain, other.Witnesses[index].AlongMm) == witness ? index : -1;
+    }
 
-    // Дубль грани: грань любого элемента или ось ближе FaceDuplicateMm вдоль; берётся ближайшая.
+    // Грань любого элемента или ось ближе FaceDuplicateMm вдоль; берётся ближайшая.
     internal static int FindWitnessIndex(ChainFact chain, double alongMm)
     {
         int found = -1;

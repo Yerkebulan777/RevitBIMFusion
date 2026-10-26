@@ -82,7 +82,7 @@ public class ReferenceLedgerTests
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([left, right]);
 
         Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
-        Assert.Equal([(0, 1, 1, "end face, neighbor does not reach next face")], ReferenceLedger.DescribeKeptDuplicates([left, right], owners));
+        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.EndNotCovered, KeepReason.EndNotCovered)], new ReferenceLedger.Placement([left, right]).DescribeKeptDuplicates());
     }
 
     [Fact]
@@ -90,9 +90,22 @@ public class ReferenceLedgerTests
     {
         ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(200), Jamb(400), Cross(625, -3000, -100, 2));
         ChainFact room = Horizontal(1, 500, Cross(-1000, 100, 3000, 3), Jamb(200), Jamb(400), Cross(3000, 100, 3000, 4));
-        ChainFact[] chains = [corridor, room];
 
-        Assert.Empty(ReferenceLedger.DescribeKeptDuplicates(chains, ReferenceLedger.AssignWitnessOwners(chains)));
+        Assert.Empty(new ReferenceLedger.Placement([corridor, room]).DescribeKeptDuplicates());
+    }
+
+    [Fact]
+    public void TwoFacesOfOneChainDoNotBothMatchOneNeighbourFace()
+    {
+        ChainFact corridor = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(1000), Cross(1040, -3000, -100, 5), Cross(2000, -3000, -100, 2));
+        ChainFact room = Horizontal(1, 500, Cross(-500, 100, 3000, 3), Cross(1020, 100, 3000, 6), Cross(3000, 100, 3000, 4));
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([corridor, room]);
+
+        Assert.Equal(1, DimensionAnalysis.FindDuplicateIndex(corridor, 1, room));
+        Assert.Equal(-1, DimensionAnalysis.FindDuplicateIndex(corridor, 2, room));
+        Assert.Null(owners[0][2]);
+        Assert.Equal((1, DuplicateKind.Opening), DimensionAnalysis.FindDuplicateWitnesses(corridor, room));
     }
 
     [Fact]

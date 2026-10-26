@@ -5,6 +5,23 @@ namespace AutoDimensionModule.Core;
 
 internal readonly record struct LedgerOwner(int Chain, int Witness);
 
+// Почему грань не отдана соседу; пишется ledger в момент решения.
+internal enum KeepReason
+{
+    Stronger,
+    Corner,
+    Perimeter,
+    EndNotCovered,
+    Kind,
+    Protected,
+    OtherNeighbor,
+    CoveredNeighbor,
+    Cycle,
+}
+
+// Дубль грани, оставшийся у обеих соседних цепочек, и причина с каждой стороны.
+internal readonly record struct KeptDuplicate(int Chain, int Witness, int Other, KeepReason Own, KeepReason Neighbor);
+
 internal static class ReferenceLedger
 {
     private const double TrimTailMm = 100;
@@ -15,6 +32,7 @@ internal static class ReferenceLedger
         private readonly bool[] _owns;
         private readonly bool[][] _expected;
         private readonly IReadOnlyList<ChainFact> _chains;
+        private readonly Dictionary<(int Chain, int Witness, int Other), KeepReason> _reasons;
 
         internal LedgerOwner?[][] Owners { get; }
 
@@ -23,7 +41,7 @@ internal static class ReferenceLedger
         internal Placement(IReadOnlyList<ChainFact> chains)
         {
             _chains = chains;
-            Owners = AssignWitnessOwners(chains);
+            (Owners, _reasons) = Assign(chains);
             _landed = new bool[]?[chains.Count];
             _owns = new bool[chains.Count];
             var gives = new bool[chains.Count];
@@ -75,6 +93,35 @@ internal static class ReferenceLedger
 
         internal bool IsOwner(int chain) => _owns[chain];
 
+        // Дубли граней, которые ни одна из двух соседних цепочек не отдала, с записанными при назначении причинами.
+        internal List<KeptDuplicate> DescribeKeptDuplicates()
+        {
+            var kept = new List<KeptDuplicate>();
+            for (int i = 0; i < _chains.Count; i++)
+            {
+                ChainFact chain = _chains[i];
+                for (int j = i + 1; j < _chains.Count; j++)
+                {
+                    if (!DimensionAnalysis.AreNeighboringChains(chain, _chains[j]))
+                    {
+                        continue;
+                    }
+
+                    for (int k = 0; k < chain.Witnesses.Count; k++)
+                    {
+                        int index = DimensionAnalysis.FindDuplicateIndex(chain, k, _chains[j]);
+                        if (index >= 0 && Owners[i][k] is null && Owners[j][index] is null
+                            && _reasons.TryGetValue((i, k, j), out KeepReason own) && _reasons.TryGetValue((j, index, i), out KeepReason neighbor))
+                        {
+                            kept.Add(new KeptDuplicate(i, k, j, own, neighbor));
+                        }
+                    }
+                }
+            }
+
+            return kept;
+        }
+
         internal bool[] GetRetainedReferences(int chain, out bool gridOnly)
         {
             bool[] keep = [.. Owners[chain].Select(owner => owner is not LedgerOwner found || _landed[found.Chain]?[found.Witness] != true)];
@@ -111,7 +158,10 @@ internal static class ReferenceLedger
         }
     }
 
-    internal static LedgerOwner?[][] AssignWitnessOwners(IReadOnlyList<ChainFact> chains)
+    internal static LedgerOwner?[][] AssignWitnessOwners(IReadOnlyList<ChainFact> chains) => Assign(chains).Owners;
+
+    // Причина, по которой грань не отдана соседу, пишется в момент решения: ключ — (цепочка, грань, сосед).
+    private static (LedgerOwner?[][] Owners, Dictionary<(int Chain, int Witness, int Other), KeepReason> Reasons) Assign(IReadOnlyList<ChainFact> chains)
     {
         int count = chains.Count;
         var density = new double[count];
@@ -125,26 +175,27 @@ internal static class ReferenceLedger
             alongMax[i] = chain.AlongMaxMm;
         }
 
+        var reasons = new Dictionary<(int, int, int), KeepReason>();
         var neighbours = new List<int>[count];
-        var owners = new LedgerOwner?[count][];
         for (int i = 0; i < count; i++)
         {
-            ChainFact chain = chains[i];
             neighbours[i] = [];
             for (int j = 0; j < count; j++)
             {
-                if (j != i && DimensionAnalysis.AreNeighboringChains(chain, chains[j]))
+                if (j != i && DimensionAnalysis.AreNeighboringChains(chains[i], chains[j]))
                 {
                     neighbours[i].Add(j);
                 }
             }
+        }
 
-            IReadOnlyList<WitnessFact> witnesses = chain.Witnesses;
-            var row = new LedgerOwner?[witnesses.Count];
-            for (int k = 0; k < witnesses.Count; k++)
+        var owners = new LedgerOwner?[count][];
+        for (int i = 0; i < count; i++)
+        {
+            var row = new LedgerOwner?[chains[i].Witnesses.Count];
+            for (int k = 0; k < row.Length; k++)
             {
-                WitnessFact witness = witnesses[k];
-                row[k] = PerimeterOwner(i, witness) ?? (witness.IsCorner ? null : OwnerOf(i, neighbours[i], witness));
+                row[k] = PerimeterOwner(i, k) ?? (chains[i].Witnesses[k].IsCorner ? KeepCorner(i, k) : OwnerOf(i, k));
             }
 
             owners[i] = row;
@@ -160,10 +211,9 @@ internal static class ReferenceLedger
             }
 
             covered[i] = true;
-            IReadOnlyList<WitnessFact> witnesses = chains[i].Witnesses;
-            for (int k = 0; k < witnesses.Count; k++)
+            for (int k = 0; k < owners[i].Length; k++)
             {
-                owners[i][k] = new LedgerOwner(cover, DimensionAnalysis.FindWitnessIndex(chains[cover], witnesses[k].AlongMm));
+                owners[i][k] = new LedgerOwner(cover, DimensionAnalysis.FindDuplicateIndex(chains[i], k, chains[cover]));
             }
         }
 
@@ -174,12 +224,13 @@ internal static class ReferenceLedger
                 if (!covered[i] && owners[i][k] is LedgerOwner owner && covered[owner.Chain])
                 {
                     owners[i][k] = null;
+                    reasons[(i, k, owner.Chain)] = KeepReason.CoveredNeighbor;
                 }
             }
         }
 
-        RemoveCycles(owners);
-        return owners;
+        RemoveCycles(owners, reasons);
+        return (owners, reasons);
 
         int FindCoveringChain(int i, List<int> neighbours)
         {
@@ -198,7 +249,7 @@ internal static class ReferenceLedger
                     continue;
                 }
 
-                int shared = chain.Witnesses.Count(witness => IsWitnessCovered(witness, other));
+                int shared = Enumerable.Range(0, chain.Witnesses.Count).Count(k => IsWitnessCovered(chain, k, other));
                 if (shared > 0 && IsProtectedFrom(chain, other))
                 {
                     return -1;
@@ -223,8 +274,24 @@ internal static class ReferenceLedger
 
         bool IsEnd(int chain, WitnessFact witness) => DimensionAnalysis.IsEnd(witness, alongMin[chain], alongMax[chain]);
 
-        // Общая грань соседних периметра и помещения остаётся у периметра, включая угловые и пересекающие.
-        LedgerOwner? PerimeterOwner(int i, WitnessFact witness)
+        void Keep(int i, int k, int j, KeepReason reason) => reasons[(i, k, j)] = reason;
+
+        LedgerOwner? KeepCorner(int i, int k)
+        {
+            foreach (int j in neighbours[i])
+            {
+                if (DimensionAnalysis.FindDuplicateIndex(chains[i], k, chains[j]) >= 0)
+                {
+                    Keep(i, k, j, KeepReason.Corner);
+                }
+            }
+
+            return null;
+        }
+
+        // Общая грань периметра и помещения уходит периметру, включая угловые и пересекающие; не уходит грань стены против оси периметра и крайняя грань, отрезок которой периметр не измерит.
+        // Ось периметра против грани стены помещения отдаёт сам периметр в OwnerOf.
+        LedgerOwner? PerimeterOwner(int i, int k)
         {
             ChainFact chain = chains[i];
             if (chain.IsPerimeter)
@@ -232,16 +299,32 @@ internal static class ReferenceLedger
                 return null;
             }
 
+            WitnessFact witness = chain.Witnesses[k];
             LedgerOwner? owner = null;
             double nearest = double.PositiveInfinity;
             foreach (int j in neighbours[i])
             {
                 ChainFact other = chains[j];
-                int index = other.IsPerimeter
-                    ? DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm)
-                    : -1;
+                int index = other.IsPerimeter ? DimensionAnalysis.FindDuplicateIndex(chain, k, other) : -1;
+                if (index < 0)
+                {
+                    continue;
+                }
+
+                if (IsGridAgainstWall(other.Witnesses[index], witness))
+                {
+                    Keep(i, k, j, KeepReason.Kind);
+                    continue;
+                }
+
+                if (IsEnd(i, witness) && !CoversNextWitness(other, chain, witness))
+                {
+                    Keep(i, k, j, KeepReason.EndNotCovered);
+                    continue;
+                }
+
                 double perp = Math.Abs(chain.PerpMm - other.PerpMm);
-                if (index >= 0 && perp < nearest)
+                if (perp < nearest)
                 {
                     owner = new LedgerOwner(j, index);
                     nearest = perp;
@@ -251,58 +334,80 @@ internal static class ReferenceLedger
             return owner;
         }
 
-        LedgerOwner? OwnerOf(int i, List<int> neighbours, WitnessFact witness)
+        LedgerOwner? OwnerOf(int i, int k)
         {
             ChainFact chain = chains[i];
+            WitnessFact witness = chain.Witnesses[k];
+            bool originalEnd = IsEnd(i, witness);
             LedgerOwner? owner = null;
-            foreach (int j in neighbours)
+            foreach (int j in neighbours[i])
             {
                 ChainFact other = chains[j];
-                int index = DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm);
-                bool originalEnd = IsEnd(i, witness);
-                if (index < 0 || (chain.IsPerimeter && !other.IsPerimeter) || (originalEnd && !CoversNextWitness(other, chain, witness)))
+                int index = DimensionAnalysis.FindDuplicateIndex(chain, k, other);
+                if (index < 0)
                 {
                     continue;
                 }
 
-                if (YieldsByKind(witness, other.Witnesses[index]) is bool decided)
-                {
-                    if (decided)
-                    {
-                        return new LedgerOwner(j, index);
-                    }
+                WitnessFact match = other.Witnesses[index];
+                int kind = CompareKind(witness, match);
 
+                // Периметр помещению не уступает, кроме своей оси против грани стены.
+                if (chain.IsPerimeter && !other.IsPerimeter && !IsGridAgainstWall(witness, match))
+                {
+                    Keep(i, k, j, KeepReason.Perimeter);
+                    continue;
+                }
+
+                if (originalEnd && !CoversNextWitness(other, chain, witness))
+                {
+                    Keep(i, k, j, KeepReason.EndNotCovered);
+                    continue;
+                }
+
+                if (kind < 0)
+                {
+                    return new LedgerOwner(j, index);
+                }
+
+                if (kind > 0)
+                {
+                    Keep(i, k, j, KeepReason.Kind);
                     continue;
                 }
 
                 if (IsProtectedFrom(chain, other))
                 {
+                    Keep(i, k, j, KeepReason.Protected);
                     continue;
                 }
 
-                bool otherEnd = IsEnd(j, other.Witnesses[index]);
+                bool otherEnd = IsEnd(j, match);
                 bool originalGives = IsProtectedFrom(other, chain)
                     || (originalEnd && !otherEnd)
                     || (originalEnd == otherEnd && DimensionAnalysis.HasLowerPriority(chain, density[i], other, density[j]));
                 if (!originalGives)
                 {
+                    Keep(i, k, j, KeepReason.Stronger);
                     continue;
                 }
 
                 int keeper = owner?.Chain ?? i;
                 ChainFact current = chains[keeper];
-                if (IsProtectedFrom(current, other))
-                {
-                    continue;
-                }
 
-                bool currentEnd = IsEnd(keeper, witness);
-                bool gives = IsProtectedFrom(other, current)
-                    || (currentEnd && !otherEnd)
-                    || (currentEnd == otherEnd && DimensionAnalysis.HasLowerPriority(current, density[keeper], other, density[j]));
+                // Край владельца — по его собственной грани: совпавшая стоит до 30 мм от исходной.
+                bool currentEnd = owner is LedgerOwner found ? IsEnd(keeper, current.Witnesses[found.Witness]) : originalEnd;
+                bool gives = !IsProtectedFrom(current, other)
+                    && (IsProtectedFrom(other, current)
+                        || (currentEnd && !otherEnd)
+                        || (currentEnd == otherEnd && DimensionAnalysis.HasLowerPriority(current, density[keeper], other, density[j])));
                 if (gives)
                 {
                     owner = new LedgerOwner(j, index);
+                }
+                else
+                {
+                    Keep(i, k, j, KeepReason.OtherNeighbor);
                 }
             }
 
@@ -333,9 +438,10 @@ internal static class ReferenceLedger
 
         static string DescribeCoverageDecision(ChainFact chain, ChainFact other)
         {
-            foreach (WitnessFact witness in chain.Witnesses)
+            for (int k = 0; k < chain.Witnesses.Count; k++)
             {
-                if (DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm) < 0)
+                WitnessFact witness = chain.Witnesses[k];
+                if (DimensionAnalysis.FindDuplicateIndex(chain, k, other) < 0)
                 {
                     WitnessFact near = other.Witnesses.Where(found => found.HostId == witness.HostId)
                         .OrderBy(found => Math.Abs(found.AlongMm - witness.AlongMm)).First();
@@ -350,7 +456,7 @@ internal static class ReferenceLedger
                 return "not a neighbor: across " + FormatMillimeters(Math.Abs(chain.PerpMm - other.PerpMm)) + " mm";
             }
 
-            WitnessFact[] kept = [.. chain.Witnesses.Where(witness => !IsWitnessCovered(witness, other))];
+            WitnessFact[] kept = [.. chain.Witnesses.Where((_, k) => !IsWitnessCovered(chain, k, other))];
             if (kept.Length > 0)
             {
                 return "face " + FormatWitness(kept[0]) + (kept[0].CrossesLine ? " crosses its own line but not the neighbor line" : " wins over neighbor grid");
@@ -377,82 +483,47 @@ internal static class ReferenceLedger
                 + (chain.Room.Length == 0 ? "" : ", room " + chain.Room);
     }
 
-    // Дубль грани, который ни одна из двух соседних цепочек не отдала, — с причинами, по которым он остался у обеих.
-    internal static List<(int Chain, int Witness, int Other, string Reason)> DescribeKeptDuplicates(IReadOnlyList<ChainFact> chains, LedgerOwner?[][] owners)
+    internal static string Describe(KeepReason reason) => reason switch
     {
-        var notes = new List<(int, int, int, string)>();
-        for (int i = 0; i < chains.Count; i++)
-        {
-            for (int j = i + 1; j < chains.Count; j++)
-            {
-                ChainFact chain = chains[i];
-                ChainFact other = chains[j];
-                if (!DimensionAnalysis.AreNeighboringChains(chain, other))
-                {
-                    continue;
-                }
-
-                for (int k = 0; k < chain.Witnesses.Count; k++)
-                {
-                    WitnessFact witness = chain.Witnesses[k];
-                    int index = DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm);
-                    if (index >= 0 && owners[i][k] is null && owners[j][index] is null)
-                    {
-                        notes.Add((i, k, j, DescribeKeptReason(chain, witness, other, other.Witnesses[index])));
-                    }
-                }
-            }
-        }
-
-        return notes;
-
-        static string DescribeKeptReason(ChainFact chain, WitnessFact witness, ChainFact other, WitnessFact match)
-        {
-            var reasons = new List<string>();
-            if (witness.IsCorner || match.IsCorner)
-            {
-                reasons.Add("corner");
-            }
-
-            if (IsProtectedFrom(chain, other) || IsProtectedFrom(other, chain))
-            {
-                reasons.Add("protected perimeter");
-            }
-
-            if ((DimensionAnalysis.IsEnd(chain, witness) && !CoversNextWitness(other, chain, witness))
-                || (DimensionAnalysis.IsEnd(other, match) && !CoversNextWitness(chain, other, match)))
-            {
-                reasons.Add("end face, neighbor does not reach next face");
-            }
-
-            return reasons.Count == 0 ? "no owner: ownership cycle or covered neighbor" : string.Join(", ", reasons);
-        }
-    }
+        KeepReason.Stronger => "stronger by priority",
+        KeepReason.Corner => "corner",
+        KeepReason.Perimeter => "perimeter keeps its faces",
+        KeepReason.EndNotCovered => "end face, neighbor does not reach next face",
+        KeepReason.Kind => "crossing or wall face beats grid",
+        KeepReason.Protected => "protected perimeter",
+        KeepReason.OtherNeighbor => "assigned to another neighbor",
+        KeepReason.CoveredNeighbor => "neighbor is covered",
+        KeepReason.Cycle => "ownership cycle",
+        _ => reason.ToString(),
+    };
 
     internal static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
 
     private static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
 
-    private static bool IsWitnessCovered(WitnessFact witness, ChainFact other)
+    private static bool IsWitnessCovered(ChainFact chain, int witness, ChainFact other)
     {
-        int index = DimensionAnalysis.FindWitnessIndex(other, witness.AlongMm);
-        return index >= 0 && YieldsByKind(witness, other.Witnesses[index]) != false;
+        int index = DimensionAnalysis.FindDuplicateIndex(chain, witness, other);
+        return index >= 0 && CompareKind(chain.Witnesses[witness], other.Witnesses[index]) <= 0;
     }
 
-    // Ось Grid уступает грани стены; иначе грань, пересекающая свою линию, не уступает непересекающей. null — решает приоритет ledger.
-    private static bool? YieldsByKind(WitnessFact witness, WitnessFact other)
+    private static bool IsGridAgainstWall(WitnessFact witness, WitnessFact other) => witness.Host == WitnessHost.Grid && other.Host != WitnessHost.Grid;
+
+    // < 0 — грань уступает соседу по виду, > 0 — остаётся, 0 — решает приоритет ledger. Ось Grid уступает грани стены; пересекающая свою линию грань — непересекающей нет.
+    private static int CompareKind(WitnessFact witness, WitnessFact other)
     {
         bool grid = witness.Host == WitnessHost.Grid;
         if (grid != (other.Host == WitnessHost.Grid))
         {
-            return grid;
+            return grid ? -1 : 1;
         }
 
-        return witness.CrossesLine == other.CrossesLine ? null : other.CrossesLine;
+        return witness.CrossesLine == other.CrossesLine ? 0 : witness.CrossesLine ? 1 : -1;
     }
 
-    // Крайняя грань уступает, только если сосед покрывает соседнюю с ней грань цепочки: иначе её отрезок останется неизмеренным.
-    private static bool CoversNextWitness(ChainFact owner, ChainFact chain, WitnessFact witness)
+    // Крайняя грань уступает, только если сосед доходит до соседней с ней грани цепочки: иначе её отрезок останется неизмеренным.
+    // shortcut: проверяется протяжённость соседа, а не его грани на обоих концах отрезка; уточнить, если на чертеже пропадут отрезки у краёв.
+    private static bool CoversNextWitness(ChainFact neighbor, ChainFact chain, WitnessFact witness)
     {
         bool atStart = witness.AlongMm - chain.AlongMinMm <= chain.AlongMaxMm - witness.AlongMm;
         double[] next = [.. chain.Witnesses.Select(static found => found.AlongMm).Where(along => atStart ? along > witness.AlongMm : along < witness.AlongMm)];
@@ -462,13 +533,13 @@ internal static class ReferenceLedger
         }
 
         double nearest = atStart ? next.Min() : next.Max();
-        return owner.AlongMinMm - DimensionAnalysis.FaceDuplicateMm < nearest && nearest < owner.AlongMaxMm + DimensionAnalysis.FaceDuplicateMm;
+        return neighbor.AlongMinMm - DimensionAnalysis.FaceDuplicateMm < nearest && nearest < neighbor.AlongMaxMm + DimensionAnalysis.FaceDuplicateMm;
     }
 
     private static bool IsProtectedFrom(ChainFact chain, ChainFact other)
         => chain.Weight == BoundaryWeight.Insulation && (chain.RoomCount == 0 || chain.RoomCount < other.RoomCount);
 
-    private static void RemoveCycles(LedgerOwner?[][] owners)
+    private static void RemoveCycles(LedgerOwner?[][] owners, Dictionary<(int Chain, int Witness, int Other), KeepReason> reasons)
     {
         var path = new List<LedgerOwner>();
         for (int i = 0; i < owners.Length; i++)
@@ -485,6 +556,7 @@ internal static class ReferenceLedger
                         for (int p = cycle; p < path.Count; p++)
                         {
                             LedgerOwner member = path[p];
+                            reasons[(member.Chain, member.Witness, owners[member.Chain][member.Witness]!.Value.Chain)] = KeepReason.Cycle;
                             owners[member.Chain][member.Witness] = null;
                         }
 
