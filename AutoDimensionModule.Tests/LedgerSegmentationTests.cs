@@ -279,6 +279,18 @@ public sealed class LedgerSegmentationTests
     }
 
     [Fact]
+    public void EqualScoreUnambiguousSchedulingKeepsPriorityWithoutQualityCalls()
+    {
+        ChainFact[] chains =
+        [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 1, 0, 1000), Chain(2, 10000, 0, 2000, 3000), Chain(3, 10500, 1, 2000, 3000)];
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score,
+            _ => throw new InvalidOperationException("Equal score across independent components needs no result-quality tie break."));
+        Assert.Equal([1, 3], plan.Pieces.Select(piece => piece.Chain).Order());
+        Assert.Equal(0, plan.QualityEvaluations);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+
+    [Fact]
     public void UnequalUnambiguousSchedulingKeepsScorePriorityWithoutQualityCalls()
     {
         ChainFact[] chains =

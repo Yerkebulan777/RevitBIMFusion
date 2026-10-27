@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
@@ -249,6 +249,29 @@ internal static class ReferenceLedger
                 }
             } while (expanded);
 
+            SegmentStar seed = contenders.OrderBy(static s => s.Key, StringComparer.Ordinal).First();
+            var component = new HashSet<SegmentStar> { seed };
+            var queue = new Queue<SegmentStar>();
+            queue.Enqueue(seed);
+            while (queue.Count > 0)
+            {
+                SegmentStar current = queue.Dequeue();
+                foreach (SegmentStar other in contenders)
+                {
+                    if (component.Contains(other))
+                    {
+                        continue;
+                    }
+
+                    if (other.Piece == current.Piece || other.Members.Any(current.Members.Contains))
+                    {
+                        component.Add(other);
+                        queue.Enqueue(other);
+                    }
+                }
+            }
+            contenders = component;
+
             // One current owner piece elects all of its compatible eligible original edges atomically.
             SegmentBatch[] batches = [.. contenders.GroupBy(static star => star.Piece).SelectMany(group =>
             {
@@ -275,7 +298,7 @@ internal static class ReferenceLedger
                         chains[star.Owner.Chain].Witnesses[order[star.Owner.Chain][star.Owner.Edge + 1]]],
                 };
             })];
-            bool compareQuality = batches.Length > 1 || contenders.Any(static star => star.Disputed);
+            bool compareQuality = contenders.Any(static star => star.Disputed);
             SegmentBatch? best = null;
             PlanKey? bestQuality = null;
             bool unknown = false;
