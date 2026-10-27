@@ -11,138 +11,71 @@ internal static class DuplicateLineFilter
         internal string[] CrossingFaces { get; init; } = [];
         internal string[] CornerFaces { get; init; } = [];
     }
+
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines)
     {
         internal bool Similar { get; init; }
     }
+
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
-
-    internal static string[][] DescribeCrossingExclusions(IReadOnlyList<Candidate> candidates, IReadOnlyList<string[]> owners)
-    {
-        long[][] ids = [.. candidates.Select(static candidate => candidate.Ids)];
-        string[][] faces = [.. candidates.Select(static candidate => candidate.Faces)];
-        DimLine[] lines = [.. candidates.Select(static candidate => candidate.Line)];
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces, lines);
-        var excluded = new string[candidates.Count][];
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            excluded[i] = [.. faces[i].Distinct().Where(face =>
-                !candidates[i].CrossingFaces.Contains(face)
-                && !candidates[i].CornerFaces.Contains(face)
-                && diagnostics.Partners[i].Any(partner => owners[partner].Contains(face)))];
-        }
-
-        return excluded;
-    }
 
     internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates)
     {
         int count = candidates.Count;
-        var ids = new long[count][];
-        var faces = new string[count][];
-        var faceSets = new HashSet<string>[count];
-        var removals = new Removal?[count];
-        var protectedTies = new bool[count];
-        for (int i = 0; i < count; i++)
-        {
-            ids[i] = candidates[i].Ids;
-            var faceSet = new HashSet<string>(candidates[i].Faces, StringComparer.Ordinal);
-            faceSet.Remove("");
-            faceSets[i] = faceSet;
-            faces[i] = faceSet.ToArray();
-            protectedTies[i] = candidates[i].CrossingFaces.Any(faceSet.Contains);
-        }
-
+        long[][] ids = [.. candidates.Select(static candidate => candidate.Ids)];
+        HashSet<string>[] faceSets = [.. candidates.Select(static candidate => CollectUsableFaceKeys(candidate.Faces))];
+        string[][] faces = [.. faceSets.Select(static set => set.ToArray())];
         DimLine[] lines = [.. candidates.Select(static candidate => candidate.Line)];
         var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces, lines);
-        var indices = Enumerable.Range(0, count);
-        var scorePriority = indices.OrderByDescending(i => candidates[i].Score)
-            .ThenByDescending(i => GetTextMargin(i))
-            .ThenBy(i => candidates[i].TraceId);
-        int[] scoreOrder = [.. scorePriority.ThenBy(i => i)];
-        foreach (int i in scoreOrder)
+        var removals = new Removal?[count];
+        double[] scores = [.. candidates.Select(static candidate => candidate.Score)];
+        int[] bands = OppositePass.GetScoreBands(scores, i =>
+            [.. diagnostics.Partners[i].Where(partner => faceSets[i].SetEquals(faceSets[partner])
+                || ((faceSets[i].IsSubsetOf(faceSets[partner]) || faceSets[partner].IsSubsetOf(faceSets[i]))
+                    && AreSimilarCandidates(candidates[i], candidates[partner])))]);
+        int ComparePriority(int first, int second)
         {
-            if (removals[i] is not null || faceSets[i].Count == 0)
+            int byScore = bands[first].CompareTo(bands[second]);
+            return byScore != 0 ? byScore : DimLine.CompareShiftDirection(lines[first], lines[second]);
+        }
+
+        int[] order = [.. Enumerable.Range(0, count).OrderBy(i => i, Comparer<int>.Create(ComparePriority))];
+        var protectedTies = new bool[count];
+        foreach (int winner in order)
+        {
+            if (removals[winner] is not null || faceSets[winner].Count == 0)
             {
                 continue;
             }
 
-            foreach (int partner in PartnerOrder(i))
+            foreach (int partner in diagnostics.Partners[winner])
             {
                 if (removals[partner] is not null)
                 {
                     continue;
                 }
 
-                if (faceSets[i].SetEquals(faceSets[partner]))
+                bool same = faceSets[winner].SetEquals(faceSets[partner]);
+                int priority = ComparePriority(winner, partner);
+                if (same && priority == 0)
                 {
-                    if (!protectedTies[partner] && candidates[i].Score > candidates[partner].Score)
-                    {
-                        removals[partner] = new Removal(true, [i]);
-                    }
-                    else if (candidates[i].Score == candidates[partner].Score)
-                    {
-                        protectedTies[i] = protectedTies[partner] = true;
-                    }
-
-                    continue;
+                    protectedTies[winner] = protectedTies[partner] = true;
                 }
-
-                if (!protectedTies[partner] && HasHigherPriority(i, partner) && faceSets[partner].IsSubsetOf(faceSets[i]) && AreSimilarCandidates(candidates[i], candidates[partner]))
+                else if (priority < 0 && (same || (faceSets[partner].IsSubsetOf(faceSets[winner])
+                    && AreSimilarCandidates(candidates[winner], candidates[partner]))))
                 {
-                    // shortcut: при уникальных гранях проигравшая остаётся целиком, без сокращения остатка; сокращать — когда появится перенос граней между цепочками.
-                    removals[partner] = new Removal(false, [i]) { Similar = true };
+                    removals[partner] = new Removal(same, [winner]) { Similar = !same };
                 }
             }
         }
 
-        int[] PartnerOrder(int index)
-            => [.. diagnostics.Partners[index]
-                .OrderByDescending(partner => HaveSameHost(index, partner))
-                .ThenByDescending(partner => candidates[partner].Score)
-                .ThenByDescending(GetTextMargin)
-                .ThenBy(partner => candidates[partner].TraceId)];
-
-        bool HaveSameHost(int index, int partner) => candidates[index].Line.HostId == candidates[partner].Line.HostId;
-
-        bool HasHigherPriority(int index, int partner)
-        {
-            double first = candidates[index].Score;
-            double second = candidates[partner].Score;
-            return first > second
-                || (first == second
-                    && (GetTextMargin(index) > GetTextMargin(partner)
-                        || (GetTextMargin(index) == GetTextMargin(partner) && candidates[index].TraceId < candidates[partner].TraceId)));
-        }
-
-        double GetTextMargin(int index) => candidates[index].Line.Score?.TextMargin ?? 0;
-
-        var coveragePriority = indices.OrderByDescending(i => faceSets[i].Count).ThenBy(i => candidates[i].Score);
-        int[] coverageOrder = [.. coveragePriority.ThenBy(i => candidates[i].TraceId).ThenBy(i => i)];
-        foreach (int i in coverageOrder)
-        {
-            if (removals[i] is not null || protectedTies[i] || faceSets[i].Count == 0)
-            {
-                continue;
-            }
-
-            int[] supporters = FindCoveringLines(i, diagnostics.Partners[i], faceSets, removals, candidates);
-            if (supporters.Length > 1)
-            {
-                removals[i] = new Removal(false, supporters);
-            }
-        }
-
-        var decisions = new CandidateDecision[count];
-        for (int i = 0; i < count; i++)
-        {
-            decisions[i] = new CandidateDecision(faces[i].Length, diagnostics.Counts[i], diagnostics.Partners[i], removals[i]);
-        }
-
-        return decisions;
+        bands = OppositePass.GetScoreBands(scores, i => diagnostics.Partners[i]);
+        RemoveCoveredLines(faceSets, diagnostics.Partners, removals, protectedTies, ComparePriority);
+        return [.. Enumerable.Range(0, count).Select(i =>
+            new CandidateDecision(faces[i].Length, diagnostics.Counts[i], diagnostics.Partners[i], removals[i]))];
     }
 
-    // Победитель забирает только те похожие линии, все грани которых уже измеряет сам: уникальные и защищённые остаются.
+    // Уникальные грани оставляют проигравшую линию целиком.
     internal static bool AreSimilarCandidates(Candidate first, Candidate second)
     {
         HashSet<string> firstFaces = CollectUsableFaceKeys(first.Faces);
@@ -188,47 +121,82 @@ internal static class DuplicateLineFilter
             && Math.Abs(first.PerpOffset - perp) <= UnitManager.MmToFoot(DimensionAnalysis.AdjacentPerpMm);
     }
 
-    private static int[] FindCoveringLines(int index, int[] partners, HashSet<string>[] faces, Removal?[] removals, IReadOnlyList<Candidate> candidates)
+    private static void RemoveCoveredLines(
+        HashSet<string>[] faceSets,
+        int[][] partners,
+        Removal?[] removals,
+        bool[] protectedTies,
+        Func<int, int, int> comparePriority)
     {
-        var covered = new HashSet<string>(StringComparer.Ordinal);
-        var supporters = new List<int>();
-        var orderedPartners = partners.OrderBy(i => candidates[i].TraceId).ThenBy(i => i);
-        foreach (int partner in orderedPartners)
+        while (true)
         {
-            if (removals[partner] is not null || faces[partner].Count <= faces[index].Count)
+            var covered = new List<(int Index, int[] Supporters)>();
+            for (int i = 0; i < faceSets.Length; i++)
             {
-                continue;
-            }
-
-            int sharedCount = 0;
-            foreach (string face in faces[partner])
-            {
-                if (faces[index].Contains(face))
+                if (removals[i] is not null || protectedTies[i] || faceSets[i].Count == 0)
                 {
-                    sharedCount++;
+                    continue;
+                }
+
+                int[] supporters = FindCoveringLines(i, partners[i], faceSets, removals);
+                if (supporters.Length > 1)
+                {
+                    covered.Add((i, supporters));
                 }
             }
 
-            if (sharedCount == 0 || sharedCount == faces[index].Count)
+            covered = [.. covered.Where(candidate => !covered.Any(other => other.Index != candidate.Index
+                && comparePriority(candidate.Index, other.Index) == 0
+                && (candidate.Supporters.Contains(other.Index) || other.Supporters.Contains(candidate.Index))))];
+            if (covered.Count == 0)
+            {
+                break;
+            }
+
+            int worst = covered[0].Index;
+            foreach (var candidate in covered)
+            {
+                if (comparePriority(candidate.Index, worst) > 0)
+                {
+                    worst = candidate.Index;
+                }
+            }
+
+            foreach (var candidate in covered.Where(candidate => comparePriority(candidate.Index, worst) == 0))
+            {
+                removals[candidate.Index] = new Removal(false, candidate.Supporters);
+            }
+        }
+
+    }
+
+    private static int[] FindCoveringLines(int index, int[] partners, HashSet<string>[] faces, Removal?[] removals)
+    {
+        var covered = new HashSet<string>(StringComparer.Ordinal);
+        var supporters = new List<int>();
+        foreach (int partner in partners)
+        {
+            if (removals[partner] is not null || faces[index].IsSubsetOf(faces[partner]))
             {
                 continue;
             }
 
-            supporters.Add(partner);
+            bool contributes = false;
             foreach (string face in faces[partner])
             {
                 if (faces[index].Contains(face))
                 {
                     covered.Add(face);
+                    contributes = true;
                 }
+            }
+
+            if (contributes)
+            {
+                supporters.Add(partner);
             }
         }
 
-        if (covered.Count != faces[index].Count)
-        {
-            return [];
-        }
-
-        return supporters.ToArray();
+        return covered.Count == faces[index].Count ? supporters.ToArray() : [];
     }
 }

@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -203,29 +203,4 @@ public class DimensionReferenceDensityTests
         Assert.Equal("∞", DimensionReferenceDensity.FormatMm(double.PositiveInfinity));
     }
 
-    [Fact]
-    public void QueuePutsLargerAreaThenLessDenseFirst()
-    {
-        DimLine dense = Queued(1, 10, 500);
-        DimLine small = Queued(2, 100, 10);
-        DimLine none = Queued(3, 100);
-        DimLine large = Queued(4, 100, 400);
-        DimLine mixed = Queued(5, 100, 500, 5);
-        DimLine noneLater = Queued(6, 100);
-        DimLine largeDense = Queued(7, 10, 400);
-
-        int[] order = [.. RoomLineMerger.OrderMergeCandidates([dense, small, none, large, mixed, noneLater, largeDense]).Select(static line => line.TraceId)];
-
-        Assert.Equal([1, 4, 7, 5, 2, 3, 6], order);
-    }
-
-    private static DimLine Queued(int trace, double stepMm, params double[] isoFtSq)
-    {
-        RoomRef[] rooms = [.. isoFtSq.Select((area, i) => new RoomRef(new ElementId(i + 1), area, XYZ.Zero))];
-        return new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, rooms)
-        {
-            TraceId = trace,
-            Score = new DimLineScore(0, 0, 0, stepMm),
-        };
-    }
 }

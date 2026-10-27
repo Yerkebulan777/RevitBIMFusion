@@ -36,7 +36,7 @@ public sealed class DimensionStepRowTests
     }
 
     [Fact]
-    public void PlacementStageUsesStandardTogglesAndRestoresDisabledDefault()
+    public void PlacementStageUsesStandardTogglesAndRestoresEnabledDefault()
     {
         DimStep step = Enum.Parse<DimStep>("Planning");
         var row = new StepRow(step, string.Empty) { DebugEnabled = true, Shown = true };
@@ -48,13 +48,13 @@ public sealed class DimensionStepRowTests
         Assert.False(row.Shown);
         row.Enabled = true;
         StepRow.RestoreDefaultOrder(new List<StepRow> { row });
-        Assert.False(row.Enabled);
+        Assert.True(row.Enabled);
     }
 
     [Fact]
     public void UiNumbersFollowExecutionOrderAndKeepStepKeys()
     {
-        DimStep[] steps = [DimStep.DupRef, Enum.Parse<DimStep>("Planning"), DimStep.Dimensions, DimStep.Creation, DimStep.Text, DimStep.Analysis];
+        DimStep[] steps = [DimStep.DupRef, DimStep.Dimensions, Enum.Parse<DimStep>("Planning"), DimStep.Creation, DimStep.Text, DimStep.Analysis];
         Assert.Equal(new[] { "12", "13", "14", "15", "16", "17" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
         Assert.Equal(12, (int)DimStep.Dimensions);
     }

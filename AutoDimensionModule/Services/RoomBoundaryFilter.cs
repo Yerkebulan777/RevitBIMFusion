@@ -42,7 +42,7 @@ internal static class RoomBoundaryFilter
             var dropped = new bool[lines.Count];
             if (holes.Length >= 2)
             {
-                List<DimLine> scoredHoles = [.. holes.Select(index => DimLineCrowding.Apply(
+                List<DimLine> scoredHoles = [.. holes.Select(index => DimLineCrowding.RecalculateCrowdingAndCrossings(
                     context.PrepareAndScoreLine(lines[index]),
                     lines,
                     context.GapWalls))];
@@ -127,7 +127,7 @@ internal static class RoomBoundaryFilter
         bool stripParallel)
     {
         LineFacts[] facts = [.. DimLineCrowding
-            .Apply([.. lines.Select(context.PrepareAndScoreLine)], context.GapWalls)
+            .RecalculateCrowdingAndCrossings([.. lines.Select(context.PrepareAndScoreLine)], context.GapWalls)
             .Select(static line => new LineFacts(line))];
         var drop = new bool[facts.Length];
         IReadOnlyList<int> GetOtherLineIndices(int lineIndex) => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)];
@@ -135,18 +135,30 @@ internal static class RoomBoundaryFilter
         OppositePass.ResolveOpposingPairs(
             facts.Length,
             GetOtherLineIndices,
-            (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line, context.Own),
-            (lineIndex, siblingIndex) => CompareSmallRoomLines(facts[lineIndex].Line, facts[siblingIndex].Line),
+            (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
+            (lineIndex, siblingIndex) => RoomMergePair.CompareSmallRoomPriority(facts[lineIndex].Line, facts[siblingIndex].Line),
             (winner, loser) => facts[winner].Line = stripParallel
                 ? ToPerpendicularOnly(AbsorbAtLoserAxis(facts[winner].Line, facts[loser].Line))
                 : context.PrepareAndScoreLine(AbsorbAtLoserAxis(facts[winner].Line, facts[loser].Line)),
-            drop);
+            drop,
+            i => facts[i].Line.Score!.Value.Total,
+            CanTake);
         if (!stripParallel)
         {
             return CollectRetainedLines(facts, drop);
         }
 
         return [.. CollectRetainedLines(facts, drop).Select(line => line.PerpendicularOnly ? line : ToPerpendicularOnly(line))];
+
+        bool CanTake(int winner, int loser)
+        {
+            DimLine won = facts[winner].Line;
+            DimLine lost = facts[loser].Line;
+            DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, DimLineScore.FormatComparison(
+                won.TraceId, lost.TraceId, "small-room", won.Score!.Value, lost.Score!.Value,
+                UnitManager.FootToWholeMm(won.Length), UnitManager.FootToWholeMm(lost.Length)));
+            return CanRetainAxis(won, lost, context.Own);
+        }
 
         DimLine ToPerpendicularOnly(DimLine line)
         {
@@ -170,34 +182,27 @@ internal static class RoomBoundaryFilter
         {
             for (int siblingIndex = lineIndex + 1; siblingIndex < facts.Length; siblingIndex++)
             {
-                if (drop[lineIndex] || drop[siblingIndex])
-                {
-                    continue;
-                }
-
                 DimLine line = facts[lineIndex].Line;
                 DimLine sibling = facts[siblingIndex].Line;
-                if (GetOpeningPairRejectionReason(line, sibling, own) is string miss)
+                if (!drop[lineIndex] && !drop[siblingIndex]
+                    && GetOpeningPairRejectionReason(line, sibling) is string miss
+                    && (line.Weight == BoundaryWeight.RoomHole || sibling.Weight == BoundaryWeight.RoomHole))
                 {
-                    if (line.Weight == BoundaryWeight.RoomHole || sibling.Weight == BoundaryWeight.RoomHole)
-                    {
-                        (int first, int second) = line.TraceId < sibling.TraceId ? (lineIndex, siblingIndex) : (siblingIndex, lineIndex);
-                        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom,
-                            "#" + facts[first].Line.TraceId + "+#" + facts[second].Line.TraceId + " roomhole-skip " + miss);
-                    }
-
-                    continue;
+                    int firstTrace = Math.Min(line.TraceId, sibling.TraceId);
+                    int secondTrace = Math.Max(line.TraceId, sibling.TraceId);
+                    DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom,
+                        "#" + firstTrace + "+#" + secondTrace + " roomhole-skip " + miss);
                 }
+            }
+        }
 
-                int compare = CompareOpeningLines(line, sibling);
-                if (compare == 0)
-                {
-                    continue;
-                }
-
-                int loser = compare > 0 ? lineIndex : siblingIndex;
-                int winner = compare > 0 ? siblingIndex : lineIndex;
-                drop[loser] = true;
+        OppositePass.ResolveOpposingPairs(
+            facts.Length,
+            index => [.. Enumerable.Range(0, facts.Length).Where(other => other != index)],
+            (line, sibling) => GetOpeningPairRejectionReason(facts[line].Line, facts[sibling].Line) is null,
+            (line, sibling) => CompareOpeningLines(facts[line].Line, facts[sibling].Line),
+            (winner, loser) =>
+            {
                 facts[winner].Line = facts[winner].Line with { Oppose = "roomhole-dup #" + facts[loser].Line.TraceId };
                 double loserCrowding = facts[loser].Line.Score!.Value.Crowding;
                 double winnerCrowding = facts[winner].Line.Score!.Value.Crowding;
@@ -206,31 +211,20 @@ internal static class RoomBoundaryFilter
                     + (loserCrowding > 0 || winnerCrowding > 0
                         ? " crowd " + DimLineScore.FormatValue(loserCrowding) + "/" + DimLineScore.FormatValue(winnerCrowding)
                         : string.Empty));
-            }
-        }
+            },
+            drop,
+            i => facts[i].Line.Score!.Value.Total,
+            (winner, loser) => CanRetainAxis(facts[winner].Line, facts[loser].Line, own));
     }
 
-    private static bool IsSmallPair(DimLine line, DimLine sibling, ILookup<long, PlanWallAxes.Axis> own)
+    private static bool IsSmallPair(DimLine line, DimLine sibling)
     {
         MergeFrame pair = MergeFrame.Create(line, sibling);
-        if (GetGeometryRejectionReason(pair, pair.GetGapLimitForShift(DimensionThresholds.SmallRoomCollinearPerpMm), DimensionThresholds.CollinearGapMm) is not null)
-        {
-            return false;
-        }
-
-        DimLine loser = RoomMergePair.CompareSmallRoomPriority(line, sibling) > 0 ? line : sibling;
-        if (GetRetainedAxisRejectionReason(pair, loser, own) is string miss)
-        {
-            int firstTrace = Math.Min(line.TraceId, sibling.TraceId);
-            int secondTrace = Math.Max(line.TraceId, sibling.TraceId);
-            DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + firstTrace + "+#" + secondTrace + " " + miss);
-            return false;
-        }
-
-        return true;
+        double gapMm = pair.GetGapLimitForShift(DimensionThresholds.SmallRoomCollinearPerpMm);
+        return GetGeometryRejectionReason(pair, gapMm, DimensionThresholds.CollinearGapMm) is null;
     }
 
-    private static string? GetOpeningPairRejectionReason(DimLine line, DimLine sibling, ILookup<long, PlanWallAxes.Axis> own)
+    private static string? GetOpeningPairRejectionReason(DimLine line, DimLine sibling)
     {
         if (line.Weight != BoundaryWeight.RoomHole || sibling.Weight != BoundaryWeight.RoomHole)
         {
@@ -243,13 +237,22 @@ internal static class RoomBoundaryFilter
         }
 
         MergeFrame pair = MergeFrame.Create(line, sibling);
-        if (GetGeometryRejectionReason(pair, DimensionThresholds.SmallRoomCollinearPerpMm, DimensionThresholds.CollinearGapMm) is string miss)
+        return GetGeometryRejectionReason(pair, DimensionThresholds.SmallRoomCollinearPerpMm, DimensionThresholds.CollinearGapMm);
+    }
+
+    private static bool CanRetainAxis(DimLine winner, DimLine loser, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        string? miss = GetRetainedAxisRejectionReason(MergeFrame.Create(winner, loser), loser, own);
+        if (miss is null)
         {
-            return miss;
+            return true;
         }
 
-        DimLine loser = CompareOpeningLines(line, sibling) > 0 ? line : sibling;
-        return GetRetainedAxisRejectionReason(pair, loser, own);
+        int firstTrace = Math.Min(winner.TraceId, loser.TraceId);
+        int secondTrace = Math.Max(winner.TraceId, loser.TraceId);
+        string kind = winner.Weight == BoundaryWeight.RoomHole && loser.Weight == BoundaryWeight.RoomHole ? " roomhole-skip " : " ";
+        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + firstTrace + "+#" + secondTrace + kind + miss);
+        return false;
     }
 
     private static string? GetGeometryRejectionReason(MergeFrame pair, double perpMm, double endsMm)
@@ -276,15 +279,7 @@ internal static class RoomBoundaryFilter
     private static int CompareOpeningLines(DimLine line, DimLine sibling)
     {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
-        return byScore != 0 ? byScore : DimLine.CompareTieBreak(line, sibling);
-    }
-
-    private static int CompareSmallRoomLines(DimLine line, DimLine sibling)
-    {
-        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, DimLineScore.FormatComparison(
-            sibling.TraceId, line.TraceId, "small-room", sibling.Score!.Value, line.Score!.Value,
-            UnitManager.FootToWholeMm(sibling.Length), UnitManager.FootToWholeMm(line.Length)));
-        return RoomMergePair.CompareSmallRoomPriority(line, sibling);
+        return byScore != 0 ? byScore : DimLine.CompareShiftDirection(line, sibling);
     }
 
     private static DimLine AbsorbLineData(DimLine won, DimLine lost)

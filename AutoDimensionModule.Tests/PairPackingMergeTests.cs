@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -113,18 +113,18 @@ public class PairPackingMergeTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (not in total)") && text.Contains("ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (not in total)"));
     }
 
     [Fact]
-    public void EqualOptionsChooseSmallerTraceIdInBothInputOrders()
+    public void EqualOptionsWithEqualNormalsKeepParentsInBothInputOrders()
     {
         using var pairMin = new PairMinScoreScope();
         foreach (int[] neighbors in new[] { new[] { 3, 2 }, new[] { 2, 3 } })
         {
             DimLineJournal.Lines.Clear();
-            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter()));
-            Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
+            Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter())).Count);
+            Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("→"));
         }
     }
 
@@ -139,8 +139,8 @@ public class PairPackingMergeTests
             {
                 PackingResult = line =>
                 {
-                    long maxId = line.OwnBoundaryElementIds.Max(id => id.Value);
-                    double gapMm = maxId <= 2 ? 250 : maxId == 3 ? 500 : 750;
+                    bool preferredPair = line.OwnBoundaryElementIds.Count == 2 && line.OwnBoundaryElementIds.Any(id => id.Value == 1) && line.OwnBoundaryElementIds.Any(id => id.Value == 4);
+                    double gapMm = preferredPair ? 750 : 250;
                     return new(1, 1) { Space = new(1 + gapMm / 304.8, 1, null) };
                 },
             };
@@ -165,7 +165,7 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (not in total)") && text.Contains("ReachShare=0)"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1; DensityRows=1 (not in total)"));
     }
 
     [Fact]
@@ -181,7 +181,8 @@ public class PairPackingMergeTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
 
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=-1;"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=1;"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("packing rows"));
     }
 
     [Fact]
@@ -213,8 +214,9 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
 
         Assert.Equal(2, merged.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("merge-score") && text.Contains(" + TextMargin=1;")
-            && text.Contains("packing rows 1 depth max"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("upper-bound merge-score") && text.Contains(" + TextMargin=1;"));
+        DimLine measured = context.PrepareAndScoreLine(Line(1, 0, 2000) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)] });
+        Assert.Equal(1, measured.Score!.Value.TextMargin);
     }
 
     [Theory]

@@ -5,6 +5,30 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class OppositePassTests
 {
+    [Theory]
+    [InlineData(1, -1, -1, 1, 2)]
+    [InlineData(1, 1, -1, 1)]
+    public void ScoreTiesAreAnchoredAtBestGroupScoreInEveryPermutation(int firstNormal, int secondNormal, int thirdNormal, params int[] expected)
+    {
+        double[] originalScores = [5.00, 5.04, 5.08];
+        int[] originalNormals = [firstNormal, secondNormal, thirdNormal];
+        int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (int[] permutation in permutations)
+        {
+            double[] scores = [.. permutation.Select(i => originalScores[i])];
+            int[] normals = [.. permutation.Select(i => originalNormals[i])];
+            var drop = new bool[3];
+            OppositePass.ResolveOpposingPairs(3,
+                i => [.. Enumerable.Range(0, 3).Where(other => other != i)],
+                (_, _) => true,
+                (first, second) => Math.Abs(scores[first] - scores[second]) < 0.05
+                    ? normals[second].CompareTo(normals[first])
+                    : scores[second].CompareTo(scores[first]),
+                (_, _) => { }, drop, i => scores[i]);
+            Assert.Equal(expected, permutation.Where((_, i) => !drop[i]).OrderBy(i => i));
+        }
+    }
+
     [Fact]
     public void EarlierWinnerIsRevisitedAfterItAdoptsIds()
     {

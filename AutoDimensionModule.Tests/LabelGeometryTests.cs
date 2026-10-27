@@ -201,6 +201,21 @@ public sealed class LabelGeometryTests
         Assert.Empty(lines);
     }
 
+    [Theory]
+    [InlineData(0.0007, 0)]
+    [InlineData(0.0011, 1)]
+    public void PlacementDiffAllowsMillimetreProjectionQuantization(double differenceMm, int expected)
+    {
+        var label = new LayoutLabel(0, 0, 0, 10, default, default, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+        LabelCandidate planned = LabelCandidates.CreateDefaultCandidate(label);
+        var forecast = new ConflictReport([], new Dictionary<string, string>(), ["#1@0"], [planned], [true], [[]], [label], [null]);
+        var fact = forecast with { Final = [planned with { Position = planned.Position + new LabelPoint(differenceMm / 304.8, 0) }] };
+
+        (int count, _) = LabelGeometry.DescribePlacementDifferences(forecast, fact, max: 10);
+
+        Assert.Equal(expected, count);
+    }
+
     [Fact]
     public void PlacementTextGivesDefaultAndChosenInLabelAxesWithRowStepSide()
     {

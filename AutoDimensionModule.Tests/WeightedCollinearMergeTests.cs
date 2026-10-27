@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -10,7 +10,6 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class WeightedCollinearMergeTests : IDisposable
 {
-    private readonly double _savedScore = DimensionThresholds.MergeMinScore;
     private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
     private readonly double _savedResult = DimensionThresholds.MergeResultMinScore;
     private readonly double _savedPair = DimensionThresholds.MergePairMinScore;
@@ -18,7 +17,6 @@ public sealed class WeightedCollinearMergeTests : IDisposable
 
     public WeightedCollinearMergeTests()
     {
-        DimensionThresholds.MergeMinScore = 0;
         DimensionThresholds.MergeLineMinScore = 0;
         DimensionThresholds.MergePairMinScore = 0;
         DimensionThresholds.MergeResultMinScore = -5;
@@ -26,7 +24,6 @@ public sealed class WeightedCollinearMergeTests : IDisposable
 
     public void Dispose()
     {
-        DimensionThresholds.MergeMinScore = _savedScore;
         DimensionThresholds.MergeLineMinScore = _savedLine;
         DimensionThresholds.MergePairMinScore = _savedPair;
         DimensionThresholds.MergeResultMinScore = _savedResult;
@@ -101,13 +98,13 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     public void FiftyMmWallExceptionDoesNotSkipScoreMinimum(double offsetMm, int count)
     {
         DimensionThresholds.InsulationMergePerpMm = 60;
-        DimensionThresholds.MergeMinScore = 100;
+        DimensionThresholds.MergeLineMinScore = 100;
         PlanWallAxes.Axis wall = new(new XYZ(0, UnitManager.MmToFoot(90), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, 99);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());
         Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, BoundaryWeight.Insulation), Line(2, BoundaryWeight.Insulation, offsetMm)], context).Count);
     }
     private static List<DimLine> Merge(DimLine first, DimLine second)
-        => RoomLineMerger.MergeAcrossRooms([first, second], new(new View(), new DimensionReferenceCounter(), [], [], new TraceIds()));
+        => RoomLineMerger.MergeAcrossRooms([first, second], new(new View(), new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) }, [], [], new TraceIds()));
 
     private static DimLine Line(int id, BoundaryWeight weight, double offsetMm = 0, int normal = 1) => new(new XYZ(1, 0, 0), new XYZ(0, normal, 0), UnitManager.MmToFoot((id - 1) * 1000), UnitManager.MmToFoot(id * 1000), UnitManager.MmToFoot(offsetMm * normal), [])
     {

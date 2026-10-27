@@ -11,10 +11,12 @@ internal static class DimensionReferenceSelection
     {
         internal double AlongMm { get; init; } = Pick.Along;
     }
+
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces)
     {
         internal IReadOnlyDictionary<long, string>? Miss { get; init; }
     }
+
     internal sealed record Decision(Result<int> Original, Result<int> Selected, string[] CrossingFaces, string[] ExcludedFaces, string?[] Dropped)
     {
         internal string[] CornerFaces { get; init; } = [];
@@ -58,6 +60,7 @@ internal static class DimensionReferenceSelection
             candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, scores[i].Total, input.Line.TraceId, input.Line)
             {
                 CrossingFaces = reference.CrossingFaces,
+                CornerFaces = reference.CornerFaces,
             };
             originalIds[i] = [.. reference.Original.Ids];
             originalFaces[i] = [.. reference.Original.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
@@ -118,81 +121,38 @@ internal static class DimensionReferenceSelection
 
     internal static Decision[] PrepareReferenceDecisions(IReadOnlyList<Input> inputs)
     {
-        int count = inputs.Count;
-        var original = new Result<int>[count];
-        var selected = new Result<int>[count];
-        var owned = new HashSet<string>[count];
-        var raw = new DuplicateLineFilter.Candidate[count];
-        var dropped = new string?[count][];
-        for (int i = 0; i < count; i++)
+        var decisions = new Decision[inputs.Count];
+        for (int i = 0; i < inputs.Count; i++)
         {
             Input input = inputs[i];
-            original[i] = ChooseOwnedReferences(input, [], [], out _);
-            owned[i] = [.. original[i].Faces.Where(index => input.Faces[index].CrossesLine).Select(index => input.Faces[index].Key)];
-            long[] ids = input.Line.PerpendicularOnly ? [.. input.BoundIds.Union(input.Line.StrippedIds)] : [.. input.BoundIds];
-            string[] keys = [.. input.Faces.Select(static face => face.Key).Distinct()];
-            raw[i] = new DuplicateLineFilter.Candidate(ids, keys, 0, i, input.Line)
+            var reasons = new string?[input.Faces.Length];
+            Result<int> selected = CollectSelectedReferences(input.Line, input.BoundIds, Collect);
+            decisions[i] = new Decision(selected, selected,
+                [.. selected.Faces.Where(index => input.Faces[index].CrossesLine)
+                    .Select(index => input.Faces[index].Key).Distinct()], [], reasons)
             {
-                CrossingFaces = [.. input.Faces.Where(static face => face.CrossesLine).Select(static face => face.Key).Distinct()],
-                CornerFaces = [.. input.Faces.Where(face => input.Line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner")
+                CornerFaces = [.. selected.Faces.Select(index => input.Faces[index])
+                    .Where(face => input.Line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner")
                     .Select(static face => face.Key).Distinct()],
             };
-        }
 
-        string[][] excluded;
-        bool addedOwner;
-        do
-        {
-            string[][] owners = [.. owned.Select(static faces => faces.ToArray())];
-            excluded = DuplicateLineFilter.DescribeCrossingExclusions(raw, owners);
-            addedOwner = false;
-            for (int i = 0; i < count; i++)
+            List<int> Collect(IReadOnlyList<long> ids)
             {
-                selected[i] = ChooseOwnedReferences(inputs[i], excluded[i], owned[i], out dropped[i]);
-                foreach (int index in selected[i].Faces)
+                Array.Clear(reasons, 0, reasons.Length);
+                int[] indices = [.. Enumerable.Range(0, input.Faces.Length).Where(index => ids.Contains(input.Faces[index].RawId))];
+                DimensionFacePick[] picks = [.. indices.Select(index => input.Faces[index].Pick)];
+                var rejected = new string?[indices.Length];
+                IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, rejected);
+                for (int k = 0; k < indices.Length; k++)
                 {
-                    Face face = inputs[i].Faces[index];
-                    if (face.CrossesLine && owned[i].Add(face.Key))
-                    {
-                        addedOwner = true;
-                    }
+                    reasons[indices[k]] = rejected[k];
                 }
+
+                return [.. kept.Select(index => indices[index])];
             }
         }
-        while (addedOwner);
 
-        return [.. Enumerable.Range(0, count).Select(i => new Decision(original[i], selected[i], [.. owned[i]], excluded[i], dropped[i])
-        {
-            CornerFaces = raw[i].CornerFaces,
-        })];
-    }
-
-    private static Result<int> ChooseOwnedReferences(Input input, IReadOnlyList<string> excluded, HashSet<string> owned, out string?[] dropped)
-    {
-        var reasons = new string?[input.Faces.Length];
-        bool ownsFallback = owned.Any(key => !input.Faces.Any(face => face.Key == key && input.BoundIds.Contains(face.RawId)));
-        List<int>? primary = ownsFallback ? [] : null;
-        Result<int> result = CollectSelectedReferences(input.Line, input.BoundIds, PickUsableReferenceIndices, primary);
-        dropped = reasons;
-        return result;
-
-        List<int> PickUsableReferenceIndices(IReadOnlyList<long> ids)
-        {
-            Array.Clear(reasons, 0, reasons.Length);
-            int[] indices = [.. Enumerable.Range(0, input.Faces.Length).Where(index => ids.Contains(input.Faces[index].RawId))];
-            DimensionFacePick[] picks = [.. indices.Select(index => input.Faces[index].Pick)];
-            bool[] mask = [.. indices.Select(index => excluded.Contains(input.Faces[index].Key))];
-            var protectedKeys = new HashSet<string>();
-            bool[] protect = [.. indices.Select(index => owned.Contains(input.Faces[index].Key) && protectedKeys.Add(input.Faces[index].Key))];
-            var rejected = new string?[indices.Length];
-            IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, rejected, mask, protect);
-            for (int i = 0; i < indices.Length; i++)
-            {
-                reasons[indices[i]] = rejected[i];
-            }
-
-            return [.. kept.Select(index => indices[index])];
-        }
+        return decisions;
     }
 
     internal static Result<T> CollectSelectedReferences<T>(DimLine line, IReadOnlyList<long> ids, Func<IReadOnlyList<long>, List<T>> collect, List<T>? primaryFaces = null)

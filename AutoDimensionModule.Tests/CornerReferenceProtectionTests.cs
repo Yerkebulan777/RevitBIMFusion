@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -13,20 +13,20 @@ public sealed class CornerReferenceProtectionTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void CornerReferenceStaysAfterNeighbourIsConfirmed(bool crossing, bool corner)
+    public void CornerBonusIsComparedWithCrossingAndInteriorBonuses(bool crossing, bool corner)
     {
         var donor = new ChainFact(0, false, 1, 0, -500,
             [new(1000, -100, 100, 5215024, WitnessHost.Along) { IsCorner = corner },
-             new(2000, -100, 100, 2, WitnessHost.Along)], [], 3000, string.Empty, 0);
+             new(2000, -100, 100, 2, WitnessHost.Along)], [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, 0.5, 1000));
         var other = new ChainFact(1, false, 1, 0, 500,
             [new(0, -100, 100, 3, WitnessHost.Along),
              new(1000, -100, 100, 5215024, WitnessHost.Along) { CrossesLine = crossing },
-             new(3000, -100, 100, 4, WitnessHost.Along)], [], 3000, string.Empty, 0);
+             new(3000, -100, 100, 4, WitnessHost.Along)], [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, 0.5, 1000));
         var placement = new ReferenceLedger.Placement([donor, other]);
 
         placement.ConfirmAcceptedReferences(1, [true, true, true]);
 
-        Assert.Equal(corner, placement.GetRetainedReferences(0)[0]);
+        Assert.Equal(corner && !crossing, placement.GetRetainedReferences(0)[0]);
         Assert.True(placement.GetRetainedReferences(0)[1]);
         Assert.True(placement.GetRetainedReferences(1)[1]);
     }
@@ -36,7 +36,7 @@ public sealed class CornerReferenceProtectionTests
     [InlineData("corner", true, 9000000L)]
     [InlineData("reach", false, 5215024L)]
     [InlineData("probe", false, 5215024L)]
-    public void CornerReferenceSurvivesCrossingExclusion(string reason, bool kept, long hostId)
+    public void SharedFacesReachLedgerWithoutEarlyCrossingExclusion(string reason, bool corner, long hostId)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -56,11 +56,11 @@ public sealed class CornerReferenceProtectionTests
 
         var decisions = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
 
-        Assert.Equal(kept, decisions[0].References.Selected.Faces.Contains(0));
-        Assert.Equal(!kept, decisions[0].References.ExcludedFaces.Contains("shared"));
-        Assert.Equal(kept ? null : "crossing", decisions[0].References.Dropped[0]);
+        Assert.Contains(0, decisions[0].References.Selected.Faces);
+        Assert.DoesNotContain("shared", decisions[0].References.ExcludedFaces);
+        Assert.Null(decisions[0].References.Dropped[0]);
         Assert.Empty(decisions[0].References.CrossingFaces);
-        Assert.Equal(kept, decisions[0].References.CornerFaces.Contains("shared"));
+        Assert.Equal(corner, decisions[0].References.CornerFaces.Contains("shared"));
         Assert.Contains(0, decisions[1].References.Selected.Faces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
     }

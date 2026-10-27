@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
@@ -78,21 +78,10 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void GreedyMatchesExhaustiveReference()
+    public void ConstrainedOrderMatchesExhaustiveReference()
     {
         var random = new Random(7319);
-        LayoutLabel[] labels = Enumerable.Range(0, 80).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, i % 8 is 0 or 4) with
-        {
-            ChainId = i / 8, Sequence = i % 8,
-            Length = i % 8 is 0 or 4 ? 5 : 0.7,
-            Along = i / 8 % 2 == 0 ? new LabelPoint(1, 0) : new LabelPoint(0, 1),
-            Normal = i / 8 % 2 == 0 ? new LabelPoint(0, 1) : new LabelPoint(-1, 0)
-        }).ToArray();
-        labels = [.. labels, .. Enumerable.Range(0, 10).SelectMany(chain => new[]
-        {
-            Label(80 + chain * 2, 1000 + chain * 100, 1000, true) with { ChainId = chain, Sequence = -1 },
-            Label(81 + chain * 2, 1050 + chain * 100, 1000, true) with { ChainId = chain, Sequence = 8 },
-        })];
+        LayoutLabel[] labels = Enumerable.Range(0, 40).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, true)).ToArray();
         IReadOnlyList<XyBox> walls = Enumerable.Range(0, 15).Select(_ =>
         {
             double x = random.Next(25) * 3;
@@ -117,23 +106,21 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             .ToArray();
         var placed = new List<LabelCandidate>();
         var result = new LabelCandidate?[labels.Length];
-        foreach (int i in order)
+        var remaining = new HashSet<int>(order);
+        LabelCandidate[][] pools = [.. labels.Select((label, i) => LabelCandidates.BuildCandidates(label, roles[i]).ToArray())];
+        while (remaining.Count > 0)
         {
-            var cache = new Dictionary<string, LabelCandidate> { [defaults[i].CandidateKey] = defaults[i] };
-            LabelCandidate? chosen = LabelCandidates.EnumerateCandidates(labels[i], roles[i], cache)
-                .FirstOrDefault(candidate =>
-                    !quads.Any(wall => candidate.Frame.Intersects(wall))
-                    && !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
-            if (chosen is null && LabelClassifier.FitsOnSegment(labels[i]))
-            {
-                chosen = defaults[i];
-            }
-
-            result[i] = chosen;
-            if (chosen is not null)
-            {
-                placed.Add(chosen);
-            }
+            // Deliberately exhaustive: no spatial index, cached free counts or component shortcut.
+            int next = order.Where(remaining.Contains).OrderBy(i => pools[i].Count(candidate =>
+                !quads.Any(wall => candidate.Frame.Intersects(wall))
+                && !placed.Any(other => LabelGeometry.Conflicts(candidate, other)))).First();
+            LabelCandidate? chosen = pools[next].FirstOrDefault(candidate =>
+                !quads.Any(wall => candidate.Frame.Intersects(wall))
+                && !placed.Any(other => LabelGeometry.Conflicts(candidate, other)));
+            Assert.NotNull(chosen);
+            result[next] = chosen;
+            placed.Add(chosen);
+            remaining.Remove(next);
         }
         return result;
     }

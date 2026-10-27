@@ -15,6 +15,7 @@ internal enum WitnessHost
 
 internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, double PerpMaxMm, long HostId, WitnessHost Host)
 {
+    internal string ReferenceKey { get; init; } = string.Empty;
     internal bool CrossesLine { get; init; }
     internal bool IsCorner { get; init; }
 }
@@ -70,6 +71,8 @@ internal sealed record ChainFact(
     DimLineScore? Score = null)
 {
     internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Auxiliary;
+
+    internal LabelPoint ShiftNormal { get; init; }
 
     internal int RoomCount { get; init; } = IsPerimeter ? 0 : 1;
 
@@ -228,11 +231,9 @@ internal static class DimensionAnalysis
 
                     DuplicateCause cause = !neighbour
                         ? DuplicateCause.NotNeighbour
-                        : IsProtected(chain, other)
-                            ? DuplicateCause.Protected
-                            : yields || owners[j].Any(owner => owner?.Chain == i)
-                                ? DuplicateCause.OwnerNotLanded
-                                : DuplicateCause.NoOwner;
+                        : yields || owners[j].Any(owner => owner?.Chain == i)
+                            ? DuplicateCause.OwnerNotLanded
+                            : DuplicateCause.NoOwner;
                     diagnostics.Add(new DuplicateCauseFact(
                         other.DimensionId,
                         other.IsPerimeter,
@@ -415,31 +416,6 @@ internal static class DimensionAnalysis
         return (frames, leaders);
     }
 
-    private static bool IsProtected(ChainFact chain, ChainFact other)
-        => chain.Weight == BoundaryWeight.Insulation && (chain.RoomCount == 0 || chain.RoomCount < other.RoomCount);
-
-    internal static double KeepShare(int gapMm, double density, int otherGapMm, double otherDensity)
-    {
-        bool fits = density <= 1;
-        if (fits != otherDensity <= 1)
-        {
-            return fits ? 1 : -1;
-        }
-
-        return (CalculateRelativeDifference(DimLineScore.ClampWallGapMm(gapMm), DimLineScore.ClampWallGapMm(otherGapMm)) + CalculateRelativeDifference(otherDensity, density)) / 2;
-    }
-
-    internal static bool HasLowerPriority(ChainFact chain, double density, ChainFact other, double otherDensity)
-    {
-        if (chain.Weight != other.Weight)
-        {
-            return chain.Weight > other.Weight;
-        }
-
-        double keep = KeepShare(chain.FrontGapMm, density, other.FrontGapMm, otherDensity);
-        return keep < 0 || (keep == 0 && chain.DimensionId > other.DimensionId);
-    }
-
     internal static bool AreNeighboringChains(ChainFact chain, ChainFact other)
         => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
             && IsParallel(chain, other)
@@ -457,12 +433,6 @@ internal static class DimensionAnalysis
         double overlapMm = UnitManager.FootToMm(Math.Min(chain.AlongMax, projected.AlongMax))
             - UnitManager.FootToMm(Math.Max(chain.AlongMin, projected.AlongMin));
         return perpMm <= AdjacentPerpMm && overlapMm > DimensionThresholds.CornerJoinMm;
-    }
-
-    internal static double CalculateRelativeDifference(double value, double other)
-    {
-        double max = Math.Max(value, other);
-        return max <= 0 ? 0 : (value - other) / max;
     }
 
     internal static (int Count, DuplicateKind Kind)? FindDuplicateWitnesses(ChainFact chain, ChainFact other)

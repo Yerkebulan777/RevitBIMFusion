@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
@@ -12,12 +12,12 @@ public sealed class MergeNormalPriorityTests
     [Theory]
     [InlineData(1499, 4000, -1)]
     [InlineData(1500, 4000, -1)]
-    [InlineData(1501, 4000, 1)]
+    [InlineData(1501, 4000, -1)]
     [InlineData(1501, 1501, 1)]
     [InlineData(1499, 1000, 1)]
-    [InlineData(1500, 1500, 0)]
+    [InlineData(1500, 1500, 1)]
     [InlineData(0, 0, 1)]
-    public void OpposingMergePrefersUpLeftWhenDeepElseLargerMidpointGap(int preferredDepthMm, int otherDepthMm, int expected)
+    public void BothNormalsCompeteByFullScoreAndTiesPreferUpLeft(int preferredDepthMm, int otherDepthMm, int expected)
     {
         using var pairMin = new PairMinScoreScope();
         foreach (bool vertical in new[] { false, true })

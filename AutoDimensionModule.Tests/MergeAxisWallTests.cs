@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -12,18 +12,18 @@ namespace AutoDimensionModule.Tests;
 public sealed class MergeAxisWallTests
 {
     [Theory]
-    [InlineData(2000, 4000, 0, 1)]
-    [InlineData(2000, 4000, 500, 1)]
-    [InlineData(2000, 4000, 1000, 1)]
+    [InlineData(2000, 4000, 0, -1)]
+    [InlineData(2000, 4000, 500, -1)]
+    [InlineData(2000, 4000, 1000, -1)]
     [InlineData(4000, 2000, 0, 1)]
     [InlineData(0, 2000, 500, 1)]
-    [InlineData(2000, 0, 500, 1)]
+    [InlineData(2000, 0, 500, -1)]
     [InlineData(0, 0, 500, 1)]
     [InlineData(2000, 2000, 500, 1)]
     [InlineData(1000, 2000, 500, -1)]
     [InlineData(1000, 0, 500, -1)]
     [InlineData(1000, 500, 500, 1)]
-    public void OpposingNormalIsChosenAtMidpointBeforeAllPositions(int front, int back, int target, int expectedSign)
+    public void BothNormalsAreScoredAtEveryPosition(int front, int back, int target, int expectedSign)
     {
         using var pairMin = new PairMinScoreScope();
         List<PlanWallAxes.Axis> walls = [];
@@ -66,7 +66,7 @@ public sealed class MergeAxisWallTests
     public void FiftyMillimetreExceptionSkipsOwnWallRuleOnlyWithinBoundary(int gap, int count)
     {
         using var pairMin = new PairMinScoreScope();
-        var references = new DimensionReferenceCounter { PackingResult = line => F(line, 1) };
+        var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
         Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, gap)], Context(references, own: [Wall(-10000, 1)])).Count);
     }
 
@@ -75,7 +75,7 @@ public sealed class MergeAxisWallTests
     {
         using var pairMin = new PairMinScoreScope();
         Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 2000), Line(2, 40, length: 2000)],
-            Context(new DimensionReferenceCounter { PackingResult = line => F(line, 1) }, [Wall(20, 100)])));
+            Context(new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) }, [Wall(20, 100)])));
     }
 
     [Theory]
@@ -138,7 +138,7 @@ public sealed class MergeAxisWallTests
     public void ValidOrdinaryPairIsChosenBeforeHigherScoringShiftedPair()
     {
         using var pairMin = new PairMinScoreScope();
-        var references = new DimensionReferenceCounter { PackingResult = line => F(line, 1) };
+        var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset - Mm(160)) < 1e-8 ? 1 : -1) };
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 160), Line(2, 260), Line(3, 500)], Context(references, [Wall(0, 100)]));
         Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));

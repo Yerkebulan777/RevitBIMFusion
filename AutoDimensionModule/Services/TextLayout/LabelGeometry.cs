@@ -166,7 +166,8 @@ internal static class LabelGeometry
             LabelCandidate planned = forecast.Final[i], actual = fact.Final[f];
             if (forecast.Placed[i] == fact.Placed[f]
                 && planned.Row == actual.Row && planned.Step == actual.Step && planned.Side == actual.Side
-                && (planned.Position - actual.Position).Length <= LabelLayoutConfig.GeometryTolerance)
+                // Forecast coordinates round through millimetres to 0.001 mm before returning to feet.
+                && (planned.Position - actual.Position).Length <= 0.001 / 304.8)
             {
                 continue;
             }
@@ -176,7 +177,7 @@ internal static class LabelGeometry
             lines.Add((forecast.Traces[i]?.Rank ?? int.MaxValue,
                 forecast.Names[i] + ": rank forecast " + FormatCandidateRank(forecast, i) + ", fact " + FormatCandidateRank(fact, f)
                 + "; forecast " + before + "; fact " + after
-                + "; position delta, mm " + UnitManager.FootToMm((actual.Position - planned.Position).Length).ToString("G6", System.Globalization.CultureInfo.InvariantCulture)
+                + "; position delta, mm " + UnitManager.FootToMm((actual.Position - planned.Position).Length, 9).ToString("G9", System.Globalization.CultureInfo.InvariantCulture)
                 + "; inputs delta, mm: " + DescribeGeometryDifference(forecast.Inputs[i], fact.Inputs[f])
                 + "; fact reject in forecast slot: " + DescribeSlotRejection(fact, f, planned)));
         }
@@ -190,7 +191,7 @@ internal static class LabelGeometry
             fact.Length - forecast.Length, fact.Width - forecast.Width, fact.Height - forecast.Height,
             fact.BottomPad - forecast.BottomPad, fact.GlyphLift - forecast.GlyphLift];
         return "origin/text/length/width/height/bottom/lift "
-            + string.Join("/", values.Select(static value => UnitManager.FootToMm(value).ToString("G6", System.Globalization.CultureInfo.InvariantCulture)));
+            + string.Join("/", values.Select(static value => UnitManager.FootToMm(value, 9).ToString("G9", System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     private static IEnumerable<(int Forecast, int Fact)> MatchLabels(ConflictReport forecast, ConflictReport fact)

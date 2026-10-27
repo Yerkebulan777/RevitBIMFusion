@@ -1,4 +1,4 @@
-using AutoDimensionModule.Core;
+﻿using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using CommonUtils.FileSystem;
 using Xunit;
@@ -10,7 +10,7 @@ public class DimensionAnalysisTests
     private const long CommonWall = 10;
 
     [Fact]
-    public void OpeningAcrossCommonWallIsYieldedByDenserChain()
+    public void OpeningAcrossCommonWallIsYieldedByLowerLineScore()
     {
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze(OpeningPair());
 
@@ -58,22 +58,27 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
-    public void SparserChainKeepsCommonOpeningWhateverRoomArea()
+    public void HigherLineScoreKeepsCommonOpeningWhateverRoomArea()
     {
         ChainFact large = Horizontal(1, -500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { RoomAreaM2 = 30 };
         ChainFact small = Horizontal(2, 500, Labels(2, 900), Witness(500, 100, 3000, 5, WitnessHost.Crossing), Jamb(1000), Jamb(2000), Witness(4000, 100, 3000, 4, WitnessHost.Crossing)) with { RoomAreaM2 = 10 };
 
+        small = small with { Score = small.Score!.Value with { TextMargin = 0.25 } };
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([large, small]);
 
         Assert.True(Assert.Single(verdicts[0].Duplicates).Yields);
         Assert.False(Assert.Single(verdicts[1].Duplicates).Yields);
     }
 
-    [Theory]
-    [InlineData(0.9, 3000, 0.95, 400, true)]
-    [InlineData(1.2, 5000, 0.95, 400, false)]
-    public void KeepShareFavoursTextThatFitsThenMoreRoom(double density, int gapMm, double otherDensity, int otherGapMm, bool first)
-        => Assert.Equal(first ? 1 : -1, Math.Sign(DimensionAnalysis.KeepShare(gapMm, density, otherGapMm, otherDensity)));
+    [Fact]
+    public void AssignedInsulationFaceIsReportedAsAwaitingOwnerRatherThanProtected()
+    {
+        ChainFact[] chains = OpeningPair();
+        chains[0] = chains[0] with { Weight = BoundaryWeight.Insulation, RoomCount = 0 };
+        ChainVerdict verdict = DimensionAnalysis.Analyze(chains)[0];
+        Assert.True(Assert.Single(verdict.Duplicates).Yields);
+        Assert.Equal(DuplicateCause.OwnerNotLanded, Assert.Single(verdict.DiagnosticDuplicates).Cause);
+    }
 
     [Fact]
     public void SharedWallCrossingBothLinesIsDuplicate()
@@ -102,7 +107,7 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
-    public void SubsetChainYieldsEndpointsToPartnersInternalFaces()
+    public void CoveredLowerScoreChainYieldsEndpointsToPartner()
     {
         ChainFact subset = Horizontal(1, -500, Labels(1, 900), Witness(1000, -100, 100, 11, WitnessHost.Crossing), Witness(2000, -100, 100, 12, WitnessHost.Crossing));
         ChainFact full = Horizontal(2, 500, Labels(3, 100),
@@ -111,6 +116,7 @@ public class DimensionAnalysisTests
             Witness(2000, -100, 100, 12, WitnessHost.Crossing),
             Witness(3000, 100, 3000, 4, WitnessHost.Crossing));
 
+        full = full with { Score = full.Score!.Value with { TextMargin = 0.25 } };
         List<ChainVerdict> verdicts = DimensionAnalysis.Analyze([subset, full]);
 
         ChainDuplicate duplicate = Assert.Single(verdicts[0].Duplicates);
@@ -195,11 +201,13 @@ public class DimensionAnalysisTests
             Witness(500, 100, 3000, 3, WitnessHost.Crossing),
             Jamb(1000),
             Jamb(2000),
-            Witness(3000, 100, 3000, 4, WitnessHost.Crossing)),
+            Witness(3000, 100, 3000, 4, WitnessHost.Crossing)) with
+        { Score = new DimLineScore(1, 0.5, 0.5, 1000) { TextMargin = 0.25 } },
     ];
 
     private static ChainFact Horizontal(long id, double perpMm, LabelFact[] labels, params WitnessFact[] witnesses)
-        => new(id, false, 1, 0, perpMm, witnesses, labels, 3000, "1", 10);
+        => new(id, false, 1, 0, perpMm, witnesses, labels, 3000, "1", 10,
+            Score: DimLineScore.Calculate(3000, null, 0.5, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
 
     private static WitnessFact Jamb(double alongMm) => Witness(alongMm, -100, 100, CommonWall, WitnessHost.Along);
 

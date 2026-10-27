@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -127,10 +127,10 @@ public sealed class SharedSupportsScoreTests
         DimPairScore enough = below with { Common = 0.5 };
         DimLineScore goodMerge = line with { Length = 2.5 };
 
-        Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(goodMerge, below, 0));
+        Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(goodMerge, below));
         Assert.Equal(3.5, enough.Total);
-        Assert.Null(RoomLineMerger.GetScoreRejectionReason(goodMerge, enough, 0));
-        Assert.StartsWith("merge-score", RoomLineMerger.GetScoreRejectionReason(line, enough, 0));
+        Assert.Null(RoomLineMerger.GetScoreRejectionReason(goodMerge, enough));
+        Assert.StartsWith("merge-score", RoomLineMerger.GetScoreRejectionReason(line, enough));
     }
 
     [Fact]
@@ -140,6 +140,7 @@ public sealed class SharedSupportsScoreTests
         var references = new DimensionReferenceCounter
         {
             Faces = _ => [new([XYZ.Zero], 10, WitnessHost.Crossing)],
+            PackingResult = line => MergeAxisScoreTests.F(line, line.OwnBoundaryElementIds.Count == 2 && line.OwnBoundaryElementIds.Any(id => id.Value == 3) ? -1 : 1),
         };
         var context = new DimLineContext(new View(), references, [], [], new TraceIds());
         DimLineJournal.Lines.Clear();

@@ -117,7 +117,7 @@ internal static class DimensionAnalysisCollector
                 source.IsPerimeter,
                 along.X,
                 along.Y,
-                UnitManager.FootToMm(curve.Origin.DotProduct(normal)),
+                UnitManager.FootToMm(curve.Origin.DotProduct(normal), 9),
                 CollectWitnessFacts(doc, dimension, along, normal, source),
                 run.Labels.TryGetValue(dimension.Id, out List<LabelFact>? chainLabels) ? chainLabels : [],
                 PlanWallAxes.MeasureAxisGapMm(front, walls),
@@ -128,6 +128,7 @@ internal static class DimensionAnalysisCollector
             {
                 Weight = source.Weight,
                 RoomCount = source.Rooms.Count,
+                ShiftNormal = new LabelPoint(source.ShiftNormal.X, source.ShiftNormal.Y),
             });
         }
 
@@ -162,11 +163,11 @@ internal static class DimensionAnalysisCollector
 
             if (host is Grid { Curve: Line axis })
             {
-                witnesses.Add(CreateWitnessFact([axis.GetEndPoint(0), axis.GetEndPoint(1)], along, normal, ElementIdHelper.GetRaw(host.Id), WitnessHost.Grid));
+                witnesses.Add(DimLineMeasurement.CreateWitnessFact([axis.GetEndPoint(0), axis.GetEndPoint(1)], along, normal, ElementIdHelper.GetRaw(host.Id), WitnessHost.Grid));
             }
             else if (host is not null && TryGetFaceCorners(host, reference) is XYZ[] corners)
             {
-                WitnessFact fact = CreateWitnessFact(corners, along, normal, ElementIdHelper.GetRaw(host.Id), ClassifyWitnessHost(host, along));
+                WitnessFact fact = DimLineMeasurement.CreateWitnessFact(corners, along, normal, ElementIdHelper.GetRaw(host.Id), ClassifyWitnessHost(host, along));
                 string key = reference.ConvertToStableRepresentation(doc);
                 witnesses.Add(fact with
                 {
@@ -197,27 +198,6 @@ internal static class DimensionAnalysisCollector
         }
 
         return PlanLineDimensioner.GetFaceCorners(face);
-    }
-
-    internal static WitnessFact CreateWitnessFact(XYZ[] points, XYZ along, XYZ normal, long hostId, WitnessHost kind)
-    {
-        double alongSum = 0;
-        double perpMin = double.PositiveInfinity;
-        double perpMax = double.NegativeInfinity;
-        foreach (XYZ point in points)
-        {
-            alongSum += point.DotProduct(along);
-            double perp = point.DotProduct(normal);
-            perpMin = Math.Min(perpMin, perp);
-            perpMax = Math.Max(perpMax, perp);
-        }
-
-        return new WitnessFact(
-            UnitManager.FootToMm(alongSum / points.Length),
-            UnitManager.FootToMm(perpMin),
-            UnitManager.FootToMm(perpMax),
-            hostId,
-            kind);
     }
 
     private static WitnessHost ClassifyWitnessHost(Element host, XYZ along)

@@ -2,81 +2,117 @@ namespace AutoDimensionModule.Core;
 
 internal static class OppositePass
 {
+    internal static int[] GetScoreBands(IReadOnlyList<double> scores, Func<int, IReadOnlyList<int>> shared)
+    {
+        var seen = new bool[scores.Count];
+        var bands = new int[scores.Count];
+        for (int start = 0; start < scores.Count; start++)
+        {
+            if (seen[start])
+            {
+                continue;
+            }
+
+            var component = new List<int>();
+            var pending = new Stack<int>();
+            pending.Push(start);
+            seen[start] = true;
+            while (pending.Count > 0)
+            {
+                int current = pending.Pop();
+                component.Add(current);
+                foreach (int other in shared(current))
+                {
+                    if (!seen[other])
+                    {
+                        seen[other] = true;
+                        pending.Push(other);
+                    }
+                }
+            }
+
+            double best = double.NaN;
+            int band = -1;
+            foreach (int index in component.OrderByDescending(i => scores[i]))
+            {
+                if (band < 0 || (scores[index] != best && best - scores[index] >= DimensionThresholds.DimLineScoreTieShare))
+                {
+                    best = scores[index];
+                    band++;
+                }
+
+                bands[index] = band;
+            }
+        }
+
+        return bands;
+    }
+
     internal static void ResolveOpposingPairs(
         int count,
         Func<int, IReadOnlyList<int>> shared,
         Func<int, int, bool> isPair,
         Func<int, int, int> compareSiblingToLine,
         Action<int, int> takeFrom,
-        bool[] drop)
+        bool[] drop,
+        Func<int, double>? getScore = null,
+        Func<int, int, bool>? canTake = null)
     {
-        var judged = new HashSet<(int Left, int Right)>();
-        var retry = new Queue<int>();
-        for (int lineIndex = 0; lineIndex < count; lineIndex++)
+        // Удаление лучшего по счёту не расширяет прежнюю ничью; новый счёт начинает новый выбор.
+        double[]? scores = getScore is null ? null : [.. Enumerable.Range(0, count).Select(getScore)];
+        int[]? bands = scores is null ? null : GetBands(scores);
+        while (true)
         {
-            ResolveLinePairs(lineIndex);
-        }
-
-        while (retry.Count > 0)
-        {
-            ResolveLinePairs(retry.Dequeue());
-        }
-
-        void ResolveLinePairs(int lineIndex)
-        {
-            while (!drop[lineIndex] && TryResolveNextPair(lineIndex))
+            int Compare(int first, int second)
             {
+                int byBand = bands is null ? 0 : bands[first].CompareTo(bands[second]);
+                return byBand != 0 ? byBand : compareSiblingToLine(first, second);
             }
-        }
 
-        bool TryResolveNextPair(int lineIndex)
-        {
-            foreach (int siblingIndex in shared(lineIndex))
+            int[] order = [.. Enumerable.Range(0, count).Where(i => !drop[i])
+                .OrderBy(i => i, Comparer<int>.Create(Compare))];
+            bool changed = false;
+            foreach (int winner in order)
             {
-                if (drop[siblingIndex])
+                foreach (int loser in shared(winner).Where(i => !drop[i])
+                    .OrderBy(i => i, Comparer<int>.Create(Compare)))
                 {
-                    continue;
-                }
-
-                if (!isPair(lineIndex, siblingIndex))
-                {
-                    continue;
-                }
-
-                (int left, int right) = lineIndex < siblingIndex
-                    ? (lineIndex, siblingIndex)
-                    : (siblingIndex, lineIndex);
-                if (!judged.Add((left, right)))
-                {
-                    continue;
-                }
-
-                int compare = compareSiblingToLine(lineIndex, siblingIndex);
-                if (compare > 0)
-                {
-                    takeFrom(siblingIndex, lineIndex);
-                    drop[lineIndex] = true;
-                    ForgetWinnerComparisons(siblingIndex);
-                    if (siblingIndex < lineIndex)
+                    int comparison = Compare(winner, loser);
+                    if (comparison >= 0 || !isPair(winner, loser)
+                        || (canTake is not null && !canTake(winner, loser)))
                     {
-                        retry.Enqueue(siblingIndex);
+                        continue;
                     }
 
-                    return false;
+                    takeFrom(winner, loser);
+                    drop[loser] = true;
+                    if (getScore is not null)
+                    {
+                        double[] currentScores = [.. Enumerable.Range(0, count).Select(getScore)];
+                        if (!scores!.SequenceEqual(currentScores))
+                        {
+                            scores = currentScores;
+                            bands = GetBands(scores);
+                        }
+                    }
+
+                    changed = true;
+                    break;
                 }
 
-                if (compare < 0)
+                if (changed)
                 {
-                    takeFrom(lineIndex, siblingIndex);
-                    drop[siblingIndex] = true;
-                    ForgetWinnerComparisons(lineIndex);
-                    return true;
+                    break;
                 }
             }
 
-            return false;
+            if (!changed)
+            {
+                return;
+            }
         }
 
-        void ForgetWinnerComparisons(int winner) => judged.RemoveWhere(pair => pair.Left == winner || pair.Right == winner);
+        int[] GetBands(double[] currentScores) => GetScoreBands(currentScores,
+            i => drop[i] ? [] : [.. shared(i).Where(other => !drop[other] && isPair(i, other))]);
     }
 }

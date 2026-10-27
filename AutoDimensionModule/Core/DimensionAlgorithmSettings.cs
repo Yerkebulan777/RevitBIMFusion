@@ -17,11 +17,11 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
-    private const string PairScoreVersion = "2";
+    private const string PairScoreVersion = "3";
 
-    private const string ResultScoreVersion = "2";
+    private const string ResultScoreVersion = "3";
 
-    private const string LineScoreVersion = "4";
+    private const string LineScoreVersion = "5";
 
     private const string RoomScope = "Room";
 
@@ -61,7 +61,7 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool LineSelectionEnabled { get; set; } = true;
 
-    public bool PlanningEnabled { get; set; }
+    public bool PlanningEnabled { get; set; } = true;
 
     internal bool IsEnabled(DimStep step) => step switch
     {
@@ -157,7 +157,7 @@ internal sealed class DimensionAlgorithmSettings
                 continue;
             }
 
-            if ((name == nameof(DimensionThresholds.MergeLineMinScore) || name == nameof(DimensionThresholds.MergeMinScore))
+            if (name == nameof(DimensionThresholds.MergeLineMinScore)
                 && (string?)root.Attribute(nameof(LineScoreVersion)) != LineScoreVersion)
             {
                 continue;
@@ -180,7 +180,10 @@ internal sealed class DimensionAlgorithmSettings
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
-        settings.PlanningEnabled = root.Element(PlanningElement) is { } planning && IsXmlFlagEnabled(planning, "Enabled");
+        if (root.Element(PlanningElement) is { } planning)
+        {
+            settings.PlanningEnabled = IsXmlFlagEnabled(planning, "Enabled");
+        }
         if (root.Element(nameof(DimStep.Analysis)) is { } analysis)
         {
             settings.AnalysisEnabled = IsXmlFlagEnabled(analysis, "Enabled");
@@ -249,10 +252,7 @@ internal sealed class DimensionAlgorithmSettings
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));
         }
-        if (PlanningEnabled)
-        {
-            root.Add(new XElement(PlanningElement, new XAttribute("Enabled", true)));
-        }
+        root.Add(new XElement(PlanningElement, new XAttribute("Enabled", PlanningEnabled)));
         if (!Steps.SequenceEqual(CreateDefaultSteps()))
         {
             root.Add(steps);

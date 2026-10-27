@@ -39,6 +39,66 @@ internal sealed class DimensionTextLayoutSession(
 
     internal IEnumerable<ChainFact> Landed => _created.Select(static chain => chain.Landed).OfType<ChainFact>();
 
+    internal (ChainFact[] Chains, int Unread) ReadAcceptedMeasurements()
+    {
+        var chains = new List<ChainFact>();
+        var unreadDetails = new List<string>();
+        int unread = 0;
+        foreach (CreatedChain created in _created)
+        {
+            if (created.Landed is not ChainFact planned)
+            {
+                unread++;
+                unreadDetails.Add("Created dimension has no recorded supports.");
+                continue;
+            }
+
+            try
+            {
+                Reference[] references = [.. created.Dimension.References.Cast<Reference>()];
+                var witnesses = new List<WitnessFact>();
+                foreach (Reference reference in references)
+                {
+                    string key = reference.ConvertToStableRepresentation(created.Dimension.Document);
+                    long host = ElementIdHelper.GetRaw(reference.ElementId);
+                    WitnessFact[] matches = [.. planned.Witnesses.Where(witness => witness.ReferenceKey == key || (witness.Host == WitnessHost.Grid && witness.HostId == host))];
+                    if (matches.Length != 1)
+                    {
+                        unread++;
+                        unreadDetails.Add($"#{planned.TraceId} dimension {planned.DimensionId}: reference {key}, host {host}, matches {matches.Length}.");
+                        continue;
+                    }
+
+                    witnesses.Add(matches[0]);
+                }
+
+                int segments = created.Dimension.NumberOfSegments;
+                bool valuesKnown = segments == 0 ? created.Dimension.Value.HasValue
+                    : created.Dimension.Segments.Cast<DimensionSegment>().All(static segment => segment.Value.HasValue);
+                if (!valuesKnown || witnesses.Count < 2 || Math.Max(1, segments) != witnesses.Count - 1)
+                {
+                    unread++;
+                    unreadDetails.Add($"#{planned.TraceId} dimension {planned.DimensionId}: values {(valuesKnown ? "read" : "unread")}, segments {segments}, matched references {witnesses.Count}/{references.Length}.");
+                }
+
+                chains.Add(planned with { Witnesses = [.. witnesses.OrderBy(static witness => witness.AlongMm)] });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
+            {
+                unread++;
+                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), $"Measurement unread: #{planned.TraceId}, dimension {planned.DimensionId}.", ex);
+            }
+        }
+
+        if (unreadDetails.Count > 0)
+        {
+            string details = string.Join(Environment.NewLine, unreadDetails);
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(DimensionTextLayoutSession), "Measurements unread:" + Environment.NewLine + details, null);
+        }
+
+        return ([.. chains], unread);
+    }
+
     internal int DrawTextContours(ViewPlan view, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         Document doc = view.Document;
@@ -491,9 +551,7 @@ internal sealed class DimensionTextLayoutSession(
         int conflicts = LabelGeometry.CountConflicts(
             [.. labels.Select(static label => label.Placement)],
             (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames));
-        int unresolved = applied.AbortTransaction
-            ? labels.Where((label, i) => i >= result.Placements.Length || result.Placements[i] is not { } chosen || (chosen.Position - label.Placement.Position).Length > LabelLayoutConfig.ApplyTolerance).Count()
-            : applied.UnresolvedCount;
+        int unresolved = labels.Count(static label => !label.Applied || label.MismatchMm > 0 || label.Unread);
         return (unresolved, conflicts, labels.Count(static label => label.Unread));
     }
 
@@ -513,9 +571,8 @@ internal sealed class DimensionTextLayoutSession(
         {
             PendingText pending = _pending[i];
             LabelCandidate? chosen = i < result.Placements.Length ? result.Placements[i] : null;
-            labels[i] = !appliedKeys.Contains(pending.Snapshot.TextKey) || chosen is null
-                ? new ConfirmedLabel(pending.Snapshot, false, 0, false)
-                : ReadAppliedPosition(pending, chosen);
+            ConfirmedLabel actual = ReadAppliedPosition(pending, chosen ?? pending.Snapshot);
+            labels[i] = actual with { Applied = appliedKeys.Contains(pending.Snapshot.TextKey) && chosen is not null };
         }
 
         return labels;
@@ -523,11 +580,6 @@ internal sealed class DimensionTextLayoutSession(
 
     private static ConfirmedLabel ReadAppliedPosition(PendingText pending, LabelCandidate chosen)
     {
-        if (!chosen.HasLeader || (chosen.Position - pending.Snapshot.Position).Length <= LabelLayoutConfig.ApplyTolerance)
-        {
-            return new ConfirmedLabel(chosen, true, 0, false);
-        }
-
         if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ actual))
         {
             return new ConfirmedLabel(chosen, true, 0, true);

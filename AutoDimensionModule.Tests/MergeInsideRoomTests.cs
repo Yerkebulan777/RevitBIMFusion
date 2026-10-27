@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -195,23 +195,31 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 3, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, Mm(90), 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly(nearWall));
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter
+        {
+            PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset - first.PerpOffset) < 1e-8 ? 1 : -1),
+        }, [], [nearWall with { HostId = nearWall.HostId + 1000 }], new TraceIds());
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
 
         Assert.Single(merged);
     }
 
     [Fact]
-    public void NearWallPairShiftsAxisToFloor()
+    public void NearWallPairPreservesAnAllowedExistingGap()
     {
         using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly(nearWall));
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter
+        {
+            PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset - first.PerpOffset) < 1e-8 ? 1 : -1),
+        }, [], [nearWall with { HostId = nearWall.HostId + 1000 }], new TraceIds());
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
 
         DimLine line = Assert.Single(merged);
-        Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset));
+        Assert.Equal(160d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
     [Fact]
@@ -264,7 +272,11 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly(nearWall));
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter
+        {
+            PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset - Mm(400)) < 1e-8 ? 1 : -1),
+        }, [], [nearWall with { HostId = nearWall.HostId + 1000 }], new TraceIds());
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
 
         DimLine line = Assert.Single(merged);
         Assert.Equal(400d, UnitManager.FootToWholeMm(line.PerpOffset));
@@ -341,7 +353,7 @@ public sealed class MergeInsideRoomTests
     [InlineData(3000, 2)]
     public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallLengthMm, int expectedCount)
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(pairMin: 3);
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);

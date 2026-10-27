@@ -80,7 +80,7 @@ public sealed class DimLineCrowdingTests
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine neighbour = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 300);
 
-        DimLine applied = DimLineCrowding.Apply(line, [line, neighbour], []);
+        DimLine applied = DimLineCrowding.RecalculateCrowdingAndCrossings(line, [line, neighbour], []);
 
         Assert.Equal(0.9, applied.Score!.Value.Crowding, 9);
     }
@@ -94,7 +94,7 @@ public sealed class DimLineCrowdingTests
         DimLine parallel = Line(4, along0Mm: 0, along1Mm: 4000, perpMm: 300);
 
         Assert.Equal(1, DimLineCrowding.CountCrossings(line, [line, crossing, corner, parallel]));
-        Assert.Equal(1, DimLineCrowding.Apply(line, [line, crossing], []).Score!.Value.LineCrossings);
+        Assert.Equal(1, DimLineCrowding.RecalculateCrowdingAndCrossings(line, [line, crossing], []).Score!.Value.LineCrossings);
     }
 
     [Theory]

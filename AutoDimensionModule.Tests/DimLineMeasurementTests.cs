@@ -13,6 +13,29 @@ public sealed class DimLineMeasurementTests
     [InlineData(0, 1)]
     [InlineData(0.6, 0.8)]
     [InlineData(-0.6, -0.8)]
+    public void WitnessProjectionPreservesNativePrecision(double x, double y)
+    {
+        var along = new XYZ(x, y, 0);
+        var normal = new XYZ(-y, x, 0);
+        const double alongMm = 1000.000075648;
+        const double lowMm = 2000.000075648;
+        const double highMm = 3000.000075648;
+        XYZ[] corners = [along * (alongMm / 304.8) + normal * (lowMm / 304.8), along * (alongMm / 304.8) + normal * (highMm / 304.8)];
+
+        WitnessFact fact = DimLineMeasurement.CreateWitnessFact(corners, along, normal, 42, WitnessHost.Along);
+
+        Assert.InRange(Math.Abs(fact.AlongMm - alongMm), 0, 1e-8);
+        Assert.InRange(Math.Abs(fact.PerpMinMm - lowMm), 0, 1e-8);
+        Assert.InRange(Math.Abs(fact.PerpMaxMm - highMm), 0, 1e-8);
+        Assert.Equal(42, fact.HostId);
+        Assert.Equal(WitnessHost.Along, fact.Host);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(0.6, 0.8)]
+    [InlineData(-0.6, -0.8)]
     public void FaceCentersProduceSortedWorldFeetAndDensityInMillimeters(double x, double y)
     {
         var direction = new XYZ(x, y, 0);

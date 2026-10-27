@@ -2,17 +2,22 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0) : IComparable<PlanKey>
+internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0, int D = 1) : IComparable<PlanKey>
 {
-    internal bool IsClean => U == 0 && C == 0 && X == 0;
+    internal bool IsClean => U == 0 && C == 0 && X == 0 && D == 1;
 
     public int CompareTo(PlanKey other) =>
-        (other.U, other.C, H, other.X, other.M).CompareTo((U, C, other.H, X, M));
+        (other.U, other.C, other.X, D, other.M).CompareTo((U, C, X, other.D, M));
 
-    internal bool PreservesBaseline(PlanKey baseline) => U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
+    internal bool PreservesBaseline(PlanKey baseline) => D == 1 && U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
 }
 
-internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm);
+internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm)
+{
+    internal double Score { get; init; }
+}
+
+internal readonly record struct PlanScreen(PlanKey Key, bool ExactGeometry);
 
 internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, string Stop, int Simulations, int Screens, int Pruned = 0, int WinnerRank = -1);
 
@@ -91,251 +96,202 @@ internal static class PlanGroups
         return new XyBox(xs.Min(), ys.Min(), xs.Max(), ys.Max());
     }
 
-    internal static int[][] GroupOverlappingZones(IReadOnlyList<XyBox> zones)
-    {
-        int[] parent = [.. Enumerable.Range(0, zones.Count)];
-        int FindGroupRoot(int i) => parent[i] == i ? i : parent[i] = FindGroupRoot(parent[i]);
-        for (int i = 0; i < zones.Count; i++)
-        {
-            for (int j = i + 1; j < zones.Count; j++)
-            {
-                if (zones[i].Overlaps(zones[j]))
-                {
-                    parent[Math.Max(FindGroupRoot(i), FindGroupRoot(j))] = Math.Min(FindGroupRoot(i), FindGroupRoot(j));
-                }
-            }
-        }
-
-        return [.. Enumerable.Range(0, zones.Count).GroupBy(FindGroupRoot).OrderBy(static g => g.Key).Select(static g => g.ToArray())];
-    }
-
-    internal static int[][] SplitLargeGroup(int[] group, IReadOnlyList<XyBox> zones, int max)
-    {
-        if (group.Length <= max)
-        {
-            return [group];
-        }
-
-        var left = new SortedSet<int>(group);
-        var pieces = new List<int[]>();
-        while (left.Count > 0)
-        {
-            var piece = new List<int>();
-            var queue = new Queue<int>([left.Min]);
-            _ = left.Remove(left.Min);
-            while (queue.Count > 0 && piece.Count < max)
-            {
-                int current = queue.Dequeue();
-                piece.Add(current);
-                foreach (int next in left.Where(next => zones[current].Overlaps(zones[next])).ToArray())
-                {
-                    _ = left.Remove(next);
-                    queue.Enqueue(next);
-                }
-            }
-
-            left.UnionWith(queue);
-            piece.Sort();
-            pieces.Add([.. piece]);
-        }
-
-        return [.. pieces];
-    }
-
-    internal static int[] FindNeighboringChains(int[] piece, IReadOnlyList<XyBox> zones, int[] group)
-    {
-        var inside = new HashSet<int>(piece);
-        return [.. group.Where(other => !inside.Contains(other) && piece.Any(i => zones[i].Overlaps(zones[other])))];
-    }
 }
 
 internal static class PlanSearch
 {
-    private const double SameAxisMm = 1;
+    private sealed record Move(int[] Choice, PlanKey Key, int Rank);
+
+    private sealed class SearchState(Func<int[], PlanKey> simulate, Func<int[], PlanScreen> screen, int budget)
+    {
+        private readonly Dictionary<string, PlanKey> _simulated = [];
+        private readonly Dictionary<string, PlanScreen> _screened = [];
+
+        internal int Simulations => _simulated.Count;
+        internal int Screens { get; private set; }
+        internal int Pruned { get; private set; }
+
+        internal PlanKey? Simulate(int[] choice)
+        {
+            string id = string.Join(",", choice);
+            if (_simulated.TryGetValue(id, out PlanKey known))
+            {
+                return known;
+            }
+
+            return _simulated.Count >= budget ? null : _simulated[id] = simulate(choice);
+        }
+
+        internal (Move? Winner, bool Budget) FindBestMove(
+            IReadOnlyList<PlanChain> chains, int[] current, PlanKey baseline, PlanKey best, IEnumerable<int[]> choices)
+        {
+            var seen = new HashSet<string>();
+            var candidates = new List<(int[] Choice, PlanScreen Screen)>();
+            foreach (int[] choice in choices)
+            {
+                string id = string.Join(",", choice);
+                if (choice.SequenceEqual(current) || !seen.Add(id))
+                {
+                    continue;
+                }
+
+                PlanScreen estimate = Screen(choice, id);
+                if (estimate.ExactGeometry
+                    && (estimate.Key.X > baseline.X || estimate.Key.H != baseline.H || estimate.Key.D != 1))
+                {
+                    Pruned++;
+                    continue;
+                }
+
+                candidates.Add((choice, estimate));
+            }
+
+            var tied = new List<Move>();
+            bool exhausted = false;
+            int rank = 0;
+            foreach (var candidate in candidates.OrderByDescending(static move => move.Screen.Key))
+            {
+                if (Simulate(candidate.Choice) is not PlanKey key)
+                {
+                    exhausted = true;
+                    break;
+                }
+
+                if (key.PreservesBaseline(baseline) && key.CompareTo(best) > 0)
+                {
+                    if (tied.Count == 0 || key.CompareTo(tied[0].Key) > 0)
+                    {
+                        tied.Clear();
+                    }
+
+                    if (tied.Count == 0 || key.CompareTo(tied[0].Key) == 0)
+                    {
+                        tied.Add(new Move(candidate.Choice, key, rank));
+                    }
+                }
+
+                rank++;
+            }
+
+            return (exhausted ? null : SelectWinner(chains, current, tied), exhausted);
+        }
+
+        private PlanScreen Screen(int[] choice, string id)
+        {
+            if (!_screened.TryGetValue(id, out PlanScreen known))
+            {
+                known = screen(choice);
+                _screened.Add(id, known);
+                Screens++;
+            }
+
+            return known;
+        }
+    }
 
     internal static PlanResult FindBestAxisPositions(
         IReadOnlyList<PlanChain> chains,
         IReadOnlyList<(int A, int B)> pairs,
         Func<int[], PlanKey> simulate,
-        Func<int[], PlanKey> screen,
+        Func<int[], PlanScreen> screen,
         int budget,
         int maxPasses)
     {
-        var simulated = new Dictionary<string, PlanKey>();
-        int screens = 0, pruned = 0, winnerRank = -1;
+        var search = new SearchState(simulate, screen, budget);
         int[] current = new int[chains.Count];
-        PlanKey? SimulateCandidate(int[] choice)
-        {
-            string id = string.Join(",", choice);
-            if (simulated.TryGetValue(id, out PlanKey known))
-            {
-                return known;
-            }
-
-            if (simulated.Count >= budget)
-            {
-                return null;
-            }
-
-            return simulated[id] = simulate(choice);
-        }
-
-        PlanKey baseline = SimulateCandidate(current) ?? default;
+        PlanKey baseline = search.Simulate(current) ?? default;
         PlanKey best = baseline;
-        PlanResult BuildResult(string stop) => new([.. current], best, baseline, stop, simulated.Count, screens, pruned, winnerRank);
-        if (simulated.Count == 0)
+        int winnerRank = -1;
+        PlanResult Result(string stop) => new([.. current], best, baseline, stop,
+            search.Simulations, search.Screens, search.Pruned, winnerRank);
+        if (search.Simulations == 0)
         {
-            return BuildResult("unchecked");
+            return Result("unchecked");
         }
 
-        if (baseline.IsClean)
+        // План, шаг «Оси построением»: U/C запускают поиск; M только сравнивает его допустимые ходы.
+        if (baseline.U == 0 && baseline.C == 0)
         {
-            return BuildResult("clean");
+            return Result(baseline.IsClean ? "clean" : "no-text-conflict");
         }
-
-        bool ImprovesBestPlan(int[] choice, PlanKey key) =>
-            key.PreservesBaseline(baseline) && (key.CompareTo(best) > 0 || (key.CompareTo(best) == 0 && CalculateMaxShiftRows(chains, choice) < CalculateMaxShiftRows(chains, current)));
 
         for (int pass = 0; pass < maxPasses; pass++)
         {
-            bool moved = false;
-            for (int i = 0; i < chains.Count; i++)
+            var (winner, exhausted) = search.FindBestMove(chains, current, baseline, best, EnumerateMoves(chains, pairs, current));
+            if (winner is not null)
             {
-                IEnumerable<int[]> moves = Enumerable.Range(0, chains[i].AxesMm.Length)
-                    .Where(axis => axis != current[i])
-                    .Select(axis => WithAxisChoices(current, (i, axis)));
-                if (TryAcceptBestMove(moves) is { } stop)
-                {
-                    return BuildResult(stop);
-                }
+                current = winner.Choice;
+                best = winner.Key;
+                winnerRank = Math.Max(winnerRank, winner.Rank);
             }
 
-            foreach ((int a, int b) in pairs)
+            if (exhausted)
             {
-                if (TryAcceptBestMove(EnumeratePairMoves(chains, current, a, b)) is { } stop)
-                {
-                    return BuildResult(stop);
-                }
+                return Result("budget");
             }
 
-            if (!moved)
+            if (winner is null)
             {
-                return BuildResult("no-gain");
-            }
-
-            string? TryAcceptBestMove(IEnumerable<int[]> candidates)
-            {
-                var screened = candidates.Select(choice => (Choice: choice, Key: screen(choice))).ToList();
-                screens += screened.Count;
-                var allowed = screened.Where(move => move.Key.X <= baseline.X && move.Key.H == baseline.H).ToList();
-                pruned += screened.Count - allowed.Count;
-                List<int[]> trials = [.. allowed
-                    .OrderByDescending(static move => move.Key)
-                    .Select(static move => move.Choice)];
-                int[]? winner = null;
-                int rank = -1;
-                PlanKey winnerKey = best;
-                string? stop = null;
-                for (int t = 0; t < trials.Count; t++)
-                {
-                    int[] choice = trials[t];
-                    if (SimulateCandidate(choice) is not PlanKey key)
-                    {
-                        stop = "budget";
-                        break;
-                    }
-
-                    if (ImprovesBestPlan(choice, key) && (winner is null || key.CompareTo(winnerKey) > 0))
-                    {
-                        winner = choice;
-                        winnerKey = key;
-                        rank = t;
-                    }
-                }
-
-                if (winner is not null)
-                {
-                    current = winner;
-                    best = winnerKey;
-                    moved = true;
-                    winnerRank = Math.Max(winnerRank, rank);
-                }
-
-                return stop;
+                return Result("no-gain");
             }
         }
 
-        return BuildResult("passes");
+        return Result("passes");
     }
 
-    // Все сочетания осей пары; принимается лучший ключ, не хуже начального по U, C, X и с тем же H.
-    internal static PlanResult FindBestPairPositions(PlanChain first, PlanChain second, int[] start, Func<int[], PlanKey> simulate, int budget)
+    private static Move? SelectWinner(IReadOnlyList<PlanChain> chains, int[] current, List<Move> tied)
     {
-        int simulations = 0;
-        PlanKey SimulateCandidate(int[] choice)
+        if (tied.Count <= 1)
         {
-            simulations++;
-            return simulate(choice);
+            return tied.SingleOrDefault();
         }
 
-        if (budget <= 0)
+        var moved = tied.Select(move => (Move: move, Chains: Enumerable.Range(0, chains.Count)
+            .Where(i => move.Choice[i] != current[i]).ToArray())).ToArray();
+        if (moved.Any(static move => move.Chains.Length != 1))
         {
-            return new([.. start], default, default, "budget", 0, 0);
+            return null;
         }
 
-        PlanKey baseline = SimulateCandidate(start);
-        PlanKey best = baseline;
-        int[] current = [.. start];
-        string stop = "no-gain";
-        for (int a = 0; a < first.AxesMm.Length; a++)
+        double worst = moved.Min(move => chains[move.Chains[0]].Score);
+        var worstMoves = moved.Where(move => chains[move.Chains[0]].Score == worst
+            || chains[move.Chains[0]].Score - worst < DimensionThresholds.DimLineScoreTieShare).ToArray();
+        return worstMoves.Length == 1 ? worstMoves[0].Move : null;
+    }
+
+    private static IEnumerable<int[]> EnumerateMoves(
+        IReadOnlyList<PlanChain> chains, IReadOnlyList<(int A, int B)> pairs, int[] current)
+    {
+        for (int i = 0; i < chains.Count; i++)
         {
-            for (int b = 0; b < second.AxesMm.Length; b++)
+            for (int axis = 0; axis < chains[i].AxesMm.Length; axis++)
             {
-                if ((a == start[0] && b == start[1]) || baseline.IsClean)
+                if (axis != current[i])
                 {
-                    continue;
-                }
-
-                if (simulations >= budget)
-                {
-                    return new(current, best, baseline, "budget", simulations, 0);
-                }
-
-                PlanKey key = SimulateCandidate([a, b]);
-                if (key.PreservesBaseline(baseline) && key.CompareTo(best) > 0)
-                {
-                    best = key;
-                    current = [a, b];
-                    stop = "pair-gain";
+                    yield return WithAxisChoices(current, (i, axis));
                 }
             }
         }
 
-        return new(current, best, baseline, stop, simulations, 0);
+        foreach ((int a, int b) in pairs)
+        {
+            foreach (int[] choice in EnumeratePairMoves(chains, current, a, b))
+            {
+                yield return choice;
+            }
+        }
     }
 
     private static IEnumerable<int[]> EnumeratePairMoves(IReadOnlyList<PlanChain> chains, int[] current, int a, int b)
     {
-        int swapA = FindAxisIndex(chains[a], chains[b].AxesMm[current[b]]);
-        int swapB = FindAxisIndex(chains[b], chains[a].AxesMm[current[a]]);
-        if (swapA >= 0 && swapB >= 0)
+        for (int axisA = 0; axisA < chains[a].AxesMm.Length; axisA++)
         {
-            yield return WithAxisChoices(current, (a, swapA), (b, swapB));
-        }
-
-        foreach ((int stepA, int stepB) in new[] { (1, -1), (1, 1), (-1, -1) })
-        {
-            int axisA = FindAxisIndex(chains[a], chains[a].AxesMm[current[a]] + (stepA * chains[a].RowPitchMm));
-            int axisB = FindAxisIndex(chains[b], chains[b].AxesMm[current[b]] + (stepB * chains[b].RowPitchMm));
-            if (axisA >= 0 && axisB >= 0)
+            for (int axisB = 0; axisB < chains[b].AxesMm.Length; axisB++)
             {
                 yield return WithAxisChoices(current, (a, axisA), (b, axisB));
             }
         }
     }
-
-    private static int FindAxisIndex(PlanChain chain, double axisMm) =>
-        Array.FindIndex(chain.AxesMm, axis => Math.Abs(axis - axisMm) < SameAxisMm);
 
     private static int[] WithAxisChoices(int[] current, params (int Chain, int Axis)[] moves)
     {
@@ -348,6 +304,4 @@ internal static class PlanSearch
         return choice;
     }
 
-    private static double CalculateMaxShiftRows(IReadOnlyList<PlanChain> chains, int[] choice) =>
-        chains.Select((chain, i) => Math.Abs(chain.AxesMm[choice[i]] - chain.AxesMm[0]) / chain.RowPitchMm).DefaultIfEmpty().Max();
 }

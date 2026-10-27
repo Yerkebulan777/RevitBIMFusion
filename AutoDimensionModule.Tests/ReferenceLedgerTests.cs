@@ -1,4 +1,4 @@
-using AutoDimensionModule.Core;
+﻿using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Xunit;
 
@@ -21,7 +21,7 @@ public class ReferenceLedgerTests
     }
 
     [Fact]
-    public void EndFaceGoesToChainWhereItIsInternal()
+    public void EndFaceUsesInternalBonusWhileEqualInternalFacesStay()
     {
         ChainFact sparse = Horizontal(0, -500, Cross(0, -3000, -100, 1), Jamb(1000), Jamb(2000), Cross(4000, -3000, -100, 2));
         ChainFact dense = Horizontal(1, 500, Jamb(1000), Jamb(2000), Cross(2300, 100, 3000, 3));
@@ -29,18 +29,18 @@ public class ReferenceLedgerTests
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([sparse, dense]);
 
         Assert.All(owners[0], static owner => Assert.Null(owner));
-        Assert.Equal([new LedgerOwner(0, 1), new LedgerOwner(0, 2), null], owners[1]);
+        Assert.Equal([new LedgerOwner(0, 1), null, null], owners[1]);
     }
 
     [Fact]
-    public void FaceThroughBothLinesStaysWithOneChain()
+    public void EqualCrossingScoresRetainBothFaces()
     {
         ChainFact first = Horizontal(0, -500, Cross(-500, -3000, -100, 5), Cross(1000, -3000, 3000, 1), Cross(2000, -3000, -100, 6));
         ChainFact second = Horizontal(1, 500, Cross(-800, 100, 3000, 7), Cross(1000, -3000, 3000, 1), Cross(2500, 100, 3000, 8));
 
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
-        Assert.Single(owners.SelectMany(static chain => chain), static owner => owner is not null);
+        Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
     }
 
     [Theory]
@@ -121,7 +121,7 @@ public class ReferenceLedgerTests
     }
 
     [Fact]
-    public void CrossingFacesOnBothChainsGoByTextDensityButCrossingBeatsNonCrossing()
+    public void LineTotalCanOutweighOwnCrossingBonus()
     {
         WitnessFact first = Jamb(200) with { CrossesLine = true };
         WitnessFact second = Jamb(400) with { CrossesLine = true };
@@ -133,8 +133,8 @@ public class ReferenceLedgerTests
         LedgerOwner?[][] crossingWins = ReferenceLedger.AssignWitnessOwners([corridor, plainRoom]);
 
         Assert.Equal([null, new LedgerOwner(1, 1), new LedgerOwner(1, 2), null], owners[0]);
-        Assert.All(crossingWins[0], static owner => Assert.Null(owner));
-        Assert.Equal([null, new LedgerOwner(0, 1), new LedgerOwner(0, 2), null], crossingWins[1]);
+        Assert.Equal(owners[0], crossingWins[0]);
+        Assert.All(crossingWins[1], static owner => Assert.Null(owner));
     }
 
     [Fact]
@@ -229,6 +229,7 @@ public class ReferenceLedgerTests
         ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(1200, -3000, -1000, 1));
         ChainFact middle = Horizontal(1, 0, Cross(700, -500, 500, 2), Jamb(1000), Cross(1300, -500, 500, 3));
         ChainFact last = Horizontal(2, 1500, Cross(0, 1000, 2000, 4), Jamb(1000), Cross(2000, 1000, 2000, 5));
+        last = last with { Score = last.Score!.Value with { TextMargin = 0.25 } };
         var placement = new ReferenceLedger.Placement([first, middle, last]);
         Assert.Equal(new LedgerOwner(1, 1), placement.Owners[0][0]);
         Assert.Equal(new LedgerOwner(2, 1), placement.Owners[1][1]);
@@ -251,6 +252,8 @@ public class ReferenceLedgerTests
         ChainFact first = Horizontal(0, -2000, Jamb(1000), Cross(1200, -3000, -1000, 1));
         ChainFact middle = Horizontal(1, 0, Cross(700, -500, 500, 2), Cross(850, -500, 500, 6), Jamb(1000), Cross(1300, -500, 500, 3));
         ChainFact last = Horizontal(2, 1500, Cross(0, 1000, 2000, 4), Cross(700, 1000, 2000, 2), Jamb(1000), Cross(1300, 1000, 2000, 3), Cross(2000, 1000, 2000, 5));
+        middle = middle with { Score = middle.Score!.Value with { TextMargin = 1 } };
+        last = last with { Score = last.Score!.Value with { TextMargin = 0.5 } };
         var placement = new ReferenceLedger.Placement([first, middle, last]);
         Assert.Equal(new LedgerOwner(1, 2), placement.Owners[0][0]);
         Assert.Single(placement.Owners[1], static owner => owner is null);
@@ -286,7 +289,8 @@ public class ReferenceLedgerTests
     private static double Width(int chars) => chars * 100;
 
     private static ChainFact Horizontal(long id, double perpMm, params WitnessFact[] witnesses)
-        => new(id, false, 1, 0, perpMm, witnesses, ReferenceLedger.BuildSegmentLabels(witnesses, Width, 250), 3000, string.Empty, 0);
+        => new(id, false, 1, 0, perpMm, witnesses, ReferenceLedger.BuildSegmentLabels(witnesses, Width, 250), 3000, string.Empty, 0,
+            Score: DimLineScore.Calculate(3000, null, 0.5, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
 
     private static WitnessFact Jamb(double alongMm) => new(alongMm, -100, 100, CommonWall, WitnessHost.Along);
 

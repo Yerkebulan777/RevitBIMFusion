@@ -259,12 +259,6 @@ internal sealed record DimLine(
         return Math.Abs(difference) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(difference);
     }
 
-    internal static int CompareTieBreak(DimLine line, DimLine sibling)
-    {
-        int byDirection = CompareShiftDirection(line, sibling);
-        return byDirection != 0 ? byDirection : line.TraceId.CompareTo(sibling.TraceId);
-    }
-
     private static List<RoomRef> DistinctRooms(IEnumerable<RoomRef> rooms)
     {
         var seen = new HashSet<long>();

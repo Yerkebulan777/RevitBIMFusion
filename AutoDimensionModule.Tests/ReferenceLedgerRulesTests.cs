@@ -1,4 +1,4 @@
-using AutoDimensionModule.Core;
+﻿using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Xunit;
 
@@ -30,6 +30,7 @@ public class ReferenceLedgerRulesTests
         ChainFact dense = Chain(0, 0, 1000, 2, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
         ChainFact sparse = Chain(1, gap, 10, 2, BoundaryWeight.Brickwork, -500, 1000, 2000, 4500);
 
+        sparse = Better(sparse);
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([dense, sparse]);
 
         Assert.Equal(gives, owners[0][1] is not null);
@@ -37,11 +38,12 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void HigherWeightPriorityWinsEvenWithDenserText()
+    public void HigherLineScoreWinsRegardlessOfWeightAndTextWidth()
     {
         ChainFact insulation = Chain(0, -500, 10000, 1, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
         ChainFact brick = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, -500, 1000, 2000, 4500);
 
+        insulation = Better(insulation);
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([insulation, brick]);
 
         Assert.Null(owners[0][1]);
@@ -49,11 +51,12 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void InternalFaceWinsOverEndpointEvenWithLowerWeightPriority()
+    public void FullyCoveredLowerScoreGivesRegardlessOfWeight()
     {
         ChainFact end = Chain(0, -500, 10, 1, BoundaryWeight.RoomHole, 1000, 2000);
         ChainFact inner = Chain(1, 500, 10000, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 4000);
 
+        inner = Better(inner);
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([end, inner]);
 
         Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], owners[0]);
@@ -61,22 +64,17 @@ public class ReferenceLedgerRulesTests
     }
 
     [Theory]
-    [InlineData(0, 1, 1, true)]
-    [InlineData(1, 2, 1, true)]
-    [InlineData(2, 1, 1, false)]
-    [InlineData(1, 1, 1, false)]
-    [InlineData(0, 1, 3, true)]
-    [InlineData(1, 2, 3, false)]
-    public void PerimeterProtectionRequiresInsulationAndFewerRooms(int rooms, int otherRooms, int weightValue, bool protectedLine)
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    [InlineData(1, 1)]
+    public void InsulationAndRoomCountDoNotProtectAWeakerRoomChain(int rooms, int otherRooms)
     {
-        var weight = (BoundaryWeight)weightValue;
-        ChainFact dense = Chain(0, -500, 10000, rooms, weight, 1000, 2000);
-        ChainFact sparse = Chain(1, 500, 10, otherRooms, weight, 0, 1000, 2000, 4000);
-
-        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([dense, sparse]);
-
-        Assert.Equal(protectedLine, owners[0][0] is null);
-        Assert.Equal(protectedLine, owners[1][1] is not null);
+        ChainFact first = Chain(0, -500, 10000, rooms, BoundaryWeight.Insulation, 1000, 2000);
+        ChainFact second = Better(Chain(1, 500, 10, otherRooms, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000));
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
+        Assert.Equal(rooms == 0, owners[0][0] is null);
+        Assert.Equal(rooms == 0, owners[1][1] is not null);
     }
 
     [Fact]
@@ -85,6 +83,7 @@ public class ReferenceLedgerRulesTests
         ChainFact first = Chain(0, -500, 10000, 1, BoundaryWeight.Brickwork, 1000, 2000, 4000);
         ChainFact second = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000, 4500);
 
+        second = Better(second);
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
         Assert.Equal(new LedgerOwner(1, 0), owners[0][0]);
@@ -92,14 +91,14 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void TwoPerimetersKeepSharedFacesEvenWhenInternalFacesAndTextFavourNeighbour()
+    public void TwoPerimetersWithEqualLineScoreAndNormalRetainBoth()
     {
         ChainFact shortPerimeter = Chain(0, -500, 10000, 0, BoundaryWeight.Insulation, 1000, 2000);
         ChainFact longPerimeter = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
         var placement = new ReferenceLedger.Placement([shortPerimeter, longPerimeter]);
 
         Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
-        Assert.All(placement.DescribeKeptDuplicates(), static kept => Assert.Equal((KeepReason.Protected, KeepReason.Protected), (kept.Own, kept.Neighbor)));
+        Assert.All(placement.DescribeKeptDuplicates(), static kept => Assert.Equal((KeepReason.Stronger, KeepReason.Stronger), (kept.Own, kept.Neighbor)));
         placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
         Assert.Equal([true, true], placement.GetRetainedReferences(0));
         placement.ConfirmAcceptedReferences(0, [true, true]);
@@ -157,6 +156,7 @@ public class ReferenceLedgerRulesTests
     {
         ChainFact donor = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
         ChainFact owner = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        owner = Better(owner);
         var placement = new ReferenceLedger.Placement([donor, owner]);
 
         Assert.Equal([1, 0], placement.Order);
@@ -204,6 +204,7 @@ public class ReferenceLedgerRulesTests
     {
         ChainFact small = Corners(Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 1000, 2000));
         ChainFact large = Corners(Chain(1, 150, 10000, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000));
+        large = Better(large);
         var placement = new ReferenceLedger.Placement([small, large]);
 
         Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], placement.Owners[0]);
@@ -219,6 +220,7 @@ public class ReferenceLedgerRulesTests
         ChainFact crowded = Corners(Chain(0, -150, 10000, 1, BoundaryWeight.Brickwork, 1000, 1900));
         ChainFact roomy = Corners(Chain(1, 150, 10, 1, BoundaryWeight.Brickwork, 1000, 1900));
 
+        roomy = Better(roomy);
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([crowded, roomy]);
 
         Assert.Equal([new LedgerOwner(1, 0), new LedgerOwner(1, 1)], owners[0]);
@@ -231,6 +233,7 @@ public class ReferenceLedgerRulesTests
         ChainFact covered = Chain(0, -500, 10, 1, BoundaryWeight.RoomHole, 1000, 2000, 3000);
         ChainFact cover = Chain(1, 500, 10, 1, BoundaryWeight.Auxiliary, 0, 1000, 2000, 3000, 4000);
 
+        cover = Better(cover);
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([covered, cover]);
 
         Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2), new LedgerOwner(1, 3)], owners[0]);
@@ -242,13 +245,14 @@ public class ReferenceLedgerRulesTests
     {
         ChainFact small = Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
         ChainFact large = Chain(1, 150, 10000, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        large = Better(large);
         ChainFact through = small with { Witnesses = [.. small.Witnesses.Select(static witness => witness with { PerpMinMm = -1000, PerpMaxMm = 1000 })] };
         ChainFact far = small with { PerpMm = 5000 };
         ChainFact crossing = small with { Witnesses = [.. small.Witnesses.Select(static witness => witness with { CrossesLine = true })] };
 
         Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([small, large]));
         Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([through, large]));
-        Assert.Equal([(0, 1, "face 10@1000 crosses its own line but not the neighbor line")], ReferenceLedger.DescribeChainCoverage([crossing, large]));
+        Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([crossing, large]));
         Assert.Equal([(0, 1, "not a neighbor: across 4850 mm")], ReferenceLedger.DescribeChainCoverage([far, large]));
         ChainFact shifted = small with { Witnesses = [small.Witnesses[0] with { AlongMm = 1200 }, small.Witnesses[1]] };
         Assert.Equal([(0, 1, "face 10@1200 at neighbor shifted along by -200 mm, across 300 mm; own: line -150, face across -100..100; neighbor: line 150, face across -100..100")], ReferenceLedger.DescribeChainCoverage([shifted, large]));
@@ -287,7 +291,7 @@ public class ReferenceLedgerRulesTests
         var placement = new ReferenceLedger.Placement([room, perimeter]);
 
         Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
-        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.EndNotCovered, KeepReason.Perimeter)], placement.DescribeKeptDuplicates());
+        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.EndNotCovered, KeepReason.EndNotCovered)], placement.DescribeKeptDuplicates());
     }
 
     [Fact]
@@ -311,13 +315,14 @@ public class ReferenceLedgerRulesTests
         ChainFact keeper = Chain(1, 500, 10, 1, BoundaryWeight.Insulation, 200, 2000);
         ChainFact other = Chain(2, -500, 10, 1, BoundaryWeight.Brickwork, -500, 230, 1500);
 
+        other = Better(other);
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([chain, keeper, other]);
 
         Assert.Equal(new LedgerOwner(2, 1), owners[0][1]);
     }
 
     [Fact]
-    public void CornerOnBothChainsIsReportedWithCornerReasons()
+    public void EqualCornersAreReportedAsATie()
     {
         ChainFact first = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000);
         ChainFact second = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, -500, 1000, 2500);
@@ -326,8 +331,10 @@ public class ReferenceLedgerRulesTests
 
         var placement = new ReferenceLedger.Placement([first, second]);
 
-        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.Corner, KeepReason.Corner)], placement.DescribeKeptDuplicates());
+        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.Stronger, KeepReason.Stronger)], placement.DescribeKeptDuplicates());
     }
+
+    private static ChainFact Better(ChainFact chain) => chain with { Score = chain.Score!.Value with { TextMargin = 0.25 } };
 
     private static ChainFact Corners(ChainFact chain)
         => chain with { Witnesses = [.. chain.Witnesses.Select(static witness => witness with { IsCorner = true })] };
@@ -335,7 +342,8 @@ public class ReferenceLedgerRulesTests
     private static ChainFact Chain(long id, double perp, double textWidth, int rooms, BoundaryWeight weight, params double[] positions)
         => new(id, rooms == 0, 1, 0, perp,
             [.. positions.Select(p => new WitnessFact(p, -100, 100, 10, WitnessHost.Along))],
-            [new LabelFact(textWidth, 250, false)], 3000, string.Empty, 0)
+            [new LabelFact(textWidth, 250, false)], 3000, string.Empty, 0,
+            Score: DimLineScore.Calculate(3000, null, 0.5, DimensionReferenceDensity.MeasureSpacing(positions)))
         {
             RoomCount = rooms,
             Weight = weight,

@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -66,13 +66,13 @@ public sealed class RoomMergePairTests
     }
 
     [Fact]
-    public void SameNormalFallsBackToLengthThenTraceId()
+    public void SameNormalAndScoreKeepBothRegardlessOfLengthAndTraceId()
     {
         DimLine longer = Segment(2, 0, 4000);
         DimLine shorter = Segment(1, 0, 3000);
 
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(shorter, longer) > 0);
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(Segment(1, 0, 3000), Segment(2, 0, 3000)) < 0);
+        Assert.Equal(0, RoomMergePair.CompareSmallRoomPriority(shorter, longer));
+        Assert.Equal(0, RoomMergePair.CompareSmallRoomPriority(Segment(1, 0, 3000), Segment(2, 0, 3000)));
     }
 
     [Fact]
@@ -81,9 +81,9 @@ public sealed class RoomMergePairTests
         DimLine downEarly = Segment(1, 0, 3000, normalY: -1);
         DimLine upLate = Segment(9, 0, 3000, normalY: 1);
 
-        Assert.True(DimLine.CompareTieBreak(downEarly, upLate) > 0);
-        Assert.True(DimLine.CompareTieBreak(upLate, downEarly) < 0);
-        Assert.True(DimLine.CompareTieBreak(Segment(1, 0, 3000), Segment(9, 0, 3000)) < 0);
+        Assert.True(DimLine.CompareShiftDirection(downEarly, upLate) > 0);
+        Assert.True(DimLine.CompareShiftDirection(upLate, downEarly) < 0);
+        Assert.Equal(0, DimLine.CompareShiftDirection(Segment(1, 0, 3000), Segment(9, 0, 3000)));
     }
 
     private static ILookup<long, PlanWallAxes.Axis> NoOwn()

@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -292,7 +292,7 @@ public sealed class CoefficientContractTests
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
         Assert.Equal(4 + wallBetween, pair.Total);
-        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Length = 2.5 }, pair, 0) is not null);
+        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Length = 2.5 }, pair) is not null);
     }
     private static PairTextPacking.Result Text(double gapMm, int rows, double density)
         => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };

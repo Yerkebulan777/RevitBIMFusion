@@ -10,16 +10,19 @@ public sealed class DuplicateLineFilterTests
     private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
     [Theory]
-    [InlineData(2, 1)]
-    [InlineData(1.0000000001, 1)]
-    public void IdenticalFacesRemoveExactlyLowerScore(double higher, double lower)
+    [InlineData(2, 1, true)]
+    [InlineData(1.0000000001, 1, false)]
+    public void IdenticalFacesUseScoreToleranceAndKeepEqualNormals(double higher, double lower, bool removed)
     {
         DuplicateLineFilter.Candidate[] candidates = [Line(1, higher, "a", "b"), Line(2, lower, "b", "a")];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
         Assert.Null(result[0].Removal);
-        var removal = Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal);
-        Assert.True(removal.SameFaces);
-        Assert.Equal([0], removal.CoveringLines);
+        Assert.Equal(removed, result[1].Removal is not null);
+        if (removed)
+        {
+            Assert.True(result[1].Removal!.Value.SameFaces);
+            Assert.Equal([0], result[1].Removal!.Value.CoveringLines);
+        }
     }
 
     [Theory]
@@ -102,12 +105,14 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void CoverageBySmallerLinesKeepsAggregateRegardlessOfScore()
+    public void CoverageBySmallerLinesRemovesAggregateRegardlessOfScore()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b", "c"), At(2, 1, Shifted(-2, 8), "a", "b"), At(3, 1, Shifted(-2, 8), "b", "c")];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-        Assert.All(result, decision => Assert.Null(decision.Removal));
+        Assert.NotNull(result[0].Removal);
+        Assert.Null(result[1].Removal);
+        Assert.Null(result[2].Removal);
     }
 
     [Fact]
@@ -139,11 +144,13 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void SimilarProtectedCrossingLineStays()
+    public void CrossingMetadataDoesNotProtectSimilarSubsetFromWholeLineRemoval()
     {
         DuplicateLineFilter.Candidate[] candidates = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b") with { CrossingFaces = ["a"] }];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-        Assert.All(result, decision => Assert.Null(decision.Removal));
+        Assert.Null(result[0].Removal);
+        Assert.NotNull(result[1].Removal);
+        Assert.Equal(["a"], candidates[1].CrossingFaces);
     }
 
     [Fact]
@@ -155,14 +162,12 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void EqualScoreTiePrefersLargerTextMargin()
+    public void TextMarginDoesNotBreakScoreAndNormalTie()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 1, "a", "b") with { Line = Margin(0) }, Line(2, 1, "a", "b", "c") with { Line = Margin(1) }];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-        var removal = Assert.IsType<DuplicateLineFilter.Removal>(result[0].Removal);
-        Assert.True(removal.Similar);
-        Assert.Null(result[1].Removal);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
     }
 
     [Fact]
@@ -241,24 +246,20 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void SharedFaceStaysOnlyWithCrossingLineRegardlessOfScore()
+    public void PartialSharedFacesStayForBothLinesAtStage12()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b"), Line(2, 1, "a", "c") with { CrossingFaces = ["a"] }];
-
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-
-        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
-        string[][] excluded = DuplicateLineFilter.DescribeCrossingExclusions(candidates, owners);
-        Assert.Equal(["a"], excluded[0]);
-        Assert.Empty(excluded[1]);
         Assert.All(result, decision => Assert.Null(decision.Removal));
+        Assert.Equal(["a", "b"], candidates[0].Faces);
+        Assert.Equal(["a", "c"], candidates[1].Faces);
         Assert.Equal(2, result[0].ReferenceFaceCount);
         Assert.Equal(1, result[0].DuplicateCount);
     }
 
     [Fact]
-    public void AllCrossingLinesKeepSharedFacesDespiteDifferentScoresAndUnionCoverage()
+    public void CrossingMetadataDoesNotProtectWholeLineDuplicates()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b") with { CrossingFaces = ["a", "b"] },
@@ -266,48 +267,39 @@ public sealed class DuplicateLineFilterTests
              Line(3, 1, "a") with { CrossingFaces = ["a"] },
              Line(4, 1, "b") with { CrossingFaces = ["b"] },
              Line(5, 200, "a", "b")];
-
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-
-        Assert.All(result.Take(4), decision => Assert.Null(decision.Removal));
-        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
-        string[][] excluded = DuplicateLineFilter.DescribeCrossingExclusions(candidates, owners);
-        Assert.All(excluded.Take(4), faces => Assert.Empty(faces));
-        Assert.Equal(["a", "b"], excluded[4].OrderBy(face => face));
+        Assert.All(result.Take(4), decision => Assert.NotNull(decision.Removal));
+        Assert.Null(result[4].Removal);
+        Assert.Equal(["a", "b"], candidates[0].CrossingFaces);
     }
 
     [Fact]
-    public void CrossingUnrelatedFaceDoesNotSuppressSharedFaceOrUniqueReferences()
+    public void CrossingUnrelatedFaceDoesNotSuppressUniqueWholeLines()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 1, "a", "unique") with { CrossingFaces = ["unique"] },
              Line(2, 2, "a", "b") with { CrossingFaces = ["b"] },
              new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3, TestLine) { CrossingFaces = ["unique"] }];
-
-        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
-        string[][] excluded = DuplicateLineFilter.DescribeCrossingExclusions(candidates, owners);
-
-        Assert.All(excluded, faces => Assert.Empty(faces));
+        var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
+        Assert.All(result, decision => Assert.Null(decision.Removal));
+        Assert.Equal(["a", "unique"], candidates[0].Faces);
     }
 
     [Fact]
-    public void NonCrossingHigherScoreCannotDeleteCrossingOwnerAfterFiltering()
+    public void HigherScoreSupersetRemovesWholeCrossingLine()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b", "c"), Line(2, 1, "a", "b") with { CrossingFaces = ["a"] }];
-
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-
-        string[][] owners = [.. candidates.Select(static candidate => candidate.CrossingFaces)];
-        string[][] excluded = DuplicateLineFilter.DescribeCrossingExclusions(candidates, owners);
-        Assert.Equal(["a"], excluded[0]);
-        Assert.Null(result[1].Removal);
+        Assert.Null(result[0].Removal);
+        Assert.NotNull(result[1].Removal);
+        Assert.Equal(["a"], candidates[1].CrossingFaces);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CoverageRequiresEverySupporterToHaveStrictlyMoreFaces(bool smaller)
+    public void CoverageUsesOtherRemainingSupportersRegardlessOfFaceCount(bool smaller)
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b"), Line(2, 1, "a", "x", "y"),
@@ -315,7 +307,9 @@ public sealed class DuplicateLineFilterTests
 
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
 
-        Assert.Null(result[0].Removal);
+        Assert.Equal(!smaller, result[0].Removal is not null);
+        // Одногранная линия сначала уступает похожей: удалённая грань больше не покрывает агрегат.
+        Assert.Equal(smaller, result[2].Removal is not null);
     }
 
     [Fact]
@@ -451,6 +445,90 @@ public sealed class DuplicateLineFilterTests
         DuplicateLineFilter.Candidate second = At(2, 1, TestLine with { HostId = 7, PerpOffset = gap }, "a", "b");
 
         Assert.False(DuplicateLineFilter.AreSimilarCandidates(first, second));
+    }
+
+    [Fact]
+    public void IdenticalFaceTiesUseNormalAndAnchorAtBestScoreInEveryPermutation()
+    {
+        DuplicateLineFilter.Candidate[] original =
+        [
+            At(1, 5.00, TestLine with { ShiftNormal = XYZ.BasisY }, "a", "b"),
+            At(2, 5.04, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
+            At(3, 5.08, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
+        ];
+        int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (int[] permutation in permutations)
+        {
+            DuplicateLineFilter.Candidate[] candidates = [.. permutation.Select(i => original[i])];
+            var decisions = DuplicateLineFilter.SelectSurvivingLines(candidates);
+            Assert.Equal([2, 3], candidates.Where((_, i) => decisions[i].Removal is null)
+                .Select(candidate => candidate.TraceId).OrderBy(id => id));
+        }
+    }
+
+    [Fact]
+    public void CyclicCoverageRemovesWorstThenRechecksLiveSupportersInEveryPermutation()
+    {
+        DuplicateLineFilter.Candidate[] original =
+            [Line(1, 1, "a", "b"), Line(2, 2, "b", "c"), Line(3, 3, "a", "c")];
+        int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (int[] permutation in permutations)
+        {
+            DuplicateLineFilter.Candidate[] candidates = [.. permutation.Select(i => original[i])];
+            var decisions = DuplicateLineFilter.SelectSurvivingLines(candidates);
+            Assert.Equal([2, 3], candidates.Where((_, i) => decisions[i].Removal is null)
+                .Select(candidate => candidate.TraceId).OrderBy(id => id));
+            int removed = Array.FindIndex(decisions, decision => decision.Removal is not null);
+            Assert.All(decisions[removed].Removal!.Value.CoveringLines, i => Assert.Null(decisions[i].Removal));
+        }
+    }
+
+    [Fact]
+    public void CoverageUsesSmallerLinesWithoutRequiringAnIndividualSegment()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 100, "a", "b", "c"), At(2, 1, Shifted(-2, 8), "a"), At(3, 2, Shifted(-2, 8), "b", "c")];
+        var decisions = DuplicateLineFilter.SelectSurvivingLines(candidates);
+        Assert.NotNull(decisions[0].Removal);
+        Assert.Null(decisions[1].Removal);
+        Assert.Null(decisions[2].Removal);
+    }
+
+    [Fact]
+    public void IndependentCoverageTiesCanBothBeRemovedWithoutChoosingBetweenThem()
+    {
+        DuplicateLineFilter.Candidate[] candidates =
+        [
+            Line(1, 100, "a", "b"),
+            Line(2, 1, "a", "x", "y"),
+            Line(3, 1, "b", "u", "v"),
+            new([2], ["c", "d"], 100, 4, TestLine),
+            new([2], ["c", "p", "q"], 1, 5, TestLine),
+            new([2], ["d", "r", "s"], 1, 6, TestLine),
+        ];
+        var decisions = DuplicateLineFilter.SelectSurvivingLines(candidates);
+        Assert.NotNull(decisions[0].Removal);
+        Assert.NotNull(decisions[3].Removal);
+        Assert.All(new[] { 1, 2, 4, 5 }, i => Assert.Null(decisions[i].Removal));
+    }
+
+    [Fact]
+    public void PartialFaceNeighborDoesNotChangeMutualDuplicateTieAnchor()
+    {
+        DuplicateLineFilter.Candidate[] original =
+        [
+            At(1, 5.00, TestLine with { ShiftNormal = XYZ.BasisY }, "a", "b"),
+            At(2, 5.04, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
+            Line(3, 5.08, "a", "c"),
+        ];
+        int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (int[] permutation in permutations)
+        {
+            DuplicateLineFilter.Candidate[] candidates = [.. permutation.Select(i => original[i])];
+            var decisions = DuplicateLineFilter.SelectSurvivingLines(candidates);
+            Assert.Equal([1, 3], candidates.Where((_, i) => decisions[i].Removal is null)
+                .Select(candidate => candidate.TraceId).OrderBy(id => id));
+        }
     }
 
     private static DuplicateLineFilter.Candidate Line(int traceId, double score, params string[] faces)

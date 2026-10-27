@@ -21,10 +21,11 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             return DimLineMeasurement.MeasureAndScoreLine(line, null, [], DimLineScore.WorstCollisions);
         }
 
-        faces ??= PlanLineDimensioner.CollectReferences(
-            view, geometry, RoomLineDimensionIdCollector.CollectBoundElementIds(line), cache);
+        IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
+        faces ??= PlanLineDimensioner.CollectReferences(view, geometry, bound, cache);
         DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(static face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host))];
-        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, hosts.CountCollisions(geometry.GetEndPoint(0), geometry.GetEndPoint(1)));
+        int collisions = hosts.CountCollisions(geometry.GetEndPoint(0), geometry.GetEndPoint(1), bound);
+        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions);
     }
 
     internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)

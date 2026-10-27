@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -80,6 +80,42 @@ internal static class RoomMergePair
 {
     internal const double CollinearSameLineMm = 50;
 
+    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        double lower = Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
+        double upper = Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
+        var seen = new List<double>();
+        foreach (double offset in new[] { upper, pair.MidPerpOffset, lower })
+        {
+            if (!seen.Any(value => Math.Abs(value - offset) < SegmentMergePredicate.AlmostEqualTolerance))
+            {
+                seen.Add(offset);
+                yield return offset;
+            }
+        }
+
+        RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
+        int front = PlanWallAxes.MeasureMeanAxisGapMm(middle, walls);
+        int back = PlanWallAxes.MeasureMeanAxisGapMm(middle.Reversed, walls);
+        if (front == int.MaxValue || back == int.MaxValue || front <= 0 || back <= 0)
+        {
+            yield break;
+        }
+
+        double golden = (1 + Math.Sqrt(5)) / 2;
+        double wallLower = pair.MidPerpOffset - UnitManager.MmToFoot(back);
+        double depth = UnitManager.MmToFoot((double)front + back);
+        foreach (double fraction in new[] { 1 / (1 + golden), golden / (1 + golden) })
+        {
+            double offset = wallLower + depth * fraction;
+            if (offset >= lower && offset <= upper && !seen.Any(value => Math.Abs(value - offset) < SegmentMergePredicate.AlmostEqualTolerance))
+            {
+                seen.Add(offset);
+                yield return offset;
+            }
+        }
+    }
+
     internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
     {
         int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
@@ -88,8 +124,7 @@ internal static class RoomMergePair
             return byScore;
         }
 
-        int byLength = UnitManager.FootToWholeMm(sibling.Length).CompareTo(UnitManager.FootToWholeMm(line.Length));
-        return byLength != 0 ? byLength : DimLine.CompareTieBreak(line, sibling);
+        return DimLine.CompareShiftDirection(line, sibling);
     }
 
     internal static RoomLineCornerJoin.AxisSpan GetPreferredInsideAxis(MergeFrame pair)
@@ -283,21 +318,6 @@ internal static class RoomMergePair
     {
         RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
         return PlanWallAxes.MeasureAxisGapMm(middle.Reversed, walls) > PlanWallAxes.MeasureAxisGapMm(middle, walls) ? -1 : 1;
-    }
-
-    internal static (int Side, string Note) ChooseOpposingSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
-    {
-        RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
-        RoomLineCornerJoin.AxisSpan back = middle.Reversed;
-        int frontMm = PlanWallAxes.MeasureMeanAxisGapMm(middle, walls);
-        int backMm = PlanWallAxes.MeasureMeanAxisGapMm(back, walls);
-        int upLeft = DimLine.CompareShiftDirection(middle.ShiftNormal, back.ShiftNormal);
-        bool priority = upLeft != 0 && (upLeft > 0 ? backMm : frontMm) > DimensionThresholds.MergePreferredNormalMinDepthMm;
-        bool flip = priority ? upLeft > 0 : backMm > frontMm;
-        string cmp = priority ? "priority->" : flip ? "<" : "<=";
-        return flip
-            ? (-1, DimLineLogText.FormatOpposingShifts(middle.ShiftNormal, frontMm, back.ShiftNormal, backMm, cmp))
-            : (1, DimLineLogText.FormatOpposingShifts(back.ShiftNormal, backMm, middle.ShiftNormal, frontMm, cmp));
     }
 
     private static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)

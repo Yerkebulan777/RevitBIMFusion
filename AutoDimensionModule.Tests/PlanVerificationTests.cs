@@ -23,7 +23,7 @@ public sealed class PlanVerificationTests
         Assert.Empty(countOnly.Lost);
         Assert.Equal(2, countOnly.Coverage);
 
-        PlanVerification.Creation actual = PlanVerification.CompareCreation(forecast, [Chain(1, 3)], unchangedLayout, ConflictReport.Empty);
+        PlanVerification.Creation actual = PlanVerification.CompareCreation(forecast, [forecast.R0Chains[0] with { Witnesses = [forecast.R0Chains[0].Witnesses[0], forecast.R0Chains[0].Witnesses[2]] }], unchangedLayout, ConflictReport.Empty);
         Assert.True(actual.Regressed);
         Assert.Equal(2, actual.Lost.Length);
         Assert.Equal(0, actual.Coverage);
@@ -65,5 +65,131 @@ public sealed class PlanVerificationTests
         Assert.Equal(1, comparison.InputDifferences.Count);
         Assert.Equal(1, comparison.PlacementDifferences.Count);
         Assert.Single(comparison.OnlyPlanned);
+    }
+
+    [Fact]
+    public void ChangedPlacementIsMismatchEvenWhenCountsAndConflictSetsMatch()
+    {
+        var label = new LayoutLabel(0, 0, 0, 1, default, default, new LabelPoint(1, 0), new LabelPoint(0, 1), 0.1, 0.1);
+        LabelCandidate planned = LabelCandidates.CreateDefaultCandidate(label);
+        var before = new ConflictReport([], new Dictionary<string, string>(), ["#1@0"], [planned], [true], [[]], [label], [null]);
+        var after = before with { Final = [planned with { Position = new LabelPoint(100 / 304.8, 0) }] };
+        var forecast = new PlanVerification.Forecast(new PlanKey(0, 0, 0, 0), 1, [], before);
+
+        PlanVerification.Creation comparison = PlanVerification.CompareCreation(forecast, [], new LabelLayoutResult([planned], 0), after);
+
+        Assert.Empty(comparison.OnlyFact);
+        Assert.Empty(comparison.OnlyForecast);
+        Assert.Empty(comparison.Lost);
+        Assert.Equal(1, comparison.PlacementDifferences.Count);
+        Assert.True(comparison.Regressed);
+    }
+
+    [Fact]
+    public void ConfirmedGeometricRepresentativePreservesRequiredMeasurement()
+    {
+        ChainFact baseline = Chain(1, 2);
+        ChainFact representative = baseline with
+        {
+            DimensionId = 2,
+            PerpMm = 500,
+            Witnesses = [baseline.Witnesses[0], new WitnessFact(980, 0, 0, 3, WitnessHost.Crossing)],
+        };
+        var forecast = new PlanVerification.Forecast(new PlanKey(0, 0, 1, 0), 1, [baseline], ConflictReport.Empty);
+
+        PlanVerification.Creation comparison = PlanVerification.CompareCreation(forecast, [representative], new LabelLayoutResult([null], 0), ConflictReport.Empty);
+
+        Assert.Empty(comparison.Lost);
+        Assert.Equal(1, comparison.Coverage);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 1)]
+    [InlineData(2, 1, -1)]
+    [InlineData(3, 3, -1)]
+    public void DuplicateCoefficientDependsOnlyOnPresence(int copies, int segments, int coefficient)
+    {
+        ChainFact[] chains = [.. Enumerable.Range(0, copies).Select(i => Chain(1, 2) with { DimensionId = i + 1, PerpMm = i * 100 })];
+
+        PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements(chains, chains, 0);
+
+        Assert.Equal(segments, measured.DuplicateSegments);
+        Assert.Equal(segments * 2, measured.DuplicateFaces);
+        Assert.Equal(coefficient, measured.D);
+        Assert.False(measured.MustRollback);
+    }
+
+    [Theory]
+    [InlineData(29.9, 3000, false)]
+    [InlineData(30, 3000, true)]
+    [InlineData(20, 3000.1, true)]
+    public void RepresentativeRequiresAdjacentMatchingEndsWithinNeighbourLimits(double shift, double distance, bool lost)
+    {
+        ChainFact baseline = Chain(1, 2);
+        ChainFact replacement = baseline with
+        {
+            PerpMm = distance,
+            Witnesses = [baseline.Witnesses[0], new WitnessFact(1000 - shift, 0, 0, 3, WitnessHost.Crossing)],
+        };
+
+        PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([baseline], [replacement], 0);
+
+        Assert.Equal(lost, measured.MustRollback);
+        Assert.Single(measured.ExactLost);
+        Assert.Equal(lost ? 1 : 0, measured.Lost.Length);
+    }
+
+    [Fact]
+    public void EndpointsOnDifferentSegmentsDoNotPreserveRequiredMeasurement()
+    {
+        ChainFact baseline = Chain(1, 2);
+        ChainFact split = baseline with { Witnesses = [baseline.Witnesses[0], new WitnessFact(500, 0, 0, 3, WitnessHost.Crossing), baseline.Witnesses[1]] };
+
+        PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([baseline], [split], 0);
+
+        Assert.Single(measured.Lost);
+        Assert.True(measured.MustRollback);
+    }
+
+    [Fact]
+    public void UnconfirmedMeasurementRequiresRollbackEvenWhenKnownSegmentsArePresent()
+    {
+        ChainFact baseline = Chain(1, 2);
+
+        PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([baseline], [baseline], 1);
+
+        Assert.Empty(measured.Lost);
+        Assert.True(measured.MustRollback);
+    }
+
+    [Fact]
+    public void SharedEndOfDifferentMeasurementsIsNotADuplicateSegment()
+    {
+        ChainFact left = Chain(1, 2);
+        ChainFact right = left with
+        {
+            DimensionId = 2,
+            Witnesses = [left.Witnesses[1], new WitnessFact(2000, 0, 0, 3, WitnessHost.Crossing)],
+        };
+
+        PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([left, right], [left, right], 0);
+
+        Assert.Equal(1, measured.D);
+        Assert.Equal(0, measured.DuplicateSegments);
+        Assert.False(measured.MustRollback);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void OnlyOriginalChainMayKeepItsExactMeasurementOutsideNeighbourRange(int actualTrace, bool lost)
+    {
+        ChainFact baseline = Chain(1, 2) with { TraceId = 1 };
+        ChainFact actual = baseline with { TraceId = actualTrace, PerpMm = 3000.1 };
+
+        PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([baseline], [actual], 0);
+
+        Assert.Equal(lost, measured.MustRollback);
+        Assert.Empty(measured.ExactLost);
     }
 }

@@ -10,6 +10,27 @@ internal static class DimLineMeasurement
 {
     internal readonly record struct Face(XYZ[] Corners, long HostId, WitnessHost Host);
 
+    internal static WitnessFact CreateWitnessFact(XYZ[] points, XYZ along, XYZ normal, long hostId, WitnessHost kind)
+    {
+        double alongSum = 0;
+        double perpMin = double.PositiveInfinity;
+        double perpMax = double.NegativeInfinity;
+        foreach (XYZ point in points)
+        {
+            alongSum += point.DotProduct(along);
+            double perp = point.DotProduct(normal);
+            perpMin = Math.Min(perpMin, perp);
+            perpMax = Math.Max(perpMax, perp);
+        }
+
+        return new WitnessFact(
+            UnitManager.FootToMm(alongSum / points.Length, 9),
+            UnitManager.FootToMm(perpMin, 9),
+            UnitManager.FootToMm(perpMax, 9),
+            hostId,
+            kind);
+    }
+
     internal static DimLine MeasureAndScoreLine(DimLine line, Line? geometry, IReadOnlyList<Face> faces, int collisionCount)
     {
         if (geometry is null)

@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -30,16 +30,16 @@ public sealed class MergeAxisScoreTests
         };
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(7009805, 0, sign), Line(7009807, gap, sign)], Context(references)));
         Assert.Equal(target, UnitManager.FootToWholeMm(merged.PerpOffset));
-        Assert.Equal(sign, merged.ShiftNormal.Y, 6);
+        Assert.Equal(target == 0 ? 1 : sign, merged.ShiftNormal.Y, 6);
         Assert.Equal([7009805L, 7009807L], merged.OwnBoundaryElementIds.Select(id => id.Value).Order());
     }
 
     [Theory]
-    [InlineData(0, 0, 0, 100)]
-    [InlineData(-0.1, 0, 0, 50)]
+    [InlineData(0, 0, 0, null)]
+    [InlineData(-0.1, 0, 0, null)]
     [InlineData(-0.1, 0, -0.1, 50)]
-    [InlineData(0, 0, -0.1, 100)]
-    public void PositionTiesUseOrderRelativeToTrueMaximum(double far, double middle, double near, int expected)
+    [InlineData(0, 0, -0.1, null)]
+    public void PositionTiesCompareToBestAndAmbiguousAxesKeepParents(double far, double middle, double near, int? expected)
     {
         using var pairMin = new PairMinScoreScope();
         var references = new DimensionReferenceCounter
@@ -51,8 +51,15 @@ public sealed class MergeAxisScoreTests
                 _ => 1 + near,
             }),
         };
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(references)));
-        Assert.Equal(expected, UnitManager.FootToWholeMm(merged.PerpOffset));
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(references));
+        if (expected is int position)
+        {
+            Assert.Equal(position, UnitManager.FootToWholeMm(Assert.Single(result).PerpOffset));
+        }
+        else
+        {
+            Assert.Equal(2, result.Count);
+        }
     }
 
     internal static PairTextPacking.Result F(DimLine line, double value)

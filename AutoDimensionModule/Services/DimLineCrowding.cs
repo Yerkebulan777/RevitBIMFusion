@@ -16,10 +16,10 @@ internal static class DimLineCrowding
 
     internal static double ReachFt => UnitManager.MmToFoot(MaxDistanceMm);
 
-    internal static List<DimLine> Apply(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
-        => [.. lines.Select(line => Apply(line, lines, walls))];
+    internal static List<DimLine> RecalculateCrowdingAndCrossings(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
+        => [.. lines.Select(line => RecalculateCrowdingAndCrossings(line, lines, walls))];
 
-    internal static DimLine Apply(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static DimLine RecalculateCrowdingAndCrossings(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         if (line.Score is not DimLineScore score)
         {

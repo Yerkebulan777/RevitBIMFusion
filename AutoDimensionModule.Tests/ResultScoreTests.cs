@@ -1,4 +1,4 @@
-using AutoDimensionModule.Core;
+﻿using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using Xunit;
 
@@ -44,7 +44,7 @@ public sealed class ResultScoreTests
         using var minimums = PairMinScoreScope.Legacy();
         var line = new DimLineScore(lineTotal, 0, 0, 0, CollisionCount: 5);
         var pair = new DimPairScore(pairTotal, 0, 0);
-        string? why = RoomLineMerger.GetScoreRejectionReason(line with { Length = mergeTotal }, pair, 0);
+        string? why = RoomLineMerger.GetScoreRejectionReason(line with { Length = mergeTotal }, pair);
         if (rejection is null)
         {
             Assert.Null(why);

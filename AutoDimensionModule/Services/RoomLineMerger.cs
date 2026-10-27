@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -31,198 +31,202 @@ internal static class RoomLineMerger
     }
 
     public static List<DimLine> MergeAcrossRooms(IReadOnlyList<DimLine> rawLines, DimLineContext context)
+        => MergeAcrossRoomsCore(rawLines, context, exhaustive: false);
+
+    internal static DimLine? BuildFinalCollinearLine(DimLine left, DimLine right, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        (List<DimLine> visibleRaw, List<DimLine> invisible) = SeparateInvisible(rawLines);
-        List<DimLine> merged = MergeByPriority(
-            [.. visibleRaw.Select(context.PrepareAndScoreLine)],
-            MergeEnvelopeFt,
-            context);
-        return
-        [
-            .. DimLineCrowding.Apply(merged, context.GapWalls),
-            .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls)),
-        ];
+        MergeFrame pair = MergeFrame.Create(left, right);
+        if (!pair.HaveSameShiftWithinGap(RoomMergePair.CollinearSameLineMm)
+            || !pair.AreAlongRangesConnected(UnitManager.MmToFoot(300))
+            || PlanWallAxes.CalculateWallSeparationScore(pair.Frame.Span, pair.ItemSpan, walls) < 0)
+        {
+            return null;
+        }
+
+        return WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
     }
 
-    private static List<DimLine> MergeByPriority(IEnumerable<DimLine> scored, double padFt, DimLineContext context)
+    internal static bool PreservesFinalMeasurements(ChainFact[] parents, ChainFact joined)
     {
-        const string style = DimLineStyles.CrossMerge;
-        DimLineJournal.LogStageMessage(style, "Factors (higher is better): line g=front gap o=own wall proximity (0 without own walls) a=area c=center d=density k=collisions (walls, columns, crossed dim lines) Proportion=clearance ratio Length=length TextMargin=text margin crowd=crowding penalty DensityRows=rows (not in total); "
-            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements W/(W+1); W=sum(n-1), n=live parallel lines) WallBetween=walls between (+1 none, 0, -1 overlap over threshold) Unique=unique faces of the result (share, 0 if none) Duplicates=face and segment duplicates of the shorter line (share; lines with duplicates go first in the queue); ReachShare=reach");
-        List<DimLine> lines = [.. OrderMergeCandidates([.. scored])];
-        var alive = new List<bool>(lines.Count);
-        var index = new PlanXyIndex(padFt);
-        var faceUsage = new FaceUsage();
-        var supportUsage = new SupportUsage();
-        var crowdNear = new List<int>();
-        var queue = new Queue<int>();
-        for (int i = 0; i < lines.Count; i++)
+        HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(parents);
+        HashSet<PlanMeasure> actual = PlanCoverage.CollectMeasuredPairs([joined]);
+        return PlanCoverage.FindLostMeasures(required, actual).Length == 0;
+    }
+
+    // Full greedy schedule is the differential oracle for the bound-based search.
+    internal static List<DimLine> MergeAcrossRoomsExhaustively(IReadOnlyList<DimLine> rawLines, DimLineContext context)
+        => MergeAcrossRoomsCore(rawLines, context, exhaustive: true);
+
+    private static List<DimLine> MergeAcrossRoomsCore(IReadOnlyList<DimLine> rawLines, DimLineContext context, bool exhaustive)
+    {
+        (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
+        List<DimLine> lines = [.. visible.Select(context.PrepareAndScoreLine)];
+        DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+            "Factors (higher is better): line g=front gap o=own wall a=area c=center d=density k=collisions Proportion=clearance ratio Length=length TextMargin=text margin crowd=crowding penalty DensityRows=rows (not in total); "
+            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements) WallBetween=walls between Unique=unique result faces Duplicates=duplicate faces and segments (included once); best total first, upper bounds d=1 k=1 TextMargin=1 crowd=0 Unique=1");
+        var counts = new MergeCounts(exhaustive);
+        while (FindBestMerge(lines, context, counts) is JoinOption best)
         {
-            alive.Add(true);
-            EnqueueMergeCandidate(i);
-        }
-
-        var near = new List<int>();
-        var options = new List<JoinOption>();
-        var misses = new List<string>();
-        var lonely = new List<string>();
-        while (queue.Count > 0)
-        {
-            int head = queue.Dequeue();
-            if (!alive[head])
-            {
-                continue;
-            }
-
-            CollectNearbyCandidates(index, RoomLineCornerJoin.CreatePaddedBounds(lines[head].Span, padFt), candidate => candidate != head && alive[candidate], near);
-            JoinOption? found = null;
-            foreach (bool shift in new[] { false, true })
-            {
-                options.Clear();
-                misses.Clear();
-                foreach (int candidate in near)
-                {
-                    DimPairScore pairScore = default;
-                    bool pairScored = false;
-                    foreach (Join attempt in TryJoin(lines[head], lines[candidate], context.GapWalls, context.Own, shift))
-                    {
-                        if (!pairScored && attempt.Line is not null)
-                        {
-                            pairScore = CalculatePairScore(lines[head], lines[candidate], context.GapWalls, supportUsage);
-                            DimPairScore bestPair = pairScore with { Unique = 1 };
-                            if (bestPair.Total < DimensionThresholds.MergePairMinScore)
-                            {
-                                misses.Add("#" + lines[candidate].TraceId + " pair-score upper-bound "
-                                    + DimLineScore.FormatValue(bestPair.Total) + "<" + DimLineScore.FormatValue(DimensionThresholds.MergePairMinScore)
-                                    + " " + bestPair.FormatFactors());
-                                break;
-                            }
-
-                            pairScored = true;
-                        }
-
-                        Join join = EvaluateMerge(
-                            attempt, lines[head], lines[candidate], pairScore, context, faceUsage,
-                            joined => CollectCrowdingNeighbours(joined, head, candidate), out DimPairScore attemptPair);
-                        if (join.Line is DimLine joined)
-                        {
-                            options.Add(new JoinOption(candidate, joined, join.Kind, 0, attemptPair, join.Oppose));
-                        }
-                        else if (join.Why.Length > 0)
-                        {
-                            misses.Add("#" + lines[candidate].TraceId + " " + join.Why);
-                        }
-                    }
-                }
-
-                found = SelectBestMerge(options, lines, context, shift);
-                if (found is not null)
-                {
-                    break;
-                }
-            }
-
-            if (found is not JoinOption best)
-            {
-                if (misses.Count == 0)
-                {
-                    lonely.Add("#" + lines[head].TraceId);
-                }
-                else
-                {
-                    DimLine h = lines[head];
-                    DimLineJournal.LogStageMessage(style, "#" + h.TraceId + " stay " + near.Count + " near "
-                        + DimLineLogText.FormatGeometry(h.Direction, h.ShiftNormal, h.AlongMin, h.AlongMax, h.PerpOffset) + DescribeRejections(misses));
-                }
-
-                continue;
-            }
-
-            int partner = best.Partner;
-            DimLine merged = best.Line with
-            {
-                TraceId = context.TraceIds.Allocate(lines[head].TraceId, lines[partner].TraceId),
-            };
-            alive[head] = false;
-            alive[partner] = false;
-            faceUsage.Remove(lines[head].ReferenceFaces);
-            faceUsage.Remove(lines[partner].ReferenceFaces);
-            supportUsage.Remove(lines[head]);
-            supportUsage.Remove(lines[partner]);
-            index.Remove(head);
-            index.Remove(partner);
+            DimLine left = lines[best.Head];
+            DimLine right = lines[best.Partner];
+            DimLine merged = best.Line with { TraceId = context.TraceIds.Allocate(left.TraceId, right.TraceId) };
+            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
+                + " score " + DimLineScore.FormatValue(best.Total) + " (" + best.Score + " + " + best.Pair + ")"
+                + (merged.TextPacking is PairTextPacking.Result text ? " " + DescribeTextPacking(text) : string.Empty));
+            lines.RemoveAt(best.Partner);
+            lines.RemoveAt(best.Head);
             lines.Add(merged);
-            alive.Add(true);
-            EnqueueMergeCandidate(lines.Count - 1);
-            DimLineJournal.LogStageMessage(style, "#" + lines[head].TraceId + "+#" + lines[partner].TraceId
-                + "→#" + merged.TraceId + " " + best.Kind
-                + (best.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
-                + " reach " + FormatReachCount(best.Reach) + " score " + DimLineScore.FormatValue(best.Total)
-                + " (" + best.Score + " + " + best.Pair + " ReachShare=" + DimLineScore.FormatValue(best.ReachShare) + ")"
-                + DescribeAlternatives(options, partner, lines) + DescribeRejections(misses));
+            // Common, Unique and crossings can change globally. Reopen even previously pruned pairs.
         }
 
-        if (lonely.Count > 0)
-        {
-            DimLineJournal.LogStageMessage(style, "no candidates in envelope " + string.Join(" ", lonely));
-        }
-
+        DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+            $"Merge evaluations: cheap {counts.Cheap}, full {counts.Full}, reused 0, proven pruned {counts.Pruned}; source full {visible.Count}");
         if (DimLineJournal.IsDebugEnabled(DimStep.Analysis))
         {
             for (int i = 0; i < lines.Count; i++)
             {
-                if (alive[i] && lines[i].TextPacking is PairTextPacking.Result text)
+                if (lines[i].TextPacking is PairTextPacking.Result text)
                 {
                     lines[i] = lines[i] with { TextForecast = text.Forecast };
                 }
             }
         }
 
-        return [.. lines.Where((_, i) => alive[i])];
-
-        // Crowding of a candidate is measured against live lines except its two sources.
-        List<DimLine> CollectCrowdingNeighbours(DimLine joined, int head, int partner)
-        {
-            CollectNearbyCandidates(index, RoomLineCornerJoin.CreatePaddedBounds(joined.Span, DimLineCrowding.ReachFt),
-                other => other != head && other != partner && alive[other], crowdNear);
-            return [.. crowdNear.Select(other => lines[other])];
-        }
-
-        void EnqueueMergeCandidate(int i)
-        {
-            index.Add(i, RoomLineCornerJoin.CreatePaddedBounds(lines[i].Span, padFt));
-            faceUsage.Add(lines[i].ReferenceFaces);
-            supportUsage.Add(lines[i]);
-            queue.Enqueue(i);
-        }
+        return
+        [
+            .. DimLineCrowding.RecalculateCrowdingAndCrossings(lines, context.GapWalls),
+            .. invisible.Select(line => line.WithWallAxisGap(context.GapWalls)),
+        ];
     }
 
-    private static Join EvaluateMerge(
-        Join join,
-        DimLine left,
-        DimLine right,
-        DimPairScore pairScore,
-        DimLineContext context,
-        FaceUsage faceUsage,
-        Func<DimLine, IReadOnlyList<DimLine>> crowdingNeighbours,
-        out DimPairScore scoredPair)
+    private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
     {
-        scoredPair = pairScore;
-        join = ScoreMergedLine(join, context);
+        var index = new PlanXyIndex(MergeEnvelopeFt);
+        var faces = new FaceUsage();
+        var supports = new SupportUsage();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            index.Add(i, RoomLineCornerJoin.CreatePaddedBounds(lines[i].Span, MergeEnvelopeFt));
+            faces.Add(lines[i].ReferenceFaces);
+            supports.Add(lines[i]);
+        }
+
+        List<MergeCandidate> candidates = BuildMergeCandidates(lines, context, index, supports, counts);
+        var queue = new SortedSet<(double NegativeBound, int Index)>();
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            queue.Add((counts.Exhaustive ? 0 : -candidates[i].UpperBound, i));
+        }
+
+        var options = new List<JoinOption>();
+        double maximum = double.NegativeInfinity;
+        while (queue.Count > 0)
+        {
+            (double negativeBound, int i) = queue.Min;
+            if (!counts.Exhaustive && -negativeBound < maximum - DimensionThresholds.DimLineScoreTieShare
+                && SelectBestMerge(options) is JoinOption proved
+                && -negativeBound < proved.Total - DimensionThresholds.DimLineScoreTieShare)
+            {
+                counts.Pruned += queue.Count;
+                break;
+            }
+
+            queue.Remove(queue.Min);
+            MergeCandidate candidate = candidates[i];
+            var nearby = new List<int>();
+            XyBox crowdingBounds = RoomLineCornerJoin.CreatePaddedBounds(candidate.Join.Line!.Span, DimLineCrowding.ReachFt);
+            CollectNearbyCandidates(index, crowdingBounds, k => k != candidate.Head && k != candidate.Partner, nearby);
+            DimLine[] neighbours = [.. nearby.Select(k => lines[k])];
+            counts.Full++;
+            (Join join, DimPairScore pair) = EvaluateMerge(candidate, lines, context, faces, neighbours);
+            if (join.Line is DimLine joined)
+            {
+                var option = new JoinOption(candidate.Head, candidate.Partner, joined, join.Kind, pair, join.Oppose);
+                options.Add(option);
+                maximum = Math.Max(maximum, option.Total);
+            }
+            else if (join.Why.Length > 0)
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                    "#" + lines[candidate.Head].TraceId + "+#" + lines[candidate.Partner].TraceId + " stay " + join.Why);
+            }
+        }
+
+        return SelectBestMerge(options);
+    }
+
+    private static List<MergeCandidate> BuildMergeCandidates(List<DimLine> lines, DimLineContext context, PlanXyIndex index, SupportUsage supports, MergeCounts counts)
+    {
+        var candidates = new List<MergeCandidate>();
+        var near = new List<int>();
+        for (int head = 0; head < lines.Count; head++)
+        {
+            CollectNearbyCandidates(index, RoomLineCornerJoin.CreatePaddedBounds(lines[head].Span, MergeEnvelopeFt), partner => partner > head, near);
+            foreach (int partner in near)
+            {
+                DimPairScore pair = CalculatePairScore(lines[head], lines[partner], context.GapWalls, supports);
+                DimPairScore pairUpper = pair with { Unique = 1 };
+                foreach (Join join in TryJoin(lines[head], lines[partner], context.GapWalls, context.Own, shift: true))
+                {
+                    if (join.Line is not DimLine built)
+                    {
+                        if (join.Why.Length > 0)
+                        {
+                            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                                "#" + lines[head].TraceId + "+#" + lines[partner].TraceId + " stay " + join.Why);
+                        }
+                        continue;
+                    }
+
+                    counts.Cheap += counts.Exhaustive ? 0 : 1;
+                    DimLineScore upper = counts.Exhaustive ? default : context.CalculateMergeScoreUpperBound(WithPerimeterWallAxes(built, context.GapWalls));
+                    if (!counts.Exhaustive && GetScoreRejectionReason(upper, pairUpper) is string why)
+                    {
+                        counts.Pruned++;
+                        DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                            "#" + lines[head].TraceId + "+#" + lines[partner].TraceId + " stay upper-bound " + why);
+                        continue;
+                    }
+
+                    candidates.Add(new(head, partner, join, pair, upper.Total + pairUpper.Total));
+                }
+            }
+        }
+
+        return candidates;
+    }
+
+    private static (Join Join, DimPairScore Pair) EvaluateMerge(MergeCandidate candidate, List<DimLine> lines, DimLineContext context, FaceUsage faceUsage, IReadOnlyList<DimLine> neighbours)
+    {
+        Join join = ScoreMergedLine(candidate.Join, context);
         if (join.Line is not DimLine scored)
         {
-            return join;
+            return (join, candidate.Pair);
         }
 
-        DimLine joined = DimLineCrowding.Apply(scored, crowdingNeighbours(scored), context.GapWalls);
+        DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(scored, neighbours, context.GapWalls);
         join = join with { Line = joined };
-
-        scoredPair = pairScore with { Unique = faceUsage.CalculateUniqueShare(joined.ReferenceFaces, left.ReferenceFaces, right.ReferenceFaces) };
+        DimPairScore scoredPair = candidate.Pair with
+        {
+            Unique = faceUsage.CalculateUniqueShare(joined.ReferenceFaces, lines[candidate.Head].ReferenceFaces, lines[candidate.Partner].ReferenceFaces),
+        };
         string packing = joined.TextPacking is PairTextPacking.Result text ? " " + DescribeTextPacking(text) : string.Empty;
-        return GetScoreRejectionReason(joined.Score!.Value, scoredPair, DimensionThresholds.MergeMinScore) is string why
+        Join accepted = GetScoreRejectionReason(joined.Score!.Value, scoredPair) is string why
             ? Join.Rejected(why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + packing)
             : join;
+        return (accepted, scoredPair);
     }
+
+    private sealed class MergeCounts(bool exhaustive)
+    {
+        internal bool Exhaustive { get; } = exhaustive;
+        internal int Cheap { get; set; }
+        internal int Full { get; set; }
+        internal int Pruned { get; set; }
+    }
+
+    private readonly record struct MergeCandidate(int Head, int Partner, Join Join, DimPairScore Pair, double UpperBound);
 
     private static string DescribeTextPacking(PairTextPacking.Result text)
     {
@@ -241,40 +245,7 @@ internal static class RoomLineMerger
     private static string FormatPackingDistance(double feet)
         => double.IsPositiveInfinity(feet) ? "max" : UnitManager.FootToWholeMm(feet).ToString(CultureInfo.InvariantCulture);
 
-    // Сначала линии с дублем грани у соседней линии, затем большая площадь и шаг плотности.
-    internal static IEnumerable<DimLine> OrderMergeCandidates(IReadOnlyList<DimLine> scored)
-    {
-        bool[] duplicated = MarkDuplicatedLines(scored);
-        return Enumerable.Range(0, scored.Count)
-            .OrderByDescending(i => duplicated[i])
-            .ThenByDescending(i => scored[i].CalculateMeanIsoperimetricAreaFtSq() ?? 0)
-            .ThenByDescending(i => scored[i].Score!.Value.DensityStepMm)
-            .Select(i => scored[i]);
-    }
-
-    // shortcut: перебор всех пар линий; убрать вместе с ключом порядка после очереди по лучшему счёту (шаг 4 плана).
-    private static bool[] MarkDuplicatedLines(IReadOnlyList<DimLine> lines)
-    {
-        var duplicated = new bool[lines.Count];
-        double[][] own = [.. lines.Select(static line => ReferenceAlongMm(line, line))];
-        for (int i = 0; i < lines.Count; i++)
-        {
-            for (int j = i + 1; j < lines.Count; j++)
-            {
-                if ((!duplicated[i] || !duplicated[j])
-                    && DimensionAnalysis.AreNeighboringChains(lines[i], lines[j])
-                    && FaceDuplicates.Count(own[i], ReferenceAlongMm(lines[j], lines[i])).Faces > 0)
-                {
-                    duplicated[i] = true;
-                    duplicated[j] = true;
-                }
-            }
-        }
-
-        return duplicated;
-    }
-
-    internal static string? GetScoreRejectionReason(DimLineScore line, DimPairScore pair, double minScore)
+    internal static string? GetScoreRejectionReason(DimLineScore line, DimPairScore pair)
     {
         double lineMin = DimensionThresholds.MergeLineMinScore;
         if (line.Total < lineMin)
@@ -296,9 +267,7 @@ internal static class RoomLineMerger
             return "merge-score " + DimLineScore.FormatValue(result) + "<" + DimLineScore.FormatValue(mergeMin) + " " + line.FormatFactors();
         }
 
-        return line.Total + pairTotal < minScore
-            ? "score " + DimLineScore.FormatValue(line.Total + pairTotal) + "<" + DimLineScore.FormatValue(minScore) + " " + line.FormatFactors() + " " + pair.FormatFactors()
-            : null;
+        return null;
     }
 
     private readonly record struct Join(DimLine? Line, string Kind, string Why, string? Oppose = null)
@@ -341,122 +310,49 @@ internal static class RoomLineMerger
         return along;
     }
 
-    private readonly record struct JoinOption(int Partner, DimLine Line, string Kind, int Reach, DimPairScore Pair, string? Oppose = null)
+    private readonly record struct JoinOption(int Head, int Partner, DimLine Line, string Kind, DimPairScore Pair, string? Oppose = null)
     {
         public DimLineScore Score => Line.Score!.Value;
 
-        public double ReachShare => Reach / 5.0;
-
-        public double Total => Score.Total + Pair.Total + ReachShare + Pair.Duplicates;
+        public double Total => Score.Total + Pair.Total;
     }
 
-    private static JoinOption? SelectBestMerge(
-        List<JoinOption> options,
-        List<DimLine> lines,
-        DimLineContext context,
-        bool shift)
+    private static JoinOption? SelectBestMerge(List<JoinOption> options)
     {
-        int[] partners = [.. options.Select(static option => option.Partner).Distinct()];
-        for (int i = 0; i < options.Count; i++)
+        var pairs = new List<JoinOption>();
+        foreach (IGrouping<(int Head, int Partner), JoinOption> positions in options.GroupBy(static option => (option.Head, option.Partner)))
         {
-            JoinOption option = options[i];
-            int reach = CountReachablePartners(option, partners, lines, context, shift);
-            options[i] = option with { Reach = reach };
-        }
-
-        List<JoinOption> chosen = [];
-        foreach (IGrouping<int, JoinOption> positions in options.GroupBy(static option => option.Partner))
-        {
-            double maximum = positions.Max(static option => option.Total);
-            chosen.Add(positions.First(option => maximum - option.Total <= 1e-9));
-        }
-
-        options.Clear();
-        options.AddRange(chosen);
-        double maxScore = options.Count == 0 ? double.NegativeInfinity : options.Max(static option => option.Total);
-        JoinOption? best = null;
-        foreach (JoinOption option in options)
-        {
-            if (maxScore - option.Total <= 1e-9
-                && (best is not JoinOption have
-                    || lines[option.Partner].TraceId < lines[have.Partner].TraceId))
+            List<JoinOption> winners = BestScoreAndNormal(positions.ToList());
+            if (winners.Count == 1)
             {
-                best = option;
+                pairs.Add(winners[0]);
             }
         }
 
-        return best;
+        List<JoinOption> tied = BestScoreAndNormal(pairs);
+        // Even disjoint ties can change one another's Common, Unique and Crowding after merging.
+        return tied.Count == 1 ? tied[0] : null;
     }
 
-    private static int CountReachablePartners(
-        JoinOption option,
-        IReadOnlyList<int> partners,
-        List<DimLine> lines,
-        DimLineContext context,
-        bool shift)
+    private static List<JoinOption> BestScoreAndNormal(List<JoinOption> options)
     {
-        int reach = 0;
-        foreach (int partner in partners)
+        if (options.Count == 0)
         {
-            if (partner != option.Partner
-                && TryJoin(option.Line, lines[partner], context.GapWalls, context.Own, shift).Any(static join => join.Line is not null))
+            return [];
+        }
+
+        double maximum = options.Max(static option => option.Total);
+        List<JoinOption> tied = [.. options.Where(option => maximum - option.Total < DimensionThresholds.DimLineScoreTieShare || option.Total == maximum)];
+        XYZ normal = tied[0].Line.ShiftNormal;
+        foreach (JoinOption option in tied)
+        {
+            if (DimLine.CompareShiftDirection(option.Line.ShiftNormal, normal) < 0)
             {
-                reach++;
-                if (reach == 5)
-                {
-                    break;
-                }
+                normal = option.Line.ShiftNormal;
             }
         }
 
-        return reach;
-    }
-
-    private static string FormatReachCount(int reach) => reach >= 5 ? "5+" : reach.ToString(CultureInfo.InvariantCulture);
-
-    private static string DescribeAlternatives(List<JoinOption> options, int partner, List<DimLine> lines)
-    {
-        string[] alternatives = [.. options
-            .Where(option => option.Partner != partner)
-            .Select(option => "#" + lines[option.Partner].TraceId + " " + option.Kind
-                + (option.Oppose is { Length: > 0 } opp ? " oppose=" + opp : string.Empty)
-                + " reach " + FormatReachCount(option.Reach) + " ReachShare=" + DimLineScore.FormatValue(option.ReachShare)
-                + " score " + DimLineScore.FormatValue(option.Total))];
-        return alternatives.Length == 0 ? string.Empty : " | alt " + string.Join(", ", alternatives);
-    }
-
-    private static readonly string[] GapPrefixes = ["perp ", "along ", "par "];
-
-    private static string DescribeRejections(List<string> misses)
-    {
-        if (misses.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var held = new List<string>();
-        var gap = new List<string>();
-        foreach (string miss in misses)
-        {
-            int space = miss.IndexOf(' ');
-            string why = space < 0 ? string.Empty : miss.Substring(space + 1);
-            if (GapPrefixes.Any(prefix => why.StartsWith(prefix, StringComparison.Ordinal)))
-            {
-                gap.Add(miss);
-            }
-            else
-            {
-                held.Add(miss);
-            }
-        }
-
-        if (held.Count == 0)
-        {
-            return " | gap " + string.Join(", ", misses);
-        }
-
-        string text = " | " + string.Join(", ", held);
-        return gap.Count == 0 ? text : text + " | gap " + string.Join(", ", gap);
+        return [.. tied.Where(option => DimLine.CompareShiftDirection(option.Line.ShiftNormal, normal) == 0)];
     }
 
     private static List<DimLine> MergeFixedPoint(
@@ -611,6 +507,12 @@ internal static class RoomLineMerger
             return null;
         }
 
+        bool distinctAxes = Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance;
+        if (smallRoom && RoomMergePair.CompareSmallRoomPriority(pair.Frame, pair.Item) == 0 && (distinctAxes || pair.AlongOverlap > 0))
+        {
+            return null;
+        }
+
         RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.GetPreferredInsideAxis(pair);
         (RoomLineCornerJoin.AxisSpan? walled, _, _) = RoomMergePair.ChooseWallConstrainedAxis(
             pair, preferred, walls, context.Own, allowShift: true);
@@ -659,18 +561,9 @@ internal static class RoomLineMerger
         bool allowShift)
     {
         RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
-        int side = 1;
-        string? oppose = null;
-        if (pair.Item.HasOpposingShift(pair.Frame))
-        {
-            (side, oppose) = RoomMergePair.ChooseOpposingSide(pair, walls);
-        }
-
-        double far = side > 0 ? Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset) : Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
-        double near = side > 0 ? Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset) : Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
         bool any = false;
         string why = string.Empty;
-        foreach (double perp in new[] { far, pair.MidPerpOffset, near }.Distinct())
+        foreach (double perp in RoomMergePair.EnumeratePlanAxisOffsets(pair, walls))
         {
             RoomLineCornerJoin.AxisSpan axis = pair.CreateSpanAtOffset(perp);
             if (RoomMergePair.GetPlanAxisRejectionReason(pair, axis, walls, own) is string miss)
@@ -680,7 +573,8 @@ internal static class RoomLineMerger
             }
 
             any = true;
-            yield return new Join(BuildMergedLine(pair, side < 0 ? axis.Reversed : axis, oppose), kind, string.Empty, oppose);
+            yield return new Join(BuildMergedLine(pair, axis), kind, string.Empty);
+            yield return new Join(BuildMergedLine(pair, axis.Reversed), kind, string.Empty);
         }
 
         if (any)
@@ -690,14 +584,21 @@ internal static class RoomLineMerger
 
         if (allowShift)
         {
-            (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = RoomMergePair.TryShiftPlanAxis(pair, middle, walls, own, side);
-            if (shifted is RoomLineCornerJoin.AxisSpan axis)
+            foreach (int side in new[] { 1, -1 })
             {
-                yield return new Join(BuildMergedLine(pair, side < 0 ? axis.Reversed : axis, oppose), kind + " shift", string.Empty, oppose);
+                (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = RoomMergePair.TryShiftPlanAxis(pair, middle, walls, own, side);
+                if (shifted is RoomLineCornerJoin.AxisSpan axis)
+                {
+                    yield return new Join(BuildMergedLine(pair, axis), kind + " shift", string.Empty);
+                    yield return new Join(BuildMergedLine(pair, axis.Reversed), kind + " shift", string.Empty);
+                    any = true;
+                }
+                why += miss is null ? string.Empty : ", shift " + miss;
+            }
+            if (any)
+            {
                 yield break;
             }
-
-            why += miss is null ? string.Empty : ", shift " + miss;
         }
 
         yield return Join.Rejected(why);
@@ -747,6 +648,8 @@ internal static class RoomLineMerger
             Adopted = adopted,
             PerpendicularOnly = frame.PerpendicularOnly && item.PerpendicularOnly,
             StrippedIds = [.. frame.StrippedIds.Union(item.StrippedIds)],
+            CrossingFaceReferences = [.. frame.CrossingFaceReferences.Union(item.CrossingFaceReferences)],
+            CornerFaceReferences = [.. frame.CornerFaceReferences.Union(item.CornerFaceReferences)],
             Oppose = oppose ?? (frame.Oppose ?? item.Oppose),
         };
     }

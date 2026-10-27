@@ -1,4 +1,4 @@
-using AutoDimensionModule.Core;
+﻿using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
@@ -373,36 +373,6 @@ public class PlanWallAxesTests
         Assert.Equal(305, PlanWallAxes.MeasureAxisGapMm(Line(), [HorizontalWall(farWallFt), pier]));
         Assert.Equal(expectedMean, PlanWallAxes.MeasureMeanAxisGapMm(Line(), [HorizontalWall(farWallFt), pier]));
         Assert.Equal(int.MaxValue, PlanWallAxes.MeasureMeanAxisGapMm(Line(), []));
-    }
-
-    [Fact]
-    public void OpposeSideOnDiagonalUsesDeeperSide()
-    {
-        double s = Math.Sqrt(0.5);
-        XYZ direction = new(s, -s, 0);
-        XYZ normal = new(s, s, 0);
-        DimLine frame = new(direction, normal, 0, 10, 0, []);
-        DimLine item = new(direction, normal.Negate(), 0, 5, 0, []);
-        PlanWallAxes.Axis Wall(double perpFt) => new(normal * perpFt - direction * 10, direction, 40, 0);
-
-        (int side, string note) = RoomMergePair.ChooseOpposingSide(MergeFrame.Create(frame, item), [Wall(1), Wall(-10)]);
-
-        Assert.Equal(-1, side);
-        Assert.DoesNotContain("priority", note);
-    }
-
-    [Theory]
-    [InlineData(-1, 6, -1, "-Y:3048priority->+Y:1829")]
-    [InlineData(1, 1, -1, "+Y:305<-Y:3048")]
-    public void OpposeSidePrefersUpWhenDeepElseDeeperSide(int frameNormalY, double upWallFt, int expectedSide, string expectedNote)
-    {
-        XYZ frameNormal = new(0, frameNormalY, 0);
-        MergeFrame pair = MergeFrame.Create(ShiftLine(frameNormal, 0), ShiftLine(frameNormal.Negate(), 0, 5));
-
-        (int side, string note) = RoomMergePair.ChooseOpposingSide(pair, [HorizontalWall(upWallFt), HorizontalWall(-10)]);
-
-        Assert.Equal(expectedSide, side);
-        Assert.Equal(expectedNote, note);
     }
 
     private static DimLine ShiftLine(XYZ normal, double perpMm, double lengthFt = 10) =>

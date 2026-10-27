@@ -1,4 +1,4 @@
-using AutoDimensionModule.Core;
+﻿using AutoDimensionModule.Core;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -31,11 +31,11 @@ public class FaceDuplicatesTests
     }
 
     [Fact]
-    public void PairTotalExcludesDuplicates()
+    public void PairTotalIncludesDuplicatesExactlyOnce()
     {
         DimPairScore pair = new(0, 0, 0) { Duplicates = 0.75 };
 
-        Assert.Equal(0, pair.Total);
-        Assert.EndsWith("; Duplicates=0.75 (not in total)", pair.FormatFactors());
+        Assert.Equal(0.75, pair.Total);
+        Assert.EndsWith(" + Duplicates=0.75", pair.FormatFactors());
     }
 }

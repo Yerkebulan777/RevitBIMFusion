@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
@@ -207,7 +207,10 @@ public static class PlanDimensionCoordinator
         LabelQuad[] forecast = [];
         int textContourLineCount = 0;
         bool dimensionsComplete = true;
+        bool visibilityCommitted = false;
         bool textCaptured = false;
+        bool qualityComplete = true;
+        ChainFact[] expectedMeasurements = [];
 
         int foreign = ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view);
         if (foreign > 0 && !(replaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
@@ -231,6 +234,13 @@ public static class PlanDimensionCoordinator
                 List<DimLine> roomLines;
                 var prepared = new Dictionary<int, PreparedDimensionReferences>();
                 IReadOnlyDictionary<long, string> gridNotes;
+                var session = new DimensionTextLayoutSession(
+                    view.Scale,
+                    hosts,
+                    lockedOutlines,
+                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
+                    verifyRooms: algorithm.AnalysisEnabled);
+                DimensionRunContext placementContext;
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
                 {
                     gridNotes = geometry.GridNotes;
@@ -243,27 +253,29 @@ public static class PlanDimensionCoordinator
                         }
                     }
 
+                    var references = new DimensionReferenceCounter(view, geometry, hosts, run);
+                    List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
+                    var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds);
+                    placementContext = new DimensionRunContext(session, run, scoring, prepared);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         "Room lines",
-                        () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, geometry, thickWalls, traceIds, run));
+                        () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, scoring));
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStageTitle(DimStep.DupRef),
                         () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
+                    LogLinesFingerprint(roomLines, perimeterLines);
+                    (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
+                        DimensionSettingsCatalog.GetStageTitle(DimStep.Dimensions),
+                        () => DimensionPlacement.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
                 }
-                LogLinesFingerprint(roomLines, perimeterLines);
                 hosts.DropSolids();
-                var session = new DimensionTextLayoutSession(
-                    view.Scale,
-                    hosts,
-                    lockedOutlines,
-                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
-                    verifyRooms: algorithm.AnalysisEnabled);
+                DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
                 PlanVerification.Forecast? planForecast = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {
                     (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0, ConflictReport forecastConflicts) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStageTitle(DimStep.Planning),
-                        () => DimensionPlan.OptimizeLinePositions(doc, session, perimeterLines, roomLines, prepared, run));
+                        () => DimensionPlan.OptimizeLinePositions(doc, placementContext, perimeterLines, roomLines));
                     planForecast = new PlanVerification.Forecast(forecastKey, forecastLabels, r0, forecastConflicts);
                     DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, roomLines, perimeterLines);
                 }
@@ -288,8 +300,9 @@ public static class PlanDimensionCoordinator
 
                         DimensionPlacementResult placement = DimensionRunProfile.MeasureDuration(
                             "Dimension chains",
-                            () => DimensionPlacement.CreateDimensionsInOrder(view, session, perimeterLines, roomLines, prepared, run));
+                            () => DimensionPlacement.CreateDimensionsInOrder(view, placementContext, perimeterLines, roomLines));
                         created = placement.Created;
+                        expectedMeasurements = planForecast?.R0Chains ?? placement.Expected;
                         dimensionsComplete = placement.Complete;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
                         roomLines = [.. placement.Lines.Where(static line => !line.IsPerimeter)];
@@ -302,11 +315,12 @@ public static class PlanDimensionCoordinator
                     }));
 
                 LabelLayoutResult solved = DimensionRunProfile.MeasureDuration("Find text positions", textLayout.CalculateTextLayout);
+                ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
                 if (planForecast is (PlanKey expected, int expectedLabels, _, _))
                 {
                     ChainFact[] landed = [.. textLayout.Landed];
-                    ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
                     PlanVerification.Creation comparison = PlanVerification.CompareCreation(planForecast, landed, solved, factConflicts);
+                    qualityComplete &= !comparison.Regressed && comparison.OnlyForecast.Length == 0 && comparison.OnlyFact.Length == 0;
                     _logger.LogInformation(
                         "Placement check: forecast U {ForecastU}, C {ForecastC}, labels {ForecastLabels}, R0 {ForecastR0}; actual U {FactU}, C {FactC}, labels {FactLabels}, R0 {FactR0}{Regress}.",
                         expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length, comparison.Coverage,
@@ -375,17 +389,6 @@ public static class PlanDimensionCoordinator
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
                         LabelViewApplyResult applied = textLayout.ApplyTextPositions(solved);
-                        if (planForecast is (PlanKey planned, _, _, _))
-                        {
-                            (int confirmedU, int confirmedC, int unread) = textLayout.MeasureAppliedLayout(solved, applied);
-                            var confirmed = new PlanVerification.Applied(confirmedU, confirmedC, unread, applied.AbortTransaction);
-                            PlanVerification.ApplyCheck comparison = PlanVerification.CompareApply(planned, confirmed);
-                            _logger.LogInformation(
-                                "Placement after Apply: forecast U {ForecastU}, C {ForecastC}; confirmed from read positions U {ConfirmedU}, C {ConfirmedC}, unread {Unread}{Abort}{Regress}.",
-                                planned.U, planned.C, comparison.U, comparison.C, comparison.Unread,
-                                comparison.Cancelled ? ", Apply cancelled" : string.Empty,
-                                comparison.Regressed ? " - worse than forecast (plan-regress)" : string.Empty);
-                        }
                         if (algorithm.DebugEnabled[DimStep.Text])
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.CreateStageAppearance(view, DimLineStyles.Text);
@@ -399,7 +402,50 @@ public static class PlanDimensionCoordinator
 
                         return applied;
                     }));
-                return !textResult.AbortTransaction;
+                if (textResult.AbortTransaction)
+                {
+                    failure = "Не удалось применить позиции размерного текста. Изменения вида отменены.";
+                    return false;
+                }
+
+                (int confirmedU, int confirmedC, int unreadText) = textLayout.MeasureAppliedLayout(solved, textResult);
+                (ChainFact[] confirmedChains, int unreadMeasurements) = textLayout.ReadAcceptedMeasurements();
+                PlanVerification.Measurements measurements = DimensionRunProfile.MeasureDuration(
+                    "Verify measurements", () => PlanVerification.VerifyMeasurements(expectedMeasurements, confirmedChains, unreadMeasurements));
+                int required = PlanCoverage.CollectMeasuredPairs(expectedMeasurements).Count;
+                _logger.LogInformation(
+                    "Quality after Apply: U {U}, C {C}, X {X}, D {D}; required {Kept}/{Required}, exact R0 lost {ExactLost}; duplicate faces {Faces}, segments {Segments}; unread measurements {Unread}, text {UnreadText}.",
+                    confirmedU, confirmedC, measurements.X, measurements.D, required - measurements.Lost.Length, required, measurements.ExactLost.Length,
+                    measurements.DuplicateFaces, measurements.DuplicateSegments, measurements.Unread, unreadText);
+                if (measurements.MustRollback)
+                {
+                    string details = string.Join("; ", measurements.Lost.Select(static measure => measure.ToString()));
+                    _logger.LogError("Measurements not preserved: lost {Lost}, unread {Unread}; {Measures}. Rolling back view.", measurements.Lost.Length, measurements.Unread, details);
+                    failure = measurements.Unread > 0
+                        ? "Не удалось подтвердить измерение. Прежние размеры восстановлены; подробности в журнале."
+                        : "Потеряно нужное измерение: " + details + ". Прежние размеры восстановлены; подробности в журнале.";
+                    return false;
+                }
+
+                PlanKey baseline = planForecast?.Key ?? new PlanKey(solved.UnresolvedCount, factConflicts.Pairs.Length, required, measurements.X);
+                var appliedFact = new PlanVerification.Applied(confirmedU, confirmedC, unreadText, false);
+                PlanVerification.ApplyCheck appliedCheck = PlanVerification.CompareApply(baseline, appliedFact);
+                qualityComplete &= !appliedCheck.Regressed && measurements.X <= baseline.X && measurements.D == 1
+                    && confirmedU == 0 && confirmedC == 0 && unreadText == 0 && textCaptured && dimensionsComplete;
+                if (!qualityComplete)
+                {
+                    _logger.LogWarning("Quality needs review; required measurements are preserved. Keeping dimensions with diagnostics.");
+                }
+
+                visibilityCommitted = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
+                    DimStyleToggle.SetShown(view, DimStyleToggle.GetDimensionsCategory(doc), algorithm.DimensionsCategoryShown));
+                if (!visibilityCommitted)
+                {
+                    failure = "Не удалось применить видимость размеров. Изменения вида отменены.";
+                    return false;
+                }
+
+                return true;
             }))
         {
             if (textContourLineCount > 0)
@@ -407,8 +453,6 @@ public static class PlanDimensionCoordinator
                 DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + textContourLineCount + ".");
             }
 
-            bool visibilityCommitted = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
-                DimStyleToggle.SetShown(view, DimStyleToggle.GetDimensionsCategory(doc), algorithm.DimensionsCategoryShown));
             if (algorithm.AnalysisEnabled)
             {
                 bool reportWritten = DimensionRunProfile.MeasureDuration("Dimension analysis", () => DimensionAnalysisCollector.WriteReport(
@@ -420,10 +464,15 @@ public static class PlanDimensionCoordinator
                 }
             }
 
-            return DimensionResult.FromLayout(textResult, dimensionsComplete, visibilityCommitted, textCaptured);
+            DimensionResult result = DimensionResult.FromLayout(textResult, dimensionsComplete, visibilityCommitted, textCaptured);
+            return qualityComplete ? result : result with
+            {
+                IsComplete = false,
+                Message = "Размеры сохранены. Есть замечания к качеству; подробности в журнале.",
+            };
         }
 
-        return textResult.AbortTransaction ? new DimensionResult(false, failure) : ReportFailure(failure);
+        return ReportFailure(failure);
     }
 
     private static void LogGrids(IReadOnlyDictionary<long, (int Requested, int Accepted)> grids, IReadOnlyDictionary<long, string> notes, (int Tried, int Helped) retries)

@@ -18,8 +18,8 @@ public static class DimLineStyles
     public const string Faces = "03 DIM Faces";
     public const string CrossMerge = "11 DIM CrossMerge";
     public const string DupRef = "12 DIM LineSelection";
-    public const string Planning = "13 DIM Placement";
-    public const string References = "14 DIM References";
+    public const string Planning = "14 DIM Placement";
+    public const string References = "13 DIM References";
     public const string Creation = "15 DIM Creation";
     public const string Text = "16 DIM Text";
     public const string Analysis = "17 DIM Analysis";
@@ -38,14 +38,16 @@ public static class DimLineStyles
         SmallRoom,
         CrossMerge,
         DupRef,
-        Planning,
         References,
+        Planning,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text, Analysis];
 
     private static readonly string[] _former =
     [
+        "13 DIM Placement",
+        "14 DIM References",
         "15 DIM Text",
         "16 DIM Analysis",
         "05 DIM Weight",

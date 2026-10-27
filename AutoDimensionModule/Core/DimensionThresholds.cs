@@ -126,7 +126,6 @@ internal static class DimensionThresholds
     public static double BrickworkMergePerpMm { get; set; } = 2000.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
-    public static double MergePreferredNormalMinDepthMm { get; set; } = 1500.0;
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
     public static double WallBetweenMaxMm { get; set; } = 1000.0;
@@ -147,13 +146,11 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    public static double MergeMinScore { get; set; } = 8.5;
+    public static double MergeLineMinScore { get; set; } = 4;
 
-    public static double MergeLineMinScore { get; set; } = 5;
+    public static double MergePairMinScore { get; set; } = 4;
 
-    public static double MergePairMinScore { get; set; } = 5;
-
-    public static double MergeResultMinScore { get; set; } = 1.5;
+    public static double MergeResultMinScore { get; set; } = 1;
 
     public static double CriticalDensityStepMm { get; set; } = 50.0;
     public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;
@@ -167,8 +164,6 @@ internal static class DimensionThresholds
     public static int PlanAxisRows { get; set; } = 3;
 
     public static int PlanMaxPasses { get; set; } = 5;
-
-    public static int PlanMaxGroup { get; set; } = 24;
 
     public static int PlanMaxSimulations { get; set; } = 3000;
 

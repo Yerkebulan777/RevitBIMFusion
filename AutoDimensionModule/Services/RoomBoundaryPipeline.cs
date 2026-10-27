@@ -7,21 +7,10 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(
-        ViewPlan view,
-        PlanHostSnapshot hosts,
-        DimensionAlgorithmSettings settings,
-        IReadOnlyList<DimLine> perimeterLines,
-        PlanLineDimensioner.GeometryCache geometry,
-        IReadOnlyList<PlanWallAxes.Axis> thickWalls,
-        TraceIds traceIds,
-        PlanViewRun run)
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
     {
-        var references = new DimensionReferenceCounter(view, geometry, hosts, run);
         List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
         DimStepState[] roomSteps = [.. settings.GetStepsInGroup(StageGroup.Room)];
-        List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
-        var context = new DimLineContext(view, references, wallAxes, thickWalls, traceIds);
         (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.MeasureDuration(
             "Room bounds",
             () => RoomBoundaryCollector.CollectBoundaryLines(

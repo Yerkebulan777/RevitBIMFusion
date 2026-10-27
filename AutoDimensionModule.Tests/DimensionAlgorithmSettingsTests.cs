@@ -112,7 +112,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.RoomCategoryShown = false;
         settings.DimensionsCategoryShown = true;
 
-        Assert.Equal("Settings: disabled 11,17; debug 14,16; visible 16; categories: rooms no, dimensions yes.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 11,17; debug 13,16; visible 16; categories: rooms no, dimensions yes.", settings.DescribeSettings());
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(1.5, migrated.Values[nameof(DimensionThresholds.MergeResultMinScore)]);
+        Assert.Equal(1, migrated.Values[nameof(DimensionThresholds.MergeResultMinScore)]);
         migrated.Values[nameof(DimensionThresholds.MergeResultMinScore)] = 3;
         Assert.True(migrated.TrySave(path));
         Assert.Equal(3, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergeResultMinScore)]);
@@ -223,15 +223,14 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(5, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
-        Assert.Equal(8.5, migrated.Values[nameof(DimensionThresholds.MergeMinScore)]);
+        Assert.Equal(4, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.False(migrated.Values.ContainsKey("MergeMinScore"));
         Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
         migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)] = 3;
-        migrated.Values[nameof(DimensionThresholds.MergeMinScore)] = 11;
         Assert.True(migrated.TrySave(path));
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(3, reloaded.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
-        Assert.Equal(11, reloaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
+        Assert.False(reloaded.Values.ContainsKey("MergeMinScore"));
     }
 
     [Theory]
@@ -251,12 +250,12 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(5, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(4, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
         Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
         Assert.Equal("Custom H", migrated.HorizontalTypeName);
         Assert.Equal("Custom V", migrated.VerticalTypeName);
         Assert.True(migrated.TrySave(path));
-        Assert.Equal(5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(4, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
         migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 4.5;
         Assert.True(migrated.TrySave(path));
         Assert.Equal(4.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
@@ -266,7 +265,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "legacy-caps.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm PairScoreVersion="2" ResultScoreVersion="2" LineScoreVersion="4">
+            <AutoDimensionAlgorithm PairScoreVersion="3" ResultScoreVersion="3" LineScoreVersion="5">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="17.5"/>
                 <Threshold Name="MergePairMinScore" Value="12.5"/>
@@ -275,8 +274,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(17, loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
-        Assert.Equal(8, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.False(loaded.Values.ContainsKey("MergeMinScore"));
+        Assert.Equal(9, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]
@@ -284,7 +283,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "above-legacy.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm PairScoreVersion="2" ResultScoreVersion="2" LineScoreVersion="4">
+            <AutoDimensionAlgorithm PairScoreVersion="3" ResultScoreVersion="3" LineScoreVersion="5">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="18.5"/>
                 <Threshold Name="MergePairMinScore" Value="13.5"/>
@@ -293,7 +292,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.MergeMinScore)), loaded.Values[nameof(DimensionThresholds.MergeMinScore)]);
+        Assert.False(loaded.Values.ContainsKey("MergeMinScore"));
         Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.MergePairMinScore)), loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
@@ -435,11 +434,11 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
-    public void PlanningIsOffByDefaultAndRoundTrips()
+    public void PlanningIsOnByDefaultAndRoundTrips()
     {
         string path = Path.Combine(_temp.Create(), "planning.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
-        Assert.False(settings.PlanningEnabled);
+        Assert.True(settings.PlanningEnabled);
 
         settings.PlanningEnabled = true;
         Assert.True(settings.TrySave(path));
@@ -447,7 +446,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         settings.PlanningEnabled = false;
         Assert.True(settings.TrySave(path));
-        Assert.DoesNotContain("Planning", File.ReadAllText(path));
+        Assert.Contains("Enabled=\"false\"", File.ReadAllText(path));
         Assert.False(DimensionAlgorithmSettings.Load(path).PlanningEnabled);
     }
 

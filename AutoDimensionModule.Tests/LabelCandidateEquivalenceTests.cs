@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text.Json;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 using Xunit.Abstractions;
@@ -10,21 +8,55 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
 {
     [Fact]
-    public void CandidateOrderAndGeometryMatchBaseline()
+    public void CandidateGeometryAndPreferenceMatchSlotContract()
     {
-        var candidates = Labels().Select((label, index) =>
-            LabelCandidates.BuildCandidates(label, Role(index)).Select(candidate => new
+        foreach (LayoutLabel label in Labels())
+        {
+            LabelRole role = Role(label.Id);
+            IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, role);
+            Assert.Equal(candidates.Count, candidates.Select(candidate => candidate.CandidateKey).Distinct().Count());
+            var actualSlots = candidates.Select(candidate => (candidate.Row, candidate.Step, candidate.Side, Math.Sign(candidate.AlongShift))).ToArray();
+            var expectedSlots = ExpectedSlots(label, role).ToArray();
+            Assert.Equal(expectedSlots.Length, actualSlots.Length);
+            Assert.True(expectedSlots.ToHashSet().SetEquals(actualSlots));
+            if (role.GroupEdge)
             {
-                Candidate = candidate,
-                candidate.IsLineFallback,
-                candidate.IsPrimaryLine,
-                candidate.DirectionOverRoom,
-            }).ToArray()).ToArray();
-        string fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(candidates)));
-        output.WriteLine(fingerprint);
-        Assert.Equal("4E84BAB496D1797CC464282B9941E1EDE1055F03502ACC6C19B39D860BEF44B0", fingerprint);
+                Assert.Equal(expectedSlots, actualSlots);
+            }
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                LabelCandidate candidate = candidates[i];
+                int sign = Math.Sign(candidate.AlongShift);
+                double along = candidate.Step == 0 ? 0 : sign * label.Height * (1.25 + (candidate.Step - 1) * 0.5);
+                double row = candidate.Row == 0 ? 0 : candidate.Side * label.Height * (1.25 + (candidate.Row - 1) * 1.5);
+                LabelPoint position = label.DefaultPosition + label.Along * along + label.Normal * row;
+                Assert.True((candidate.Position - position).Length <= 1e-9);
+                Assert.Equal(new LabelQuad(position + label.Along.Perp * (label.Height / 2), label.Along, label.Width / 2, label.Height / 2), candidate.Frame);
+                Assert.Equal(label.Origin, candidate.Origin);
+                AlongDirection preferred = role.Preferred == AlongDirection.None ? role.Directions : role.Preferred;
+                int against = preferred is AlongDirection.Positive or AlongDirection.Negative && sign != 0
+                    && (sign < 0 ? AlongDirection.Negative : AlongDirection.Positive) != preferred ? 1 : 0;
+                Assert.Equal(against, candidate.AgainstPreferred);
+                Assert.Equal(label.StaysInRoom is { } stays && !stays(position + label.Along.Perp * (label.Height / 2)) ? 1 : 0, candidate.OutOfRoom);
+                Assert.Equal(role.Kind == LabelKind.RowShort && candidate.Row == 0, candidate.IsLineFallback);
+                Assert.Equal(role.Kind == LabelKind.LineShort && candidate.Row == 0, candidate.IsPrimaryLine);
+                Assert.False(candidate.DirectionOverRoom);
+                Assert.Equal(candidate.Row != 0 || candidate.Step != 0, candidate.HasLeader);
+                Assert.Equal(along, candidate.AlongShift, 9);
+                Assert.Equal(Math.Max(Math.Abs(along) / label.AlongPitch, Math.Abs(row) / label.RowPitch), candidate.DistanceFromDefault, 9);
+                LabelPoint left = position - label.Along * (label.Width / 2);
+                LabelPoint right = position + label.Along * (label.Width / 2);
+                Assert.True((candidate.Elbow - left).Length <= 1e-9 || (candidate.Elbow - right).Length <= 1e-9);
+                Assert.True((candidate.Elbow + candidate.End - position * 2).Length <= 1e-9);
+                Assert.True((candidate.Elbow - label.Origin).Length <= (candidate.End - label.Origin).Length + 1e-9);
+                Assert.Equal($"{label.ChainKey}:{label.Sequence}", candidate.TextKey);
+                if (i > 0 && !role.GroupEdge)
+                {
+                    Assert.True(LabelCandidates.ComparePreference(candidates[i - 1], candidate) <= 0);
+                }
+            }
+        }
     }
-
     [Fact]
     public void FirstCandidateEnumerationReportsWorkAndAllocations()
     {
@@ -49,6 +81,47 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
         output.WriteLine($"first candidates={created}; ms={watch.Elapsed.TotalMilliseconds:F1}; bytes={allocated}");
         Assert.Equal(1280, created);
         Assert.True(allocated < 16_000_000, $"Allocated {allocated} bytes for {created} candidates");
+    }
+
+    private static IEnumerable<(int Row, int Step, int Side, int Sign)> ExpectedSlots(LayoutLabel label, LabelRole role)
+    {
+        if (role.GroupEdge)
+        {
+            for (int step = 1; step <= 3; step++)
+            {
+                yield return (0, step, 1, 1);
+            }
+            yield break;
+        }
+
+        if (role.Kind == LabelKind.Fit)
+        {
+            yield return (0, 0, 1, 0);
+        }
+        double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
+        double maxFitShift = (label.Length - label.Width) / 2 - label.Height * 0.5;
+        for (int step = 1; step <= 5; step++)
+        {
+            foreach (int sign in new[] { -1, 1 })
+            {
+                double shift = sign * label.Height * (1.25 + (step - 1) * 0.5);
+                if (role.Kind == LabelKind.LineShort || role.Kind == LabelKind.Fit && Math.Abs(defaultAlong + shift) <= maxFitShift + 1e-9)
+                {
+                    yield return (0, step, 1, sign);
+                }
+            }
+        }
+        foreach (int side in new[] { 1, -1 })
+        {
+            for (int row = 1; row <= 5; row++)
+            {
+                for (int step = 1; step <= 5; step++)
+                {
+                    yield return (row, step, side, -1);
+                    yield return (row, step, side, 1);
+                }
+            }
+        }
     }
 
     private static LayoutLabel[] Labels() => [.. Enumerable.Range(0, 64).Select(i =>

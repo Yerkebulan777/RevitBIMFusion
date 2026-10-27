@@ -23,7 +23,7 @@ internal static class DimensionAnalysisReport
         - Секция — «файл — вид»; повторный Run её заменяет. [A]…[D] — шаги в Docs/AutoDimension-Analysis.md.
         - ρ — Σ ширин адаптированных рамок / длина цепочки; больше 1 означает превышение суммарной ширины над длиной, а не отказ солвера.
         - Линия — #TraceId в DIM.log. Шаг пл. — шаг плотности, мм: наименьшее по рядам размеров подряд среднее / n; меньше CriticalDensityStepMm — плотная, размеров нет — ∞.
-        - Счёт — DimLineScore, счёт одной линии: Σ и десять коэффициентов (свои стены, плотность, элементы и запас текста бывают отрицательными, теснота вычитается). В DIM.log: Зазор g, Свои o, Площ. a, Центр c, Плотн. d, Элем. k, Proportion, Length, TextMargin, crowd. Счёт пары склейки (Rooms Proportion Unique Overlap Shift Length Proximity DensityRows TextMargin Collinearity Common WallBetween ReachShare) — только в DIM.log.
+        - Счёт — DimLineScore, счёт одной линии: Σ и десять коэффициентов (свои стены, плотность, элементы и запас текста бывают отрицательными, теснота вычитается). В DIM.log: Зазор g, Свои o, Площ. a, Центр c, Плотн. d, Элем. k, Proportion, Length, TextMargin, crowd. Счёт пары склейки (Rooms Proportion Unique Overlap Shift Length Proximity DensityRows TextMargin Collinearity Common WallBetween) — только в DIM.log.
         - Элем. — стены, колонны и другие размерные линии, которые режет линия: 1 при ≤ 1, 0 при 5, −1 при ≥ 9.
         - Коллизии — места, отклонённые раскладкой подписи: всего / макс на подпись.
         - Ряд солвера — максимальный фактически применённый ряд (0 — линия); занятость и пересечения — по адаптированным рамкам и правилам солвера. Неприменённая компонента проверяется в штатных позициях.

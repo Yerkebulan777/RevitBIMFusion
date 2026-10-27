@@ -20,8 +20,18 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         };
     }
 
+    private sealed record CachedView(PlanKey Key, int Labels, string[] Blocked, (int Chain, int Blocker)[] BlockedPairs, ConflictReport Conflicts);
+    private const int CachedViewCount = 2;
+
     private readonly Dictionary<(int Chain, int Axis, string Keep), List<LayoutLabel>> _labels = [];
+    // Входы сессии неизменны; ключ включает оси всего вида, а не только текущего куска.
+    private readonly Dictionary<string, CachedView> _views = [];
+    private readonly Queue<string> _viewOrder = [];
     private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
+    // При фиксированных гранях X/D пары зависят только от двух выбранных осей.
+    private readonly Dictionary<(int A, int AxisA, int B, int AxisB), (int X, int Segments)> _pairs = [];
+    private readonly double[][] _positions = [.. chains.Select(static chain =>
+        chain.Fact.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static along => along).ToArray())];
     private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
 
     private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = BuildBaseline(chains);
@@ -32,6 +42,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal int[] Current { get; } = new int[chains.Count];
 
     internal int LastLabels { get; private set; }
+
+    internal int LayoutEvaluations { get; private set; }
+
+    internal int LayoutCacheHits { get; private set; }
 
     internal string[] LastBlocked { get; private set; } = [];
 
@@ -52,28 +66,39 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return GetLabelsAtAxis(index, 0, all).Select(static label => UnitManager.FootToMm(label.Width)).DefaultIfEmpty().Max();
     }
 
-    internal PlanKey EvaluatePlan(int[] group, int[] choice, int[] context, bool layout)
+    internal PlanScreen ScreenPlan(int[] group, int[] choice)
     {
-        int[] axes = [.. Current];
-        for (int j = 0; j < group.Length; j++)
+        int[] axes = ResolveAxes(group, choice);
+        ChainFact[] facts = GetFacts(chains, axes);
+        return new PlanScreen(EvaluateGeometry(axes, facts), true);
+    }
+
+    internal PlanKey EvaluatePlan(int[] group, int[] choice, bool layout)
+    {
+        int[] axes = ResolveAxes(group, choice);
+        string id = string.Join(",", axes);
+        if (layout && TryReuseLayout(id) is PlanKey cached)
         {
-            axes[group[j]] = choice[j];
+            return cached;
+        }
+
+        if (layout)
+        {
+            LayoutEvaluations++;
         }
 
         _ledger.Start();
         (ChainFact[] kept, bool[][] keep, int[] rank) = AssignReferences(chains, axes);
-        HashSet<PlanMeasure> measures = PlanCoverage.CollectMeasuredPairs(kept);
-        int coverage = R0.Count(measures.Contains);
         _ledger.Stop();
+        PlanKey geometry = EvaluateGeometry(axes, kept);
 
         _build.Start();
-        var inGroup = new HashSet<int>(group);
-        int[] members = [.. group.Concat(context).OrderBy(m => rank[m])];
+        int[] members = [.. Enumerable.Range(0, chains.Count).OrderBy(m => rank[m])];
         var labels = new List<LayoutLabel>();
         var obstacles = new List<IReadOnlyList<LabelQuad>>();
         var owners = new List<Chain>();
         var ownerIndex = new List<int>();
-        double shift = group.Sum(g => chains[g].CalculateShiftRows(axes[g]));
+        double shift = geometry.M;
         foreach (int m in members)
         {
             foreach (LayoutLabel label in GetLabelsAtAxis(m, axes[m], keep[m]))
@@ -86,23 +111,14 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         }
 
         _build.Stop();
-        _crossings.Start();
-        int crossings = 0;
-        foreach (int a in members)
-        {
-            foreach (int b in members)
-            {
-                crossings += a == b || (!inGroup.Contains(a) && !inGroup.Contains(b)) ? 0 : DimensionAnalysis.CountWitnessCrossings(kept[a], kept[b], DimensionAnalysis.IsParallel(kept[a], kept[b]));
-            }
-        }
-
-        _crossings.Stop();
         _layout.Start();
         LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.CreateDefaultCandidate)];
         LabelCandidate[] final = snapshots;
         LabelCandidate?[] placements = [];
         IReadOnlyList<LabelTrace>? traces = null;
         int unresolved = 0;
+        LastBlocked = [];
+        LastBlockedPairs = [];
         if (layout && labels.Count > 0)
         {
             LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes);
@@ -110,10 +126,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             final = LabelForecast.BuildCandidates(result.Plans, snapshots);
             placements = result.Placements;
             traces = result.Traces;
-            if (group.Length == chains.Count)
-            {
-                LastBlocked = DescribeBlockedLabels(result, ownerIndex, axes);
-            }
+            LastBlocked = DescribeBlockedLabels(result, ownerIndex, axes);
             for (int i = 0; i < labels.Count && i < result.Placements.Length; i++)
             {
                 if (result.Placements[i] is { } placed)
@@ -127,20 +140,98 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         LastLabels = labels.Count;
         _conflicts.Start();
         Func<int, LabelCandidate, int> hits = (i, candidate) => CountObstacleHits(owners[i], candidate.Frame);
-        int conflicts;
-        if (group.Length == chains.Count)
-        {
-            LastConflicts = LabelGeometry.BuildConflictReport(labels, snapshots, final, hits, i => owners[i].Fact.TraceId, i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries, traces);
-            conflicts = LastConflicts.Pairs.Length;
-        }
-        else
-        {
-            conflicts = LabelGeometry.CountConflicts(final, hits);
-        }
+        LastConflicts = LabelGeometry.BuildConflictReport(labels, snapshots, final, hits, i => owners[i].Fact.TraceId,
+            i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries, traces);
+        int conflicts = LastConflicts.Pairs.Length;
 
         _conflicts.Stop();
-        return new PlanKey(unresolved, conflicts, coverage, crossings, M: shift);
+        PlanKey key = geometry with { U = unresolved, C = conflicts, M = shift };
+        if (layout)
+        {
+            CacheLayout(id, key);
+        }
+
+        return key;
     }
+
+    private PlanKey? TryReuseLayout(string id)
+    {
+        if (!_views.TryGetValue(id, out CachedView? cached))
+        {
+            return null;
+        }
+
+        LastLabels = cached.Labels;
+        LastBlocked = cached.Blocked;
+        LastBlockedPairs = cached.BlockedPairs;
+        LastConflicts = cached.Conflicts;
+        LayoutCacheHits++;
+        return cached.Key;
+    }
+
+    private void CacheLayout(string id, PlanKey key)
+    {
+        if (_views.Count == CachedViewCount)
+        {
+            _ = _views.Remove(_viewOrder.Dequeue());
+        }
+
+        _views.Add(id, new CachedView(key, LastLabels, LastBlocked, LastBlockedPairs, LastConflicts));
+        _viewOrder.Enqueue(id);
+    }
+
+    private int[] ResolveAxes(int[] group, int[] choice)
+    {
+        int[] axes = [.. Current];
+        for (int j = 0; j < group.Length; j++)
+        {
+            axes[group[j]] = choice[j];
+        }
+
+        return axes;
+    }
+
+    private PlanKey EvaluateGeometry(int[] axes, ChainFact[] facts)
+    {
+        _crossings.Start();
+        int crossings = 0, segments = 0;
+        for (int a = 0; a < chains.Count; a++)
+        {
+            for (int b = a + 1; b < chains.Count; b++)
+            {
+                var pair = GetGeometryPair(a, b, axes, facts);
+                crossings += pair.X;
+                segments += pair.Segments;
+            }
+        }
+
+        _crossings.Stop();
+        _ledger.Start();
+        HashSet<PlanMeasure> measures = PlanCoverage.CollectMeasuredPairs(facts);
+        int coverage = R0.Count(measures.Contains);
+        _ledger.Stop();
+        double shift = chains.Select((chain, i) => chain.CalculateShiftRows(axes[i])).Sum();
+        return new PlanKey(0, 0, coverage, crossings, M: shift, D: segments == 0 ? 1 : -1);
+    }
+
+    private (int X, int Segments) GetGeometryPair(int a, int b, int[] axes, ChainFact[] facts)
+    {
+        var key = (a, axes[a], b, axes[b]);
+        if (!_pairs.TryGetValue(key, out var pair))
+        {
+            bool parallel = DimensionAnalysis.IsParallel(facts[a], facts[b]);
+            int x = DimensionAnalysis.CountWitnessCrossings(facts[a], facts[b], parallel)
+                + DimensionAnalysis.CountWitnessCrossings(facts[b], facts[a], parallel);
+            int duplicates = DimensionAnalysis.AreNeighboringChains(facts[a], facts[b])
+                ? FaceDuplicates.Count(_positions[a], _positions[b]).Segments : 0;
+            _pairs.Add(key, pair = (x, duplicates));
+        }
+
+        return pair;
+    }
+
+    private static ChainFact[] GetFacts(IReadOnlyList<Chain> chains, int[] axes) =>
+        [.. chains.Select((chain, i) => chain.GetFactAtAxis(axes[i]))];
 
     private static (ChainFact[] Chains, HashSet<PlanMeasure> Measures) BuildBaseline(IReadOnlyList<Chain> chains)
     {
@@ -150,17 +241,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     private static (ChainFact[] Kept, bool[][] Keep, int[] Rank) AssignReferences(IReadOnlyList<Chain> chains, int[] axes)
     {
-        ChainFact[] facts = [.. chains.Select((chain, i) => chain.GetFactAtAxis(axes[i]))];
-        var ledger = new ReferenceLedger.Placement(facts);
-        int[] rank = new int[chains.Count];
-        for (int r = 0; r < ledger.Order.Length; r++)
-        {
-            rank[ledger.Order[r]] = r;
-        }
-
-        bool[][] keep = [.. Enumerable.Range(0, chains.Count).Select(ledger.GetExpectedReferences)];
-        ChainFact[] kept = [.. facts.Select((fact, i) => fact with { Witnesses = [.. fact.Witnesses.Where((_, k) => keep[i][k])] })];
-        return (kept, keep, rank);
+        ChainFact[] facts = GetFacts(chains, axes);
+        int[] rank = [.. Enumerable.Range(0, chains.Count)];
+        bool[][] keep = [.. facts.Select(static fact => fact.Witnesses.Select(static _ => true).ToArray())];
+        return (facts, keep, rank);
     }
 
     // Блокеры — по первым LabelTrace.MaxRejected отказам каждой подписи.

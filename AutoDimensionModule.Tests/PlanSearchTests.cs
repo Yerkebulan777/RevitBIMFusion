@@ -4,6 +4,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
+[Collection("Ledger score thresholds")]
 public class PlanSearchTests
 {
     private static PlanChain Chain(int traceId, params double[] axes) => new(traceId, axes, 100);
@@ -14,8 +15,8 @@ public class PlanSearchTests
         (int, int)[]? pairs = null,
         int budget = 100,
         int maxPasses = 5,
-        Func<int[], PlanKey>? screen = null) =>
-        PlanSearch.FindBestAxisPositions(chains, pairs ?? [], simulate, screen ?? simulate, budget, maxPasses);
+        Func<int[], PlanScreen>? screen = null) =>
+        PlanSearch.FindBestAxisPositions(chains, pairs ?? [], simulate, screen ?? (choice => new PlanScreen(simulate(choice), false)), budget, maxPasses);
 
     [Fact]
     public void KeyIsLexicographic()
@@ -31,7 +32,7 @@ public class PlanSearchTests
     {
         PlanChain first = Chain(1, 0, 100, 200), second = Chain(2, 0, 100);
         var seen = new List<string>();
-        PlanResult result = PlanSearch.FindBestPairPositions(first, second, [0, 0], choice =>
+        PlanResult result = Run([first, second], choice =>
         {
             seen.Add(string.Join(",", choice));
             return choice switch
@@ -41,39 +42,24 @@ public class PlanSearchTests
                 [1, 0] => new PlanKey(U: 0, C: 0, H: 4, X: 0),
                 _ => new PlanKey(U: 3, C: 3, H: 5, X: 0),
             };
-        }, budget: 100);
+        }, pairs: [(0, 1)], screen: _ => default);
 
         Assert.Equal(6, seen.Count);
         Assert.Equal([2, 1], result.Choice);
-        Assert.Equal("pair-gain", result.Stop);
-        Assert.Equal([0, 0], PlanSearch.FindBestPairPositions(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 100).Choice);
-        Assert.Equal(3, PlanSearch.FindBestPairPositions(first, second, [0, 0], static _ => new PlanKey(1, 1, 5, 0), budget: 3).Simulations);
+        Assert.Equal("no-gain", result.Stop);
+        Assert.Equal([0, 0], Run([first, second], static _ => new PlanKey(1, 1, 5, 0), pairs: [(0, 1)]).Choice);
+        Assert.Equal(3, Run([first, second], static _ => new PlanKey(1, 1, 5, 0), pairs: [(0, 1)], budget: 3).Simulations);
     }
 
     [Fact]
-    public void FarChainsAreSeparateGroupsAndCornerIsOne()
+    public void CandidateZonesRespectAxisOrientationAndDistance()
     {
         XyBox horizontal = PlanGroups.CreateZone(1, 0, 0, 1000, 0, 300);
         XyBox vertical = PlanGroups.CreateZone(0, 1, 0, 1000, -300, 0);
         XyBox far = PlanGroups.CreateZone(1, 0, 0, 1000, 5000, 5300);
-
         Assert.Equal(new XyBox(0, 0, 300, 1000), vertical);
-        int[][] groups = PlanGroups.GroupOverlappingZones([far, horizontal, vertical]);
-        Assert.Equal([[0], [1, 2]], groups);
-    }
-
-    [Fact]
-    public void LargeGroupIsSplitIntoConnectedPiecesWithNeighborContext()
-    {
-        XyBox[] zones = [.. Enumerable.Range(0, 5).Select(static i => new XyBox(i * 10, 0, (i * 10) + 12, 5))];
-        int[] group = [0, 1, 2, 3, 4];
-
-        int[][] pieces = PlanGroups.SplitLargeGroup(group, zones, max: 2);
-
-        Assert.Equal([[0, 1], [2, 3], [4]], pieces);
-        Assert.Equal([2], PlanGroups.FindNeighboringChains(pieces[0], zones, group));
-        Assert.Equal([1, 4], PlanGroups.FindNeighboringChains(pieces[1], zones, group));
-        Assert.Equal([group], PlanGroups.SplitLargeGroup(group, zones, max: 5));
+        Assert.True(horizontal.Overlaps(vertical));
+        Assert.False(horizontal.Overlaps(far));
     }
 
     [Fact]
@@ -126,7 +112,7 @@ public class PlanSearchTests
     }
 
     [Fact]
-    public void BudgetStopMidTrialsKeepsBestCheckedMove()
+    public void BudgetStopMidTrialsKeepsTheLastFullyComparedPlan()
     {
         PlanChain[] chains = [Chain(1, 0, 100, 200, 300)];
         static PlanKey Simulate(int[] c) => new(0, 3 - c[0], 1, 0);
@@ -134,8 +120,8 @@ public class PlanSearchTests
         PlanResult result = Run(chains, Simulate, budget: 2);
 
         Assert.Equal("budget", result.Stop);
-        Assert.Equal([3], result.Choice);
-        Assert.Equal(0, result.Key.C);
+        Assert.Equal([0], result.Choice);
+        Assert.Equal(3, result.Key.C);
     }
 
     [Fact]
@@ -177,7 +163,7 @@ public class PlanSearchTests
             return new PlanKey(0, c[0] == 0 ? 5 : 5 - c[0], 1, 0);
         }
 
-        PlanResult result = Run([Chain(1, 0, 100, 200, 300, 400)], Simulate, screen: c => new PlanKey(0, c[0] == 2 ? 0 : 9, 1, 0));
+        PlanResult result = Run([Chain(1, 0, 100, 200, 300, 400)], Simulate, screen: c => new PlanScreen(new PlanKey(0, c[0] == 2 ? 0 : 9, 1, 0), false));
 
         Assert.Equal(2, simulated[1]);
         Assert.Equal([4], result.Choice);
@@ -190,7 +176,7 @@ public class PlanSearchTests
     {
         var simulated = new List<int>();
         PlanKey Key(int[] c) => new(U: c[0] == 0 ? 3 : 0, C: 0, H: c[0] == 2 ? 4 : 5, X: c[0] == 1 ? 1 : 0);
-        PlanResult result = Run([Chain(1, 0, 100, 200, 300)], c => { simulated.Add(c[0]); return Key(c); }, screen: Key);
+        PlanResult result = Run([Chain(1, 0, 100, 200, 300)], c => { simulated.Add(c[0]); return Key(c); }, screen: c => new PlanScreen(Key(c), true));
 
         Assert.Equal([3], result.Choice);
         Assert.DoesNotContain(1, simulated);
@@ -207,5 +193,182 @@ public class PlanSearchTests
 
         Assert.Equal(calls, result.Simulations);
         Assert.InRange(calls, 1, 4);
+    }
+
+    [Fact]
+    public void DuplicateFreeCoefficientIsRequiredEvenWhenReadabilityImproves()
+    {
+        PlanResult result = Run([Chain(1, 0, 100)],
+            choice => new PlanKey(choice[0] == 0 ? 1 : 0, 0, 2, 0, D: -1));
+        Assert.Equal([0], result.Choice);
+        Assert.False(new PlanKey(0, 0, 2, 0, D: -1).IsClean);
+        Assert.True(new PlanKey(0, 0, 2, 0, D: 1).CompareTo(new PlanKey(0, 0, 2, 0, D: -1)) > 0);
+    }
+
+    [Fact]
+    public void ExactCoverageIsAGuardAndDoesNotRankOtherwiseEqualKeys()
+    {
+        Assert.Equal(0, new PlanKey(1, 2, 3, 4).CompareTo(new PlanKey(1, 2, 9, 4)));
+        Assert.False(new PlanKey(1, 2, 3, 4).PreservesBaseline(new PlanKey(1, 2, 9, 4)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EqualMovesPreferTheWorseScoringLineIndependentOfInputOrder(bool reverse)
+    {
+        PlanChain[] original = [Chain(1, 0, 100) with { Score = 1 }, Chain(2, 0, 100) with { Score = 5 }];
+        PlanChain[] chains = reverse ? [.. original.AsEnumerable().Reverse()] : original;
+        PlanKey Simulate(int[] choice) => new(0, choice.Count(axis => axis != 0) == 1 ? 0 : 1, 2, 0, M: 1);
+        PlanResult result = Run(chains, Simulate);
+        Assert.Equal([1], chains.Where((_, i) => result.Choice[i] != 0).Select(chain => chain.TraceId));
+    }
+
+    [Theory]
+    [InlineData(5.00, 5.04)]
+    [InlineData(5.04, 5.00)]
+    public void EqualMoveScoresWithinToleranceLeaveBothLinesInPlace(double first, double second)
+    {
+        PlanChain[] chains = [Chain(1, 0, 100) with { Score = first }, Chain(2, 0, 100) with { Score = second }];
+        PlanResult result = Run(chains, choice => new PlanKey(0, choice.Any(axis => axis != 0) ? 0 : 1, 2, 0, M: 1));
+        Assert.Equal([0, 0], result.Choice);
+    }
+
+    [Fact]
+    public void SameLineAlternativesWithEqualKeyAndShiftHaveNoGeneratedOrderWinner()
+    {
+        PlanResult result = Run([Chain(1, 0, 100, -100)],
+            choice => new PlanKey(0, choice[0] == 0 ? 1 : 0, 2, 0, M: choice[0] == 0 ? 0 : 1));
+        Assert.Equal([0], result.Choice);
+    }
+
+    [Fact]
+    public void HeuristicGeometryCannotPruneAValidFullEvaluation()
+    {
+        PlanResult result = Run([Chain(1, 0, 100)],
+            choice => new PlanKey(0, choice[0] == 0 ? 1 : 0, 2, 0),
+            screen: _ => new PlanScreen(new PlanKey(0, 0, 0, 100, D: -1), false));
+        Assert.Equal([1], result.Choice);
+        Assert.Equal(0, result.Pruned);
+    }
+
+    [Fact]
+    public void ExactDuplicateScreenRejectsWithoutFullLayout()
+    {
+        int simulations = 0;
+        PlanResult result = Run([Chain(1, 0, 100)],
+            _ => { simulations++; return new PlanKey(1, 0, 2, 0); },
+            screen: _ => new PlanScreen(new PlanKey(0, 0, 2, 0, D: -1), true));
+        Assert.Equal(1, simulations);
+        Assert.Equal(1, result.Pruned);
+        Assert.Equal([0], result.Choice);
+    }
+
+    [Fact]
+    public void EqualMoveScoreGroupIsAnchoredAtTheWorstScoreInEveryPermutation()
+    {
+        PlanChain[] original =
+            [Chain(1, 0, 100) with { Score = 5.00 }, Chain(2, 0, 100) with { Score = 5.04 }, Chain(3, 0, 100) with { Score = 5.08 }];
+        int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (int[] permutation in permutations)
+        {
+            PlanChain[] chains = [.. permutation.Select(i => original[i])];
+            PlanResult result = Run(chains, choice => new PlanKey(0, choice.Any(axis => axis != 0) ? 0 : 1, 3, 0, M: 1));
+            Assert.Equal([0, 0, 0], result.Choice);
+        }
+    }
+
+    [Fact]
+    public void SameLineAlternativesPreferLowerTotalShiftBeforeAnyGeneratedOrder()
+    {
+        PlanResult result = Run([Chain(1, 0, 300, 100)],
+            choice => new PlanKey(0, choice[0] == 0 ? 1 : 0, 2, 0, M: choice[0] == 1 ? 3 : 1));
+        Assert.Equal([2], result.Choice);
+    }
+
+    [Fact]
+    public void ZeroTieToleranceStillRecognizesExactScoreTiesInEveryStage()
+    {
+        double previous = DimensionThresholds.DimLineScoreTieShare;
+        try
+        {
+            DimensionThresholds.DimLineScoreTieShare = 0;
+            int[] bands = OppositePass.GetScoreBands([5, 5], i => [1 - i]);
+            Assert.Equal([0, 0], bands);
+            var line = new AutoDimensionModule.Models.DimLine(Autodesk.Revit.DB.XYZ.BasisX, Autodesk.Revit.DB.XYZ.BasisY, 0, 10, 0, []);
+            DuplicateLineFilter.Candidate[] candidates = [new([1], ["a", "b"], 5, 1, line), new([1], ["a", "b"], 5, 2, line)];
+            Assert.All(DuplicateLineFilter.SelectSurvivingLines(candidates), decision => Assert.Null(decision.Removal));
+            PlanResult result = Run([Chain(1, 0, 100) with { Score = 5 }, Chain(2, 0, 100) with { Score = 5 }],
+                choice => new PlanKey(0, choice.Any(axis => axis != 0) ? 0 : 1, 2, 0, M: 1));
+            Assert.Equal([0, 0], result.Choice);
+        }
+        finally
+        {
+            DimensionThresholds.DimLineScoreTieShare = previous;
+        }
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BudgetExhaustionCannotChooseAnUnfinishedTieByInputOrder(bool reverse)
+    {
+        PlanChain[] original = [Chain(1, 0, 100) with { Score = 1 }, Chain(2, 0, 100) with { Score = 5 }];
+        PlanChain[] chains = reverse ? [.. original.AsEnumerable().Reverse()] : original;
+        PlanResult result = Run(chains, choice => new PlanKey(0, choice.Any(axis => axis != 0) ? 0 : 1, 2, 0, M: 1), budget: 2);
+        Assert.Equal("budget", result.Stop);
+        Assert.Equal([0, 0], result.Choice);
+        Assert.Equal(result.Baseline, result.Key);
+    }
+
+    [Fact]
+    public void BudgetExhaustionKeepsAnEarlierFullyComparedAcceptedPass()
+    {
+        PlanKey Simulate(int[] choice) => new(0, choice is [1, 1] ? 0 : choice is [1, 0] ? 1 : 2, 2, 0);
+        PlanResult result = Run([Chain(1, 0, 100), Chain(2, 0, 100)], Simulate, budget: 3);
+        Assert.Equal("budget", result.Stop);
+        Assert.Equal([1, 0], result.Choice);
+        Assert.Equal(1, result.Key.C);
+    }
+
+    [Fact]
+    public void PairBudgetExhaustionKeepsItsFullyCheckedBaseline()
+    {
+        PlanResult result = Run([Chain(1, 0, 100), Chain(2, 0, 100)],
+            choice => new PlanKey(0, choice is [0, 0] ? 2 : 0, 2, 0), pairs: [(0, 1)], budget: 2);
+        Assert.Equal("budget", result.Stop);
+        Assert.Equal([0, 0], result.Choice);
+        Assert.Equal(result.Baseline, result.Key);
+    }
+    [Fact]
+    public void SuppliedPairsTryEveryAxisCombinationWithinTheGlobalSearch()
+    {
+        PlanResult result = Run([Chain(1, 0, 100, 200, 300), Chain(2, 0, 100, 200, 300)],
+            choice => new PlanKey(0, choice is [3, 3] ? 0 : choice is [0, 0] ? 1 : 2, 2, 0),
+            pairs: [(0, 1)]);
+        Assert.Equal([3, 3], result.Choice);
+    }
+    [Fact]
+    public void CleanReadabilityDoesNotStartANewSearchOnlyToReduceDisplacement()
+    {
+        PlanResult result = Run([Chain(1, 0, 100)],
+            choice => new PlanKey(0, 0, 2, 0, M: choice[0] == 0 ? 5 : 1));
+        Assert.Equal([0], result.Choice);
+        Assert.Equal(5, result.Key.M);
+        Assert.Equal("clean", result.Stop);
+        Assert.Equal(1, result.Simulations);
+    }
+    [Theory]
+    [InlineData(0, -1)]
+    [InlineData(1, 1)]
+    [InlineData(1, -1)]
+    public void ReadableViewsWithOtherQualityProblemsAreVerifiedWithoutStartingTextSearch(int crossings, int duplicates)
+    {
+        PlanResult result = Run([Chain(1, 0, 100)],
+            choice => new PlanKey(0, 0, 2, choice[0] == 0 ? crossings : 0, M: 5, D: choice[0] == 0 ? duplicates : 1));
+        Assert.Equal([0], result.Choice);
+        Assert.Equal("no-text-conflict", result.Stop);
+        Assert.Equal(crossings, result.Key.X);
+        Assert.Equal(duplicates, result.Key.D);
+        Assert.Equal(1, result.Simulations);
     }
 }

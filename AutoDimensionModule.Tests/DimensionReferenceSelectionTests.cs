@@ -45,7 +45,7 @@ public sealed class DimensionReferenceSelectionTests
     [Theory]
     [InlineData(3000, true)]
     [InlineData(3001, false)]
-    public void CrossingExclusionRequiresNearbyLines(double gapMm, bool excluded)
+    public void CrossingMetadataNeverStripsAnotherLinesFaces(double gapMm, bool excluded)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
@@ -61,8 +61,9 @@ public sealed class DimensionReferenceSelectionTests
 
         var decisions = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
 
-        Assert.Equal(excluded ? ["shared"] : Array.Empty<string>(), decisions[0].References.ExcludedFaces);
-        Assert.Equal(excluded ? 1 : 2, decisions[0].References.Selected.Faces.Count);
+        Assert.Empty(decisions[0].References.ExcludedFaces);
+        Assert.Equal(2, decisions[0].References.Selected.Faces.Count);
+        Assert.Equal(excluded ? 1 : 0, decisions[0].Line.DuplicateFaces);
     }
 
     [Fact]
@@ -284,32 +285,23 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
-    public void FallbackUsesCrossingExclusionsAndProtectionOfAllCollectedFaces()
+    public void FallbackUsesOnlyItsOwnLineSelection()
     {
-        var geometry = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
-        Face[] faces = [new("x", 1, 0), new("u", 2, 1000), new("y", 3, 2000), new("z", 4, 3000)];
-        DuplicateLineFilter.Candidate[] raw =
-        [
-            new([1, 2, 3, 4], ["x", "u", "y", "z"], 1, 1, geometry) { CrossingFaces = ["z"] },
-            new([1, 5], ["x", "b"], 1, 2, geometry) { CrossingFaces = ["x"] },
-            new([3, 6], ["y", "c"], 1, 3, geometry) { CrossingFaces = ["y"] },
-        ];
-        string[][] owners = [.. raw.Select(static candidate => candidate.CrossingFaces)];
-        string[][] excluded = DuplicateLineFilter.DescribeCrossingExclusions(raw, owners);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             PerpendicularOnly = true,
             StrippedIds = [3, 4],
         };
-        List<string> Collect(IReadOnlyList<long> ids) => Select(faces, ids, excluded[0]);
-
-        var selected = DimensionReferenceSelection.CollectSelectedReferences(line, [1, 2], Collect);
-        string[] crossing = [.. selected.Faces.Where(raw[0].CrossingFaces.Contains)];
-
-        Assert.Equal(["x", "y"], excluded[0]);
-        Assert.True(selected.UsesParallelFallback);
-        Assert.Equal(["u", "z"], selected.Faces);
-        Assert.Equal(["z"], crossing);
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1], [Candidate("x", 1, 0), Candidate("u", 3, 1000), Candidate("z", 4, 3000, true)]),
+            new(line with { StrippedIds = [] }, [1, 5], [Candidate("x", 1, 0, true), Candidate("b", 5, 4000)]),
+        ];
+        var decisions = DimensionReferenceSelection.PrepareReferenceDecisions(inputs);
+        Assert.True(decisions[0].Selected.UsesParallelFallback);
+        Assert.Equal([0, 1, 2], decisions[0].Selected.Faces);
+        Assert.Equal(["z"], decisions[0].CrossingFaces);
+        Assert.All(decisions, decision => Assert.Empty(decision.ExcludedFaces));
     }
 
     [Fact]
@@ -343,7 +335,7 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
-    public void EvaluationKeepsOriginalDuplicatesAfterCrossingExclusion()
+    public void EvaluationKeepsOriginalFacesAndSharedDiagnostics()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -358,15 +350,16 @@ public sealed class DimensionReferenceSelectionTests
 
         var decisions = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
 
-        Assert.Equal([1], decisions[0].References.Selected.Faces);
-        Assert.Equal(["shared"], decisions[0].References.ExcludedFaces);
-        Assert.True(double.IsPositiveInfinity(decisions[0].Line.Score!.Value.DensityStepMm));
+        Assert.Equal([0, 1], decisions[0].References.Selected.Faces);
+        Assert.Empty(decisions[0].References.ExcludedFaces);
+        Assert.Equal(1000, decisions[0].Line.Score!.Value.DensityStepMm);
         Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
         Assert.All(decisions, decision => Assert.Equal(2, decision.Line.ReferenceFaceCount));
         Assert.All(decisions, decision => Assert.Equal(1, decision.Line.DuplicateFaces));
         Assert.Equal([2], decisions[0].Line.DuplicateWith);
     }
+
     private readonly record struct Face(string Key, long Id, double Along);
 
     [Theory]
@@ -399,7 +392,7 @@ public sealed class DimensionReferenceSelectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void NewlySelectedFallbackCrossingFaceBecomesOwnerForOtherLines(bool otherCrosses)
+    public void AnotherLinesCrossingFaceCannotTriggerFallbackOrStripFaces(bool otherCrosses)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -417,11 +410,11 @@ public sealed class DimensionReferenceSelectionTests
         DimensionReferenceSelection.Decision[] decisions = DimensionReferenceSelection.PrepareReferenceDecisions(inputs);
 
         Assert.Equal(4, decisions.Length);
-        Assert.Equal(["u", "z"], decisions[0].Selected.Faces.Select(index => inputs[0].Faces[index].Key));
-        Assert.True(decisions[0].Selected.UsesParallelFallback);
-        Assert.Equal(["z"], decisions[0].CrossingFaces);
-        string[] expectedExcluded = otherCrosses ? [] : ["z"];
-        string[] expectedFaces = otherCrosses ? ["z", "d"] : ["d"];
+        Assert.Equal(["x", "u"], decisions[0].Selected.Faces.Select(index => inputs[0].Faces[index].Key));
+        Assert.False(decisions[0].Selected.UsesParallelFallback);
+        Assert.Empty(decisions[0].CrossingFaces);
+        string[] expectedExcluded = [];
+        string[] expectedFaces = ["z", "d"];
         Assert.Equal(expectedExcluded, decisions[3].ExcludedFaces);
         Assert.Equal(expectedFaces, decisions[3].Selected.Faces.Select(index => inputs[3].Faces[index].Key));
     }
@@ -482,7 +475,7 @@ public sealed class DimensionReferenceSelectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void GridCannotMakeCoveringLinesRicher(bool extraIsGrid)
+    public void GridDoesNotEnterFaceCoverageSets(bool extraIsGrid)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -499,7 +492,8 @@ public sealed class DimensionReferenceSelectionTests
 
         var result = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
 
-        Assert.Equal(!extraIsGrid, result[0].Removal is not null);
+        Assert.NotNull(result[0].Removal);
+        Assert.Equal(extraIsGrid ? 2 : 3, result[1].Line.ReferenceFaceCount);
         Assert.Null(result[1].Removal);
         Assert.Null(result[2].Removal);
     }
@@ -576,6 +570,26 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal("ends", miss[2]);
         Assert.Equal("gone", miss[3]);
         Assert.Equal("thin", miss[4]);
+    }
+
+    [Fact]
+    public void Stage12KeepsEachLinesOwnFacesAndRetainsCrossingAndCornerMetadata()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            Score = new DimLineScore(0, 0, 0, 1000),
+            Adopted = new Dictionary<long, string> { [2] = "corner" },
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2], [Candidate("shared", 1, 0), Candidate("own", 2, 1000)]),
+            new(line, [1, 3], [Candidate("shared", 1, 0, true), Candidate("other", 3, 2000)]),
+        ];
+        var decisions = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
+        Assert.All(decisions, decision => Assert.Equal([0, 1], decision.References.Selected.Faces));
+        Assert.All(decisions, decision => Assert.Empty(decision.References.ExcludedFaces));
+        Assert.Equal(["shared"], decisions[1].Line.CrossingFaceReferences);
+        Assert.Equal(["own"], decisions[0].Line.CornerFaceReferences);
     }
 
     private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100)

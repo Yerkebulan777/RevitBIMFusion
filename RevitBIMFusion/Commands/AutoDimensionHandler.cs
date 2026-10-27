@@ -37,6 +37,11 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
 
             if (result.IsSuccess)
             {
+                if (!result.IsComplete && !string.IsNullOrEmpty(result.Message))
+                {
+                    TaskDialog.Show("AUTODIM", result.Message);
+                }
+
                 return Result.Succeeded;
             }
 

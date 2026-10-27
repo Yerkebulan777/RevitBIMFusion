@@ -22,9 +22,9 @@ internal static class LabelCandidates
                 side < 0 ? 1 : 0,
                 row == 0 ? step : 0,
                 againstPreferred,
-                distance,
-                leaderLength,
-                alongShift,
+                RoundPreference(distance),
+                RoundPreference(leaderLength),
+                RoundPreference(alongShift),
                 row,
                 step,
                 candidateKey);
@@ -125,7 +125,7 @@ internal static class LabelCandidates
     }
 
     private static double CalculateAlongFromOrigin(LayoutLabel label, double alongShift) =>
-        Math.Abs((label.DefaultPosition + (label.Along * alongShift) - label.Origin).Dot(label.Along));
+        Math.Abs(RoundPreference((label.DefaultPosition - label.Origin).Dot(label.Along)) + alongShift);
 
     internal static int ComparePreference(LabelCandidate left, LabelCandidate right) => CalculatePreference(left).CompareTo(CalculatePreference(right));
 
@@ -241,18 +241,22 @@ internal static class LabelCandidates
     private static SlotScore CalculatePreference(LayoutLabel label, Slot slot, AlongDirection preferred, LabelRole role)
     {
         LabelPoint position = CalculateSlotPosition(label, slot);
-        double alongShift = (position - label.DefaultPosition).Dot(label.Along);
-        double offset = Math.Abs((position - label.DefaultPosition).Dot(label.Normal));
+        double alongShift = slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch);
+        double rowShift = slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.Height, label.RowPitch);
+        double offset = Math.Abs(rowShift);
+        LabelPoint defaultOffset = label.DefaultPosition - label.Origin;
+        var fromOrigin = new LabelPoint(RoundPreference(defaultOffset.X), RoundPreference(defaultOffset.Y))
+            + (label.Along * alongShift) + (label.Normal * rowShift);
         bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
         return SlotScore.Create(
             slot.Side,
             slot.Row,
             slot.Step,
-            CalculateReachFromOrigin(label, position, slot.Row),
+            CalculateReachFromOrigin(label, fromOrigin.Dot(label.Along), slot.Row),
             GetDirectionPenalty(slot.Sign, preferred),
             GetOutOfRoomPenalty(label, position),
             LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch),
-            moved ? CalculateLeaderLength(label, position) : 0,
+            moved ? CalculateLeaderLength(label, fromOrigin) : 0,
             alongShift,
             null,
             role.Kind == LabelKind.RowShort && slot.Row == 0,
@@ -261,14 +265,13 @@ internal static class LabelCandidates
             label.HasRoomAlong || role.DirectionOverRoom);
     }
 
-    private static double CalculateReachFromOrigin(LayoutLabel label, LabelPoint position, int row)
+    private static double CalculateReachFromOrigin(LayoutLabel label, double along, int row)
     {
         if (!(label.RowPitch > LabelLayoutConfig.GeometryTolerance))
         {
             return 0;
         }
 
-        double along = (position - label.Origin).Dot(label.Along);
         return Math.Round(Math.Sqrt((along * along) + Math.Pow(LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch), 2)) / label.RowPitch, 6);
     }
 
@@ -289,7 +292,14 @@ internal static class LabelCandidates
     }
 
     private static string BuildCandidateKey(int side, int row, int step, double alongShift) =>
-        $"{side}:{row}:{step}:{alongShift.ToString("G17", CultureInfo.InvariantCulture)}";
+        $"{side}:{row}:{step}:{RoundPreference(alongShift).ToString("G17", CultureInfo.InvariantCulture)}";
+
+    private static double RoundPreference(double value)
+    {
+        // World-coordinate cancellation below GeometryTolerance must not reorder symmetric slots or change their identity.
+        double rounded = Math.Round(value, 9);
+        return rounded == 0 ? 0 : rounded;
+    }
 
     private static LabelPoint CalculateSlotPosition(LayoutLabel label, Slot slot)
     {
@@ -302,15 +312,16 @@ internal static class LabelCandidates
         var halfWidth = label.Along * (label.Width * 0.5);
         var left = position - halfWidth;
         var right = position + halfWidth;
-        var leftNearer = (left - label.Origin).Length <= (right - label.Origin).Length;
+        LabelPoint fromOrigin = position - label.Origin;
+        bool leftNearer = RoundPreference((fromOrigin - halfWidth).Length) <= RoundPreference((fromOrigin + halfWidth).Length);
         elbow = leftNearer ? left : right;
         end = leftNearer ? right : left;
     }
 
-    private static double CalculateLeaderLength(LayoutLabel label, LabelPoint position)
+    private static double CalculateLeaderLength(LayoutLabel label, LabelPoint fromOrigin)
     {
-        CalculateLeaderShelf(label, position, out LabelPoint elbow, out LabelPoint end);
-        return (elbow - label.Origin).Length + (end - elbow).Length;
+        LabelPoint halfWidth = label.Along * (label.Width * 0.5);
+        return Math.Min((fromOrigin - halfWidth).Length, (fromOrigin + halfWidth).Length) + label.Width;
     }
 
     private static LabelCandidate CreateCandidate(LayoutLabel label, string textKey, LabelPoint position, int row, int step, int side, int sign = 0, AlongDirection preferred = AlongDirection.None, int outOfRoom = 0, double? reach = null)
@@ -319,12 +330,12 @@ internal static class LabelCandidates
         var center = GetFrameCenter(label, position);
         var frame = new LabelQuad(center, label.Along, label.Width / 2, label.Height / 2);
         var displacement = position - label.DefaultPosition;
-        var alongShift = displacement.Dot(label.Along);
+        var alongShift = RoundPreference(displacement.Dot(label.Along));
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
         string candidateKey = BuildCandidateKey(side, row, step, alongShift);
         double distance = LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch);
-        return new LabelCandidate(position, frame, label.Origin, elbow, end, moved, alongShift, row, step, side, textKey, candidateKey, DistanceFromDefault: distance, AgainstPreferred: GetDirectionPenalty(sign, preferred), OutOfRoom: outOfRoom, Reach: reach ?? CalculateReachFromOrigin(label, position, row)) { DirectionOverRoom = label.HasRoomAlong };
+        return new LabelCandidate(position, frame, label.Origin, elbow, end, moved, alongShift, row, step, side, textKey, candidateKey, DistanceFromDefault: distance, AgainstPreferred: GetDirectionPenalty(sign, preferred), OutOfRoom: outOfRoom, Reach: reach ?? CalculateReachFromOrigin(label, (position - label.Origin).Dot(label.Along), row)) { DirectionOverRoom = label.HasRoomAlong };
     }
 
     internal static string BuildTextKey(LayoutLabel label)

@@ -28,9 +28,9 @@ public sealed class SmallRoomFilterTests
         List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 1000);
 
         DimLine winner = Assert.Single(kept);
-        Assert.Equal(WinnerTrace, winner.TraceId);
-        Assert.Equal(0, winner.PerpOffset, 1e-9);
-        Assert.Equal(1, winner.ShiftNormal.Y, 1e-9);
+        Assert.Equal(LoserTrace, winner.TraceId);
+        Assert.Equal(-Mm(1000), winner.PerpOffset, 1e-9);
+        Assert.Equal(-1, winner.ShiftNormal.Y, 1e-9);
         Assert.NotNull(winner.Score);
         Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
         Assert.Contains(PerpHost, Ids(winner));
@@ -44,8 +44,8 @@ public sealed class SmallRoomFilterTests
     {
         DimLine kept = Assert.Single(DropAt(MidIsoFtSq, winnerYMm: 1000));
 
-        Assert.Equal(WinnerTrace, kept.TraceId);
-        Assert.Equal(0, kept.PerpOffset, 1e-9);
+        Assert.Equal(LoserTrace, kept.TraceId);
+        Assert.Equal(-Mm(1000), kept.PerpOffset, 1e-9);
         Assert.False(kept.PerpendicularOnly);
         Assert.Contains(WinnerHost, Ids(kept));
         Assert.Contains(LoserHost, Ids(kept));
@@ -127,12 +127,12 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void SameShiftNormalsStillPairs()
+    public void SameShiftAndTiedScoresKeepBoth()
     {
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
         DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 4600, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
 
-        Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
+        Assert.Equal([LoserTrace, WinnerTrace], SmallRoom(loser, winner).Select(line => line.TraceId));
     }
 
     [Fact]
@@ -145,16 +145,17 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void TieInPairPassKeepsOne()
+    public void TieInPairPassKeepsBothWithoutUsingTraceId()
     {
         DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Insulation, [LoserHost], SmallIsoFtSq);
         DimLine second = Line(WinnerTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Insulation, [LoserHost], SmallIsoFtSq);
 
-        Assert.Equal(Math.Min(LoserTrace, WinnerTrace), Assert.Single(SmallRoom(first, second)).TraceId);
+        Assert.Equal([LoserTrace, WinnerTrace], SmallRoom(first, second).Select(line => line.TraceId));
+        Assert.Equal([WinnerTrace, LoserTrace], SmallRoom(second, first).Select(line => line.TraceId));
     }
 
     [Fact]
-    public void RoomHoleOppositeTieKeepsSmallerTraceIdWithoutAdoptingIds()
+    public void RoomHoleOppositeTieKeepsUpNormalWithoutAdoptingIds()
     {
         DimLineJournal.Lines.Clear();
         DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
@@ -449,7 +450,7 @@ public sealed class SmallRoomFilterTests
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: -4000, along1: 0, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq, directionX: -1);
         DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 4600, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
 
-        Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
+        Assert.Equal(LoserTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
     [Fact]
@@ -480,7 +481,7 @@ public sealed class SmallRoomFilterTests
 
         DimLine kept = Assert.Single(SmallRoom(loser, winner));
 
-        Assert.Equal(WinnerTrace, kept.TraceId);
+        Assert.Equal(LoserTrace, kept.TraceId);
         Assert.Contains(99L, kept.StrippedIds);
     }
 

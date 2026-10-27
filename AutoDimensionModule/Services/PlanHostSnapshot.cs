@@ -135,7 +135,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. ids];
     }
 
-    internal int CountCollisions(XYZ start, XYZ end)
+    internal int CountCollisions(XYZ start, XYZ end, IReadOnlyList<long> measuredHosts)
     {
         double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
         if (start.DistanceTo(end) <= minOverlap)
@@ -148,7 +148,9 @@ internal sealed class PlanHostSnapshot : IDisposable
         using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
         _index.Visit(XyBox.FromUnordered(start.X, start.Y, end.X, end.Y), index =>
         {
-            if (IntersectsHostSolids(index, segment, options, minOverlap))
+            Host host = Hosts[index];
+            bool measuredWall = host.IsWall && measuredHosts.Contains(ElementIdHelper.GetRaw(host.Id));
+            if (!measuredWall && IntersectsHostSolids(index, segment, options, minOverlap))
             {
                 count++;
             }
