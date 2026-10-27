@@ -77,6 +77,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             finally
             {
                 printSettings?.Restore(uidoc.Document, logger);
+                PrintSettingsManager.DeleteExportSettings(uidoc.Document);
 
                 try
                 {

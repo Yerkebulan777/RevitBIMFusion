@@ -10,6 +10,8 @@ namespace DrawingExportModule.Infrastructure;
 
 public static class PrintSettingsManager
 {
+    private const string ExportSettingPrefix = "RBF ";
+
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
     public static void SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName, bool isColorEnabled)
@@ -17,20 +19,73 @@ public static class PrintSettingsManager
         PrintManager printManager = doc.PrintManager;
 
         PaperSize revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
-        string settingName = $"{paperSize.PaperName}-{orientation}";
+        string settingName = $"{ExportSettingPrefix}{paperSize.PaperName}-{orientation}";
 
         ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
 
-        ApplyWithInvariant(doc, printManager, expectedPrinterName, () =>
-        {
-            ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
-        });
+        SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, () => ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled));
 
         _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", settingName, revitPaperSize.Name, printManager.PrinterName);
     }
 
 
     public static void RestoreAbandonedVirtualPrinters() => Pdf24VirtualPrinter.RestoreAbandoned(_logger);
+
+
+    public static void DeleteExportSettings(Document doc)
+    {
+        try
+        {
+            List<ElementId> ids =
+            [
+                .. new FilteredElementCollector(doc).OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
+                    .Where(p => p.Name.StartsWith(ExportSettingPrefix, StringComparison.Ordinal))
+                    .Select(p => p.Id),
+            ];
+
+            if (ids.Count > 0)
+            {
+                _ = TransactionHelper.CreateTransaction(doc, "Remove RBF print settings", () => doc.Delete(ids), _logger);
+            }
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "RBF print settings cleanup failed");
+        }
+    }
+
+
+    private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName, string expectedPrinterName, Action configureInSession)
+    {
+        SaveAs(doc, printManager, settingName);
+
+        ApplyWithInvariant(doc, printManager, expectedPrinterName, () =>
+        {
+            configureInSession();
+            SaveAs(doc, printManager, settingName);
+        });
+    }
+
+
+    private static void SaveAs(Document doc, PrintManager printManager, string settingName)
+    {
+        PrintSetting? existing = new FilteredElementCollector(doc)
+            .OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
+            .FirstOrDefault(p => p.Name == settingName);
+
+        if (!TransactionHelper.CreateTransaction(doc, "RBF print setting", () =>
+        {
+            if (existing is not null)
+            {
+                _ = doc.Delete(existing.Id);
+            }
+
+            _ = printManager.PrintSetup.SaveAs(settingName);
+        }))
+        {
+            throw new InvalidOperationException("RBF print setting transaction did not complete");
+        }
+    }
 
 
     private static void ConfigureInSession(PrintManager printManager, PaperSize revitPaperSize, PageOrientationType orientation, bool isColorEnabled)
