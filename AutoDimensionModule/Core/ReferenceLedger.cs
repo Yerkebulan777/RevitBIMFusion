@@ -28,7 +28,9 @@ internal static class ReferenceLedger
         internal int QualityEvaluations { get; init; }
     }
 
-    private sealed record SegmentStar((int Chain, int Edge) Owner, (int Chain, int Edge)[] Members, double Score, double Normal, bool Preferred, bool Disputed, bool Conflicting, string Key);
+    private sealed record SegmentStar(int Piece, (int Chain, int Edge) Owner, (int Chain, int Edge)[] Members, double Score, double Normal, bool Preferred, bool Disputed, bool Conflicting, string Key);
+
+    private sealed record SegmentBatch(SegmentStar[] Stars, (int Chain, int Edge)[] Removed, string Key);
 
     private readonly record struct SegmentCandidate(int Chain, int Start, int End);
 
@@ -213,7 +215,7 @@ internal static class ReferenceLedger
                         continue;
                     }
                     (LedgerOwner[] preferred, string reason) = ChooseSegmentOwner(facts, candidates);
-                    stars.Add(new SegmentStar(owner, [.. members], facts[i].Score!.Value.Total,
+                    stars.Add(new SegmentStar(i, owner, [.. members], facts[i].Score!.Value.Total,
                         facts[i].ShiftNormal.Y - facts[i].ShiftNormal.X, preferred.Length == 0,
                         reason.Length > 0, reason is "segment endpoint Grid/perimeter priorities conflict" or "segment endpoint face priorities conflict", CanonicalKey(owner.Chain, owner.Edge)));
                 }
@@ -247,13 +249,39 @@ internal static class ReferenceLedger
                 }
             } while (expanded);
 
-            bool compareQuality = contenders.Count > 1 || contenders.Any(static star => star.Disputed);
-            SegmentStar? best = null;
+            // One current owner piece elects all of its compatible eligible original edges atomically.
+            SegmentBatch[] batches = [.. contenders.GroupBy(static star => star.Piece).SelectMany(group =>
+            {
+                SegmentStar[] owners = [.. group];
+                HashSet<(int Chain, int Edge)> roots = [.. owners.Select(static star => star.Owner)];
+                bool compatible = owners.All(star => star.Members.All(member => member == star.Owner || !roots.Contains(member) && !locked.Contains(member)));
+                for (int i = 0; i < owners.Length && compatible; i++)
+                {
+                    for (int j = i + 1; j < owners.Length && compatible; j++)
+                    {
+                        ChainFact left = RootFact(owners[i]), right = RootFact(owners[j]);
+                        compatible = !IsMatchingSegment(left, 0, 1, right) || !IsMatchingSegment(right, 0, 1, left);
+                    }
+                }
+                // Incompatible roots remain separate complete alternatives; never silently omit a required deletion.
+                return compatible ? [Batch(owners)] : owners.Select(star => Batch([star]));
+
+                SegmentBatch Batch(SegmentStar[] elected) => new(elected,
+                    [.. elected.SelectMany(star => star.Members.Where(member => member != star.Owner)).Distinct()],
+                    string.Join(";", elected.Select(static star => star.Key).OrderBy(static key => key, StringComparer.Ordinal)));
+                ChainFact RootFact(SegmentStar star) => chains[star.Owner.Chain] with
+                {
+                    Witnesses = [chains[star.Owner.Chain].Witnesses[order[star.Owner.Chain][star.Owner.Edge]],
+                        chains[star.Owner.Chain].Witnesses[order[star.Owner.Chain][star.Owner.Edge + 1]]],
+                };
+            })];
+            bool compareQuality = batches.Length > 1 || contenders.Any(static star => star.Disputed);
+            SegmentBatch? best = null;
             PlanKey? bestQuality = null;
             bool unknown = false;
-            foreach (SegmentStar contender in contenders)
+            foreach (SegmentBatch contender in batches)
             {
-                foreach (var member in contender.Members.Where(member => member != contender.Owner))
+                foreach (var member in contender.Removed)
                 {
                     active[member.Chain][member.Edge] = false;
                 }
@@ -290,7 +318,7 @@ internal static class ReferenceLedger
                 }
                 finally
                 {
-                    foreach (var member in contender.Members.Where(member => member != contender.Owner))
+                    foreach (var member in contender.Removed)
                     {
                         active[member.Chain][member.Edge] = true;
                     }
@@ -307,8 +335,11 @@ internal static class ReferenceLedger
                 }
                 return Finish();
             }
-            locked.Add(best.Owner);
-            foreach (var member in best.Members.Where(member => member != best.Owner))
+            foreach (SegmentStar owner in best.Stars)
+            {
+                locked.Add(owner.Owner);
+            }
+            foreach (var member in best.Removed)
             {
                 active[member.Chain][member.Edge] = false;
                 removed++;
@@ -362,7 +393,7 @@ internal static class ReferenceLedger
                 }
             }
 
-            return [.. pieces];
+            return OrderPieces(chains, pieces);
         }
 
         ChainFact[] BuildFacts(LedgerPiece[] pieces, bool recalculate)
@@ -430,6 +461,24 @@ internal static class ReferenceLedger
 
             return [.. issues];
         }
+    }
+
+    internal static LedgerPiece[] OrderPieces(IReadOnlyList<ChainFact> chains, IReadOnlyList<LedgerPiece> pieces) =>
+        [.. pieces.OrderBy(piece => chains[piece.Chain].IsPerimeter ? 0 : 1).ThenBy(piece => PieceKey(chains[piece.Chain], piece.References), StringComparer.Ordinal)];
+
+    private static string PieceKey(ChainFact fact, IReadOnlyList<int> references)
+    {
+        static string Number(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+        static string Text(string value) => value.Length.ToString(CultureInfo.InvariantCulture) + ":" + value;
+        string Witness(int index)
+        {
+            WitnessFact witness = fact.Witnesses[index];
+            return string.Join(":", Number(witness.AlongMm), Number(witness.PerpMinMm), Number(witness.PerpMaxMm),
+                Text(witness.ReferenceKey), witness.HostId.ToString(CultureInfo.InvariantCulture), (int)witness.Host, witness.CrossesLine, witness.IsCorner);
+        }
+        // Creation order alone: never a score/length/TraceId priority. Original chain/reference indices stay intact.
+        return string.Join(":", Number(fact.Dx), Number(fact.Dy), Number(fact.PerpMm), Number(fact.ShiftNormal.X), Number(fact.ShiftNormal.Y),
+            Text(fact.Room), fact.RoomCount, fact.FrontGapMm, string.Join(";", references.Select(Witness)));
     }
 
     private static bool IsMatchingSegment(ChainFact source, int start, int end, ChainFact target)

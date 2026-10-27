@@ -194,6 +194,12 @@ internal static class DimensionPlacement
             {
                 (PlanKey? key, int layouts) = EvaluateSegmentQuality(context, requests, facts, pieces);
                 qualityLayouts += layouts;
+                if (layouts > 0 && qualityLayouts % 10 == 0)
+                {
+                    string currentQuality = key is PlanKey measured ? DimensionPlan.DescribePlanKey(measured) : "unknown";
+                    CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Information, nameof(DimensionPlacement),
+                        $"Segments quality: layouts {qualityLayouts}, reused {quality.Reused}, elapsed {qualityTime.Elapsed.TotalMilliseconds:0.##} ms; current {currentQuality}.", null);
+                }
                 return key;
             }
             finally

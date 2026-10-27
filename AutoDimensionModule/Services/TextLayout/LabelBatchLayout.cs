@@ -26,7 +26,7 @@ internal static class LabelBatchLayout
         internal int Processed;
     }
 
-    internal static LabelLayoutResult ArrangeLabels(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null)
+    internal static LabelLayoutResult ArrangeLabels(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null, bool reuseFreeCounts = true)
     {
         if (labels.Count == 0)
         {
@@ -37,7 +37,7 @@ internal static class LabelBatchLayout
         LayoutLabel[] released = [.. labels.Select((label, i) => roles[i].IgnoresRoom ? label with { StaysInRoom = LayoutLabel.AnyPoint } : label)];
         var batch = new Batch(released, obstacles, roles, indexes ?? []);
         PrepareBatch(batch);
-        ArrangeBatch(batch);
+        ArrangeBatch(batch, reuseFreeCounts);
         return BuildResult(batch);
     }
 
@@ -112,7 +112,7 @@ internal static class LabelBatchLayout
         });
     }
 
-    private static void ArrangeBatch(Batch batch)
+    private static void ArrangeBatch(Batch batch, bool reuseFreeCounts)
     {
         int[] order = [.. Enumerable.Range(0, batch.Labels.Count)];
 
@@ -165,7 +165,11 @@ internal static class LabelBatchLayout
 
         var placed = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
         var done = new bool[order.Length];
-        (bool[] competing, XyBox[] reaches, PlanXyIndex reachIndex) = FindCompetingLabels(batch);
+        var (competing, _, _) = FindCompetingLabels(batch);
+        var freeCountIndex = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
+        List<int>[] freeCountDependents = FindFreeCountDependents(batch);
+        ILookup<int, int> stackGroups = Enumerable.Range(0, batch.Labels.Count)
+            .Where(i => batch.Roles[i].StackGroupId != 0).ToLookup(i => batch.Roles[i].StackGroupId);
         int[] freeCounts = [.. Enumerable.Repeat(-1, order.Length)];
         var previous = new LabelCandidate?[order.Length];
         while (batch.Processed < order.Length)
@@ -184,13 +188,15 @@ internal static class LabelBatchLayout
                     break;
                 }
 
-                if (freeCounts[i] < 0)
+                if (!reuseFreeCounts || freeCounts[i] < 0)
                 {
                     int free = 0;
                     batch.Candidates[i] ??= [.. LabelCandidates.EnumerateCandidates(batch.Labels[i], batch.Roles[i], batch.Created[i])];
                     var positions = new HashSet<LabelPoint>();
+                    XyBox? candidateReach = null;
                     foreach (LabelCandidate candidate in EnumeratePlacementCandidates(batch, i))
                     {
+                        candidateReach = candidateReach?.Union(candidate.Envelope) ?? candidate.Envelope;
                         if (positions.Add(candidate.Position) && HasNeighborGap(batch, i, candidate) && IsCandidateFree(batch, i, candidate, placed))
                         {
                             free++;
@@ -198,6 +204,11 @@ internal static class LabelBatchLayout
                     }
 
                     freeCounts[i] = free;
+                    freeCountIndex.Remove(i);
+                    if (candidateReach is { } reach)
+                    {
+                        freeCountIndex.Add(i, reach.Expand(LabelLayoutConfig.GeometryTolerance));
+                    }
                 }
 
                 if (freeCounts[i] < fewest)
@@ -214,6 +225,7 @@ internal static class LabelBatchLayout
             }
 
             PlaceNextLabel(batch, first, placed, done);
+            freeCountIndex.Remove(first);
             for (int i = 0; i < previous.Length; i++)
             {
                 if (ReferenceEquals(previous[i], batch.Placements[i]) && i != first)
@@ -221,10 +233,52 @@ internal static class LabelBatchLayout
                     continue;
                 }
 
+                // Removal can free a candidate just as insertion can block it; unresolved labels occupy their default.
+                freeCountIndex.Visit((previous[i] ?? batch.Defaults[i]).Envelope, neighbor => { freeCounts[neighbor] = -1; });
+                freeCountIndex.Visit((batch.Placements[i] ?? batch.Defaults[i]).Envelope, neighbor => { freeCounts[neighbor] = -1; });
+                foreach (int dependent in freeCountDependents[i])
+                {
+                    freeCounts[dependent] = -1;
+                }
+                int group = batch.Roles[i].StackGroupId;
+                if (group != 0)
+                {
+                    foreach (int dependent in stackGroups[group])
+                    {
+                        freeCounts[dependent] = -1;
+                    }
+                }
                 previous[i] = batch.Placements[i];
-                reachIndex.Visit(reaches[i], neighbor => { freeCounts[neighbor] = -1; });
             }
         }
+    }
+
+    private static List<int>[] FindFreeCountDependents(Batch batch)
+    {
+        List<int>[] dependents = [.. batch.Labels.Select(static _ => new List<int>())];
+        for (int i = 0; i < batch.Labels.Count; i++)
+        {
+            if (batch.EdgeAnchors.TryGetValue(i, out int[]? anchors))
+            {
+                foreach (int anchor in anchors)
+                {
+                    dependents[anchor].Add(i);
+                }
+            }
+
+            LabelRole role = batch.Roles[i];
+            if (role.LineNeighborIndex >= 0)
+            {
+                dependents[role.LineNeighborIndex].Add(i);
+            }
+            if (role.GroupPartnerIndex >= 0)
+            {
+                dependents[role.GroupPartnerIndex].Add(i);
+                dependents[i].Add(role.GroupPartnerIndex);
+            }
+        }
+
+        return dependents;
     }
 
     private static (bool[] Competing, XyBox[] Reaches, PlanXyIndex Index) FindCompetingLabels(Batch batch)
