@@ -12,7 +12,7 @@
 4. **`Test-Pdf24PrinterBinding.ps1`:** диагностика привязки конкретной очереди Windows к сервису автосохранения PDF24.
 5. **`Test-Pdf24PrinterBinding.SelfTest.ps1`:** самопроверка диагностического скрипта на тестовых данных.
 
-`RevitBIMFusion` автоматически находит базовый `PDF24` и все клоны `PDF24-N`, распределяя задания печати между параллельными процессами через системные мьютексы.
+Worker `RevitBIMFusion` автоматически находит базовый `PDF24` и все клоны `PDF24-N`, распределяя задания печати между параллельными процессами через системные мьютексы. Экспорт PDF по кнопке использует только базовый `PDF24`.
 
 ---
 
@@ -39,17 +39,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-Pdf24Printers.ps
 Скрипты пишут в консоль ход работы и итоговый баннер **УСПЕХ** / **НЕУДАЧА** (зелёный / красный). Код выхода: `0` или `1`.
 
 Проверка установленных очередей:
+
 ```powershell
 Get-Printer | Where-Object { $_.Name -like "PDF24-*" } | Format-Table Name, PortName
 ```
 
 ### Проверка параллельной печати
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-Pdf24ParallelPrint.ps1
 ```
+
 Скрипт проверяет одновременность интервалов печати и наличие созданных ненулевых PDF-файлов для каждого принтера.
 
 ### Диагностика связи принтера
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-Pdf24PrinterBinding.ps1 -PrinterName "PDF24-1" -ServiceName "PDF24-1"
 ```

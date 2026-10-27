@@ -7,6 +7,6 @@
 - `ExportResult.Success` — только полный прогон.
 - PDF/DWG (`SheetProcessorBase`): листы → `ExportCore`, TEMP `%TEMP%/RBF-{GUID}`. PDF (`PrinterPdfProcessor`): `TryLoadBundled(PdfFilesMerger.AssemblyNames)` → принтеры → печать → merge в порядке Project Browser. DWG — сразу в итоговую папку; стоп + удаление папки.
 - NWC — 3D-вид; IFC — IFC2x3; DATA — ФОП + Markdown. `SheetExportService`: пакет листов, стоп на ошибке.
-- `VirtualPrinterQueue`: mutex `Global\VirtualPrinter{Имя}`, 5 мин. `SheetFormatGrouper`: ГОСТ/ISO A0–A4, допуск 3 мм. `Printers/` + `PrinterApiWrapper`: PDF24/PDFCreator, WinSpool.
+- `VirtualPrinterQueue`: mutex `Global\VirtualPrinter{Имя}`, 5 мин. Кнопка (`FromDocument`) → `StandardPrinterOnly`: только `PDF24` без номера; worker — все `PDF24-N`. `SheetFormatGrouper`: ГОСТ/ISO A0–A4, допуск 3 мм. `Printers/` + `PrinterApiWrapper`: PDF24, WinSpool.
 
 Новый формат: `ExportType` + процессор → `AppServices` → `DirectoryLocator` → лента/контракт → [`Export.md`](../Docs/Export.md). Лист в логах — только `SheetNumber`.

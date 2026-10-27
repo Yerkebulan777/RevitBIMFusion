@@ -22,24 +22,17 @@ internal sealed class VirtualPrinterQueue : IDisposable
         _acquiredIndex = acquiredIndex;
     }
 
-    private static VirtualPrinterBase[] GetInstalledPrinters(ILogger logger)
+    private static VirtualPrinterBase[] GetInstalledPrinters(ILogger logger, bool standardOnly)
     {
         try
         {
-            var names = new HashSet<string>(SysPrinterSettings.InstalledPrinters.Cast<string>(), StringComparer.OrdinalIgnoreCase);
-
-            List<VirtualPrinterBase> printers =
+            return
             [
-                .. names.Select(name => (Name: name, Number: GetPdf24PrinterNumber(name))).Where(x => x.Number >= 0).OrderBy(x => x.Number)
+                .. SysPrinterSettings.InstalledPrinters.Cast<string>()
+                    .Select(name => (Name: name, Number: GetPdf24PrinterNumber(name)))
+                    .Where(x => x.Number == 0 || (!standardOnly && x.Number > 0)).OrderBy(x => x.Number)
                     .Select(x => x.Number == 0 ? Pdf24VirtualPrinter.Standard() : Pdf24VirtualPrinter.Numbered(x.Name)),
             ];
-
-            if (names.Contains("PDFCreator"))
-            {
-                printers.Add(new PdfCreatorVirtualPrinter());
-            }
-
-            return [.. printers];
         }
         catch (Win32Exception ex)
         {
@@ -61,13 +54,13 @@ internal sealed class VirtualPrinterQueue : IDisposable
             && number > 0 ? number : -1;
     }
 
-    public static VirtualPrinterQueue? TryAcquire(ILogger logger, out string failureReason)
+    public static VirtualPrinterQueue? TryAcquire(ILogger logger, bool standardOnly, out string failureReason)
     {
-        VirtualPrinterBase[] installed = GetInstalledPrinters(logger);
+        VirtualPrinterBase[] installed = GetInstalledPrinters(logger, standardOnly);
 
         if (installed.Length == 0)
         {
-            failureReason = "No PDF printer installed";
+            failureReason = standardOnly ? "Standard PDF24 printer not installed" : "No PDF printer installed";
             logger.LogError("{Reason}", failureReason);
             return null;
         }

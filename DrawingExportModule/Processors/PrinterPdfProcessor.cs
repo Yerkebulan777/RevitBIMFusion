@@ -28,7 +28,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return ExportResult.Failure(stackFailure ?? "не загружена сборка itextsharp");
         }
 
-        using var queue = VirtualPrinterQueue.TryAcquire(logger, out string failureReason);
+        using var queue = VirtualPrinterQueue.TryAcquire(logger, request.StandardPrinterOnly, out string failureReason);
 
         if (queue is not null)
         {

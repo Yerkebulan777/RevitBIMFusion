@@ -14,6 +14,9 @@ public sealed record ExportRequest
     public required string SectionName { get; init; }
     public bool IsColorEnabled { get; init; }
 
+    /// <summary>Кнопка ленты: только стандартный PDF24 без номера; worker перебирает все PDF-принтеры.</summary>
+    public bool StandardPrinterOnly { get; init; }
+
     public string ExportDirectory => DirectoryLocator.EnsureCreated(ExportDirectoryPath);
 
     internal string DwgCompleteMarkerPath => Path.Combine(ExportDirectoryPath, ".rbf-dwg-export-complete");
@@ -78,7 +81,7 @@ public sealed record ExportRequest
     public static ExportRequest FromDocument(Document doc, ExportType exportType)
     {
         string path = FilePathHelper.GetCentralModelPath(doc);
-        return FromRevitPath(path, exportType, doc.Application.Username);
+        return FromRevitPath(path, exportType, doc.Application.Username) with { StandardPrinterOnly = true };
     }
 
     public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)

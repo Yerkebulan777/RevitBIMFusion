@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Экспорт PDF по кнопке печатает только через стандартный `PDF24` (без номера); worker по-прежнему перебирает `PDF24` и `PDF24-N`. Поддержка PDFCreator удалена.
 - AutoDIM склейка 11: минимумы `MergeLineMinScore` и `MergePairMinScore` по умолчанию подняты до 5 (было 2,5 и 3,5). Схемы `PairScoreVersion="2"` и `LineScoreVersion="4"`: в сохранённых настройках прежние значения этих порогов (и `MergeMinScore`) заменяются умолчаниями один раз. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
 
 ### Fixed
