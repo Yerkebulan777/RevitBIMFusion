@@ -19,6 +19,8 @@ public sealed record TaskFile
 
     public bool ReplaceForeignDimensions { get; init; }
 
+    public bool LargestViewOnly { get; init; }
+
 }
 
 public sealed record ResultFile

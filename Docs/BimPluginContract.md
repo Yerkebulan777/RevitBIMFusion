@@ -20,13 +20,13 @@
 </taskFile>
 ```
 
-| Поле             | Тип     | Обяз. | Описание                                                                              |
-| ---------------- | ------- | :---: | ------------------------------------------------------------------------------------- |
-| `commandId`      | int     |  нет  | Идентификатор корреляции для оркестратора; воркер не читает                           |
-| `commandText`    | string  |  да   | Команда: `PDF`, `DWG`, `NWC`, `IFC`, `DATA`, `RESAVE`, `AUTODIM` (регистр не важен)   |
-| `filePath`       | string  |  да   | Абсолютный путь к исходному `.rvt`                                                    |
-| `resultFilePath` | string  |  да   | Целевой абсолютный путь для записи ResultFile                                         |
-| `options`        | element |  нет  | Для AUTODIM: outputDirectory и replaceForeignDimensions; остальные команды игнорируют |
+| Поле             | Тип     | Обяз. | Описание                                                                                               |
+| ---------------- | ------- | :---: | ------------------------------------------------------------------------------------------------------ |
+| `commandId`      | int     |  нет  | Идентификатор корреляции для оркестратора; воркер не читает                                            |
+| `commandText`    | string  |  да   | Команда: `PDF`, `DWG`, `NWC`, `IFC`, `DATA`, `RESAVE`, `AUTODIM` (регистр не важен)                    |
+| `filePath`       | string  |  да   | Абсолютный путь к исходному `.rvt`                                                                     |
+| `resultFilePath` | string  |  да   | Целевой абсолютный путь для записи ResultFile                                                          |
+| `options`        | element |  нет  | Для AUTODIM: outputDirectory, replaceForeignDimensions и largestViewOnly; остальные команды игнорируют |
 
 `filePath` и `resultFilePath` должны быть абсолютными: относительные пути воркер отвергает (`InvalidDataException`).
 
@@ -113,11 +113,12 @@ Add-in атомарно записывает файл результата (`.tm
   <options>
     <outputDirectory>C:/Runs/run-unique/artifacts</outputDirectory>
     <replaceForeignDimensions>false</replaceForeignDimensions>
+    <largestViewOnly>false</largestViewOnly>
   </options>
 </taskFile>
 ```
 
-- `options.outputDirectory` — обязательный абсолютный путь, новая или пустая папка. `replaceForeignDimensions` — XML boolean, необязателен, по умолчанию false. Без разрешения вид с чужими заменяемыми размерами получает failed; свои AUTODIM, locked и Grid-размеры обрабатываются по существующей политике.
+- `options.outputDirectory` — обязательный абсолютный путь, новая или пустая папка. `replaceForeignDimensions` — XML boolean, необязателен, по умолчанию false. Без разрешения вид с чужими заменяемыми размерами получает failed; свои AUTODIM, locked и Grid-размеры обрабатываются по существующей политике. `largestViewOnly` — XML boolean, необязателен, по умолчанию false: обработать только вид с наибольшим числом элементов, остальные подходящие виды записываются как skipped с их количеством элементов. Диагностический режим для длинных моделей.
 - Перечень — все ViewPlan, отсортированные по числовому ElementId. Запускаются FloorPlan, не являющиеся шаблонами, с GenLevel, Architectural и Project North; шаблоны и остальные планы записываются как skipped с причиной. Основные и зависимые планы обрабатываются независимо. Ноль подходящих видов — failed.
 - Обычная ошибка вида не останавливает остальные. Если невозможно откатить группу или сохранить обязательную диагностику, пакет останавливается: продолжение из неизвестного состояния недопустимо. Оставшиеся виды остаются pending/running в отчёте с fatal error.
 - `done` — каждый подходящий вид выполнен полностью (`DimensionResult.IsComplete`). Partial Apply, неполное чтение `TextPosition`/`Value`, отказ записи, неполное создание размера и отклонённые Revit ссылки дают failed. Результат с сохранёнными нужными измерениями, но замечаниями к качеству, тоже неполон: `IsComplete` = false. Успешный для ленты Partial не становится `done` пакета.
@@ -138,7 +139,7 @@ Add-in атомарно записывает файл результата (`.tm
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-autodim.ps1
 ```
 
-`-FilePath` необязателен: при первом запуске скрипт спрашивает путь RVT один раз и запоминает его в `Documents/RevitBIMFusion/run-autodim-path.txt`; следующие прогоны используют запомненный путь автоматически, явный `-FilePath` его меняет. Остальные параметры: `-OutputDirectory` (новая/пустая папка запуска; внутри создаётся artifacts), `-RevitVersion` (2023 по умолчанию), `-RevitPath`, `-ReplaceForeignDimensions` и `-TimeoutSeconds` (1800). Путь RVT и XML формируются через XML API; пробелы, Unicode и специальные символы сохраняются.
+`-FilePath` необязателен: при первом запуске скрипт спрашивает путь RVT один раз и запоминает его в `Documents/RevitBIMFusion/run-autodim-path.txt`; следующие прогоны используют запомненный путь автоматически, явный `-FilePath` его меняет. Остальные параметры: `-OutputDirectory` (новая/пустая папка запуска; внутри создаётся artifacts), `-RevitVersion` (2023 по умолчанию), `-RevitPath`, `-ReplaceForeignDimensions`, `-LargestViewOnly` и `-TimeoutSeconds` (1800). Путь RVT и XML формируются через XML API; пробелы, Unicode и специальные символы сохраняются.
 
 Runner создаёт уникальные TaskFile/ResultFile, передаёт env только дочернему Revit с `/language RUS`, ждёт его завершения и проверяет ResultFile по XSD. `request.xml` сохраняет исходный запрос, `runner.json` — PID, пути и SHA256 модели/настроек/развёрнутых DLL. На timeout завершается только созданный процесс; артефакты сохраняются. При выходе без ResultFile или повреждённом результате успешность по exit code Revit не предполагается.
 

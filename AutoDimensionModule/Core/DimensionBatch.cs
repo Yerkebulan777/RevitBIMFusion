@@ -46,7 +46,7 @@ public static class DimensionBatch
             ? "Orientation: Требуется Project North." : null;
     }
 
-    public static DimensionResult Run(UIDocument uidoc, string outputDirectory, bool replaceForeignDimensions)
+    public static DimensionResult Run(UIDocument uidoc, string outputDirectory, bool replaceForeignDimensions, bool largestViewOnly = false)
     {
         Document doc = uidoc.Document;
         string snapshotPath = Path.Combine(outputDirectory, "settings.xml");
@@ -67,6 +67,37 @@ public static class DimensionBatch
                 return new ViewRun(ElementIdHelper.GetRaw(view.Id), view.Name,
                     error is null ? "pending" : "skipped", error ?? string.Empty);
             })];
+        if (largestViewOnly)
+        {
+            (int Index, ViewRun Row)[] pending = [.. views.Select((row, index) => (Index: index, Row: row))
+                .Where(static item => item.Row.Status == "pending")];
+            if (pending.Length > 1)
+            {
+                int[] counts = [.. pending.Select(item =>
+                    new FilteredElementCollector(doc, ElementIdHelper.Create(item.Row.Id)).GetElementCount())];
+                int best = 0;
+                for (int i = 1; i < counts.Length; i++)
+                {
+                    if (counts[i] > counts[best])
+                    {
+                        best = i;
+                    }
+                }
+
+                for (int i = 0; i < pending.Length; i++)
+                {
+                    if (i != best)
+                    {
+                        views[pending[i].Index] = pending[i].Row with
+                        {
+                            Status = "skipped",
+                            Message = $"Not the largest view ({counts[i]} < {counts[best]} elements).",
+                        };
+                    }
+                }
+            }
+        }
+
         int attempted = 0, failed = 0;
         string? fatal = null;
         WriteReport();

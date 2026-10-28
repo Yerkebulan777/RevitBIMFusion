@@ -32,6 +32,8 @@ public static class TaskFileParser
             OutputDirectory = options is null ? string.Empty : ReadString(options, "outputDirectory"),
             ReplaceForeignDimensions = options is not null && ReadOptionalString(options, "replaceForeignDimensions") is { } replace
                 && System.Xml.XmlConvert.ToBoolean(replace),
+            LargestViewOnly = options is not null && ReadOptionalString(options, "largestViewOnly") is { } largest
+                && System.Xml.XmlConvert.ToBoolean(largest),
         };
 
         EnsureRequiredFields(task);

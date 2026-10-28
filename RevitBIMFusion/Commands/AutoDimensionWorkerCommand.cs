@@ -39,7 +39,7 @@ public sealed class AutoDimensionWorkerCommand(ILogger<AutoDimensionWorkerComman
             using ModelPath model = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
             using UIDocument uidoc = application.OpenAndActivateDocument(model, options, detachAndPrompt: true)
                 ?? throw new InvalidOperationException("Could not open model.");
-            DimensionResult result = DimensionBatch.Run(uidoc, directory, task.ReplaceForeignDimensions);
+            DimensionResult result = DimensionBatch.Run(uidoc, directory, task.ReplaceForeignDimensions, task.LargestViewOnly);
             return (result.IsComplete ? ResultFile.Done(directory) : ResultFile.Failed(result.Message))
                 with { OutputFiles = directory };
         }

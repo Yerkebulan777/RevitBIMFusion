@@ -5,6 +5,7 @@ param(
     [ValidateRange(2019, 2026)][int]$RevitVersion = 2023,
     [string]$RevitPath,
     [switch]$ReplaceForeignDimensions,
+    [switch]$LargestViewOnly,
     [ValidateRange(1, 86400)][int]$TimeoutSeconds = 1800
 )
 
@@ -82,7 +83,8 @@ try {
     $options = $task.CreateElement('options')
     foreach ($pair in @(
         @('outputDirectory', $artifactDirectory),
-        @('replaceForeignDimensions', $ReplaceForeignDimensions.IsPresent.ToString().ToLowerInvariant())
+        @('replaceForeignDimensions', $ReplaceForeignDimensions.IsPresent.ToString().ToLowerInvariant()),
+        @('largestViewOnly', $LargestViewOnly.IsPresent.ToString().ToLowerInvariant())
     )) {
         $element = $task.CreateElement($pair[0])
         $element.InnerText = $pair[1]

@@ -72,12 +72,13 @@ public class TaskFileParserTests
     [Fact]
     public void ParseReadsAutoDimensionOptions()
     {
-        string path = WriteTask("<taskFile><commandText>autodim</commandText><filePath>C:/m/a.rvt</filePath><resultFilePath>C:/r/a.xml</resultFilePath><options><outputDirectory>C:/r/run</outputDirectory><replaceForeignDimensions>true</replaceForeignDimensions></options></taskFile>");
+        string path = WriteTask("<taskFile><commandText>autodim</commandText><filePath>C:/m/a.rvt</filePath><resultFilePath>C:/r/a.xml</resultFilePath><options><outputDirectory>C:/r/run</outputDirectory><replaceForeignDimensions>true</replaceForeignDimensions><largestViewOnly>true</largestViewOnly></options></taskFile>");
         try
         {
             TaskFile task = TaskFileParser.Parse(path);
             Assert.Equal("C:/r/run", task.OutputDirectory);
             Assert.True(task.ReplaceForeignDimensions);
+            Assert.True(task.LargestViewOnly);
         }
         finally
         {
@@ -89,6 +90,7 @@ public class TaskFileParserTests
     [InlineData("<options><outputDirectory>C:relative</outputDirectory></options>")]
     [InlineData("<options><outputDirectory>relative/run</outputDirectory></options>")]
     [InlineData("<options><outputDirectory>C:/r/run</outputDirectory><replaceForeignDimensions>yes</replaceForeignDimensions></options>")]
+    [InlineData("<options><outputDirectory>C:/r/run</outputDirectory><largestViewOnly>yes</largestViewOnly></options>")]
     public void ParseRejectsInvalidAutoDimensionOptions(string options)
     {
         string path = WriteTask($"<taskFile><commandText>AUTODIM</commandText><filePath>C:/m/a.rvt</filePath><resultFilePath>C:/r/a.xml</resultFilePath>{options}</taskFile>");

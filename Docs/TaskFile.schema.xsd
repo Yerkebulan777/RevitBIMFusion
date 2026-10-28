@@ -12,6 +12,7 @@
             <xs:sequence>
               <xs:element name="outputDirectory" type="xs:string" minOccurs="0" />
               <xs:element name="replaceForeignDimensions" type="xs:boolean" minOccurs="0" />
+              <xs:element name="largestViewOnly" type="xs:boolean" minOccurs="0" />
               <!-- AUTODIM options; export/RESAVE ignore these fields. -->
             </xs:sequence>
           </xs:complexType>
