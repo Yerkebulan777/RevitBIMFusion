@@ -63,6 +63,62 @@ public sealed class RetainedLineScoreTests
     }
 
     [Fact]
+    public void SegmentSelectionReturnsCachedSourcesWithFinalNeighbourScores()
+    {
+        ChainFact[] facts = [Fact(0, 0, [0, 1000, 2000, 3000]), Fact(1, 500, [1000, 2000])];
+        var cache = new RetainedLineScoreCache();
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(facts, pieces =>
+        {
+            DimLine[] sources = [.. pieces.Select(Prepare)];
+            DimLine[] neighbours = [.. sources];
+            for (int i = 0; i < sources.Length; i++)
+            {
+                ReferenceLedger.LedgerPiece piece = pieces[i];
+                DimLine source = sources[i];
+                sources[i] = cache.Score(piece.Chain, piece.References, () => Measure(source),
+                    measured => DimLineCrowding.RecalculateCrowdingAndCrossings(measured, neighbours, []));
+            }
+            return sources;
+        });
+
+        Assert.Equal(1, plan.RemovedSegments);
+        Assert.Equal([0, 0, 1], plan.Pieces.Select(static piece => piece.Chain));
+        Assert.Equal(4, cache.Full);
+        Assert.True(cache.Reused > 0);
+        DimLine[] finalNeighbours = [.. plan.Pieces.Select(Prepare)];
+        foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
+        {
+            DimLine expected = DimLineCrowding.RecalculateCrowdingAndCrossings(Measure(Prepare(piece)), finalNeighbours, []);
+            DimLine actual = Assert.IsType<DimLine>(piece.Source);
+            Assert.Equal(expected.Score, actual.Score);
+            Assert.Equal(expected.ReferenceAlongFt, actual.ReferenceAlongFt);
+            Assert.Equal(expected.ReferenceFaces, actual.ReferenceFaces);
+        }
+
+        static ChainFact Fact(int chain, double perp, double[] positions) => new(chain, false, 1, 0, perp,
+            [.. positions.Select(position => new WitnessFact(position, -100, 100, (long)position, WitnessHost.Along))], [], 3000, string.Empty, 0);
+
+        DimLine Prepare(ReferenceLedger.LedgerPiece piece)
+        {
+            double[] positions = [.. piece.References.Select(index => facts[piece.Chain].Witnesses[index].AlongMm)];
+            return MergeAxisScoreTests.Line(piece.Chain + 1, facts[piece.Chain].PerpMm) with
+            {
+                AlongMin = MergeAxisScoreTests.Mm(positions[0]),
+                AlongMax = MergeAxisScoreTests.Mm(positions[^1]),
+                ReferenceAlongFt = [.. positions.Select(MergeAxisScoreTests.Mm)],
+                ReferenceFaces = [.. piece.References.Select(index => new FaceKey(piece.Chain + 1, index, 0, 0))],
+            };
+        }
+
+        static DimLine Measure(DimLine source)
+        {
+            double[] positions = [.. source.ReferenceAlongFt.Select(static along => along * 304.8)];
+            DimLine measured = source.WithScore(positions, collisionCount: 0);
+            return measured with { Score = measured.Score!.Value with { Center = source.TraceId == 2 ? 100 : 0 } };
+        }
+    }
+
+    [Fact]
     public void CacheMatchesFullMeasurementThroughDeletionsSplitsAndNeighbourChanges()
     {
         var cache = new RetainedLineScoreCache();

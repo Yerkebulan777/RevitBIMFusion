@@ -1,4 +1,6 @@
-﻿using AutoDimensionModule.Core;
+﻿using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -15,7 +17,7 @@ public sealed class LedgerScoreThresholdTests
             DimensionThresholds.DimLineScoreTieShare = 0;
             ChainFact[] chains = [Chain(0, 0), Chain(1, 1)];
             Assert.All(ReferenceLedger.AssignWitnessOwners(chains)[0], owner => Assert.NotNull(owner));
-            ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+            ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, pieces => [.. pieces.Select(piece => new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 0, 0, []) { Score = chains[piece.Chain].Score })]);
             Assert.Equal(1, Assert.Single(plan.Pieces).Chain);
         }
         finally

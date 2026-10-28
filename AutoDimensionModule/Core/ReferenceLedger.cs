@@ -21,7 +21,10 @@ internal readonly record struct KeptDuplicate(int Chain, int Witness, int Other,
 
 internal static class ReferenceLedger
 {
-    internal sealed record LedgerPiece(int Chain, int[] References);
+    internal sealed record LedgerPiece(int Chain, int[] References)
+    {
+        internal DimLine? Source { get; init; }
+    }
 
     internal sealed record SegmentPlan(LedgerPiece[] Pieces, (int Chain, int Other, string Reason)[] Issues, int RemovedSegments)
     {
@@ -170,8 +173,7 @@ internal static class ReferenceLedger
 
     internal static LedgerOwner?[][] AssignWitnessOwners(IReadOnlyList<ChainFact> chains) => Assign(chains).Owners;
 
-    internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<int, int[], IReadOnlyList<LedgerPiece>, DimLineScore?> scorePiece,
-        Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null)
+    internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null)
     {
         int[][] order = [.. chains.Select(chain => Enumerable.Range(0, chain.Witnesses.Count).OrderBy(i => chain.Witnesses[i].AlongMm).ToArray())];
         bool[][] active = [.. order.Select(indices => Enumerable.Repeat(true, Math.Max(0, indices.Length - 1)).ToArray())];
@@ -181,7 +183,7 @@ internal static class ReferenceLedger
         while (true)
         {
             LedgerPiece[] pieces = BuildPieces();
-            ChainFact[] facts = BuildFacts(pieces, recalculate: true);
+            ChainFact[] facts = BuildFacts(pieces);
             (_, string[][] reasons) = FindSegmentOwners(facts);
             var stars = new List<SegmentStar>();
             for (int i = 0; i < pieces.Length; i++)
@@ -311,7 +313,7 @@ internal static class ReferenceLedger
                 try
                 {
                     LedgerPiece[] trial = BuildPieces();
-                    ChainFact[] trialFacts = BuildFacts(trial, recalculate: true);
+                    ChainFact[] trialFacts = BuildFacts(trial);
                     if (!PreservesMeasurements(trial, trialFacts))
                     {
                         continue;
@@ -371,12 +373,7 @@ internal static class ReferenceLedger
             (int Chain, int Edge) OriginalEdge(int piece, int edge) =>
                 (pieces[piece].Chain, Array.IndexOf(order[pieces[piece].Chain], pieces[piece].References[edge]));
 
-            SegmentPlan Finish()
-            {
-                // Native callbacks also populate the score map used to materialize returned pieces.
-                facts = BuildFacts(pieces, recalculate: true);
-                return new SegmentPlan(pieces, DescribeRemaining(pieces, facts, reasons), removed) { QualityEvaluations = qualityEvaluations };
-            }
+            SegmentPlan Finish() => new(pieces, DescribeRemaining(pieces, facts, reasons), removed) { QualityEvaluations = qualityEvaluations };
         }
 
         string CanonicalKey(int chain, int edge)
@@ -416,14 +413,20 @@ internal static class ReferenceLedger
                 }
             }
 
-            return OrderPieces(chains, pieces);
+            LedgerPiece[] ordered = OrderPieces(chains, pieces);
+            DimLine?[] sources = scorePieces(ordered);
+            for (int i = 0; i < ordered.Length; i++)
+            {
+                ordered[i] = ordered[i] with { Source = sources[i] };
+            }
+            return ordered;
         }
 
-        ChainFact[] BuildFacts(LedgerPiece[] pieces, bool recalculate)
+        ChainFact[] BuildFacts(LedgerPiece[] pieces)
             => [.. pieces.Select(piece => chains[piece.Chain] with
             {
                 Witnesses = [.. piece.References.Select(reference => chains[piece.Chain].Witnesses[reference])],
-                Score = recalculate ? scorePiece(piece.Chain, (int[])piece.References.Clone(), pieces) : chains[piece.Chain].Score,
+                Score = piece.Source?.Score,
             })];
 
         bool PreservesMeasurements(LedgerPiece[] pieces, ChainFact[] facts)

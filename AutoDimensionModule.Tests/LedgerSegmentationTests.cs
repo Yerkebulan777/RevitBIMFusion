@@ -1,4 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
@@ -240,7 +242,7 @@ public sealed class LedgerSegmentationTests
     {
         ChainFact[] chains = [.. Enumerable.Range(0, 9).Select(index => Chain(index, index * 300, 0, 0, 1000))];
         var evaluated = new HashSet<int>();
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score, pieces =>
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score, pieces =>
         {
             int owner = Assert.Single(pieces).Chain;
             evaluated.Add(owner);
@@ -258,7 +260,7 @@ public sealed class LedgerSegmentationTests
     public void CloseSupportChainsStartFromOriginalEdgesAndNeverLoseLockedRepresentatives(int count)
     {
         ChainFact[] chains = [.. Enumerable.Range(0, count).Select(index => Chain(index, index * 500, 0, index * 20, 1000 + index * 20))];
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score,
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score,
             pieces => new PlanKey(pieces.Any(piece => piece.Chain == 1) && pieces.All(piece => piece.Chain != 0 && piece.Chain != 2) ? 0 : 1, 0, 0, 0));
         Assert.Equal(count == 3 ? [1] : [1, 3], plan.Pieces.Select(piece => piece.Chain).Order());
         Assert.Equal(2, plan.RemovedSegments);
@@ -283,7 +285,7 @@ public sealed class LedgerSegmentationTests
     {
         ChainFact[] chains =
         [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 1, 0, 1000), Chain(2, 10000, 0, 2000, 3000), Chain(3, 10500, 1, 2000, 3000)];
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score,
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score,
             _ => throw new InvalidOperationException("Equal score across independent components needs no result-quality tie break."));
         Assert.Equal([1, 3], plan.Pieces.Select(piece => piece.Chain).Order());
         Assert.Equal(0, plan.QualityEvaluations);
@@ -295,7 +297,7 @@ public sealed class LedgerSegmentationTests
     {
         ChainFact[] chains =
         [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 1, 0, 1000), Chain(2, 10000, 0, 2000, 3000), Chain(3, 10500, 0.5, 2000, 3000)];
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score,
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score,
             _ => throw new InvalidOperationException("Unequal unambiguous score priorities need no result-quality tie break."));
         Assert.Equal([1, 3], plan.Pieces.Select(piece => piece.Chain).Order());
         Assert.Equal(0, plan.QualityEvaluations);
@@ -303,28 +305,42 @@ public sealed class LedgerSegmentationTests
     }
 
     [Fact]
-    public void UnknownTrialQualityRetainsAndRestoresCallbackScoresForReturnedPieces()
+    public void UnknownTrialQualityDoesNotReplaySnapshotEvaluation()
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 0, 0, 1000)];
-        IReadOnlyList<ReferenceLedger.LedgerPiece>? lastPieces = null;
-        var scores = new HashSet<string>();
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, references, pieces) =>
+        var evaluations = new Dictionary<IReadOnlyList<ReferenceLedger.LedgerPiece>, int>();
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, pieces =>
         {
-            if (!ReferenceEquals(pieces, lastPieces))
-            {
-                scores.Clear();
-                lastPieces = pieces;
-            }
-            scores.Add($"{chain}:{string.Join(",", references)}");
-            return chains[chain].Score;
+            evaluations[pieces] = evaluations.TryGetValue(pieces, out int count) ? count + 1 : 1;
+            return ScorePieces(chains, pieces, (chain, _, _) => chains[chain].Score);
+        }, _ => null);
+
+        Assert.Equal(2, plan.Pieces.Length);
+        Assert.Equal(0, plan.RemovedSegments);
+        Assert.All(evaluations, entry => Assert.Equal(1, entry.Value));
+    }
+
+    [Fact]
+    public void UnknownTrialQualityReturnsOriginalScoredSources()
+    {
+        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 0, 0, 1000)];
+        DimLine?[]? original = null;
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, pieces =>
+        {
+            DimLine?[] sources = ScorePieces(chains, pieces, (chain, _, _) => chains[chain].Score);
+            original ??= sources;
+            return sources;
         }, _ => null);
         Assert.Equal(2, plan.Pieces.Length);
         Assert.Equal(0, plan.RemovedSegments);
         Assert.Equal(2, plan.QualityEvaluations);
+        Assert.NotEmpty(plan.Issues);
         Assert.All(plan.Issues, issue => Assert.Contains("quality unavailable", issue.Reason));
-        Assert.Equal(plan.Pieces.Select(piece => $"{piece.Chain}:{string.Join(",", piece.References)}"),
-            lastPieces!.Select(piece => $"{piece.Chain}:{string.Join(",", piece.References)}"));
-        Assert.All(plan.Pieces, piece => Assert.Contains($"{piece.Chain}:{string.Join(",", piece.References)}", scores));
+        for (int i = 0; i < plan.Pieces.Length; i++)
+        {
+            Assert.Same(original![i], plan.Pieces[i].Source);
+            Assert.Equal(chains[plan.Pieces[i].Chain].Score, plan.Pieces[i].Source!.Score);
+        }
     }
 
     [Theory]
@@ -339,7 +355,7 @@ public sealed class LedgerSegmentationTests
             second = second with { Witnesses = [.. second.Witnesses.Select(witness => witness with { Host = WitnessHost.Grid })] };
         }
         ChainFact[] chains = [first, second];
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score,
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score,
             _ => throw new InvalidOperationException("Consistent hard priorities must not enter quality competition."));
         Assert.Equal(0, Assert.Single(plan.Pieces).Chain);
         Assert.Equal(0, plan.QualityEvaluations);
@@ -354,7 +370,7 @@ public sealed class LedgerSegmentationTests
         first = first with { Witnesses = [first.Witnesses[0] with { Host = WitnessHost.Grid }, first.Witnesses[1]] };
         second = second with { Witnesses = [second.Witnesses[0], second.Witnesses[1] with { Host = WitnessHost.Grid }] };
         ChainFact[] chains = [first, second];
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score,
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score,
             pieces => new PlanKey(Assert.Single(pieces).Chain == 0 ? 0 : 1, 0, 0, 0));
         Assert.Equal(0, Assert.Single(plan.Pieces).Chain);
         Assert.Equal(2, plan.QualityEvaluations);
@@ -366,7 +382,7 @@ public sealed class LedgerSegmentationTests
         double[] positions = [.. Enumerable.Range(0, 21).Select(index => index * 1000d)];
         ChainFact[] chains = [Chain(0, 0, 0, positions), Chain(1, 500, 0, positions)];
         var owners = new List<int>();
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains, (chain, _, _) => chains[chain].Score, pieces =>
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score, pieces =>
         {
             ReferenceLedger.LedgerPiece owner = Assert.Single(pieces);
             Assert.Equal(21, owner.References.Length);
@@ -380,12 +396,23 @@ public sealed class LedgerSegmentationTests
         AssertCoverageAndNoDuplicates(chains, plan);
     }
 
-    private static ReferenceLedger.SegmentPlan BuildSegments(ChainFact[] chains,
-        Func<int, int[], IReadOnlyList<ReferenceLedger.LedgerPiece>, DimLineScore?> score) =>
-        ReferenceLedger.BuildSegments(chains, score, _ => new PlanKey(0, 0, 0, 0));
+    private static ReferenceLedger.SegmentPlan BuildSegments(ChainFact[] chains, Func<int, int[], IReadOnlyList<ReferenceLedger.LedgerPiece>, DimLineScore?> score, Func<IReadOnlyList<ReferenceLedger.LedgerPiece>, PlanKey?>? evaluate = null) =>
+        ReferenceLedger.BuildSegments(chains, pieces => ScorePieces(chains, pieces, score), evaluate ?? (_ => new PlanKey(0, 0, 0, 0)));
+
+    private static DimLine?[] ScorePieces(ChainFact[] chains, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces, Func<int, int[], IReadOnlyList<ReferenceLedger.LedgerPiece>, DimLineScore?> score) =>
+        [.. pieces.Select(piece => new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 0, 0, [])
+        {
+            Score = score(piece.Chain, piece.References, pieces),
+            ReferenceAlongFt = [.. piece.References.Select(index => chains[piece.Chain].Witnesses[index].AlongMm / 304.8)],
+        })];
 
     private static void AssertCoverageAndNoDuplicates(ChainFact[] chains, ReferenceLedger.SegmentPlan plan)
     {
+        foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
+        {
+            double[] retainedAlong = [.. piece.References.Select(index => chains[piece.Chain].Witnesses[index].AlongMm / 304.8)];
+            Assert.Equal(retainedAlong, Assert.IsType<DimLine>(piece.Source).ReferenceAlongFt);
+        }
         var original = chains.SelectMany((chain, index) => Edges(index, Enumerable.Range(0, chain.Witnesses.Count).ToArray())).ToArray();
         var retained = plan.Pieces.SelectMany(piece => Edges(piece.Chain, piece.References)).ToArray();
         foreach (var measurement in original)

@@ -155,51 +155,12 @@ internal static class DimensionPlacement
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter) RemoveDuplicateSegments(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
     {
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = PrepareRequestsAndFacts(context, perimeterLines, roomLines);
-        IReadOnlyList<ReferenceLedger.LedgerPiece>? snapshot = null;
-        DimLine?[] current = [];
-        DimLine[] currentLines = [];
-        var positions = new Dictionary<(int Chain, string References), int>();
-        var scored = new Dictionary<(int Chain, string References), DimLine>();
         var measurements = new RetainedLineScoreCache();
         var quality = new RetainedPlanQualityCache();
         var qualityTime = new System.Diagnostics.Stopwatch();
         int qualityLayouts = 0;
         int crowding = 0;
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(facts, (chain, indices, pieces) =>
-        {
-            if (!ReferenceEquals(snapshot, pieces))
-            {
-                snapshot = pieces;
-                current = [.. pieces.Select(piece => PrepareRetainedSource(requests[piece.Chain], facts[piece.Chain], piece.References))];
-                currentLines = current.OfType<DimLine>().ToArray();
-                positions.Clear();
-                for (int i = 0; i < pieces.Count; i++)
-                {
-                    positions[(pieces[i].Chain, string.Join(",", pieces[i].References))] = i;
-                }
-
-                scored.Clear();
-            }
-
-            var key = (Chain: chain, References: string.Join(",", indices));
-            if (!positions.TryGetValue(key, out int position))
-            {
-                throw new InvalidOperationException($"Ledger segment ({chain}, {key.References}) is missing from the current snapshot.");
-            }
-
-            if (current[position] is not DimLine source)
-            {
-                return null;
-            }
-            DimLine measured = measurements.Score(chain, indices, () =>
-            {
-                List<PlanLineDimensioner.PickedFace> faces = [.. indices.Select(index => requests[chain].References.Faces[index])];
-                return CompleteRetainedSource(context, source, faces);
-            }, completed => DimLineCrowding.RecalculateCrowdingAndCrossings(completed, currentLines, context.Scoring.GapWalls));
-            crowding++;
-            scored[key] = measured;
-            return measured.Score;
-        }, pieces => quality.Evaluate(pieces, () =>
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(facts, ScorePieces, pieces => quality.Evaluate(pieces, () =>
         {
             qualityTime.Start();
             try
@@ -224,7 +185,7 @@ internal static class DimensionPlacement
         var perimeter = new List<DimLine>();
         foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
         {
-            if (!scored.TryGetValue((piece.Chain, string.Join(",", piece.References)), out DimLine? source))
+            if (piece.Source is not DimLine source)
             {
                 throw new InvalidOperationException($"Не удалось пересчитать оставшиеся грани цепочки #{requests[piece.Chain].Source.TraceId}.");
             }
@@ -260,6 +221,27 @@ internal static class DimensionPlacement
         }
 
         return (rooms, perimeter);
+
+        DimLine?[] ScorePieces(IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
+        {
+            DimLine?[] sources = [.. pieces.Select(piece => PrepareRetainedSource(requests[piece.Chain], facts[piece.Chain], piece.References))];
+            DimLine[] neighbours = sources.OfType<DimLine>().ToArray();
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                if (sources[i] is not DimLine source)
+                {
+                    continue;
+                }
+                ReferenceLedger.LedgerPiece piece = pieces[i];
+                sources[i] = measurements.Score(piece.Chain, piece.References, () =>
+                {
+                    List<PlanLineDimensioner.PickedFace> faces = [.. piece.References.Select(index => requests[piece.Chain].References.Faces[index])];
+                    return CompleteRetainedSource(context, source, faces);
+                }, completed => DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapWalls));
+                crowding++;
+            }
+            return sources;
+        }
     }
 
     private static (PlanKey? Key, int Layouts) EvaluateSegmentQuality(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> original, ChainFact[] facts, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
