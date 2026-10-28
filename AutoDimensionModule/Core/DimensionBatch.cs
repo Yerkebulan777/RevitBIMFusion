@@ -73,8 +73,22 @@ public static class DimensionBatch
                 .Where(static item => item.Row.Status == "pending")];
             if (pending.Length > 1)
             {
-                int[] counts = [.. pending.Select(item =>
-                    new FilteredElementCollector(doc, ElementIdHelper.Create(item.Row.Id)).GetElementCount())];
+                // Counts cover every visible element; ties keep the lowest view id.
+                int[] counts = new int[pending.Length];
+                string?[] countErrors = new string?[pending.Length];
+                for (int i = 0; i < pending.Length; i++)
+                {
+                    try
+                    {
+                        counts[i] = new FilteredElementCollector(doc, ElementIdHelper.Create(pending[i].Row.Id)).GetElementCount();
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+                    {
+                        counts[i] = -1;
+                        countErrors[i] = ex.Message;
+                    }
+                }
+
                 int best = 0;
                 for (int i = 1; i < counts.Length; i++)
                 {
@@ -88,10 +102,15 @@ public static class DimensionBatch
                 {
                     if (i != best)
                     {
+                        string message = countErrors[i] is { } countError
+                            ? $"Element count unavailable ({countError}); kept view {pending[best].Row.Id}."
+                            : counts[i] != counts[best]
+                                ? $"Not the largest view ({counts[i]} < {counts[best]} elements)."
+                                : $"Tied at {counts[i]} elements; kept lower view id {pending[best].Row.Id}.";
                         views[pending[i].Index] = pending[i].Row with
                         {
                             Status = "skipped",
-                            Message = $"Not the largest view ({counts[i]} < {counts[best]} elements).",
+                            Message = message,
                         };
                     }
                 }
@@ -141,8 +160,9 @@ public static class DimensionBatch
         }
 
         bool complete = attempted > 0 && failed == 0;
-        return new DimensionResult(complete, attempted == 0 ? "No suitable floor plans."
-            : $"Views attempted {attempted}, complete {attempted - failed}, failed/partial {failed}.");
+        string summary = attempted == 0 ? "No suitable floor plans."
+            : $"Views attempted {attempted}, complete {attempted - failed}, failed/partial {failed}.";
+        return new DimensionResult(complete, largestViewOnly ? summary + " Largest-view-only mode." : summary);
 
         void WriteReport()
         {
@@ -151,7 +171,7 @@ public static class DimensionBatch
             text.AppendLine($"Revit: {doc.Application.VersionNumber}; AutoDimensionModule: {typeof(DimensionBatch).Assembly.GetName().Version}  ");
             text.AppendLine($"Settings: {DimensionAlgorithmSettings.FilePath}  ");
             text.AppendLine($"Settings SHA256: {settingsHash}  ");
-            text.AppendLine($"Replace foreign dimensions: {replaceForeignDimensions}; Analysis: {settings.AnalysisEnabled}  ");
+            text.AppendLine($"Replace foreign dimensions: {replaceForeignDimensions}; Largest view only: {largestViewOnly}; Analysis: {settings.AnalysisEnabled}  ");
             text.AppendLine("Each attempted view is rolled back. No RVT is saved. Quality metrics are in view logs and optional analysis reports.\n");
             MarkdownTable.AppendHeader(text, "View ID", "View", "Status", "ms", "Message", "Log");
             foreach (ViewRun row in views)
