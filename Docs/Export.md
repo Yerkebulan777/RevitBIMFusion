@@ -38,7 +38,7 @@ Ribbon «EXPORT» (PDF, DWG, NWC, IFC, DATA) или Worker TaskFile → `ExportC
 `Error == null` означает полный пакет, иначе сохраняется причина первой ошибки, а последующие листы не обрабатываются.
 PDF объединяется только после полной печати; сведения об ошибке печати в merge не передаются.
 
-1. **Создание каталога назначения:** `DirectoryLocator.EnsureCreated`.
+1. **Создание каталога назначения:** `Directory.CreateDirectory`.
 2. **Сбор и валидация листов (`SheetModelHelper.GetSheetModels`):**
    - Лист виден в текущей Browser Organization, печатный (`CanBePrinted`), не placeholder, содержит штамп (title block).
    - Номер листа < 1000.

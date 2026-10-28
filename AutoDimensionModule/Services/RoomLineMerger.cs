@@ -63,7 +63,8 @@ internal static class RoomLineMerger
         List<DimLine> lines = [.. visible.Select(context.PrepareAndScoreLine)];
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
             "Factors (higher is better): line g=front gap o=own wall a=area c=center d=density k=collisions Proportion=clearance ratio Length=length TextMargin=text margin crowd=crowding penalty DensityRows=rows (not in total); "
-            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements) WallBetween=walls between Unique=unique result faces Duplicates=duplicate faces and segments (included once); best total first, upper bounds d=1 k=1 TextMargin=1 crowd=0 Unique=1");
+            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements) WallBetween=walls between Unique=unique result faces Duplicates=duplicate faces and segments (included once); best total first, upper bounds d=1 k=1 TextMargin=1 crowd=0 Unique=1; "
+            + "stay reasons: offset=distance between parallel lines over limit, gap=ends further apart than limit, wall=no shared wall axis, line-score/pair-score/merge-score=score below minimum, upper-bound=pruned by optimistic bound; a line row shows count per reason and the nearest miss");
         var counts = new MergeCounts(exhaustive);
         while (FindBestMerge(lines, context, counts) is JoinOption best)
         {
@@ -82,6 +83,7 @@ internal static class RoomLineMerger
 
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
             $"Merge evaluations: cheap {counts.Cheap}, full {counts.Full}, reused 0, proven pruned {counts.Pruned}; source full {visible.Count}");
+        LogFinalStays(lines, counts);
         if (DimLineJournal.IsDebugEnabled(DimStep.Analysis))
         {
             for (int i = 0; i < lines.Count; i++)
@@ -102,6 +104,7 @@ internal static class RoomLineMerger
 
     private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
     {
+        counts.StartPass();
         var index = new PlanXyIndex(MergeEnvelopeFt);
         var faces = new FaceUsage();
         var supports = new SupportUsage();
@@ -157,8 +160,7 @@ internal static class RoomLineMerger
             }
             else if (join.Why.Length > 0)
             {
-                DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-                    "#" + lines[candidate.Head].TraceId + "+#" + lines[candidate.Partner].TraceId + " stay " + join.Why);
+                counts.NoteStay(lines[candidate.Head].TraceId, lines[candidate.Partner].TraceId, join.Why);
             }
         }
 
@@ -182,8 +184,7 @@ internal static class RoomLineMerger
                     {
                         if (join.Why.Length > 0)
                         {
-                            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-                                "#" + lines[head].TraceId + "+#" + lines[partner].TraceId + " stay " + join.Why);
+                            counts.NoteStay(lines[head].TraceId, lines[partner].TraceId, join.Why);
                         }
                         continue;
                     }
@@ -193,8 +194,7 @@ internal static class RoomLineMerger
                     if (!counts.Exhaustive && GetScoreRejectionReason(upper, pairUpper) is string why)
                     {
                         counts.Pruned++;
-                        DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-                            "#" + lines[head].TraceId + "+#" + lines[partner].TraceId + " stay upper-bound " + why);
+                        counts.NoteStay(lines[head].TraceId, lines[partner].TraceId, "upper-bound " + why);
                         continue;
                     }
 
@@ -233,7 +233,127 @@ internal static class RoomLineMerger
         internal int Cheap { get; set; }
         internal int Full { get; set; }
         internal int Pruned { get; set; }
+        internal List<(int First, int Second, string Why)> Stays { get; } = [];
+
+        private readonly HashSet<(int First, int Second, string Why)> _stayKeys = [];
+
+        internal void StartPass()
+        {
+            Stays.Clear();
+            _stayKeys.Clear();
+        }
+
+        internal void NoteStay(int first, int second, string why)
+        {
+            // Perpendicular lines are neighbours in the square index only; they can never merge.
+            if (why.StartsWith("par ", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (_stayKeys.Add((first, second, why)))
+            {
+                Stays.Add((first, second, why));
+            }
+        }
     }
+
+    // Only the last pass survives the loop, so log its refusals once and summarize the outcome per line.
+    private static void LogFinalStays(List<DimLine> lines, MergeCounts counts)
+    {
+        foreach ((int first, int second, string why) in counts.Stays)
+        {
+            DimLineJournal.LogStageMessage(
+                DimLineStyles.CrossMerge, "#" + first + "+#" + second + " stay " + why);
+        }
+
+        var tallies = new Dictionary<int, Dictionary<string, StayTally>>();
+        foreach ((int first, int second, string why) in counts.Stays)
+        {
+            AddStayTally(tallies, first, why);
+            AddStayTally(tallies, second, why);
+        }
+
+        foreach (DimLine line in lines)
+        {
+            string stay = tallies.TryGetValue(line.TraceId, out Dictionary<string, StayTally>? reasons)
+                ? FormatStay(reasons)
+                : "0: no pairs";
+            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                "#" + line.TraceId + " stay " + stay + " "
+                + DimLineLogText.FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset));
+        }
+    }
+
+    // Nearest miss per reason, so one row answers why a line stayed and by how much.
+    private static void AddStayTally(Dictionary<int, Dictionary<string, StayTally>> tallies, int trace, string why)
+    {
+        if (!tallies.TryGetValue(trace, out Dictionary<string, StayTally>? reasons))
+        {
+            reasons = [];
+            tallies[trace] = reasons;
+        }
+
+        string code = StayCode(why);
+        (string detail, double miss) = NearestMiss(why);
+        reasons[code] = reasons.TryGetValue(code, out StayTally seen) && seen.Miss <= miss
+            ? seen with { Count = seen.Count + 1 }
+            : new StayTally(1, detail, miss);
+    }
+
+    private static string FormatStay(Dictionary<string, StayTally> reasons)
+        => reasons.Values.Sum(static tally => tally.Count) + ": " + string.Join(", ", reasons
+            .OrderByDescending(static pair => pair.Value.Count)
+            .ThenBy(static pair => pair.Key, StringComparer.Ordinal)
+            .Select(static pair => pair.Key + " " + pair.Value.Count
+                + (pair.Value.Detail.Length == 0 ? string.Empty : " (" + pair.Value.Detail + ")")));
+
+    internal static string StayCode(string why)
+    {
+        string text = StripUpperBound(why);
+        int space = text.IndexOf(' ');
+        string head = space < 0 ? text : text[..space];
+        return head switch
+        {
+            "perp" => "offset",
+            "along" => "gap",
+            "axis" or "shift" => "wall",
+            _ => head,
+        };
+    }
+
+    private static string StripUpperBound(string why)
+        => why.StartsWith("upper-bound ", StringComparison.Ordinal) ? why["upper-bound ".Length..] : why;
+
+    // "perp 2470>1250" → ("2470>1250", 1220); "axis ..." → ("", +inf)
+    internal static (string Detail, double Miss) NearestMiss(string why)
+    {
+        string text = StripUpperBound(why);
+        int space = text.IndexOf(' ');
+        if (space < 0)
+        {
+            return (string.Empty, double.MaxValue);
+        }
+
+        int end = text.IndexOf(' ', space + 1);
+        string token = end < 0 ? text[(space + 1)..] : text[(space + 1)..end];
+        int mark = token.IndexOf('>');
+        if (mark < 0)
+        {
+            mark = token.IndexOf('<');
+        }
+
+        if (mark <= 0
+            || !double.TryParse(token[..mark], NumberStyles.Float, CultureInfo.InvariantCulture, out double got)
+            || !double.TryParse(token[(mark + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out double limit))
+        {
+            return (string.Empty, double.MaxValue);
+        }
+
+        return (token, token[mark] == '>' ? got - limit : limit - got);
+    }
+
+    private readonly record struct StayTally(int Count, string Detail, double Miss);
 
     private readonly record struct MergeCandidate(int Head, int Partner, Join Join, DimPairScore Pair, double UpperBound);
 

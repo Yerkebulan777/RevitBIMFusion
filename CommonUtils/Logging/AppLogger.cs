@@ -21,7 +21,7 @@ public sealed class AppLogger : IDisposable
     {
         FilePath = directory ?? throw new ArgumentNullException(nameof(directory));
         FileCleaner.DeleteExistsFile(directory);
-        _ = DirectoryLocator.EnsureCreated(Path.GetDirectoryName(directory) ?? string.Empty);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(directory) ?? string.Empty);
     }
 
 

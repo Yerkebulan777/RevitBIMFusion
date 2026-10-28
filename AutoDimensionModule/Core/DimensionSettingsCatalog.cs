@@ -156,10 +156,6 @@ internal static class DimensionSettingsCatalog
 
     public static bool IsRoomStep(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group == StageGroup.Room;
 
-    internal static bool IsJournalOnly(DimStep step) => GetStage(step).JournalOnly;
-
-    public static string GetStageTitle(DimStep step) => GetStage(step).Title;
-
     public static string GetStageLogTitle(DimStep step) => step switch
     {
         DimStep.Contour => "contour",
@@ -181,8 +177,6 @@ internal static class DimensionSettingsCatalog
         DimStep.CornerJoin => "corner join",
         _ => step.ToString(),
     };
-
-    public static string GetStageDescription(DimStep step) => GetStage(step).Description;
 
     private static DimStep[] GetStepsInGroup(StageGroup group) => [.. Stages.Where(stage => stage.Group == group).OrderBy(stage => GetStageNumber(stage.Step)).Select(static stage => stage.Step)];
 

@@ -34,7 +34,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             string? error = null;
 
-            VirtualPrinterBase printer = queue.Printer;
+            Pdf24VirtualPrinter printer = queue.Printer;
 
             string tempDir = DirectoryLocator.CreateTempDirectory();
             PrintManagerState? printSettings = PrintManagerState.TryCapture(uidoc.Document, logger);
@@ -96,7 +96,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private static void SetupPrintManager(Document doc, VirtualPrinterBase printer, string tempDir)
+    private static void SetupPrintManager(Document doc, Pdf24VirtualPrinter printer, string tempDir)
     {
         PrintManager printManager = doc.PrintManager;
 

@@ -76,7 +76,7 @@ public sealed class DimensionVisibilityTests
             settings.RoomCategoryShown = true;
             Assert.True(settings.TrySave(path));
             DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-            Assert.Equal(!DimensionSettingsCatalog.IsJournalOnly(step) && loaded.IsEnabled(step), loaded.Shown[step]);
+            Assert.Equal(!DimensionSettingsCatalog.GetStage(step).JournalOnly && loaded.IsEnabled(step), loaded.Shown[step]);
             Assert.Equal(row.Shown, loaded.Shown[step]);
             Assert.True(loaded.RoomCategoryShown);
             Assert.False(loaded.DimensionsCategoryShown);

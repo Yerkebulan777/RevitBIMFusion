@@ -27,7 +27,7 @@ public static class LogManager
         string safeName = $"{fileName} {commandText}".GetSafeFileName();
         string logPath = Path.Combine(logFolder, safeName + ".log");
 
-        _ = DirectoryLocator.EnsureCreated(logFolder);
+        _ = Directory.CreateDirectory(logFolder);
         MinimumLevel = LogLevel.Information;
         AppLogger? previous = Interlocked.Exchange(ref _logger, null);
         previous?.Dispose();

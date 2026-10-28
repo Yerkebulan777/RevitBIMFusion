@@ -13,7 +13,7 @@ public abstract class SheetProcessorBase(ILogger logger) : IExportProcessor
 
     public virtual ExportResult Execute(UIDocument uidoc, ExportRequest request)
     {
-        string exportDirectory = DirectoryLocator.EnsureCreated(request.ExportDirectory);
+        string exportDirectory = request.ExportDirectory;
         logger.LogInformation("Exporting sheets to {ExportDirectory}", exportDirectory);
 
         List<SheetModel> sheets = [.. SheetModelHelper.GetSheetModels(uidoc.Document)];

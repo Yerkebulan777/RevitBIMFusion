@@ -92,7 +92,7 @@ public sealed class MarkdownDocument
         string? directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
         {
-            _ = DirectoryLocator.EnsureCreated(directory);
+            _ = Directory.CreateDirectory(directory);
         }
 
         string temp = path + ".tmp";

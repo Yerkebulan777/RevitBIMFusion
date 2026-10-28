@@ -10,7 +10,7 @@ public class DimensionStageTableTests
     {
         DimStep step = Enum.Parse<DimStep>("Planning");
         Assert.Equal("14", DimensionSettingsCatalog.GetStageNumber(step));
-        Assert.Equal("Размещение размерных линий", DimensionSettingsCatalog.GetStageTitle(step));
+        Assert.Equal("Размещение размерных линий", DimensionSettingsCatalog.GetStage(step).Title);
         Assert.False(DimensionSettingsCatalog.IsMovable(step));
         Assert.True(DimensionAlgorithmSettings.CreateDefault().IsEnabled(step));
         string[] names = [nameof(DimensionThresholds.PlanAxisRows), nameof(DimensionThresholds.PlanMaxPasses),
@@ -49,9 +49,9 @@ public class DimensionStageTableTests
     {
         DimStep step = DimStep.Creation;
         Assert.Equal("15", DimensionSettingsCatalog.GetStageNumber(step));
-        Assert.Equal("Создание размеров", DimensionSettingsCatalog.GetStageTitle(step));
+        Assert.Equal("Создание размеров", DimensionSettingsCatalog.GetStage(step).Title);
         Assert.False(DimensionSettingsCatalog.IsMovable(step));
-        Assert.True(DimensionSettingsCatalog.IsJournalOnly(step));
+        Assert.True(DimensionSettingsCatalog.GetStage(step).JournalOnly);
         Assert.True(DimensionAlgorithmSettings.CreateDefault().IsEnabled(step));
         ThresholdInfo info = DimensionSettingsCatalog.Items.Single(info => info.Name == nameof(DimensionThresholds.DimensionLineOverhangMm));
         Assert.Equal([step], info.Steps);
@@ -85,7 +85,7 @@ public class DimensionStageTableTests
         Assert.Equal([DimStep.CrossMerge], DimensionSettingsCatalog.PlanSteps);
         Assert.Equal(3, (int)DimStep.Faces);
         Assert.Equal(4, (int)DimStep.Finish);
-        Assert.True(DimensionSettingsCatalog.IsJournalOnly(DimStep.Faces));
+        Assert.True(DimensionSettingsCatalog.GetStage(DimStep.Faces).JournalOnly);
         Assert.False(DimensionSettingsCatalog.IsMovable(DimStep.DupRef));
     }
 }

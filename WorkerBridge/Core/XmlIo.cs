@@ -100,7 +100,7 @@ public static class ResultFileWriter
         string directory = Path.GetDirectoryName(resultFilePath)
             ?? throw new InvalidDataException("ResultFile path must include a directory.");
 
-        _ = DirectoryLocator.EnsureCreated(directory);
+        _ = Directory.CreateDirectory(directory);
 
         string tmpPath = resultFilePath + ".tmp";
         XDocument document = CreateDocument(result);

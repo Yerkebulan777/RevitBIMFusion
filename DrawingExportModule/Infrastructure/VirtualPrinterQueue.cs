@@ -10,19 +10,19 @@ namespace DrawingExportModule.Infrastructure;
 internal sealed class VirtualPrinterQueue : IDisposable
 {
     private static readonly TimeSpan PrinterAcquireTimeout = TimeSpan.FromMinutes(5);
-    private readonly (VirtualPrinterBase Printer, Mutex Mutex)[] _slots;
+    private readonly (Pdf24VirtualPrinter Printer, Mutex Mutex)[] _slots;
     private readonly int _acquiredIndex;
     private bool _disposed;
 
-    public VirtualPrinterBase Printer => _slots[_acquiredIndex].Printer;
+    public Pdf24VirtualPrinter Printer => _slots[_acquiredIndex].Printer;
 
-    private VirtualPrinterQueue((VirtualPrinterBase Printer, Mutex Mutex)[] slots, int acquiredIndex)
+    private VirtualPrinterQueue((Pdf24VirtualPrinter Printer, Mutex Mutex)[] slots, int acquiredIndex)
     {
         _slots = slots;
         _acquiredIndex = acquiredIndex;
     }
 
-    private static VirtualPrinterBase[] GetInstalledPrinters(ILogger logger, bool standardOnly)
+    private static Pdf24VirtualPrinter[] GetInstalledPrinters(ILogger logger, bool standardOnly)
     {
         try
         {
@@ -56,7 +56,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
     public static VirtualPrinterQueue? TryAcquire(ILogger logger, bool standardOnly, out string failureReason)
     {
-        VirtualPrinterBase[] installed = GetInstalledPrinters(logger, standardOnly);
+        Pdf24VirtualPrinter[] installed = GetInstalledPrinters(logger, standardOnly);
 
         if (installed.Length == 0)
         {
@@ -69,7 +69,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
 
         int startIndex = new Random().Next(installed.Length);
 
-        (VirtualPrinterBase Printer, Mutex Mutex)[] slots =
+        (Pdf24VirtualPrinter Printer, Mutex Mutex)[] slots =
         [
             .. Enumerable.Range(0, installed.Length)
                 .Select(i => installed[(startIndex + i) % installed.Length])

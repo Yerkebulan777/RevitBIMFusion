@@ -24,18 +24,18 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Order => DimensionSettingsCatalog.GetStageNumber(Step);
 
-    public string Name => DimensionSettingsCatalog.GetStageTitle(Step);
+    public string Name => DimensionSettingsCatalog.GetStage(Step).Title;
 
     public string DebugTip => Step switch
     {
-        _ when DimensionSettingsCatalog.IsJournalOnly(Step) => "Режим отладки этапа: писать подробный лог. Диагностические линии не рисуются",
+        _ when DimensionSettingsCatalog.GetStage(Step).JournalOnly => "Режим отладки этапа: писать подробный лог. Диагностические линии не рисуются",
         DimStep.DupRef => "Режим отладки этапа: рисовать линии, у которых все размерные грани повторяются у других линий, включая удаляемые, и писать причины удаления. Отбор работает и без отладки",
         _ => "Режим отладки этапа: рисовать диагностические линии и писать подробный лог независимо от видимости",
     };
 
     public string ShownTip => Step switch
     {
-        _ when DimensionSettingsCatalog.IsJournalOnly(Step) => "Недоступно: этап пишет только журнал, диагностические линии не рисуются",
+        _ when DimensionSettingsCatalog.GetStage(Step).JournalOnly => "Недоступно: этап пишет только журнал, диагностические линии не рисуются",
         DimStep.DupRef => "Показывать линии, у которых все размерные грани повторяются у других линий, включая удалённые",
         DimStep.Planning => "Показывать изменённые линии после подбора положения для текста",
         DimStep.Dimensions => "Показывать оставшиеся линии после удаления дублей граней",
@@ -44,7 +44,7 @@ public sealed class StepRow : INotifyPropertyChanged
         _ => "Показывать слой после прогона",
     };
 
-    public string Description => DimensionSettingsCatalog.GetStageDescription(Step);
+    public string Description => DimensionSettingsCatalog.GetStage(Step).Description;
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
@@ -206,7 +206,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         }
     }
 
-    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => DimensionSettingsCatalog.GetStageNumber(step) + " " + DimensionSettingsCatalog.GetStageTitle(step)));
+    public string StepsText => "Шаги: " + string.Join(" · ", Info.Steps.Select(static step => DimensionSettingsCatalog.GetStageNumber(step) + " " + DimensionSettingsCatalog.GetStage(step).Title));
 
     public string RangeText
     {

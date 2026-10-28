@@ -29,7 +29,7 @@ internal static class RoomBoundaryPipeline
             }
 
             (lines, perimeter) = DimensionRunProfile.MeasureDuration(
-                DimensionSettingsCatalog.GetStageTitle(step.Step),
+                DimensionSettingsCatalog.GetStage(step.Step).Title,
                 () => step.Step switch
                 {
                     DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.MergeAcrossRooms([.. lines, .. perimeter], context)),

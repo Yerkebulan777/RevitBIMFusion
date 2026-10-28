@@ -7,7 +7,6 @@ using CommonUtils.Logging;
 using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Globalization;
 
 namespace AutoDimensionModule.Core;
 
@@ -168,13 +167,13 @@ public static class PlanDimensionCoordinator
 
         string reason = removal.Similar ? "similar line, winner has all faces"
             : removal.SameFaces ? "same faces, lower total score" : "fewer faces covered by parts of several lines";
-        string total = lines[index].Score!.Value.Total.ToString("G17", CultureInfo.InvariantCulture);
+        string total = DimLineScore.FormatValue(lines[index].Score!.Value.Total);
         string covering = string.Join("; ", removal.CoveringLines.Select(DescribeCoveringLine));
         DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[index].TraceId + " remove: " + reason + " L=" + total + "; " + covering);
 
         string DescribeCoveringLine(int other)
         {
-            string score = lines[other].Score!.Value.Total.ToString("G17", CultureInfo.InvariantCulture);
+            string score = DimLineScore.FormatValue(lines[other].Score!.Value.Total);
             return "#" + lines[other].TraceId + " L=" + score;
         }
     }
@@ -248,7 +247,7 @@ public static class PlanDimensionCoordinator
                     {
                         if (step.Enabled)
                         {
-                            DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStageTitle(step.Step), () => geometry.LoadWalls(doc, hosts));
+                            DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(step.Step).Title, () => geometry.LoadWalls(doc, hosts));
                             DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, perimeterLines);
                         }
                     }
@@ -261,11 +260,11 @@ public static class PlanDimensionCoordinator
                         "Room lines",
                         () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, scoring));
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
-                        DimensionSettingsCatalog.GetStageTitle(DimStep.DupRef),
+                        DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
                         () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
                     LogLinesFingerprint(roomLines, perimeterLines);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
-                        DimensionSettingsCatalog.GetStageTitle(DimStep.Dimensions),
+                        DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
                         () => DimensionPlacement.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
                 }
                 hosts.DropSolids();
@@ -274,7 +273,7 @@ public static class PlanDimensionCoordinator
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {
                     (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0, ConflictReport forecastConflicts) = DimensionRunProfile.MeasureDuration(
-                        DimensionSettingsCatalog.GetStageTitle(DimStep.Planning),
+                        DimensionSettingsCatalog.GetStage(DimStep.Planning).Title,
                         () => DimensionPlan.OptimizeLinePositions(doc, placementContext, perimeterLines, roomLines));
                     planForecast = new PlanVerification.Forecast(forecastKey, forecastLabels, r0, forecastConflicts);
                     DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, roomLines, perimeterLines);

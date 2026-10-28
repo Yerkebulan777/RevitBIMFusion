@@ -4,6 +4,8 @@ Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `Aut
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 
+CommonUtils: directory creation uses `Directory.CreateDirectory` directly; the public `DirectoryLocator.EnsureCreated` forwarding method was removed. AutoDIM stage metadata is read through `DimensionSettingsCatalog.GetStage(step)`. PDF24 printer settings live in the concrete `Pdf24VirtualPrinter`.
+
 ## Composition Root
 
 `AppServices.Initialize()` — явная регистрация, без DI-контейнера. Handler — на каждый вызов; координаторы и процессоры переиспользуются. Команды в `ResolveHelper.BeginAssemblyResolveScope` (Revit 2023+).

@@ -97,13 +97,10 @@ public static class DirectoryLocator
     }
 
 
-    public static string EnsureCreated(string path) => Directory.CreateDirectory(path).FullName;
-
-
     public static string CreateTempDirectory()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"RBF-{Guid.NewGuid():N}");
-        return EnsureCreated(tempDir);
+        return Directory.CreateDirectory(tempDir).FullName;
     }
 
 

@@ -118,7 +118,7 @@ public sealed class MergeAxisWallTests
         List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 100), Line(2, 200)],
             Context(new DimensionReferenceCounter(), own: [Wall(-10000, 1)]));
         Assert.Equal(2, result.Count);
-        string stay = DimLineJournal.Lines.First(text => text.Contains("stay"));
+        string stay = DimLineJournal.Lines.First(text => text.Contains("stay axis"));
         Assert.Contains("axis 200 [wall-axis", stay);
         Assert.Contains("axis 150 [wall-axis", stay);
         Assert.Contains("axis 100 [wall-axis", stay);

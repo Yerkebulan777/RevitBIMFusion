@@ -22,13 +22,6 @@ internal static class DimLineLogText
 
     internal static bool IsCardinal(XYZ vector) => GetCardinalDirectionIndex(vector) >= 0;
 
-    internal static string FormatNormal(XYZ vector) => FormatDirection(vector, "+X", "-X", "+Y", "-Y");
-
-    internal static string FormatOpposingShifts(XYZ loser, int loserMm, XYZ winner, int winnerMm, string cmp)
-        => FormatNormal(loser) + ":" + FormatDistanceLimit(loserMm) + cmp + FormatNormal(winner) + ":" + FormatDistanceLimit(winnerMm);
-
-    private static string FormatDistanceLimit(int mm) => mm == int.MaxValue ? "max" : mm.ToString(CultureInfo.InvariantCulture);
-
     private static string FormatDirection(XYZ vector, string plusX, string minusX, string plusY, string minusY)
         => GetCardinalDirectionIndex(vector) switch
         {

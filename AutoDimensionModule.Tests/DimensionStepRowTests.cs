@@ -85,10 +85,10 @@ public sealed class DimensionStepRowTests
             Assert.False(row.Shown);
 
             row.DebugEnabled = true;
-            Assert.Equal(!DimensionSettingsCatalog.IsJournalOnly(step), row.CanShow);
+            Assert.Equal(!DimensionSettingsCatalog.GetStage(step).JournalOnly, row.CanShow);
             Assert.False(row.Shown);
             row.Shown = true;
-            Assert.Equal(!DimensionSettingsCatalog.IsJournalOnly(step), row.Shown);
+            Assert.Equal(!DimensionSettingsCatalog.GetStage(step).JournalOnly, row.Shown);
 
             notifications.Clear();
             row.DebugEnabled = false;

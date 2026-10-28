@@ -1,13 +1,15 @@
+using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using System.Diagnostics;
 
 namespace DrawingExportModule.Infrastructure.Printers;
 
-internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
+internal sealed class Pdf24VirtualPrinter
 {
     private const string ServiceRoot = @"SOFTWARE\PDF24\Services\";
     private const string OwnerPidValue = "RbfOwnerPid";
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger("DrawingExportModule.Infrastructure.Printers.VirtualPrinterBase");
     private static readonly string[] _managedValues =
     [
         "Handler", "AutoSaveDir", "AutoSaveShowProgress", "AutoSaveOverwriteFile", "AutoSaveUseFileChooser",
@@ -16,7 +18,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
 
     private Dictionary<string, (object Value, RegistryValueKind Kind)>? _original;
 
-    public override string VirtualPrinterName { get; }
+    public string VirtualPrinterName { get; }
     internal string RegistryPath { get; }
 
     private Pdf24VirtualPrinter(string virtualPrinterName, string serviceName)
@@ -30,7 +32,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
     internal static Pdf24VirtualPrinter Numbered(string virtualPrinterName) => new(virtualPrinterName, virtualPrinterName);
 
 
-    public override void Initialize(string outputDirectory)
+    public void Initialize(string outputDirectory)
     {
         using RegistryKey key = OpenKeyOrThrow(RegistryPath);
 
@@ -54,7 +56,7 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
     }
 
 
-    public override void ResetToDefaults()
+    public void ResetToDefaults()
     {
         if (_original is null)
         {
@@ -143,6 +145,18 @@ internal sealed class Pdf24VirtualPrinter : VirtualPrinterBase
         }
     }
 
+
+    private static RegistryKey OpenKeyOrThrow(string path)
+    {
+        try
+        {
+            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Registry path not accessible: {path}", ex);
+        }
+    }
 
     private static bool IsUnderTemp(string path)
     {

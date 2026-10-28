@@ -69,15 +69,6 @@ public class DimLineLogTextTests
     }
 
     [Fact]
-    public void NormalLabelIdentifiesCardinals()
-    {
-        Assert.Equal("+X", DimLineLogText.FormatNormal(XYZ.BasisX));
-        Assert.Equal("-X", DimLineLogText.FormatNormal(XYZ.BasisX.Negate()));
-        Assert.Equal("+Y", DimLineLogText.FormatNormal(XYZ.BasisY));
-        Assert.Equal("-Y", DimLineLogText.FormatNormal(XYZ.BasisY.Negate()));
-    }
-
-    [Fact]
     public void IdsListsOwnAndAdoptedSorted()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])

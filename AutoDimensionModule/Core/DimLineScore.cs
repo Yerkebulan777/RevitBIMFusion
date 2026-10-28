@@ -65,8 +65,6 @@ internal readonly record struct DimLineScore(
         return 1 - Math.Min(1, Math.Abs(ratioLn - GoldenRatioLn) / (2 * GoldenRatioLn));
     }
 
-    internal static int ClampWallGapMm(int wallGapMm) => wallGapMm == int.MaxValue ? MaxFaceGapMm : wallGapMm;
-
     internal static DimLineScore Calculate(
         int wallGapMm,
         double? isoFtSq,

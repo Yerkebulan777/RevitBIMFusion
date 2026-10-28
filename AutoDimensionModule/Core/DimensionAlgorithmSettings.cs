@@ -102,7 +102,7 @@ internal sealed class DimensionAlgorithmSettings
     }
 
     internal static bool CanShowLayer(DimStep step, bool debugEnabled)
-        => !DimensionSettingsCatalog.IsJournalOnly(step)
+        => !DimensionSettingsCatalog.GetStage(step).JournalOnly
             && debugEnabled;
 
     internal static bool IsLayerShown(IReadOnlyDictionary<DimStep, bool>? shown, DimStep step)
@@ -284,7 +284,7 @@ internal sealed class DimensionAlgorithmSettings
             string? directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
             {
-                _ = DirectoryLocator.EnsureCreated(directory);
+                _ = Directory.CreateDirectory(directory);
             }
 
             document.Save(temp);

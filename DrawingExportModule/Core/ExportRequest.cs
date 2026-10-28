@@ -17,7 +17,7 @@ public sealed record ExportRequest
     /// <summary>Кнопка ленты: только стандартный PDF24 без номера; worker перебирает все PDF-принтеры.</summary>
     public bool StandardPrinterOnly { get; init; }
 
-    public string ExportDirectory => DirectoryLocator.EnsureCreated(ExportDirectoryPath);
+    public string ExportDirectory => Directory.CreateDirectory(ExportDirectoryPath).FullName;
 
     internal string DwgCompleteMarkerPath => Path.Combine(ExportDirectoryPath, ".rbf-dwg-export-complete");
 

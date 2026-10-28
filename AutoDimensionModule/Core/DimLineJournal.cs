@@ -95,7 +95,7 @@ internal static class DimLineJournal
 
         foreach (DimLineSnapshots.Batch batch in _snapshots.WritePendingSnapshots(traceIds))
         {
-            bool journalOnly = DimLineStyles.TryGetStep(batch.Style, out DimStep step) && DimensionSettingsCatalog.IsJournalOnly(step);
+            bool journalOnly = DimLineStyles.TryGetStep(batch.Style, out DimStep step) && DimensionSettingsCatalog.GetStage(step).JournalOnly;
             bool draw = !journalOnly && batch.Style != DimLineStyles.Text;
             bool duplicateStage = batch.Style == DimLineStyles.DupRef;
             bool allLines = batch.Style == DimLineStyles.Weight || duplicateStage;
