@@ -47,6 +47,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     internal int LayoutCacheHits { get; private set; }
 
+    internal int TruncatedLayouts { get; private set; }
+
     internal string[] LastBlocked { get; private set; } = [];
 
     internal (int Chain, int Blocker)[] LastBlockedPairs { get; private set; } = [];
@@ -73,7 +75,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return new PlanScreen(EvaluateGeometry(axes, facts), true);
     }
 
-    internal PlanKey EvaluatePlan(int[] group, int[] choice, bool layout)
+    internal PlanKey EvaluatePlan(int[] group, int[] choice, bool layout, int abortUnresolved = int.MaxValue)
     {
         int[] axes = ResolveAxes(group, choice);
         string id = string.Join(",", axes);
@@ -117,11 +119,19 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         LabelCandidate?[] placements = [];
         IReadOnlyList<LabelTrace>? traces = null;
         int unresolved = 0;
-        LastBlocked = [];
-        LastBlockedPairs = [];
         if (layout && labels.Count > 0)
         {
-            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes);
+            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes, abortUnresolved: abortUnresolved);
+            if (result.Truncated)
+            {
+                TruncatedLayouts++;
+                _layout.Stop();
+                // U — первый критерий PlanKey, а отсечение сработало по доказанно неразмещаемым подписям:
+                // настоящий U не меньше, план уже не обгонит лучший. Кешировать и считать конфликты не нужно.
+                // Диагностика последнего полного расчёта остаётся: усечённый план отброшен и не должен её затирать.
+                return geometry with { U = result.UnresolvedCount };
+            }
+
             unresolved = result.UnresolvedCount;
             final = LabelForecast.BuildCandidates(result.Plans, snapshots);
             placements = result.Placements;
@@ -134,6 +144,11 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
                     shift += (placed.Position - snapshots[i].Position).Length / labels[i].RowPitch;
                 }
             }
+        }
+        else
+        {
+            LastBlocked = [];
+            LastBlockedPairs = [];
         }
 
         _layout.Stop();

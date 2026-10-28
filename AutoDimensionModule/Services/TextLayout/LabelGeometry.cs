@@ -7,9 +7,12 @@ internal static class LabelGeometry
 {
     private const double Tolerance = 1e-9;
 
-    internal static bool Conflicts(LabelCandidate first, LabelCandidate second)
+    internal static bool Conflicts(LabelCandidate first, LabelCandidate second) =>
+        Conflicts(first, second, first.Envelope, second.Envelope);
+
+    internal static bool Conflicts(LabelCandidate first, LabelCandidate second, XyBox firstEnvelope, XyBox secondEnvelope)
     {
-        if (!first.Envelope.Expand(Tolerance).Intersects(second.Envelope))
+        if (!firstEnvelope.Expand(Tolerance).Intersects(secondEnvelope))
         {
             return false;
         }

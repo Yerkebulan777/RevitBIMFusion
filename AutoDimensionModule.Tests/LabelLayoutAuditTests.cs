@@ -87,6 +87,23 @@ public sealed class LabelLayoutAuditTests
     }
 
     [Fact]
+    public void UnresolvedAbortStopsLayoutOnlyAboveTheLimit()
+    {
+        LayoutLabel[] labels = [.. Enumerable.Range(0, 60).Select(static i => Short(i, 0, i))];
+        IReadOnlyList<LabelQuad>[] obstacles = [.. labels.Select(static _ => (IReadOnlyList<LabelQuad>)[])];
+        LabelLayoutResult full = LabelBatchLayout.ArrangeLabels(labels, obstacles);
+        LabelLayoutResult aborted = LabelBatchLayout.ArrangeLabels(labels, obstacles, abortUnresolved: 0);
+        LabelLayoutResult within = LabelBatchLayout.ArrangeLabels(labels, obstacles, abortUnresolved: full.UnresolvedCount);
+        Assert.True(aborted.Truncated);
+        Assert.InRange(aborted.UnresolvedCount, 1, full.UnresolvedCount);
+        Assert.False(within.Truncated);
+        Assert.Equal(full.UnresolvedCount, within.UnresolvedCount);
+        // Усечённая раскладка не отдаёт наружу частичный результат: им нельзя пользоваться.
+        Assert.Empty(aborted.Placements);
+        Assert.Empty(aborted.Plans);
+    }
+
+    [Fact]
     public void TextRejectsCountBlockersFromOtherChains()
     {
         LayoutLabel[] labels = [.. Enumerable.Range(0, 60).Select(static i => Short(i, 0, i) with { ChainId = i % 2 })];

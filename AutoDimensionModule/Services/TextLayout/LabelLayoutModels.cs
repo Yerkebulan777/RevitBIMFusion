@@ -110,6 +110,14 @@ internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, Labe
     internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;
 }
 
+// Структурный ключ кандидата задаёт ровно те же классы равенства, что и строковый CandidateKey,
+// но не требует форматирования строки на каждом обращении к кешу.
+internal readonly record struct LabelSlotKey(int Side, int Row, int Step, double AlongShift)
+{
+    internal static LabelSlotKey Of(LabelCandidate candidate) =>
+        new(candidate.Side, candidate.Row, candidate.Step, candidate.AlongShift);
+}
+
 internal enum LabelRejectReason
 {
     None,
@@ -204,11 +212,14 @@ internal sealed record LabelLayoutResult(
     LabelCandidate? [] Placements,
     int UnresolvedCount,
     IReadOnlyList<LabelComponentPlan>? Components = null,
-    long ObstacleChecks = 0,
+    long ObstacleHits = 0,
     int CandidateCount = 0,
     long PlacedConflictChecks = 0,
     int OversizedObstacleCount = 0,
     IReadOnlyList<LabelTrace>? Traces = null)
 {
     internal IReadOnlyList<LabelComponentPlan> Plans => Components ?? [];
+
+    // Отсечённая раскладка: U — только доказанная нижняя граница, план точно не лучше лучшего.
+    internal bool Truncated { get; init; }
 }

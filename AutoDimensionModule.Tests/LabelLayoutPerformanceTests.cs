@@ -17,10 +17,10 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         IReadOnlyList<XyBox> walls = Enumerable.Range(0, count).Select(i => new XyBox(i * 40, 100, i * 40 + 10, 110)).ToArray();
         var watch = Stopwatch.StartNew();
         LabelLayoutResult result = Run(labels, walls);
-        output.WriteLine($"labels={count} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms candidates={result.CandidateCount} static={result.ObstacleChecks} placed={result.PlacedConflictChecks} oversized={result.OversizedObstacleCount}");
+        output.WriteLine($"labels={count} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms candidates={result.CandidateCount} hits={result.ObstacleHits} placed={result.PlacedConflictChecks} oversized={result.OversizedObstacleCount}");
         Assert.Equal(0, result.UnresolvedCount);
         Assert.True(result.CandidateCount <= count * 2, $"Created {result.CandidateCount} candidates for {count} labels");
-        Assert.Equal(0, result.ObstacleChecks);
+        Assert.Equal(0, result.ObstacleHits);
         Assert.Equal(0, result.PlacedConflictChecks);
     }
 
@@ -34,10 +34,10 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
             .Append(new XyBox(-100000, 1000, 100000, 2000)).ToArray();
         var watch = Stopwatch.StartNew();
         LabelLayoutResult result = Run(labels, walls);
-        output.WriteLine($"FIT labels={count} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms created={result.CandidateCount} static={result.ObstacleChecks} placed={result.PlacedConflictChecks}");
+        output.WriteLine($"FIT labels={count} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms created={result.CandidateCount} hits={result.ObstacleHits} placed={result.PlacedConflictChecks}");
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(count, result.CandidateCount);
-        Assert.Equal(0, result.ObstacleChecks);
+        Assert.Equal(0, result.ObstacleHits);
         Assert.Equal(0, result.PlacedConflictChecks);
         Assert.Equal(1, result.OversizedObstacleCount);
         Assert.All(result.Placements, candidate => Assert.False(candidate!.HasLeader));

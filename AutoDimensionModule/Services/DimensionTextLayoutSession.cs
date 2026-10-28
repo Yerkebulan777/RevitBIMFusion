@@ -173,12 +173,12 @@ internal sealed class DimensionTextLayoutSession(
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
         (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
-        _solveCost = DescribeLayoutCost(result.ObstacleChecks, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
+        _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
         return result;
     }
 
-    private static string DescribeLayoutCost(long obstacleRejects, long placedChecks, long candidates, int roomQueries, double roomMs) =>
-        $"obstacle rejects {obstacleRejects}, text checks {placedChecks}, candidates {candidates}, " +
+    private static string DescribeLayoutCost(long obstacleHits, long placedChecks, long candidates, int roomQueries, double roomMs) =>
+        $"obstacle hits {obstacleHits}, text checks {placedChecks}, candidates {candidates}, " +
         $"room queries {roomQueries} ({roomMs.ToString("0", CultureInfo.InvariantCulture)} ms)";
 
     internal void MeasureBandLayoutDurations()
@@ -202,7 +202,7 @@ internal sealed class DimensionTextLayoutSession(
         var times = new List<(double Ms, string Band, int Labels, int Unresolved)>(bands.Count);
         var stopwatch = new System.Diagnostics.Stopwatch();
         (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
-        long obstacleRejects = 0, placedChecks = 0, candidates = 0;
+        long obstacleHits = 0, placedChecks = 0, candidates = 0;
         foreach (var band in bands)
         {
             IReadOnlyList<LayoutLabel> labels = Array.ConvertAll(band.Indexes, index => _pending[index].Label);
@@ -210,7 +210,7 @@ internal sealed class DimensionTextLayoutSession(
             stopwatch.Restart();
             LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
             stopwatch.Stop();
-            obstacleRejects += result.ObstacleChecks;
+            obstacleHits += result.ObstacleHits;
             placedChecks += result.PlacedConflictChecks;
             candidates += result.CandidateCount;
             string name = (band.Key.Room < 0 ? "outside rooms" : band.Key.Room.ToString(CultureInfo.InvariantCulture)) + "/" + band.Key.Axis;
@@ -225,7 +225,7 @@ internal sealed class DimensionTextLayoutSession(
             $"unresolved {times.Sum(static time => time.Unresolved)}; ms per band: median {FormatDuration(CalculatePercentile(0.5))}, p90 {FormatDuration(CalculatePercentile(0.9))}, " +
             $"max {FormatDuration(sorted[^1])}, total {FormatDuration(sorted.Sum())}; slowest: {slowest}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
-        string bandCost = DescribeLayoutCost(obstacleRejects, placedChecks, candidates, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
+        string bandCost = DescribeLayoutCost(obstacleHits, placedChecks, candidates, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), $"Layout cost: whole view - {_solveCost}; bands total - {bandCost}", null);
 
         static string FormatDuration(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);

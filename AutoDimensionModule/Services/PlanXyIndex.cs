@@ -34,16 +34,25 @@ internal sealed class PlanXyIndex(double cellSize)
 {
     private const int MaxCells = 256;
 
+    // Посетитель без бокса и замыкания: обход — самый горячий путь раскладки.
+    internal interface IVisitor
+    {
+        public bool Visit(int id, XyBox box);
+    }
+
     private readonly double _cellSize = Math.Max(cellSize, 1e-6);
     private readonly Dictionary<(long X, long Y), List<int>> _cells = [];
     private readonly Dictionary<int, XyBox> _boxes = [];
     private readonly List<int> _oversized = [];
-    private readonly HashSet<int> _seen = [];
+    // Отметки посещений вместо HashSet: id — плотные индексы, проверка по массиву дешевле хеширования.
+    private int[] _seen = [];
+    private int _stamp;
 
     internal int OversizedCount => _oversized.Count;
 
     internal void Add(int id, XyBox box)
     {
+        EnsureSeen(id);
         box = XyBox.FromUnordered(box.MinX, box.MinY, box.MaxX, box.MaxY);
         _boxes.Add(id, box);
         (long cellMinX, long cellMinY, long cellMaxX, long cellMaxY) = Cells(box);
@@ -95,14 +104,19 @@ internal sealed class PlanXyIndex(double cellSize)
         }
     }
 
-    internal void Visit(XyBox query, Action<int> visitor) =>
-        _ = Visit(query, id =>
-        {
-            visitor(id);
-            return true;
-        });
+    internal void Visit(XyBox query, Action<int> visitor)
+    {
+        var adapter = new ActionVisitor(visitor);
+        _ = Visit(query, ref adapter);
+    }
 
     internal bool Visit(XyBox query, Func<int, bool> visitor)
+    {
+        var adapter = new FuncVisitor(visitor);
+        return Visit(query, ref adapter);
+    }
+
+    internal bool Visit<TVisitor>(XyBox query, ref TVisitor visitor) where TVisitor : struct, IVisitor
     {
         query = XyBox.FromUnordered(query.MinX, query.MinY, query.MaxX, query.MaxY);
         (long cellMinX, long cellMinY, long cellMaxX, long cellMaxY) = Cells(query);
@@ -110,7 +124,7 @@ internal sealed class PlanXyIndex(double cellSize)
         {
             foreach (KeyValuePair<int, XyBox> item in _boxes)
             {
-                if (item.Value.Overlaps(query) && !visitor(item.Key))
+                if (item.Value.Overlaps(query) && !visitor.Visit(item.Key, item.Value))
                 {
                     return false;
                 }
@@ -119,7 +133,7 @@ internal sealed class PlanXyIndex(double cellSize)
             return true;
         }
 
-        _seen.Clear();
+        int stamp = NextStamp();
         for (long x = cellMinX; x <= cellMaxX; x++)
         {
             for (long y = cellMinY; y <= cellMaxY; y++)
@@ -131,7 +145,7 @@ internal sealed class PlanXyIndex(double cellSize)
 
                 foreach (int id in items)
                 {
-                    if (_seen.Add(id) && _boxes[id].Overlaps(query) && !visitor(id))
+                    if (MarkSeen(id, stamp) && _boxes[id].Overlaps(query) && !visitor.Visit(id, _boxes[id]))
                     {
                         return false;
                     }
@@ -141,13 +155,57 @@ internal sealed class PlanXyIndex(double cellSize)
 
         foreach (int id in _oversized)
         {
-            if (_boxes[id].Overlaps(query) && !visitor(id))
+            if (_boxes[id].Overlaps(query) && !visitor.Visit(id, _boxes[id]))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private void EnsureSeen(int id)
+    {
+        if (id >= _seen.Length)
+        {
+            Array.Resize(ref _seen, Math.Max(id + 1, Math.Max(16, _seen.Length * 2)));
+        }
+    }
+
+    private int NextStamp()
+    {
+        if (_stamp == int.MaxValue)
+        {
+            Array.Clear(_seen, 0, _seen.Length);
+            _stamp = 0;
+        }
+
+        return ++_stamp;
+    }
+
+    private bool MarkSeen(int id, int stamp)
+    {
+        if (_seen[id] == stamp)
+        {
+            return false;
+        }
+
+        _seen[id] = stamp;
+        return true;
+    }
+
+    private readonly struct FuncVisitor(Func<int, bool> visitor) : IVisitor
+    {
+        public bool Visit(int id, XyBox box) => visitor(id);
+    }
+
+    private readonly struct ActionVisitor(Action<int> visitor) : IVisitor
+    {
+        public bool Visit(int id, XyBox box)
+        {
+            visitor(id);
+            return true;
+        }
     }
 
     private (long MinX, long MinY, long MaxX, long MaxY) Cells(XyBox box)

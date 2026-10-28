@@ -38,13 +38,15 @@ internal static class DimensionPlan
 
         PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm) { Score = chain.Line.Score?.Total ?? 0 })];
         int budget = DimensionThresholds.PlanMaxSimulations;
+        _ = LabelBatchLayout.TakeTotals();
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
         // The full view is one interacting component until leader/repair reach proves smaller independent groups.
         PlanResult result = viewBefore.U == 0 && viewBefore.C == 0
             ? new PlanResult(new int[chains.Count], viewBefore, viewBefore, "no text problems", 0, 0)
             : PlanSearch.FindBestAxisPositions(planChains, pairs,
                 choice => simulator.EvaluatePlan(all, choice, layout: true),
-                choice => simulator.ScreenPlan(all, choice), budget, DimensionThresholds.PlanMaxPasses);
+                choice => simulator.ScreenPlan(all, choice), budget, DimensionThresholds.PlanMaxPasses,
+                (choice, limit) => simulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit));
         layoutTime.Stop();
         var moved = new Dictionary<int, double>();
         if (result.Key.PreservesBaseline(viewBefore))
@@ -87,7 +89,8 @@ internal static class DimensionPlan
         string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), global pairs {pairs.Count}, axes moved {moved.Count}; " +
             $"candidate states {result.Simulations} of {budget}, screens {result.Screens}, proven pruned {result.Pruned}; " +
             $"full layouts {simulator.LayoutEvaluations + finalLayouts}, reused {simulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
-            $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {simulator.Times}";
+            $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {simulator.Times}; " +
+            $"text layouts: {LabelBatchLayout.TakeTotals()}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         return (mergedRooms, mergedPerimeter, key, final.Labels, original, final.Conflicts);
 

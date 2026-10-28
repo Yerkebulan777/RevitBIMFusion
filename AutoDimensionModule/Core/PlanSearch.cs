@@ -102,7 +102,7 @@ internal static class PlanSearch
 {
     private sealed record Move(int[] Choice, PlanKey Key, int Rank);
 
-    private sealed class SearchState(Func<int[], PlanKey> simulate, Func<int[], PlanScreen> screen, int budget)
+    private sealed class SearchState(Func<int[], PlanKey> simulate, Func<int[], PlanScreen> screen, int budget, Func<int[], int, PlanKey>? simulateLimited)
     {
         private readonly Dictionary<string, PlanKey> _simulated = [];
         private readonly Dictionary<string, PlanScreen> _screened = [];
@@ -111,7 +111,7 @@ internal static class PlanSearch
         internal int Screens { get; private set; }
         internal int Pruned { get; private set; }
 
-        internal PlanKey? Simulate(int[] choice)
+        internal PlanKey? Simulate(int[] choice, int limit = int.MaxValue)
         {
             string id = string.Join(",", choice);
             if (_simulated.TryGetValue(id, out PlanKey known))
@@ -119,7 +119,10 @@ internal static class PlanSearch
                 return known;
             }
 
-            return _simulated.Count >= budget ? null : _simulated[id] = simulate(choice);
+            // Усечённый ключ кешируется под тем же id: U в нём — доказанная нижняя граница,
+            // ключ отброшен как не обгоняющий best, а best по ходу поиска только улучшается.
+            return _simulated.Count >= budget ? null
+                : _simulated[id] = simulateLimited is null ? simulate(choice) : simulateLimited(choice, limit);
         }
 
         internal (Move? Winner, bool Budget) FindBestMove(
@@ -151,7 +154,7 @@ internal static class PlanSearch
             int rank = 0;
             foreach (var candidate in candidates.OrderByDescending(static move => move.Screen.Key))
             {
-                if (Simulate(candidate.Choice) is not PlanKey key)
+                if (Simulate(candidate.Choice, best.U) is not PlanKey key)
                 {
                     exhausted = true;
                     break;
@@ -195,9 +198,10 @@ internal static class PlanSearch
         Func<int[], PlanKey> simulate,
         Func<int[], PlanScreen> screen,
         int budget,
-        int maxPasses)
+        int maxPasses,
+        Func<int[], int, PlanKey>? simulateLimited = null)
     {
-        var search = new SearchState(simulate, screen, budget);
+        var search = new SearchState(simulate, screen, budget, simulateLimited);
         int[] current = new int[chains.Count];
         PlanKey baseline = search.Simulate(current) ?? default;
         PlanKey best = baseline;

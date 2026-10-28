@@ -20,9 +20,10 @@ public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
         double cachedMs = watch.Elapsed.TotalMilliseconds;
         watch.Restart();
         LabelLayoutResult control = LabelBatchLayout.ArrangeLabels(labels, obstacles, reuseFreeCounts: false);
-        output.WriteLine($"600-label synthetic: cached={cachedMs:F1}ms static={cached.ObstacleChecks} placed={cached.PlacedConflictChecks} candidates={cached.CandidateCount}; recompute={watch.Elapsed.TotalMilliseconds:F1}ms static={control.ObstacleChecks} placed={control.PlacedConflictChecks} candidates={control.CandidateCount}");
+        output.WriteLine($"600-label synthetic: cached={cachedMs:F1}ms hits={cached.ObstacleHits} placed={cached.PlacedConflictChecks} candidates={cached.CandidateCount}; recompute={watch.Elapsed.TotalMilliseconds:F1}ms hits={control.ObstacleHits} placed={control.PlacedConflictChecks} candidates={control.CandidateCount}");
         AssertSame(control, cached);
-        Assert.Equal(count * 22, cached.ObstacleChecks);
+        // Каждая позиция проверяется по неподвижным препятствиям один раз: вторая волна берёт кеш.
+        Assert.Equal(count * 11, cached.ObstacleHits);
     }
 
     [Theory]

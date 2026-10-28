@@ -253,6 +253,69 @@ public sealed class PlanEvaluationTests
     }
 
     [Fact]
+    public void UnresolvedAbortKeepsTheFullEvaluationWinner()
+    {
+        var wall = new LabelObstacles([new LabelObstacle(LabelQuad.FromBox(new XyBox(-10, -10, 10, 10)), "wall")]);
+        double farY = UnitManager.MmToFoot(4000);
+        var farWall = new LabelObstacles([new LabelObstacle(LabelQuad.FromBox(new XyBox(UnitManager.MmToFoot(500), farY - 10, UnitManager.MmToFoot(500) + 20, farY + 10)), "far")]);
+        PlanEvaluation.Chain[] prepared =
+        [
+            Prepared(Fact(1, 0, 0, 1000), [0, 10000], wall),
+            Prepared(Fact(2, 0, 0, 1000), [0, 4000], farWall),
+        ];
+        List<LayoutLabel> PrepareLabels(ChainFact fact, LabelMetrics _, LabelPoint __)
+        {
+            double x = UnitManager.MmToFoot(500) + ((fact.TraceId - 1) * 10);
+            var point = new LabelPoint(x, UnitManager.MmToFoot(fact.PerpMm));
+            return [new LayoutLabel(0, 0, 0, 0.7, point, point, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1)];
+        }
+
+        PlanChain[] chains = [new(1, prepared[0].AxesMm, 100) { Score = 1 }, new(2, prepared[1].AxesMm, 100) { Score = 2 }];
+        var limited = new PlanEvaluation(prepared, PrepareLabels);
+        int truncatedBefore = limited.TruncatedLayouts;
+        PlanResult aborted = PlanSearch.FindBestAxisPositions(chains, [],
+            choice => limited.EvaluatePlan([0, 1], choice, true),
+            _ => default, 100, 3,
+            (choice, limit) => limited.EvaluatePlan([0, 1], choice, true, abortUnresolved: limit));
+        PlanResult full = PlanSearch.FindBestAxisPositions(chains, [],
+            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan([0, 1], choice, true),
+            _ => default, 100, 3);
+        Assert.True(limited.TruncatedLayouts > truncatedBefore, "the limited search must truncate at least one layout");
+        Assert.True(full.Key.U < full.Baseline.U, $"the full search must find a better plan; baseline={full.Baseline}, winner={full.Key}");
+        Assert.Equal(0, aborted.Key.U);
+        Assert.Equal(full.Baseline, aborted.Baseline);
+        Assert.Equal(full.Choice, aborted.Choice);
+        Assert.Equal(full.Key, aborted.Key);
+    }
+
+    [Fact]
+    public void LayoutAbortKeepsTheProvenUnresolvedLowerBound()
+    {
+        var wall = new LabelObstacles([new LabelObstacle(LabelQuad.FromBox(new XyBox(-10, -10, 10, 10)), "wall")]);
+        PlanEvaluation.Chain[] chains = [Prepared(Fact(1, 0, 0, 1000), [0, 100], wall)];
+        List<LayoutLabel> PrepareLabels(ChainFact _, LabelMetrics __, LabelPoint ___)
+        {
+            var point = new LabelPoint(UnitManager.MmToFoot(500), 0);
+            return [new LayoutLabel(0, 0, 0, 0.7, point, point, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1)];
+        }
+
+        var evaluation = new PlanEvaluation(chains, PrepareLabels);
+        PlanKey full = evaluation.EvaluatePlan([0], [0], true);
+        int labels = evaluation.LastLabels;
+        ConflictReport conflicts = evaluation.LastConflicts;
+        string[] blocked = evaluation.LastBlocked;
+        var pairs = evaluation.LastBlockedPairs;
+        PlanKey aborted = evaluation.EvaluatePlan([0], [1], true, abortUnresolved: 0);
+        Assert.Equal(1, full.U);
+        Assert.InRange(aborted.U, 1, full.U);
+        Assert.Equal(1, evaluation.TruncatedLayouts);
+        Assert.Equal(labels, evaluation.LastLabels);
+        Assert.Same(conflicts, evaluation.LastConflicts);
+        Assert.Same(blocked, evaluation.LastBlocked);
+        Assert.Same(pairs, evaluation.LastBlockedPairs);
+    }
+
+    [Fact]
     public void ExactScreenAndGlobalCachesChooseTheSamePlanAsTheFullEvaluationSchedule()
     {
         var wall = new LabelObstacles([new LabelObstacle(new LabelQuad(new LabelPoint(0, 0), new LabelPoint(1, 0), 100, 1.2), "wall")]);

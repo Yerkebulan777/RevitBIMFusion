@@ -157,6 +157,8 @@ internal static class DimensionPlacement
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = PrepareRequestsAndFacts(context, perimeterLines, roomLines);
         IReadOnlyList<ReferenceLedger.LedgerPiece>? snapshot = null;
         DimLine?[] current = [];
+        DimLine[] currentLines = [];
+        var positions = new Dictionary<(int Chain, string References), int>();
         var scored = new Dictionary<(int Chain, string References), DimLine>();
         var measurements = new RetainedLineScoreCache();
         var quality = new RetainedPlanQualityCache();
@@ -169,21 +171,31 @@ internal static class DimensionPlacement
             {
                 snapshot = pieces;
                 current = [.. pieces.Select(piece => PrepareRetainedSource(requests[piece.Chain], facts[piece.Chain], piece.References))];
+                currentLines = current.OfType<DimLine>().ToArray();
+                positions.Clear();
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    positions[(pieces[i].Chain, string.Join(",", pieces[i].References))] = i;
+                }
+
                 scored.Clear();
             }
 
-            int position = Enumerable.Range(0, pieces.Count).First(i => pieces[i].Chain == chain && pieces[i].References.SequenceEqual(indices));
+            var key = (Chain: chain, References: string.Join(",", indices));
+            if (!positions.TryGetValue(key, out int position))
+            {
+                throw new InvalidOperationException($"Ledger segment ({chain}, {key.References}) is missing from the current snapshot.");
+            }
+
             if (current[position] is not DimLine source)
             {
                 return null;
             }
-
-            var key = (chain, string.Join(",", indices));
             DimLine measured = measurements.Score(chain, indices, () =>
             {
                 List<PlanLineDimensioner.PickedFace> faces = [.. indices.Select(index => requests[chain].References.Faces[index])];
                 return CompleteRetainedSource(context, source, faces);
-            }, completed => DimLineCrowding.RecalculateCrowdingAndCrossings(completed, current.OfType<DimLine>().ToArray(), context.Scoring.GapWalls));
+            }, completed => DimLineCrowding.RecalculateCrowdingAndCrossings(completed, currentLines, context.Scoring.GapWalls));
             crowding++;
             scored[key] = measured;
             return measured.Score;
