@@ -121,15 +121,24 @@ internal static class RoomLineMerger
 
         var options = new List<JoinOption>();
         double maximum = double.NegativeInfinity;
+        int selectedCount = -1;
+        JoinOption? selected = null;
         while (queue.Count > 0)
         {
             (double negativeBound, int i) = queue.Min;
-            if (!counts.Exhaustive && -negativeBound < maximum - DimensionThresholds.DimLineScoreTieShare
-                && SelectBestMerge(options) is JoinOption proved
-                && -negativeBound < proved.Total - DimensionThresholds.DimLineScoreTieShare)
+            if (!counts.Exhaustive && -negativeBound < maximum - DimensionThresholds.DimLineScoreTieShare)
             {
-                counts.Pruned += queue.Count;
-                break;
+                if (selectedCount != options.Count)
+                {
+                    selected = SelectBestMerge(options);
+                    selectedCount = options.Count;
+                }
+
+                if (selected is JoinOption proved && -negativeBound < proved.Total - DimensionThresholds.DimLineScoreTieShare)
+                {
+                    counts.Pruned += queue.Count;
+                    break;
+                }
             }
 
             queue.Remove(queue.Min);
@@ -153,7 +162,7 @@ internal static class RoomLineMerger
             }
         }
 
-        return SelectBestMerge(options);
+        return selectedCount == options.Count ? selected : SelectBestMerge(options);
     }
 
     private static List<MergeCandidate> BuildMergeCandidates(List<DimLine> lines, DimLineContext context, PlanXyIndex index, SupportUsage supports, MergeCounts counts)
