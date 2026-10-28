@@ -4,7 +4,7 @@ Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `Aut
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 
-CommonUtils: directory creation uses `Directory.CreateDirectory` directly; the public `DirectoryLocator.EnsureCreated` forwarding method was removed. AutoDIM stage metadata is read through `DimensionSettingsCatalog.GetStage(step)`. PDF24 printer settings live in the concrete `Pdf24VirtualPrinter`.
+Инфраструктура CommonUtils: создание директорий выполняется напрямую через `Directory.CreateDirectory`. Метаданные этапов AutoDIM читаются через `DimensionSettingsCatalog.GetStage(step)`. Настройки печати PDF24 инкапсулированы в `Pdf24VirtualPrinter`.
 
 ## Composition Root
 
