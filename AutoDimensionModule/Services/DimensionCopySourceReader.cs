@@ -49,8 +49,91 @@ internal static class DimensionCopySourceReader
         ReadMeasured(dimension, out IReadOnlyList<double> reported, out double? whole);
         status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, tolerances, out detail);
         return status == DimensionCopyStatus.Ready
-            ? new CopyChainSource(dimensionId, dimension.UniqueId, typeId, line, witnesses, hosts, intervals, DimensionCopyStatus.Ready, string.Empty)
+            ? new CopyChainSource(
+                dimensionId,
+                dimension.UniqueId,
+                typeId,
+                line,
+                witnesses,
+                hosts,
+                intervals,
+                DimensionCopyStatus.Ready,
+                string.Empty,
+                ReadText(dimension))
             : Skipped(dimensionId, dimension.UniqueId, typeId, detail);
+    }
+
+    /// <summary>
+    /// Раскладка текста: по сегменту (у единичного размера — сам размер) смещения текста и выноски
+    /// от Origin и надписи. Нечитаемое свойство даёт null/пустую строку, а не отказ всей цепочки.
+    /// </summary>
+    internal static CopyTextLayout? ReadText(Dimension dimension)
+    {
+        try
+        {
+            var segments = new List<CopySegmentText>();
+            if (dimension.NumberOfSegments > 1)
+            {
+                foreach (DimensionSegment segment in dimension.Segments)
+                {
+                    XYZ origin = segment.Origin;
+                    segments.Add(new CopySegmentText(
+                        Flat(origin),
+                        OffsetFrom(origin, () => segment.TextPosition),
+#if REVIT2019
+                        null,
+#else
+                        OffsetFrom(origin, () => segment.LeaderEndPosition),
+#endif
+                        segment.Prefix ?? string.Empty,
+                        segment.Suffix ?? string.Empty,
+                        segment.Above ?? string.Empty,
+                        segment.Below ?? string.Empty,
+                        segment.ValueOverride ?? string.Empty));
+                }
+
+                return new CopyTextLayout(segments, null);
+            }
+
+            XYZ wholeOrigin = dimension.Origin;
+            segments.Add(new CopySegmentText(
+                Flat(wholeOrigin),
+                OffsetFrom(wholeOrigin, () => dimension.TextPosition),
+#if REVIT2019
+                null,
+#else
+                OffsetFrom(wholeOrigin, () => dimension.LeaderEndPosition),
+#endif
+                dimension.Prefix ?? string.Empty,
+                dimension.Suffix ?? string.Empty,
+                dimension.Above ?? string.Empty,
+                dimension.Below ?? string.Empty,
+                dimension.ValueOverride ?? string.Empty));
+#if REVIT2019
+            return new CopyTextLayout(segments, null);
+#else
+            return new CopyTextLayout(segments, dimension.HasLeader);
+#endif
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return null;
+        }
+    }
+
+    private static XYZ Flat(XYZ point) => new(point.X, point.Y, 0);
+
+    /// <summary>XY-смещение точки от Origin; свойство, недоступное для этого размера, — null.</summary>
+    private static XYZ? OffsetFrom(XYZ origin, Func<XYZ?> read)
+    {
+        try
+        {
+            return read() is XYZ point ? new XYZ(point.X - origin.X, point.Y - origin.Y, 0) : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -250,13 +333,18 @@ internal static class DimensionCopySourceReader
             return false;
         }
 
-        XYZ center = Center(face);
+        // Интервал грани поперёк линии: по нему грань цели ищется на том же месте, без сравнения стен.
+        XYZ[] corners = PlanLineDimensioner.GetFaceCorners(face);
+        double offsetMin = corners.Min(corner => line.Offset(corner));
+        double offsetMax = corners.Max(corner => line.Offset(corner));
+        XYZ center = PlanarMath.Centroid(corners);
         host = wallAxis;
         witness = new CopyWitness(
             ElementIdHelper.GetRaw(wall.Id),
             IsGrid: false,
             line.Along(center),
-            line.Offset(center));
+            (offsetMin + offsetMax) / 2,
+            (offsetMax - offsetMin) / 2);
         return true;
     }
 
@@ -294,7 +382,7 @@ internal static class DimensionCopySourceReader
             return false;
         }
 
-        if (DimensionCopyGeometry.CrossingAlong(line, gridAxis.Start, gridAxis.Direction, gridAxis.Length) is not double along)
+        if (DimensionCopyGeometry.CrossingAlong(line, gridAxis.Start, gridAxis.Direction, gridAxis.Length, bounded: false) is not double along)
         {
             detail = "grid " + grid.Id + ": no intersection with the line";
             return false;

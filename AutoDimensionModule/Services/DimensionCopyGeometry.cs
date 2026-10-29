@@ -24,7 +24,11 @@ internal static class DimensionCopyGeometry
 
     internal static double Cross(XYZ left, XYZ right) => PlanarMath.CrossZ(left, right);
 
-    internal static double? CrossingAlong(CopyLinePlan line, XYZ axisStart, XYZ axisDirection, double axisLength)
+    /// <summary>
+    /// Координата пересечения оси с линией размера. <paramref name="bounded"/> = false — ось бесконечна:
+    /// Grid — датум, размер к нему строится и за концами его 3D-линии (концы в видах разных уровней разные).
+    /// </summary>
+    internal static double? CrossingAlong(CopyLinePlan line, XYZ axisStart, XYZ axisDirection, double axisLength, bool bounded = true)
     {
         double denominator = Cross(line.Direction, axisDirection);
         if (Math.Abs(denominator) < DimensionCopyTolerances.SemanticEpsilon)
@@ -35,10 +39,92 @@ internal static class DimensionCopyGeometry
         XYZ delta = axisStart - line.Start;
         double along = Cross(delta, axisDirection) / denominator;
         double axisPosition = Cross(delta, line.Direction) / denominator;
-        return axisPosition >= -DimensionCopyTolerances.SemanticEpsilon
-            && axisPosition <= axisLength + DimensionCopyTolerances.SemanticEpsilon
+        return !bounded
+            || (axisPosition >= -DimensionCopyTolerances.SemanticEpsilon
+                && axisPosition <= axisLength + DimensionCopyTolerances.SemanticEpsilon)
             ? along
             : null;
+    }
+
+    /// <summary>
+    /// Грань цели для witness стены: та же плоскость (координата вдоль линии в допуске) и перекрытие
+    /// поперёк линии с гранью источника. Хост, толщина и Location Line стены не сравниваются: размер
+    /// измеряет грань, а стены на этажах отличаются типом, длиной, разбивкой и линией привязки.
+    /// Из нескольких — наибольшее перекрытие, затем ближе по плоскости, затем меньший HostId.
+    /// Возвращает индекс в <paramref name="faces"/> или -1.
+    /// </summary>
+    internal static int SelectFace(CopyWitness witness, IReadOnlyList<CopyFacePlan> faces, DimensionCopyTolerances tolerances)
+    {
+        const double eps = DimensionCopyTolerances.SemanticEpsilon;
+        double sourceMin = witness.Offset - witness.HalfSpan;
+        double sourceMax = witness.Offset + witness.HalfSpan;
+        int best = -1;
+        double bestOverlap = 0, bestDelta = 0;
+        for (int index = 0; index < faces.Count; index++)
+        {
+            CopyFacePlan face = faces[index];
+            double delta = Math.Abs(face.Along - witness.Along);
+            if (delta > tolerances.PositionFt)
+            {
+                continue;
+            }
+
+            double overlap = Math.Min(face.OffsetMax, sourceMax) - Math.Max(face.OffsetMin, sourceMin);
+            if (overlap < -tolerances.PositionFt)
+            {
+                continue;
+            }
+
+            bool better = best < 0
+                || overlap > bestOverlap + eps
+                || (overlap >= bestOverlap - eps
+                    && (delta < bestDelta - eps || (delta <= bestDelta + eps && face.HostId < faces[best].HostId)));
+            if (better)
+            {
+                (best, bestOverlap, bestDelta) = (index, overlap, delta);
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Пара «сегмент источника → сегмент копии» по ближайшему Origin в XY. Порядок сегментов Revit
+    /// не гарантирует, а линия и witness совпадают, поэтому Origin (середина сегмента) однозначен.
+    /// Null — разное число сегментов или Origin без пары в допуске <paramref name="toleranceFt"/>.
+    /// </summary>
+    internal static int[]? MatchSegmentOrigins(IReadOnlyList<XYZ> source, IReadOnlyList<XYZ> target, double toleranceFt)
+    {
+        if (source.Count != target.Count || source.Count == 0)
+        {
+            return null;
+        }
+
+        int[] map = new int[source.Count];
+        bool[] used = new bool[target.Count];
+        for (int index = 0; index < source.Count; index++)
+        {
+            int nearest = -1;
+            double nearestDistance = double.MaxValue;
+            for (int candidate = 0; candidate < target.Count; candidate++)
+            {
+                double distance = PlanarMath.DistanceXy(source[index], target[candidate]);
+                if (!used[candidate] && distance < nearestDistance)
+                {
+                    (nearest, nearestDistance) = (candidate, distance);
+                }
+            }
+
+            if (nearest < 0 || nearestDistance > toleranceFt)
+            {
+                return null;
+            }
+
+            used[nearest] = true;
+            map[index] = nearest;
+        }
+
+        return map;
     }
 
     /// <summary>

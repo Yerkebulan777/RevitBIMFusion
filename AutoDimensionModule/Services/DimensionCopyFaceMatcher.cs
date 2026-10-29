@@ -1,14 +1,13 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Подбор одной целевой грани/оси на каждый witness исходного размера. Сравнивается плоскость
-/// (координата вдоль линии и смещение по нормали), а не только HostId: две грани одной стены различаются.
+/// Подбор одной целевой грани/оси на каждый witness исходного размера. Стена ищется сразу по грани:
+/// та же плоскость вдоль линии и перекрытие поперёк линии; ось — по сопоставленному Grid.
 /// </summary>
 internal static class DimensionCopyFaceMatcher
 {
@@ -16,19 +15,36 @@ internal static class DimensionCopyFaceMatcher
 
     internal sealed record Outcome(DimensionCopyStatus Status, IReadOnlyList<Pick> Picks, string Detail);
 
+    /// <param name="grids">Целевая ось по Id исходной оси; стены сюда не входят.</param>
     internal static Outcome Match(
         DimensionCopyTargetIndex index,
         CopyLinePlan line,
         IReadOnlyList<CopyWitness> witnesses,
-        IReadOnlyList<CopyHostAxis> targets,
+        IReadOnlyDictionary<long, CopyHostAxis> grids,
         DimensionCopyTolerances tolerances)
     {
         var picks = new Pick[witnesses.Count];
         for (int position = 0; position < witnesses.Count; position++)
         {
-            DimensionCopyStatus status = witnesses[position].IsGrid
-                ? TryPickGrid(index, line, witnesses[position], targets[position], tolerances, out Pick pick, out string detail)
-                : TryPickWall(index, line, witnesses[position], targets[position], tolerances, out pick, out detail);
+            CopyWitness witness = witnesses[position];
+            DimensionCopyStatus status;
+            Pick pick;
+            string detail;
+            if (!witness.IsGrid)
+            {
+                status = TryPickWall(index, line, witness, tolerances, out pick, out detail);
+            }
+            else if (grids.TryGetValue(witness.HostId, out CopyHostAxis grid))
+            {
+                status = TryPickGrid(index, line, witness, grid, tolerances, out pick, out detail);
+            }
+            else
+            {
+                status = DimensionCopyStatus.HostNotFound;
+                pick = null!;
+                detail = "grid " + witness.HostId + " is not matched";
+            }
+
             if (status != DimensionCopyStatus.Ready)
             {
                 return new Outcome(status, [], "witness " + position + ": " + detail);
@@ -50,7 +66,7 @@ internal static class DimensionCopyFaceMatcher
         out string detail)
     {
         pick = null!;
-        if (DimensionCopyGeometry.CrossingAlong(line, host.Start, host.Direction, host.Length) is not double along)
+        if (DimensionCopyGeometry.CrossingAlong(line, host.Start, host.Direction, host.Length, bounded: false) is not double along)
         {
             detail = "grid " + host.HostId + " does not cross the line";
             return DimensionCopyStatus.FaceNotFound;
@@ -74,53 +90,43 @@ internal static class DimensionCopyFaceMatcher
         return DimensionCopyStatus.Ready;
     }
 
+    /// <summary>
+    /// Нет ни одной параллельной грани рядом — host-not-found; грани есть, но не в плоскости
+    /// источника — face-not-found с ближайшим отклонением, чтобы по логу было видно «сдвинута на N мм».
+    /// </summary>
     private static DimensionCopyStatus TryPickWall(
         DimensionCopyTargetIndex index,
         CopyLinePlan line,
         CopyWitness witness,
-        CopyHostAxis host,
         DimensionCopyTolerances tolerances,
         out Pick pick,
         out string detail)
     {
         pick = null!;
-        List<PlanLineDimensioner.FaceCandidate> candidates = index.CollectWallCandidates(line, host.HostId, out string? miss);
-        if (candidates.Count == 0)
+        List<DimensionCopyTargetIndex.WallFace> faces = index.CollectWallFaces(line, witness, tolerances);
+        if (faces.Count == 0)
         {
-            detail = "wall " + host.HostId + ": " + (miss ?? "no candidates");
+            detail = "no wall face at the place of source wall " + witness.HostId;
+            return DimensionCopyStatus.HostNotFound;
+        }
+
+        int chosen = DimensionCopyGeometry.SelectFace(witness, [.. faces.Select(static candidate => candidate.Plan)], tolerances);
+        if (chosen < 0)
+        {
+            double nearest = faces.Min(candidate => Math.Abs(candidate.Plan.Along - witness.Along));
+            detail = "wall " + witness.HostId + ": no face in the source plane, nearest parallel face "
+                + UnitManager.FootToMm(nearest) + " mm off";
             return DimensionCopyStatus.FaceNotFound;
         }
 
-        // Смещение центра грани зависит от длины стены, а она на этажах разная: решает только плоскость.
-        // Куски одной плоскости (проём, стык) дают один размер; ближайший по смещению — детерминированный выбор.
-        PlanLineDimensioner.FaceCandidate chosen = default;
-        double chosenAlong = 0, chosenOffset = 0, chosenGap = double.MaxValue;
-        foreach (PlanLineDimensioner.FaceCandidate candidate in candidates)
-        {
-            XYZ center = PlanarMath.Centroid(candidate.Face.Corners);
-            double along = line.Along(center);
-            double offset = line.Offset(center);
-            double gap = Math.Abs(offset - witness.Offset);
-            if (Math.Abs(along - witness.Along) <= tolerances.PositionFt && gap < chosenGap)
-            {
-                chosen = candidate;
-                (chosenAlong, chosenOffset, chosenGap) = (along, offset, gap);
-            }
-        }
-
-        if (chosenGap == double.MaxValue)
-        {
-            detail = "wall " + host.HostId + ": no face at the source witness position";
-            return DimensionCopyStatus.FaceNotFound;
-        }
-
+        DimensionCopyTargetIndex.WallFace best = faces[chosen];
         pick = new Pick(
-            chosen.Face.Reference,
-            chosen.Face.HostId,
+            best.Reference,
+            best.Plan.HostId,
             IsGrid: false,
-            chosenAlong,
-            chosenOffset,
-            index.StableKey(chosen.Face.Reference));
+            best.Plan.Along,
+            (best.Plan.OffsetMin + best.Plan.OffsetMax) / 2,
+            index.StableKey(best.Reference));
         detail = string.Empty;
         return DimensionCopyStatus.Ready;
     }

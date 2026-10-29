@@ -153,51 +153,27 @@ internal static class DimensionCopyPreflight
                 chain.Detail.Length > 0 ? chain.Detail : "source chain is not readable");
         }
 
-        // Точка привязки хоста — центр его (первой) грани: по ней целевой хост ищется по расположению, а не по Id.
-        var witnessByHost = new Dictionary<long, CopyWitness>();
-        foreach (CopyWitness witness in chain.Witnesses)
+        // Стены не сопоставляются как элементы: грань ищется сразу по плоскости (DimensionCopyFaceMatcher).
+        // Оси — общий датум уровней: сопоставление по линии, концы не сравниваются.
+        List<CopyHostAxis> gridHosts = [.. chain.Hosts.Where(static host => host.IsGrid)];
+        var grids = new Dictionary<long, CopyHostAxis>();
+        if (gridHosts.Count > 0)
         {
-            if (!witnessByHost.ContainsKey(witness.HostId))
+            IReadOnlyList<CopyHostAxis> nearby = index.Nearby(gridHosts, tolerances.PositionFt);
+            XYZ[] anchors = [.. gridHosts.Select(static host => host.Start)];
+            DimensionCopyGeometry.HostMatch hostMatch = DimensionCopyGeometry.MatchHosts(gridHosts, anchors, nearby, tolerances);
+            if (hostMatch.Status != DimensionCopyStatus.Ready)
             {
-                witnessByHost[witness.HostId] = witness;
+                return DimensionCopyChainPlan.Skip(chain, provenanceKey, hostMatch.Status, hostMatch.Detail);
+            }
+
+            for (int position = 0; position < gridHosts.Count; position++)
+            {
+                grids[gridHosts[position].HostId] = nearby[hostMatch.TargetBySource[position]];
             }
         }
 
-        var anchors = new XYZ[chain.Hosts.Count];
-        for (int position = 0; position < anchors.Length; position++)
-        {
-            if (!witnessByHost.TryGetValue(chain.Hosts[position].HostId, out CopyWitness hostWitness))
-            {
-                return DimensionCopyChainPlan.Skip(chain, provenanceKey, DimensionCopyStatus.Unsupported, "host has no witness");
-            }
-
-            anchors[position] = DimensionCopyGeometry.FaceCenter(line, hostWitness);
-        }
-
-        IReadOnlyList<CopyHostAxis> nearby = index.Nearby(chain.Hosts, tolerances.PositionFt);
-        DimensionCopyGeometry.HostMatch hostMatch = DimensionCopyGeometry.MatchHosts(chain.Hosts, anchors, nearby, tolerances);
-        if (hostMatch.Status != DimensionCopyStatus.Ready)
-        {
-            return DimensionCopyChainPlan.Skip(chain, provenanceKey, hostMatch.Status, hostMatch.Detail);
-        }
-
-        var witnessTargets = new List<CopyHostAxis>(chain.Witnesses.Count);
-        foreach (CopyWitness witness in chain.Witnesses)
-        {
-            int sourcePosition = IndexOfHost(chain.Hosts, witness.HostId);
-            if (sourcePosition < 0)
-            {
-                return DimensionCopyChainPlan.Skip(
-                    chain,
-                    provenanceKey,
-                    DimensionCopyStatus.Unsupported,
-                    "witness host is not in the chain");
-            }
-
-            witnessTargets.Add(nearby[hostMatch.TargetBySource[sourcePosition]]);
-        }
-
-        DimensionCopyFaceMatcher.Outcome faces = DimensionCopyFaceMatcher.Match(index, line, chain.Witnesses, witnessTargets, tolerances);
+        DimensionCopyFaceMatcher.Outcome faces = DimensionCopyFaceMatcher.Match(index, line, chain.Witnesses, grids, tolerances);
         if (faces.Status != DimensionCopyStatus.Ready)
         {
             return DimensionCopyChainPlan.Skip(chain, provenanceKey, faces.Status, faces.Detail);
@@ -228,19 +204,6 @@ internal static class DimensionCopyPreflight
         }
 
         return new DimensionCopyChainPlan(chain, provenanceKey, DimensionCopyStatus.Ready, string.Empty, line, faces.Picks);
-    }
-
-    private static int IndexOfHost(IReadOnlyList<CopyHostAxis> hosts, long hostId)
-    {
-        for (int index = 0; index < hosts.Count; index++)
-        {
-            if (hosts[index].HostId == hostId)
-            {
-                return index;
-            }
-        }
-
-        return -1;
     }
 
     private static DimensionCopyStatus? FindDuplicate(
