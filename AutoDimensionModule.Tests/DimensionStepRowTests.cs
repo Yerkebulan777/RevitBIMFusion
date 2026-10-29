@@ -7,8 +7,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionStepRowTests
 {
     [Theory]
-    [InlineData(DimStep.CrossMerge)]
-    [InlineData(DimStep.DupRef)]
     [InlineData(DimStep.Analysis)]
     internal void DisablingStageClearsDebugAndVisibility(DimStep step)
     {
@@ -35,20 +33,20 @@ public sealed class DimensionStepRowTests
         Assert.False(row.Shown);
     }
 
-    [Fact]
-    public void PlacementStageUsesStandardTogglesAndRestoresEnabledDefault()
+    /// <summary>CrossMerge, DupRef и Planning заблокированы: всегда включены, отладка и показ не сбрасываются.</summary>
+    [Theory]
+    [InlineData("CrossMerge")]
+    [InlineData("DupRef")]
+    [InlineData("Planning")]
+    public void LockedStageStaysEnabledAndKeepsDebug(string name)
     {
-        DimStep step = Enum.Parse<DimStep>("Planning");
-        var row = new StepRow(step, string.Empty) { DebugEnabled = true, Shown = true };
-        Assert.True(row.CanToggle);
-        Assert.True(row.CanShow);
-        Assert.True(row.Shown);
+        var row = new StepRow(Enum.Parse<DimStep>(name), string.Empty) { DebugEnabled = true, Shown = true };
+
+        Assert.False(row.CanToggle);
         row.Enabled = false;
-        Assert.False(row.DebugEnabled);
-        Assert.False(row.Shown);
-        row.Enabled = true;
-        StepRow.RestoreDefaultOrder(new List<StepRow> { row });
         Assert.True(row.Enabled);
+        Assert.True(row.DebugEnabled);
+        Assert.True(row.Shown);
     }
 
     [Fact]
