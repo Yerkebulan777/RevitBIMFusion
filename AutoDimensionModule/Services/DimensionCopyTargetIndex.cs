@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
@@ -15,6 +16,15 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
 
     private const double HostCellFt = 10;
 
+    /// <summary>
+    /// Запас бокса стены сверх толщины: грани стыков выходят за концы Location Line
+    /// на толщину примыкающей стены. Только предотбор — решает геометрия граней.
+    /// </summary>
+    private const double WallFacePadFt = 3;
+
+    /// <summary>Грань стены цели: ссылка для размера и её положение в координатах линии.</summary>
+    internal readonly record struct WallFace(Reference Reference, CopyFacePlan Plan);
+
     private readonly PlanHostSnapshot _hosts;
     private readonly PlanLineDimensioner.GeometryCache _cache;
     private readonly Dictionary<long, Wall> _walls = [];
@@ -23,6 +33,7 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
     private readonly List<CopyHostAxis> _gridAxes = [];
     private readonly List<CopyHostAxis> _axes = [];
     private readonly PlanXyIndex _index = new(HostCellFt);
+    private readonly PlanXyIndex _wallIndex = new(HostCellFt);
     private readonly ViewPlan _view;
 
     private DimensionCopyTargetIndex(ViewPlan view, double cutZ, PlanHostSnapshot hosts)
@@ -58,25 +69,65 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
         new XYZ(line.Start.X, line.Start.Y, CutZ),
         new XYZ(line.End.X, line.End.Y, CutZ));
 
-    /// <summary>Кандидаты граней целевой стены через существующий механизм AutoDIM (CutZ, clip, Z-контроль).</summary>
-    internal List<PlanLineDimensioner.FaceCandidate> CollectWallCandidates(CopyLinePlan line, long wallId, out string? miss)
+    /// <summary>
+    /// Грани стен цели, параллельные исходной грани и пересекающие Cut Plane, в окрестности центра
+    /// исходной грани. Стена не сопоставляется с исходной: на этажах у неё другой Id, длина, тип и Location Line.
+    /// </summary>
+    internal List<WallFace> CollectWallFaces(CopyLinePlan line, CopyWitness witness, DimensionCopyTolerances tolerances)
     {
-        miss = null;
-        if (!_walls.ContainsKey(wallId))
+        XYZ center = DimensionCopyGeometry.FaceCenter(line, witness);
+        XYZ across = line.Normal * (witness.HalfSpan + tolerances.PositionFt);
+        XYZ along = line.Direction * tolerances.PositionFt;
+        XYZ low = center - across - along;
+        XYZ high = center + across + along;
+        XYZ lowHigh = center - across + along;
+        XYZ highLow = center + across - along;
+        XyBox box = new(
+            Math.Min(Math.Min(low.X, high.X), Math.Min(lowHigh.X, highLow.X)),
+            Math.Min(Math.Min(low.Y, high.Y), Math.Min(lowHigh.Y, highLow.Y)),
+            Math.Max(Math.Max(low.X, high.X), Math.Max(lowHigh.X, highLow.X)),
+            Math.Max(Math.Max(low.Y, high.Y), Math.Max(lowHigh.Y, highLow.Y)));
+
+        var walls = new List<Wall>();
+        _wallIndex.Visit(box, position =>
         {
-            return [];
+            if (_walls.TryGetValue(_wallAxes[position].HostId, out Wall? hit))
+            {
+                walls.Add(hit);
+            }
+        });
+
+        var faces = new List<WallFace>();
+        foreach (Wall wall in walls)
+        {
+            foreach (PlanLineDimensioner.CachedFace face in _cache.GetWallSideFaces(wall).Concat(_cache.GetWallSolidFaces(wall)))
+            {
+                // Только вертикальная грань, перпендикулярная линии и рассечённая Cut Plane:
+                // верх/низ стены CrossZ не отличает, их отсекает Z-нормаль.
+                if (Math.Abs(face.Normal.Z) > tolerances.AngleSin
+                    || Math.Abs(DimensionCopyGeometry.Cross(face.Normal, line.Direction)) > tolerances.AngleSin
+                    || face.ZMin > CutZ + DimensionCopyTolerances.SemanticEpsilon
+                    || face.ZMax < CutZ - DimensionCopyTolerances.SemanticEpsilon)
+                {
+                    continue;
+                }
+
+                double offsetMin = double.MaxValue, offsetMax = double.MinValue;
+                foreach (XYZ corner in face.Corners)
+                {
+                    double offset = line.Offset(corner);
+                    offsetMin = Math.Min(offsetMin, offset);
+                    offsetMax = Math.Max(offsetMax, offset);
+                }
+
+                // HostId — элемент ссылки (у составной стены — её часть): так же читает созданный размер.
+                faces.Add(new WallFace(
+                    face.Reference,
+                    new CopyFacePlan(ElementIdHelper.GetRaw(face.Reference.ElementId), line.Along(face.Center), offsetMin, offsetMax)));
+            }
         }
 
-        var misses = new Dictionary<long, string>();
-        using Line dimensionLine = CreateLine(line);
-        List<PlanLineDimensioner.FaceCandidate> candidates = PlanLineDimensioner.CollectCandidates(
-            _view,
-            dimensionLine,
-            [wallId],
-            _cache,
-            misses);
-        miss = misses.TryGetValue(wallId, out string? reason) ? reason : null;
-        return candidates;
+        return faces;
     }
 
     internal Reference? GetGridReference(long gridId)
@@ -105,6 +156,14 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
 
             long id = ElementIdHelper.GetRaw(wall.Id);
             _walls[id] = wall;
+            _wallIndex.Add(
+                _wallAxes.Count,
+                XyBox.FromCorners(
+                    wallAxis.Start.X,
+                    wallAxis.Start.Y,
+                    wallAxis.End.X,
+                    wallAxis.End.Y,
+                    wallAxis.Thickness + WallFacePadFt));
             _wallAxes.Add(wallAxis);
             AddAxis(wallAxis);
         }

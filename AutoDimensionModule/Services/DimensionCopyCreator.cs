@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Строгое создание размера: одна SubTransaction на цепочку, полный состав привязок, обратная проверка
-/// фактических ссылок и сегментов. Fallback с потерей привязки из <see cref="PlanLineDimensioner"/> не используется.
+/// фактических ссылок и сегментов, затем перенос раскладки текста источника (<see cref="DimensionCopyText"/>). Fallback с потерей привязки из <see cref="PlanLineDimensioner"/> не используется.
 /// </summary>
 internal static class DimensionCopyCreator
 {
@@ -104,6 +104,18 @@ internal static class DimensionCopyCreator
         if (invalid.Length > 0)
         {
             return RollBack(sub, invalid);
+        }
+
+        // Раскладка текста — после проверки привязок: текст не меняет геометрию, а отказ не отменяет размер.
+        DimensionCopyText.Result text = DimensionCopyText.Apply(created, plan.Source.Text, tolerances);
+        if (text.Missed > 0)
+        {
+            logger.LogInformation(
+                "Copy {SourceId}: text layout applied {Applied}, missed {Missed}: {Detail}.",
+                plan.Source.DimensionId,
+                text.Applied,
+                text.Missed,
+                text.Detail);
         }
 
         ExistingLinearDimensionPolicy.MarkAsAutoDimension(created);

@@ -91,8 +91,31 @@ internal readonly record struct CopyHostAxis(
             : null;
 }
 
-/// <summary>Одна привязка: знаковая координата вдоль линии и смещение по нормали линии.</summary>
-internal readonly record struct CopyWitness(long HostId, bool IsGrid, double Along, double Offset);
+/// <summary>
+/// Одна привязка: знаковая координата вдоль линии, смещение центра грани по нормали линии и
+/// полуширина грани поперёк линии (у оси — 0). По полуширине грань цели ищется «на том же месте».
+/// </summary>
+internal readonly record struct CopyWitness(long HostId, bool IsGrid, double Along, double Offset, double HalfSpan = 0);
+
+/// <summary>Грань стены цели в координатах линии размера: плоскость (Along) и интервал поперёк линии.</summary>
+internal readonly record struct CopyFacePlan(long HostId, double Along, double OffsetMin, double OffsetMax);
+
+/// <summary>
+/// Текст одного сегмента источника. Смещения текста и выноски — от Origin сегмента в XY:
+/// у копии та же XY-линия, поэтому смещение переносится без пересчёта. Null — значение не читалось.
+/// </summary>
+internal sealed record CopySegmentText(
+    XYZ Origin,
+    XYZ? TextOffset,
+    XYZ? LeaderOffset,
+    string Prefix,
+    string Suffix,
+    string Above,
+    string Below,
+    string ValueOverride);
+
+/// <summary>Раскладка текста источника: сегменты в порядке Revit и выноска единичного размера.</summary>
+internal sealed record CopyTextLayout(IReadOnlyList<CopySegmentText> Segments, bool? HasLeader);
 
 /// <summary>Геометрический снимок размера источника. Никаких живых Revit-объектов.</summary>
 internal sealed record CopyChainSource(
@@ -104,7 +127,8 @@ internal sealed record CopyChainSource(
     IReadOnlyList<CopyHostAxis> Hosts,
     IReadOnlyList<double> Segments,
     DimensionCopyStatus Status,
-    string Detail);
+    string Detail,
+    CopyTextLayout? Text = null);
 
 /// <summary>Геометрическая подпись цепочки: упорядоченные хосты и координаты witness + длина линии.</summary>
 internal sealed record CopyChainSignature(IReadOnlyList<long> HostIds, IReadOnlyList<double> Alongs, double Length);
