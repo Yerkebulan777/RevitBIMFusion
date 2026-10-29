@@ -1,0 +1,113 @@
+using Autodesk.Revit.DB;
+
+namespace AutoDimensionModule.Models;
+
+/// <summary>Итог переноса одной цепочки или вида. Код статуса — <see cref="DimensionCopyStatusCode"/>.</summary>
+internal enum DimensionCopyStatus
+{
+    Ready,
+    Created,
+    AlreadyPresent,
+    ExistingEquivalent,
+    OutdatedCopy,
+    HostNotFound,
+    AmbiguousHost,
+    FaceNotFound,
+    AmbiguousFace,
+    SegmentMismatch,
+    SourceInconsistent,
+    Unsupported,
+    Rejected,
+    Failed,
+}
+
+internal static class DimensionCopyStatusCode
+{
+    internal static string ToCode(this DimensionCopyStatus status) => status switch
+    {
+        DimensionCopyStatus.Ready => "ready",
+        DimensionCopyStatus.Created => "created",
+        DimensionCopyStatus.AlreadyPresent => "already-present",
+        DimensionCopyStatus.ExistingEquivalent => "existing-equivalent",
+        DimensionCopyStatus.OutdatedCopy => "outdated-copy",
+        DimensionCopyStatus.HostNotFound => "host-not-found",
+        DimensionCopyStatus.AmbiguousHost => "ambiguous-host",
+        DimensionCopyStatus.FaceNotFound => "face-not-found",
+        DimensionCopyStatus.AmbiguousFace => "ambiguous-face",
+        DimensionCopyStatus.SegmentMismatch => "segment-mismatch",
+        DimensionCopyStatus.SourceInconsistent => "source-inconsistent",
+        DimensionCopyStatus.Unsupported => "unsupported",
+        DimensionCopyStatus.Rejected => "rejected",
+        DimensionCopyStatus.Failed => "failed",
+        _ => "unknown",
+    };
+
+    internal static bool IsSuccess(this DimensionCopyStatus status) =>
+        status is DimensionCopyStatus.Ready or DimensionCopyStatus.Created
+            or DimensionCopyStatus.AlreadyPresent or DimensionCopyStatus.ExistingEquivalent;
+
+    internal static bool IsSkip(this DimensionCopyStatus status) =>
+        status is DimensionCopyStatus.HostNotFound or DimensionCopyStatus.AmbiguousHost
+            or DimensionCopyStatus.FaceNotFound or DimensionCopyStatus.AmbiguousFace
+            or DimensionCopyStatus.SegmentMismatch or DimensionCopyStatus.SourceInconsistent
+            or DimensionCopyStatus.Unsupported;
+}
+
+/// <summary>XY размерной линии на Cut Plane: начало, единичное направление и длина. Z не участвует в сравнении.</summary>
+internal readonly record struct CopyLinePlan(XYZ Start, XYZ Direction, double Length)
+{
+    internal XYZ End => Start + (Direction * Length);
+
+    internal XYZ Normal => new(-Direction.Y, Direction.X, 0);
+
+    internal static CopyLinePlan? TryCreate(XYZ start, XYZ end, double minimumLength)
+    {
+        XYZ delta = end - start;
+        double length = Math.Sqrt((delta.X * delta.X) + (delta.Y * delta.Y));
+        return length < minimumLength
+            ? null
+            : new CopyLinePlan(new XYZ(start.X, start.Y, 0), new XYZ(delta.X / length, delta.Y / length, 0), length);
+    }
+
+    internal double Along(XYZ point) => (point - Start).DotProduct(Direction);
+
+    internal double Offset(XYZ point) => (point - Start).DotProduct(Normal);
+
+    internal XYZ PointAt(double along) => Start + (Direction * along);
+
+    internal CopyLinePlan Reversed() => new(End, new XYZ(-Direction.X, -Direction.Y, 0), Length);
+}
+
+/// <summary>Прямая ось стены или Grid в плане; толщина — только у стены.</summary>
+internal readonly record struct CopyHostAxis(
+    long HostId,
+    bool IsGrid,
+    XYZ Start,
+    XYZ End,
+    XYZ Direction,
+    double Length,
+    double Thickness)
+{
+    internal static CopyHostAxis? TryCreate(long hostId, bool isGrid, XYZ start, XYZ end, double thickness, double minimumLength)
+        => CopyLinePlan.TryCreate(start, end, minimumLength) is { } line
+            ? new CopyHostAxis(hostId, isGrid, line.Start, line.End, line.Direction, line.Length, thickness)
+            : null;
+}
+
+/// <summary>Одна привязка: знаковая координата вдоль линии и смещение по нормали линии.</summary>
+internal readonly record struct CopyWitness(long HostId, bool IsGrid, double Along, double Offset);
+
+/// <summary>Геометрический снимок размера источника. Никаких живых Revit-объектов.</summary>
+internal sealed record CopyChainSource(
+    long DimensionId,
+    string UniqueId,
+    long DimensionTypeId,
+    CopyLinePlan? Line,
+    IReadOnlyList<CopyWitness> Witnesses,
+    IReadOnlyList<CopyHostAxis> Hosts,
+    IReadOnlyList<double> Segments,
+    DimensionCopyStatus Status,
+    string Detail);
+
+/// <summary>Геометрическая подпись цепочки: упорядоченные хосты и координаты witness + длина линии.</summary>
+internal sealed record CopyChainSignature(IReadOnlyList<long> HostIds, IReadOnlyList<double> Alongs, double Length);

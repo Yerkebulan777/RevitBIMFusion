@@ -10,3 +10,7 @@ public sealed class AutoDimensionCommand : RevitApplicationCommand<AutoDimension
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
 public sealed class AutoDimensionSettingsCommand : RevitApplicationCommand<AutoDimensionSettingsHandler>;
+
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class AutoDimensionCopyCommand : RevitApplicationCommand<AutoDimensionCopyHandler>;

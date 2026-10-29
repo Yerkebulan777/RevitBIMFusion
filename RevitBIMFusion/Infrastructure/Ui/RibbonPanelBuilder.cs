@@ -40,6 +40,8 @@ internal static class RibbonPanelBuilder
             .SetToolTip("Полный прогон: размеры и снимки линий каждого шага. Слои сначала скрыты.");
         _ = dimButton.AddPushButton(typeof(AutoDimensionSettingsCommand), "Settings")
             .SetToolTip("Порядок, включение шагов 03, 05–10 и пороги. Cross склеивает разрывы и поглощает вложенную. Применить: изменён алгоритм — Run заново; только видимость — сразу на виде.");
+        _ = dimButton.AddPushButton(typeof(AutoDimensionCopyCommand), "Copy to Floors")
+            .SetToolTip("Копировать размеры на этажи: новые размеры по геометрии исходного плана. Цепочки с неоднозначной привязкой пропускаются. Существующие размеры не изменяются.");
 
         _ = panel.AddPushButton(typeof(ElementInfoCommand), "INFO")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")

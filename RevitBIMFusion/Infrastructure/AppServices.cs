@@ -83,6 +83,8 @@ public static class AppServices
                 => new AutoDimensionHandler(),
             _ when type == typeof(AutoDimensionSettingsHandler)
                 => new AutoDimensionSettingsHandler(),
+            _ when type == typeof(AutoDimensionCopyHandler)
+                => new AutoDimensionCopyHandler(),
             _ when type == typeof(ElementInfoHandler)
                 => new ElementInfoHandler(),
             _ when type == typeof(ExportPdfHandler)

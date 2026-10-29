@@ -1,0 +1,283 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using GeometryUtils;
+using RevitUtils.Helpers;
+
+namespace AutoDimensionModule.Services;
+
+/// <summary>
+/// Чистые правила переноса: канонизация линии, 1:1 сопоставление хостов, контроль witness и сегментов.
+/// Все длины — Revit internal feet; Z не участвует в XY-сравнении.
+/// </summary>
+internal static class DimensionCopyGeometry
+{
+    internal readonly record struct HostMatch(int[] TargetBySource, DimensionCopyStatus Status, string Detail);
+
+    internal static bool IsReversed(CopyLinePlan line) =>
+        line.Direction.X < -DimensionCopyTolerances.SemanticEpsilon
+        || (Math.Abs(line.Direction.X) <= DimensionCopyTolerances.SemanticEpsilon
+            && line.Direction.Y < -DimensionCopyTolerances.SemanticEpsilon);
+
+    /// <summary>Каноническое направление линии: сначала +X, при вертикали — +Y.</summary>
+    internal static CopyLinePlan Canonical(CopyLinePlan line) => IsReversed(line) ? line.Reversed() : line;
+
+    internal static double Cross(XYZ left, XYZ right) => PlanarMath.CrossZ(left, right);
+
+    internal static double? CrossingAlong(CopyLinePlan line, XYZ axisStart, XYZ axisDirection, double axisLength)
+    {
+        double denominator = Cross(line.Direction, axisDirection);
+        if (Math.Abs(denominator) < DimensionCopyTolerances.SemanticEpsilon)
+        {
+            return null;
+        }
+
+        XYZ delta = axisStart - line.Start;
+        double along = Cross(delta, axisDirection) / denominator;
+        double axisPosition = Cross(delta, line.Direction) / denominator;
+        return axisPosition >= -DimensionCopyTolerances.SemanticEpsilon
+            && axisPosition <= axisLength + DimensionCopyTolerances.SemanticEpsilon
+            ? along
+            : null;
+    }
+
+    internal static IReadOnlyList<double> Along(IReadOnlyList<CopyWitness> witnesses)
+        => [.. witnesses.Select(static witness => witness.Along)];
+
+    internal static IReadOnlyList<double> Intervals(IReadOnlyList<double> alongs)
+        => [.. Enumerable.Range(1, Math.Max(alongs.Count - 1, 0)).Select(index => alongs[index] - alongs[index - 1])];
+
+    /// <summary>Сортировка witness по координате вдоль линии; смещение — тайбрейкер для одинаковых координат.</summary>
+    internal static IReadOnlyList<CopyWitness> Ordered(IEnumerable<CopyWitness> witnesses)
+        => [.. witnesses.OrderBy(static witness => witness.Along).ThenBy(static witness => witness.Offset)];
+
+    internal static CopyChainSignature Signature(CopyLinePlan line, IReadOnlyList<CopyWitness> witnesses)
+    {
+        bool reversed = IsReversed(line);
+        IReadOnlyList<CopyWitness> ordered = Ordered(reversed
+            ? witnesses.Select(witness => witness with { Along = line.Length - witness.Along })
+            : witnesses);
+        return new CopyChainSignature([.. ordered.Select(static witness => witness.HostId)], Along(ordered), line.Length);
+    }
+
+    internal static bool SameSignature(CopyChainSignature left, CopyChainSignature right, DimensionCopyTolerances tolerances)
+    {
+        if (left.HostIds.Count != right.HostIds.Count || left.HostIds.Count < 2)
+        {
+            return false;
+        }
+
+        if (Math.Abs(left.Length - right.Length) > tolerances.PositionFt)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < left.HostIds.Count; index++)
+        {
+            if (left.HostIds[index] != right.HostIds[index]
+                || Math.Abs(left.Alongs[index] - right.Alongs[index]) > tolerances.PositionFt)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Геометрическое равенство осей. Стены сравниваются целиком (направление в обе стороны, концы, толщина),
+    /// Grid — только линией: концы оси в виде могут отличаться, а ElementId общий на всех этажах.
+    /// </summary>
+    internal static bool SameHostAxis(CopyHostAxis source, CopyHostAxis target, DimensionCopyTolerances tolerances)
+    {
+        if (source.IsGrid != target.IsGrid)
+        {
+            return false;
+        }
+
+        if (Math.Abs(Cross(source.Direction, target.Direction)) > tolerances.AngleSin)
+        {
+            return false;
+        }
+
+        double startOffset = Math.Abs(Cross(target.Start - source.Start, source.Direction));
+        double endOffset = Math.Abs(Cross(target.End - source.Start, source.Direction));
+        if (startOffset > tolerances.PositionFt || endOffset > tolerances.PositionFt)
+        {
+            return false;
+        }
+
+        if (source.IsGrid)
+        {
+            return true;
+        }
+
+        if (Math.Abs(source.Thickness - target.Thickness) > tolerances.WidthFt)
+        {
+            return false;
+        }
+
+        double alongStart = (target.Start - source.Start).DotProduct(source.Direction);
+        double alongEnd = (target.End - source.Start).DotProduct(source.Direction);
+        bool startsAligned = Math.Min(Math.Abs(alongStart), Math.Abs(alongEnd)) <= tolerances.PositionFt;
+        bool endsAligned = Math.Min(
+            Math.Abs(alongStart - source.Length),
+            Math.Abs(alongEnd - source.Length)) <= tolerances.PositionFt;
+        return startsAligned && endsAligned;
+    }
+
+    /// <summary>
+    /// Однозначное взаимно-однозначное соответствие хостов. Ноль кандидатов — host-not-found,
+    /// больше одного равноценных — ambiguous-host; первый кандидат не выбирается.
+    /// </summary>
+    internal static HostMatch MatchHosts(
+        IReadOnlyList<CopyHostAxis> sources,
+        IReadOnlyList<CopyHostAxis> targets,
+        DimensionCopyTolerances tolerances)
+    {
+        var candidates = new List<int>[sources.Count];
+        for (int index = 0; index < sources.Count; index++)
+        {
+            candidates[index] = [];
+            for (int target = 0; target < targets.Count; target++)
+            {
+                if (SameHostAxis(sources[index], targets[target], tolerances))
+                {
+                    candidates[index].Add(target);
+                }
+            }
+
+            if (candidates[index].Count == 0)
+            {
+                return new HostMatch(Unmatched(sources.Count), DimensionCopyStatus.HostNotFound, "host " + sources[index].HostId);
+            }
+
+            if (candidates[index].Count > 1)
+            {
+                return new HostMatch(
+                    Unmatched(sources.Count),
+                    DimensionCopyStatus.AmbiguousHost,
+                    "host " + sources[index].HostId + ": " + candidates[index].Count + " candidates");
+            }
+        }
+
+        int[] map = [.. candidates.Select(static list => list[0])];
+        if (map.Distinct().Count() != map.Length)
+        {
+            return new HostMatch(Unmatched(sources.Count), DimensionCopyStatus.AmbiguousHost, "two hosts share a target");
+        }
+
+        return new HostMatch(map, DimensionCopyStatus.Ready, string.Empty);
+
+        static int[] Unmatched(int count) => [.. Enumerable.Repeat(-1, count)];
+    }
+
+    /// <summary>Количество witness, порядок, знаковые координаты и положительные интервалы.</summary>
+    internal static DimensionCopyStatus ValidateChain(
+        IReadOnlyList<double> source,
+        IReadOnlyList<double> target,
+        DimensionCopyTolerances tolerances,
+        out string detail)
+    {
+        detail = string.Empty;
+        if (source.Count != target.Count)
+        {
+            detail = "witness count " + target.Count + " != " + source.Count;
+            return DimensionCopyStatus.SegmentMismatch;
+        }
+
+        if (source.Count < 2)
+        {
+            detail = "fewer than two witnesses";
+            return DimensionCopyStatus.SegmentMismatch;
+        }
+
+        for (int index = 0; index < source.Count; index++)
+        {
+            double delta = Math.Abs(target[index] - source[index]);
+            if (delta > tolerances.PositionFt)
+            {
+                detail = "witness " + index + " off by " + UnitManager.FootToMm(delta) + " mm";
+                return DimensionCopyStatus.SegmentMismatch;
+            }
+        }
+
+        for (int index = 1; index < source.Count; index++)
+        {
+            double sourceGap = source[index] - source[index - 1];
+            double targetGap = target[index] - target[index - 1];
+            if (sourceGap <= DimensionCopyTolerances.MinimumSegmentFt || targetGap <= DimensionCopyTolerances.MinimumSegmentFt)
+            {
+                detail = "segment " + index + " is not positive";
+                return DimensionCopyStatus.SegmentMismatch;
+            }
+
+            double gapDelta = Math.Abs(targetGap - sourceGap);
+            if (gapDelta > tolerances.SegmentFt)
+            {
+                detail = "segment " + index + " off by " + UnitManager.FootToMm(gapDelta) + " mm";
+                return DimensionCopyStatus.SegmentMismatch;
+            }
+        }
+
+        return DimensionCopyStatus.Ready;
+    }
+
+    /// <summary>Сверка геометрических интервалов с тем, что Revit реально вернул: сегменты или единое значение.</summary>
+    internal static DimensionCopyStatus ValidateMeasurements(
+        IReadOnlyList<double> intervals,
+        IReadOnlyList<double> reported,
+        double? wholeValue,
+        DimensionCopyTolerances tolerances,
+        out string detail)
+    {
+        detail = string.Empty;
+        if (intervals.Count == 0)
+        {
+            detail = "no intervals";
+            return DimensionCopyStatus.SegmentMismatch;
+        }
+
+        if (reported.Count > 0)
+        {
+            if (reported.Count != intervals.Count)
+            {
+                detail = "segments " + reported.Count + " != " + intervals.Count;
+                return DimensionCopyStatus.SegmentMismatch;
+            }
+
+            for (int index = 0; index < intervals.Count; index++)
+            {
+                double delta = Math.Abs(reported[index] - intervals[index]);
+                if (delta > tolerances.SegmentFt)
+                {
+                    detail = "segment " + index + " measured off by " + UnitManager.FootToMm(delta) + " mm";
+                    return DimensionCopyStatus.SegmentMismatch;
+                }
+            }
+
+            return DimensionCopyStatus.Ready;
+        }
+
+        if (wholeValue is not double whole)
+        {
+            detail = "no measured value";
+            return DimensionCopyStatus.SegmentMismatch;
+        }
+
+        if (intervals.Count != 1)
+        {
+            detail = "missing segments for " + intervals.Count + " intervals";
+            return DimensionCopyStatus.SegmentMismatch;
+        }
+
+        double wholeDelta = Math.Abs(whole - intervals[0]);
+        if (wholeDelta > tolerances.SegmentFt)
+        {
+            detail = "length measured off by " + UnitManager.FootToMm(wholeDelta) + " mm";
+            return DimensionCopyStatus.SegmentMismatch;
+        }
+
+        return DimensionCopyStatus.Ready;
+    }
+}

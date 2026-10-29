@@ -1,0 +1,302 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
+
+namespace AutoDimensionModule.Services;
+
+internal sealed record CopyExistingChain(long DimensionId, string? SourceKey, CopyChainSignature? Signature);
+
+internal sealed record DimensionCopyChainPlan(
+    CopyChainSource Source,
+    string ProvenanceKey,
+    DimensionCopyStatus Status,
+    string Detail,
+    CopyLinePlan? Line,
+    IReadOnlyList<DimensionCopyFaceMatcher.Pick> Picks)
+{
+    internal static DimensionCopyChainPlan Skip(CopyChainSource source, string provenanceKey, DimensionCopyStatus status, string detail)
+        => new(source, provenanceKey, status, detail, null, []);
+}
+
+internal sealed record DimensionCopyTargetPlan(
+    ViewPlan View,
+    double CutZ,
+    IReadOnlyList<DimensionCopyChainPlan> Chains,
+    DimensionCopyStatus Status,
+    string Detail)
+{
+    internal long ViewId => ElementIdHelper.GetRaw(View.Id);
+
+    internal int CreatableCount => Chains.Count(static chain => chain.Status == DimensionCopyStatus.Ready);
+
+    internal int PresentCount => Chains.Count(
+        static chain => chain.Status is DimensionCopyStatus.AlreadyPresent or DimensionCopyStatus.ExistingEquivalent);
+
+    internal int SkippedCount => Chains.Count(static chain => chain.Status is not (
+        DimensionCopyStatus.Ready or DimensionCopyStatus.AlreadyPresent or DimensionCopyStatus.ExistingEquivalent));
+
+    internal static DimensionCopyTargetPlan Failed(ViewPlan view, double cutZ, string detail)
+        => new(view, cutZ, [], DimensionCopyStatus.Failed, detail);
+}
+
+/// <summary>
+/// Preflight без записи: сопоставление хостов, подбор граней, контроль witness/сегментов и поиск дублей.
+/// Результат — план, который либо передаётся в создание, либо показывает причины пропуска.
+/// </summary>
+internal static class DimensionCopyPreflight
+{
+    private const double MinimumLineFt = 1e-6;
+
+    internal static DimensionCopyTargetPlan Build(
+        ViewPlan target,
+        long sourceViewId,
+        IReadOnlyList<CopyChainSource> sourceChains,
+        DimensionCopyTolerances tolerances,
+        ILogger logger)
+    {
+        double cutZ;
+        try
+        {
+            cutZ = LevelHelper.GetCutPlaneElevation(target);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogWarning(ex, "Copy preflight view {ViewId}: cut plane unavailable.", ElementIdHelper.GetRaw(target.Id));
+            return DimensionCopyTargetPlan.Failed(target, 0, "cut plane unavailable: " + ex.Message);
+        }
+
+        try
+        {
+            using DimensionCopyTargetIndex index = DimensionCopyTargetIndex.Create(target, cutZ);
+            List<CopyExistingChain> existing = ReadExisting(target, logger);
+            List<DimensionCopyChainPlan> plans = [];
+
+            foreach (CopyChainSource chain in sourceChains)
+            {
+                plans.Add(Match(target, index, chain, existing, sourceViewId, tolerances, logger));
+            }
+
+            DimensionCopyTargetPlan plan = new(target, cutZ, plans, Summarize(plans), string.Empty);
+            LogReasons(plan, logger);
+            return plan;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogWarning(ex, "Copy preflight failed for view {ViewId}.", ElementIdHelper.GetRaw(target.Id));
+            return DimensionCopyTargetPlan.Failed(target, cutZ, "preflight failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>По строке на каждую несоздаваемую цепочку плюс итог вида: разбор идёт по логу.</summary>
+    private static void LogReasons(DimensionCopyTargetPlan plan, ILogger logger)
+    {
+        foreach (DimensionCopyChainPlan chain in plan.Chains)
+        {
+            if (!chain.Status.IsSuccess())
+            {
+                logger.LogInformation(
+                    "Copy preflight view {ViewId} ({ViewName}): #{SourceId} {Status} {Detail}",
+                    plan.ViewId,
+                    plan.View.Name,
+                    chain.Source.DimensionId,
+                    chain.Status.ToCode(),
+                    chain.Detail);
+            }
+        }
+
+        logger.LogInformation(
+            "Copy preflight view {ViewId} ({ViewName}): cut {CutMm} mm, create {Create}, existing {Existing}, skip {Skip}.",
+            plan.ViewId,
+            plan.View.Name,
+            UnitManager.FootToMm(plan.CutZ),
+            plan.CreatableCount,
+            plan.PresentCount,
+            plan.SkippedCount);
+    }
+
+    private static DimensionCopyStatus Summarize(IReadOnlyList<DimensionCopyChainPlan> plans)
+    {
+        if (plans.Any(static plan => plan.Status == DimensionCopyStatus.Ready))
+        {
+            return DimensionCopyStatus.Ready;
+        }
+
+        if (plans.Count == 0)
+        {
+            return DimensionCopyStatus.Unsupported;
+        }
+
+        if (plans.All(static plan => plan.Status.IsSuccess()))
+        {
+            return DimensionCopyStatus.AlreadyPresent;
+        }
+
+        return plans[0].Status;
+    }
+
+    private static DimensionCopyChainPlan Match(
+        ViewPlan target,
+        DimensionCopyTargetIndex index,
+        CopyChainSource chain,
+        IReadOnlyList<CopyExistingChain> existing,
+        long sourceViewId,
+        DimensionCopyTolerances tolerances,
+        ILogger logger)
+    {
+        string provenanceKey = DimensionCopyProvenance.Encode(sourceViewId, chain.UniqueId);
+        if (chain.Status != DimensionCopyStatus.Ready || chain.Line is not { } line || chain.Hosts.Count == 0)
+        {
+            return DimensionCopyChainPlan.Skip(
+                chain,
+                provenanceKey,
+                chain.Status,
+                chain.Detail.Length > 0 ? chain.Detail : "source chain is not readable");
+        }
+
+        IReadOnlyList<CopyHostAxis> nearby = index.Nearby(chain.Hosts, tolerances.PositionFt);
+        DimensionCopyGeometry.HostMatch hostMatch = DimensionCopyGeometry.MatchHosts(chain.Hosts, nearby, tolerances);
+        if (hostMatch.Status != DimensionCopyStatus.Ready)
+        {
+            return DimensionCopyChainPlan.Skip(chain, provenanceKey, hostMatch.Status, hostMatch.Detail);
+        }
+
+        var witnessTargets = new List<CopyHostAxis>(chain.Witnesses.Count);
+        foreach (CopyWitness witness in chain.Witnesses)
+        {
+            int sourcePosition = IndexOfHost(chain.Hosts, witness.HostId);
+            if (sourcePosition < 0)
+            {
+                return DimensionCopyChainPlan.Skip(
+                    chain,
+                    provenanceKey,
+                    DimensionCopyStatus.Unsupported,
+                    "witness host is not in the chain");
+            }
+
+            witnessTargets.Add(nearby[hostMatch.TargetBySource[sourcePosition]]);
+        }
+
+        DimensionCopyFaceMatcher.Outcome faces = DimensionCopyFaceMatcher.Match(index, line, chain.Witnesses, witnessTargets, tolerances);
+        if (faces.Status != DimensionCopyStatus.Ready)
+        {
+            return DimensionCopyChainPlan.Skip(chain, provenanceKey, faces.Status, faces.Detail);
+        }
+
+        IReadOnlyList<double> sourceAlongs = DimensionCopyGeometry.Along(chain.Witnesses);
+        IReadOnlyList<double> targetAlongs = [.. faces.Picks.Select(static pick => pick.Along)];
+        DimensionCopyStatus status = DimensionCopyGeometry.ValidateChain(sourceAlongs, targetAlongs, tolerances, out string detail);
+        if (status != DimensionCopyStatus.Ready)
+        {
+            return DimensionCopyChainPlan.Skip(chain, provenanceKey, status, detail);
+        }
+
+        CopyChainSignature planned = DimensionCopyGeometry.Signature(
+            line,
+            [.. faces.Picks.Select(static pick => new CopyWitness(pick.HostId, pick.IsGrid, pick.Along, pick.Offset))]);
+        DimensionCopyStatus? duplicate = FindDuplicate(planned, provenanceKey, existing, tolerances, out long duplicateId);
+        if (duplicate is DimensionCopyStatus duplicateStatus)
+        {
+            logger.LogInformation(
+                "Copy {SourceId} -> {ViewName} ({ViewId}): {Status} (dimension {DimensionId}).",
+                chain.DimensionId,
+                target.Name,
+                ElementIdHelper.GetRaw(target.Id),
+                duplicateStatus.ToCode(),
+                duplicateId);
+            return DimensionCopyChainPlan.Skip(chain, provenanceKey, duplicateStatus, "existing dimension " + duplicateId);
+        }
+
+        return new DimensionCopyChainPlan(chain, provenanceKey, DimensionCopyStatus.Ready, string.Empty, line, faces.Picks);
+    }
+
+    private static int IndexOfHost(IReadOnlyList<CopyHostAxis> hosts, long hostId)
+    {
+        for (int index = 0; index < hosts.Count; index++)
+        {
+            if (hosts[index].HostId == hostId)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static DimensionCopyStatus? FindDuplicate(
+        CopyChainSignature planned,
+        string plannedSource,
+        IReadOnlyList<CopyExistingChain> existing,
+        DimensionCopyTolerances tolerances,
+        out long dimensionId)
+    {
+        dimensionId = 0;
+        DimensionCopyStatus? found = null;
+        foreach (CopyExistingChain candidate in existing)
+        {
+            DimensionCopyStatus? status = DimensionCopyDuplicateDetector.Classify(
+                planned,
+                candidate.Signature,
+                candidate.SourceKey,
+                plannedSource,
+                tolerances);
+            if (status is null)
+            {
+                continue;
+            }
+
+            if (found is null || status == DimensionCopyStatus.AlreadyPresent || found == DimensionCopyStatus.ExistingEquivalent)
+            {
+                found = status;
+                dimensionId = candidate.DimensionId;
+            }
+
+            if (found == DimensionCopyStatus.AlreadyPresent)
+            {
+                break;
+            }
+        }
+
+        return found;
+    }
+
+    private static List<CopyExistingChain> ReadExisting(View target, ILogger logger)
+    {
+        List<CopyExistingChain> result = [];
+        foreach (Dimension dimension in ExistingLinearDimensionPolicy.CollectOwnedLinearDimensions(target))
+        {
+            string? source = DimensionCopyProvenance.Read(dimension);
+            CopyChainSignature? signature = null;
+            try
+            {
+                if (dimension.Curve is Line curve
+                    && curve.IsBound
+                    && CopyLinePlan.TryCreate(curve.GetEndPoint(0), curve.GetEndPoint(1), MinimumLineFt) is { } line
+                    && DimensionCopySourceReader.TryReadWitnesses(
+                        target.Document,
+                        line,
+                        dimension.References,
+                        out List<CopyWitness> witnesses,
+                        out _,
+                        out _) == DimensionCopyStatus.Ready)
+                {
+                    signature = DimensionCopyGeometry.Signature(line, witnesses);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                signature = null;
+                logger.LogWarning(
+                    ex,
+                    "Copy: dimension {DimensionId} in view {ViewId} has no signature.",
+                    ElementIdHelper.GetRaw(dimension.Id),
+                    ElementIdHelper.GetRaw(target.Id));
+            }
+
+            result.Add(new CopyExistingChain(ElementIdHelper.GetRaw(dimension.Id), source, signature));
+        }
+
+        return result;
+    }
+}

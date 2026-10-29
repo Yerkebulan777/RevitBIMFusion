@@ -62,6 +62,16 @@ internal static class ExistingLinearDimensionPolicy
         return builder.Finish();
     }
 
+    /// <summary>Только размеры, которыми владеет сам вид (без primary view зависимого вида). Только чтение.</summary>
+    internal static List<Dimension> CollectOwnedLinearDimensions(View view)
+    {
+        using FilteredElementCollector collector = view.Document.CollectOwnedByView(view);
+        return [.. collector
+            .OfClass(typeof(Dimension))
+            .Cast<Dimension>()
+            .Where(static dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear)];
+    }
+
     internal static List<TextOutline> DeleteReplaceableDimensions(View view, double cutZ)
     {
         var keptOutlines = new List<TextOutline>();
