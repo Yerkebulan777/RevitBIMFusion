@@ -141,6 +141,23 @@ internal static class LabelCandidates
 
     internal static LabelCandidate CreateDefaultCandidate(LayoutLabel label) => CreateCandidate(label, BuildTextKey(label), label.DefaultPosition, 0, 0, 1);
 
+    internal static bool FitsAlongSegment(LayoutLabel label, double shift) =>
+        FitsAlongSegment((label.DefaultPosition - label.Origin).Dot(label.Along),
+            ((label.Length - label.Width) * 0.5) - (label.Height * LabelLayoutConfig.SegmentEndGapHeightFactor), shift);
+
+    private static bool FitsAlongSegment(double defaultAlong, double maxShift, double shift) =>
+        Math.Abs(defaultAlong + shift) <= maxShift + LabelLayoutConfig.GeometryTolerance;
+
+    internal static LabelCandidate RebaseCandidate(LayoutLabel label, LabelCandidate candidate, LabelPoint position) =>
+        CreateCandidate(label, BuildTextKey(label), position, candidate.Row, candidate.Step, candidate.Side,
+            outOfRoom: GetOutOfRoomPenalty(label, position), reach: candidate.Reach, candidateKey: candidate.CandidateKey) with
+        {
+            AgainstPreferred = candidate.AgainstPreferred,
+            IsLineFallback = candidate.IsLineFallback,
+            IsPrimaryLine = candidate.IsPrimaryLine,
+            DirectionOverRoom = candidate.DirectionOverRoom,
+        };
+
     internal static LabelCandidate CreateColumnCandidate(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
     {
         double shift = alongShift ?? locked.AlongShift;
@@ -196,11 +213,11 @@ internal static class LabelCandidates
             for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
             {
                 double shift = LabelLayoutConfig.CalculateAlongOffset(step, label.Height, label.AlongPitch);
-                if (Math.Abs(defaultAlong - shift) <= maxShift + LabelLayoutConfig.GeometryTolerance)
+                if (FitsAlongSegment(defaultAlong, maxShift, -shift))
                 {
                     slots.Add(new Slot(0, step, -1, 1));
                 }
-                if (Math.Abs(defaultAlong + shift) <= maxShift + LabelLayoutConfig.GeometryTolerance)
+                if (FitsAlongSegment(defaultAlong, maxShift, shift))
                 {
                     slots.Add(new Slot(0, step, 1, 1));
                 }

@@ -9,6 +9,27 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
 {
     [Fact]
+    public void CandidateCacheRechecksChangedObstaclesAndRoomRules()
+    {
+        LayoutLabel[] labels = [Label(0, 0), Label(1, 0.05)];
+        IReadOnlyList<LabelQuad>[] empty = [[], []];
+        var cache = new LabelBatchLayout.CandidateCache();
+        _ = LabelBatchLayout.ArrangeLabels(labels, empty, cache: cache);
+
+        IReadOnlyList<LabelQuad>[] obstacles = [OnlyAllow(labels[0], 0.325), []];
+        LabelLayoutResult expected = LabelBatchLayout.ArrangeLabels(labels, obstacles);
+        LabelLayoutResult actual = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: cache);
+        AssertSame(expected, actual);
+        Assert.Equal(expected.CandidateCount, actual.CandidateCount);
+
+        LayoutLabel[] roomChanged = [labels[0] with { StaysInRoom = static point => point.Y > 0 }, labels[1]];
+        expected = LabelBatchLayout.ArrangeLabels(roomChanged, obstacles);
+        actual = LabelBatchLayout.ArrangeLabels(roomChanged, obstacles, cache: cache);
+        AssertSame(expected, actual);
+        Assert.Equal(expected.CandidateCount, actual.CandidateCount);
+    }
+
+    [Fact]
     public void SixHundredSeparatedCandidatePoolsReuseTheirFreeCounts()
     {
         const int count = 600;
@@ -176,6 +197,17 @@ public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
         obstacles = [.. obstacles.Select(walls => (IReadOnlyList<LabelQuad>)[.. walls.Select(wall => wall with { Center = Move(wall.Center), Axis = Rotate(wall.Axis) })])];
         LabelLayoutResult cached = LabelBatchLayout.ArrangeLabels(labels, obstacles);
         AssertSame(LabelBatchLayout.ArrangeLabels(labels, obstacles, reuseFreeCounts: false), cached);
+        var candidates = new LabelBatchLayout.CandidateCache();
+        AssertSame(cached, LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: candidates));
+        LabelLayoutResult reused = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: candidates);
+        AssertSame(cached, reused);
+        Assert.Equal(cached.CandidateCount, reused.CandidateCount);
+        LayoutLabel[] moved = [.. labels];
+        moved[0] = moved[0] with { Origin = moved[0].Origin + new LabelPoint(0.1, 0.2), DefaultPosition = moved[0].DefaultPosition + new LabelPoint(0.1, 0.2) };
+        AssertSame(LabelBatchLayout.ArrangeLabels(moved, obstacles), LabelBatchLayout.ArrangeLabels(moved, obstacles, cache: candidates));
+        LayoutLabel[] reversed = [.. Enumerable.Reverse(labels)];
+        IReadOnlyList<LabelQuad>[] reversedObstacles = [.. Enumerable.Reverse(obstacles)];
+        AssertSame(LabelBatchLayout.ArrangeLabels(reversed, reversedObstacles), LabelBatchLayout.ArrangeLabels(reversed, reversedObstacles, cache: candidates));
         return cached;
     }
 

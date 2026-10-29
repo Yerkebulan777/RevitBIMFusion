@@ -62,6 +62,8 @@ internal sealed class TextLayoutPreparation<TRoom>(RoomPointIndex<TRoom> rooms, 
             {
                 GlyphLift = segment.Metrics.GlyphLift,
                 RoomAlong = roomAlong,
+                RoomRules = this,
+                HomeRoom = home,
                 StaysInRoom = home is not null ? point => IsNearHomeRoom(point, home)
                     : hasPlacedRooms ? null
                     : LayoutLabel.AnyPoint,

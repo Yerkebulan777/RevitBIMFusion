@@ -20,7 +20,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         };
     }
 
-    private sealed record CachedView(PlanKey Key, int Labels, string[] Blocked, (int Chain, int Blocker)[] BlockedPairs, ConflictReport Conflicts);
+    private sealed record CachedView(PlanKey Key, int Labels, string[] Blocked, (int Chain, int Blocker)[] BlockedPairs, ConflictReport Conflicts,
+        (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout);
     private const int CachedViewCount = 2;
 
     private readonly Dictionary<(int Chain, int Axis, string Keep), List<LayoutLabel>> _labels = [];
@@ -28,6 +29,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly Dictionary<string, CachedView> _views = [];
     private readonly Queue<string> _viewOrder = [];
     private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
+    private readonly LabelBatchLayout.CandidateCache _candidateCache = new();
     // При фиксированных гранях X/D пары зависят только от двух выбранных осей.
     private readonly Dictionary<(int A, int AxisA, int B, int AxisB), (int X, int Segments)> _pairs = [];
     private readonly double[][] _positions = [.. chains.Select(static chain =>
@@ -54,6 +56,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal (int Chain, int Blocker)[] LastBlockedPairs { get; private set; } = [];
 
     internal ConflictReport LastConflicts { get; private set; } = ConflictReport.Empty;
+
+    internal bool CaptureLayout { get; init; }
+
+    internal (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? LastLayout { get; private set; }
 
     internal ChainFact[] R0Chains => _r0.Chains;
 
@@ -121,7 +127,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int unresolved = 0;
         if (layout && labels.Count > 0)
         {
-            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes, abortUnresolved: abortUnresolved);
+            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes, abortUnresolved: abortUnresolved, cache: _candidateCache);
             if (result.Truncated)
             {
                 TruncatedLayouts++;
@@ -133,6 +139,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             }
 
             unresolved = result.UnresolvedCount;
+            if (CaptureLayout)
+            {
+                LastLayout = ([.. labels], [.. obstacles], [.. owners.Select(static owner => owner.Fact.TraceId)], result);
+            }
             final = LabelForecast.BuildCandidates(result.Plans, snapshots);
             placements = result.Placements;
             traces = result.Traces;
@@ -149,6 +159,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         {
             LastBlocked = [];
             LastBlockedPairs = [];
+            if (layout)
+            {
+                LastLayout = null;
+            }
         }
 
         _layout.Stop();
@@ -180,6 +194,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         LastBlocked = cached.Blocked;
         LastBlockedPairs = cached.BlockedPairs;
         LastConflicts = cached.Conflicts;
+        LastLayout = cached.Layout;
         LayoutCacheHits++;
         return cached.Key;
     }
@@ -191,7 +206,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             _ = _views.Remove(_viewOrder.Dequeue());
         }
 
-        _views.Add(id, new CachedView(key, LastLabels, LastBlocked, LastBlockedPairs, LastConflicts));
+        _views.Add(id, new CachedView(key, LastLabels, LastBlocked, LastBlockedPairs, LastConflicts, LastLayout));
         _viewOrder.Enqueue(id);
     }
 

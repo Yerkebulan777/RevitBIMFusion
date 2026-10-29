@@ -10,6 +10,23 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelBatchLayoutBenchmarkTests(ITestOutputHelper output)
 {
     [Fact]
+    public void RepeatedLayoutsReuseCandidatePoolsWithoutChangingPlacements()
+    {
+        (LayoutLabel[] labels, IReadOnlyList<LabelQuad>[] obstacles) = BuildDensePlan(chains: 40, perChain: 14);
+        var cache = new LabelBatchLayout.CandidateCache();
+        _ = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: cache);
+        var watch = Stopwatch.StartNew();
+        LabelLayoutResult cached = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: cache);
+        double cachedMs = watch.Elapsed.TotalMilliseconds;
+        watch.Restart();
+        LabelLayoutResult fresh = LabelBatchLayout.ArrangeLabels(labels, obstacles);
+        output.WriteLine($"candidate cache: {cachedMs:0} ms; fresh: {watch.Elapsed.TotalMilliseconds:0} ms");
+        Assert.Equal(fresh.UnresolvedCount, cached.UnresolvedCount);
+        Assert.Equal(fresh.Placements, cached.Placements);
+        Assert.Equal(fresh.CandidateCount, cached.CandidateCount);
+    }
+
+    [Fact]
     public void DensePlanLayoutIsDeterministicAndReportsSectionCost()
     {
         (LayoutLabel[] labels, IReadOnlyList<LabelQuad>[] obstacles) = BuildDensePlan(chains: 40, perChain: 14);

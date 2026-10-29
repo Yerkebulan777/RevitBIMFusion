@@ -8,6 +8,39 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PlanEvaluationTests
 {
+    [Fact]
+    public void CachedViewRestoresItsOwnCapturedLayout()
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0, 5000])], preparation.Forecast) { CaptureLayout = true };
+        evaluation.EvaluatePlan([0], [0], true);
+        var first = evaluation.LastLayout!.Value;
+        evaluation.EvaluatePlan([0], [1], true);
+        Assert.NotEqual(first.Labels[0].Origin, evaluation.LastLayout!.Value.Labels[0].Origin);
+        evaluation.EvaluatePlan([0], [0], true);
+        Assert.Equal(first.Labels[0].Origin, evaluation.LastLayout!.Value.Labels[0].Origin);
+    }
+    [Fact]
+    public void MovingAnotherChainReusesUnchangedLabelCandidates()
+    {
+        int roomChecks = 0;
+        bool InRoom(LabelPoint point) { roomChecks++; return true; }
+        List<LayoutLabel> Prepare(ChainFact fact, LabelMetrics metrics, LabelPoint normal)
+        {
+            double y = fact.PerpMm / 10000;
+            return [new LayoutLabel(0, 0, 0, 1, new LabelPoint(0, y), new LabelPoint(0, y),
+                new LabelPoint(1, 0), new LabelPoint(0, 1), 0.4, 0.1) { StaysInRoom = fact.TraceId == 1 ? InRoom : LayoutLabel.AnyPoint }];
+        }
+
+        var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 100, 0, 1000), [100, 200])], Prepare);
+        evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        int firstChecks = roomChecks;
+        evaluation.EvaluatePlan([0, 1], [0, 1], true);
+
+        Assert.True(firstChecks > 10);
+        Assert.True(roomChecks - firstChecks < firstChecks / 2);
+    }
+
     private static readonly LabelMetrics Glyph = LabelLayoutConfig.CreateMetrics(0.01, 1);
     private static ChainFact Fact(int id, double perp, params double[] along) => new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing))], [], 3000, "", 0, TraceId: id);
     private static PlanEvaluation.Chain Prepared(ChainFact fact, double[] axes, LabelObstacles? obstacles = null)

@@ -83,6 +83,9 @@ internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Len
     internal double GlyphLift { get; init; }
     internal Func<LabelPoint, bool>? StaysInRoom { get; init; } = AnyPoint;
 
+    internal object? RoomRules { get; init; }
+    internal object? HomeRoom { get; init; }
+
     internal AlongDirection RoomAlong { get; init; }
 
     internal bool HasRoomAlong => RoomAlong is AlongDirection.Negative or AlongDirection.Positive;
