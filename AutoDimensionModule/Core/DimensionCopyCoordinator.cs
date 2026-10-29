@@ -179,11 +179,12 @@ public static class DimensionCopyCoordinator
                 continue;
             }
 
-            // Revit отдаёт новую обёртку Document на каждый вызов: сравнение только через Equals.
-            if (!target.View.IsValidObject || !target.View.Document.Equals(doc))
+            // Обёртки Document могут различаться по ссылке, поэтому сравнение по пути файла.
+            if (!target.View.IsValidObject
+                || !string.Equals(target.View.Document.PathName, doc.PathName, StringComparison.OrdinalIgnoreCase))
             {
                 failed++;
-                _logger.LogWarning("Copy: target view is invalid or in another document.");
+                _logger.LogWarning("Copy: target view {ViewName} is invalid or in another document.", target.View.IsValidObject ? target.View.Name : "?");
                 lines.Add($"{target.View.Name}: вид недоступен");
                 continue;
             }
@@ -222,6 +223,7 @@ public static class DimensionCopyCoordinator
         using var transaction = new Transaction(doc, "AUTODIM Copy to Floors: " + target.View.Name);
         if (transaction.Start() != TransactionStatus.Started)
         {
+            _logger.LogWarning("Copy view {ViewId}: transaction did not start.", target.ViewId);
             return (0, 0, 1, "; транзакция не началась");
         }
 

@@ -164,6 +164,26 @@ public class DimensionCopyHostMatcherTests
         Assert.Equal([1, 0], match.TargetBySource);
     }
 
+    [Fact]
+    public void FaceCenterMatchesWallWhenDimensionLineIsBeyondItsEnd()
+    {
+        // Линия размера на y = 8, стена идёт от y = 0 до y = 5: линия за её концом.
+        CopyLinePlan line = CopyLinePlan.TryCreate(new XYZ(0, 8, 0), new XYZ(10, 8, 0), 1e-6)!.Value;
+        var witness = new CopyWitness(1, IsGrid: false, Along: 0, Offset: -6);
+        CopyHostAxis source = Wall(1, 0, 0, 0, 5, widthMm: 200);
+        CopyHostAxis target = Wall(10, 0, 0, 0, 4, widthMm: 200);
+
+        XYZ onLine = line.PointAt(witness.Along);
+        XYZ center = DimensionCopyGeometry.FaceCenter(line, witness);
+
+        Assert.Equal(
+            DimensionCopyStatus.HostNotFound,
+            DimensionCopyGeometry.MatchHosts([source], [onLine], [target], _tolerances).Status);
+        Assert.Equal(
+            DimensionCopyStatus.Ready,
+            DimensionCopyGeometry.MatchHosts([source], [center], [target], _tolerances).Status);
+    }
+
     /// <summary>Точка привязки — x = 1 ft на оси источника (там её пересекает линия размера).</summary>
     private static DimensionCopyGeometry.HostMatch Match(
         IReadOnlyList<CopyHostAxis> sources,

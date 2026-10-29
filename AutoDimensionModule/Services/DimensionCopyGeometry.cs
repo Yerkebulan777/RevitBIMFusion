@@ -41,6 +41,13 @@ internal static class DimensionCopyGeometry
             : null;
     }
 
+    /// <summary>
+    /// Центр грани witness в плане. Линия размера обычно проходит за концами стен, поэтому
+    /// точка на самой линии не лежит на стене; центр грани лежит всегда.
+    /// </summary>
+    internal static XYZ FaceCenter(CopyLinePlan line, CopyWitness witness)
+        => line.PointAt(witness.Along) + (line.Normal * witness.Offset);
+
     internal static IReadOnlyList<double> Along(IReadOnlyList<CopyWitness> witnesses)
         => [.. witnesses.Select(static witness => witness.Along)];
 

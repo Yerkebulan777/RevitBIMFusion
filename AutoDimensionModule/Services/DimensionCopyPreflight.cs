@@ -153,25 +153,25 @@ internal static class DimensionCopyPreflight
                 chain.Detail.Length > 0 ? chain.Detail : "source chain is not readable");
         }
 
-        // Точка привязки хоста на линии размера: по ней целевой хост ищется по расположению, а не по Id.
-        var alongByHost = new Dictionary<long, double>();
+        // Точка привязки хоста — центр его (первой) грани: по ней целевой хост ищется по расположению, а не по Id.
+        var witnessByHost = new Dictionary<long, CopyWitness>();
         foreach (CopyWitness witness in chain.Witnesses)
         {
-            if (!alongByHost.ContainsKey(witness.HostId))
+            if (!witnessByHost.ContainsKey(witness.HostId))
             {
-                alongByHost[witness.HostId] = witness.Along;
+                witnessByHost[witness.HostId] = witness;
             }
         }
 
         var anchors = new XYZ[chain.Hosts.Count];
         for (int position = 0; position < anchors.Length; position++)
         {
-            if (!alongByHost.TryGetValue(chain.Hosts[position].HostId, out double along))
+            if (!witnessByHost.TryGetValue(chain.Hosts[position].HostId, out CopyWitness hostWitness))
             {
                 return DimensionCopyChainPlan.Skip(chain, provenanceKey, DimensionCopyStatus.Unsupported, "host has no witness");
             }
 
-            anchors[position] = line.PointAt(along);
+            anchors[position] = DimensionCopyGeometry.FaceCenter(line, hostWitness);
         }
 
         IReadOnlyList<CopyHostAxis> nearby = index.Nearby(chain.Hosts, tolerances.PositionFt);
