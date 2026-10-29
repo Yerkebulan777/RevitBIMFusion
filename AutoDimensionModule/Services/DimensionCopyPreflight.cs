@@ -154,8 +154,26 @@ internal static class DimensionCopyPreflight
         }
 
         // Точка привязки хоста на линии размера: по ней целевой хост ищется по расположению, а не по Id.
-        XYZ[] anchors = [.. chain.Hosts.Select(host => line.PointAt(
-            chain.Witnesses.FirstOrDefault(witness => witness.HostId == host.HostId).Along))];
+        var alongByHost = new Dictionary<long, double>();
+        foreach (CopyWitness witness in chain.Witnesses)
+        {
+            if (!alongByHost.ContainsKey(witness.HostId))
+            {
+                alongByHost[witness.HostId] = witness.Along;
+            }
+        }
+
+        var anchors = new XYZ[chain.Hosts.Count];
+        for (int position = 0; position < anchors.Length; position++)
+        {
+            if (!alongByHost.TryGetValue(chain.Hosts[position].HostId, out double along))
+            {
+                return DimensionCopyChainPlan.Skip(chain, provenanceKey, DimensionCopyStatus.Unsupported, "host has no witness");
+            }
+
+            anchors[position] = line.PointAt(along);
+        }
+
         IReadOnlyList<CopyHostAxis> nearby = index.Nearby(chain.Hosts, tolerances.PositionFt);
         DimensionCopyGeometry.HostMatch hostMatch = DimensionCopyGeometry.MatchHosts(chain.Hosts, anchors, nearby, tolerances);
         if (hostMatch.Status != DimensionCopyStatus.Ready)

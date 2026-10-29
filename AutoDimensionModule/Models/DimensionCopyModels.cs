@@ -13,7 +13,6 @@ internal enum DimensionCopyStatus
     HostNotFound,
     AmbiguousHost,
     FaceNotFound,
-    AmbiguousFace,
     SegmentMismatch,
     SourceInconsistent,
     Unsupported,
@@ -33,7 +32,6 @@ internal static class DimensionCopyStatusCode
         DimensionCopyStatus.HostNotFound => "host-not-found",
         DimensionCopyStatus.AmbiguousHost => "ambiguous-host",
         DimensionCopyStatus.FaceNotFound => "face-not-found",
-        DimensionCopyStatus.AmbiguousFace => "ambiguous-face",
         DimensionCopyStatus.SegmentMismatch => "segment-mismatch",
         DimensionCopyStatus.SourceInconsistent => "source-inconsistent",
         DimensionCopyStatus.Unsupported => "unsupported",
@@ -48,8 +46,7 @@ internal static class DimensionCopyStatusCode
 
     internal static bool IsSkip(this DimensionCopyStatus status) =>
         status is DimensionCopyStatus.HostNotFound or DimensionCopyStatus.AmbiguousHost
-            or DimensionCopyStatus.FaceNotFound or DimensionCopyStatus.AmbiguousFace
-            or DimensionCopyStatus.SegmentMismatch or DimensionCopyStatus.SourceInconsistent
+            or DimensionCopyStatus.FaceNotFound or DimensionCopyStatus.SegmentMismatch or DimensionCopyStatus.SourceInconsistent
             or DimensionCopyStatus.Unsupported;
 }
 

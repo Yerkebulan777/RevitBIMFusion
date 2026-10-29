@@ -170,7 +170,7 @@ Settings выставляет видимость без прогона. Сост
 
 Создание — отдельная `Transaction` на целевой вид и `SubTransaction` на цепочку: после `NewDimension` заново читаются принятые ссылки, их целевые `ElementId`, порядок witness, XY линии и фактические сегменты. Принимается только полное совпадение; иначе подтранзакция откатывается. Неожиданный сбой откатывает только проблемный вид.
 
-**Статусы.** `created`, `already-present`, `existing-equivalent`, `outdated-copy`, `host-not-found`, `ambiguous-host`, `face-not-found`, `ambiguous-face`, `segment-mismatch`, `source-inconsistent`, `unsupported`, `rejected`. Причина пишется в лог `Logs/DIM` по каждому исходному Id.
+**Статусы.** `created`, `already-present`, `existing-equivalent`, `outdated-copy`, `host-not-found`, `ambiguous-host`, `face-not-found`, `segment-mismatch`, `source-inconsistent`, `unsupported`, `rejected`. Причина пишется в лог `Logs/DIM` по каждому исходному Id.
 
 **Повторный запуск.** Скопированный размер получает штатную метку AUTODIM и отдельную provenance-запись (исходный вид + `UniqueId` исходного размера) в собственной схеме Extensible Storage. Второй запуск находит её и возвращает `already-present` без создания дубликата. Ручной идентичный размер не изменяется и не маркируется (`existing-equivalent`); совпавший по provenance, но изменивший геометрию — `outdated-copy`, автоматической замены нет.
 

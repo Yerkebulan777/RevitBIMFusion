@@ -91,34 +91,35 @@ internal static class DimensionCopyFaceMatcher
             return DimensionCopyStatus.FaceNotFound;
         }
 
-        var matching = new List<(PlanLineDimensioner.FaceCandidate Candidate, double Along, double Offset)>();
+        // Смещение центра грани зависит от длины стены, а она на этажах разная: решает только плоскость.
+        // Куски одной плоскости (проём, стык) дают один размер; ближайший по смещению — детерминированный выбор.
+        PlanLineDimensioner.FaceCandidate chosen = default;
+        double chosenAlong = 0, chosenOffset = 0, chosenGap = double.MaxValue;
         foreach (PlanLineDimensioner.FaceCandidate candidate in candidates)
         {
             XYZ center = PlanarMath.Centroid(candidate.Face.Corners);
             double along = line.Along(center);
             double offset = line.Offset(center);
-            // Смещение центра грани зависит от длины стены, а она на этажах разная: решает только плоскость.
-            if (Math.Abs(along - witness.Along) <= tolerances.PositionFt)
+            double gap = Math.Abs(offset - witness.Offset);
+            if (Math.Abs(along - witness.Along) <= tolerances.PositionFt && gap < chosenGap)
             {
-                matching.Add((candidate, along, offset));
+                chosen = candidate;
+                (chosenAlong, chosenOffset, chosenGap) = (along, offset, gap);
             }
         }
 
-        if (matching.Count == 0)
+        if (chosenGap == double.MaxValue)
         {
             detail = "wall " + host.HostId + ": no face at the source witness position";
             return DimensionCopyStatus.FaceNotFound;
         }
 
-        // Куски одной плоскости (проём, стык) дают один размер; ближайший по смещению — детерминированный выбор.
-        var best = matching.OrderBy(match => Math.Abs(match.Offset - witness.Offset)).First();
-        PlanLineDimensioner.FaceCandidate chosen = best.Candidate;
         pick = new Pick(
             chosen.Face.Reference,
             chosen.Face.HostId,
             IsGrid: false,
-            best.Along,
-            best.Offset,
+            chosenAlong,
+            chosenOffset,
             index.StableKey(chosen.Face.Reference));
         detail = string.Empty;
         return DimensionCopyStatus.Ready;
