@@ -14,6 +14,9 @@ internal static class DimensionCopySourceReader
 {
     private const double MinimumLineFt = 1e-6;
 
+    /// <summary>Длина временной модели unbound-линии: нужна только для координат witness.</summary>
+    private const double UnboundProbeFt = 1;
+
     internal static List<CopyChainSource> Read(ViewPlan view, DimensionCopyTolerances tolerances)
     {
         List<CopyChainSource> chains = [];
@@ -29,20 +32,11 @@ internal static class DimensionCopySourceReader
     {
         long dimensionId = ElementIdHelper.GetRaw(dimension.Id);
         long typeId = ElementIdHelper.GetRaw(dimension.DimensionType.Id);
-        if (dimension.Curve is not Line curve || !curve.IsBound)
-        {
-            return Skipped(dimensionId, dimension.UniqueId, typeId, "curve is not a bound line");
-        }
-
-        if (CopyLinePlan.TryCreate(curve.GetEndPoint(0), curve.GetEndPoint(1), MinimumLineFt) is not { } line)
-        {
-            return Skipped(dimensionId, dimension.UniqueId, typeId, "zero-length line");
-        }
-
-        DimensionCopyStatus status = TryReadWitnesses(
+        DimensionCopyStatus status = TryReadGeometry(
             doc,
-            line,
-            dimension.References,
+            dimension,
+            tolerances,
+            out CopyLinePlan line,
             out List<CopyWitness> witnesses,
             out List<CopyHostAxis> hosts,
             out string detail);
@@ -57,6 +51,84 @@ internal static class DimensionCopySourceReader
         return status == DimensionCopyStatus.Ready
             ? new CopyChainSource(dimensionId, dimension.UniqueId, typeId, line, witnesses, hosts, intervals, DimensionCopyStatus.Ready, string.Empty)
             : Skipped(dimensionId, dimension.UniqueId, typeId, detail);
+    }
+
+    /// <summary>
+    /// Геометрия линейного размера. Bound-линия читается по концам; unbound-линия концов не имеет,
+    /// поэтому координаты witness читаются от Origin вдоль Direction, а линия восстанавливается по ним
+    /// с запасом <see cref="DimensionCopyTolerances.PositionFt"/>. Witness.Along пересчитывается от нового начала.
+    /// </summary>
+    internal static DimensionCopyStatus TryReadGeometry(
+        Document doc,
+        Dimension dimension,
+        DimensionCopyTolerances tolerances,
+        out CopyLinePlan line,
+        out List<CopyWitness> witnesses,
+        out List<CopyHostAxis> hosts,
+        out string detail)
+    {
+        line = default;
+        witnesses = [];
+        hosts = [];
+        detail = string.Empty;
+        if (dimension.Curve is not Line curve)
+        {
+            detail = "curve is not a line";
+            return DimensionCopyStatus.Unsupported;
+        }
+
+        CopyLinePlan model;
+        if (curve.IsBound)
+        {
+            if (CopyLinePlan.TryCreate(curve.GetEndPoint(0), curve.GetEndPoint(1), MinimumLineFt) is not { } bound)
+            {
+                detail = "zero-length line";
+                return DimensionCopyStatus.Unsupported;
+            }
+
+            model = bound;
+        }
+        else
+        {
+            double projection = Math.Sqrt((curve.Direction.X * curve.Direction.X) + (curve.Direction.Y * curve.Direction.Y));
+            if (projection < DimensionCopyTolerances.SemanticEpsilon)
+            {
+                detail = "unbound line has no XY direction";
+                return DimensionCopyStatus.Unsupported;
+            }
+
+            XYZ unit = new(curve.Direction.X / projection, curve.Direction.Y / projection, 0);
+            model = new CopyLinePlan(new XYZ(curve.Origin.X, curve.Origin.Y, 0), unit, UnboundProbeFt);
+        }
+
+        DimensionCopyStatus status = TryReadWitnesses(doc, model, dimension.References, out witnesses, out hosts, out detail);
+        if (status != DimensionCopyStatus.Ready)
+        {
+            return status;
+        }
+
+        if (curve.IsBound)
+        {
+            line = model;
+            return DimensionCopyStatus.Ready;
+        }
+
+        if (DimensionCopyGeometry.BoundUnboundLine(
+                curve.Origin,
+                curve.Direction,
+                DimensionCopyGeometry.Along(witnesses),
+                tolerances.PositionFt,
+                MinimumLineFt) is not { } bounded)
+        {
+            detail = "unbound line cannot be bounded";
+            return DimensionCopyStatus.Unsupported;
+        }
+
+        // Начало сдвинулось на запас: координаты witness пересчитываются от него, порядок сохраняется.
+        double shift = (model.Start - bounded.Start).DotProduct(bounded.Direction);
+        witnesses = [.. witnesses.Select(witness => witness with { Along = witness.Along + shift })];
+        line = bounded;
+        return DimensionCopyStatus.Ready;
     }
 
     /// <summary>

@@ -9,6 +9,7 @@ namespace AutoDimensionModule.Tests;
 public class DimensionCopyChainTests
 {
     private static readonly DimensionCopyTolerances _tolerances = DimensionCopyTolerances.Default;
+    private static readonly double _padding = _tolerances.PositionFt;
 
     [Fact]
     public void EqualTwoWitnessChainIsReady() =>
@@ -171,6 +172,125 @@ public class DimensionCopyChainTests
             new XYZ(4, 6, 0),
             new XYZ(0, 1, 0),
             5));
+
+    [Fact]
+    public void UnboundLineIsBoundedFromWitnessCoordinates()
+    {
+        CopyLinePlan line = DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0),
+            new XYZ(1, 0, 0),
+            [2, 5],
+            _padding,
+            1e-6)!.Value;
+
+        Assert.Equal(2 - _padding, line.Start.X, 9);
+        Assert.Equal(0, line.Start.Y, 9);
+        Assert.Equal(5 + _padding, line.End.X, 9);
+        Assert.Equal(1, line.Direction.X, 9);
+        Assert.Equal(0, line.Direction.Y, 9);
+        Assert.Equal(3 + (2 * _padding), line.Length, 9);
+    }
+
+    [Fact]
+    public void ReversedUnboundLineKeepsItsDirection()
+    {
+        CopyLinePlan line = DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0),
+            new XYZ(-2, 0, 0),
+            [2, 5],
+            _padding,
+            1e-6)!.Value;
+
+        Assert.Equal(-(2 - _padding), line.Start.X, 9);
+        Assert.Equal(-(5 + _padding), line.End.X, 9);
+        Assert.Equal(-1, line.Direction.X, 9);
+        Assert.Equal(3 + (2 * _padding), line.Length, 9);
+    }
+
+    [Fact]
+    public void VerticalUnboundLineIsBoundedAlongY()
+    {
+        CopyLinePlan line = DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(3, 7, 0),
+            new XYZ(0, 1, 0),
+            [0, 4],
+            _padding,
+            1e-6)!.Value;
+
+        Assert.Equal(3, line.Start.X, 9);
+        Assert.Equal(7 - _padding, line.Start.Y, 9);
+        Assert.Equal(11 + _padding, line.End.Y, 9);
+        Assert.Equal(0, line.Direction.X, 9);
+        Assert.Equal(1, line.Direction.Y, 9);
+    }
+
+    [Fact]
+    public void UnboundLineOriginIsNotAssumedToSitAtTheChain()
+    {
+        CopyLinePlan line = DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(1000, -2000, 0),
+            new XYZ(1, 0, 0),
+            [UnitManager.MmToFoot(5000), UnitManager.MmToFoot(5003)],
+            _padding,
+            1e-6)!.Value;
+
+        Assert.Equal(1000 + UnitManager.MmToFoot(5000) - _padding, line.Start.X, 6);
+        Assert.Equal(1000 + UnitManager.MmToFoot(5003) + _padding, line.End.X, 6);
+    }
+
+    [Fact]
+    public void MultiWitnessUnboundLineSpansFirstToLastWitness()
+    {
+        CopyLinePlan line = DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0),
+            new XYZ(1, 0, 0),
+            [1, 1.5, 1.25, 9],
+            _padding,
+            1e-6)!.Value;
+
+        Assert.Equal(1 - _padding, line.Start.X, 9);
+        Assert.Equal(9 + _padding, line.End.X, 9);
+    }
+
+    [Fact]
+    public void UnboundLineWithoutDistanceBetweenWitnessesIsRejected() =>
+        Assert.Null(DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0),
+            new XYZ(1, 0, 0),
+            [3, 3],
+            _padding,
+            1e-6));
+
+    [Fact]
+    public void UnboundLineWithFewerThanTwoWitnessesIsRejected() =>
+        Assert.Null(DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0),
+            new XYZ(1, 0, 0),
+            [3],
+            _padding,
+            1e-6));
+
+    [Fact]
+    public void UnboundLineWithoutXyDirectionIsRejected() =>
+        Assert.Null(DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0),
+            new XYZ(0, 0, 1),
+            [0, 5],
+            _padding,
+            1e-6));
+
+    [Fact]
+    public void UnboundLineWithNonNumericCoordinatesIsRejected()
+    {
+        Assert.Null(DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0), new XYZ(1, 0, 0), [0, double.NaN], _padding, 1e-6));
+        Assert.Null(DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0), new XYZ(1, 0, 0), [double.NegativeInfinity, 5], _padding, 1e-6));
+        Assert.Null(DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0), new XYZ(1, 0, 0), [0, 5], double.PositiveInfinity, 1e-6));
+        Assert.Null(DimensionCopyGeometry.BoundUnboundLine(
+            new XYZ(0, 0, 0), new XYZ(double.NaN, 0, 0), [0, 5], _padding, 1e-6));
+    }
 
     [Fact]
     public void ParallelGridDoesNotCross() =>

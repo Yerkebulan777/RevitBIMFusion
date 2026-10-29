@@ -47,8 +47,6 @@ internal sealed record DimensionCopyTargetPlan(
 /// </summary>
 internal static class DimensionCopyPreflight
 {
-    private const double MinimumLineFt = 1e-6;
-
     internal static DimensionCopyTargetPlan Build(
         ViewPlan target,
         long sourceViewId,
@@ -70,7 +68,7 @@ internal static class DimensionCopyPreflight
         try
         {
             using DimensionCopyTargetIndex index = DimensionCopyTargetIndex.Create(target, cutZ);
-            List<CopyExistingChain> existing = ReadExisting(target, logger);
+            List<CopyExistingChain> existing = ReadExisting(target, tolerances, logger);
             List<DimensionCopyChainPlan> plans = [];
 
             foreach (CopyChainSource chain in sourceChains)
@@ -261,7 +259,7 @@ internal static class DimensionCopyPreflight
         return found;
     }
 
-    private static List<CopyExistingChain> ReadExisting(View target, ILogger logger)
+    private static List<CopyExistingChain> ReadExisting(View target, DimensionCopyTolerances tolerances, ILogger logger)
     {
         List<CopyExistingChain> result = [];
         foreach (Dimension dimension in ExistingLinearDimensionPolicy.CollectOwnedLinearDimensions(target))
@@ -270,13 +268,12 @@ internal static class DimensionCopyPreflight
             CopyChainSignature? signature = null;
             try
             {
-                if (dimension.Curve is Line curve
-                    && curve.IsBound
-                    && CopyLinePlan.TryCreate(curve.GetEndPoint(0), curve.GetEndPoint(1), MinimumLineFt) is { } line
-                    && DimensionCopySourceReader.TryReadWitnesses(
+                // Unbound-линия размера нормализуется так же, как у источника: иначе подпись не сравнится.
+                if (DimensionCopySourceReader.TryReadGeometry(
                         target.Document,
-                        line,
-                        dimension.References,
+                        dimension,
+                        tolerances,
+                        out CopyLinePlan line,
                         out List<CopyWitness> witnesses,
                         out _,
                         out _) == DimensionCopyStatus.Ready)

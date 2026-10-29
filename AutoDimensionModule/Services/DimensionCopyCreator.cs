@@ -135,14 +135,18 @@ internal static class DimensionCopyCreator
             return "references " + created.References.Size + " != " + plan.Picks.Count;
         }
 
-        if (created.Curve is not Line curve)
+        // Концы unbound-линии размера недоступны: геометрия читается тем же способом, что и у источника.
+        DimensionCopyStatus status = DimensionCopySourceReader.TryReadGeometry(
+            view.Document,
+            created,
+            tolerances,
+            out CopyLinePlan createdLine,
+            out List<CopyWitness> witnesses,
+            out _,
+            out string detail);
+        if (status != DimensionCopyStatus.Ready)
         {
-            return "created curve is not a line";
-        }
-
-        if (CopyLinePlan.TryCreate(curve.GetEndPoint(0), curve.GetEndPoint(1), 1e-6) is not { } createdLine)
-        {
-            return "created line is degenerate";
+            return "created geometry unreadable: " + detail;
         }
 
         bool direct = PlanarMath.DistanceXy(createdLine.Start, line.Start) <= tolerances.PositionFt
@@ -159,18 +163,6 @@ internal static class DimensionCopyCreator
                 PlanarMath.DistanceXy(createdLine.End, line.End));
             return "created line off the source XY line by "
                 + UnitManager.FootToMm(startDelta) + "/" + UnitManager.FootToMm(endDelta) + " mm (start/end)";
-        }
-
-        DimensionCopyStatus status = DimensionCopySourceReader.TryReadWitnesses(
-            view.Document,
-            line,
-            created.References,
-            out List<CopyWitness> witnesses,
-            out _,
-            out string detail);
-        if (status != DimensionCopyStatus.Ready)
-        {
-            return "created references unreadable: " + detail;
         }
 
         // Порядок References после NewDimension Revit не гарантирует: Signature упорядочивает witness

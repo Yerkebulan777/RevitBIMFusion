@@ -44,6 +44,53 @@ internal static class DimensionCopyGeometry
     internal static IReadOnlyList<double> Along(IReadOnlyList<CopyWitness> witnesses)
         => [.. witnesses.Select(static witness => witness.Along)];
 
+    /// <summary>
+    /// Конечная линия по координатам witness у unbound-линии размера: от минимальной до максимальной
+    /// с запасом по краям. Координаты <paramref name="alongs"/> отсчитываются от origin вдоль XY-направления.
+    /// Возвращает null, если геометрии недостаточно: меньше двух координат, нечисловые значения,
+    /// нулевое XY-направление или совпадающие координаты.
+    /// </summary>
+    internal static CopyLinePlan? BoundUnboundLine(
+        XYZ origin,
+        XYZ direction,
+        IReadOnlyList<double> alongs,
+        double paddingFt,
+        double minimumLengthFt)
+    {
+        double projection = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
+        if (alongs.Count < 2 || !IsFinite(projection) || projection < DimensionCopyTolerances.SemanticEpsilon
+            || !IsFinite(paddingFt) || paddingFt < 0)
+        {
+            return null;
+        }
+
+        double minimum = double.MaxValue;
+        double maximum = double.MinValue;
+        foreach (double along in alongs)
+        {
+            if (!IsFinite(along))
+            {
+                return null;
+            }
+
+            minimum = Math.Min(minimum, along);
+            maximum = Math.Max(maximum, along);
+        }
+
+        if (maximum <= minimum)
+        {
+            return null;
+        }
+
+        XYZ unit = new(direction.X / projection, direction.Y / projection, 0);
+        XYZ start = new XYZ(origin.X, origin.Y, 0) + (unit * (minimum - paddingFt));
+        XYZ end = new XYZ(origin.X, origin.Y, 0) + (unit * (maximum + paddingFt));
+        return CopyLinePlan.TryCreate(start, end, minimumLengthFt);
+    }
+
+    /// <summary>NaN и бесконечность проверяются отдельно: double.IsFinite отсутствует в net47.</summary>
+    private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
     internal static IReadOnlyList<double> Intervals(IReadOnlyList<double> alongs)
         => [.. Enumerable.Range(1, Math.Max(alongs.Count - 1, 0)).Select(index => alongs[index] - alongs[index - 1])];
 
