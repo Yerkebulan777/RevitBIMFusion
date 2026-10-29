@@ -179,9 +179,11 @@ public static class DimensionCopyCoordinator
                 continue;
             }
 
-            if (!target.View.IsValidObject || !ReferenceEquals(target.View.Document, doc))
+            // Revit отдаёт новую обёртку Document на каждый вызов: сравнение только через Equals.
+            if (!target.View.IsValidObject || !target.View.Document.Equals(doc))
             {
                 failed++;
+                _logger.LogWarning("Copy: target view is invalid or in another document.");
                 lines.Add($"{target.View.Name}: вид недоступен");
                 continue;
             }

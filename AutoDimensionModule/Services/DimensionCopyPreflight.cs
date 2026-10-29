@@ -153,8 +153,11 @@ internal static class DimensionCopyPreflight
                 chain.Detail.Length > 0 ? chain.Detail : "source chain is not readable");
         }
 
+        // Точка привязки хоста на линии размера: по ней целевой хост ищется по расположению, а не по Id.
+        XYZ[] anchors = [.. chain.Hosts.Select(host => line.PointAt(
+            chain.Witnesses.FirstOrDefault(witness => witness.HostId == host.HostId).Along))];
         IReadOnlyList<CopyHostAxis> nearby = index.Nearby(chain.Hosts, tolerances.PositionFt);
-        DimensionCopyGeometry.HostMatch hostMatch = DimensionCopyGeometry.MatchHosts(chain.Hosts, nearby, tolerances);
+        DimensionCopyGeometry.HostMatch hostMatch = DimensionCopyGeometry.MatchHosts(chain.Hosts, anchors, nearby, tolerances);
         if (hostMatch.Status != DimensionCopyStatus.Ready)
         {
             return DimensionCopyChainPlan.Skip(chain, provenanceKey, hostMatch.Status, hostMatch.Detail);

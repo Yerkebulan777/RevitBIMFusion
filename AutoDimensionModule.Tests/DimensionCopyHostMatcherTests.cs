@@ -16,7 +16,7 @@ public class DimensionCopyHostMatcherTests
         CopyHostAxis source = Wall(1, 0, 0, 5, 0, widthMm: 200);
         CopyHostAxis target = Wall(10, 0, 0, 5, 0, widthMm: 200);
 
-        DimensionCopyGeometry.HostMatch match = DimensionCopyGeometry.MatchHosts([source], [target], _tolerances);
+        DimensionCopyGeometry.HostMatch match = Match([source], [target], _tolerances);
 
         Assert.Equal(DimensionCopyStatus.Ready, match.Status);
         Assert.Equal([0], match.TargetBySource);
@@ -28,7 +28,7 @@ public class DimensionCopyHostMatcherTests
         CopyHostAxis source = Wall(1, 0, 0, 5, 0, widthMm: 200);
         CopyHostAxis target = Wall(10, 5, 0, 0, 0, widthMm: 200);
 
-        DimensionCopyGeometry.HostMatch match = DimensionCopyGeometry.MatchHosts([source], [target], _tolerances);
+        DimensionCopyGeometry.HostMatch match = Match([source], [target], _tolerances);
 
         Assert.Equal(DimensionCopyStatus.Ready, match.Status);
     }
@@ -39,7 +39,7 @@ public class DimensionCopyHostMatcherTests
         CopyHostAxis source = Wall(1, 0, 0, 5, 0, widthMm: 200);
         CopyHostAxis target = Wall(10, 0, UnitManager.MmToFoot(50), 5, UnitManager.MmToFoot(50), widthMm: 200);
 
-        DimensionCopyGeometry.HostMatch match = DimensionCopyGeometry.MatchHosts([source], [target], _tolerances);
+        DimensionCopyGeometry.HostMatch match = Match([source], [target], _tolerances);
 
         Assert.Equal(DimensionCopyStatus.HostNotFound, match.Status);
         Assert.Equal(-1, match.TargetBySource[0]);
@@ -53,7 +53,7 @@ public class DimensionCopyHostMatcherTests
 
         Assert.Equal(
             DimensionCopyStatus.HostNotFound,
-            DimensionCopyGeometry.MatchHosts([source], [target], _tolerances).Status);
+            Match([source], [target], _tolerances).Status);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class DimensionCopyHostMatcherTests
         CopyHostAxis first = Wall(10, 0, 0, 5, 0, widthMm: 200);
         CopyHostAxis second = Wall(11, 0, 0, 5, 0, widthMm: 200);
 
-        DimensionCopyGeometry.HostMatch match = DimensionCopyGeometry.MatchHosts([source], [first, second], _tolerances);
+        DimensionCopyGeometry.HostMatch match = Match([source], [first, second], _tolerances);
 
         Assert.Equal(DimensionCopyStatus.AmbiguousHost, match.Status);
     }
@@ -75,7 +75,7 @@ public class DimensionCopyHostMatcherTests
         CopyHostAxis second = Wall(2, 0, 0, 5, 0, widthMm: 200);
         CopyHostAxis target = Wall(10, 0, 0, 5, 0, widthMm: 200);
 
-        DimensionCopyGeometry.HostMatch match = DimensionCopyGeometry.MatchHosts([first, second], [target], _tolerances);
+        DimensionCopyGeometry.HostMatch match = Match([first, second], [target], _tolerances);
 
         Assert.Equal(DimensionCopyStatus.AmbiguousHost, match.Status);
     }
@@ -88,7 +88,7 @@ public class DimensionCopyHostMatcherTests
 
         Assert.Equal(
             DimensionCopyStatus.HostNotFound,
-            DimensionCopyGeometry.MatchHosts([source], [grid], _tolerances).Status);
+            Match([source], [grid], _tolerances).Status);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class DimensionCopyHostMatcherTests
         CopyHostAxis source = Grid(20, 0, -2, 0, 8);
         CopyHostAxis target = Grid(20, 0, 10, 0, -6);
 
-        DimensionCopyGeometry.HostMatch match = DimensionCopyGeometry.MatchHosts([source], [target], _tolerances);
+        DimensionCopyGeometry.HostMatch match = Match([source], [target], _tolerances);
 
         Assert.Equal(DimensionCopyStatus.Ready, match.Status);
     }
@@ -110,18 +110,41 @@ public class DimensionCopyHostMatcherTests
 
         Assert.Equal(
             DimensionCopyStatus.HostNotFound,
-            DimensionCopyGeometry.MatchHosts([source], [rotated], _tolerances).Status);
+            Match([source], [rotated], _tolerances).Status);
     }
 
     [Fact]
-    public void ShorterTargetWallIsNotFound()
+    public void ShorterTargetWallThroughAnchorMatches()
     {
         CopyHostAxis source = Wall(1, 0, 0, 5, 0, widthMm: 200);
-        CopyHostAxis shorter = Wall(10, UnitManager.MmToFoot(100), 0, 5, 0, widthMm: 200);
+        CopyHostAxis shorter = Wall(10, UnitManager.MmToFoot(100), 0, 4, 0, widthMm: 200);
 
-        Assert.Equal(
-            DimensionCopyStatus.HostNotFound,
-            DimensionCopyGeometry.MatchHosts([source], [shorter], _tolerances).Status);
+        Assert.Equal(DimensionCopyStatus.Ready, Match([source], [shorter], _tolerances).Status);
+    }
+
+    [Fact]
+    public void TargetWallMissingAnchorIsNotFound()
+    {
+        CopyHostAxis source = Wall(1, 0, 0, 5, 0, widthMm: 200);
+        CopyHostAxis aside = Wall(10, 3, 0, 5, 0, widthMm: 200);
+
+        DimensionCopyGeometry.HostMatch match = Match([source], [aside], _tolerances);
+
+        Assert.Equal(DimensionCopyStatus.HostNotFound, match.Status);
+        Assert.Contains("source wall 1", match.Detail);
+    }
+
+    [Fact]
+    public void SplitTargetWallPicksPieceThroughAnchor()
+    {
+        CopyHostAxis source = Wall(1, 0, 0, 5, 0, widthMm: 200);
+        CopyHostAxis left = Wall(10, -3, 0, 2, 0, widthMm: 200);
+        CopyHostAxis right = Wall(11, 3, 0, 9, 0, widthMm: 200);
+
+        DimensionCopyGeometry.HostMatch match = Match([source], [right, left], _tolerances);
+
+        Assert.Equal(DimensionCopyStatus.Ready, match.Status);
+        Assert.Equal([1], match.TargetBySource);
     }
 
     [Fact]
@@ -132,7 +155,7 @@ public class DimensionCopyHostMatcherTests
         CopyHostAxis firstTarget = Wall(10, 0, 0, 5, 0, widthMm: 200);
         CopyHostAxis secondTarget = Wall(11, 0, 8, 5, 8, widthMm: 200);
 
-        DimensionCopyGeometry.HostMatch match = DimensionCopyGeometry.MatchHosts(
+        DimensionCopyGeometry.HostMatch match = Match(
             [first, second],
             [secondTarget, firstTarget],
             _tolerances);
@@ -140,6 +163,17 @@ public class DimensionCopyHostMatcherTests
         Assert.Equal(DimensionCopyStatus.Ready, match.Status);
         Assert.Equal([1, 0], match.TargetBySource);
     }
+
+    /// <summary>Точка привязки — x = 1 ft на оси источника (там её пересекает линия размера).</summary>
+    private static DimensionCopyGeometry.HostMatch Match(
+        IReadOnlyList<CopyHostAxis> sources,
+        IReadOnlyList<CopyHostAxis> targets,
+        DimensionCopyTolerances tolerances)
+        => DimensionCopyGeometry.MatchHosts(
+            sources,
+            [.. sources.Select(static source => source.Start + (source.Direction * Math.Min(1, source.Length)))],
+            targets,
+            tolerances);
 
     internal static CopyHostAxis Wall(long id, double x0, double y0, double x1, double y1, double widthMm) =>
         CopyHostAxis.TryCreate(

@@ -97,8 +97,8 @@ internal static class DimensionCopyFaceMatcher
             XYZ center = PlanarMath.Centroid(candidate.Face.Corners);
             double along = line.Along(center);
             double offset = line.Offset(center);
-            if (Math.Abs(along - witness.Along) <= tolerances.PositionFt
-                && Math.Abs(offset - witness.Offset) <= tolerances.WidthFt)
+            // Смещение центра грани зависит от длины стены, а она на этажах разная: решает только плоскость.
+            if (Math.Abs(along - witness.Along) <= tolerances.PositionFt)
             {
                 matching.Add((candidate, along, offset));
             }
@@ -110,19 +110,15 @@ internal static class DimensionCopyFaceMatcher
             return DimensionCopyStatus.FaceNotFound;
         }
 
-        if (matching.Count > 1)
-        {
-            detail = "wall " + host.HostId + " has " + matching.Count + " equally matched faces";
-            return DimensionCopyStatus.AmbiguousFace;
-        }
-
-        PlanLineDimensioner.FaceCandidate chosen = matching[0].Candidate;
+        // Куски одной плоскости (проём, стык) дают один размер; ближайший по смещению — детерминированный выбор.
+        var best = matching.OrderBy(match => Math.Abs(match.Offset - witness.Offset)).First();
+        PlanLineDimensioner.FaceCandidate chosen = best.Candidate;
         pick = new Pick(
             chosen.Face.Reference,
             chosen.Face.HostId,
             IsGrid: false,
-            matching[0].Along,
-            matching[0].Offset,
+            best.Along,
+            best.Offset,
             index.StableKey(chosen.Face.Reference));
         detail = string.Empty;
         return DimensionCopyStatus.Ready;

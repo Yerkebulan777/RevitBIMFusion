@@ -132,10 +132,11 @@ internal static class DimensionCopyGeometry
     }
 
     /// <summary>
-    /// Геометрическое равенство осей. Стены сравниваются целиком (направление в обе стороны, концы, толщина),
-    /// Grid — только линией: концы оси в виде могут отличаться, а ElementId общий на всех этажах.
+    /// Целевой хост по расположению, ElementId не сравнивается. Стена — та же линия оси и толщина,
+    /// и она проходит через <paramref name="anchor"/> (точку привязки на линии размера): длина и стыки
+    /// стен на этажах разные. Grid — только линией: концы оси в виде могут отличаться.
     /// </summary>
-    internal static bool SameHostAxis(CopyHostAxis source, CopyHostAxis target, DimensionCopyTolerances tolerances)
+    internal static bool SameHostAxis(CopyHostAxis source, XYZ anchor, CopyHostAxis target, DimensionCopyTolerances tolerances)
     {
         if (source.IsGrid != target.IsGrid)
         {
@@ -164,21 +165,18 @@ internal static class DimensionCopyGeometry
             return false;
         }
 
-        double alongStart = (target.Start - source.Start).DotProduct(source.Direction);
-        double alongEnd = (target.End - source.Start).DotProduct(source.Direction);
-        bool startsAligned = Math.Min(Math.Abs(alongStart), Math.Abs(alongEnd)) <= tolerances.PositionFt;
-        bool endsAligned = Math.Min(
-            Math.Abs(alongStart - source.Length),
-            Math.Abs(alongEnd - source.Length)) <= tolerances.PositionFt;
-        return startsAligned && endsAligned;
+        double along = (anchor - target.Start).DotProduct(target.Direction);
+        return along >= -tolerances.PositionFt && along <= target.Length + tolerances.PositionFt;
     }
 
     /// <summary>
-    /// Однозначное взаимно-однозначное соответствие хостов. Ноль кандидатов — host-not-found,
+    /// Однозначное взаимно-однозначное соответствие хостов по расположению; <paramref name="anchors"/> —
+    /// точка привязки каждого исходного хоста на линии размера. Ноль кандидатов — host-not-found,
     /// больше одного равноценных — ambiguous-host; первый кандидат не выбирается.
     /// </summary>
     internal static HostMatch MatchHosts(
         IReadOnlyList<CopyHostAxis> sources,
+        IReadOnlyList<XYZ> anchors,
         IReadOnlyList<CopyHostAxis> targets,
         DimensionCopyTolerances tolerances)
     {
@@ -188,7 +186,7 @@ internal static class DimensionCopyGeometry
             candidates[index] = [];
             for (int target = 0; target < targets.Count; target++)
             {
-                if (SameHostAxis(sources[index], targets[target], tolerances))
+                if (SameHostAxis(sources[index], anchors[index], targets[target], tolerances))
                 {
                     candidates[index].Add(target);
                 }
@@ -196,7 +194,11 @@ internal static class DimensionCopyGeometry
 
             if (candidates[index].Count == 0)
             {
-                return new HostMatch(Unmatched(sources.Count), DimensionCopyStatus.HostNotFound, "host " + sources[index].HostId);
+                string kind = sources[index].IsGrid ? "grid" : "wall";
+                return new HostMatch(
+                    Unmatched(sources.Count),
+                    DimensionCopyStatus.HostNotFound,
+                    "no " + kind + " at the place of source " + kind + " " + sources[index].HostId);
             }
 
             if (candidates[index].Count > 1)
