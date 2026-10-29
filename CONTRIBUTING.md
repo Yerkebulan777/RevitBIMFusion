@@ -60,6 +60,10 @@ npm ci
 
 `npm test` запускает те же тесты локально; CI выполняет их на каждой конфигурации. Любая ошибка хука останавливает коммит.
 
+### Регрессия AutoDIM (агент / headless)
+
+Чистая логика — `dotnet test AutoDimensionModule.Tests`. Полный прогон на модели — только через headless AUTODIM: сначала deploy хоста `Debug.R23`, затем `scripts/run-autodim.ps1` ([контракт](Docs/BimPluginContract.md#autodim), навык [run-autodim](.agents/skills/run-autodim/SKILL.md)). Скрипт не собирает add-in и не меняет `AutoDimensionAlgorithm.xml`. Протокол runner без Revit: `scripts/test-run-autodim.ps1`. Успех пакета — `IsComplete` на каждом виде (полный Apply, размеры, видимость, чтение текста), не только метрики `U`/`C` в `report.md`.
+
 ## CI Runner
 
 По умолчанию `build.yml` идёт на облачном `windows-2022`. Чтобы гонять CI на своей машине:

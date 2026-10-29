@@ -150,6 +150,8 @@ H — полная высота эталонной рамки с запасам�
 
 Сессия `DimensionTextLayoutSession` выполняет три шага: `CaptureTextPositions` читает исходные позиции и собирает подписи; `CalculateTextLayout` рассчитывает раскладку; `ApplyTextPositions` записывает выбранные позиции в Revit.
 
+`CaptureTextPositions` возвращает `false`, если у хотя бы одной созданной цепочки не удалось прочитать все ожидаемые сегменты (`TextPosition` или `Value` недоступны в Revit API). В DIM.log — Warning `Layout: skipped N labels in M dimensions - TextPosition or Value unavailable.` Частичное чтение не блокирует расчёт для остальных цепочек, но `DimensionResult.IsComplete` станет `false` ([итог прогона](AutoDimension.md#фазы-конвейера-и-транзакции)); лента по-прежнему может завершиться с `IsSuccess = true` и `Partial`. Пакетный AUTODIM отмечает такой вид как partial, а весь пакет — как failed.
+
 `LabelApply.ApplyPlannedPositions` проверяет число мест и ключи снимка. Неполный компонент не записывается (`Partial`); неверный ключ/число мест — `ApplyMismatch`, следующие компоненты обрабатываются. После записи обновляется контур.
 
 ## Отладка
