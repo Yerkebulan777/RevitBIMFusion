@@ -48,7 +48,7 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
 
-    public bool CanToggle => Step is DimStep.CrossMerge or DimStep.DupRef or DimStep.Planning or DimStep.Analysis;
+    public bool CanToggle => Step is DimStep.Analysis;
 
     public bool CanShow => _visibility.CanShow;
 
