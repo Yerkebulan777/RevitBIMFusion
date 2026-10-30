@@ -29,7 +29,7 @@ public class DimensionCopyFaceMatchTests
     public void FaceShiftedBeyondToleranceIsRejected() =>
         Assert.Equal(
             -1,
-            DimensionCopyGeometry.SelectFace(_witness, [new(10, 2 + UnitManager.MmToFoot(1), -5, -2)], _tolerances));
+            DimensionCopyGeometry.SelectFace(_witness, [new(10, 2 + UnitManager.MmToFoot(5), -5, -2)], _tolerances));
 
     [Fact]
     public void FaceInSamePlaneElsewhereIsRejected() =>

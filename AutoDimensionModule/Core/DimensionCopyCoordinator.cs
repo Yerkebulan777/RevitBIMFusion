@@ -64,7 +64,14 @@ public sealed class DimensionCopyPlan
 
     private List<ReportLine> BuildPreview()
     {
-        return [.. DimensionCopyReport.ByLevel(Targets.SelectMany(DimensionCopyReport.Problems))];
+        var planned = new Dictionary<string, int>();
+        foreach (DimensionCopyTargetPlan target in Targets)
+        {
+            string level = DimensionCopyReport.LevelName(target);
+            planned[level] = (planned.TryGetValue(level, out int count) ? count : 0) + target.CreatableCount;
+        }
+
+        return [.. DimensionCopyReport.ByLevel(planned, [.. Targets.SelectMany(DimensionCopyReport.Problems)])];
     }
 }
 
@@ -99,12 +106,15 @@ internal static class DimensionCopyReport
     }
 
     /// <summary>По уровню: уникальные причины с числом случаев, ошибки первыми, затем частые.</summary>
-    internal static IEnumerable<ReportLine> ByLevel(IEnumerable<(string Level, ReportTone Tone, string Text)> reasons)
+    internal static IEnumerable<ReportLine> ByLevel(
+        IReadOnlyDictionary<string, int> createdByLevel,
+        IReadOnlyCollection<(string Level, ReportTone Tone, string Text)> reasons)
     {
-        foreach (IGrouping<string, (string Level, ReportTone Tone, string Text)> level in reasons.GroupBy(static reason => reason.Level))
+        foreach (KeyValuePair<string, int> level in createdByLevel)
         {
-            yield return new("Уровень: " + level.Key);
-            foreach (var group in level
+            yield return new($"Уровень: {level.Key}  ({level.Value})");
+            foreach (var group in reasons
+                         .Where(reason => reason.Level == level.Key)
                          .GroupBy(static reason => (reason.Tone, reason.Text))
                          .OrderByDescending(static group => group.Key.Tone == ReportTone.Error)
                          .ThenByDescending(static group => group.Count()))
@@ -218,8 +228,15 @@ public static class DimensionCopyCoordinator
         Document doc = plan.Source.Document;
         int created = 0, present = 0, skipped = 0, failed = 0;
         var reasons = new List<(string Level, ReportTone Tone, string Text)>();
+        var createdByLevel = new Dictionary<string, int>();
         foreach (DimensionCopyTargetPlan target in plan.Targets)
         {
+            string levelName = DimensionCopyReport.LevelName(target);
+            if (!createdByLevel.ContainsKey(levelName))
+            {
+                createdByLevel[levelName] = 0;
+            }
+
             present += target.PresentCount;
             skipped += target.SkippedCount;
             reasons.AddRange(DimensionCopyReport.Problems(target));
@@ -245,6 +262,7 @@ public static class DimensionCopyCoordinator
 
             (int viewCreated, int viewSkipped, int viewFailed, List<(ReportTone Tone, string Text)> notes) = ApplyView(plan, target);
             created += viewCreated;
+            createdByLevel[DimensionCopyReport.LevelName(target)] += viewCreated;
             skipped += viewSkipped;
             failed += viewFailed;
             reasons.AddRange(notes.Select(note => (DimensionCopyReport.LevelName(target), note.Tone, note.Text)));
@@ -266,11 +284,7 @@ public static class DimensionCopyCoordinator
             report.Add(new("В исходном виде нет линейных размеров."));
         }
 
-        report.AddRange(DimensionCopyReport.ByLevel(reasons));
-        if (report.Count == 0)
-        {
-            report.Add(new("Создано: " + created));
-        }
+        report.AddRange(DimensionCopyReport.ByLevel(createdByLevel, reasons));
 
         string text = string.Join(Environment.NewLine, report.Select(static line => line.Text));
         return new DimensionCopyResult(success, text, created, present, totalSkipped, failed, report);

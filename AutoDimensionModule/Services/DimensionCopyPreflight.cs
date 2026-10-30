@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed record CopyExistingChain(long DimensionId, string? SourceKey, CopyChainSignature? Signature);
+internal sealed record CopyExistingChain(long DimensionId, string? SourceKey, CopyChainSignature? Signature, CopyExistingSpan? Span);
 
 internal sealed record DimensionCopyChainPlan(
     CopyChainSource Source,
@@ -198,7 +198,15 @@ internal static class DimensionCopyPreflight
         CopyChainSignature planned = DimensionCopyGeometry.Signature(
             line,
             [.. faces.Picks.Select(static pick => new CopyWitness(pick.HostId, pick.IsGrid, pick.Along, pick.Offset))]);
-        DimensionCopyStatus? duplicate = FindDuplicate(planned, provenanceKey, existing, tolerances, out long duplicateId);
+        DimensionCopyStatus? duplicate = FindDuplicate(
+            planned,
+            provenanceKey,
+            line,
+            targetAlongs.Min(),
+            targetAlongs.Max(),
+            existing,
+            tolerances,
+            out long duplicateId);
         if (duplicate is DimensionCopyStatus duplicateStatus)
         {
             logger.LogInformation(
@@ -208,15 +216,26 @@ internal static class DimensionCopyPreflight
                 ElementIdHelper.GetRaw(target.Id),
                 duplicateStatus.ToCode(),
                 duplicateId);
-            return DimensionCopyChainPlan.Skip(chain, provenanceKey, duplicateStatus, "existing dimension " + duplicateId);
+            return DimensionCopyChainPlan.Skip(
+                chain,
+                provenanceKey,
+                duplicateStatus,
+                (duplicateStatus == DimensionCopyStatus.NearbyExisting ? "within 1000 mm: " : string.Empty) + "existing dimension " + duplicateId);
         }
 
         return new DimensionCopyChainPlan(chain, provenanceKey, DimensionCopyStatus.Ready, string.Empty, line, faces.Picks);
     }
 
+    /// <summary>
+    /// Своя копия того же источника — по подписи (уже есть / устарела), независимо от расстояния.
+    /// Чужой параллельный размер в пределах ±1000 мм от планируемой линии с перекрытием вдоль неё — пропуск.
+    /// </summary>
     private static DimensionCopyStatus? FindDuplicate(
         CopyChainSignature planned,
         string plannedSource,
+        CopyLinePlan line,
+        double plannedMin,
+        double plannedMax,
         IReadOnlyList<CopyExistingChain> existing,
         DimensionCopyTolerances tolerances,
         out long dimensionId)
@@ -225,18 +244,18 @@ internal static class DimensionCopyPreflight
         DimensionCopyStatus? found = null;
         foreach (CopyExistingChain candidate in existing)
         {
-            DimensionCopyStatus? status = DimensionCopyDuplicateDetector.Classify(
-                planned,
-                candidate.Signature,
-                candidate.SourceKey,
-                plannedSource,
-                tolerances);
+            bool ownCopy = candidate.SourceKey is not null && string.Equals(candidate.SourceKey, plannedSource, StringComparison.Ordinal);
+            DimensionCopyStatus? status = ownCopy
+                ? DimensionCopyDuplicateDetector.Classify(planned, candidate.Signature, candidate.SourceKey, plannedSource, tolerances)
+                : candidate.Span is { } span && DimensionCopyGeometry.IsNearbyParallel(line, plannedMin, plannedMax, span, tolerances)
+                    ? DimensionCopyStatus.NearbyExisting
+                    : null;
             if (status is null)
             {
                 continue;
             }
 
-            if (found is null || status == DimensionCopyStatus.AlreadyPresent || found == DimensionCopyStatus.ExistingEquivalent)
+            if (found is null || status == DimensionCopyStatus.AlreadyPresent)
             {
                 found = status;
                 dimensionId = candidate.DimensionId;
@@ -258,6 +277,7 @@ internal static class DimensionCopyPreflight
         {
             string? source = DimensionCopyProvenance.Read(dimension);
             CopyChainSignature? signature = null;
+            CopyExistingSpan? span = null;
             try
             {
                 // Unbound-линия размера нормализуется так же, как у источника: иначе подпись не сравнится.
@@ -271,6 +291,8 @@ internal static class DimensionCopyPreflight
                         out _) == DimensionCopyStatus.Ready)
                 {
                     signature = DimensionCopyGeometry.Signature(line, witnesses);
+                    IReadOnlyList<double> alongs = DimensionCopyGeometry.Along(witnesses);
+                    span = new CopyExistingSpan(line, alongs.Min(), alongs.Max());
                 }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -283,7 +305,7 @@ internal static class DimensionCopyPreflight
                     ElementIdHelper.GetRaw(target.Id));
             }
 
-            result.Add(new CopyExistingChain(ElementIdHelper.GetRaw(dimension.Id), source, signature));
+            result.Add(new CopyExistingChain(ElementIdHelper.GetRaw(dimension.Id), source, signature, span));
         }
 
         return result;

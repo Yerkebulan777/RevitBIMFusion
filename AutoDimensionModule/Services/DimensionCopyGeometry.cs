@@ -205,6 +205,24 @@ internal static class DimensionCopyGeometry
         return new CopyChainSignature([.. ordered.Select(static witness => witness.HostId)], Along(ordered), line.Length);
     }
 
+    /// <summary>
+    /// Существующий размер параллелен планируемой линии, лежит от неё не дальше <see cref="DimensionCopyTolerances.NearbyFt"/>
+    /// и перекрывает её привязки вдоль линии: ставить рядом второй такой же незачем.
+    /// </summary>
+    internal static bool IsNearbyParallel(CopyLinePlan planned, double plannedMin, double plannedMax, CopyExistingSpan existing, DimensionCopyTolerances tolerances)
+    {
+        CopyLinePlan other = existing.Line;
+        if (Math.Abs(Cross(planned.Direction, other.Direction)) > tolerances.AngleSin
+            || Math.Abs(planned.Offset(other.Start)) > DimensionCopyTolerances.NearbyFt)
+        {
+            return false;
+        }
+
+        double first = planned.Along(other.PointAt(existing.AlongMin));
+        double last = planned.Along(other.PointAt(existing.AlongMax));
+        return Math.Min(Math.Max(first, last), plannedMax) - Math.Max(Math.Min(first, last), plannedMin) > tolerances.PositionFt;
+    }
+
     internal static bool SameSignature(CopyChainSignature left, CopyChainSignature right, DimensionCopyTolerances tolerances)
     {
         if (left.HostIds.Count != right.HostIds.Count || left.HostIds.Count < 2)
