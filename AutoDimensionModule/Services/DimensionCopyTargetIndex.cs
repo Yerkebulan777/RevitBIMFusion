@@ -73,8 +73,9 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
     /// Грани стен цели, параллельные исходной грани и пересекающие Cut Plane, в окрестности центра
     /// исходной грани. Стена не сопоставляется с исходной: на этажах у неё другой Id, длина, тип и Location Line.
     /// </summary>
-    internal List<WallFace> CollectWallFaces(CopyLinePlan line, CopyWitness witness, DimensionCopyTolerances tolerances)
+    internal List<WallFace> CollectWallFaces(CopyLinePlan line, CopyWitness witness, DimensionCopyTolerances tolerances, out int outsideCut)
     {
+        outsideCut = 0;
         XYZ center = DimensionCopyGeometry.FaceCenter(line, witness);
         XYZ across = line.Normal * (witness.HalfSpan + tolerances.PositionFt);
         XYZ along = line.Direction * tolerances.PositionFt;
@@ -105,10 +106,15 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
                 // Только вертикальная грань, перпендикулярная линии и рассечённая Cut Plane:
                 // верх/низ стены CrossZ не отличает, их отсекает Z-нормаль.
                 if (Math.Abs(face.Normal.Z) > tolerances.AngleSin
-                    || Math.Abs(DimensionCopyGeometry.Cross(face.Normal, line.Direction)) > tolerances.AngleSin
-                    || face.ZMin > CutZ + DimensionCopyTolerances.SemanticEpsilon
+                    || Math.Abs(DimensionCopyGeometry.Cross(face.Normal, line.Direction)) > tolerances.AngleSin)
+                {
+                    continue;
+                }
+
+                if (face.ZMin > CutZ + DimensionCopyTolerances.SemanticEpsilon
                     || face.ZMax < CutZ - DimensionCopyTolerances.SemanticEpsilon)
                 {
+                    outsideCut++;
                     continue;
                 }
 

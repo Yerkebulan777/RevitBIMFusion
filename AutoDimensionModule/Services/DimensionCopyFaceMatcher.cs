@@ -1,3 +1,4 @@
+using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -56,6 +57,8 @@ internal static class DimensionCopyFaceMatcher
         return new Outcome(DimensionCopyStatus.Ready, picks, string.Empty);
     }
 
+    private static string FormatMm(double feet) => UnitManager.FootToMm(feet, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
     private static DimensionCopyStatus TryPickGrid(
         DimensionCopyTargetIndex index,
         CopyLinePlan line,
@@ -104,10 +107,11 @@ internal static class DimensionCopyFaceMatcher
         out string detail)
     {
         pick = null!;
-        List<DimensionCopyTargetIndex.WallFace> faces = index.CollectWallFaces(line, witness, tolerances);
+        List<DimensionCopyTargetIndex.WallFace> faces = index.CollectWallFaces(line, witness, tolerances, out int outsideCut);
+        string cut = outsideCut > 0 ? "; " + outsideCut + " face(s) outside the cut plane" : string.Empty;
         if (faces.Count == 0)
         {
-            detail = "no wall face at the place of source wall " + witness.HostId;
+            detail = "no wall face at the place of source wall " + witness.HostId + cut;
             return DimensionCopyStatus.HostNotFound;
         }
 
@@ -119,14 +123,14 @@ internal static class DimensionCopyFaceMatcher
             if (nearest > tolerances.PositionFt)
             {
                 detail = "wall " + witness.HostId + ": no face in the source plane, nearest parallel face "
-                    + UnitManager.FootToMm(nearest) + " mm off";
+                    + FormatMm(nearest) + " mm off" + cut;
             }
             else
             {
                 double gap = -plans.Where(plan => DimensionCopyGeometry.PlaneDelta(witness, plan) <= tolerances.PositionFt)
                     .Max(plan => DimensionCopyGeometry.Overlap(witness, plan));
                 detail = "wall " + witness.HostId + ": face in the source plane does not overlap the source face, gap "
-                    + UnitManager.FootToMm(gap) + " mm";
+                    + FormatMm(gap) + " mm" + cut;
             }
             return DimensionCopyStatus.FaceNotFound;
         }
