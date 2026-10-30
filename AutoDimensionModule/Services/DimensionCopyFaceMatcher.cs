@@ -92,7 +92,8 @@ internal static class DimensionCopyFaceMatcher
 
     /// <summary>
     /// Нет ни одной параллельной грани рядом — host-not-found; грани есть, но не в плоскости
-    /// источника — face-not-found с ближайшим отклонением, чтобы по логу было видно «сдвинута на N мм».
+    /// источника — face-not-found с ближайшим отклонением, чтобы по логу было видно «сдвинута на N мм»;
+    /// грань в плоскости, но без перекрытия поперёк линии — face-not-found с зазором.
     /// </summary>
     private static DimensionCopyStatus TryPickWall(
         DimensionCopyTargetIndex index,
@@ -110,12 +111,23 @@ internal static class DimensionCopyFaceMatcher
             return DimensionCopyStatus.HostNotFound;
         }
 
-        int chosen = DimensionCopyGeometry.SelectFace(witness, [.. faces.Select(static candidate => candidate.Plan)], tolerances);
+        List<CopyFacePlan> plans = [.. faces.Select(static candidate => candidate.Plan)];
+        int chosen = DimensionCopyGeometry.SelectFace(witness, plans, tolerances);
         if (chosen < 0)
         {
-            double nearest = faces.Min(candidate => Math.Abs(candidate.Plan.Along - witness.Along));
-            detail = "wall " + witness.HostId + ": no face in the source plane, nearest parallel face "
-                + UnitManager.FootToMm(nearest) + " mm off";
+            double nearest = plans.Min(plan => DimensionCopyGeometry.PlaneDelta(witness, plan));
+            if (nearest > tolerances.PositionFt)
+            {
+                detail = "wall " + witness.HostId + ": no face in the source plane, nearest parallel face "
+                    + UnitManager.FootToMm(nearest) + " mm off";
+            }
+            else
+            {
+                double gap = -plans.Where(plan => DimensionCopyGeometry.PlaneDelta(witness, plan) <= tolerances.PositionFt)
+                    .Max(plan => DimensionCopyGeometry.Overlap(witness, plan));
+                detail = "wall " + witness.HostId + ": face in the source plane does not overlap the source face, gap "
+                    + UnitManager.FootToMm(gap) + " mm";
+            }
             return DimensionCopyStatus.FaceNotFound;
         }
 

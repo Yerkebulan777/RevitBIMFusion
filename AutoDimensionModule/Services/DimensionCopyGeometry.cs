@@ -56,20 +56,18 @@ internal static class DimensionCopyGeometry
     internal static int SelectFace(CopyWitness witness, IReadOnlyList<CopyFacePlan> faces, DimensionCopyTolerances tolerances)
     {
         const double eps = DimensionCopyTolerances.SemanticEpsilon;
-        double sourceMin = witness.Offset - witness.HalfSpan;
-        double sourceMax = witness.Offset + witness.HalfSpan;
         int best = -1;
         double bestOverlap = 0, bestDelta = 0;
         for (int index = 0; index < faces.Count; index++)
         {
             CopyFacePlan face = faces[index];
-            double delta = Math.Abs(face.Along - witness.Along);
+            double delta = PlaneDelta(witness, face);
             if (delta > tolerances.PositionFt)
             {
                 continue;
             }
 
-            double overlap = Math.Min(face.OffsetMax, sourceMax) - Math.Max(face.OffsetMin, sourceMin);
+            double overlap = Overlap(witness, face);
             if (overlap < -tolerances.PositionFt)
             {
                 continue;
@@ -87,6 +85,13 @@ internal static class DimensionCopyGeometry
 
         return best;
     }
+
+    /// <summary>Отклонение грани от плоскости грани источника (по координате вдоль линии).</summary>
+    internal static double PlaneDelta(CopyWitness witness, CopyFacePlan face) => Math.Abs(face.Along - witness.Along);
+
+    /// <summary>Перекрытие грани с гранью источника поперёк линии; отрицательное — зазор между ними.</summary>
+    internal static double Overlap(CopyWitness witness, CopyFacePlan face)
+        => Math.Min(face.OffsetMax, witness.Offset + witness.HalfSpan) - Math.Max(face.OffsetMin, witness.Offset - witness.HalfSpan);
 
     /// <summary>
     /// Пара «сегмент источника → сегмент копии» по ближайшему Origin в XY. Порядок сегментов Revit
