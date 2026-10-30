@@ -5,12 +5,9 @@ using System.Windows.Media;
 
 namespace AutoDimensionModule.Ui;
 
-/// <summary>Окно итогов копирования: обычный текст чёрным, пропуски оранжевым, ошибки красным.</summary>
+/// <summary>Окно итогов копирования: простой чёрный текст, тип строки назван словом («пропуск», «ошибка»).</summary>
 public sealed class DimensionCopyResultWindow : Window
 {
-    private static readonly Brush _skippedBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0x6A, 0x00));
-    private static readonly Brush _errorBrush = new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28));
-
     public DimensionCopyResultWindow(string title, IEnumerable<ReportLine> lines, string? footer = null)
     {
         Title = title;
@@ -20,7 +17,7 @@ public sealed class DimensionCopyResultWindow : Window
         MinWidth = 420;
         MinHeight = 240;
         FontFamily = new FontFamily("Segoe UI");
-        FontSize = 13;
+        FontSize = 15;
         Background = Brushes.White;
 
         var panel = new StackPanel { Margin = new Thickness(16) };
@@ -30,13 +27,7 @@ public sealed class DimensionCopyResultWindow : Window
             {
                 Text = line.Text.Length == 0 ? " " : line.Text,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = line.Tone switch
-                {
-                    ReportTone.Error => _errorBrush,
-                    ReportTone.Skipped => _skippedBrush,
-                    _ => Brushes.Black,
-                },
-                FontWeight = line.Tone == ReportTone.Normal ? FontWeights.Normal : FontWeights.SemiBold,
+                Foreground = Brushes.Black,
             });
         }
 

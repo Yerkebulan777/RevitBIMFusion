@@ -64,15 +64,7 @@ public sealed class DimensionCopyPlan
 
     private List<ReportLine> BuildPreview()
     {
-        var lines = new List<ReportLine>
-        {
-            new($"Исходный вид: {Source.Name} (размеров: {SourceChains.Count}, видов: {Targets.Count})"),
-            new("К созданию: " + CreatableCount),
-            new("Пропуск: " + SkippedCount, SkippedCount > 0 ? ReportTone.Skipped : ReportTone.Normal),
-            new(string.Empty),
-        };
-        lines.AddRange(DimensionCopyReport.UniqueReasons(Targets.SelectMany(DimensionCopyReport.Problems)));
-        return lines;
+        return [.. DimensionCopyReport.ByLevel(Targets.SelectMany(DimensionCopyReport.Problems))];
     }
 }
 
@@ -88,27 +80,42 @@ public sealed record ReportLine(string Text, ReportTone Tone = ReportTone.Normal
 
 internal static class DimensionCopyReport
 {
-    /// <summary>Проблемы предпроверки вида: ошибка вида целиком (красная) и по пропуску на цепочку (оранжевые).</summary>
-    internal static IEnumerable<(ReportTone Tone, string Text)> Problems(DimensionCopyTargetPlan target)
+    internal static string LevelName(DimensionCopyTargetPlan target)
+        => target.View.IsValidObject ? target.View.GenLevel?.Name ?? target.View.Name : "?";
+
+    /// <summary>Проблемы предпроверки вида: ошибка вида целиком и по пропуску на цепочку.</summary>
+    internal static IEnumerable<(string Level, ReportTone Tone, string Text)> Problems(DimensionCopyTargetPlan target)
     {
+        string level = LevelName(target);
         if (target.Status == DimensionCopyStatus.Failed && target.Chains.Count == 0)
         {
-            yield return (ReportTone.Error, "не удалось проверить вид: " + target.Detail);
+            yield return (level, ReportTone.Error, "не удалось проверить вид: " + target.Detail);
         }
 
         foreach (DimensionCopyChainPlan chain in target.Chains.Where(static chain => !chain.Status.IsSuccess()))
         {
-            yield return (ReportTone.Skipped, chain.Status.ToText());
+            yield return (level, ReportTone.Skipped, chain.Status.ToText());
         }
     }
 
-    /// <summary>Уникальные причины по всем видам с общим числом: ошибки первыми, затем частые.</summary>
-    internal static IEnumerable<ReportLine> UniqueReasons(IEnumerable<(ReportTone Tone, string Text)> reasons)
-        => reasons
-            .GroupBy(static reason => reason)
-            .OrderByDescending(static group => group.Key.Tone == ReportTone.Error)
-            .ThenByDescending(static group => group.Count())
-            .Select(static group => new ReportLine($"– {group.Count()} × {group.Key.Text}", group.Key.Tone));
+    /// <summary>По уровню: уникальные причины с числом случаев, ошибки первыми, затем частые.</summary>
+    internal static IEnumerable<ReportLine> ByLevel(IEnumerable<(string Level, ReportTone Tone, string Text)> reasons)
+    {
+        foreach (IGrouping<string, (string Level, ReportTone Tone, string Text)> level in reasons.GroupBy(static reason => reason.Level))
+        {
+            yield return new("Уровень: " + level.Key);
+            foreach (var group in level
+                         .GroupBy(static reason => (reason.Tone, reason.Text))
+                         .OrderByDescending(static group => group.Key.Tone == ReportTone.Error)
+                         .ThenByDescending(static group => group.Count()))
+            {
+                string tag = group.Key.Tone == ReportTone.Error ? "ошибка" : "пропуск";
+                yield return new($"      {group.Count()} ({tag}) - {group.Key.Text}", group.Key.Tone);
+            }
+
+            yield return new(string.Empty);
+        }
+    }
 }
 
 public sealed record DimensionCopyResult(
@@ -210,7 +217,7 @@ public static class DimensionCopyCoordinator
     {
         Document doc = plan.Source.Document;
         int created = 0, present = 0, skipped = 0, failed = 0;
-        var reasons = new List<(ReportTone Tone, string Text)>();
+        var reasons = new List<(string Level, ReportTone Tone, string Text)>();
         foreach (DimensionCopyTargetPlan target in plan.Targets)
         {
             present += target.PresentCount;
@@ -232,7 +239,7 @@ public static class DimensionCopyCoordinator
             {
                 failed++;
                 _logger.LogWarning("Copy: target view {ViewName} is invalid or in another document.", target.View.IsValidObject ? target.View.Name : "?");
-                reasons.Add((ReportTone.Error, "вид недоступен или в другом документе"));
+                reasons.Add((DimensionCopyReport.LevelName(target), ReportTone.Error, "вид недоступен или в другом документе"));
                 continue;
             }
 
@@ -240,7 +247,7 @@ public static class DimensionCopyCoordinator
             created += viewCreated;
             skipped += viewSkipped;
             failed += viewFailed;
-            reasons.AddRange(notes);
+            reasons.AddRange(notes.Select(note => (DimensionCopyReport.LevelName(target), note.Tone, note.Text)));
         }
 
         int totalSkipped = skipped;
@@ -253,19 +260,17 @@ public static class DimensionCopyCoordinator
             failed);
 
         bool success = plan.Targets.Count > 0 && (created > 0 || present > 0);
-        var report = new List<ReportLine>
-        {
-            new("Создано: " + created),
-            new("Пропущено: " + totalSkipped, totalSkipped > 0 ? ReportTone.Skipped : ReportTone.Normal),
-            new("Ошибок: " + failed, failed > 0 ? ReportTone.Error : ReportTone.Normal),
-            new(string.Empty),
-        };
+        var report = new List<ReportLine>();
         if (plan.SourceChains.Count == 0)
         {
-            report.Insert(0, new("В исходном виде нет линейных размеров."));
+            report.Add(new("В исходном виде нет линейных размеров."));
         }
 
-        report.AddRange(DimensionCopyReport.UniqueReasons(reasons));
+        report.AddRange(DimensionCopyReport.ByLevel(reasons));
+        if (report.Count == 0)
+        {
+            report.Add(new("Создано: " + created));
+        }
 
         string text = string.Join(Environment.NewLine, report.Select(static line => line.Text));
         return new DimensionCopyResult(success, text, created, present, totalSkipped, failed, report);
