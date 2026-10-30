@@ -16,7 +16,7 @@ public sealed record DimensionCopyTargetRow(long Id, string Name, string LevelNa
 /// <summary>Preflight-план переноса: считается без записи, применяется отдельным вызовом.</summary>
 public sealed class DimensionCopyPlan
 {
-    private readonly string _preview;
+    private readonly IReadOnlyList<ReportLine> _preview;
 
     internal DimensionCopyPlan(
         ViewPlan source,
@@ -32,6 +32,9 @@ public sealed class DimensionCopyPlan
         Tolerances = tolerances;
         _preview = BuildPreview();
     }
+
+    /// <summary>Сводка preflight построчно, с тоном для окна результата.</summary>
+    public IReadOnlyList<ReportLine> PreviewLines => _preview;
 
     public ViewPlan Source { get; }
 
@@ -49,7 +52,7 @@ public sealed class DimensionCopyPlan
     public int SkippedCount => Targets.Sum(static target => target.SkippedCount);
 
     /// <summary>Сводка preflight: что будет создано, что уже есть, что пропускается.</summary>
-    public string Preview => _preview;
+    public string Preview => string.Join(Environment.NewLine, _preview.Select(static line => line.Text));
 
     internal long SourceViewId { get; }
 
@@ -59,30 +62,63 @@ public sealed class DimensionCopyPlan
 
     internal DimensionCopyTolerances Tolerances { get; }
 
-    private string BuildPreview()
+    private List<ReportLine> BuildPreview()
     {
-        var lines = new List<string>
+        var lines = new List<ReportLine>
         {
-            "Исходный вид: " + Source.Name,
-            "Линейных цепочек в источнике: " + SourceChains.Count,
-            "Целевых видов: " + Targets.Count,
-            "Готово к созданию: " + CreatableCount,
-            "Уже есть: " + PresentCount,
-            "Пропущено: " + SkippedCount,
-            string.Empty,
+            new($"Исходный вид: {Source.Name} (размеров: {SourceChains.Count}, видов: {Targets.Count})"),
+            new("К созданию: " + CreatableCount),
+            new("Пропуск: " + SkippedCount, SkippedCount > 0 ? ReportTone.Skipped : ReportTone.Normal),
+            new(string.Empty),
         };
-
-        foreach (DimensionCopyTargetPlan target in Targets)
-        {
-            lines.Add(
-                $"{target.View.Name} ({target.View.GenLevel?.Name ?? "?"}): создать {target.CreatableCount}, уже есть {target.PresentCount}, пропуск {target.SkippedCount}");
-        }
-
-        return string.Join(Environment.NewLine, lines);
+        lines.AddRange(DimensionCopyReport.UniqueReasons(Targets.SelectMany(DimensionCopyReport.Problems)));
+        return lines;
     }
 }
 
-public sealed record DimensionCopyResult(bool IsSuccess, string Message, int Created, int AlreadyPresent, int Skipped, int Failed);
+public enum ReportTone
+{
+    Normal,
+    Skipped,
+    Error,
+}
+
+/// <summary>Строка отчёта: текст и тон (обычный — чёрный, пропуск — оранжевый, ошибка — красный).</summary>
+public sealed record ReportLine(string Text, ReportTone Tone = ReportTone.Normal);
+
+internal static class DimensionCopyReport
+{
+    /// <summary>Проблемы предпроверки вида: ошибка вида целиком (красная) и по пропуску на цепочку (оранжевые).</summary>
+    internal static IEnumerable<(ReportTone Tone, string Text)> Problems(DimensionCopyTargetPlan target)
+    {
+        if (target.Status == DimensionCopyStatus.Failed && target.Chains.Count == 0)
+        {
+            yield return (ReportTone.Error, "не удалось проверить вид: " + target.Detail);
+        }
+
+        foreach (DimensionCopyChainPlan chain in target.Chains.Where(static chain => !chain.Status.IsSuccess()))
+        {
+            yield return (ReportTone.Skipped, chain.Status.ToText());
+        }
+    }
+
+    /// <summary>Уникальные причины по всем видам с общим числом: ошибки первыми, затем частые.</summary>
+    internal static IEnumerable<ReportLine> UniqueReasons(IEnumerable<(ReportTone Tone, string Text)> reasons)
+        => reasons
+            .GroupBy(static reason => reason)
+            .OrderByDescending(static group => group.Key.Tone == ReportTone.Error)
+            .ThenByDescending(static group => group.Count())
+            .Select(static group => new ReportLine($"– {group.Count()} × {group.Key.Text}", group.Key.Tone));
+}
+
+public sealed record DimensionCopyResult(
+    bool IsSuccess,
+    string Message,
+    int Created,
+    int AlreadyPresent,
+    int Skipped,
+    int Failed,
+    IReadOnlyList<ReportLine> Lines);
 
 /// <summary>
 /// Команда AUTODIM → Copy to Floors: снимок источника, preflight по каждому целевому виду и строгое
@@ -174,14 +210,19 @@ public static class DimensionCopyCoordinator
     {
         Document doc = plan.Source.Document;
         int created = 0, present = 0, skipped = 0, failed = 0;
-        var lines = new List<string>();
+        var reasons = new List<(ReportTone Tone, string Text)>();
         foreach (DimensionCopyTargetPlan target in plan.Targets)
         {
             present += target.PresentCount;
             skipped += target.SkippedCount;
+            reasons.AddRange(DimensionCopyReport.Problems(target));
             if (target.CreatableCount == 0)
             {
-                lines.Add($"{target.View.Name}: создать 0, уже есть {target.PresentCount}, пропуск {target.SkippedCount}");
+                if (target.Status == DimensionCopyStatus.Failed && target.Chains.Count == 0)
+                {
+                    failed++;
+                }
+
                 continue;
             }
 
@@ -191,23 +232,18 @@ public static class DimensionCopyCoordinator
             {
                 failed++;
                 _logger.LogWarning("Copy: target view {ViewName} is invalid or in another document.", target.View.IsValidObject ? target.View.Name : "?");
-                lines.Add($"{target.View.Name}: вид недоступен");
+                reasons.Add((ReportTone.Error, "вид недоступен или в другом документе"));
                 continue;
             }
 
-            (int viewCreated, int viewSkipped, int viewFailed, string detail) = ApplyView(plan, target);
+            (int viewCreated, int viewSkipped, int viewFailed, List<(ReportTone Tone, string Text)> notes) = ApplyView(plan, target);
             created += viewCreated;
             skipped += viewSkipped;
             failed += viewFailed;
-            lines.Add($"{target.View.Name}: создано {viewCreated}, уже есть {target.PresentCount}, пропуск {viewSkipped + target.SkippedCount}" + detail);
+            reasons.AddRange(notes);
         }
 
         int totalSkipped = skipped;
-        string message = string.Join(Environment.NewLine, lines);
-        if (plan.SourceChains.Count == 0)
-        {
-            message = "В исходном виде нет линейных размеров. " + message;
-        }
 
         _logger.LogInformation(
             "Copy done: created {Created}, already {Present}, skipped {Skipped}, failed {Failed}.",
@@ -217,20 +253,34 @@ public static class DimensionCopyCoordinator
             failed);
 
         bool success = plan.Targets.Count > 0 && (created > 0 || present > 0);
-        string summary = $"Создано: {created}. Уже есть: {present}. Пропущено: {totalSkipped}. Ошибок: {failed}.";
-        return new DimensionCopyResult(success, summary + Environment.NewLine + message, created, present, totalSkipped, failed);
+        var report = new List<ReportLine>
+        {
+            new("Создано: " + created),
+            new("Пропущено: " + totalSkipped, totalSkipped > 0 ? ReportTone.Skipped : ReportTone.Normal),
+            new("Ошибок: " + failed, failed > 0 ? ReportTone.Error : ReportTone.Normal),
+            new(string.Empty),
+        };
+        if (plan.SourceChains.Count == 0)
+        {
+            report.Insert(0, new("В исходном виде нет линейных размеров."));
+        }
+
+        report.AddRange(DimensionCopyReport.UniqueReasons(reasons));
+
+        string text = string.Join(Environment.NewLine, report.Select(static line => line.Text));
+        return new DimensionCopyResult(success, text, created, present, totalSkipped, failed, report);
     }
 
-    private static (int Created, int Skipped, int Failed, string Detail) ApplyView(DimensionCopyPlan plan, DimensionCopyTargetPlan target)
+    private static (int Created, int Skipped, int Failed, List<(ReportTone Tone, string Text)> Notes) ApplyView(DimensionCopyPlan plan, DimensionCopyTargetPlan target)
     {
         Document doc = target.View.Document;
         int created = 0, skipped = 0;
-        var errors = new List<string>();
+        var notes = new List<(ReportTone Tone, string Text)>();
         using var transaction = new Transaction(doc, "AUTODIM Copy to Floors: " + target.View.Name);
         if (transaction.Start() != TransactionStatus.Started)
         {
             _logger.LogWarning("Copy view {ViewId}: transaction did not start.", target.ViewId);
-            return (0, 0, 1, "; транзакция не началась");
+            return (0, 0, 1, [(ReportTone.Error, "транзакция не началась")]);
         }
 
         try
@@ -245,7 +295,7 @@ public static class DimensionCopyCoordinator
                 if (doc.GetElement(ElementIdHelper.Create(chain.Source.DimensionTypeId)) is not DimensionType type)
                 {
                     skipped++;
-                    errors.Add($"#{chain.Source.DimensionId}: тип размера недоступен");
+                    notes.Add((ReportTone.Skipped, "тип размера недоступен"));
                     _logger.LogWarning(
                         "Copy {SourceId} -> {ViewName} ({ViewId}): dimension type {TypeId} unavailable.",
                         chain.Source.DimensionId,
@@ -284,11 +334,11 @@ public static class DimensionCopyCoordinator
                         target.ViewId,
                         outcome.Detail);
                     _ = transaction.RollBack();
-                    return (0, 0, 1, "; сбой вида откатан: " + outcome.Detail);
+                    return (0, 0, 1, [(ReportTone.Error, "сбой, вид откатан: " + outcome.Detail)]);
                 }
 
                 skipped++;
-                errors.Add($"#{chain.Source.DimensionId}: {outcome.Status.ToCode()} {outcome.Detail}".TrimEnd());
+                notes.Add((ReportTone.Skipped, outcome.Status.ToText()));
                 _logger.LogWarning(
                     "Copy {SourceId} -> {ViewName} ({ViewId}): {Status} {Detail}.",
                     chain.Source.DimensionId,
@@ -300,11 +350,11 @@ public static class DimensionCopyCoordinator
 
             if (transaction.Commit() == TransactionStatus.Committed)
             {
-                return (created, skipped, 0, string.Empty);
+                return (created, skipped, 0, notes);
             }
 
             _logger.LogWarning("Copy view {ViewId}: commit failed, view rolled back.", target.ViewId);
-            return (0, skipped, Math.Max(created, 1), "; изменения вида откатаны");
+            return (0, skipped, Math.Max(created, 1), [.. notes, (ReportTone.Error, "Revit не принял изменения вида, откат")]);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -314,7 +364,7 @@ public static class DimensionCopyCoordinator
                 _ = transaction.RollBack();
             }
 
-            return (0, skipped, Math.Max(created, 1), "; сбой вида откатан: " + ex.Message);
+            return (0, skipped, Math.Max(created, 1), [.. notes, (ReportTone.Error, "сбой, вид откатан: " + ex.Message)]);
         }
     }
 

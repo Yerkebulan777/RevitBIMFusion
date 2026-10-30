@@ -77,7 +77,7 @@ internal static class DimensionCopyPreflight
             }
 
             DimensionCopyTargetPlan plan = new(target, cutZ, plans, Summarize(plans), string.Empty);
-            LogReasons(plan, logger);
+            LogReasons(plan, tolerances, logger);
             return plan;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -88,7 +88,7 @@ internal static class DimensionCopyPreflight
     }
 
     /// <summary>По строке на каждую несоздаваемую цепочку плюс итог вида: разбор идёт по логу.</summary>
-    private static void LogReasons(DimensionCopyTargetPlan plan, ILogger logger)
+    private static void LogReasons(DimensionCopyTargetPlan plan, DimensionCopyTolerances tolerances, ILogger logger)
     {
         foreach (DimensionCopyChainPlan chain in plan.Chains)
         {
@@ -104,14 +104,22 @@ internal static class DimensionCopyPreflight
             }
         }
 
+        string reasons = string.Join(
+            ", ",
+            plan.Chains.Where(static chain => !chain.Status.IsSuccess())
+                .GroupBy(static chain => chain.Status.ToCode())
+                .OrderByDescending(static group => group.Count())
+                .Select(static group => group.Key + " " + group.Count()));
         logger.LogInformation(
-            "Copy preflight view {ViewId} ({ViewName}): cut {CutMm} mm, create {Create}, existing {Existing}, skip {Skip}.",
+            "Copy preflight view {ViewId} ({ViewName}): cut {CutMm} mm, tolerance {TolMm} mm, create {Create}, existing {Existing}, skip {Skip}{Reasons}.",
             plan.ViewId,
             plan.View.Name,
             UnitManager.FootToMm(plan.CutZ),
+            UnitManager.FootToMm(tolerances.PositionFt, 2),
             plan.CreatableCount,
             plan.PresentCount,
-            plan.SkippedCount);
+            plan.SkippedCount,
+            reasons.Length > 0 ? " (" + reasons + ")" : string.Empty);
     }
 
     private static DimensionCopyStatus Summarize(IReadOnlyList<DimensionCopyChainPlan> plans)

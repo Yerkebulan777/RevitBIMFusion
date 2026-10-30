@@ -11,9 +11,9 @@ internal readonly record struct DimensionCopyTolerances(
     double WidthFt,
     double AngleSin)
 {
-    /// <summary>Пилотные допуски T00: 0.5 мм по позиции/сегменту/толщине, 0.1° по углу.</summary>
+    /// <summary>Допуски: 3 мм по позиции (лог TEST_AR1_M3: суб-мм/мм-отклонения граней рубили цепочки), 0.5 мм по сегменту/толщине, 0.1° по углу.</summary>
     internal static DimensionCopyTolerances Default { get; } = new(
-        UnitManager.MmToFoot(0.5),
+        UnitManager.MmToFoot(3),
         UnitManager.MmToFoot(0.5),
         UnitManager.MmToFoot(0.5),
         Math.Sin(0.1 * Math.PI / 180.0));

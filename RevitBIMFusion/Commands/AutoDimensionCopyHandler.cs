@@ -64,18 +64,18 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
 
             if (plan.CreatableCount == 0)
             {
-                TaskDialog.Show("AUTODIM — копирование размеров", plan.Preview + Environment.NewLine + Environment.NewLine + "Нечего создавать: все цепочки пропущены или уже есть.");
+                ShowReport(commandData, plan.PreviewLines, "Нечего создавать: все размеры пропущены или уже есть.");
                 return Result.Cancelled;
             }
 
             DimensionCopyResult result = DimensionCopyCoordinator.Apply(plan);
-            TaskDialog.Show("AUTODIM — копирование размеров", result.Message);
+            ShowReport(commandData, result.Lines, null);
             if (result.IsSuccess)
             {
                 return Result.Succeeded;
             }
 
-            // Полный текст уже в TaskDialog: иначе Revit покажет второй диалог с тем же содержимым.
+            // Полный текст уже в окне результата: иначе Revit покажет второй диалог с тем же содержимым.
             message = $"Copy to Floors: создано {result.Created}, пропущено {result.Skipped}, ошибок {result.Failed}. Подробности — в логе DIM.";
             return Result.Failed;
         }
@@ -83,5 +83,12 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
         {
             LogManager.Shutdown();
         }
+    }
+
+    private static void ShowReport(ExternalCommandData commandData, IEnumerable<ReportLine> lines, string? footer)
+    {
+        var window = new DimensionCopyResultWindow("AUTODIM — копирование размеров", lines, footer);
+        _ = new WindowInteropHelper(window) { Owner = commandData.Application.MainWindowHandle };
+        _ = window.ShowDialog();
     }
 }

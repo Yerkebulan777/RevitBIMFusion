@@ -40,6 +40,21 @@ internal static class DimensionCopyStatusCode
         _ => "unknown",
     };
 
+    /// <summary>Причина для окна результата: коротко и по-русски, детали остаются в логе.</summary>
+    internal static string ToText(this DimensionCopyStatus status) => status switch
+    {
+        DimensionCopyStatus.HostNotFound => "на целевом виде нет стены/оси на этом месте",
+        DimensionCopyStatus.AmbiguousHost => "несколько подходящих стен/осей",
+        DimensionCopyStatus.FaceNotFound => "грань стены сдвинута больше допуска или не перекрывается",
+        DimensionCopyStatus.SegmentMismatch => "длины сегментов не совпали",
+        DimensionCopyStatus.SourceInconsistent => "исходный размер не читается или не сходится",
+        DimensionCopyStatus.Unsupported => "тип размера не поддерживается",
+        DimensionCopyStatus.OutdatedCopy => "копия устарела",
+        DimensionCopyStatus.Rejected => "Revit отклонил создание",
+        DimensionCopyStatus.Failed => "сбой",
+        _ => status.ToCode(),
+    };
+
     internal static bool IsSuccess(this DimensionCopyStatus status) =>
         status is DimensionCopyStatus.Ready or DimensionCopyStatus.Created
             or DimensionCopyStatus.AlreadyPresent or DimensionCopyStatus.ExistingEquivalent;

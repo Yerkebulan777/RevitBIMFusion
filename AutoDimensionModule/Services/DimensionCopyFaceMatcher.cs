@@ -122,14 +122,14 @@ internal static class DimensionCopyFaceMatcher
             double nearest = plans.Min(plan => DimensionCopyGeometry.PlaneDelta(witness, plan));
             if (nearest > tolerances.PositionFt)
             {
-                detail = "wall " + witness.HostId + ": no face in the source plane, nearest parallel face "
-                    + FormatMm(nearest) + " mm off" + cut;
+                detail = "wall " + witness.HostId + ": plane shifted, nearest parallel face "
+                    + FormatMm(nearest) + " mm off (tolerance " + FormatMm(tolerances.PositionFt) + " mm)" + cut;
             }
             else
             {
                 double gap = -plans.Where(plan => DimensionCopyGeometry.PlaneDelta(witness, plan) <= tolerances.PositionFt)
                     .Max(plan => DimensionCopyGeometry.Overlap(witness, plan));
-                detail = "wall " + witness.HostId + ": face in the source plane does not overlap the source face, gap "
+                detail = "wall " + witness.HostId + ": plane matches but no overlap across the line, gap "
                     + FormatMm(gap) + " mm" + cut;
             }
             return DimensionCopyStatus.FaceNotFound;
