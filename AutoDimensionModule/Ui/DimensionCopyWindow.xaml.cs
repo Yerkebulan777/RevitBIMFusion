@@ -23,7 +23,7 @@ public partial class DimensionCopyWindow : Window
         _view = CollectionViewSource.GetDefaultView(_rows);
         _view.Filter = Matches;
         RowList.ItemsSource = _view;
-        ViewTypeBox.Items.Add("Все типы");
+        ViewTypeBox.Items.Add("Выбери тип этажа");
         foreach (string typeName in _rows.Select(static row => row.ViewTypeName).Distinct().OrderBy(static name => name, StringComparer.CurrentCulture))
         {
             ViewTypeBox.Items.Add(typeName);

@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Tests;
 public class DimensionCopyFilterTests
 {
     [Theory]
-    [InlineData("План 2", "АР", null, "", true)]
+    [InlineData("План 2", "АР", null, "", false)]
     [InlineData("План 2", "АР", "АР", "  ПЛАН  ", true)]
     [InlineData("План 2", "АР", "КР", "план", false)]
     [InlineData("План 2", "АР", "АР", "этаж", false)]
