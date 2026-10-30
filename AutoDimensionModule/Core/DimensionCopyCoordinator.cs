@@ -45,7 +45,7 @@ public sealed class DimensionCopyPlan
     /// <summary>Один скип — решение «цепочка × целевой вид»; пропуски источника не считаются дважды.</summary>
     public int SkippedCount => Targets.Sum(static target => target.SkippedCount);
 
-    /// <summary>Текст для подтверждения: что будет создано, что уже есть, что пропускается.</summary>
+    /// <summary>Сводка preflight: что будет создано, что уже есть, что пропускается.</summary>
     public string Preview => _preview;
 
     internal long SourceViewId { get; }

@@ -10,7 +10,7 @@ using System.Windows.Interop;
 namespace RevitBIMFusion.Commands;
 
 /// <summary>
-/// AUTODIM → Copy to Floors: выбор целевых планов, preflight, подтверждение и создание новых размеров.
+/// AUTODIM → Copy to Floors: выбор целевых планов, preflight и создание новых размеров.
 /// Отдельная ветка: обычный Run и его настройки не вызываются.
 /// </summary>
 public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
@@ -68,11 +68,6 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
                 return Result.Cancelled;
             }
 
-            if (!Confirm(plan))
-            {
-                return Result.Cancelled;
-            }
-
             DimensionCopyResult result = DimensionCopyCoordinator.Apply(plan);
             TaskDialog.Show("AUTODIM — копирование размеров", result.Message);
             if (result.IsSuccess)
@@ -88,20 +83,5 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
         {
             LogManager.Shutdown();
         }
-    }
-
-    private static bool Confirm(DimensionCopyPlan plan)
-    {
-        var dialog = new TaskDialog("AUTODIM — копирование размеров")
-        {
-            MainInstruction = $"Создать размеры на {plan.TargetCount} видах?",
-            MainContent = plan.Preview + Environment.NewLine + Environment.NewLine
-                + "Существующие размеры не удаляются и не изменяются. Повторный запуск не создаёт дубликаты.",
-            CommonButtons = TaskDialogCommonButtons.None,
-            AllowCancellation = true,
-        };
-        dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Применить", $"Готово к созданию: {plan.CreatableCount}");
-        dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Отмена");
-        return dialog.Show() == TaskDialogResult.CommandLink1;
     }
 }
