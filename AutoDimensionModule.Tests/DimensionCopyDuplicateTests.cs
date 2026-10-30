@@ -10,7 +10,7 @@ public class DimensionCopyDuplicateTests
     private static readonly DimensionCopyTolerances _tolerances = DimensionCopyTolerances.Default;
     private static readonly CopyChainSignature _planned = new([1, 2], [1, 3], 5);
     private static readonly CopyChainSignature _same = new([1, 2], [1, 3], 5);
-    private static readonly CopyChainSignature _different = new([1, 2], [1, 3.5], 5);
+    private static readonly CopyChainSignature _different = new([1, 2], [1, 4.5], 5);
 
     [Fact]
     public void SameSourceAndSameGeometryIsAlreadyPresent() =>

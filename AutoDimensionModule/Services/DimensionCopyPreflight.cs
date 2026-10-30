@@ -94,7 +94,20 @@ internal static class DimensionCopyPreflight
 
             foreach (CopyChainSource chain in sourceChains)
             {
-                plans.Add(Match(target, index, chain, existing, sourceViewId, tolerances, logger));
+                // Сбой одной цепочки пропускает только её.
+                try
+                {
+                    plans.Add(Match(target, index, chain, existing, sourceViewId, tolerances, logger));
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+                {
+                    logger.LogWarning(ex, "Copy preflight view {ViewId}: chain {SourceId} failed.", ElementIdHelper.GetRaw(target.Id), chain.DimensionId);
+                    plans.Add(DimensionCopyChainPlan.Skip(
+                        chain,
+                        DimensionCopyProvenance.Encode(sourceViewId, chain.UniqueId),
+                        DimensionCopyStatus.Rejected,
+                        "preflight failed: " + ex.Message));
+                }
             }
 
             DimensionCopyTargetPlan plan = new(target, cutZ, plans, Summarize(plans), string.Empty);
@@ -248,6 +261,7 @@ internal static class DimensionCopyPreflight
 
     /// <summary>
     /// Своя копия того же источника — по подписи (уже есть / устарела), независимо от расстояния.
+    /// Любой параллельный размер на той же линии (поперёк ±PositionFt, концы вдоль ±NearbyFt) — тоже «уже есть».
     /// Чужой параллельный размер рядом с планируемой линией — пропуск. Приоритет: уже есть, устарела, рядом.
     /// </summary>
     private static DimensionCopyStatus? FindDuplicate(
@@ -263,9 +277,17 @@ internal static class DimensionCopyPreflight
         foreach (CopyExistingChain candidate in existing)
         {
             DimensionCopyStatus? status = DimensionCopyDuplicateDetector.Classify(planned, candidate.Signature, candidate.SourceKey, plannedSource, tolerances);
-            if (status is null && candidate.Span is { } span && DimensionCopyGeometry.IsNearbyParallel(plannedSpan, span, tolerances))
+            // Та же линия — «уже есть» независимо от метки и порядка кандидатов (в том числе поверх «устарела» у соседа).
+            if (status != DimensionCopyStatus.AlreadyPresent && candidate.Span is { } span)
             {
-                status = DimensionCopyStatus.NearbyExisting;
+                if (DimensionCopyGeometry.IsSameLine(plannedSpan, span, tolerances))
+                {
+                    status = DimensionCopyStatus.AlreadyPresent;
+                }
+                else if (status is null && DimensionCopyGeometry.IsNearbyParallel(plannedSpan, span, tolerances))
+                {
+                    status = DimensionCopyStatus.NearbyExisting;
+                }
             }
 
             if (status is { } current && (found is null || Priority(current) > Priority(found.Value)))

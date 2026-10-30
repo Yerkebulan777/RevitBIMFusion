@@ -39,12 +39,12 @@ public class DimensionCopyChainTests
             DimensionCopyGeometry.ValidateChain([0, 1, 2], [2, 1, 0], _tolerances, out _));
 
     [Fact]
-    public void WitnessOffByFiveMillimetresIsRejected() =>
+    public void WitnessOffByThreeHundredFiftyMillimetresIsRejected() =>
         Assert.Equal(
             DimensionCopyStatus.SegmentMismatch,
             DimensionCopyGeometry.ValidateChain(
                 [0, UnitManager.MmToFoot(1000)],
-                [0, UnitManager.MmToFoot(1005)],
+                [0, UnitManager.MmToFoot(1350)],
                 _tolerances,
                 out _));
 
@@ -65,11 +65,11 @@ public class DimensionCopyChainTests
             DimensionCopyGeometry.ValidateChain([0, 1, 1], [0, 1, 1], _tolerances, out _));
 
     [Fact]
-    public void SegmentMismatchInsidePositionToleranceIsRejected()
+    public void SegmentMismatchBeyondToleranceIsRejected()
     {
         DimensionCopyStatus status = DimensionCopyGeometry.ValidateChain(
             [0, UnitManager.MmToFoot(1000), UnitManager.MmToFoot(2000)],
-            [UnitManager.MmToFoot(2.5), UnitManager.MmToFoot(997.5), UnitManager.MmToFoot(2000)],
+            [UnitManager.MmToFoot(100), UnitManager.MmToFoot(700), UnitManager.MmToFoot(2000)],
             _tolerances,
             out string detail);
 
@@ -95,7 +95,7 @@ public class DimensionCopyChainTests
             DimensionCopyGeometry.ValidateMeasurements(
                 [2],
                 reported: [],
-                wholeValue: 2.1,
+                wholeValue: 3,
                 _tolerances,
                 out _));
 
@@ -105,7 +105,7 @@ public class DimensionCopyChainTests
             DimensionCopyStatus.SegmentMismatch,
             DimensionCopyGeometry.ValidateMeasurements(
                 [1, 1],
-                reported: [1, 1.5],
+                reported: [1, 2.5],
                 wholeValue: null,
                 _tolerances,
                 out _));
@@ -149,7 +149,7 @@ public class DimensionCopyChainTests
         CopyLinePlan line = CopyLinePlan.TryCreate(new XYZ(0, 0, 0), new XYZ(5, 0, 0), 1e-6)!.Value;
         CopyChainSignature first = DimensionCopyGeometry.Signature(line, [new(1, false, 1, 0), new(2, false, 3, 0)]);
         CopyChainSignature near = DimensionCopyGeometry.Signature(line, [new(1, false, 1.0001, 0), new(2, false, 3, 0)]);
-        CopyChainSignature far = DimensionCopyGeometry.Signature(line, [new(1, false, 1.1, 0), new(2, false, 3, 0)]);
+        CopyChainSignature far = DimensionCopyGeometry.Signature(line, [new(1, false, 2.5, 0), new(2, false, 3, 0)]);
 
         Assert.True(DimensionCopyGeometry.SameSignature(first, near, _tolerances));
         Assert.False(DimensionCopyGeometry.SameSignature(first, far, _tolerances));

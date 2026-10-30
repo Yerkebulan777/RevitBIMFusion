@@ -105,7 +105,7 @@ internal readonly record struct CopyHostAxis(
 /// Одна привязка: знаковая координата вдоль линии, смещение центра грани по нормали линии и
 /// полуширина грани поперёк линии (у оси — 0). По полуширине грань цели ищется «на том же месте».
 /// </summary>
-internal readonly record struct CopyWitness(long HostId, bool IsGrid, double Along, double Offset, double HalfSpan = 0);
+internal readonly record struct CopyWitness(long HostId, bool IsGrid, double Along, double Offset, double HalfSpan = 0, bool Substituted = false);
 
 /// <summary>Грань стены цели в координатах линии размера: плоскость (Along) и интервал поперёк линии.</summary>
 internal readonly record struct CopyFacePlan(long HostId, double Along, double OffsetMin, double OffsetMax);

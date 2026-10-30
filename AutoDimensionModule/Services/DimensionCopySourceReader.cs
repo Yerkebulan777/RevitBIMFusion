@@ -22,7 +22,20 @@ internal static class DimensionCopySourceReader
         List<CopyChainSource> chains = [];
         foreach (Dimension dimension in ExistingLinearDimensionPolicy.CollectOwnedLinearDimensions(view))
         {
-            chains.Add(ReadChain(view.Document, dimension, tolerances));
+            // Сбой чтения одного размера пропускает только его.
+            try
+            {
+                chains.Add(ReadChain(view.Document, dimension, tolerances));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                chains.Add(Skipped(
+                    ElementIdHelper.GetRaw(dimension.Id),
+                    dimension.UniqueId,
+                    ElementIdHelper.GetRaw(dimension.DimensionType.Id),
+                    "read failed: " + ex.Message,
+                    null));
+            }
         }
 
         return chains;
@@ -39,7 +52,8 @@ internal static class DimensionCopySourceReader
             out CopyLinePlan line,
             out List<CopyWitness> witnesses,
             out List<CopyHostAxis> hosts,
-            out string detail);
+            out string detail,
+            substituteRadiusFt: tolerances.PositionFt);
         if (status != DimensionCopyStatus.Ready)
         {
             return Skipped(dimensionId, dimension.UniqueId, typeId, detail, ReadPlainLine(dimension));
@@ -47,7 +61,8 @@ internal static class DimensionCopySourceReader
 
         IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(DimensionCopyGeometry.Along(witnesses));
         ReadMeasured(dimension, out IReadOnlyList<double> reported, out double? whole);
-        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, tolerances, out detail);
+
+        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, tolerances, out detail, witnesses);
         return status == DimensionCopyStatus.Ready
             ? new CopyChainSource(
                 dimensionId,
@@ -148,7 +163,8 @@ internal static class DimensionCopySourceReader
         out CopyLinePlan line,
         out List<CopyWitness> witnesses,
         out List<CopyHostAxis> hosts,
-        out string detail)
+        out string detail,
+        double substituteRadiusFt = 0)
     {
         line = default;
         witnesses = [];
@@ -177,7 +193,7 @@ internal static class DimensionCopySourceReader
             return DimensionCopyStatus.Unsupported;
         }
 
-        DimensionCopyStatus status = TryReadWitnesses(doc, model, dimension.References, out witnesses, out hosts, out detail);
+        DimensionCopyStatus status = TryReadWitnesses(doc, model, dimension.References, out witnesses, out hosts, out detail, substituteRadiusFt);
         if (status != DimensionCopyStatus.Ready)
         {
             return status;
@@ -209,7 +225,9 @@ internal static class DimensionCopySourceReader
 
     /// <summary>
     /// Ссылки размера разворачиваются в геометрию: стена — планарная грань, Grid — пересечение оси с линией.
-    /// Ссылки на прочие элементы, непланарные грани и грани не перпендикулярные линии — unsupported-reference.
+    /// Ссылки на прочие элементы — unsupported-reference; при <paramref name="substituteRadiusFt"/> &gt; 0 вместо отказа берётся
+    /// ближайшая грань стены в этом радиусе (только для чтения источника: у созданных и существующих размеров подмены нет).
+    /// Непланарные грани и грани не перпендикулярные линии — unsupported-reference.
     /// </summary>
     internal static DimensionCopyStatus TryReadWitnesses(
         Document doc,
@@ -217,7 +235,8 @@ internal static class DimensionCopySourceReader
         ReferenceArray references,
         out List<CopyWitness> witnesses,
         out List<CopyHostAxis> hosts,
-        out string detail)
+        out string detail,
+        double substituteRadiusFt = 0)
     {
         witnesses = [];
         hosts = [];
@@ -228,6 +247,19 @@ internal static class DimensionCopySourceReader
             return DimensionCopyStatus.Unsupported;
         }
 
+        // Подмена не должна брать вторую грань стены, уже указанной в этом же размере: вышла бы толщина стены.
+        var referencedWalls = new HashSet<long>();
+        if (substituteRadiusFt > 0)
+        {
+            foreach (Reference reference in references)
+            {
+                if (doc.GetElement(reference.ElementId) is Wall)
+                {
+                    _ = referencedWalls.Add(ElementIdHelper.GetRaw(reference.ElementId));
+                }
+            }
+        }
+
         foreach (Reference reference in references)
         {
             try
@@ -235,7 +267,7 @@ internal static class DimensionCopySourceReader
                 switch (doc.GetElement(reference.ElementId))
                 {
                     case Wall wall:
-                        if (!TryReadWallWitness(doc, line, wall, reference, out CopyWitness wallWitness, out CopyHostAxis wallAxis, out detail))
+                        if (!TryReadWallWitness(doc, line, wall, reference, out CopyWitness wallWitness, out CopyHostAxis wallAxis, out detail, axisFallback: substituteRadiusFt > 0))
                         {
                             return DimensionCopyStatus.Unsupported;
                         }
@@ -256,6 +288,14 @@ internal static class DimensionCopySourceReader
                         detail = "reference " + reference.ElementId + " is gone";
                         return DimensionCopyStatus.Unsupported;
                     case Element other:
+                        if (substituteRadiusFt > 0
+                            && TryReadNearestWallWitness(doc, line, other, reference, substituteRadiusFt, referencedWalls, out CopyWitness nearWitness, out CopyHostAxis nearAxis))
+                        {
+                            witnesses.Add(nearWitness);
+                            AddHost(hosts, nearAxis);
+                            break;
+                        }
+
                         detail = "reference " + reference.ElementId + " is not a wall or grid: " + DescribeReference(doc, other, reference);
                         return DimensionCopyStatus.Unsupported;
                 }
@@ -274,6 +314,17 @@ internal static class DimensionCopySourceReader
             return DimensionCopyStatus.Unsupported;
         }
 
+        // Две ссылки на одну стену могли подмениться на одну и ту же грань: размер нулевой длины.
+        for (int index = 1; index < witnesses.Count; index++)
+        {
+            if ((witnesses[index].Substituted || witnesses[index - 1].Substituted)
+                && Math.Abs(witnesses[index].Along - witnesses[index - 1].Along) < DimensionCopyTolerances.MinimumSegmentFt)
+            {
+                detail = "substituted wall faces coincide";
+                return DimensionCopyStatus.Unsupported;
+            }
+        }
+
         return DimensionCopyStatus.Ready;
     }
 
@@ -284,7 +335,8 @@ internal static class DimensionCopySourceReader
         Reference reference,
         out CopyWitness witness,
         out CopyHostAxis host,
-        out string detail)
+        out string detail,
+        bool axisFallback = false)
     {
         witness = default;
         host = default;
@@ -303,15 +355,24 @@ internal static class DimensionCopySourceReader
             return false;
         }
 
-        if (wall.GetGeometryObjectFromReference(reference) is not PlanarFace face)
+        // Ссылка на ось/слой стены (геометрии у неё нет, например у соединённых стен): при axisFallback место берётся с оси стены.
+        bool onAxis = axisFallback && wall.GetGeometryObjectFromReference(reference) is not PlanarFace;
+        PlanarFace? face = null;
+        if (!onAxis)
         {
-            detail = "wall " + ElementIdHelper.GetRaw(wall.Id) + ": reference is not a planar face: " + DescribeReference(doc, wall, reference);
-            return false;
+            if (wall.GetGeometryObjectFromReference(reference) is not PlanarFace planar)
+            {
+                detail = "wall " + ElementIdHelper.GetRaw(wall.Id) + ": reference is not a planar face: " + DescribeReference(doc, wall, reference);
+                return false;
+            }
+
+            face = planar;
         }
 
-        if (!VectorHelper.IsParallel(face.FaceNormal, line.Direction))
+        XYZ faceNormal = face?.FaceNormal ?? new XYZ(-location.Direction.Y, location.Direction.X, 0);
+        if (!VectorHelper.IsParallel(faceNormal, line.Direction))
         {
-            detail = "wall " + ElementIdHelper.GetRaw(wall.Id) + ": face is not perpendicular to the line";
+            detail = "wall " + ElementIdHelper.GetRaw(wall.Id) + ": " + (onAxis ? "axis" : "face") + " is not perpendicular to the line";
             return false;
         }
 
@@ -328,18 +389,140 @@ internal static class DimensionCopySourceReader
         }
 
         // Интервал грани поперёк линии: по нему грань цели ищется на том же месте, без сравнения стен.
-        XYZ[] corners = PlanLineDimensioner.GetFaceCorners(face);
-        double offsetMin = corners.Min(corner => line.Offset(corner));
-        double offsetMax = corners.Max(corner => line.Offset(corner));
-        XYZ center = PlanarMath.Centroid(corners);
+        (double along, double offsetMin, double offsetMax) = FaceSpan(
+            line,
+            face is null ? [location.GetEndPoint(0), location.GetEndPoint(1)] : PlanLineDimensioner.GetFaceCorners(face));
         host = wallAxis;
         witness = new CopyWitness(
             ElementIdHelper.GetRaw(wall.Id),
             IsGrid: false,
-            line.Along(center),
+            along,
             (offsetMin + offsetMax) / 2,
-            (offsetMax - offsetMin) / 2);
+            (offsetMax - offsetMin) / 2,
+            Substituted: onAxis);
         return true;
+    }
+
+    /// <summary>Положение грани в координатах линии: плоскость (Along) и интервал поперёк линии.</summary>
+    private static (double Along, double OffsetMin, double OffsetMax) FaceSpan(CopyLinePlan line, XYZ[] corners)
+    {
+        double offsetMin = double.MaxValue, offsetMax = double.MinValue;
+        foreach (XYZ corner in corners)
+        {
+            double offset = line.Offset(corner);
+            offsetMin = Math.Min(offsetMin, offset);
+            offsetMax = Math.Max(offsetMax, offset);
+        }
+
+        return (line.Along(PlanarMath.Centroid(corners)), offsetMin, offsetMax);
+    }
+
+    /// <summary>
+    /// Углы «места» не-стены: плоская грань, параллельная линии (если ссылка её даёт), иначе габарит самого элемента
+    /// (опорная плоскость, кривая, уровень и т. п.). Нет ни того, ни другого — null.
+    /// </summary>
+    private static XYZ[]? SourceCorners(Element element, Reference reference, CopyLinePlan line)
+    {
+        try
+        {
+            if (element.GetGeometryObjectFromReference(reference) is PlanarFace face && VectorHelper.IsParallel(face.FaceNormal, line.Direction))
+            {
+                return PlanLineDimensioner.GetFaceCorners(face);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // Ссылка без геометрии (опорная плоскость и т. п.): используется габарит элемента.
+        }
+
+        if (element.get_BoundingBox(null) is not { } box)
+        {
+            return null;
+        }
+
+        Transform transform = box.Transform;
+        return
+        [
+            transform.OfPoint(new XYZ(box.Min.X, box.Min.Y, box.Min.Z)),
+            transform.OfPoint(new XYZ(box.Max.X, box.Min.Y, box.Min.Z)),
+            transform.OfPoint(new XYZ(box.Max.X, box.Max.Y, box.Min.Z)),
+            transform.OfPoint(new XYZ(box.Min.X, box.Max.Y, box.Min.Z)),
+            transform.OfPoint(new XYZ(box.Min.X, box.Min.Y, box.Max.Z)),
+            transform.OfPoint(new XYZ(box.Max.X, box.Min.Y, box.Max.Z)),
+            transform.OfPoint(new XYZ(box.Max.X, box.Max.Y, box.Max.Z)),
+            transform.OfPoint(new XYZ(box.Min.X, box.Max.Y, box.Max.Z)),
+        ];
+    }
+
+    /// <summary>
+    /// Ссылка на не-стену (колонна, семейство, опорная плоскость): берётся её грань (или габарит, см. <see cref="SourceCorners"/>) и ближайшая к ней
+    /// по линии грань стены, перекрывающая её поперёк. Дальше <paramref name="radius"/> стена не ищется;
+    /// стены из <paramref name="excludedWalls"/> (уже указаны в этом размере) пропускаются.
+    /// </summary>
+    private static bool TryReadNearestWallWitness(
+        Document doc,
+        CopyLinePlan line,
+        Element element,
+        Reference reference,
+        double radius,
+        HashSet<long> excludedWalls,
+        out CopyWitness witness,
+        out CopyHostAxis host)
+    {
+        witness = default;
+        host = default;
+        if (SourceCorners(element, reference, line) is not { } corners)
+        {
+            return false;
+        }
+
+        (double along, double offsetMin, double offsetMax) = FaceSpan(line, corners);
+        XYZ low = corners[0], high = corners[0];
+        foreach (XYZ corner in corners)
+        {
+            low = new XYZ(Math.Min(low.X, corner.X), Math.Min(low.Y, corner.Y), Math.Min(low.Z, corner.Z));
+            high = new XYZ(Math.Max(high.X, corner.X), Math.Max(high.Y, corner.Y), Math.Max(high.Z, corner.Z));
+        }
+
+        XYZ pad = new(radius, radius, 0);
+        Outline outline = new(low - pad, high + pad);
+
+        var candidates = new List<(Wall Wall, Reference Reference)>();
+        var plans = new List<CopyFacePlan>();
+        foreach (Wall wall in new FilteredElementCollector(doc).OfClass(typeof(Wall)).WherePasses(new BoundingBoxIntersectsFilter(outline)))
+        {
+            if (excludedWalls.Contains(ElementIdHelper.GetRaw(wall.Id)))
+            {
+                continue;
+            }
+
+            foreach (Reference sideReference in PlanLineDimensioner.CollectSideFaceReferences(wall))
+            {
+                if (wall.GetGeometryObjectFromReference(sideReference) is not PlanarFace face
+                    || !VectorHelper.IsParallel(face.FaceNormal, line.Direction))
+                {
+                    continue;
+                }
+
+                (double faceAlong, double faceMin, double faceMax) = FaceSpan(line, PlanLineDimensioner.GetFaceCorners(face));
+                candidates.Add((wall, sideReference));
+                plans.Add(new CopyFacePlan(ElementIdHelper.GetRaw(wall.Id), faceAlong, faceMin, faceMax));
+            }
+        }
+
+        // Ближайшая грань может оказаться непригодной (тонкая, кривая стена): берётся следующая по расстоянию.
+        foreach (int index in DimensionCopyGeometry.OrderNearestFaces(along, offsetMin, offsetMax, radius, plans))
+        {
+            if (TryReadWallWitness(doc, line, candidates[index].Wall, candidates[index].Reference, out witness, out host, out _))
+            {
+                witness = witness with { Substituted = true };
+                return true;
+            }
+        }
+
+        witness = default;
+        host = default;
+        return false;
     }
 
     private static bool TryReadGridWitness(

@@ -50,7 +50,8 @@ internal static class DimensionCopyGeometry
     /// Грань цели для witness стены: та же плоскость (координата вдоль линии в допуске) и перекрытие
     /// поперёк линии с гранью источника. Хост, толщина и Location Line стены не сравниваются: размер
     /// измеряет грань, а стены на этажах отличаются типом, длиной, разбивкой и линией привязки.
-    /// Из нескольких — наибольшее перекрытие, затем ближе по плоскости, затем меньший HostId.
+    /// Из нескольких — сначала грань с настоящим перекрытием, затем ближайшая по плоскости, затем с большим перекрытием,
+    /// затем меньший HostId.
     /// Возвращает индекс в <paramref name="faces"/> или -1.
     /// </summary>
     internal static int SelectFace(CopyWitness witness, IReadOnlyList<CopyFacePlan> faces, DimensionCopyTolerances tolerances)
@@ -73,10 +74,18 @@ internal static class DimensionCopyGeometry
                 continue;
             }
 
+            // При допуске в сотни мм в окно попадают и противоположная грань стены, и соседняя стена:
+            // сначала настоящее перекрытие, затем ближайшая плоскость, а длинное перекрытие — только при равенстве.
+            bool overlaps = overlap > 0;
+            bool bestOverlaps = bestOverlap > 0;
+            bool sameClass = overlaps == bestOverlaps;
+            bool closer = delta < bestDelta - eps;
+            bool samePlane = delta <= bestDelta + eps;
+            bool moreOverlap = overlap > bestOverlap + eps;
+            bool sameOverlap = overlap >= bestOverlap - eps;
             bool better = best < 0
-                || overlap > bestOverlap + eps
-                || (overlap >= bestOverlap - eps
-                    && (delta < bestDelta - eps || (delta <= bestDelta + eps && face.HostId < faces[best].HostId)));
+                || (!sameClass && overlaps)
+                || (sameClass && (closer || (samePlane && (moreOverlap || (sameOverlap && face.HostId < faces[best].HostId)))));
             if (better)
             {
                 (best, bestOverlap, bestDelta) = (index, overlap, delta);
@@ -231,17 +240,64 @@ internal static class DimensionCopyGeometry
     /// </summary>
     internal static bool IsNearbyParallel(CopySpan planned, CopySpan existing, DimensionCopyTolerances tolerances)
     {
-        CopyLinePlan other = existing.Line;
-        if (Math.Abs(planned.Line.Offset(other.Start)) > tolerances.NearbyFt
-            || !IsParallel(planned.Line.Direction, other.Direction, tolerances))
+        if (!TryProject(planned, existing, tolerances.NearbyFt, tolerances, out double first, out double last))
         {
             return false;
         }
 
-        double first = planned.Line.Along(other.PointAt(existing.AlongMin));
-        double last = planned.Line.Along(other.PointAt(existing.AlongMax));
-        double overlap = Math.Min(Math.Max(first, last), planned.AlongMax) - Math.Max(Math.Min(first, last), planned.AlongMin);
+        double overlap = Math.Min(last, planned.AlongMax) - Math.Max(first, planned.AlongMin);
         return overlap > planned.Length / 2;
+    }
+
+    /// <summary>
+    /// Существующий размер параллелен планируемой линии, лежит от неё поперёк не дальше <see cref="DimensionCopyTolerances.PositionFt"/>,
+    /// а оба конца его привязок вдоль линии отличаются от планируемых не больше чем на <see cref="DimensionCopyTolerances.NearbyFt"/>:
+    /// это тот же размер, даже без метки происхождения.
+    /// </summary>
+    internal static bool IsSameLine(CopySpan planned, CopySpan existing, DimensionCopyTolerances tolerances)
+        => TryProject(planned, existing, tolerances.PositionFt, tolerances, out double first, out double last)
+            && Math.Abs(first - planned.AlongMin) <= tolerances.NearbyFt
+            && Math.Abs(last - planned.AlongMax) <= tolerances.NearbyFt;
+
+    /// <summary>Параллельна ли существующая линия и в пределах <paramref name="offsetLimit"/> поперёк; концы её привязок в координатах планируемой (first ≤ last).</summary>
+    private static bool TryProject(CopySpan planned, CopySpan existing, double offsetLimit, DimensionCopyTolerances tolerances, out double first, out double last)
+    {
+        CopyLinePlan other = existing.Line;
+        first = last = 0;
+        if (Math.Abs(planned.Line.Offset(other.Start)) > offsetLimit || !IsParallel(planned.Line.Direction, other.Direction, tolerances))
+        {
+            return false;
+        }
+
+        double start = planned.Line.Along(other.PointAt(existing.AlongMin));
+        double end = planned.Line.Along(other.PointAt(existing.AlongMax));
+        (first, last) = (Math.Min(start, end), Math.Max(start, end));
+        return true;
+    }
+
+    /// <summary>
+    /// Индексы граней, которые лежат не дальше <paramref name="radius"/> от исходной и вдоль линии, и поперёк неё (зазор или перекрытие),
+    /// от ближайшей к дальней; при равенстве — меньший HostId, чтобы результат не зависел от порядка перебора.
+    /// </summary>
+    internal static List<int> OrderNearestFaces(double along, double offsetMin, double offsetMax, double radius, IReadOnlyList<CopyFacePlan> faces)
+    {
+        var indices = new List<int>();
+        for (int index = 0; index < faces.Count; index++)
+        {
+            if (faces[index].OffsetMax >= offsetMin - radius
+                && faces[index].OffsetMin <= offsetMax + radius
+                && Math.Abs(faces[index].Along - along) <= radius)
+            {
+                indices.Add(index);
+            }
+        }
+
+        indices.Sort((left, right) =>
+        {
+            int byDistance = Math.Abs(faces[left].Along - along).CompareTo(Math.Abs(faces[right].Along - along));
+            return byDistance != 0 ? byDistance : faces[left].HostId.CompareTo(faces[right].HostId);
+        });
+        return indices;
     }
 
     internal static bool SameSignature(CopyChainSignature left, CopyChainSignature right, DimensionCopyTolerances tolerances)
@@ -409,13 +465,17 @@ internal static class DimensionCopyGeometry
         return DimensionCopyStatus.Ready;
     }
 
-    /// <summary>Сверка геометрических интервалов с тем, что Revit реально вернул: сегменты или единое значение.</summary>
+    /// <summary>
+    /// Сверка геометрических интервалов с тем, что Revit реально вернул: сегменты или единое значение.
+    /// Интервалы у подменённой грани (<paramref name="ordered"/>) расходятся с источником по определению и не сверяются.
+    /// </summary>
     internal static DimensionCopyStatus ValidateMeasurements(
         IReadOnlyList<double> intervals,
         IReadOnlyList<double> reported,
         double? wholeValue,
         DimensionCopyTolerances tolerances,
-        out string detail)
+        out string detail,
+        IReadOnlyList<CopyWitness>? ordered = null)
     {
         detail = string.Empty;
         if (intervals.Count == 0)
@@ -435,7 +495,7 @@ internal static class DimensionCopyGeometry
             for (int index = 0; index < intervals.Count; index++)
             {
                 double delta = Math.Abs(reported[index] - intervals[index]);
-                if (delta > tolerances.SegmentFt)
+                if (delta > tolerances.SegmentFt && !IsSubstituted(ordered, index))
                 {
                     detail = "segment " + index + " measured off by " + UnitManager.FootToMm(delta) + " mm";
                     return DimensionCopyStatus.SegmentMismatch;
@@ -458,7 +518,7 @@ internal static class DimensionCopyGeometry
         }
 
         double wholeDelta = Math.Abs(whole - intervals[0]);
-        if (wholeDelta > tolerances.SegmentFt)
+        if (wholeDelta > tolerances.SegmentFt && !IsSubstituted(ordered, 0))
         {
             detail = "length measured off by " + UnitManager.FootToMm(wholeDelta) + " mm";
             return DimensionCopyStatus.SegmentMismatch;
@@ -466,4 +526,7 @@ internal static class DimensionCopyGeometry
 
         return DimensionCopyStatus.Ready;
     }
+
+    private static bool IsSubstituted(IReadOnlyList<CopyWitness>? ordered, int interval)
+        => ordered is not null && (ordered[interval].Substituted || ordered[interval + 1].Substituted);
 }

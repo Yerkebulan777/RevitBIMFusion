@@ -261,6 +261,17 @@ public static class DimensionCopyCoordinator
                 if (outcome.Status == DimensionCopyStatus.Created)
                 {
                     created++;
+                    if (chain.Source.Witnesses.Any(static witness => witness.Substituted))
+                    {
+                        // Значение копии может отличаться от источника: грань подменена ближайшей стеной.
+                        _logger.LogWarning(
+                            "Copy {SourceId} -> {ViewName} ({ViewId}): created with substituted wall faces (hosts {Hosts}); value may differ from source.",
+                            chain.Source.DimensionId,
+                            target.View.Name,
+                            target.ViewId,
+                            string.Join(",", chain.Source.Witnesses.Where(static witness => witness.Substituted).Select(static witness => witness.HostId)));
+                    }
+
                     _logger.LogInformation(
                         "Copy {SourceId} -> {ViewName} ({ViewId}): created dimension {DimensionId}.",
                         chain.Source.DimensionId,
@@ -284,7 +295,13 @@ public static class DimensionCopyCoordinator
                 }
 
                 skipped++;
-                notes.Add(new(level, false, outcome.Status.ToText(), chain.Source.Line, chain.Source.DimensionId, outcome.Detail));
+                notes.Add(new(
+                    level,
+                    outcome.Threw,
+                    outcome.Threw ? "сбой при создании цепочки, пропущена" : outcome.Status.ToText(),
+                    chain.Source.Line,
+                    chain.Source.DimensionId,
+                    outcome.Detail));
                 _logger.LogWarning(
                     "Copy {SourceId} -> {ViewName} ({ViewId}): {Status} {Detail}.",
                     chain.Source.DimensionId,

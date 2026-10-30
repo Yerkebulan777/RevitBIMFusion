@@ -16,9 +16,33 @@ internal static class DimensionCopyCreator
     /// <summary>Начало причины отказа по длинам сегментов: по нему отказ получает статус SegmentMismatch.</summary>
     private const string SegmentMismatchPrefix = "created segments mismatch";
 
-    internal sealed record Outcome(DimensionCopyStatus Status, long DimensionId, string Detail);
+    /// <param name="Threw">Цепочка пропущена из-за неожиданного исключения, а не обычного отказа.</param>
+    internal sealed record Outcome(DimensionCopyStatus Status, long DimensionId, string Detail, bool Threw = false);
 
+    /// <summary>
+    /// Неожиданное исключение одной цепочки пропускает только её: SubTransaction откатывается при Dispose,
+    /// остальные цепочки вида создаются.
+    /// </summary>
     internal static Outcome Create(
+        ViewPlan view,
+        double cutZ,
+        DimensionCopyChainPlan plan,
+        DimensionType type,
+        DimensionCopyTolerances tolerances,
+        ILogger logger)
+    {
+        try
+        {
+            return CreateWithGridRetry(view, cutZ, plan, type, tolerances, logger);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogWarning(ex, "Copy {SourceId}: chain skipped after exception in view {ViewId}.", plan.Source.DimensionId, view.Id);
+            return new Outcome(DimensionCopyStatus.Rejected, 0, ex.Message, Threw: true);
+        }
+    }
+
+    private static Outcome CreateWithGridRetry(
         ViewPlan view,
         double cutZ,
         DimensionCopyChainPlan plan,
@@ -202,7 +226,7 @@ internal static class DimensionCopyCreator
 
         DimensionCopySourceReader.ReadMeasured(created, out IReadOnlyList<double> reported, out double? whole);
         IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(actual.Alongs);
-        // Расхождение длины сегмента до CreatedSegmentFt допустимо: главное, чтобы размер создался.
+        // Расхождение длины сегмента до CreatedSegmentFt (300 мм) допустимо: главное, чтобы размер создался.
         DimensionCopyTolerances measured = tolerances with { SegmentFt = tolerances.CreatedSegmentFt };
         status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, measured, out detail);
         if (status != DimensionCopyStatus.Ready)

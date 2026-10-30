@@ -29,7 +29,57 @@ public class DimensionCopyFaceMatchTests
     public void FaceShiftedBeyondToleranceIsRejected() =>
         Assert.Equal(
             -1,
-            DimensionCopyGeometry.SelectFace(_witness, [new(10, 2 + UnitManager.MmToFoot(5), -5, -2)], _tolerances));
+            DimensionCopyGeometry.SelectFace(_witness, [new(10, 2 + UnitManager.MmToFoot(350), -5, -2)], _tolerances));
+
+    [Fact]
+    public void ClosestPlaneBeatsLongerOverlapOfOppositeFace()
+    {
+        // Противоположная грань стены на 200 мм с большим перекрытием не должна побеждать точную грань.
+        int chosen = DimensionCopyGeometry.SelectFace(
+            _witness,
+            [new(10, 2, -3, -2), new(11, 2 + UnitManager.MmToFoot(200), -6, -1)],
+            _tolerances);
+
+        Assert.Equal(0, chosen);
+    }
+
+    [Fact]
+    public void NearestFacesAreOrderedByDistanceThenHostId()
+    {
+        CopyFacePlan[] faces = [new(12, 3, -5, -2), new(11, 3, -5, -2), new(10, 2.2, -5, -2), new(9, 4, 3, 8), new(8, 40, -5, -2)];
+
+        List<int> order = DimensionCopyGeometry.OrderNearestFaces(2, -4, -3, radius: 5, faces);
+
+        Assert.Equal([2, 1, 0], order);
+    }
+
+    [Fact]
+    public void NearestFaceSidewaysWithinRadiusIsFound()
+    {
+        // Грань рядом с исходной, но без перекрытия поперёк линии (зазор 1 ft): в радиусе 5 она находится.
+        List<int> order = DimensionCopyGeometry.OrderNearestFaces(2, -4, -3, radius: 5, [new(10, 2, -2, 0)]);
+
+        Assert.Equal([0], order);
+    }
+
+    [Fact]
+    public void UnsubstitutedIntervalsAreStillValidated()
+    {
+        CopyWitness[] ordered = [new(1, false, 0, 0), new(2, false, 1, 0), new(3, false, 2, 0, Substituted: true)];
+
+        Assert.Equal(
+            DimensionCopyStatus.Ready,
+            DimensionCopyGeometry.ValidateMeasurements([1, 1], [1, 5], null, _tolerances, out _, ordered));
+        Assert.Equal(
+            DimensionCopyStatus.SegmentMismatch,
+            DimensionCopyGeometry.ValidateMeasurements([1, 1], [3, 1], null, _tolerances, out _, ordered));
+        Assert.Equal(
+            DimensionCopyStatus.SegmentMismatch,
+            DimensionCopyGeometry.ValidateMeasurements([1, 1], [1], null, _tolerances, out _, ordered));
+        Assert.Equal(
+            DimensionCopyStatus.SegmentMismatch,
+            DimensionCopyGeometry.ValidateMeasurements([1, 1], [], null, _tolerances, out _, ordered));
+    }
 
     [Fact]
     public void FaceInSamePlaneElsewhereIsRejected() =>
@@ -83,6 +133,6 @@ public class DimensionCopyFaceMatchTests
     public void FarSegmentOriginHasNoMap() =>
         Assert.Null(DimensionCopyGeometry.MatchSegmentOrigins(
             [new XYZ(1, 0, 0)],
-            [new XYZ(1.5, 0, 0)],
+            [new XYZ(2.5, 0, 0)],
             _tolerances.PositionFt));
 }

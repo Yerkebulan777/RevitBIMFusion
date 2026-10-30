@@ -28,6 +28,17 @@ public class DimensionCopyNearbyTests
     public void NearbyIsParallelWithinRangeAndOverlappingMoreThanHalf(double offsetMm, double from, double to, bool expected) =>
         Assert.Equal(expected, DimensionCopyGeometry.IsNearbyParallel(_planned, Existing(offsetMm, from, to), _tolerances));
 
+    [Theory]
+    [InlineData(0, 0, 10, true)]
+    [InlineData(300, 0, 10, true)]
+    [InlineData(-300, 0, 10, true)]
+    [InlineData(350, 0, 10, false)]
+    [InlineData(0, 3, 13, true)]
+    [InlineData(0, 4, 10, false)]
+    [InlineData(0, 0, 14, false)]
+    public void SameLineIsWithinThreeHundredAcrossAndThousandAtBothEnds(double offsetMm, double from, double to, bool expected) =>
+        Assert.Equal(expected, DimensionCopyGeometry.IsSameLine(_planned, Existing(offsetMm, from, to), _tolerances));
+
     [Fact]
     public void OppositeLineDirectionIsStillNearby()
     {

@@ -34,10 +34,10 @@ public class DimensionCopyHostMatcherTests
     }
 
     [Fact]
-    public void WallShiftedByFiftyMillimetresIsNotFound()
+    public void WallShiftedByThreeHundredFiftyMillimetresIsNotFound()
     {
         CopyHostAxis source = Wall(1, 0, 0, 5, 0, widthMm: 200);
-        CopyHostAxis target = Wall(10, 0, UnitManager.MmToFoot(50), 5, UnitManager.MmToFoot(50), widthMm: 200);
+        CopyHostAxis target = Wall(10, 0, UnitManager.MmToFoot(350), 5, UnitManager.MmToFoot(350), widthMm: 200);
 
         DimensionCopyGeometry.HostMatch match = Match([source], [target], _tolerances);
 

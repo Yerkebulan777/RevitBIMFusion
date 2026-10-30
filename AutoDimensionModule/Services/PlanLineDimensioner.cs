@@ -605,7 +605,7 @@ internal static class PlanLineDimensioner
                 face.HostId)));
     }
 
-    private static List<Reference> CollectSideFaceReferences(Wall wall)
+    internal static List<Reference> CollectSideFaceReferences(Wall wall)
     {
         var result = new List<Reference>();
         try
