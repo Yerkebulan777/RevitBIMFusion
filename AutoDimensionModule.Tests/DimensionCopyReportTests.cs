@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -34,6 +35,22 @@ public class DimensionCopyReportTests
             ],
             lines);
     }
+
+    [Fact]
+    public void ViewsOnTheSameLevelShareOneBlock()
+    {
+        var created = new Dictionary<string, int>();
+        DimensionCopyReport.AddCreated(created, "03 Этаж", 2);
+        DimensionCopyReport.AddCreated(created, "03 Этаж", 3);
+
+        string[] lines = [.. DimensionCopyReport.ByLevel(created, [new("03 Этаж", false, "a"), new("03 Этаж", false, "a")])];
+
+        Assert.Equal(["Уровень: 03 Этаж  5 (создано)", "      2 (пропуск) - a", string.Empty], lines);
+    }
+
+    [Fact]
+    public void EveryStatusHasReportText() =>
+        Assert.All(Enum.GetValues<DimensionCopyStatus>(), status => Assert.False(string.IsNullOrWhiteSpace(status.ToText())));
 
     [Fact]
     public void LevelWithoutProblemsIsOnlyAHeader()

@@ -42,7 +42,7 @@ internal static class DimensionCopySourceReader
             out string detail);
         if (status != DimensionCopyStatus.Ready)
         {
-            return Skipped(dimensionId, dimension.UniqueId, typeId, detail);
+            return Skipped(dimensionId, dimension.UniqueId, typeId, detail, ReadPlainLine(dimension));
         }
 
         IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(DimensionCopyGeometry.Along(witnesses));
@@ -60,7 +60,7 @@ internal static class DimensionCopySourceReader
                 DimensionCopyStatus.Ready,
                 string.Empty,
                 ReadText(dimension))
-            : Skipped(dimensionId, dimension.UniqueId, typeId, detail);
+            : Skipped(dimensionId, dimension.UniqueId, typeId, detail, ReadPlainLine(dimension));
     }
 
     /// <summary>
@@ -171,17 +171,10 @@ internal static class DimensionCopySourceReader
 
             model = bound;
         }
-        else
+        else if (!TryUnboundModel(curve, out model))
         {
-            double projection = Math.Sqrt((curve.Direction.X * curve.Direction.X) + (curve.Direction.Y * curve.Direction.Y));
-            if (projection < DimensionCopyTolerances.SemanticEpsilon)
-            {
-                detail = "unbound line has no XY direction";
-                return DimensionCopyStatus.Unsupported;
-            }
-
-            XYZ unit = new(curve.Direction.X / projection, curve.Direction.Y / projection, 0);
-            model = new CopyLinePlan(new XYZ(curve.Origin.X, curve.Origin.Y, 0), unit, UnboundProbeFt);
+            detail = "unbound line has no XY direction";
+            return DimensionCopyStatus.Unsupported;
         }
 
         DimensionCopyStatus status = TryReadWitnesses(doc, model, dimension.References, out witnesses, out hosts, out detail);
@@ -242,7 +235,7 @@ internal static class DimensionCopySourceReader
                 switch (doc.GetElement(reference.ElementId))
                 {
                     case Wall wall:
-                        if (!TryReadWallWitness(line, wall, reference, out CopyWitness wallWitness, out CopyHostAxis wallAxis, out detail))
+                        if (!TryReadWallWitness(doc, line, wall, reference, out CopyWitness wallWitness, out CopyHostAxis wallAxis, out detail))
                         {
                             return DimensionCopyStatus.Unsupported;
                         }
@@ -262,8 +255,8 @@ internal static class DimensionCopySourceReader
                     case null:
                         detail = "reference " + reference.ElementId + " is gone";
                         return DimensionCopyStatus.Unsupported;
-                    default:
-                        detail = "reference " + reference.ElementId + " is not a wall or grid";
+                    case Element other:
+                        detail = "reference " + reference.ElementId + " is not a wall or grid: " + DescribeReference(doc, other, reference);
                         return DimensionCopyStatus.Unsupported;
                 }
             }
@@ -285,6 +278,7 @@ internal static class DimensionCopySourceReader
     }
 
     private static bool TryReadWallWitness(
+        Document doc,
         CopyLinePlan line,
         Wall wall,
         Reference reference,
@@ -311,7 +305,7 @@ internal static class DimensionCopySourceReader
 
         if (wall.GetGeometryObjectFromReference(reference) is not PlanarFace face)
         {
-            detail = "wall " + ElementIdHelper.GetRaw(wall.Id) + ": reference is not a planar face";
+            detail = "wall " + ElementIdHelper.GetRaw(wall.Id) + ": reference is not a planar face: " + DescribeReference(doc, wall, reference);
             return false;
         }
 
@@ -393,6 +387,24 @@ internal static class DimensionCopySourceReader
         return true;
     }
 
+    /// <summary>
+    /// Что за ссылка не прошла разбор: элемент, тип геометрии по ссылке (PlanarFace, CylindricalFace, Line, Edge, null),
+    /// вид ссылки Revit и стабильное представление. Нужно, чтобы по логу подобрать способ копирования такой ссылки.
+    /// </summary>
+    private static string DescribeReference(Document doc, Element element, Reference reference)
+    {
+        try
+        {
+            string geometry = element.GetGeometryObjectFromReference(reference)?.GetType().Name ?? "null";
+            return $"{element.GetType().Name} '{element.Name}' category '{element.Category?.Name}', geometry {geometry}, "
+                + $"reference type {reference.ElementReferenceType}, stable '{reference.ConvertToStableRepresentation(doc)}'";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return $"{element.GetType().Name} '{element.Name}': reference not describable ({ex.Message})";
+        }
+    }
+
     private static double WallWidth(Wall wall)
     {
         try
@@ -444,6 +456,67 @@ internal static class DimensionCopySourceReader
         }
     }
 
-    private static CopyChainSource Skipped(long dimensionId, string uniqueId, long typeId, string detail)
-        => new(dimensionId, uniqueId, typeId, null, [], [], [], DimensionCopyStatus.Unsupported, detail);
+    /// <summary>Пропущенный источник; <paramref name="line"/> — его линия, чтобы на месте пропуска можно было нарисовать маркер.</summary>
+    private static CopyChainSource Skipped(long dimensionId, string uniqueId, long typeId, string detail, CopyLinePlan? line)
+        => new(dimensionId, uniqueId, typeId, line, [], [], [], DimensionCopyStatus.Unsupported, detail);
+
+    /// <summary>Unbound-линия: концов нет, модель — Origin и XY-направление с пробной длиной.</summary>
+    private static bool TryUnboundModel(Line curve, out CopyLinePlan model)
+    {
+        double projection = Math.Sqrt((curve.Direction.X * curve.Direction.X) + (curve.Direction.Y * curve.Direction.Y));
+        if (projection < DimensionCopyTolerances.SemanticEpsilon)
+        {
+            model = default;
+            return false;
+        }
+
+        XYZ unit = new(curve.Direction.X / projection, curve.Direction.Y / projection, 0);
+        model = new CopyLinePlan(new XYZ(curve.Origin.X, curve.Origin.Y, 0), unit, UnboundProbeFt);
+        return true;
+    }
+
+    /// <summary>
+    /// Линия размера источника без привязок (для маркера пропуска). Bound — по концам. Unbound-линия концов не имеет:
+    /// протяжённость — по Origin сегментов (или размера) ± половина измеренной длины; сегмент без значения даёт точку.
+    /// Это приближение: Origin считается точкой на линии. Нечитаемое даёт null.
+    /// </summary>
+    internal static CopyLinePlan? ReadPlainLine(Dimension dimension)
+    {
+        try
+        {
+            if (dimension.Curve is not Line curve)
+            {
+                return null;
+            }
+
+            if (curve.IsBound)
+            {
+                return CopyLinePlan.TryCreate(curve.GetEndPoint(0), curve.GetEndPoint(1), MinimumLineFt);
+            }
+
+            if (!TryUnboundModel(curve, out CopyLinePlan frame))
+            {
+                return null;
+            }
+
+            List<(double Along, double Half)> parts = [];
+            if (dimension.NumberOfSegments > 1)
+            {
+                foreach (DimensionSegment segment in dimension.Segments)
+                {
+                    parts.Add((frame.Along(segment.Origin), (segment.Value ?? 0) / 2));
+                }
+            }
+            else
+            {
+                parts.Add((frame.Along(dimension.Origin), (dimension.Value ?? 0) / 2));
+            }
+
+            return DimensionCopyGeometry.LineFromExtent(frame, parts, MinimumLineFt);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return null;
+        }
+    }
 }

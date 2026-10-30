@@ -205,14 +205,30 @@ internal static class DimensionCopyGeometry
         return new CopyChainSignature([.. ordered.Select(static witness => witness.HostId)], Along(ordered), line.Length);
     }
 
+    private static bool IsParallel(XYZ left, XYZ right, DimensionCopyTolerances tolerances)
+        => Math.Abs(Cross(left, right)) <= tolerances.AngleSin;
+
+    /// <summary>
+    /// Линия по протяжённости кусков вдоль <paramref name="frame"/>: каждый кусок — координата центра и полудлина.
+    /// Короче <paramref name="minimumFt"/> — null. Так восстанавливается линия размера, у которого нет концов.
+    /// </summary>
+    internal static CopyLinePlan? LineFromExtent(CopyLinePlan frame, IEnumerable<(double Along, double Half)> parts, double minimumFt)
+    {
+        double low = double.MaxValue, high = double.MinValue;
+        foreach ((double along, double half) in parts)
+        {
+            low = Math.Min(low, along - half);
+            high = Math.Max(high, along + half);
+        }
+
+        return high - low < minimumFt ? null : new CopyLinePlan(frame.PointAt(low), frame.Direction, high - low);
+    }
+
     /// <summary>
     /// Существующий размер параллелен планируемой линии, лежит от неё не дальше <see cref="DimensionCopyTolerances.NearbyFt"/>
     /// и перекрывает больше половины её длины: ставить рядом второй такой же незачем. Лёгкое касание
     /// (общий размер фасада, соседняя цепочка) размер не подавляет.
     /// </summary>
-    private static bool IsParallel(XYZ left, XYZ right, DimensionCopyTolerances tolerances)
-        => Math.Abs(Cross(left, right)) <= tolerances.AngleSin;
-
     internal static bool IsNearbyParallel(CopySpan planned, CopySpan existing, DimensionCopyTolerances tolerances)
     {
         CopyLinePlan other = existing.Line;
@@ -225,7 +241,7 @@ internal static class DimensionCopyGeometry
         double first = planned.Line.Along(other.PointAt(existing.AlongMin));
         double last = planned.Line.Along(other.PointAt(existing.AlongMax));
         double overlap = Math.Min(Math.Max(first, last), planned.AlongMax) - Math.Max(Math.Min(first, last), planned.AlongMin);
-        return overlap > (planned.AlongMax - planned.AlongMin) / 2;
+        return overlap > planned.Length / 2;
     }
 
     internal static bool SameSignature(CopyChainSignature left, CopyChainSignature right, DimensionCopyTolerances tolerances)

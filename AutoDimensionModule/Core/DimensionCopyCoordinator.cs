@@ -28,11 +28,7 @@ public sealed class DimensionCopyPlan
         Targets = targets;
         SourceChains = sourceChains;
         Tolerances = tolerances;
-        PreviewLines = BuildPreview();
     }
-
-    /// <summary>Сводка preflight построчно для окна результата.</summary>
-    public IReadOnlyList<string> PreviewLines { get; }
 
     public ViewPlan Source { get; }
 
@@ -56,21 +52,9 @@ public sealed class DimensionCopyPlan
     internal IReadOnlyList<CopyChainSource> SourceChains { get; }
 
     internal DimensionCopyTolerances Tolerances { get; }
-
-    private List<string> BuildPreview()
-    {
-        var planned = new Dictionary<string, int>();
-        foreach (DimensionCopyTargetPlan target in Targets)
-        {
-            DimensionCopyReport.AddCreated(planned, target.LevelName, target.CreatableCount);
-        }
-
-        return [.. DimensionCopyReport.ByLevel(planned, [.. Targets.SelectMany(static target => target.Problems())])];
-    }
 }
 
 public sealed record DimensionCopyResult(
-    bool IsSuccess,
     int Created,
     int AlreadyPresent,
     int Skipped,
@@ -176,45 +160,17 @@ public static class DimensionCopyCoordinator
             DimensionCopyReport.AddCreated(createdByLevel, level, 0);
             present += target.PresentCount;
             skipped += target.SkippedCount;
-            int firstReason = reasons.Count;
-            reasons.AddRange(target.Problems());
-            try
-            {
-                if (target.CreatableCount == 0)
-                {
-                    if (target.PreflightFailed)
-                    {
-                        failed++;
-                    }
-
-                    continue;
-                }
-
-                // Обёртки Document могут различаться по ссылке, поэтому сравнение по пути файла.
-                if (!target.View.IsValidObject
-                    || !string.Equals(target.View.Document.PathName, doc.PathName, StringComparison.OrdinalIgnoreCase))
-                {
-                    failed++;
-                    _logger.LogWarning("Copy: target view {ViewName} is invalid or in another document.", target.View.IsValidObject ? target.View.Name : "?");
-                    reasons.Add(new(level, true, "вид недоступен или в другом документе"));
-                    continue;
-                }
-
-                (int viewCreated, int viewSkipped, int viewFailed, List<ReportReason> notes) = ApplyView(plan, target, level);
-                created += viewCreated;
-                DimensionCopyReport.AddCreated(createdByLevel, level, viewCreated);
-                skipped += viewSkipped;
-                failed += viewFailed;
-                reasons.AddRange(notes);
-            }
-            finally
-            {
-                markers.Add((target, reasons.GetRange(firstReason, reasons.Count - firstReason)));
-            }
+            var own = new List<ReportReason>(target.Problems());
+            (int viewCreated, int viewSkipped, int viewFailed) = ApplyTarget(plan, target, doc, own);
+            created += viewCreated;
+            DimensionCopyReport.AddCreated(createdByLevel, level, viewCreated);
+            skipped += viewSkipped;
+            failed += viewFailed;
+            reasons.AddRange(own);
+            markers.Add((target, own));
         }
 
         DimensionCopyMarkers.Draw(doc, markers, _logger);
-
         _logger.LogInformation(
             "Copy done: created {Created}, already {Present}, skipped {Skipped}, failed {Failed}.",
             created,
@@ -229,8 +185,33 @@ public static class DimensionCopyCoordinator
         }
 
         report.AddRange(DimensionCopyReport.ByLevel(createdByLevel, reasons));
-        bool success = plan.Targets.Count > 0 && (created > 0 || present > 0);
-        return new DimensionCopyResult(success, created, present, skipped, failed, report);
+        return new DimensionCopyResult(created, present, skipped, failed, report);
+    }
+
+    /// <summary>Один целевой вид: создание цепочек плана. Причины пропусков и ошибок дописываются в <paramref name="reasons"/>.</summary>
+    private static (int Created, int Skipped, int Failed) ApplyTarget(
+        DimensionCopyPlan plan,
+        DimensionCopyTargetPlan target,
+        Document doc,
+        List<ReportReason> reasons)
+    {
+        if (target.CreatableCount == 0)
+        {
+            return (0, 0, target.PreflightFailed ? 1 : 0);
+        }
+
+        // Обёртки Document могут различаться по ссылке, поэтому сравнение по пути файла.
+        if (!target.View.IsValidObject
+            || !string.Equals(target.View.Document.PathName, doc.PathName, StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning("Copy: target view {ViewName} is invalid or in another document.", target.View.IsValidObject ? target.View.Name : "?");
+            reasons.Add(new(target.LevelName, true, "вид недоступен или в другом документе"));
+            return (0, 0, 1);
+        }
+
+        (int created, int skipped, int failed, List<ReportReason> notes) = ApplyView(plan, target, target.LevelName);
+        reasons.AddRange(notes);
+        return (created, skipped, failed);
     }
 
     private static (int Created, int Skipped, int Failed, List<ReportReason> Notes) ApplyView(

@@ -141,7 +141,10 @@ internal sealed record CopyChainSource(
     CopyTextLayout? Text = null);
 
 /// <summary>Линия размера и границы его привязок вдоль неё: для проверки «рядом уже есть».</summary>
-internal readonly record struct CopySpan(CopyLinePlan Line, double AlongMin, double AlongMax);
+internal readonly record struct CopySpan(CopyLinePlan Line, double AlongMin, double AlongMax)
+{
+    internal double Length => AlongMax - AlongMin;
+}
 
 /// <summary>Геометрическая подпись цепочки: упорядоченные хосты и координаты witness + длина линии.</summary>
 internal sealed record CopyChainSignature(IReadOnlyList<long> HostIds, IReadOnlyList<double> Alongs, double Length);

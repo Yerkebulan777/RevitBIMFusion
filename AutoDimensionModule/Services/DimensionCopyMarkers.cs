@@ -7,15 +7,19 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Красные линии на целевом виде в местах пропуска или ошибки: линия — по XY исходного размера.
-/// Id линии пишется в лог вместе с причиной, а причина — в Comments линии: от линии можно дойти до строки лога.
-/// Прошлые маркеры вида при каждом запуске удаляются.
+/// Красные линии на целевом виде в местах пропуска или ошибки: линия — по XY исходного размера, на отдельном стиле линий,
+/// поэтому очистка прошлых маркеров идёт по стилю, а категория в виде включается. Id линии пишется в лог вместе
+/// с причиной, причина дублируется в Comments линии: от линии можно дойти до строки лога.
 /// </summary>
 internal static class DimensionCopyMarkers
 {
-    private const string CommentPrefix = "AUTODIM Copy";
+    /// <summary>Имя стиля линий: ключ очистки прошлых маркеров, менять нельзя — старые линии перестанут удаляться.</summary>
+    private const string StyleName = "AUTODIM_Copy_Skip";
 
+    /// <summary>Заметная, но не жирная линия: тонкая (1) теряется среди размеров.</summary>
     private const int LineWeight = 5;
+
+    private static readonly Color _markerColor = new(255, 0, 0);
 
     internal static void Draw(
         Document doc,
@@ -35,10 +39,12 @@ internal static class DimensionCopyMarkers
             {
                 if (target.View.IsValidObject)
                 {
-                    Clear(doc, target.View);
+                    DebugLineHelper.RemovePreviousDebugLines(doc, target.View, logger, [StyleName]);
+                    DebugLineHelper.PlanDebugLineAppearance appearance =
+                        DebugLineHelper.CreateAppearance(target.View, StyleName, _markerColor, LineWeight);
                     foreach (ReportReason reason in reasons.Where(static reason => reason.Line is not null))
                     {
-                        Mark(doc, target, reason, logger);
+                        Mark(doc, target, reason, appearance, logger);
                     }
                 }
             }
@@ -55,49 +61,35 @@ internal static class DimensionCopyMarkers
         }
     }
 
-    private static void Clear(Document doc, View view)
-    {
-        using var collector = new FilteredElementCollector(doc, view.Id);
-        List<ElementId> stale =
-        [
-            .. collector.OfClass(typeof(CurveElement))
-                .Where(static curve => curve.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString()
-                    ?.StartsWith(CommentPrefix, StringComparison.Ordinal) == true)
-                .Select(static curve => curve.Id),
-        ];
-        if (stale.Count > 0)
-        {
-            _ = doc.Delete(stale);
-        }
-    }
-
-    private static void Mark(Document doc, DimensionCopyTargetPlan target, ReportReason reason, ILogger logger)
+    private static void Mark(
+        Document doc,
+        DimensionCopyTargetPlan target,
+        ReportReason reason,
+        DebugLineHelper.PlanDebugLineAppearance appearance,
+        ILogger logger)
     {
         CopyLinePlan line = reason.Line!.Value;
-        try
+        using Line geometry = Line.CreateBound(
+            new XYZ(line.Start.X, line.Start.Y, target.CutZ),
+            new XYZ(line.End.X, line.End.Y, target.CutZ));
+
+        // Хелпер сам проецирует линию на плоскость вида и логирует сбой рисования.
+        if (DebugLineHelper.TryDraw(doc, target.View, geometry, appearance) is not { } id)
         {
-            using Line geometry = Line.CreateBound(
-                new XYZ(line.Start.X, line.Start.Y, target.CutZ),
-                new XYZ(line.End.X, line.End.Y, target.CutZ));
-            DetailCurve curve = doc.Create.NewDetailCurve(target.View, geometry);
-            _ = curve.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
-                ?.Set($"{CommentPrefix}: #{reason.SourceId} {reason.Text}");
-            using var overrides = new OverrideGraphicSettings();
-            _ = overrides.SetProjectionLineColor(new Color(255, 0, 0)).SetProjectionLineWeight(LineWeight);
-            target.View.SetElementOverrides(curve.Id, overrides);
-            logger.LogInformation(
-                "Copy marker {LineId} in {ViewName} ({ViewId}): source dimension #{SourceId} {Kind} {Reason} {Detail}",
-                ElementIdHelper.GetRaw(curve.Id),
-                target.View.Name,
-                target.ViewId,
-                reason.SourceId,
-                reason.IsError ? "error" : "skip",
-                reason.Text,
-                reason.Detail);
+            logger.LogWarning("Copy marker for source dimension #{SourceId} in view {ViewId} not drawn.", reason.SourceId, target.ViewId);
+            return;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            logger.LogWarning(ex, "Copy marker for source dimension #{SourceId} in view {ViewId} not drawn.", reason.SourceId, target.ViewId);
-        }
+
+        // Комментарий — удобство: очистка идёт по стилю, поэтому отсутствие параметра маркер не ломает.
+        _ = doc.GetElement(id)?.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set($"AUTODIM Copy: #{reason.SourceId} {reason.Text}");
+        logger.LogInformation(
+            "Copy marker {LineId} in {ViewName} ({ViewId}): source dimension #{SourceId} {Kind} {Reason} {Detail}",
+            ElementIdHelper.GetRaw(id),
+            target.View.Name,
+            target.ViewId,
+            reason.SourceId,
+            reason.IsError ? "error" : "skip",
+            reason.Text,
+            reason.Detail);
     }
 }

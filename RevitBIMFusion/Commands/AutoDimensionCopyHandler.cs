@@ -62,22 +62,11 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
                 return Result.Failed;
             }
 
-            if (plan.CreatableCount == 0)
-            {
-                ShowReport(commandData, [.. plan.PreviewLines, "Нечего создавать: все размеры пропущены или уже есть."]);
-                return Result.Cancelled;
-            }
-
+            // Apply рисует маркеры пропусков и там, где создавать нечего. Результат всегда Succeeded:
+            // Failed/Cancelled откатил бы и маркеры, а итог уже показан в окне (второй диалог Revit не нужен).
             DimensionCopyResult result = DimensionCopyCoordinator.Apply(plan);
-            ShowReport(commandData, result.Lines);
-            if (result.IsSuccess)
-            {
-                return Result.Succeeded;
-            }
-
-            // Полный текст уже в окне результата: иначе Revit покажет второй диалог с тем же содержимым.
-            message = $"Copy to Floors: создано {result.Created}, пропущено {result.Skipped}, ошибок {result.Failed}. Подробности — в логе DIM.";
-            return Result.Failed;
+            ShowReport(commandData, plan.CreatableCount == 0 ? [.. result.Lines, "Нечего создавать."] : result.Lines);
+            return Result.Succeeded;
         }
         finally
         {

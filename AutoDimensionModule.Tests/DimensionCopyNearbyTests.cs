@@ -23,6 +23,8 @@ public class DimensionCopyNearbyTests
     [InlineData(1100, 0, 10, false)]
     [InlineData(0, 11, 14, false)]
     [InlineData(0, 8, 14, false)]
+    [InlineData(0, 0, 5, false)]
+    [InlineData(0, 0, 5.1, true)]
     public void NearbyIsParallelWithinRangeAndOverlappingMoreThanHalf(double offsetMm, double from, double to, bool expected) =>
         Assert.Equal(expected, DimensionCopyGeometry.IsNearbyParallel(_planned, Existing(offsetMm, from, to), _tolerances));
 
@@ -33,6 +35,24 @@ public class DimensionCopyNearbyTests
 
         Assert.True(DimensionCopyGeometry.IsNearbyParallel(_planned, reversed, _tolerances));
     }
+
+    [Fact]
+    public void LineFromExtentSpansAllPartsAlongTheFrame()
+    {
+        CopyLinePlan frame = new(new XYZ(1, 1, 0), new XYZ(1, 0, 0), 1);
+
+        CopyLinePlan? line = DimensionCopyGeometry.LineFromExtent(frame, [(2, 1), (6, 1), (4, 0.5)], 1e-6);
+
+        Assert.NotNull(line);
+        Assert.Equal(6, line.Value.Length, 9);
+        Assert.Equal(2, line.Value.Start.X, 9);
+        Assert.Equal(1, line.Value.Start.Y, 9);
+        Assert.Equal(1, line.Value.Direction.X, 9);
+    }
+
+    [Fact]
+    public void LineFromExtentShorterThanMinimumIsNull() =>
+        Assert.Null(DimensionCopyGeometry.LineFromExtent(new CopyLinePlan(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 1), [(3, 0)], 1e-6));
 
     [Fact]
     public void PerpendicularDimensionIsNotNearby()
