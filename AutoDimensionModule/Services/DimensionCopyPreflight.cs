@@ -6,8 +6,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed record CopyExistingChain(long DimensionId, string? SourceKey, CopyChainSignature? Signature, CopySpan? Span);
-
 internal sealed record DimensionCopyChainPlan(
     CopyChainSource Source,
     string ProvenanceKey,
@@ -249,7 +247,7 @@ internal static class DimensionCopyPreflight
         CopyChainSignature planned = DimensionCopyGeometry.Signature(
             line,
             [.. faces.Picks.Select(static pick => new CopyWitness(pick.HostId, pick.IsGrid, pick.Along, pick.Offset))]);
-        DimensionCopyStatus? duplicate = FindDuplicate(
+        DimensionCopyStatus? duplicate = DimensionCopyDuplicateDetector.FindDuplicate(
             planned,
             provenanceKey,
             new CopySpan(line, targetAlongs.Min(), targetAlongs.Max()),
@@ -275,59 +273,6 @@ internal static class DimensionCopyPreflight
 
         return new DimensionCopyChainPlan(chain, provenanceKey, DimensionCopyStatus.Ready, string.Empty, line, faces.Picks);
     }
-
-    /// <summary>
-    /// Своя копия того же источника — по подписи (уже есть / устарела), независимо от расстояния.
-    /// Любой параллельный размер на той же линии (поперёк ±PositionFt, концы вдоль ±NearbyFt) — тоже «уже есть».
-    /// Чужой параллельный размер рядом с планируемой линией — пропуск. Приоритет: уже есть, устарела, рядом.
-    /// </summary>
-    private static DimensionCopyStatus? FindDuplicate(
-        CopyChainSignature planned,
-        string plannedSource,
-        CopySpan plannedSpan,
-        IReadOnlyList<CopyExistingChain> existing,
-        DimensionCopyTolerances tolerances,
-        out long dimensionId)
-    {
-        dimensionId = 0;
-        DimensionCopyStatus? found = null;
-        foreach (CopyExistingChain candidate in existing)
-        {
-            DimensionCopyStatus? status = DimensionCopyDuplicateDetector.Classify(planned, candidate.Signature, candidate.SourceKey, plannedSource, tolerances);
-            // Та же линия — «уже есть» независимо от метки и порядка кандидатов (в том числе поверх «устарела» у соседа).
-            if (status != DimensionCopyStatus.AlreadyPresent && candidate.Span is { } span)
-            {
-                if (DimensionCopyGeometry.IsSameLine(plannedSpan, span, tolerances))
-                {
-                    status = DimensionCopyStatus.AlreadyPresent;
-                }
-                else if (status is null && DimensionCopyGeometry.IsNearbyParallel(plannedSpan, span, tolerances))
-                {
-                    status = DimensionCopyStatus.NearbyExisting;
-                }
-            }
-
-            if (status is { } current && (found is null || Priority(current) > Priority(found.Value)))
-            {
-                found = current;
-                dimensionId = candidate.DimensionId;
-            }
-
-            if (found == DimensionCopyStatus.AlreadyPresent)
-            {
-                break;
-            }
-        }
-
-        return found;
-    }
-
-    private static int Priority(DimensionCopyStatus status) => status switch
-    {
-        DimensionCopyStatus.AlreadyPresent => 3,
-        DimensionCopyStatus.OutdatedCopy => 2,
-        _ => 1,
-    };
 
     private static List<CopyExistingChain> ReadExisting(View target, DimensionCopyTolerances tolerances, ILogger logger)
     {
