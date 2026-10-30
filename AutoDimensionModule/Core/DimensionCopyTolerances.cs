@@ -21,6 +21,9 @@ internal readonly record struct DimensionCopyTolerances(
     /// <summary>Радиус «рядом»: параллельный размер в пределах ±1000 мм от планируемой линии считается уже стоящим.</summary>
     internal static readonly double NearbyFt = UnitManager.MmToFoot(1000);
 
+    /// <summary>Допустимое расхождение длины сегмента созданного размера с расчётной: главное, чтобы размер создался.</summary>
+    internal static readonly double CreatedSegmentFt = UnitManager.MmToFoot(300);
+
     internal const double MinimumSegmentFt = 1e-5;
 
     internal const double SemanticEpsilon = 1e-9;

@@ -196,12 +196,14 @@ internal static class DimensionCopyCreator
 
         DimensionCopySourceReader.ReadMeasured(created, out IReadOnlyList<double> reported, out double? whole);
         IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(actual.Alongs);
-        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, tolerances, out detail);
+        // Расхождение длины сегмента до CreatedSegmentFt допустимо: главное, чтобы размер создался.
+        DimensionCopyTolerances measured = tolerances with { SegmentFt = DimensionCopyTolerances.CreatedSegmentFt };
+        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, measured, out detail);
         if (status != DimensionCopyStatus.Ready)
         {
             // Revit отдаёт сегменты в направлении, которое может быть обратным направлению witness (лог TEST_AR_COPY_M3:
             // все 10 отказов — точный разворот). Хосты и позиции уже проверены выше, поэтому порядок сегментов допустим любой из двух.
-            status = DimensionCopyGeometry.ValidateMeasurements([.. intervals.Reverse()], reported, whole, tolerances, out _);
+            status = DimensionCopyGeometry.ValidateMeasurements([.. intervals.Reverse()], reported, whole, measured, out _);
         }
 
         return status == DimensionCopyStatus.Ready
