@@ -52,7 +52,6 @@ internal static class DimensionCopyStatusCode
         DimensionCopyStatus.NearbyExisting => "уже существует",
         DimensionCopyStatus.OutdatedCopy => "копия устарела",
         DimensionCopyStatus.Rejected => "Revit отклонил создание",
-        DimensionCopyStatus.Failed => "сбой",
         _ => "сбой",
     };
 

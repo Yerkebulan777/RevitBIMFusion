@@ -27,22 +27,28 @@ internal sealed record DimensionCopyTargetPlan(
     DimensionCopyStatus Status,
     string Detail)
 {
+    private string? _levelName;
+
     internal long ViewId => ElementIdHelper.GetRaw(View.Id);
 
-    /// <summary>Уровень вида для отчёта; недоступный вид — «?».</summary>
-    internal string LevelName => View.IsValidObject ? View.GenLevel?.Name ?? View.Name : "?";
+    /// <summary>Уровень вида для отчёта; недоступный вид — «?». Читается один раз.</summary>
+    internal string LevelName => _levelName ??= View.IsValidObject ? View.GenLevel?.Name ?? View.Name : "?";
 
-    /// <summary>Проблемы предпроверки: ошибка вида целиком и по пропуску на цепочку.</summary>
+    /// <summary>Предпроверка вида не состоялась целиком (нет цепочек и статус Failed).</summary>
+    internal bool PreflightFailed => Status == DimensionCopyStatus.Failed && Chains.Count == 0;
+
+    /// <summary>Проблемы предпроверки: ошибка вида целиком и по пропуску на цепочку (с линией источника для маркера).</summary>
     internal IEnumerable<ReportReason> Problems()
     {
-        if (Status == DimensionCopyStatus.Failed && Chains.Count == 0)
+        string level = LevelName;
+        if (PreflightFailed)
         {
-            yield return new(LevelName, true, "не удалось проверить вид: " + Detail);
+            yield return new(level, true, "не удалось проверить вид: " + Detail);
         }
 
         foreach (DimensionCopyChainPlan chain in Chains.Where(static chain => !chain.Status.IsSuccess()))
         {
-            yield return new(LevelName, false, chain.Status.ToText());
+            yield return new(level, false, chain.Status.ToText(), chain.Source.Line, chain.Source.DimensionId, chain.Detail);
         }
     }
 
@@ -50,8 +56,7 @@ internal sealed record DimensionCopyTargetPlan(
 
     internal int PresentCount => Chains.Count(static chain => chain.Status == DimensionCopyStatus.AlreadyPresent);
 
-    internal int SkippedCount => Chains.Count(static chain => chain.Status is not (
-        DimensionCopyStatus.Ready or DimensionCopyStatus.AlreadyPresent));
+    internal int SkippedCount => Chains.Count(static chain => chain.Status is not (DimensionCopyStatus.Ready or DimensionCopyStatus.AlreadyPresent));
 
     internal static DimensionCopyTargetPlan Failed(ViewPlan view, double cutZ, string detail)
         => new(view, cutZ, [], DimensionCopyStatus.Failed, detail);
@@ -234,7 +239,7 @@ internal static class DimensionCopyPreflight
                 chain,
                 provenanceKey,
                 duplicateStatus,
-                (duplicateStatus == DimensionCopyStatus.NearbyExisting ? "within " + UnitManager.FootToMm(tolerances.NearbyFt, 0) + " mm: " : string.Empty)
+                (duplicateStatus == DimensionCopyStatus.NearbyExisting ? "within " + DimensionCopyFaceMatcher.FormatMm(tolerances.NearbyFt) + " mm: " : string.Empty)
                     + "existing dimension " + duplicateId);
         }
 

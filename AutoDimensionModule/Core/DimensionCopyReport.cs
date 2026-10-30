@@ -1,7 +1,12 @@
+using AutoDimensionModule.Models;
+
 namespace AutoDimensionModule.Core;
 
-/// <summary>Причина пропуска или ошибки для итогового отчёта; Level — уровень целевого вида.</summary>
-internal sealed record ReportReason(string Level, bool IsError, string Text);
+/// <summary>
+/// Причина пропуска или ошибки для итогового отчёта; Level — уровень целевого вида. Line, SourceId и Detail —
+/// для красной линии и строки лога: где был размер, чей он и что именно не сошлось.
+/// </summary>
+internal sealed record ReportReason(string Level, bool IsError, string Text, CopyLinePlan? Line = null, long SourceId = 0, string Detail = "");
 
 /// <summary>Сборка текста итогового окна: по уровням, уникальные причины с числом случаев.</summary>
 internal static class DimensionCopyReport
@@ -15,11 +20,11 @@ internal static class DimensionCopyReport
     /// </summary>
     internal static IEnumerable<string> ByLevel(IReadOnlyDictionary<string, int> createdByLevel, IReadOnlyCollection<ReportReason> reasons)
     {
+        ILookup<string, ReportReason> byLevel = reasons.ToLookup(static reason => reason.Level);
         foreach (KeyValuePair<string, int> level in createdByLevel)
         {
             yield return $"Уровень: {level.Key}  {level.Value} (создано)";
-            foreach (var group in reasons
-                         .Where(reason => reason.Level == level.Key)
+            foreach (var group in byLevel[level.Key]
                          .GroupBy(static reason => (reason.IsError, reason.Text))
                          .OrderByDescending(static group => group.Key.IsError)
                          .ThenByDescending(static group => group.Count()))

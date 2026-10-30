@@ -13,8 +13,8 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 internal static class DimensionCopyCreator
 {
-    /// <summary>Начало причины отказа по длинам сегментов: по нему координатор отличает этот отказ в отчёте.</summary>
-    internal const string SegmentMismatchPrefix = "created segments mismatch";
+    /// <summary>Начало причины отказа по длинам сегментов: по нему отказ получает статус SegmentMismatch.</summary>
+    private const string SegmentMismatchPrefix = "created segments mismatch";
 
     internal sealed record Outcome(DimensionCopyStatus Status, long DimensionId, string Detail);
 
@@ -106,7 +106,10 @@ internal static class DimensionCopyCreator
         string invalid = Inspect(view, created, plan, line, tolerances);
         if (invalid.Length > 0)
         {
-            return RollBack(sub, invalid);
+            return RollBack(
+                sub,
+                invalid,
+                invalid.StartsWith(SegmentMismatchPrefix, StringComparison.Ordinal) ? DimensionCopyStatus.SegmentMismatch : DimensionCopyStatus.Rejected);
         }
 
         // Раскладка текста — после проверки привязок: текст не меняет геометрию, а отказ не отменяет размер.
@@ -134,10 +137,10 @@ internal static class DimensionCopyCreator
     }
 
     /// <summary>Откат цепочки. Неудачный откат — Failed: размер мог остаться, вид откатит координатор.</summary>
-    private static Outcome RollBack(SubTransaction sub, string detail)
+    private static Outcome RollBack(SubTransaction sub, string detail, DimensionCopyStatus status = DimensionCopyStatus.Rejected)
     {
         return sub.RollBack() == TransactionStatus.RolledBack
-            ? new Outcome(DimensionCopyStatus.Rejected, 0, detail)
+            ? new Outcome(status, 0, detail)
             : new Outcome(DimensionCopyStatus.Failed, 0, detail + "; chain rollback failed");
     }
 
@@ -215,5 +218,5 @@ internal static class DimensionCopyCreator
                 + $"source order along mm [{Mm(plan.Picks.Select(static pick => pick.Along))}]";
     }
 
-    private static string Mm(IEnumerable<double> feet) => string.Join(" / ", feet.Select(static value => UnitManager.FootToMm(value, 0)));
+    private static string Mm(IEnumerable<double> feet) => string.Join(" / ", feet.Select(DimensionCopyFaceMatcher.FormatMm));
 }

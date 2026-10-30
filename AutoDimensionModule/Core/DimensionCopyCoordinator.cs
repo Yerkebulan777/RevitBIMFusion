@@ -169,40 +169,51 @@ public static class DimensionCopyCoordinator
         int created = 0, present = 0, skipped = 0, failed = 0;
         var reasons = new List<ReportReason>();
         var createdByLevel = new Dictionary<string, int>();
+        var markers = new List<(DimensionCopyTargetPlan Target, IReadOnlyList<ReportReason> Reasons)>();
         foreach (DimensionCopyTargetPlan target in plan.Targets)
         {
             string level = target.LevelName;
             DimensionCopyReport.AddCreated(createdByLevel, level, 0);
             present += target.PresentCount;
             skipped += target.SkippedCount;
+            int firstReason = reasons.Count;
             reasons.AddRange(target.Problems());
-            if (target.CreatableCount == 0)
+            try
             {
-                if (target.Status == DimensionCopyStatus.Failed && target.Chains.Count == 0)
+                if (target.CreatableCount == 0)
                 {
-                    failed++;
+                    if (target.PreflightFailed)
+                    {
+                        failed++;
+                    }
+
+                    continue;
                 }
 
-                continue;
-            }
+                // Обёртки Document могут различаться по ссылке, поэтому сравнение по пути файла.
+                if (!target.View.IsValidObject
+                    || !string.Equals(target.View.Document.PathName, doc.PathName, StringComparison.OrdinalIgnoreCase))
+                {
+                    failed++;
+                    _logger.LogWarning("Copy: target view {ViewName} is invalid or in another document.", target.View.IsValidObject ? target.View.Name : "?");
+                    reasons.Add(new(level, true, "вид недоступен или в другом документе"));
+                    continue;
+                }
 
-            // Обёртки Document могут различаться по ссылке, поэтому сравнение по пути файла.
-            if (!target.View.IsValidObject
-                || !string.Equals(target.View.Document.PathName, doc.PathName, StringComparison.OrdinalIgnoreCase))
+                (int viewCreated, int viewSkipped, int viewFailed, List<ReportReason> notes) = ApplyView(plan, target, level);
+                created += viewCreated;
+                DimensionCopyReport.AddCreated(createdByLevel, level, viewCreated);
+                skipped += viewSkipped;
+                failed += viewFailed;
+                reasons.AddRange(notes);
+            }
+            finally
             {
-                failed++;
-                _logger.LogWarning("Copy: target view {ViewName} is invalid or in another document.", target.View.IsValidObject ? target.View.Name : "?");
-                reasons.Add(new(level, true, "вид недоступен или в другом документе"));
-                continue;
+                markers.Add((target, reasons.GetRange(firstReason, reasons.Count - firstReason)));
             }
-
-            (int viewCreated, int viewSkipped, int viewFailed, List<ReportReason> notes) = ApplyView(plan, target, level);
-            created += viewCreated;
-            DimensionCopyReport.AddCreated(createdByLevel, level, viewCreated);
-            skipped += viewSkipped;
-            failed += viewFailed;
-            reasons.AddRange(notes);
         }
+
+        DimensionCopyMarkers.Draw(doc, markers, _logger);
 
         _logger.LogInformation(
             "Copy done: created {Created}, already {Present}, skipped {Skipped}, failed {Failed}.",
@@ -249,7 +260,7 @@ public static class DimensionCopyCoordinator
                 if (doc.GetElement(ElementIdHelper.Create(chain.Source.DimensionTypeId)) is not DimensionType type)
                 {
                     skipped++;
-                    notes.Add(new(level, false, "тип размера недоступен"));
+                    notes.Add(new(level, false, "тип размера недоступен", chain.Source.Line, chain.Source.DimensionId, "dimension type " + chain.Source.DimensionTypeId));
                     _logger.LogWarning(
                         "Copy {SourceId} -> {ViewName} ({ViewId}): dimension type {TypeId} unavailable.",
                         chain.Source.DimensionId,
@@ -288,16 +299,11 @@ public static class DimensionCopyCoordinator
                         target.ViewId,
                         outcome.Detail);
                     _ = transaction.RollBack();
-                    return (0, 0, 1, [new(level, true, "сбой, вид откатан: " + outcome.Detail)]);
+                    return (0, 0, 1, [new(level, true, "сбой, вид откатан: " + outcome.Detail, chain.Source.Line, chain.Source.DimensionId, outcome.Detail)]);
                 }
 
                 skipped++;
-                notes.Add(new(
-                    level,
-                    false,
-                    outcome.Detail.StartsWith(DimensionCopyCreator.SegmentMismatchPrefix, StringComparison.Ordinal)
-                        ? "после создания длины сегментов не совпали с исходным"
-                        : outcome.Status.ToText()));
+                notes.Add(new(level, false, outcome.Status.ToText(), chain.Source.Line, chain.Source.DimensionId, outcome.Detail));
                 _logger.LogWarning(
                     "Copy {SourceId} -> {ViewName} ({ViewId}): {Status} {Detail}.",
                     chain.Source.DimensionId,

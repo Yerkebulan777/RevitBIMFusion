@@ -210,11 +210,14 @@ internal static class DimensionCopyGeometry
     /// и перекрывает больше половины её длины: ставить рядом второй такой же незачем. Лёгкое касание
     /// (общий размер фасада, соседняя цепочка) размер не подавляет.
     /// </summary>
+    private static bool IsParallel(XYZ left, XYZ right, DimensionCopyTolerances tolerances)
+        => Math.Abs(Cross(left, right)) <= tolerances.AngleSin;
+
     internal static bool IsNearbyParallel(CopySpan planned, CopySpan existing, DimensionCopyTolerances tolerances)
     {
         CopyLinePlan other = existing.Line;
-        if (Math.Abs(Cross(planned.Line.Direction, other.Direction)) > tolerances.AngleSin
-            || Math.Abs(planned.Line.Offset(other.Start)) > tolerances.NearbyFt)
+        if (Math.Abs(planned.Line.Offset(other.Start)) > tolerances.NearbyFt
+            || !IsParallel(planned.Line.Direction, other.Direction, tolerances))
         {
             return false;
         }
@@ -261,7 +264,7 @@ internal static class DimensionCopyGeometry
             return false;
         }
 
-        if (Math.Abs(Cross(source.Direction, target.Direction)) > tolerances.AngleSin)
+        if (!IsParallel(source.Direction, target.Direction, tolerances))
         {
             return false;
         }

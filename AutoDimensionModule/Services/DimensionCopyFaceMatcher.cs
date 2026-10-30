@@ -57,7 +57,7 @@ internal static class DimensionCopyFaceMatcher
         return new Outcome(DimensionCopyStatus.Ready, picks, string.Empty);
     }
 
-    private static string FormatMm(double feet) => UnitManager.FootToMm(feet, 2).ToString("0.##", CultureInfo.InvariantCulture);
+    internal static string FormatMm(double feet) => UnitManager.FootToMm(feet, 2).ToString("0.##", CultureInfo.InvariantCulture);
 
     private static DimensionCopyStatus TryPickGrid(
         DimensionCopyTargetIndex index,
