@@ -104,3 +104,4 @@ htmlcov/
 *.tar.zst
 
 packages.lock.json
+.adversarial-review/
