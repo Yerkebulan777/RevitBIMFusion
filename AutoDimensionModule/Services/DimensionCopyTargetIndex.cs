@@ -53,7 +53,7 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
 
     internal static DimensionCopyTargetIndex Create(ViewPlan view, double cutZ)
     {
-        PlanHostSnapshot hosts = PlanHostSnapshot.CaptureVisibleHosts(view, cutZ);
+        PlanHostSnapshot hosts = PlanHostSnapshot.CaptureVisibleHosts(view, cutZ, includeThinWalls: true);
         try
         {
             return new DimensionCopyTargetIndex(view, cutZ, hosts);

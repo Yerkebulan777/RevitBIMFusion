@@ -35,7 +35,7 @@ internal static class DimensionCopyCreator
         {
             return CreateWithGridRetry(view, cutZ, plan, type, tolerances, logger);
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException and not Autodesk.Revit.Exceptions.OperationCanceledException)
         {
             logger.LogWarning(ex, "Copy {SourceId}: chain skipped after exception in view {ViewId}.", plan.Source.DimensionId, view.Id);
             return new Outcome(DimensionCopyStatus.Rejected, 0, ex.Message, Threw: true);
@@ -224,22 +224,49 @@ internal static class DimensionCopyCreator
             return "created witness mismatch: " + detail;
         }
 
-        DimensionCopySourceReader.ReadMeasured(created, out IReadOnlyList<double> reported, out double? whole);
+        ReadMeasured(created, out IReadOnlyList<double> reported, out double? whole);
         IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(actual.Alongs);
-        // Расхождение длины сегмента до CreatedSegmentFt (300 мм) допустимо: главное, чтобы размер создался.
-        DimensionCopyTolerances measured = tolerances with { SegmentFt = tolerances.CreatedSegmentFt };
-        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, measured, out detail);
+        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, tolerances, out detail);
         if (status != DimensionCopyStatus.Ready)
         {
             // Revit отдаёт сегменты в направлении, которое может быть обратным направлению witness (на практике
             // отказы были точным разворотом). Хосты и позиции уже проверены выше, поэтому допустим любой из двух порядков.
-            status = DimensionCopyGeometry.ValidateMeasurements([.. intervals.Reverse()], reported, whole, measured, out _);
+            status = DimensionCopyGeometry.ValidateMeasurements([.. intervals.Reverse()], reported, whole, tolerances, out _);
         }
 
         return status == DimensionCopyStatus.Ready
             ? string.Empty
             : $"{SegmentMismatchPrefix}: {detail}; between references mm [{Mm(intervals)}]; Revit segments mm [{Mm(reported)}]; "
                 + $"source order along mm [{Mm(plan.Picks.Select(static pick => pick.Along))}]";
+    }
+
+    /// <summary>Фактические сегменты размера; для двух привязок Revit возвращает единое Value.</summary>
+    private static void ReadMeasured(Dimension dimension, out IReadOnlyList<double> segments, out double? whole)
+    {
+        var values = new List<double>();
+        foreach (DimensionSegment segment in dimension.Segments)
+        {
+            if (segment.Value is double value && value > 0)
+            {
+                values.Add(value);
+            }
+        }
+
+        segments = values;
+        whole = null;
+        if (values.Count > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            whole = dimension.Value;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
+        {
+            whole = null;
+        }
     }
 
     private static string Mm(IEnumerable<double> feet) => string.Join(" / ", feet.Select(DimensionCopyFaceMatcher.FormatMm));

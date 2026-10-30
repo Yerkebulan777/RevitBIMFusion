@@ -265,7 +265,7 @@ public static class DimensionCopyCoordinator
                     {
                         // Значение копии может отличаться от источника: грань подменена ближайшей стеной.
                         _logger.LogWarning(
-                            "Copy {SourceId} -> {ViewName} ({ViewId}): created with substituted wall faces (hosts {Hosts}); value may differ from source.",
+                            "Copy {SourceId} -> {ViewName} ({ViewId}): created from approximated source geometry (axis, chord, slanted face or substituted wall; hosts {Hosts}); value may differ from source.",
                             chain.Source.DimensionId,
                             target.View.Name,
                             target.ViewId,

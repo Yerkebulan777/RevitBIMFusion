@@ -54,14 +54,14 @@ internal sealed class PlanHostSnapshot : IDisposable
         }
     }
 
-    internal static PlanHostSnapshot CaptureVisibleHosts(ViewPlan view, double cutElevation)
+    internal static PlanHostSnapshot CaptureVisibleHosts(ViewPlan view, double cutElevation, bool includeThinWalls = false)
     {
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
         var hosts = new List<Host>();
         foreach (Element element in ViewHelper.CollectInView(view, HostCategories))
         {
             BoundingBoxXYZ? viewBox = element.get_BoundingBox(view);
-            if (viewBox is null || (element is Wall thin && BoundaryWeightResolver.IsThinWall(thin)))
+            if (viewBox is null || (!includeThinWalls && element is Wall thin && BoundaryWeightResolver.IsThinWall(thin)))
             {
                 continue;
             }

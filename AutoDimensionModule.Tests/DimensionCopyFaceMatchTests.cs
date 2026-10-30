@@ -63,25 +63,6 @@ public class DimensionCopyFaceMatchTests
     }
 
     [Fact]
-    public void UnsubstitutedIntervalsAreStillValidated()
-    {
-        CopyWitness[] ordered = [new(1, false, 0, 0), new(2, false, 1, 0), new(3, false, 2, 0, Substituted: true)];
-
-        Assert.Equal(
-            DimensionCopyStatus.Ready,
-            DimensionCopyGeometry.ValidateMeasurements([1, 1], [1, 5], null, _tolerances, out _, ordered));
-        Assert.Equal(
-            DimensionCopyStatus.SegmentMismatch,
-            DimensionCopyGeometry.ValidateMeasurements([1, 1], [3, 1], null, _tolerances, out _, ordered));
-        Assert.Equal(
-            DimensionCopyStatus.SegmentMismatch,
-            DimensionCopyGeometry.ValidateMeasurements([1, 1], [1], null, _tolerances, out _, ordered));
-        Assert.Equal(
-            DimensionCopyStatus.SegmentMismatch,
-            DimensionCopyGeometry.ValidateMeasurements([1, 1], [], null, _tolerances, out _, ordered));
-    }
-
-    [Fact]
     public void FaceInSamePlaneElsewhereIsRejected() =>
         Assert.Equal(-1, DimensionCopyGeometry.SelectFace(_witness, [new(10, 2, 3, 8)], _tolerances));
 

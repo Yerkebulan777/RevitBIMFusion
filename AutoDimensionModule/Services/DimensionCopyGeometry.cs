@@ -467,15 +467,13 @@ internal static class DimensionCopyGeometry
 
     /// <summary>
     /// Сверка геометрических интервалов с тем, что Revit реально вернул: сегменты или единое значение.
-    /// Интервалы у подменённой грани (<paramref name="ordered"/>) расходятся с источником по определению и не сверяются.
     /// </summary>
     internal static DimensionCopyStatus ValidateMeasurements(
         IReadOnlyList<double> intervals,
         IReadOnlyList<double> reported,
         double? wholeValue,
         DimensionCopyTolerances tolerances,
-        out string detail,
-        IReadOnlyList<CopyWitness>? ordered = null)
+        out string detail)
     {
         detail = string.Empty;
         if (intervals.Count == 0)
@@ -495,7 +493,7 @@ internal static class DimensionCopyGeometry
             for (int index = 0; index < intervals.Count; index++)
             {
                 double delta = Math.Abs(reported[index] - intervals[index]);
-                if (delta > tolerances.SegmentFt && !IsSubstituted(ordered, index))
+                if (delta > tolerances.SegmentFt)
                 {
                     detail = "segment " + index + " measured off by " + UnitManager.FootToMm(delta) + " mm";
                     return DimensionCopyStatus.SegmentMismatch;
@@ -518,7 +516,7 @@ internal static class DimensionCopyGeometry
         }
 
         double wholeDelta = Math.Abs(whole - intervals[0]);
-        if (wholeDelta > tolerances.SegmentFt && !IsSubstituted(ordered, 0))
+        if (wholeDelta > tolerances.SegmentFt)
         {
             detail = "length measured off by " + UnitManager.FootToMm(wholeDelta) + " mm";
             return DimensionCopyStatus.SegmentMismatch;
@@ -526,7 +524,4 @@ internal static class DimensionCopyGeometry
 
         return DimensionCopyStatus.Ready;
     }
-
-    private static bool IsSubstituted(IReadOnlyList<CopyWitness>? ordered, int interval)
-        => ordered is not null && (ordered[interval].Substituted || ordered[interval + 1].Substituted);
 }

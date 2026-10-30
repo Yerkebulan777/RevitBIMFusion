@@ -229,6 +229,23 @@ internal static class DimensionCopyPreflight
             return DimensionCopyChainPlan.Skip(chain, provenanceKey, status, detail);
         }
 
+        // Грань цели могла сместиться в пределах допуска: дрейф пишется в лог, размер на цели измерит другое значение.
+        double drift = 0;
+        for (int position = 0; position < Math.Min(sourceAlongs.Count, targetAlongs.Count); position++)
+        {
+            drift = Math.Max(drift, Math.Abs(targetAlongs[position] - sourceAlongs[position]));
+        }
+
+        if (drift > UnitManager.MmToFoot(1))
+        {
+            logger.LogInformation(
+                "Copy preflight view {ViewId} ({ViewName}): #{SourceId} target faces drift up to {Drift} mm from source.",
+                ElementIdHelper.GetRaw(target.Id),
+                target.Name,
+                chain.DimensionId,
+                UnitManager.FootToWholeMm(drift));
+        }
+
         CopyChainSignature planned = DimensionCopyGeometry.Signature(
             line,
             [.. faces.Picks.Select(static pick => new CopyWitness(pick.HostId, pick.IsGrid, pick.Along, pick.Offset))]);

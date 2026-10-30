@@ -10,20 +10,18 @@ internal readonly record struct DimensionCopyTolerances(
     double SegmentFt,
     double WidthFt,
     double AngleSin,
-    double NearbyFt,
-    double CreatedSegmentFt)
+    double NearbyFt)
 {
     /// <summary>
     /// Допуски: 300 мм по позиции (поиск грани цели вдоль линии и поперёк неё, хосты, текст, тождество цепочки) и по длине сегмента,
-    /// 0.5 мм по толщине, 0.1° по углу; «рядом» — ±1000 мм; расхождение сегмента созданного размера — до 300 мм.
+    /// 0.5 мм по толщине, 0.1° по углу; «рядом» — ±1000 мм.
     /// </summary>
     internal static DimensionCopyTolerances Default { get; } = new(
         UnitManager.MmToFoot(300),
         UnitManager.MmToFoot(300),
         UnitManager.MmToFoot(0.5),
         Math.Sin(0.1 * Math.PI / 180.0),
-        UnitManager.MmToFoot(1000),
-        UnitManager.MmToFoot(300));
+        UnitManager.MmToFoot(1000));
 
     internal const double MinimumSegmentFt = 1e-5;
 
