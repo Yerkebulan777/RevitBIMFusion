@@ -78,6 +78,7 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionSettingsCatalog.cs" Link="Core\DimensionSettingsCatalog.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAlgorithmSettings.cs" Link="Core\DimensionAlgorithmSettings.cs" />
         <Compile Include="..\AutoDimensionModule\Ui\DimensionSettingsRows.cs" Link="Ui\DimensionSettingsRows.cs" />
+        <Compile Include="..\AutoDimensionModule\Ui\DimensionCopyFilter.cs" Link="Ui\DimensionCopyFilter.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineLogText.cs" Link="Core\DimLineLogText.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimLineScore.cs" Link="Core\DimLineScore.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PairTextPacking.cs" Link="Services\PairTextPacking.cs" />

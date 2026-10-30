@@ -1,5 +1,4 @@
 using AutoDimensionModule.Core;
-using RevitUtils.Helpers;
 using System.ComponentModel;
 
 namespace AutoDimensionModule.Ui;
@@ -13,8 +12,7 @@ public sealed class DimensionCopyRow : INotifyPropertyChanged
     {
         Id = row.Id;
         Name = row.Name;
-        Level = row.LevelName;
-        Elevation = row.Elevation;
+        ViewTypeName = row.ViewTypeName;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -23,11 +21,7 @@ public sealed class DimensionCopyRow : INotifyPropertyChanged
 
     public string Name { get; }
 
-    public string Level { get; }
-
-    public double Elevation { get; }
-
-    public string ElevationText => UnitManager.FootToWholeMm(Elevation).ToString("0", System.Globalization.CultureInfo.CurrentCulture) + " мм";
+    public string ViewTypeName { get; }
 
     public bool Selected
     {

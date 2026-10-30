@@ -8,7 +8,10 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Core;
 
 /// <summary>Строка выбора целевого вида. Только значения: живые Revit-объекты в WPF не попадают.</summary>
-public sealed record DimensionCopyTargetRow(long Id, string Name, string LevelName, double Elevation);
+public sealed record DimensionCopyTargetRow(long Id, string Name, string LevelName, double Elevation)
+{
+    public string ViewTypeName { get; init; } = string.Empty;
+}
 
 /// <summary>Preflight-план переноса: считается без записи, применяется отдельным вызовом.</summary>
 public sealed class DimensionCopyPlan
@@ -131,7 +134,10 @@ public static class DimensionCopyCoordinator
                 ElementIdHelper.GetRaw(view.Id),
                 view.Name,
                 view.GenLevel!.Name,
-                view.GenLevel!.ProjectElevation))];
+                view.GenLevel!.ProjectElevation)
+            {
+                ViewTypeName = view.Document.GetElement(view.GetTypeId())?.Name ?? "",
+            })];
     }
 
     public static DimensionCopyPlan BuildPlan(ViewPlan source, IReadOnlyCollection<long> targetViewIds)

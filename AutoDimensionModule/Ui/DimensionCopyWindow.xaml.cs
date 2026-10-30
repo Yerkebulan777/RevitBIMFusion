@@ -23,6 +23,14 @@ public partial class DimensionCopyWindow : Window
         _view = CollectionViewSource.GetDefaultView(_rows);
         _view.Filter = Matches;
         RowList.ItemsSource = _view;
+        ViewTypeBox.Items.Add("Все типы");
+        foreach (string typeName in _rows.Select(static row => row.ViewTypeName).Distinct().OrderBy(static name => name, StringComparer.CurrentCulture))
+        {
+            ViewTypeBox.Items.Add(typeName);
+        }
+
+        ViewTypeBox.SelectedIndex = 0;
+        ViewTypeBox.SelectionChanged += (_, _) => _view.Refresh();
         foreach (DimensionCopyRow row in _rows)
         {
             row.PropertyChanged += Row_PropertyChanged;
@@ -44,33 +52,16 @@ public partial class DimensionCopyWindow : Window
 
     private bool Matches(object item)
     {
-        string query = SearchBox.Text.Trim();
-        if (query.Length == 0 || item is not DimensionCopyRow row)
+        if (item is not DimensionCopyRow row)
         {
             return true;
         }
 
-        return row.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || row.Level.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        string? selectedType = ViewTypeBox.SelectedIndex <= 0 ? null : (string)ViewTypeBox.SelectedItem;
+        return DimensionCopyFilter.Matches(row.Name, row.ViewTypeName, selectedType, SearchBox.Text);
     }
 
     private void Search_TextChanged(object sender, RoutedEventArgs e) => _view.Refresh();
-
-    private void SelectAll_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (DimensionCopyRow row in _view)
-        {
-            row.Selected = true;
-        }
-    }
-
-    private void SelectNone_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (DimensionCopyRow row in _rows)
-        {
-            row.Selected = false;
-        }
-    }
 
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
