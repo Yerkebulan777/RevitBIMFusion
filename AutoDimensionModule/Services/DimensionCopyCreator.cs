@@ -195,12 +195,13 @@ internal static class DimensionCopyCreator
         }
 
         DimensionCopySourceReader.ReadMeasured(created, out IReadOnlyList<double> reported, out double? whole);
-        status = DimensionCopyGeometry.ValidateMeasurements(
-            DimensionCopyGeometry.Intervals(actual.Alongs),
-            reported,
-            whole,
-            tolerances,
-            out detail);
-        return status == DimensionCopyStatus.Ready ? string.Empty : "created segments mismatch: " + detail;
+        IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(actual.Alongs);
+        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, tolerances, out detail);
+        return status == DimensionCopyStatus.Ready
+            ? string.Empty
+            : $"created segments mismatch: {detail}; between references mm [{Mm(intervals)}]; Revit segments mm [{Mm(reported)}]; "
+                + $"source order along mm [{Mm(plan.Picks.Select(static pick => pick.Along))}]";
     }
+
+    private static string Mm(IEnumerable<double> feet) => string.Join(" / ", feet.Select(static value => UnitManager.FootToMm(value, 0)));
 }

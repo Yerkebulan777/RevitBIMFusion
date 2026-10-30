@@ -357,7 +357,11 @@ public static class DimensionCopyCoordinator
                 }
 
                 skipped++;
-                notes.Add((ReportTone.Skipped, outcome.Status.ToText()));
+                notes.Add((
+                    ReportTone.Skipped,
+                    outcome.Detail.StartsWith("created segments mismatch", StringComparison.Ordinal)
+                        ? "после создания длины сегментов не совпали с исходным"
+                        : outcome.Status.ToText()));
                 _logger.LogWarning(
                     "Copy {SourceId} -> {ViewName} ({ViewId}): {Status} {Detail}.",
                     chain.Source.DimensionId,
