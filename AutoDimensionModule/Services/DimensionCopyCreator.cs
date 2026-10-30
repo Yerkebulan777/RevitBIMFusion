@@ -13,6 +13,9 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 internal static class DimensionCopyCreator
 {
+    /// <summary>Начало причины отказа по длинам сегментов: по нему координатор отличает этот отказ в отчёте.</summary>
+    internal const string SegmentMismatchPrefix = "created segments mismatch";
+
     internal sealed record Outcome(DimensionCopyStatus Status, long DimensionId, string Detail);
 
     internal static Outcome Create(
@@ -197,18 +200,18 @@ internal static class DimensionCopyCreator
         DimensionCopySourceReader.ReadMeasured(created, out IReadOnlyList<double> reported, out double? whole);
         IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(actual.Alongs);
         // Расхождение длины сегмента до CreatedSegmentFt допустимо: главное, чтобы размер создался.
-        DimensionCopyTolerances measured = tolerances with { SegmentFt = DimensionCopyTolerances.CreatedSegmentFt };
+        DimensionCopyTolerances measured = tolerances with { SegmentFt = tolerances.CreatedSegmentFt };
         status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, measured, out detail);
         if (status != DimensionCopyStatus.Ready)
         {
-            // Revit отдаёт сегменты в направлении, которое может быть обратным направлению witness (лог TEST_AR_COPY_M3:
-            // все 10 отказов — точный разворот). Хосты и позиции уже проверены выше, поэтому порядок сегментов допустим любой из двух.
+            // Revit отдаёт сегменты в направлении, которое может быть обратным направлению witness (на практике
+            // отказы были точным разворотом). Хосты и позиции уже проверены выше, поэтому допустим любой из двух порядков.
             status = DimensionCopyGeometry.ValidateMeasurements([.. intervals.Reverse()], reported, whole, measured, out _);
         }
 
         return status == DimensionCopyStatus.Ready
             ? string.Empty
-            : $"created segments mismatch: {detail}; between references mm [{Mm(intervals)}]; Revit segments mm [{Mm(reported)}]; "
+            : $"{SegmentMismatchPrefix}: {detail}; between references mm [{Mm(intervals)}]; Revit segments mm [{Mm(reported)}]; "
                 + $"source order along mm [{Mm(plan.Picks.Select(static pick => pick.Along))}]";
     }
 

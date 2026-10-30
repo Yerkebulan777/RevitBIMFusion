@@ -3,7 +3,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Классификация уже существующего размера целевого вида относительно планируемой цепочки.</summary>
+/// <summary>Классификация собственной копии (та же provenance-метка) относительно планируемой цепочки.</summary>
 internal static class DimensionCopyDuplicateDetector
 {
     internal static DimensionCopyStatus? Classify(
@@ -13,19 +13,14 @@ internal static class DimensionCopyDuplicateDetector
         string plannedSource,
         DimensionCopyTolerances tolerances)
     {
-        bool ownCopy = existingSource is not null && string.Equals(existingSource, plannedSource, StringComparison.Ordinal);
-        if (ownCopy)
+        if (existingSource is null || !string.Equals(existingSource, plannedSource, StringComparison.Ordinal))
         {
-            // Своя provenance-метка важнее нечитаемой геометрии: дубликат хуже спокойного пропуска.
-            return existing is null
-                ? DimensionCopyStatus.AlreadyPresent
-                : DimensionCopyGeometry.SameSignature(planned, existing, tolerances)
-                    ? DimensionCopyStatus.AlreadyPresent
-                    : DimensionCopyStatus.OutdatedCopy;
+            return null;
         }
 
-        return existing is not null && DimensionCopyGeometry.SameSignature(planned, existing, tolerances)
-            ? DimensionCopyStatus.ExistingEquivalent
-            : null;
+        // Своя provenance-метка важнее нечитаемой геометрии: дубликат хуже спокойного пропуска.
+        return existing is null || DimensionCopyGeometry.SameSignature(planned, existing, tolerances)
+            ? DimensionCopyStatus.AlreadyPresent
+            : DimensionCopyStatus.OutdatedCopy;
     }
 }

@@ -64,12 +64,12 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
 
             if (plan.CreatableCount == 0)
             {
-                ShowReport(commandData, plan.PreviewLines, "Нечего создавать: все размеры пропущены или уже есть.");
+                ShowReport(commandData, [.. plan.PreviewLines, "Нечего создавать: все размеры пропущены или уже есть."]);
                 return Result.Cancelled;
             }
 
             DimensionCopyResult result = DimensionCopyCoordinator.Apply(plan);
-            ShowReport(commandData, result.Lines, null);
+            ShowReport(commandData, result.Lines);
             if (result.IsSuccess)
             {
                 return Result.Succeeded;
@@ -85,9 +85,9 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
         }
     }
 
-    private static void ShowReport(ExternalCommandData commandData, IEnumerable<ReportLine> lines, string? footer)
+    private static void ShowReport(ExternalCommandData commandData, IEnumerable<string> lines)
     {
-        var window = new DimensionCopyResultWindow("AUTODIM — копирование размеров", lines, footer);
+        var window = new DimensionCopyResultWindow("AUTODIM — копирование размеров", lines);
         _ = new WindowInteropHelper(window) { Owner = commandData.Application.MainWindowHandle };
         _ = window.ShowDialog();
     }

@@ -50,6 +50,7 @@
         <Compile Include="..\AutoDimensionModule\Models\DimensionModels.cs" Link="Models\DimensionModels.cs" />
         <Compile Include="..\AutoDimensionModule\Models\DimensionCopyModels.cs" Link="Models\DimensionCopyModels.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionCopyTolerances.cs" Link="Core\DimensionCopyTolerances.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimensionCopyReport.cs" Link="Core\DimensionCopyReport.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionCopyGeometry.cs" Link="Services\DimensionCopyGeometry.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionCopyDuplicateDetector.cs" Link="Services\DimensionCopyDuplicateDetector.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomOutline.cs" Link="Models\RoomOutline.cs" />

@@ -39,12 +39,12 @@ public class DimensionCopyChainTests
             DimensionCopyGeometry.ValidateChain([0, 1, 2], [2, 1, 0], _tolerances, out _));
 
     [Fact]
-    public void WitnessOffByOneMillimetreIsRejected() =>
+    public void WitnessOffByFiveMillimetresIsRejected() =>
         Assert.Equal(
             DimensionCopyStatus.SegmentMismatch,
             DimensionCopyGeometry.ValidateChain(
                 [0, UnitManager.MmToFoot(1000)],
-                [0, UnitManager.MmToFoot(1001)],
+                [0, UnitManager.MmToFoot(1005)],
                 _tolerances,
                 out _));
 
@@ -69,7 +69,7 @@ public class DimensionCopyChainTests
     {
         DimensionCopyStatus status = DimensionCopyGeometry.ValidateChain(
             [0, UnitManager.MmToFoot(1000), UnitManager.MmToFoot(2000)],
-            [UnitManager.MmToFoot(0.45), UnitManager.MmToFoot(999.6), UnitManager.MmToFoot(2000)],
+            [UnitManager.MmToFoot(2.5), UnitManager.MmToFoot(997.5), UnitManager.MmToFoot(2000)],
             _tolerances,
             out string detail);
 

@@ -8,7 +8,6 @@ internal enum DimensionCopyStatus
     Ready,
     Created,
     AlreadyPresent,
-    ExistingEquivalent,
     NearbyExisting,
     OutdatedCopy,
     HostNotFound,
@@ -28,7 +27,6 @@ internal static class DimensionCopyStatusCode
         DimensionCopyStatus.Ready => "ready",
         DimensionCopyStatus.Created => "created",
         DimensionCopyStatus.AlreadyPresent => "already-present",
-        DimensionCopyStatus.ExistingEquivalent => "existing-equivalent",
         DimensionCopyStatus.NearbyExisting => "nearby-existing",
         DimensionCopyStatus.OutdatedCopy => "outdated-copy",
         DimensionCopyStatus.HostNotFound => "host-not-found",
@@ -55,17 +53,12 @@ internal static class DimensionCopyStatusCode
         DimensionCopyStatus.OutdatedCopy => "копия устарела",
         DimensionCopyStatus.Rejected => "Revit отклонил создание",
         DimensionCopyStatus.Failed => "сбой",
-        _ => status.ToCode(),
+        _ => "сбой",
     };
 
     internal static bool IsSuccess(this DimensionCopyStatus status) =>
         status is DimensionCopyStatus.Ready or DimensionCopyStatus.Created
-            or DimensionCopyStatus.AlreadyPresent or DimensionCopyStatus.ExistingEquivalent;
-
-    internal static bool IsSkip(this DimensionCopyStatus status) =>
-        status is DimensionCopyStatus.HostNotFound or DimensionCopyStatus.AmbiguousHost
-            or DimensionCopyStatus.FaceNotFound or DimensionCopyStatus.SegmentMismatch or DimensionCopyStatus.SourceInconsistent
-            or DimensionCopyStatus.Unsupported or DimensionCopyStatus.NearbyExisting;
+            or DimensionCopyStatus.AlreadyPresent;
 }
 
 /// <summary>XY размерной линии на Cut Plane: начало, единичное направление и длина. Z не участвует в сравнении.</summary>
@@ -148,8 +141,8 @@ internal sealed record CopyChainSource(
     string Detail,
     CopyTextLayout? Text = null);
 
-/// <summary>Линия существующего размера цели и границы его привязок вдоль неё: для проверки «рядом уже есть».</summary>
-internal readonly record struct CopyExistingSpan(CopyLinePlan Line, double AlongMin, double AlongMax);
+/// <summary>Линия размера и границы его привязок вдоль неё: для проверки «рядом уже есть».</summary>
+internal readonly record struct CopySpan(CopyLinePlan Line, double AlongMin, double AlongMax);
 
 /// <summary>Геометрическая подпись цепочки: упорядоченные хосты и координаты witness + длина линии.</summary>
 internal sealed record CopyChainSignature(IReadOnlyList<long> HostIds, IReadOnlyList<double> Alongs, double Length);

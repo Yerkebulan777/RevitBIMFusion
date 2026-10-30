@@ -9,20 +9,21 @@ internal readonly record struct DimensionCopyTolerances(
     double PositionFt,
     double SegmentFt,
     double WidthFt,
-    double AngleSin)
+    double AngleSin,
+    double NearbyFt,
+    double CreatedSegmentFt)
 {
-    /// <summary>Допуски: 3 мм по позиции (лог TEST_AR1_M3: суб-мм/мм-отклонения граней рубили цепочки), 0.5 мм по сегменту/толщине, 0.1° по углу.</summary>
+    /// <summary>
+    /// Допуски: 3 мм по позиции и сегменту (мм-отклонения граней между этажами не должны рубить цепочки),
+    /// 0.5 мм по толщине, 0.1° по углу; «рядом» — ±1000 мм; расхождение сегмента созданного размера — до 300 мм.
+    /// </summary>
     internal static DimensionCopyTolerances Default { get; } = new(
         UnitManager.MmToFoot(3),
+        UnitManager.MmToFoot(3),
         UnitManager.MmToFoot(0.5),
-        UnitManager.MmToFoot(0.5),
-        Math.Sin(0.1 * Math.PI / 180.0));
-
-    /// <summary>Радиус «рядом»: параллельный размер в пределах ±1000 мм от планируемой линии считается уже стоящим.</summary>
-    internal static readonly double NearbyFt = UnitManager.MmToFoot(1000);
-
-    /// <summary>Допустимое расхождение длины сегмента созданного размера с расчётной: главное, чтобы размер создался.</summary>
-    internal static readonly double CreatedSegmentFt = UnitManager.MmToFoot(300);
+        Math.Sin(0.1 * Math.PI / 180.0),
+        UnitManager.MmToFoot(1000),
+        UnitManager.MmToFoot(300));
 
     internal const double MinimumSegmentFt = 1e-5;
 

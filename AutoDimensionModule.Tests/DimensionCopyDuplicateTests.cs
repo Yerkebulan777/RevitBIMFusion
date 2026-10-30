@@ -25,10 +25,8 @@ public class DimensionCopyDuplicateTests
             DimensionCopyDuplicateDetector.Classify(_planned, _different, "source", "source", _tolerances));
 
     [Fact]
-    public void ForeignIdenticalChainIsExistingEquivalent() =>
-        Assert.Equal(
-            DimensionCopyStatus.ExistingEquivalent,
-            DimensionCopyDuplicateDetector.Classify(_planned, _same, existingSource: null, "source", _tolerances));
+    public void ForeignIdenticalChainIsNotAnOwnCopy() =>
+        Assert.Null(DimensionCopyDuplicateDetector.Classify(_planned, _same, existingSource: null, "source", _tolerances));
 
     [Fact]
     public void ForeignDifferentChainIsNotADuplicate() =>

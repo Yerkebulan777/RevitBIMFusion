@@ -207,20 +207,22 @@ internal static class DimensionCopyGeometry
 
     /// <summary>
     /// Существующий размер параллелен планируемой линии, лежит от неё не дальше <see cref="DimensionCopyTolerances.NearbyFt"/>
-    /// и перекрывает её привязки вдоль линии: ставить рядом второй такой же незачем.
+    /// и перекрывает больше половины её длины: ставить рядом второй такой же незачем. Лёгкое касание
+    /// (общий размер фасада, соседняя цепочка) размер не подавляет.
     /// </summary>
-    internal static bool IsNearbyParallel(CopyLinePlan planned, double plannedMin, double plannedMax, CopyExistingSpan existing, DimensionCopyTolerances tolerances)
+    internal static bool IsNearbyParallel(CopySpan planned, CopySpan existing, DimensionCopyTolerances tolerances)
     {
         CopyLinePlan other = existing.Line;
-        if (Math.Abs(Cross(planned.Direction, other.Direction)) > tolerances.AngleSin
-            || Math.Abs(planned.Offset(other.Start)) > DimensionCopyTolerances.NearbyFt)
+        if (Math.Abs(Cross(planned.Line.Direction, other.Direction)) > tolerances.AngleSin
+            || Math.Abs(planned.Line.Offset(other.Start)) > tolerances.NearbyFt)
         {
             return false;
         }
 
-        double first = planned.Along(other.PointAt(existing.AlongMin));
-        double last = planned.Along(other.PointAt(existing.AlongMax));
-        return Math.Min(Math.Max(first, last), plannedMax) - Math.Max(Math.Min(first, last), plannedMin) > tolerances.PositionFt;
+        double first = planned.Line.Along(other.PointAt(existing.AlongMin));
+        double last = planned.Line.Along(other.PointAt(existing.AlongMax));
+        double overlap = Math.Min(Math.Max(first, last), planned.AlongMax) - Math.Max(Math.Min(first, last), planned.AlongMin);
+        return overlap > (planned.AlongMax - planned.AlongMin) / 2;
     }
 
     internal static bool SameSignature(CopyChainSignature left, CopyChainSignature right, DimensionCopyTolerances tolerances)

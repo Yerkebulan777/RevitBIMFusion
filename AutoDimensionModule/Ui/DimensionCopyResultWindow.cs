@@ -1,4 +1,3 @@
-using AutoDimensionModule.Core;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -8,7 +7,7 @@ namespace AutoDimensionModule.Ui;
 /// <summary>Окно итогов копирования: простой чёрный текст, тип строки назван словом («пропуск», «ошибка»).</summary>
 public sealed class DimensionCopyResultWindow : Window
 {
-    public DimensionCopyResultWindow(string title, IEnumerable<ReportLine> lines, string? footer = null)
+    public DimensionCopyResultWindow(string title, IEnumerable<string> lines)
     {
         Title = title;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -21,19 +20,14 @@ public sealed class DimensionCopyResultWindow : Window
         Background = Brushes.White;
 
         var panel = new StackPanel { Margin = new Thickness(16) };
-        foreach (ReportLine line in lines)
+        foreach (string line in lines)
         {
             panel.Children.Add(new TextBlock
             {
-                Text = line.Text.Length == 0 ? " " : line.Text,
+                Text = line.Length == 0 ? " " : line,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Brushes.Black,
             });
-        }
-
-        if (!string.IsNullOrEmpty(footer))
-        {
-            panel.Children.Add(new TextBlock { Text = footer, Margin = new Thickness(0, 12, 0, 0), Foreground = Brushes.Black, TextWrapping = TextWrapping.Wrap });
         }
 
         var ok = new Button
