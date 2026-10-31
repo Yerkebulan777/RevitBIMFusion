@@ -58,7 +58,6 @@
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
       <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
       <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
@@ -118,14 +117,7 @@
           </ListBox>
       </Border>
 
-      <Expander Grid.Row="2" Header="Справка" Margin="0,8,0,0">
-        <StackPanel Margin="0,8,0,0">
-          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                     Text="Отладка — линии и журнал. Видимость включается отдельно.&#10;03 — только журнал.&#10;12 — отбор дублей; отладка показывает и удаляемые линии."/>
-        </StackPanel>
-      </Expander>
-
-      <Border Grid.Row="3" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
+      <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
               Padding="0,12,0,0" Margin="0,12,0,0">
         <Grid>
           <Grid.ColumnDefinitions>
