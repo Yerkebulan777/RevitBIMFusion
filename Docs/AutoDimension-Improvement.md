@@ -26,7 +26,7 @@
 ```
 11 Склейка → 12 Отбор дублей линий → 13 Удаление дублей граней
 → 14 Размещение линий → 15 NewDimension и раскладка текста
-→ 16 Рамки текста → 17 Анализ
+→ 16 Рамки текста
 ```
 
 - **12:** удаляет только линии целиком (одинаковые наборы, похожие линии, покрытие несколькими). Общие грани здесь не делятся.
@@ -81,4 +81,4 @@
 
 ## Связанное
 
-[Алгоритм](AutoDimension.md) · [Помещения](AutoDimension-Rooms.md) · [Модель и счёт](AutoDimension-Model.md) · [Текст](AutoDimension-TextLayout.md) · [Анализ](AutoDimension-Analysis.md) · [Предложения](AutoDimension-Proposals.md) · [Planning](AutoDimension-Planning.md)
+[Алгоритм](AutoDimension.md) · [Помещения](AutoDimension-Rooms.md) · [Модель и счёт](AutoDimension-Model.md) · [Текст](AutoDimension-TextLayout.md) · [Предложения](AutoDimension-Proposals.md) · [Planning](AutoDimension-Planning.md)

@@ -38,7 +38,6 @@ internal static class DimensionPlan
 
         PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm) { Score = chain.Line.Score?.Total ?? 0 })];
         int budget = DimensionThresholds.PlanMaxSimulations;
-        _ = LabelBatchLayout.TakeTotals();
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
         // The full view is one interacting component until leader/repair reach proves smaller independent groups.
         PlanResult result = viewBefore.U == 0 && viewBefore.C == 0
@@ -89,8 +88,7 @@ internal static class DimensionPlan
         string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), global pairs {pairs.Count}, axes moved {moved.Count}; " +
             $"candidate states {result.Simulations} of {budget}, screens {result.Screens}, proven pruned {result.Pruned}; " +
             $"full layouts {simulator.LayoutEvaluations + finalLayouts}, reused {simulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
-            $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {simulator.Times}; " +
-            $"text layouts: {LabelBatchLayout.TakeTotals()}";
+            $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {simulator.Times}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         context.TextLayout.SetForecastLayout(final.Layout, final.Facts);
         return (mergedRooms, mergedPerimeter, key, final.Labels, original, final.Conflicts);

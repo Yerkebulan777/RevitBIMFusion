@@ -91,7 +91,6 @@
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferenceDensity.cs" Link="Core\DimensionReferenceDensity.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysis.cs" Link="Core\DimensionAnalysis.cs" />
-        <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysisReport.cs" Link="Core\DimensionAnalysisReport.cs" />
         <Compile Include="..\AutoDimensionModule\Core\ReferenceLedger.cs" Link="Core\ReferenceLedger.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanSearch.cs" Link="Core\PlanSearch.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanTracks.cs" Link="Core\PlanTracks.cs" />

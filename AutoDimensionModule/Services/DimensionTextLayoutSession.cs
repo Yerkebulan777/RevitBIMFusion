@@ -13,8 +13,7 @@ internal sealed class DimensionTextLayoutSession(
     int viewScale,
     PlanHostSnapshot hosts,
     List<TextOutline> placedTextOutlines,
-    bool logLayoutDetail,
-    bool verifyRooms = false)
+    bool logLayoutDetail)
 {
     private Document? _document;
 
@@ -210,56 +209,6 @@ internal sealed class DimensionTextLayoutSession(
         $"obstacle hits {obstacleHits}, text checks {placedChecks}, candidates {candidates}, " +
         $"room queries {roomQueries} ({roomMs.ToString("0", CultureInfo.InvariantCulture)} ms)";
 
-    internal void MeasureBandLayoutDurations()
-    {
-        var bands = _pending
-            .Select(static (pending, index) => (pending, index))
-            .GroupBy(static item => item.pending.Label.ChainId)
-            .GroupBy(static chain => (
-                Room: chain.GroupBy(static item => item.pending.Home is { } home ? ElementIdHelper.GetRaw(home) : -1)
-                    .OrderByDescending(static room => room.Count())
-                    .ThenBy(static room => room.Key)
-                    .First().Key,
-                Axis: Math.Abs(chain.First().pending.Label.Along.X) >= Math.Abs(chain.First().pending.Label.Along.Y) ? "H" : "V"))
-            .Select(static band => (band.Key, Indexes: band.SelectMany(static chain => chain).Select(static item => item.index).ToArray()))
-            .ToList();
-        if (bands.Count == 0)
-        {
-            return;
-        }
-
-        var times = new List<(double Ms, string Band, int Labels, int Unresolved)>(bands.Count);
-        var stopwatch = new System.Diagnostics.Stopwatch();
-        (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
-        long obstacleHits = 0, placedChecks = 0, candidates = 0;
-        foreach (var band in bands)
-        {
-            IReadOnlyList<LayoutLabel> labels = Array.ConvertAll(band.Indexes, index => _pending[index].Label);
-            IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = Array.ConvertAll(band.Indexes, index => (IReadOnlyList<LabelQuad>)_pending[index].Obstacles.Frames);
-            stopwatch.Restart();
-            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
-            stopwatch.Stop();
-            obstacleHits += result.ObstacleHits;
-            placedChecks += result.PlacedConflictChecks;
-            candidates += result.CandidateCount;
-            string name = (band.Key.Room < 0 ? "outside rooms" : band.Key.Room.ToString(CultureInfo.InvariantCulture)) + "/" + band.Key.Axis;
-            times.Add((stopwatch.Elapsed.TotalMilliseconds, name, labels.Count, result.UnresolvedCount));
-        }
-
-        double[] sorted = [.. times.Select(static time => time.Ms).OrderBy(static ms => ms)];
-        double CalculatePercentile(double share) => sorted[Math.Max(0, (int)Math.Ceiling(share * sorted.Length) - 1)];
-        string slowest = string.Join("; ", times.OrderByDescending(static time => time.Ms).Take(5)
-            .Select(static time => $"{time.Band} {FormatDuration(time.Ms)} ms ({time.Labels} labels, unresolved {time.Unresolved})"));
-        string message = $"Band layout (to step 1): bands {times.Count}, labels {times.Sum(static time => time.Labels)}, " +
-            $"unresolved {times.Sum(static time => time.Unresolved)}; ms per band: median {FormatDuration(CalculatePercentile(0.5))}, p90 {FormatDuration(CalculatePercentile(0.9))}, " +
-            $"max {FormatDuration(sorted[^1])}, total {FormatDuration(sorted.Sum())}; slowest: {slowest}";
-        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
-        string bandCost = DescribeLayoutCost(obstacleHits, placedChecks, candidates, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
-        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), $"Layout cost: whole view - {_solveCost}; bands total - {bandCost}", null);
-
-        static string FormatDuration(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
-    }
-
     internal ConflictReport BuildConflictReport(LabelLayoutResult result)
     {
         Dictionary<ElementId, int> traces = _created.GroupBy(static chain => chain.Dimension.Id).ToDictionary(static group => group.Key, static group => group.First().Landed?.TraceId ?? 0);
@@ -273,41 +222,6 @@ internal sealed class DimensionTextLayoutSession(
             i => i < result.Placements.Length && result.Placements[i] is not null,
             i => _pending[i].Obstacles.Entries,
             result.Traces);
-    }
-
-    internal LabelQuad[] ForecastTextFrames(LabelLayoutResult result) =>
-        LabelForecast.BuildFrames(result.Plans, _pending.ConvertAll(static pending => pending.Snapshot));
-
-    internal Dictionary<ElementId, List<LabelFact>> CollectLabelFacts(LabelLayoutResult result, LabelViewApplyResult applied)
-    {
-        var facts = new Dictionary<ElementId, List<LabelFact>>();
-        ConfirmedLabel[] confirmed = ReadAppliedLabels(result, applied);
-        for (int i = 0; i < _pending.Count; i++)
-        {
-            PendingText pending = _pending[i];
-            LabelCandidate? chosen = i < result.Placements.Length ? result.Placements[i] : null;
-            if (!facts.TryGetValue(pending.Dimension.Id, out List<LabelFact>? chain))
-            {
-                chain = [];
-                facts.Add(pending.Dimension.Id, chain);
-            }
-
-            LabelTrace? trace = result.Traces is { } traces && i < traces.Count ? traces[i] : null;
-            (LabelCandidate placement, bool isApplied, double mismatchMm, bool unread) = confirmed[i];
-            LabelFact fact = LabelFact.FromLayout(
-                pending.Snapshot,
-                isApplied ? placement : chosen,
-                isApplied,
-                trace?.RejectedCount ?? 0,
-                trace?.ByObstacle ?? 0,
-                trace?.ByPlaced ?? 0,
-                mismatchMm,
-                unread);
-            LabelQuad frame = fact.Placement!.Frame;
-            chain.Add(fact with { ObstacleConflicts = LabelGeometry.CountObstacleHits(frame, pending.Obstacles.Frames) });
-        }
-
-        return facts;
     }
 
     internal LabelViewApplyResult ApplyTextPositions(LabelLayoutResult result)
@@ -488,7 +402,7 @@ internal sealed class DimensionTextLayoutSession(
         })];
         TextLayoutPreparation<ElementId> preparation = GetPreparation(_document);
         var chain = new TextLayoutPreparation<ElementId>.Chain(_pending.Count, chainId, chainKey, alongPoint, new LabelPoint(normal.X, normal.Y));
-        (List<LayoutLabel> labels, ElementId?[] homes) = preparation.Prepare(chain, segments, sampleSegments: true);
+        (List<LayoutLabel> labels, ElementId?[] homes) = preparation.Prepare(chain, segments);
         for (int sequence = 0; sequence < labels.Count; sequence++)
         {
             LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(labels[sequence]);
@@ -509,58 +423,10 @@ internal sealed class DimensionTextLayoutSession(
                 .WhereElementIsNotElementType()
                 .OfType<SpatialElement>()
                 .Any(static room => room.Area > 0);
-            _preparation = new TextLayoutPreparation<ElementId>(GetRoomIndex(), hasRooms, verifyRooms);
+            _preparation = new TextLayoutPreparation<ElementId>(GetRoomIndex(), hasRooms);
         }
 
         return _preparation;
-    }
-
-    internal void VerifyRooms()
-    {
-        if (_document is null || _preparation is null || _preparation.Samples.Count == 0)
-        {
-            return;
-        }
-
-        int segments = 0, segmentMisses = 0, probes = 0, probeMisses = 0, indexOnly = 0, revitOnly = 0, different = 0;
-        var examples = new List<string>();
-        foreach ((LabelPoint point, ElementId? indexed, bool segment) in _preparation.Samples)
-        {
-            ElementId? revit = null;
-            try
-            {
-                revit = _document.GetRoomAtPoint(new XYZ(point.X, point.Y, hosts.CutElevation))?.Id;
-            }
-            catch (Autodesk.Revit.Exceptions.ArgumentException)
-            {
-            }
-
-            segments += segment ? 1 : 0;
-            probes += segment ? 0 : 1;
-            if (indexed == revit)
-            {
-                continue;
-            }
-
-            segmentMisses += segment ? 1 : 0;
-            probeMisses += segment ? 0 : 1;
-            indexOnly += revit is null ? 1 : 0;
-            revitOnly += indexed is null ? 1 : 0;
-            different += indexed is not null && revit is not null ? 1 : 0;
-            if (examples.Count < 8)
-            {
-                examples.Add($"{(segment ? "segment" : "probe")} ({FormatFeetAsMillimeters(point.X)}, {FormatFeetAsMillimeters(point.Y)}) index={FormatRoomId(indexed)} Revit={FormatRoomId(revit)}");
-            }
-        }
-
-        string message = $"Room check with GetRoomAtPoint: segments {segments}, mismatches {segmentMisses}; " +
-            $"probes {probes} (every {TextLayoutPreparation<ElementId>.ProbeSampleStep}), mismatches {probeMisses}; " +
-            $"index only {indexOnly}, Revit only {revitOnly}, different rooms {different}" +
-            (examples.Count == 0 ? string.Empty : "; examples, mm: " + string.Join("; ", examples));
-        LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), message, null);
-
-        static string FormatFeetAsMillimeters(double feet) => UnitManager.FootToMm(feet).ToString("0", CultureInfo.InvariantCulture);
-        static string FormatRoomId(ElementId? id) => id is null ? "none" : ElementIdHelper.GetRaw(id).ToString(CultureInfo.InvariantCulture);
     }
 
     private static RoomPointIndex<ElementId> GetRoomIndex()

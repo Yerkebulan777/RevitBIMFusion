@@ -108,11 +108,10 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Dimensions] = true;
         settings.DebugEnabled[DimStep.Text] = true;
         settings.PlanningEnabled = true;
-        settings.AnalysisEnabled = false;
         settings.RoomCategoryShown = false;
         settings.DimensionsCategoryShown = true;
 
-        Assert.Equal("Settings: disabled 11,17; debug 13,16; visible 16; categories: rooms no, dimensions yes.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 11; debug 13,16; visible 16; categories: rooms no, dimensions yes.", settings.DescribeSettings());
     }
 
     [Fact]
@@ -389,26 +388,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             Assert.NotEmpty(info.Steps);
             Assert.True(info.IsValidValue(DimensionAlgorithmSettings.GetDefaultValue(info.Name)), info.Name);
         }
-    }
-
-    [Fact]
-    public void AnalysisCanBeExplicitlyEnabledInXmlForWorkerRuns()
-    {
-        string path = Path.Combine(_temp.Create(), "worker.xml");
-        File.WriteAllText(path, "<AutoDimensionAlgorithm><Analysis Enabled=\"true\" /></AutoDimensionAlgorithm>");
-        Assert.True(DimensionAlgorithmSettings.Load(path).AnalysisEnabled);
-    }
-    [Fact]
-    public void AnalysisIsOffByDefaultAndNeverSaved()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        Assert.False(settings.AnalysisEnabled);
-
-        settings.AnalysisEnabled = true;
-        Assert.True(settings.TrySave(path));
-        Assert.DoesNotContain("Analysis", File.ReadAllText(path));
-        Assert.False(DimensionAlgorithmSettings.Load(path).AnalysisEnabled);
     }
 
     [Fact]

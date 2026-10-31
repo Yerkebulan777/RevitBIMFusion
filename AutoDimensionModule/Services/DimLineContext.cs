@@ -117,7 +117,7 @@ internal sealed class DimLineContext(
     {
         DimLineScore baseScore = CalculatePositionScore(line.Score!.Value, line);
         PairTextPacking.Result text = References.EvaluateTextPacking(
-            line, _packing, () => PlanWallAxes.BuildPackingBoundary(GapWalls, line.BoundaryRawIds), includeForecast: true);
+            line, _packing, () => PlanWallAxes.BuildPackingBoundary(GapWalls, line.BoundaryRawIds));
         DimLineScore score = baseScore with
         {
             TextMargin = PairTextPacking.CalculateAbsoluteMargin(text),

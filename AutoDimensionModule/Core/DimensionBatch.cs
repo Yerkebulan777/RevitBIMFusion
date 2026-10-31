@@ -171,8 +171,8 @@ public static class DimensionBatch
             text.AppendLine($"Revit: {doc.Application.VersionNumber}; AutoDimensionModule: {typeof(DimensionBatch).Assembly.GetName().Version}  ");
             text.AppendLine($"Settings: {DimensionAlgorithmSettings.FilePath}  ");
             text.AppendLine($"Settings SHA256: {settingsHash}  ");
-            text.AppendLine($"Replace foreign dimensions: {replaceForeignDimensions}; Largest view only: {largestViewOnly}; Analysis: {settings.AnalysisEnabled}  ");
-            text.AppendLine("Each attempted view is rolled back. No RVT is saved. Quality metrics are in view logs and optional analysis reports.\n");
+            text.AppendLine($"Replace foreign dimensions: {replaceForeignDimensions}; Largest view only: {largestViewOnly}  ");
+            text.AppendLine("Each attempted view is rolled back. No RVT is saved. Quality metrics are in view logs.\n");
             MarkdownTable.AppendHeader(text, "View ID", "View", "Status", "ms", "Message", "Log");
             foreach (ViewRun row in views)
             {
@@ -213,7 +213,7 @@ public static class DimensionBatch
             try
             {
                 return PlanDimensionCoordinator.DimensionPlanView(view, replaceForeignDimensions,
-                    Path.Combine(directory, id + ".analysis.md"), settingsSnapshotPath);
+                    settingsSnapshotPath: settingsSnapshotPath);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {

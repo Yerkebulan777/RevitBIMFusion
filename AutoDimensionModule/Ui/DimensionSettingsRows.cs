@@ -5,7 +5,6 @@ namespace AutoDimensionModule.Ui;
 
 public sealed class StepRow : INotifyPropertyChanged
 {
-    private bool _enabled = true;
     private DimensionVisibility _visibility;
     private bool _hasModified;
 
@@ -40,15 +39,12 @@ public sealed class StepRow : INotifyPropertyChanged
         DimStep.Planning => "Показывать изменённые линии после подбора положения для текста",
         DimStep.Dimensions => "Показывать оставшиеся линии после удаления дублей граней",
         DimStep.Text => "Показывать голубые рамки текста в фактических позициях после применения раскладки",
-        DimStep.Analysis => "Показывать оранжевый прогноз раскладки до применения и полосу запаса склейки 11; фактические рамки — на этапе 16",
         _ => "Показывать слой после прогона",
     };
 
     public string Description => DimensionSettingsCatalog.GetStage(Step).Description;
 
     public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
-
-    public bool CanToggle => Step is DimStep.Analysis;
 
     public bool CanShow => _visibility.CanShow;
 
@@ -57,7 +53,7 @@ public sealed class StepRow : INotifyPropertyChanged
         get => _visibility.DebugEnabled;
         set
         {
-            _visibility = _visibility.WithDebug(value && Enabled);
+            _visibility = _visibility.WithDebug(value);
             if (!CanShow)
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
@@ -65,25 +61,6 @@ public sealed class StepRow : INotifyPropertyChanged
 
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DebugEnabled)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanShow)));
-        }
-    }
-
-    public bool Enabled
-    {
-        get => _enabled;
-        set
-        {
-            if (!CanToggle)
-            {
-                return;
-            }
-
-            _enabled = value;
-            if (!value && DebugEnabled)
-            {
-                DebugEnabled = false;
-            }
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Enabled)));
         }
     }
 
@@ -116,13 +93,7 @@ public sealed class StepRow : INotifyPropertyChanged
         {
             if (rows[i].IsMovable)
             {
-                StepRow row = movable[defaults.Steps[next++].Step];
-                row.Enabled = true;
-                rows[i] = row;
-            }
-            else if (rows[i].CanToggle)
-            {
-                rows[i].Enabled = defaults.IsEnabled(rows[i].Step);
+                rows[i] = movable[defaults.Steps[next++].Step];
             }
         }
     }

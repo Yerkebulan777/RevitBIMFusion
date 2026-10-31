@@ -5,8 +5,7 @@ using Xunit.Abstractions;
 
 namespace AutoDimensionModule.Tests;
 
-// Микробенчмарк плотной раскладки: показывает распределение времени по секциям
-// (LabelBatchLayout.LastTiming) и проверяет повторяемость результата.
+// Плотная раскладка: повторяемость результата и кеш кандидатов.
 public sealed class LabelBatchLayoutBenchmarkTests(ITestOutputHelper output)
 {
     [Fact]
@@ -27,11 +26,10 @@ public sealed class LabelBatchLayoutBenchmarkTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void DensePlanLayoutIsDeterministicAndReportsSectionCost()
+    public void DensePlanLayoutIsDeterministic()
     {
         (LayoutLabel[] labels, IReadOnlyList<LabelQuad>[] obstacles) = BuildDensePlan(chains: 40, perChain: 14);
         _ = LabelBatchLayout.ArrangeLabels(labels, obstacles);
-        _ = LabelBatchLayout.TakeTotals();
         LabelLayoutResult? first = null;
         double[] times = new double[2];
         for (int run = 0; run < times.Length; run++)
@@ -39,12 +37,7 @@ public sealed class LabelBatchLayoutBenchmarkTests(ITestOutputHelper output)
             var watch = Stopwatch.StartNew();
             LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
             times[run] = watch.Elapsed.TotalMilliseconds;
-            output.WriteLine($"run {run}: {times[run]:0} ms; {LabelBatchLayout.LastTiming}; unresolved {result.UnresolvedCount}");
-            output.WriteLine($"obstacle {LabelBatchLayout.ObstacleTicks * 1000.0 / Stopwatch.Frequency:0} ms / {LabelBatchLayout.ObstacleCalls} calls; " +
-                $"blocker {LabelBatchLayout.BlockerTicks * 1000.0 / Stopwatch.Frequency:0} ms / {LabelBatchLayout.BlockerCalls} calls; " +
-                $"materialize {LabelBatchLayout.MaterializeTicks * 1000.0 / Stopwatch.Frequency:0} ms / {LabelBatchLayout.MaterializeCalls} calls");
-            LabelBatchLayout.ObstacleTicks = LabelBatchLayout.BlockerTicks = LabelBatchLayout.MaterializeTicks = 0;
-            LabelBatchLayout.ObstacleCalls = LabelBatchLayout.BlockerCalls = LabelBatchLayout.MaterializeCalls = 0;
+            output.WriteLine($"run {run}: {times[run]:0} ms; unresolved {result.UnresolvedCount}");
             if (first is null)
             {
                 first = result;

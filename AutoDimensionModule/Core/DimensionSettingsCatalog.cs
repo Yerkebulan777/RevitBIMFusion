@@ -17,7 +17,6 @@ internal enum DimStep
     DupRef = 11,
     Dimensions = 12,
     Text = 13,
-    Analysis = 14,
     CornerJoin = 17,
     Planning = 18,
     Creation = 19,
@@ -114,8 +113,6 @@ internal static class DimensionSettingsCatalog
             "Дубли соседних сегментов до 3000 мм удаляются только при сохранении прямого представителя каждого исходного измерения. Согласованные приоритеты: Grid уступает, периметр выше помещения, затем счёт линии и грани и нормаль вверх/влево. Спорных владельцев выбирает качество полного результата U/C/X/D/M; выбранные опорные сегменты сохраняются до конца отбора. Пустые линии удаляются, концы укорачиваются, внутренние дубли разделяют цепочку. Состав опор фиксируется до размещения. Отладка — слой 13 DIM References."),
         new(DimStep.Text, "Результат раскладки", StageGroup.Fixed,
             "Голубые рамки текста в фактических позициях после применения раскладки."),
-        new(DimStep.Analysis, "Анализ раскладки", StageGroup.Fixed,
-            "Плотность адаптированных рамок текста, дубли привязок, фактические ряды и пересечения по правилам солвера. Отладка рисует оранжевый прогноз раскладки до применения и полосу запаса склейки 11 на 17 DIM Analysis; фактические рамки показывает только этап 16. Видимость включается отдельно. Размеры не меняет."),
         new(DimStep.CornerJoin, "Сшивка углов", StageGroup.Room,
             "Для каждого помещения отдельно, сразу после границ и до отсева по весу: близкие торцы непараллельных линий сходятся в пересечение осей. Угол и зазор задаются порогами. Invisible пропускается. Торец сшивается один раз; перенос с переворотом или длиной меньше минимума веса отменяется. Периметр и линии других помещений в пару не входят."),
         new(DimStep.Planning, "Размещение размерных линий", StageGroup.Fixed,
@@ -148,7 +145,6 @@ internal static class DimensionSettingsCatalog
         DimStep.Dimensions => 13,
         DimStep.Creation => 15,
         DimStep.Text => 16,
-        DimStep.Analysis => 17,
         _ => (int)step,
     }).ToString("00");
 
@@ -173,7 +169,6 @@ internal static class DimensionSettingsCatalog
         DimStep.Dimensions => "dimensions",
         DimStep.Creation => "create dimensions",
         DimStep.Text => "text layout",
-        DimStep.Analysis => "analysis",
         DimStep.CornerJoin => "corner join",
         _ => step.ToString(),
     };

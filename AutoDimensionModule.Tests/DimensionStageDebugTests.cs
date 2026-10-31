@@ -16,7 +16,6 @@ public sealed class DimensionStageDebugTests : IDisposable
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
 
         Assert.All(settings.DebugEnabled.Values, Assert.False);
-        Assert.True(settings.DebugEnabled.ContainsKey(DimStep.Analysis));
         Assert.False(settings.AnyDebugEnabled);
         foreach (KeyValuePair<DimStep, bool> pair in settings.Shown)
         {
@@ -70,7 +69,7 @@ public sealed class DimensionStageDebugTests : IDisposable
     }
 
     [Fact]
-    public void DebugEntriesIgnoreUnknownAndHonorAnalysisAndFalse()
+    public void DebugEntriesIgnoreUnknownAndHonorFalse()
     {
         string path = Path.Combine(_temp.Create(), "settings.xml");
         File.WriteAllText(path, """
@@ -88,7 +87,6 @@ public sealed class DimensionStageDebugTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.Equal(Enum.GetValues<DimStep>().Length, loaded.DebugEnabled.Count);
-        Assert.False(loaded.DebugEnabled[DimStep.Analysis]);
         Assert.True(loaded.DebugEnabled[DimStep.SmallRoom]);
         Assert.True(loaded.AnyDebugEnabled);
         Assert.False(loaded.DebugEnabled[DimStep.Contour]);

@@ -46,7 +46,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         _roomBoundaries[room] = [.. boundary];
     }
 
-    internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback, bool includeForecast = false)
+    internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback)
     {
         if (line.ReferenceAlongFt.Count < 2)
         {
@@ -59,7 +59,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             ? (_horizontalMetrics ??= CreatePackingMetrics(type))
             : (_verticalMetrics ??= CreatePackingMetrics(type));
         PrepareTextCharacterCounts(line.ReferenceAlongFt, type);
-        return scorer.EvaluateAvailableSpace(line, metrics, _roomBoundaries, fallback, [], _textCharacters, includeForecast);
+        return scorer.EvaluateAvailableSpace(line, metrics, _roomBoundaries, fallback, [], _textCharacters);
     }
 
     private LabelMetrics CreatePackingMetrics(DimensionType type)

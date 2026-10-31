@@ -4,13 +4,6 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelCandidates
 {
-    [ThreadStatic] internal static long RoomTicks;
-    [ThreadStatic] internal static int RoomCalls;
-
-    // Разбивка materialize: сколько стоит нарезка слотов, сортировка и создание кандидатов.
-    [ThreadStatic] internal static long SlotTicks, SortTicks, CreateTicks, KeyTicks;
-    [ThreadStatic] internal static int SlotCalls, KeyCalls;
-
     private readonly record struct Slot(int Row, int Step, int Sign, int Side);
 
     private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OffLine, int Ring, int FarAlong, int RoomTier, double Reach, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, int Row, int Step, string? CandidateKey) : IComparable<SlotScore>
@@ -83,7 +76,6 @@ internal static class LabelCandidates
         }
 
         var slots = new List<Slot>();
-        long stage = LabelBatchLayout.Timestamp();
         CollectCandidateSlots(slots, label, role);
         if (defaultFirst)
         {
@@ -105,10 +97,8 @@ internal static class LabelCandidates
             }
         }
 
-        LabelBatchLayout.AddTiming(ref SlotTicks, ref SlotCalls, stage);
         if (!role.GroupEdge)
         {
-            stage = LabelBatchLayout.Timestamp();
             // Ключ-строка нужен только на равенстве остальных критериев; кешируем по слоту, чтобы не строить его снова на каждом сравнении.
             string?[] keys = new string?[slots.Count];
             string KeyAt(int index) => keys[index] ??= scores[index].Key;
@@ -122,7 +112,6 @@ internal static class LabelCandidates
 
                 return prefer != 0 ? prefer : left.CompareTo(right);
             });
-            LabelBatchLayout.AddTiming(ref SortTicks, stage);
         }
 
         foreach (int slot in order)
@@ -132,10 +121,7 @@ internal static class LabelCandidates
             SlotScore score = role.GroupEdge
                 ? CalculatePreference(label, slots[slot], preferred, role, position, outOfRoom)
                 : scores[slot];
-            stage = LabelBatchLayout.Timestamp();
-            LabelCandidate materialized = GetOrCreate(label, textKey, slots[slot], created, preferred, score.Reach, score.LineFallback > 0, score.LineFallback < 0, role.DirectionOverRoom, position, outOfRoom);
-            LabelBatchLayout.AddTiming(ref CreateTicks, stage);
-            yield return materialized;
+            yield return GetOrCreate(label, textKey, slots[slot], created, preferred, score.Reach, score.LineFallback > 0, score.LineFallback < 0, role.DirectionOverRoom, position, outOfRoom);
         }
     }
 
@@ -350,10 +336,7 @@ internal static class LabelCandidates
             return 0;
         }
 
-        long start = LabelBatchLayout.Timestamp();
-        bool inside = stays(GetFrameCenter(label, position));
-        LabelBatchLayout.AddTiming(ref RoomTicks, ref RoomCalls, start);
-        return inside ? 0 : 1;
+        return stays(GetFrameCenter(label, position)) ? 0 : 1;
     }
 
     private static LabelPoint GetFrameCenter(LayoutLabel label, LabelPoint position) =>
@@ -374,10 +357,7 @@ internal static class LabelCandidates
 
     private static string BuildCandidateKey(LabelSlotKey key)
     {
-        long start = LabelBatchLayout.Timestamp();
-        string text = $"{key.Side}:{key.Row}:{key.Step}:{key.AlongShift.ToString("G17", CultureInfo.InvariantCulture)}";
-        LabelBatchLayout.AddTiming(ref KeyTicks, ref KeyCalls, start);
-        return text;
+        return $"{key.Side}:{key.Row}:{key.Step}:{key.AlongShift.ToString("G17", CultureInfo.InvariantCulture)}";
     }
 
     private static double RoundPreference(double value)

@@ -18,9 +18,7 @@ internal sealed class PairTextPacking
 
     internal readonly record struct Result(int Rows, double DensityRows)
     {
-        private readonly LabelQuad[]? _forecast;
         internal BufferSpace Space { get; init; }
-        internal LabelQuad[] Forecast { get => _forecast ?? []; init => _forecast = value; }
     }
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
@@ -38,7 +36,7 @@ internal sealed class PairTextPacking
 
     private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
 
-    internal Result EvaluateAvailableSpace(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters, bool includeForecast = false)
+    internal Result EvaluateAvailableSpace(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters)
     {
         _packingBoundary.Clear();
         bool hasBoundary = false;
@@ -61,15 +59,14 @@ internal sealed class PairTextPacking
             new(line.Direction.X, line.Direction.Y),
             new(line.ShiftNormal.X, line.ShiftNormal.Y),
             line.PerpOffset);
-        return EvaluateAvailableSpace(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters, includeForecast);
+        return EvaluateAvailableSpace(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters);
     }
 
-    internal Result EvaluateAvailableSpace(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters, bool includeForecast = false)
+    internal Result EvaluateAvailableSpace(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters)
     {
         Result packing = PackTextRows(sortedReferences, frame, metrics, textCharacters);
         BufferSpace space = MeasureBufferSpace(frame, metrics, boundary, packing.Rows);
-        packing = packing with { Space = space };
-        return includeForecast && packing.Rows > 0 ? packing with { Forecast = ForecastTextFrames(frame, space) } : packing;
+        return packing with { Space = space };
     }
 
     private Result PackTextRows(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
@@ -114,27 +111,6 @@ internal sealed class PairTextPacking
         }
 
         return Math.Max(-1, Math.Min(1, 2 * (gapMm - min) / (max - min) - 1));
-    }
-
-    private LabelQuad[] ForecastTextFrames(Frame frame, BufferSpace space)
-    {
-        if (_textCount == 0 || double.IsPositiveInfinity(space.DepthFt) || space.DepthFt <= Tolerance)
-        {
-            return [];
-        }
-
-        double min = double.PositiveInfinity;
-        double max = double.NegativeInfinity;
-        for (int k = 0; k < _textCount; k++)
-        {
-            double start = _starts[k] + _halfPitch;
-            double end = _ends[k] - _halfPitch;
-            min = Math.Min(min, start);
-            max = Math.Max(max, end);
-        }
-
-        LabelPoint center = frame.Along * ((min + max) / 2) + frame.Normal * (frame.Offset + space.DepthFt / 2);
-        return [new LabelQuad(center, frame.Along, (max - min) / 2, space.DepthFt / 2)];
     }
 
     internal BufferSpace MeasureBufferSpace(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)

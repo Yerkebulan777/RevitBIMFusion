@@ -88,12 +88,6 @@ public partial class DimensionSettingsWindow : Window
         AddFixedStage(DimStep.Planning, PlanSection, settings);
         AddFixedStage(DimStep.Creation, DimensionsSection, settings);
         AddFixedStage(DimStep.Text, DimensionsSection, settings);
-        _steps.Add(new StepRow(DimStep.Analysis, DimensionsSection)
-        {
-            Enabled = settings.AnalysisEnabled,
-            DebugEnabled = settings.DebugEnabled[DimStep.Analysis],
-            Shown = settings.Shown[DimStep.Analysis],
-        });
     }
 
     private void AddSteps(StageGroup group, string section, DimensionAlgorithmSettings settings)
@@ -102,7 +96,6 @@ public partial class DimensionSettingsWindow : Window
         {
             _steps.Add(new StepRow(state.Step, section)
             {
-                Enabled = state.Enabled,
                 DebugEnabled = settings.DebugEnabled[state.Step],
                 Shown = settings.Shown[state.Step],
             });
@@ -116,7 +109,7 @@ public partial class DimensionSettingsWindow : Window
     }
 
     private void AddFixedStage(DimStep step, string section, DimensionAlgorithmSettings settings)
-        => _steps.Add(new StepRow(step, section) { Enabled = settings.IsEnabled(step), DebugEnabled = settings.DebugEnabled[step], Shown = settings.Shown[step] });
+        => _steps.Add(new StepRow(step, section) { DebugEnabled = settings.DebugEnabled[step], Shown = settings.Shown[step] });
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
 
@@ -293,19 +286,7 @@ public partial class DimensionSettingsWindow : Window
 
             if (step.IsMovable)
             {
-                settings.Steps.Add(new DimStepState(step.Step, step.Enabled));
-            }
-            else if (step.Step == DimStep.Analysis)
-            {
-                settings.AnalysisEnabled = step.Enabled;
-            }
-            else if (step.Step == DimStep.DupRef)
-            {
-                settings.LineSelectionEnabled = step.Enabled;
-            }
-            else if (step.Step == DimStep.Planning)
-            {
-                settings.PlanningEnabled = step.Enabled;
+                settings.Steps.Add(new DimStepState(step.Step, Enabled: true));
             }
         }
 
@@ -329,7 +310,6 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
-        DimensionAlgorithmSettings.AnalysisThisSession = settings.AnalysisEnabled;
         DialogResult = true;
     }
 

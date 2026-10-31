@@ -21,7 +21,7 @@ public static class PlanDimensionCoordinator
     ];
 
     public static DimensionResult DimensionPlanView(ViewPlan view, bool? replaceForeignDimensions = null,
-        string? analysisReportPath = null, string? settingsSnapshotPath = null)
+        string? settingsSnapshotPath = null)
     {
         Document doc = view.Document;
         _logger.LogInformation("View {ViewId}: {ViewName}, scale 1:{Scale}.", view.Id, view.Name, view.Scale);
@@ -52,7 +52,7 @@ public static class PlanDimensionCoordinator
             DimensionRunProfile.Reset();
             DimLineJournal.Reset(algorithm.DebugEnabled);
             GeometryHelper.ClearRoomPolygonCache();
-            return RunDimensioningPipeline(view, algorithm, run, replaceForeignDimensions, analysisReportPath);
+            return RunDimensioningPipeline(view, algorithm, run, replaceForeignDimensions);
         }
         catch (InvalidOperationException ex)
         {
@@ -179,7 +179,7 @@ public static class PlanDimensionCoordinator
     }
 
     private static DimensionResult RunDimensioningPipeline(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run,
-        bool? replaceForeignDimensions, string? analysisReportPath)
+        bool? replaceForeignDimensions)
     {
         Document doc = view.Document;
         PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
@@ -201,9 +201,6 @@ public static class PlanDimensionCoordinator
 
         string failure = "Could not commit the dimension transaction.";
         LabelViewApplyResult textResult = LabelApply.SummarizeResults([], abortTransaction: false);
-        List<(DimLine Source, Dimension Dimension)> created = [];
-        Dictionary<ElementId, List<LabelFact>> labels = [];
-        LabelQuad[] forecast = [];
         int textContourLineCount = 0;
         bool dimensionsComplete = true;
         bool visibilityCommitted = false;
@@ -237,8 +234,7 @@ public static class PlanDimensionCoordinator
                     view.Scale,
                     hosts,
                     lockedOutlines,
-                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
-                    verifyRooms: algorithm.AnalysisEnabled);
+                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation));
                 DimensionRunContext placementContext;
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
                 {
@@ -300,7 +296,6 @@ public static class PlanDimensionCoordinator
                         DimensionPlacementResult placement = DimensionRunProfile.MeasureDuration(
                             "Dimension chains",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, placementContext, perimeterLines, roomLines));
-                        created = placement.Created;
                         expectedMeasurements = planForecast?.R0Chains ?? placement.Expected;
                         dimensionsComplete = placement.Complete;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
@@ -372,17 +367,6 @@ public static class PlanDimensionCoordinator
                             string.Concat(onlyPlanned.Select(static line => Environment.NewLine + line)));
                     }
                 }
-                if (algorithm.AnalysisEnabled)
-                {
-                    DimensionRunProfile.MeasureDuration("Band layout timing", textLayout.MeasureBandLayoutDurations);
-                    DimensionRunProfile.MeasureDuration("Room check", textLayout.VerifyRooms);
-                }
-
-                if (algorithm.DebugEnabled[DimStep.Analysis])
-                {
-                    forecast = textLayout.ForecastTextFrames(solved);
-                }
-
                 textResult = DimensionRunProfile.MeasureDuration(
                     "Apply text positions",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
@@ -392,11 +376,6 @@ public static class PlanDimensionCoordinator
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.CreateStageAppearance(view, DimLineStyles.Text);
                             textContourLineCount = textLayout.DrawTextContours(view, text);
-                        }
-
-                        if (algorithm.AnalysisEnabled)
-                        {
-                            labels = textLayout.CollectLabelFacts(solved, applied);
                         }
 
                         return applied;
@@ -450,17 +429,6 @@ public static class PlanDimensionCoordinator
             if (textContourLineCount > 0)
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + textContourLineCount + ".");
-            }
-
-            if (algorithm.AnalysisEnabled)
-            {
-                bool reportWritten = DimensionRunProfile.MeasureDuration("Dimension analysis", () => DimensionAnalysisCollector.WriteReport(
-                    view, new DimensionAnalysisCollector.RunData(created, labels, forecast, run.CutZ,
-                        algorithm.DebugEnabled[DimStep.Analysis], algorithm.Shown[DimStep.Analysis]), analysisReportPath));
-                if (!reportWritten && analysisReportPath is not null)
-                {
-                    return ReportFailure("Could not write dimension analysis report.");
-                }
             }
 
             DimensionResult result = DimensionResult.FromLayout(textResult, dimensionsComplete, visibilityCommitted, textCaptured);

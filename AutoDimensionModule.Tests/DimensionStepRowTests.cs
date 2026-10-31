@@ -6,45 +6,15 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DimensionStepRowTests
 {
-    [Theory]
-    [InlineData(DimStep.Analysis)]
-    internal void DisablingStageClearsDebugAndVisibility(DimStep step)
-    {
-        var row = new StepRow(step, string.Empty) { DebugEnabled = true, Shown = true };
-        var notifications = new List<string?>();
-        row.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
-
-        Assert.True(row.CanToggle);
-        row.Enabled = false;
-        Assert.False(row.Enabled);
-        Assert.False(row.DebugEnabled);
-        Assert.False(row.CanShow);
-        Assert.False(row.Shown);
-        Assert.Contains(nameof(StepRow.DebugEnabled), notifications);
-        Assert.Contains(nameof(StepRow.CanShow), notifications);
-        Assert.Contains(nameof(StepRow.Shown), notifications);
-
-        row.DebugEnabled = true;
-        row.Shown = true;
-        Assert.False(row.DebugEnabled);
-        Assert.False(row.Shown);
-        row.Enabled = true;
-        Assert.False(row.DebugEnabled);
-        Assert.False(row.Shown);
-    }
-
     /// <summary>CrossMerge, DupRef и Planning заблокированы: всегда включены, отладка и показ не сбрасываются.</summary>
     [Theory]
     [InlineData("CrossMerge")]
     [InlineData("DupRef")]
     [InlineData("Planning")]
-    public void LockedStageStaysEnabledAndKeepsDebug(string name)
+    public void LockedStageKeepsDebugAndVisibility(string name)
     {
         var row = new StepRow(Enum.Parse<DimStep>(name), string.Empty) { DebugEnabled = true, Shown = true };
 
-        Assert.False(row.CanToggle);
-        row.Enabled = false;
-        Assert.True(row.Enabled);
         Assert.True(row.DebugEnabled);
         Assert.True(row.Shown);
     }
@@ -52,21 +22,9 @@ public sealed class DimensionStepRowTests
     [Fact]
     public void UiNumbersFollowExecutionOrderAndKeepStepKeys()
     {
-        DimStep[] steps = [DimStep.DupRef, DimStep.Dimensions, Enum.Parse<DimStep>("Planning"), DimStep.Creation, DimStep.Text, DimStep.Analysis];
-        Assert.Equal(new[] { "12", "13", "14", "15", "16", "17" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
+        DimStep[] steps = [DimStep.DupRef, DimStep.Dimensions, Enum.Parse<DimStep>("Planning"), DimStep.Creation, DimStep.Text];
+        Assert.Equal(new[] { "12", "13", "14", "15", "16" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
         Assert.Equal(12, (int)DimStep.Dimensions);
-    }
-
-    [Fact]
-    public void RoomStepsStayEnabledAndLockedInSettings()
-    {
-        foreach (DimStep step in DimensionSettingsCatalog.PreparationSteps.Concat(DimensionSettingsCatalog.RoomSteps))
-        {
-            var row = new StepRow(step, string.Empty) { Enabled = false };
-
-            Assert.False(row.CanToggle);
-            Assert.True(row.Enabled);
-        }
     }
 
     [Fact]

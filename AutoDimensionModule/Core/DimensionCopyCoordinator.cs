@@ -32,10 +32,6 @@ public sealed class DimensionCopyPlan
 
     public ViewPlan Source { get; }
 
-    public string SourceName => Source.Name;
-
-    public int SourceChainCount => SourceChains.Count;
-
     public int TargetCount => Targets.Count;
 
     public int CreatableCount => Targets.Sum(static target => target.CreatableCount);

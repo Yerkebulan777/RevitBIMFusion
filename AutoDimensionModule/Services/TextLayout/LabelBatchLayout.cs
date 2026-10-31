@@ -6,71 +6,6 @@ internal static class LabelBatchLayout
 {
     private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow, int LockedIndex);
 
-    // Профилирование сечений: пер-кандидатные таймеры на горячем пути стоят ~40–50 нс на вызов
-    // и завышают собственную метрику, поэтому в Release они скомпилированы в no-op. Секундомеры
-    // секций и суммы TakeTotals остаются: их пишет журнал продакшн-прогона.
-    internal const bool Profiling =
-#if DEBUG
-        true;
-#else
-        false;
-#endif
-
-    internal static long Timestamp() => Profiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-
-    internal static void AddTiming(ref long ticks, long start) =>
-        ticks += Profiling ? System.Diagnostics.Stopwatch.GetTimestamp() - start : 0;
-
-    internal static void AddTiming(ref long ticks, ref int calls, long start)
-    {
-        AddTiming(ref ticks, start);
-        calls += Profiling ? 1 : 0;
-    }
-
-    // Диагностика стоимости секций раскладки; [ThreadStatic] — тесты идут параллельно.
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _classifyWatch;
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _prepareWatch;
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _competingWatch;
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _freeWatch;
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _placeWatch;
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _repairWatch;
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _invalidateWatch;
-    [ThreadStatic] private static System.Diagnostics.Stopwatch? _totalWatch;
-    [ThreadStatic] private static string? _lastTiming = null;
-    internal static string LastTiming => _lastTiming ?? "";
-
-    // Суммы по всем раскладкам прогона: один вызов раскладки ничего не говорит о 2000 вызовах поиска.
-    [ThreadStatic] private static long _sumLayoutTicks, _sumClassifyTicks, _sumPrepareTicks, _sumCompetingTicks;
-    [ThreadStatic] private static long _sumFreeTicks, _sumPlaceTicks, _sumRepairTicks, _sumInvalidateTicks;
-    [ThreadStatic] private static long _sumObstacleHits;
-    [ThreadStatic] private static int _sumLayouts, _sumLabels, _sumOversized, _sumCandidates, _sumTruncated, _sumTruncatedLabels;
-
-    internal static string TakeTotals()
-    {
-        static double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        string text = $"runs {_sumLayouts} / labels {_sumLabels}, {Ms(_sumLayoutTicks):0} ms: classify {Ms(_sumClassifyTicks):0}, " +
-            $"prepare {Ms(_sumPrepareTicks):0}, competing {Ms(_sumCompetingTicks):0}, free {Ms(_sumFreeTicks):0} " +
-            $"[obstacle {Ms(ObstacleTicks):0}/{ObstacleCalls}, blocker {Ms(BlockerTicks):0}/{BlockerCalls}, materialize {Ms(MaterializeTicks):0}/{MaterializeCalls}, " +
-            $"room {Ms(LabelCandidates.RoomTicks):0}/{LabelCandidates.RoomCalls}, " +
-            $"slots {Ms(LabelCandidates.SlotTicks):0}/{LabelCandidates.SlotCalls}, sort {Ms(LabelCandidates.SortTicks):0}, " +
-            $"create {Ms(LabelCandidates.CreateTicks):0}, key {Ms(LabelCandidates.KeyTicks):0}/{LabelCandidates.KeyCalls}], " +
-            $"place {Ms(_sumPlaceTicks):0} (repair {Ms(_sumRepairTicks):0}), invalidate {Ms(_sumInvalidateTicks):0}; " +
-            $"oversized {_sumOversized}, obstacle hits {_sumObstacleHits}, candidates {_sumCandidates}; " +
-            $"truncated {_sumTruncated}/labels {_sumTruncatedLabels}";
-        _sumLayoutTicks = _sumClassifyTicks = _sumPrepareTicks = _sumCompetingTicks = 0;
-        _sumFreeTicks = _sumPlaceTicks = _sumRepairTicks = _sumInvalidateTicks = 0;
-        _sumObstacleHits = 0;
-        _sumLayouts = _sumLabels = _sumOversized = _sumCandidates = 0;
-        _sumTruncated = _sumTruncatedLabels = 0;
-        ObstacleTicks = BlockerTicks = MaterializeTicks = 0;
-        ObstacleCalls = BlockerCalls = MaterializeCalls = 0;
-        LabelCandidates.RoomTicks = 0;
-        LabelCandidates.RoomCalls = 0;
-        LabelCandidates.SlotTicks = LabelCandidates.SortTicks = LabelCandidates.CreateTicks = LabelCandidates.KeyTicks = 0;
-        LabelCandidates.SlotCalls = LabelCandidates.KeyCalls = 0;
-        return text;
-    }
-
     // net48: в BCL нет ReferenceEqualityComparer.
     private sealed class SameCandidate : IEqualityComparer<LabelCandidate>
     {
@@ -168,58 +103,14 @@ internal static class LabelBatchLayout
             return new LabelLayoutResult([], 0, []);
         }
 
-        _totalWatch ??= new System.Diagnostics.Stopwatch();
-        _classifyWatch ??= new System.Diagnostics.Stopwatch();
-        _prepareWatch ??= new System.Diagnostics.Stopwatch();
-        _competingWatch ??= new System.Diagnostics.Stopwatch();
-        _freeWatch ??= new System.Diagnostics.Stopwatch();
-        _placeWatch ??= new System.Diagnostics.Stopwatch();
-        _repairWatch ??= new System.Diagnostics.Stopwatch();
-        _invalidateWatch ??= new System.Diagnostics.Stopwatch();
-        System.Diagnostics.Stopwatch[] watches = [_totalWatch, _classifyWatch, _prepareWatch, _competingWatch, _freeWatch, _placeWatch, _repairWatch, _invalidateWatch];
-        foreach (System.Diagnostics.Stopwatch watch in watches)
-        {
-            watch.Reset();
-        }
-
-        _totalWatch.Start();
-        _classifyWatch.Start();
         LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
         LayoutLabel[] released = [.. labels.Select((label, i) => roles[i].IgnoresRoom ? label with { StaysInRoom = LayoutLabel.AnyPoint } : label)];
-        _classifyWatch.Stop();
         var batch = new Batch(released, obstacles, roles, indexes ?? [], cache);
-        _prepareWatch.Start();
         PrepareBatch(batch);
-        _prepareWatch.Stop();
         bool truncated = ArrangeBatch(batch, reuseFreeCounts, abortUnresolved);
-        LabelLayoutResult result = truncated
+        return truncated
             ? new LabelLayoutResult([], batch.PermanentUnresolved) { Truncated = true }
             : BuildResult(batch);
-        _totalWatch.Stop();
-#if DEBUG
-        _lastTiming = $"layout {_totalWatch.Elapsed.TotalMilliseconds:0} ms: classify {_classifyWatch.Elapsed.TotalMilliseconds:0}, prepare {_prepareWatch.Elapsed.TotalMilliseconds:0}, " +
-            $"competing {_competingWatch.Elapsed.TotalMilliseconds:0}, free {_freeWatch.Elapsed.TotalMilliseconds:0}, place {_placeWatch.Elapsed.TotalMilliseconds:0} " +
-            $"(repair {_repairWatch.Elapsed.TotalMilliseconds:0}), invalidate {_invalidateWatch.Elapsed.TotalMilliseconds:0}";
-#endif
-        _sumLayouts++;
-        _sumLabels += labels.Count;
-        if (truncated)
-        {
-            _sumTruncated++;
-            _sumTruncatedLabels += batch.Processed;
-        }
-        _sumLayoutTicks += _totalWatch.ElapsedTicks;
-        _sumClassifyTicks += _classifyWatch.ElapsedTicks;
-        _sumPrepareTicks += _prepareWatch.ElapsedTicks;
-        _sumCompetingTicks += _competingWatch.ElapsedTicks;
-        _sumFreeTicks += _freeWatch.ElapsedTicks;
-        _sumPlaceTicks += _placeWatch.ElapsedTicks;
-        _sumRepairTicks += _repairWatch.ElapsedTicks;
-        _sumInvalidateTicks += _invalidateWatch.ElapsedTicks;
-        _sumObstacleHits += batch.ObstacleHits;
-        _sumOversized += batch.OversizedObstacleCount;
-        _sumCandidates += result.CandidateCount;
-        return result;
     }
 
     private static void PrepareBatch(Batch batch)
@@ -365,13 +256,11 @@ internal static class LabelBatchLayout
 
         var placed = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
         var done = new bool[order.Length];
-        _competingWatch!.Start();
         var (competing, _, _) = FindCompetingLabels(batch);
         var freeCountIndex = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
         List<int>[] freeCountDependents = FindFreeCountDependents(batch);
         ILookup<int, int> stackGroups = Enumerable.Range(0, batch.Labels.Count)
             .Where(i => batch.Roles[i].StackGroupId != 0).ToLookup(i => batch.Roles[i].StackGroupId);
-        _competingWatch.Stop();
         int[] freeCounts = [.. Enumerable.Repeat(-1, order.Length)];
         var previous = new LabelCandidate?[order.Length];
         var visited = new int[order.Length];
@@ -394,9 +283,7 @@ internal static class LabelBatchLayout
 
                 if (!reuseFreeCounts || freeCounts[i] < 0)
                 {
-                    _freeWatch!.Start();
                     CountFreeCandidates(batch, i, placed, freeCountIndex, freeCounts);
-                    _freeWatch.Stop();
                 }
 
                 if (freeCounts[i] < fewest)
@@ -412,9 +299,7 @@ internal static class LabelBatchLayout
                 first = Array.Find(order, i => !done[i]);
             }
 
-            _placeWatch!.Start();
             PlaceNextLabel(batch, first, placed, done);
-            _placeWatch.Stop();
             if (abortUnresolved != int.MaxValue)
             {
                 CountPermanent(batch, first, done);
@@ -431,7 +316,6 @@ internal static class LabelBatchLayout
                 }
             }
             freeCountIndex.Remove(first);
-            _invalidateWatch!.Start();
             for (int i = 0; i < previous.Length; i++)
             {
                 if (ReferenceEquals(previous[i], batch.Placements[i]) && i != first)
@@ -483,7 +367,6 @@ internal static class LabelBatchLayout
                 previous[i] = batch.Placements[i];
             }
 
-            _invalidateWatch.Stop();
         }
 
         return false;
@@ -491,14 +374,12 @@ internal static class LabelBatchLayout
 
     private static void CountFreeCandidates(Batch batch, int i, PlanXyIndex placed, PlanXyIndex freeCountIndex, int[] freeCounts)
     {
-        long materializeStart = Timestamp();
         if (batch.Candidates[i] is null)
         {
             batch.Candidates[i] = batch.Cache is { } cache
                 ? cache.Get(batch.Labels[i], batch.Roles[i], batch.Created[i], out batch.CandidateCounts[i])
                 : [.. LabelCandidates.EnumerateCandidates(batch.Labels[i], batch.Roles[i], batch.Created[i])];
         }
-        AddTiming(ref MaterializeTicks, ref MaterializeCalls, materializeStart);
         var positions = new HashSet<LabelPoint>();
         var candidates = new List<LabelCandidate>();
         var eligible = new List<bool>();
@@ -713,9 +594,7 @@ internal static class LabelBatchLayout
         PlaceLabel(batch, i, placed, movedEdge);
         if (batch.Placements[i] is null)
         {
-            _repairWatch!.Start();
             TryRepairPlacement(batch, i, placed);
-            _repairWatch.Stop();
         }
 
         if (batch.Placements[i] is null && LabelClassifier.FitsOnSegment(batch.Labels[i]))
@@ -953,24 +832,9 @@ internal static class LabelBatchLayout
             ? LabelCandidates.EnumerateHerringboneCandidates(label, locked, locked.Row)
             : [LabelCandidates.CreateColumnCandidate(label, locked, locked.Row)];
 
-    [ThreadStatic] internal static long ObstacleTicks, BlockerTicks;
-    [ThreadStatic] internal static long MaterializeTicks;
-    [ThreadStatic] internal static int ObstacleCalls, BlockerCalls, MaterializeCalls;
-
     private static bool IsCandidateFree(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
     {
-        long start = Timestamp();
-        bool clear = IsObstacleClear(batch, i, candidate);
-        AddTiming(ref ObstacleTicks, ref ObstacleCalls, start);
-        if (!clear)
-        {
-            return false;
-        }
-
-        start = Timestamp();
-        int blocker = FindPlacedBlocker(batch, candidate, placed);
-        AddTiming(ref BlockerTicks, ref BlockerCalls, start);
-        return blocker < 0;
+        return IsObstacleClear(batch, i, candidate) && FindPlacedBlocker(batch, candidate, placed) < 0;
     }
 
     private static bool TryRepairPlacement(Batch batch, int i, PlanXyIndex placed)

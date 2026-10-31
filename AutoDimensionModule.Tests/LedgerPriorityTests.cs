@@ -91,7 +91,7 @@ public sealed class LedgerPriorityTests
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
         Assert.Null(owners[0][1]);
         Assert.Null(owners[1][1]);
-        Assert.Single(DimensionAnalysis.Analyze([first, second])[0].DiagnosticDuplicates);
+        Assert.NotNull(DimensionAnalysis.FindDuplicateWitnesses(first, second));
     }
 
     [Theory]

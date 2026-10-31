@@ -56,8 +56,6 @@ internal sealed record DimLine(
 
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
-    internal IReadOnlyList<Services.TextLayout.LabelQuad> TextForecast { get; init; } = [];
-
     internal PairTextPacking.Result? TextPacking { get; init; }
 
     internal string? Oppose { get; init; }

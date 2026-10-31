@@ -22,7 +22,6 @@ public static class DimLineStyles
     public const string References = "13 DIM References";
     public const string Creation = "15 DIM Creation";
     public const string Text = "16 DIM Text";
-    public const string Analysis = "17 DIM Analysis";
 
     internal static readonly string[] LineSnapshots =
     [
@@ -42,10 +41,11 @@ public static class DimLineStyles
         Planning,
     ];
 
-    public static readonly string[] All = [.. LineSnapshots, Text, Analysis];
+    public static readonly string[] All = [.. LineSnapshots, Text];
 
     private static readonly string[] _former =
     [
+        "17 DIM Analysis",
         "13 DIM Placement",
         "14 DIM References",
         "15 DIM Text",
@@ -171,7 +171,6 @@ public static class DimLineStyles
             DimStep.Dimensions => References,
             DimStep.Creation => Creation,
             DimStep.Text => Text,
-            DimStep.Analysis => Analysis,
             _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
         };
 
@@ -211,7 +210,6 @@ public static class DimLineStyles
             CrossMerge => new Color(190, 0, 120),
             SmallRoom => new Color(70, 130, 180),
             Text => new Color(0, 170, 220),
-            Analysis => new Color(230, 120, 0),
             _ => new Color(200, 0, 0),
         };
 

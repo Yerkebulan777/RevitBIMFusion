@@ -30,9 +30,7 @@ namespace AutoDimensionModule.Core
 
         internal static bool CornerJoinDebugEnabled { get; set; }
 
-        internal static bool AnalysisDebugEnabled { get; set; }
-
-        internal static bool IsDebugEnabled(DimStep step) => step == DimStep.CornerJoin && CornerJoinDebugEnabled || step == DimStep.Analysis && AnalysisDebugEnabled;
+        internal static bool IsDebugEnabled(DimStep step) => step == DimStep.CornerJoin && CornerJoinDebugEnabled;
     }
 }
 
@@ -68,7 +66,7 @@ namespace AutoDimensionModule.Services
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback, bool includeForecast = false)
+        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback)
         {
             if (PackingResult is not null)
             {
@@ -77,7 +75,7 @@ namespace AutoDimensionModule.Services
 
             var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
             int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
-            return scorer.EvaluateAvailableSpace(line, metrics, RoomBoundaries, fallback, [], characters, includeForecast);
+            return scorer.EvaluateAvailableSpace(line, metrics, RoomBoundaries, fallback, [], characters);
         }
     }
 

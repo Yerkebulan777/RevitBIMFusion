@@ -260,7 +260,8 @@ public class ReferenceLedgerRulesTests
 
         Assert.Null(owners[0][1]);
         Assert.Null(owners[1][1]);
-        Assert.Equal(DuplicateCause.NoOwner, Assert.Single(DimensionAnalysis.Analyze([first, second])[0].DiagnosticDuplicates).Cause);
+        Assert.True(DimensionAnalysis.AreNeighboringChains(first, second));
+        Assert.NotNull(DimensionAnalysis.FindDuplicateWitnesses(first, second));
     }
 
     private static ChainFact Better(ChainFact chain) => chain with { Score = chain.Score!.Value with { TextMargin = 0.25 } };

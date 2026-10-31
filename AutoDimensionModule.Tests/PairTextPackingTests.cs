@@ -289,18 +289,6 @@ public class PairTextPackingTests
         Assert.Equal(500, GapMm(result), 6);
     }
 
-    [Theory]
-    [InlineData(0.1)]
-    [InlineData(0.5)]
-    public void ForecastStripsNeverStartBelowTheAxis(double typeOffset)
-    {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 1, typeOffset: typeOffset).AnchoredAtLine(typeOffset);
-        var scorer = new PairTextPacking();
-        LabelQuad[] quads = scorer.EvaluateAvailableSpace([0, 10], Frame, metrics, [Wall(10)], [3], includeForecast: true).Forecast;
-        Assert.NotEmpty(quads);
-        Assert.All(quads, quad => Assert.True(quad.Center.Y - quad.HalfHeight >= -1e-9, $"низ {quad.Center.Y - quad.HalfHeight} ниже оси"));
-    }
-
     [Fact]
     public void PackedChainCanCheckSeveralRoomBoundaries()
     {
@@ -325,47 +313,6 @@ public class PairTextPackingTests
         var packing = scorer.EvaluateAvailableSpace([0, 10], invalid, Metrics, [], [3]);
         Assert.Equal(default, packing);
         Assert.Equal(default, scorer.MeasureBufferSpace(Frame, Metrics, [], packing.Rows));
-    }
-
-    [Fact]
-    public void ForecastBelongsToItsEvaluationWhenScorerIsReused()
-    {
-        var scorer = new PairTextPacking();
-        var first = scorer.EvaluateAvailableSpace([0, 10], Frame, Metrics, [Wall(10)], [3], includeForecast: true);
-        var otherFrame = Frame with { Offset = 20 };
-        var second = scorer.EvaluateAvailableSpace([0, 10], otherFrame, Metrics, [Wall(30)], [3], includeForecast: true);
-        var empty = scorer.EvaluateAvailableSpace([], Frame, Metrics, [], [], includeForecast: true);
-
-        Assert.NotEmpty(first.Forecast);
-        Assert.NotEmpty(second.Forecast);
-        Assert.All(first.Forecast, quad => Assert.True(quad.Center.Y < 20));
-        Assert.All(second.Forecast, quad => Assert.True(quad.Center.Y >= 20));
-        Assert.Empty(empty.Forecast);
-        Assert.Empty(default(PairTextPacking.Result).Forecast);
-    }
-
-    [Fact]
-    public void ForecastIsOnlyCreatedWhenRequested()
-    {
-        var scorer = new PairTextPacking();
-        var debug = scorer.EvaluateAvailableSpace([0, 10], Frame, Metrics, [Wall(10)], [3], includeForecast: true);
-        var regular = scorer.EvaluateAvailableSpace([0, 10], Frame, Metrics, [Wall(10)], [3]);
-
-        Assert.NotEmpty(debug.Forecast);
-        Assert.Empty(regular.Forecast);
-        Assert.Equal(debug.Rows, regular.Rows);
-        Assert.Equal(debug.Space, regular.Space);
-    }
-
-    [Fact]
-    public void EarlyForecastContainsOnlyReserveBandWithoutApproximateTextFrames()
-    {
-        var result = new PairTextPacking().EvaluateAvailableSpace([0, 0.1, 10], Frame, Metrics, [Wall(10)], [3, 3], includeForecast: true);
-
-        LabelQuad band = Assert.Single(result.Forecast);
-        Assert.Equal(result.Space.DepthFt, band.HalfHeight * 2, 9);
-        Assert.Equal(0, band.Center.Y - band.HalfHeight, 9);
-        Assert.Empty(new PairTextPacking().EvaluateAvailableSpace([0, 10], Frame, Metrics, [], [3], includeForecast: true).Forecast);
     }
 
     [Theory]

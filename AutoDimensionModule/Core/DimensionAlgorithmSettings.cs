@@ -67,7 +67,6 @@ internal sealed class DimensionAlgorithmSettings
     {
         DimStep.DupRef => LineSelectionEnabled,
         DimStep.Planning => PlanningEnabled,
-        DimStep.Analysis => AnalysisEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
 
@@ -82,10 +81,6 @@ internal sealed class DimensionAlgorithmSettings
             $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
             $"categories: rooms {FormatBoolean(RoomCategoryShown)}, dimensions {FormatBoolean(DimensionsCategoryShown)}.";
     }
-
-    public bool AnalysisEnabled { get; set; } = AnalysisThisSession;
-
-    public static bool AnalysisThisSession { get; set; }
 
     public string HorizontalTypeName { get; set; } = string.Empty;
 
@@ -183,10 +178,6 @@ internal sealed class DimensionAlgorithmSettings
         if (root.Element(PlanningElement) is { } planning)
         {
             settings.PlanningEnabled = IsXmlFlagEnabled(planning, "Enabled");
-        }
-        if (root.Element(nameof(DimStep.Analysis)) is { } analysis)
-        {
-            settings.AnalysisEnabled = IsXmlFlagEnabled(analysis, "Enabled");
         }
         settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
             ? IsXmlFlagEnabled(dimensionsCategory)

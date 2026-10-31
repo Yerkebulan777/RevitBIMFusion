@@ -84,17 +84,6 @@ internal static class RoomLineMerger
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
             $"Merge evaluations: cheap {counts.Cheap}, full {counts.Full}, reused 0, proven pruned {counts.Pruned}; source full {visible.Count}");
         LogFinalStays(lines, counts);
-        if (DimLineJournal.IsDebugEnabled(DimStep.Analysis))
-        {
-            for (int i = 0; i < lines.Count; i++)
-            {
-                if (lines[i].TextPacking is PairTextPacking.Result text)
-                {
-                    lines[i] = lines[i] with { TextForecast = text.Forecast };
-                }
-            }
-        }
-
         return
         [
             .. DimLineCrowding.RecalculateCrowdingAndCrossings(lines, context.GapWalls),

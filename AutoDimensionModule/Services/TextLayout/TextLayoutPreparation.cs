@@ -5,11 +5,9 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal readonly record struct TextLayoutSegmentData(double Length, LabelPoint Origin, LabelPoint Text, LabelMetrics Metrics, int CharCount);
 
-internal sealed class TextLayoutPreparation<TRoom>(RoomPointIndex<TRoom> rooms, bool hasPlacedRooms, bool verifyRooms = false)
+internal sealed class TextLayoutPreparation<TRoom>(RoomPointIndex<TRoom> rooms, bool hasPlacedRooms)
     where TRoom : class
 {
-    internal const int ProbeSampleStep = 50;
-
     internal sealed record Chain(int FirstId, int ChainId, string Key, LabelPoint Along, LabelPoint Normal);
 
     private static readonly (double X, double Y)[] RoomProbes = [.. Enumerable.Range(0, 8).Select(static i =>
@@ -21,11 +19,9 @@ internal sealed class TextLayoutPreparation<TRoom>(RoomPointIndex<TRoom> rooms, 
 
     internal double RoomMs => _roomQueryTime.Elapsed.TotalMilliseconds;
 
-    internal List<(LabelPoint Point, TRoom? Indexed, bool Segment)> Samples { get; } = [];
-
-    internal (List<LayoutLabel> Labels, TRoom?[] Homes) Prepare(Chain chain, IReadOnlyList<TextLayoutSegmentData> segments, bool sampleSegments)
+    internal (List<LayoutLabel> Labels, TRoom?[] Homes) Prepare(Chain chain, IReadOnlyList<TextLayoutSegmentData> segments)
     {
-        TRoom?[] homes = [.. segments.Select(segment => FindRoomAt(segment.Origin, segment: sampleSegments))];
+        TRoom?[] homes = [.. segments.Select(segment => FindRoomAt(segment.Origin))];
         bool[] inRoom = [.. homes.Select(static home => home is not null)];
         int[] order = [.. Enumerable.Range(0, segments.Count)];
         var labels = new List<LayoutLabel>(segments.Count);
@@ -79,20 +75,15 @@ internal sealed class TextLayoutPreparation<TRoom>(RoomPointIndex<TRoom> rooms, 
         TextLayoutSegmentData[] segments = [.. PlanTextForecast.BuildLabels(fact, glyph).Select(label =>
             new TextLayoutSegmentData(label.Length, label.Origin, label.DefaultPosition, glyph.WithVisibleTextWidth(new VisibleText(label.CharCount, Overridden: false)), label.CharCount))];
         var chain = new Chain(0, 0, "plan#" + fact.TraceId, along, normal);
-        return Prepare(chain, segments, sampleSegments: false).Labels;
+        return Prepare(chain, segments).Labels;
     }
 
-    internal TRoom? FindRoomAt(LabelPoint point, bool segment = false)
+    internal TRoom? FindRoomAt(LabelPoint point)
     {
         RoomQueries++;
         _roomQueryTime.Start();
         TRoom? id = rooms.FindRoomAt(point);
         _roomQueryTime.Stop();
-        if (verifyRooms && (segment || RoomQueries % ProbeSampleStep == 0))
-        {
-            Samples.Add((point, id, segment));
-        }
-
         return id;
     }
 

@@ -105,10 +105,9 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="12"/>
               </Grid.ColumnDefinitions>
-              <CheckBox IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}"
-                        IsEnabled="{Binding CanToggle}" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
+              <CheckBox IsChecked="True"
+                        IsEnabled="False" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
               <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
-                        IsEnabled="{Binding Enabled}"
                         VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
               <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
                         IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
@@ -122,13 +121,6 @@
                        VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
                        Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
             </Grid>
-            <DataTemplate.Triggers>
-              <DataTrigger Binding="{Binding Enabled}" Value="False">
-                <Setter TargetName="StepName" Property="Opacity" Value="0.45"/>
-                <Setter TargetName="StepNumber" Property="Opacity" Value="0.45"/>
-                <Setter TargetName="StepName" Property="TextDecorations" Value="Strikethrough"/>
-              </DataTrigger>
-            </DataTemplate.Triggers>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
