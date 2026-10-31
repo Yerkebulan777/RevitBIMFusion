@@ -53,6 +53,7 @@ public sealed class DimensionGroupExecutionTests
         Assert.True(settings.PerimeterEnabled);
         Assert.True(settings.RoomsEnabled);
         Assert.True(settings.DimensionsEnabled);
+        Assert.True(settings.IsEnabled(DimStep.Dimensions));
         Assert.True(settings.ReplaceExistingDimensions);
     }
 }

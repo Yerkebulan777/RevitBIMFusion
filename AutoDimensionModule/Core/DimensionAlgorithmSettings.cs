@@ -66,11 +66,14 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool LineSelectionEnabled { get; set; } = true;
 
+    public bool ReferenceDeduplicationEnabled { get; set; } = true;
+
     public bool PlanningEnabled { get; set; } = true;
 
     internal bool IsEnabled(DimStep step) => step switch
     {
         DimStep.DupRef => LineSelectionEnabled,
+        DimStep.Dimensions => ReferenceDeduplicationEnabled,
         DimStep.Planning => PlanningEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
@@ -84,6 +87,9 @@ internal sealed class DimensionAlgorithmSettings
                 break;
             case DimStep.DupRef:
                 LineSelectionEnabled = enabled;
+                break;
+            case DimStep.Dimensions:
+                ReferenceDeduplicationEnabled = enabled;
                 break;
             case DimStep.Planning:
                 PlanningEnabled = enabled;
@@ -201,6 +207,7 @@ internal sealed class DimensionAlgorithmSettings
             settings.DimensionsEnabled = IsXmlFlagEnabled(groups, "Dimensions");
         }
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
+        settings.ReferenceDeduplicationEnabled = root.Element("DeduplicateReferences") is not { } deduplication || IsXmlFlagEnabled(deduplication, "Enabled");
         if (root.Element(PlanningElement) is { } planning)
         {
             settings.PlanningEnabled = IsXmlFlagEnabled(planning, "Enabled");
@@ -260,6 +267,10 @@ internal sealed class DimensionAlgorithmSettings
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));
+        }
+        if (!ReferenceDeduplicationEnabled)
+        {
+            root.Add(new XElement("DeduplicateReferences", new XAttribute("Enabled", false)));
         }
         root.Add(new XElement(PlanningElement, new XAttribute("Enabled", PlanningEnabled)));
         if (steps.HasElements)

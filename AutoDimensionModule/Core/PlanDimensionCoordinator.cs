@@ -311,9 +311,12 @@ public static class PlanDimensionCoordinator
                         }
                     }
                     LogLinesFingerprint(roomLines, perimeterLines);
-                    (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
-                        DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
-                        () => DimensionPlacement.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
+                    if (algorithm.IsEnabled(DimStep.Dimensions))
+                    {
+                        (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
+                            DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
+                            () => DimensionPlacement.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
+                    }
                     if (roomLines.Count == 0 && perimeterLines.Count == 0)
                     {
                         noLines = true;
@@ -322,7 +325,10 @@ public static class PlanDimensionCoordinator
 
                 }
                 hosts.DropSolids();
-                DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
+                if (algorithm.IsEnabled(DimStep.Dimensions))
+                {
+                    DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
+                }
                 PlanVerification.Forecast? planForecast = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {

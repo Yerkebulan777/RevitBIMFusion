@@ -400,6 +400,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     [Theory]
     [InlineData("CrossMerge")]
     [InlineData("DupRef")]
+    [InlineData("Dimensions")]
     [InlineData("Planning")]
     public void OptionalStageCanBeReenabledWithoutResettingOtherSettings(string name)
     {
