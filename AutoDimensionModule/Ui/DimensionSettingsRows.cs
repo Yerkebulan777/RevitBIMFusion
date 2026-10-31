@@ -84,6 +84,21 @@ public sealed class StepRow : INotifyPropertyChanged
         }
     }
 
+    internal static bool? GroupVisibility(IEnumerable<StepRow> rows, string section)
+    {
+        List<StepRow> steps = [.. rows.Where(row => row.Section == section && row.CanShow)];
+        return steps.Count == 0 || steps.All(static row => !row.Shown) ? false
+            : steps.All(static row => row.Shown) ? true : null;
+    }
+
+    internal static void SetGroupVisibility(IEnumerable<StepRow> rows, string section, bool shown)
+    {
+        foreach (StepRow row in rows.Where(row => row.Section == section && row.CanShow))
+        {
+            row.Shown = shown;
+        }
+    }
+
     internal static void RestoreDefaultOrder(IList<StepRow> rows)
     {
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();

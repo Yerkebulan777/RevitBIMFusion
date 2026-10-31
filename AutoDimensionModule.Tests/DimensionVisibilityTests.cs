@@ -67,19 +67,14 @@ public sealed class DimensionVisibilityTests
             var row = new StepRow(step, string.Empty) { DebugEnabled = true, Shown = true };
             settings.DebugEnabled[step] = true;
             settings.Shown[step] = true;
-            settings.RoomCategoryShown = true;
             Assert.True(settings.TrySave(path));
             DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
             Assert.Equal(!DimensionSettingsCatalog.GetStage(step).JournalOnly && loaded.IsEnabled(step), loaded.Shown[step]);
             Assert.Equal(row.Shown, loaded.Shown[step]);
-            Assert.True(loaded.RoomCategoryShown);
-            Assert.False(loaded.DimensionsCategoryShown);
 
             settings.DebugEnabled[step] = false;
             Assert.True(settings.TrySave(path));
             loaded = DimensionAlgorithmSettings.Load(path);
-            Assert.True(loaded.RoomCategoryShown);
-            Assert.False(loaded.DimensionsCategoryShown);
             Assert.All(loaded.Shown.Values, Assert.False);
         }
     }

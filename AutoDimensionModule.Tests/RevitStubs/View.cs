@@ -14,7 +14,22 @@ public class Document
     public Element? GetElement(ElementId id) => Elements.GetValueOrDefault(id);
 }
 
-public class View
+public class View : Element
 {
     public Document Document { get; } = new();
+    public ElementId ViewTemplateId { get; set; } = ElementId.InvalidElementId;
+    public bool Hidden { get; set; }
+    public bool CategoryCanBeHidden { get; set; } = true;
+    public bool RejectVisibilityChanges { get; set; }
+
+    public bool CanCategoryBeHidden(ElementId id) => CategoryCanBeHidden;
+    public bool GetCategoryHidden(ElementId id) => Hidden;
+    public void SetCategoryHidden(ElementId id, bool hidden)
+    {
+        if (RejectVisibilityChanges)
+        {
+            throw new InvalidOperationException("Visibility cannot be restored");
+        }
+        Hidden = hidden;
+    }
 }

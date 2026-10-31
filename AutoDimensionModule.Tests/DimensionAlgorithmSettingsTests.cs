@@ -24,8 +24,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(settings.IsEnabled(DimStep.DupRef));
         Assert.All(settings.DebugEnabled.Values, Assert.False);
         Assert.All(settings.Shown.Values, Assert.False);
-        Assert.True(settings.RoomCategoryShown);
-        Assert.True(settings.DimensionsCategoryShown);
         settings.DebugEnabled[DimStep.CrossMerge] = true;
         settings.Shown[DimStep.CrossMerge] = true;
         Assert.True(settings.TrySave(path));
@@ -108,10 +106,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Dimensions] = true;
         settings.DebugEnabled[DimStep.Text] = true;
         settings.PlanningEnabled = true;
-        settings.RoomCategoryShown = false;
-        settings.DimensionsCategoryShown = true;
 
-        Assert.Equal("Settings: disabled 11; debug 13,16; visible 16; categories: rooms no, dimensions yes.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 11; debug 13,16; visible 16.", settings.DescribeSettings());
     }
 
     [Fact]
@@ -430,27 +426,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
-    public void DimensionsCategoryFallsBackToStage12LayerInOldFiles()
-    {
-        string path = Path.Combine(_temp.Create(), "legacy.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Debug><Step Name="Dimensions" Value="true"/></Debug>
-              <Shown><Layer Name="Dimensions" Value="true"/></Shown>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(loaded.DimensionsCategoryShown);
-        Assert.True(loaded.Shown[DimStep.Dimensions]);
-
-        Assert.True(loaded.TrySave(path));
-        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(reloaded.DimensionsCategoryShown);
-        Assert.True(reloaded.Shown[DimStep.Dimensions]);
-    }
-
-    [Fact]
     public void LegacyDimensionsDebugAlsoEnablesCreationStage()
     {
         string path = Path.Combine(_temp.Create(), "legacy.xml");
@@ -467,36 +442,21 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Shown[DimStep.Creation]);
     }
 
-    [Fact]
-    public void LegacyDimensionsCategoryNeedsStage12Debug()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LegacyStageLayerVisibilityRequiresDebug(bool debug)
     {
         string path = Path.Combine(_temp.Create(), "legacy.xml");
-        File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
-              <Shown><Layer Name="Dimensions" Value="true"/></Shown>
-            </AutoDimensionAlgorithm>
-            """);
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.False(loaded.Shown[DimStep.Dimensions]);
-        Assert.False(loaded.DimensionsCategoryShown);
-    }
-
-    [Fact]
-    public void HiddenDimensionsCategoryStaysHiddenWhenStage12LayerIsVisible()
-    {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        settings.DebugEnabled[DimStep.Dimensions] = true;
-        settings.Shown[DimStep.Dimensions] = true;
-        settings.DimensionsCategoryShown = false;
-
+        string debugXml = debug ? "<Debug><Step Name=\"Dimensions\" Value=\"true\"/></Debug>" : string.Empty;
+        File.WriteAllText(path, "<AutoDimensionAlgorithm>" + debugXml +
+            "<Shown><Layer Name=\"Dimensions\" Value=\"true\"/></Shown>" +
+            "<DimensionsCategory Value=\"true\"/></AutoDimensionAlgorithm>");
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(debug, settings.Shown[DimStep.Dimensions]);
         Assert.True(settings.TrySave(path));
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.True(loaded.Shown[DimStep.Dimensions]);
-        Assert.False(loaded.DimensionsCategoryShown);
+        Assert.DoesNotContain("DimensionsCategory", File.ReadAllText(path));
+        Assert.Equal(debug, DimensionAlgorithmSettings.Load(path).Shown[DimStep.Dimensions]);
     }
 
     [Fact]
@@ -527,7 +487,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Contour] = true;
         settings.DebugEnabled[DimStep.Weight] = true;
         settings.DebugEnabled[DimStep.Finish] = true;
-        settings.RoomCategoryShown = true;
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
@@ -538,7 +497,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Shown[DimStep.Dimensions]);
         Assert.False(loaded.Shown[DimStep.Text]);
         Assert.Equal(settings.DebugEnabled, loaded.DebugEnabled);
-        Assert.True(loaded.RoomCategoryShown);
         Assert.False(File.Exists(path + ".tmp"));
     }
 
@@ -570,18 +528,25 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
-    public void RoomCategoryAloneRoundTripsWithLayerOff()
+    public void LegacyRoomCategoryIsIgnoredWhileOtherSettingsSurvive()
     {
-        string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
-        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        settings.RoomCategoryShown = true;
-        settings.DebugEnabled[DimStep.Contour] = true;
+        string path = Path.Combine(_temp.Create(), "legacy-room.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Debug><Step Name="Finish" Value="true"/></Debug>
+              <Shown><RoomCategory Value="true"/><Layer Name="Finish" Value="true"/></Shown>
+              <DimensionsCategory Value="true"/>
+            </AutoDimensionAlgorithm>
+            """);
 
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
+        Assert.True(settings.DebugEnabled[DimStep.Finish]);
+        Assert.True(settings.Shown[DimStep.Finish]);
         Assert.True(settings.TrySave(path));
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-
-        Assert.True(loaded.RoomCategoryShown);
-        Assert.False(loaded.Shown[DimStep.Finish]);
+        Assert.DoesNotContain("RoomCategory", File.ReadAllText(path));
+        Assert.DoesNotContain("DimensionsCategory", File.ReadAllText(path));
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(reloaded.Shown[DimStep.Finish]);
     }
 
     [Fact]

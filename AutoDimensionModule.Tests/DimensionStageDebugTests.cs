@@ -51,23 +51,6 @@ public sealed class DimensionStageDebugTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CategoriesDoNotDependOnDebug(bool debugEnabled)
-    {
-        string path = Path.Combine(_temp.Create(), "settings.xml");
-        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        settings.RoomCategoryShown = true;
-        settings.DimensionsCategoryShown = true;
-        settings.DebugEnabled[DimStep.Contour] = debugEnabled;
-        Assert.True(settings.TrySave(path));
-
-        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(loaded.RoomCategoryShown);
-        Assert.True(loaded.DimensionsCategoryShown);
-    }
-
     [Fact]
     public void DebugEntriesIgnoreUnknownAndHonorFalse()
     {

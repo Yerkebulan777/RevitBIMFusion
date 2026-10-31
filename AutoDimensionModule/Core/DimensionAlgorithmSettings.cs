@@ -55,10 +55,6 @@ internal sealed class DimensionAlgorithmSettings
 
     internal static bool IsAnyDebugEnabled(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
 
-    public bool RoomCategoryShown { get; set; }
-
-    public bool DimensionsCategoryShown { get; set; }
-
     public bool LineSelectionEnabled { get; set; } = true;
 
     public bool PlanningEnabled { get; set; } = true;
@@ -73,13 +69,11 @@ internal sealed class DimensionAlgorithmSettings
     internal string DescribeSettings()
     {
         DimStep[] stages = [.. DimensionSettingsCatalog.Stages.Select(static stage => stage.Step)];
-        static string FormatBoolean(bool value) => value ? "yes" : "no";
         static string FormatStageNumbers(IEnumerable<DimStep> steps) =>
             string.Join(",", steps.Select(DimensionSettingsCatalog.GetStageNumber).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "none";
         return $"Settings: disabled {FormatStageNumbers(stages.Where(step => !IsEnabled(step)))}; " +
             $"debug {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
-            $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}; " +
-            $"categories: rooms {FormatBoolean(RoomCategoryShown)}, dimensions {FormatBoolean(DimensionsCategoryShown)}.";
+            $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}.";
     }
 
     public string HorizontalTypeName { get; set; } = string.Empty;
@@ -179,9 +173,6 @@ internal sealed class DimensionAlgorithmSettings
         {
             settings.PlanningEnabled = IsXmlFlagEnabled(planning, "Enabled");
         }
-        settings.DimensionsCategoryShown = root.Element("DimensionsCategory") is { } dimensionsCategory
-            ? IsXmlFlagEnabled(dimensionsCategory)
-            : settings.Shown[DimStep.Dimensions] && settings.DebugEnabled[DimStep.Dimensions];
         settings.NormalizeVisibility();
         settings.HorizontalTypeName = root.Element("HorizontalType")?.Value ?? string.Empty;
         settings.VerticalTypeName = root.Element("VerticalType")?.Value ?? string.Empty;
@@ -233,11 +224,6 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
-        if (RoomCategoryShown)
-        {
-            shown.Add(new XElement("RoomCategory", new XAttribute("Value", true)));
-        }
-
         var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(ResultScoreVersion), ResultScoreVersion), new XAttribute(nameof(LineScoreVersion), LineScoreVersion));
         if (!LineSelectionEnabled)
         {
@@ -259,8 +245,6 @@ internal sealed class DimensionAlgorithmSettings
         {
             root.Add(shown);
         }
-
-        root.Add(new XElement("DimensionsCategory", new XAttribute("Value", DimensionsCategoryShown)));
 
         if (!string.IsNullOrEmpty(HorizontalTypeName) && !string.IsNullOrEmpty(VerticalTypeName))
         {
@@ -353,9 +337,6 @@ internal sealed class DimensionAlgorithmSettings
                     || (step == DimStep.DupRef && settings.Shown[step]);
             }
         }
-
-        XElement? roomCategory = element.Element("RoomCategory");
-        settings.RoomCategoryShown = roomCategory is not null && IsXmlFlagEnabled(roomCategory);
     }
 
     private const string PlanningElement = "Planning";

@@ -147,16 +147,21 @@
               Padding="0,12,0,0" Margin="0,12,0,0">
         <Grid>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="112"/>
+            <ColumnDefinition Width="184"/>
             <ColumnDefinition Width="16"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="Видимость" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <CheckBox x:Name="RoomCategoryBox" Content="Помещения" Margin="4,0,0,8"
-                      ToolTip="Показывать помещения. Границы — в этапе 04."/>
-            <CheckBox x:Name="DimensionsCategoryBox" Content="Размеры" Margin="4,0,0,0"
-                      ToolTip="Показывать размеры. Линии общих граней — в этапе 14."/>
+            <CheckBox x:Name="PerimeterVisibilityBox" Content="Периметр и грани" Margin="4,0,0,8"
+                      Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
+                      ToolTip="Видимость доступных слоёв группы. Сначала включите отладку этапов."/>
+            <CheckBox x:Name="RoomVisibilityBox" Content="Помещение" Margin="4,0,0,8"
+                      Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
+                      ToolTip="Видимость доступных слоёв группы. Сначала включите отладку этапов."/>
+            <CheckBox x:Name="DimensionsVisibilityBox" Content="Размеры" Margin="4,0,0,0"
+                      Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
+                      ToolTip="Видимость доступных слоёв группы. Сначала включите отладку этапов."/>
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="Типы размеров" FontWeight="SemiBold" Margin="0,0,0,8"/>

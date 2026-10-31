@@ -12,7 +12,6 @@ public static class DimStyleToggle
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             ShowLayers(doc, view, settings);
-            SetShown(view, GetDimensionsCategory(doc), settings.DimensionsCategoryShown);
         });
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
@@ -21,7 +20,6 @@ public static class DimStyleToggle
     internal static void ShowLayers(Document doc, View view, DimensionAlgorithmSettings settings)
     {
         DimLineStyles.EnsureAll(doc);
-        SetCategoryTreeVisibility(view, GetRoomsCategory(doc), settings.RoomCategoryShown);
         bool any = false;
         foreach (KeyValuePair<DimStep, bool> pair in settings.Shown)
         {
@@ -62,18 +60,6 @@ public static class DimStyleToggle
 
     private static Category GetLinesCategory(Document doc)
         => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
-
-    private static Category GetRoomsCategory(Document doc)
-        => doc.Settings.Categories.get_Item(BuiltInCategory.OST_Rooms);
-
-    private static void SetCategoryTreeVisibility(View view, Category category, bool shown)
-    {
-        SetShown(view, category, shown);
-        foreach (Category sub in category.SubCategories)
-        {
-            SetShown(view, sub, shown);
-        }
-    }
 
     private static void TrySetCategoryVisibility(View view, ElementId id, bool hide)
     {
