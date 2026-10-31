@@ -69,7 +69,7 @@ public class DimensionCopyChainTests
     {
         DimensionCopyStatus status = DimensionCopyGeometry.ValidateChain(
             [0, UnitManager.MmToFoot(1000), UnitManager.MmToFoot(2000)],
-            [UnitManager.MmToFoot(100), UnitManager.MmToFoot(700), UnitManager.MmToFoot(2000)],
+            [UnitManager.MmToFoot(100), UnitManager.MmToFoot(900), UnitManager.MmToFoot(2000)],
             _tolerances,
             out string detail);
 

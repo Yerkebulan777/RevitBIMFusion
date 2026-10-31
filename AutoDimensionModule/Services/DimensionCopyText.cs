@@ -64,7 +64,9 @@ internal static class DimensionCopyText
             }
 
             XYZ mid = DimensionCopyGeometry.SegmentMid(line, alongs, sourceText.Interval, whole);
-            var result = TryApply(created, segment, mid, sourceText, tolerances);
+            bool keepDefaultPosition = DimensionCopyGeometry.KeepDefaultTextPosition(sourceText.TextOffset, line.Direction, tolerances.PositionFt);
+            var placement = (Mid: mid, KeepDefaultPosition: keepDefaultPosition);
+            var result = TryApply(created, segment, placement, sourceText, tolerances);
             detail.Append(": mid ").Append(DimensionCopyTextLog.Point(mid)).Append("; ").Append(result.Detail);
             if (result.Success)
             {
@@ -77,7 +79,8 @@ internal static class DimensionCopyText
         }
 
 #if !REVIT2019
-        if (layout.HasLeader is bool hasLeader && created.NumberOfSegments <= 1)
+        if (layout.HasLeader is bool hasLeader && created.NumberOfSegments <= 1
+            && !DimensionCopyGeometry.KeepDefaultTextPosition(layout.Segments[0].TextOffset, line.Direction, tolerances.PositionFt))
         {
             try
             {
@@ -97,7 +100,7 @@ internal static class DimensionCopyText
         return new Result(applied, missed, detail.ToString());
     }
 
-    private static (bool Success, string Detail) TryApply(Dimension dimension, DimensionSegment? segment, XYZ mid, CopySegmentText source, DimensionCopyTolerances tolerances)
+    private static (bool Success, string Detail) TryApply(Dimension dimension, DimensionSegment? segment, (XYZ Mid, bool KeepDefaultPosition) placement, CopySegmentText source, DimensionCopyTolerances tolerances)
     {
         bool ok = true;
         ok &= TrySetText(() => segment is null ? dimension.Prefix : segment.Prefix, value => SetPrefix(dimension, segment, value), source.Prefix);
@@ -109,6 +112,13 @@ internal static class DimensionCopyText
             value => SetValueOverride(dimension, segment, value),
             source.ValueOverride);
 
+        if (placement.KeepDefaultPosition)
+        {
+            return (ok, "labels applied " + ok + "; text and leader keep default: source within "
+                + DimensionCopyTextLog.Millimeters(tolerances.PositionFt) + " mm of midpoint along segment");
+        }
+
+        XYZ mid = placement.Mid;
         // Текст — до выноски: перенос текста Revit может перестроить выноску.
         bool labelsApplied = ok;
         var text = TrySetPoint(

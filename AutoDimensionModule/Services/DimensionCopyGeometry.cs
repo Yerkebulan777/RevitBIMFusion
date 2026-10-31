@@ -17,6 +17,10 @@ internal static class DimensionCopyGeometry
 
     internal readonly record struct ChainGeometry(CopyLinePlan Line, IReadOnlyList<CopyWitness> Witnesses);
 
+    /// <summary>Текст источника в пределах допуска от середины вдоль сегмента оставляет копию в штатном положении.</summary>
+    internal static bool KeepDefaultTextPosition(XYZ? textOffset, XYZ direction, double tolerance)
+        => textOffset is not null && Math.Abs(textOffset.DotProduct(direction)) <= tolerance;
+
     internal static bool IsReversed(CopyLinePlan line) =>
         line.Direction.X < -DimensionCopyTolerances.SemanticEpsilon
         || (Math.Abs(line.Direction.X) <= DimensionCopyTolerances.SemanticEpsilon
