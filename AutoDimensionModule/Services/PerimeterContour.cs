@@ -19,6 +19,8 @@ internal static class PerimeterContour
     private static double ParallelMaxSin => Math.Sin(VectorHelper.ParallelAngle);
     private static double GuideMinWidth => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinWidthMm);
     private static double GuideMinLength => UnitManager.MmToFoot(DimensionThresholds.PerimeterContourGuideMinLengthMm);
+    private static double SlabCover => UnitManager.MmToFoot(DimensionThresholds.PerimeterSlabCoverMm);
+    private static double MinFacadeLength => UnitManager.MmToFoot(DimensionThresholds.PerimeterMinFacadeLengthMm);
 
     internal static List<DimLine> BuildDimensionLines(
         IReadOnlyList<WallContourSourceSegment> rawWallSegments,
@@ -56,10 +58,22 @@ internal static class PerimeterContour
         HashSet<long> droppedIds = [.. contour.Dropped.Select(static info => info.SourceId)];
 
         List<WallContourSourceSegment> facadeStitchSources = PerimeterContourStitch.FacadeSources(sources, rawColumnAxisSegments, contour);
-        contour = TryStitchFallback(contour, facadeStitchSources, FacadeExtendMax) ?? contour;
+        WallContourBuildResult? facadeStitched = TryStitchFallback(contour, facadeStitchSources, FacadeExtendMax);
+        if (facadeStitched is not null && !PerimeterContourStitch.KeepsCloserWalls(contour, facadeStitched, facadeStitchSources))
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Contour, "facade stitch rejected: skips a closer wall");
+            facadeStitched = null;
+        }
+
+        contour = facadeStitched ?? contour;
 
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
+        if (contour.FailureReason is not null && view is ViewPlan plan)
+        {
+            contour = TryStitchSlabGaps(contour, keptStitchSources, plan, hosts.CutElevation) ?? contour;
+        }
+
         if (closerOpen && contour.FailureReason is null)
         {
             DimLineJournal.LogStageMessage(DimLineStyles.Contour, "closed by stitch fallback");
@@ -121,6 +135,42 @@ internal static class PerimeterContour
 
     private static string FormatPoint(XYZ point)
         => "(" + DimLineLogText.FormatFeetAsWholeMm(point.X) + "," + DimLineLogText.FormatFeetAsWholeMm(point.Y) + ")";
+
+    // Last resort: the uncovered slab outline stands in for missing walls and becomes gap connectors.
+    private static WallContourBuildResult? TryStitchSlabGaps(
+        WallContourBuildResult closer,
+        IReadOnlyList<WallContourSourceSegment> walls,
+        ViewPlan view,
+        double cutZ)
+    {
+        foreach (PerimeterSlabOutline.Slab slab in PerimeterSlabOutline.Collect(view, cutZ))
+        {
+            List<WallContourSourceSegment> gaps = SlabEdgeGaps.Uncovered(slab.Edges, slab.Id, walls, SlabCover, MinFacadeLength, ParallelMaxSin);
+            if (gaps.Count == 0)
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.Contour, "slab " + slab.Id + ": no open edge");
+                continue;
+            }
+
+            List<WallContourSourceSegment> stitchSources = [.. walls, .. gaps];
+            WallContourBuildResult? stitched = TryStitchFallback(closer, stitchSources, MaxExtension);
+            if (stitched is null || !PerimeterContourStitch.KeepsCloserWalls(closer, stitched, stitchSources))
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.Contour, "slab " + slab.Id + ": " + gaps.Count + " open edges did not close the contour");
+                continue;
+            }
+
+            DimLineJournal.LogStageMessage(DimLineStyles.Contour, "closed by slab " + slab.Id + " with " + gaps.Count + " open edges");
+            return stitched with
+            {
+                Edges = [.. stitched.Edges.Select(edge => edge.SourceId == slab.Id
+                    ? edge with { Kind = WallContourEdgeKind.GapConnector, SourceId = 0 }
+                    : edge)],
+            };
+        }
+
+        return null;
+    }
 
     private static WallContourBuildResult? TryStitchFallback(
         WallContourBuildResult contour,

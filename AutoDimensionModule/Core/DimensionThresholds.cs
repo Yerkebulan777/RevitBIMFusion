@@ -12,6 +12,9 @@ internal static class DimensionThresholds
     public static double PerimeterMinFacadeLengthMm { get; set; } = 300.0;
     public static int PerimeterFacadeMaxWythes { get; set; } = 5;
     public static double PerimeterBearingWallMinMm { get; set; } = 200.0;
+    public static double PerimeterSlabMinThicknessMm { get; set; } = 150.0;
+    public static double PerimeterSlabMinAreaM2 { get; set; } = 250.0;
+    public static double PerimeterSlabCoverMm { get; set; } = 1000.0;
 
     public static double PerimeterOffsetMm { get; set; } = 900.0;
     public static double PerimeterContourGuideMinWidthMm { get; set; } = 30.0;

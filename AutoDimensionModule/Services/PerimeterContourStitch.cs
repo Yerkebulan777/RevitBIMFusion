@@ -24,4 +24,17 @@ internal static class PerimeterContourStitch
 
         return [.. sources.Where(source => contourWallIds.Contains(source.SourceId) && !excludedIds.Contains(source.SourceId))];
     }
+
+    // The greedy stitch may detour through a hanging interior wall and still close; such a ring skips a closer wall.
+    internal static bool KeepsCloserWalls(
+        WallContourBuildResult closer,
+        WallContourBuildResult stitched,
+        IReadOnlyList<WallContourSourceSegment> stitchSources)
+    {
+        HashSet<long> available = [.. stitchSources.Select(static source => source.SourceId)];
+        HashSet<long> used = [.. stitched.Edges.Select(static edge => edge.SourceId)];
+        return closer.Edges
+            .Where(static edge => edge.Kind == WallContourEdgeKind.Wall)
+            .All(edge => !available.Contains(edge.SourceId) || used.Contains(edge.SourceId));
+    }
 }

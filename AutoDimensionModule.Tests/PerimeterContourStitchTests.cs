@@ -31,4 +31,26 @@ public class PerimeterContourStitchTests
 
         Assert.Equal([1L, 2L, 3L], picked.Select(static source => source.SourceId));
     }
+
+    [Fact]
+    public void StitchMustKeepEveryCloserWallItCouldUse()
+    {
+        WallContourSourceSegment south = Wall(1, 0, 0, 10, 0);
+        WallContourSourceSegment east = Wall(2, 10, 0, 10, 5);
+        WallContourSourceSegment interior = Wall(3, 5, 5, 5, 2);
+        WallContourSourceSegment split = Wall(4, 0, 5, 0, 0);
+        var closer = new WallContourBuildResult(
+            [Edge(south), Edge(east), Edge(split)],
+            "open",
+            [new WallContourHangInfo(3, interior.End, false, 2)],
+            []);
+        var detour = new WallContourBuildResult([Edge(south), Edge(interior)], null, [], []);
+        var full = new WallContourBuildResult([Edge(south), Edge(east), Edge(interior)], null, [], []);
+
+        Assert.False(PerimeterContourStitch.KeepsCloserWalls(closer, detour, [south, east, interior]));
+        Assert.True(PerimeterContourStitch.KeepsCloserWalls(closer, full, [south, east, interior]));
+    }
+
+    private static WallContourEdge Edge(WallContourSourceSegment source)
+        => new(source.Start, source.End, WallContourEdgeKind.Wall, source.SourceId, source.WallDirection);
 }

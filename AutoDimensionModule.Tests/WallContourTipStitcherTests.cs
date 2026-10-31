@@ -80,8 +80,7 @@ public class WallContourTipStitcherTests
             MinTurnSin);
 
         Assert.NotNull(result);
-        Assert.Contains(result!.Edges, static edge => edge.SourceId == 2);
-        Assert.Contains(result.Edges, static edge => edge.SourceId == 3);
+        Assert.Equal([1L, 2L, 3L, 4L, 5L], result!.Edges.Where(static edge => edge.Kind == WallContourEdgeKind.Wall).Select(static edge => edge.SourceId).Order());
         for (int i = 0; i < result.Edges.Count; i++)
         {
             Assert.True(result.Edges[i].End.IsAlmostEqualTo(result.Edges[(i + 1) % result.Edges.Count].Start), "ring breaks after edge " + i);
