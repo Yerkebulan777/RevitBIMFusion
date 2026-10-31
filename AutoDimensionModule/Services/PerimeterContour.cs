@@ -52,9 +52,11 @@ internal static class PerimeterContour
             CollinearPerp);
 
         HashSet<long> droppedIds = [.. contour.Dropped.Select(static info => info.SourceId)];
+        // Hanging walls join too: a collinear facade gap leaves both its sides out of the edges.
         HashSet<long> blackStartIds = [.. contour.Edges
             .Where(static edge => edge.Kind == WallContourEdgeKind.Wall)
-            .Select(static edge => edge.SourceId)];
+            .Select(static edge => edge.SourceId)
+            .Concat(contour.Hangs.Select(static hang => hang.SourceId))];
 
         HashSet<long> excludedIds =
         [

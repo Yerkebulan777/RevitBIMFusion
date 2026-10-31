@@ -61,4 +61,30 @@ public class WallContourTipStitcherTests
         WallContourEdge slanted = Assert.Single(result.Edges, static edge => edge.SourceId == 2);
         Assert.True((slanted.End - slanted.Start).DotProduct(new XYZ(0.866, -0.5, 0)) > 0);
     }
+
+    [Fact]
+    public void CollinearFacadeGapIsBridgedWithinFacadeLimit()
+    {
+        const double mm = 1 / 304.8;
+        WallContourBuildResult? result = WallContourTipStitcher.TryStitch(
+            [
+                Wall(1, 125 * mm, -25 * mm, 29425 * mm, -25 * mm),
+                Wall(2, 125 * mm, 14273 * mm, 12425 * mm, 14273 * mm),
+                Wall(3, 14625 * mm, 14273 * mm, 29425 * mm, 14273 * mm),
+                Wall(4, 29560 * mm, -125 * mm, 29560 * mm, 14375 * mm),
+                Wall(5, -12 * mm, -125 * mm, -12 * mm, 14375 * mm),
+            ],
+            5000 * mm,
+            Tolerance,
+            [1, 4, 5],
+            MinTurnSin);
+
+        Assert.NotNull(result);
+        Assert.Contains(result!.Edges, static edge => edge.SourceId == 2);
+        Assert.Contains(result.Edges, static edge => edge.SourceId == 3);
+        for (int i = 0; i < result.Edges.Count; i++)
+        {
+            Assert.True(result.Edges[i].End.IsAlmostEqualTo(result.Edges[(i + 1) % result.Edges.Count].Start), "ring breaks after edge " + i);
+        }
+    }
 }
