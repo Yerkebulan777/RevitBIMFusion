@@ -8,8 +8,8 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Перенос раскладки текста источника на созданную копию: надписи (Prefix/Suffix/Above/Below/ValueOverride),
-/// положение текста и конца выноски от середины сегмента (по привязкам). Сегменты сопоставляются по номеру интервала между привязками,
-/// а не по индексу: порядок Segments после NewDimension Revit не гарантирует.
+/// положение текста и конца выноски от середины сегмента (по привязкам). Сегменты сопоставляются 1:1
+/// по порядку Origin вдоль линии: порядок Segments после NewDimension Revit не гарантирует.
 /// Best effort: несовпадение раскладки не отменяет размер, а возвращается числом пропущенных сегментов.
 /// </summary>
 internal static class DimensionCopyText
@@ -25,6 +25,11 @@ internal static class DimensionCopyText
 
         double[] alongs = [.. targetAlongs.OrderBy(static along => along)];
         string targetPositions = "target alongs mm " + string.Join(",", alongs.Select(static along => DimensionCopyTextLog.Millimeters(along)));
+        if (layout.Segments.Select(static segment => segment.Interval).Distinct().Count() != layout.Segments.Count)
+        {
+            return new Result(0, layout.Segments.Count, "source segment intervals are not unique; text skipped");
+        }
+
         bool whole = created.NumberOfSegments <= 1;
         int intervals = whole ? 1 : alongs.Length - 1;
         var targets = new Dictionary<int, DimensionSegment?>();
@@ -36,10 +41,17 @@ internal static class DimensionCopyText
             }
             else
             {
-                foreach (DimensionSegment segment in created.Segments)
+                DimensionSegment[] targetSegments = [.. created.Segments.Cast<DimensionSegment>()];
+                double[] origins = [.. targetSegments.Select(segment => line.Along(segment.Origin))];
+                int[] targetIntervals = DimensionCopyGeometry.TextIntervals(alongs, origins);
+                if (targetIntervals.Length != targetSegments.Length)
                 {
-                    // Origin лежит внутри сегмента, но не обязательно в середине: он нужен только для номера интервала.
-                    targets[DimensionCopyGeometry.IntervalOf(alongs, line.Along(segment.Origin))] = segment;
+                    return new Result(0, layout.Segments.Count, "target segment origins are missing or ambiguous; text skipped");
+                }
+
+                for (int index = 0; index < targetSegments.Length; index++)
+                {
+                    targets.Add(targetIntervals[index], targetSegments[index]);
                 }
             }
         }

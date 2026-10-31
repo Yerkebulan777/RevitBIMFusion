@@ -85,10 +85,18 @@ internal static class DimensionCopySourceReader
             var segments = new List<CopySegmentText>();
             if (dimension.NumberOfSegments > 1)
             {
-                foreach (DimensionSegment segment in dimension.Segments)
+                DimensionSegment[] sourceSegments = [.. dimension.Segments.Cast<DimensionSegment>()];
+                double[] origins = [.. sourceSegments.Select(segment => line.Along(segment.Origin))];
+                int[] intervals = DimensionCopyGeometry.TextIntervals(alongs, origins);
+                if (intervals.Length != sourceSegments.Length)
                 {
-                    XYZ origin = segment.Origin;
-                    int interval = DimensionCopyGeometry.IntervalOf(alongs, line.Along(origin));
+                    return null;
+                }
+
+                for (int index = 0; index < sourceSegments.Length; index++)
+                {
+                    DimensionSegment segment = sourceSegments[index];
+                    int interval = intervals[index];
                     XYZ mid = DimensionCopyGeometry.SegmentMid(line, alongs, interval, whole: false);
                     segments.Add(new CopySegmentText(
                         interval,

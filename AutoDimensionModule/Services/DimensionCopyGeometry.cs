@@ -21,6 +21,33 @@ internal static class DimensionCopyGeometry
     internal static bool KeepDefaultTextPosition(XYZ? textOffset, XYZ direction, double tolerance)
         => textOffset is not null && Math.Abs(textOffset.DotProduct(direction)) <= tolerance;
 
+    /// <summary>Номер интервала по порядку фактических сегментов вдоль линии; приближённые witness задают только количество.</summary>
+    internal static int[] TextIntervals(IReadOnlyList<double> sortedAlongs, IReadOnlyList<double> segmentOrigins)
+    {
+        if (segmentOrigins.Count != sortedAlongs.Count - 1)
+        {
+            return [];
+        }
+
+        int[] order = [.. Enumerable.Range(0, segmentOrigins.Count).OrderBy(index => segmentOrigins[index])];
+        var intervals = new int[order.Length];
+        double previous = double.NegativeInfinity;
+        for (int interval = 0; interval < order.Length; interval++)
+        {
+            int index = order[interval];
+            double origin = segmentOrigins[index];
+            if (!IsFinite(origin) || origin <= previous + DimensionCopyTolerances.SemanticEpsilon)
+            {
+                return [];
+            }
+
+            intervals[index] = interval;
+            previous = origin;
+        }
+
+        return intervals;
+    }
+
     internal static bool IsReversed(CopyLinePlan line) =>
         line.Direction.X < -DimensionCopyTolerances.SemanticEpsilon
         || (Math.Abs(line.Direction.X) <= DimensionCopyTolerances.SemanticEpsilon
