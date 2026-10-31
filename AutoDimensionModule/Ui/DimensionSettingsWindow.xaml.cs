@@ -20,17 +20,14 @@ public partial class DimensionSettingsWindow : Window
 
     private readonly ObservableCollection<StepRow> _steps = [];
     private readonly List<ThresholdRow> _rows = [];
+    private DimensionAlgorithmSettings _settings;
 
     public DimensionSettingsWindow(Document? document)
     {
         InitializeComponent();
-        if (!DimensionAlgorithmSettings.CanReorderSteps)
-        {
-            OrderControls.Visibility = System.Windows.Visibility.Collapsed;
-            OrderHint.Visibility = System.Windows.Visibility.Collapsed;
-        }
-
-        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        Loaded += (_, _) => WindowWorkArea.Fit(this);
+        _settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
+        DimensionAlgorithmSettings settings = _settings;
         BindDimensionTypes(document, settings);
 
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
@@ -92,7 +89,7 @@ public partial class DimensionSettingsWindow : Window
         DimensionsVisibilityBox.IsChecked = settings.DimensionsEnabled;
         foreach (StepRow step in _steps)
         {
-            step.ExecutionEnabled = settings.IsGroupEnabled(step.Step);
+            step.ExecutionEnabled = settings.IsGroupEnabled(step.Step) && settings.IsEnabled(step.Step);
         }
     }
 
@@ -115,7 +112,7 @@ public partial class DimensionSettingsWindow : Window
             : box == RoomVisibilityBox ? RoomSection : DimensionsSection;
         foreach (StepRow step in _steps.Where(step => step.Section == section))
         {
-            step.ExecutionEnabled = box.IsChecked == true;
+            step.ExecutionEnabled = box.IsChecked == true && _settings.IsEnabled(step.Step);
         }
     }
 
@@ -128,7 +125,6 @@ public partial class DimensionSettingsWindow : Window
 
     private void ShowSelectedStep()
     {
-        UpdateMoveButtons();
         if (SelectedStep is not StepRow step)
         {
             return;
@@ -191,14 +187,8 @@ public partial class DimensionSettingsWindow : Window
 
         DimStep? selected = SelectedStep?.Step;
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
+        _settings = defaults;
         BindSteps(defaults);
-        ReselectStage(selected);
-    }
-
-    private void DefaultOrder_Click(object sender, RoutedEventArgs e)
-    {
-        DimStep? selected = SelectedStep?.Step;
-        StepRow.RestoreDefaultOrder(_steps);
         ReselectStage(selected);
     }
 
@@ -206,43 +196,6 @@ public partial class DimensionSettingsWindow : Window
     {
         StepList.SelectedItem = _steps.FirstOrDefault(step => step.Step == selected) ?? _steps[0];
         RefreshValidationStatus();
-    }
-
-    private void Up_Click(object sender, RoutedEventArgs e) => MoveSelectedStage(-1);
-
-    private void Down_Click(object sender, RoutedEventArgs e) => MoveSelectedStage(+1);
-
-    private void MoveSelectedStage(int delta)
-    {
-        if (SelectedStep is not StepRow step || !CanMoveStage(step, delta))
-        {
-            return;
-        }
-
-        int index = _steps.IndexOf(step);
-        _steps.Move(index, index + delta);
-        StepList.SelectedItem = step;
-        StepList.ScrollIntoView(step);
-        UpdateMoveButtons();
-        RefreshValidationStatus();
-    }
-
-    private bool CanMoveStage(StepRow step, int delta)
-    {
-        int target = _steps.IndexOf(step) + delta;
-        return DimensionAlgorithmSettings.CanReorderSteps
-            && step.IsMovable
-            && target >= 0
-            && target < _steps.Count
-            && _steps[target].IsMovable
-            && _steps[target].Section == step.Section;
-    }
-
-    private void UpdateMoveButtons()
-    {
-        StepRow? step = SelectedStep;
-        ButtonUp.IsEnabled = step is not null && CanMoveStage(step, -1);
-        ButtonDown.IsEnabled = step is not null && CanMoveStage(step, +1);
     }
 
     private void Row_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -287,20 +240,18 @@ public partial class DimensionSettingsWindow : Window
             return;
         }
 
-        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        DimensionAlgorithmSettings settings = _settings;
         settings.PerimeterEnabled = PerimeterVisibilityBox.IsChecked == true;
         settings.RoomsEnabled = RoomVisibilityBox.IsChecked == true;
         settings.DimensionsEnabled = DimensionsVisibilityBox.IsChecked == true;
-        settings.Steps.Clear();
         foreach (StepRow step in _steps)
         {
+            if (step.CanToggleExecution)
+            {
+                settings.SetOptionalStageEnabled(step.Step, step.ExecutionEnabled);
+            }
             settings.Shown[step.Step] = step.Shown;
             settings.DebugEnabled[step.Step] = step.DebugEnabled;
-
-            if (step.IsMovable)
-            {
-                settings.Steps.Add(new DimStepState(step.Step, Enabled: true));
-            }
         }
 
         foreach (ThresholdRow row in _rows)

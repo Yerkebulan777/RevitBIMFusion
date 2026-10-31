@@ -148,8 +148,6 @@ internal static class DimensionSettingsCatalog
         _ => (int)step,
     }).ToString("00");
 
-    public static bool IsMovable(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group != StageGroup.Fixed;
-
     public static bool IsRoomStep(DimStep step) => _byStep.TryGetValue(step, out StageInfo? stage) && stage.Group == StageGroup.Room;
 
     public static string GetStageLogTitle(DimStep step) => step switch

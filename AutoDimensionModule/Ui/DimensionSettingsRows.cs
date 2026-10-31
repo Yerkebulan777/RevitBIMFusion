@@ -45,7 +45,9 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Description => DimensionSettingsCatalog.GetStage(Step).Description;
 
-    public bool IsMovable => DimensionSettingsCatalog.IsMovable(Step);
+    public bool CanToggleExecution => Step is DimStep.CrossMerge or DimStep.DupRef or DimStep.Planning;
+
+    public string ExecutionTip => CanToggleExecution ? "Выполнять этап" : "Выполнение управляется группой этапов";
 
     public bool CanShow => _visibility.CanShow;
 
@@ -95,19 +97,6 @@ public sealed class StepRow : INotifyPropertyChanged
         }
     }
 
-    internal static void RestoreDefaultOrder(IList<StepRow> rows)
-    {
-        DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
-        var movable = rows.Where(static row => row.IsMovable).ToDictionary(static row => row.Step);
-        int next = 0;
-        for (int i = 0; i < rows.Count; i++)
-        {
-            if (rows[i].IsMovable)
-            {
-                rows[i] = movable[defaults.Steps[next++].Step];
-            }
-        }
-    }
 }
 
 public sealed class ThresholdRow : INotifyPropertyChanged

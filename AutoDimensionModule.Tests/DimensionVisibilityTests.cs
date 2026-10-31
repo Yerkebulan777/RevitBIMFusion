@@ -34,26 +34,13 @@ public sealed class DimensionVisibilityTests
     }
 
     [Fact]
-    public void DefaultOrderPreservesVisibilityAndRestoresExecutionDefaults()
+    public void OnlyOptionalPlanStagesCanBeToggledIndividually()
     {
-        List<DimStep> defaultOrder = [.. DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step)];
-        List<StepRow> rows = [new(DimStep.Contour, string.Empty), .. defaultOrder.Select(static step => new StepRow(step, string.Empty)), new(DimStep.DupRef, string.Empty)];
-        int finishAt = 1 + DimensionSettingsCatalog.PreparationSteps.Length;
-        rows.Insert(finishAt, new StepRow(DimStep.Finish, string.Empty));
-        StepRow lastDebug = rows.Single(static row => row.Step == DimStep.CrossMerge);
-        lastDebug.DebugEnabled = true;
-        lastDebug.Shown = true;
-        int roomStart = rows.FindIndex(static row => DimensionSettingsCatalog.IsRoomStep(row.Step));
-        (rows[roomStart], rows[roomStart + 1]) = (rows[roomStart + 1], rows[roomStart]);
-        var original = rows.ToDictionary(static row => row.Step);
-
-        StepRow.RestoreDefaultOrder(rows);
-
-        Assert.Equal(defaultOrder, rows.Where(static row => row.IsMovable).Select(static row => row.Step));
-        Assert.Equal(DimStep.Finish, rows[finishAt].Step);
-        Assert.All(rows, row => Assert.Same(original[row.Step], row));
-        Assert.True(lastDebug.DebugEnabled);
-        Assert.True(lastDebug.Shown);
+        foreach (DimStep step in Enum.GetValues<DimStep>())
+        {
+            var row = new StepRow(step, string.Empty);
+            Assert.Equal(step is DimStep.CrossMerge or DimStep.DupRef or DimStep.Planning, row.CanToggleExecution);
+        }
     }
 
     [Fact]
