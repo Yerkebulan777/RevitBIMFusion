@@ -3,9 +3,7 @@ name: rebuild-revit2023
 description: Commit all changes with a timestamp and push, then rebuild Debug.R23, launch Revit 2023 and refresh GitNexus. Use when asked to rebuild this add-in and launch Revit 2023.
 ---
 
-Commit and push come first: the pre-commit build deploys the add-in DLLs, and a running Revit 2023 locks them. Revit is launched only by the script in the last step, after the commit is saved.
-
-If Revit 2023 is open, ask the user to save documents and close it, then continue after confirmation. Other Revit versions do not block the command. Never terminate Revit forcefully.
+Order: commit and push, then check that Revit 2023 is closed, then run the script. The pre-commit build does not deploy the add-in, so an open Revit does not block the commit; the script rebuilds and deploys the DLLs, which a running Revit 2023 locks. Revit is launched only by the script in the last step.
 
 Save all repository changes, including new non-ignored files, and push them to the configured upstream branch. Invoking this skill authorizes that commit and push without extra confirmation.
 
@@ -19,6 +17,8 @@ Save all repository changes, including new non-ignored files, and push them to t
    ```
 
 4. Run `git push`. Push existing local commits even with a clean working tree. On refusal, stop: the local commit is saved; report it and do not rebuild or launch Revit. Never force-push.
+
+5. Check that Revit 2023 is closed (`Get-Process Revit` with the Revit 2023 path). If it is open, ask the user to save documents and close it, then continue after confirmation. Other Revit versions do not block the command. Never terminate Revit forcefully.
 
 Then, from the repository root, run:
 

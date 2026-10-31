@@ -21,11 +21,11 @@ public static class DimensionHelper
         {
             if (doc.IsModifiable)
             {
-                return CreateAndMoveDimension(doc, view, line, references, dimensionType, offset);
+                return CreateLinearDimension(doc, view, line, references, dimensionType, offset);
             }
 
             return TransactionHelper.CreateTransaction(doc, "Создать размер", () =>
-                CreateAndMoveDimension(doc, view, line, references, dimensionType, offset), logger: null);
+                CreateLinearDimension(doc, view, line, references, dimensionType, offset), logger: null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -60,7 +60,7 @@ public static class DimensionHelper
     }
 
 
-    private static Dimension CreateAndMoveDimension(Document doc, View view, Line line, ReferenceArray references, DimensionType? dimensionType, XYZ? offset)
+    private static Dimension CreateLinearDimension(Document doc, View view, Line line, ReferenceArray references, DimensionType? dimensionType, XYZ? offset)
     {
         Dimension dimension = dimensionType is not null
             ? doc.Create.NewDimension(view, line, references, dimensionType)
