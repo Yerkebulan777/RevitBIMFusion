@@ -1,6 +1,7 @@
 using Autodesk.Revit.UI;
 using Nice3point.Revit.Extensions.UI;
 using RevitBIMFusion.Commands.Dispatched;
+using System.Reflection;
 
 namespace RevitBIMFusion.Infrastructure.Ui;
 
@@ -43,8 +44,15 @@ internal static class RibbonPanelBuilder
         _ = dimButton.AddPushButton(typeof(AutoDimensionCopyCommand), "Copy to Floors")
             .SetToolTip("Копировать размеры на этажи: новые размеры по геометрии исходного плана. Цепочки с неоднозначной привязкой пропускаются. Существующие размеры не изменяются.");
 
-        _ = panel.AddPushButton(typeof(ElementInfoCommand), "INFO")
+        _ = panel.AddPushButton(typeof(ElementInfoCommand), "PARAMS")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Категория, тип, Id и основные параметры выбранных элементов — в буфер. Пустое выделение — выбор на виде.");
+
+        foreach (RibbonItem item in panel.GetItems())
+        {
+            // Revit's public ribbon API does not expose button width.
+            object? internalItem = typeof(RibbonItem).GetField("m_RibbonItem", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(item);
+            internalItem?.GetType().GetProperty("Width")?.SetValue(internalItem, 80d);
+        }
     }
 }
