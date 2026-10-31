@@ -69,7 +69,7 @@ internal static class PerimeterContour
 
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
-        LogContourBuild(sources, contour);
+        LogContourBuild(guidedWallSegments, sources, contour);
 
         IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.AlignToOuterFaces(
             contour.Edges,
@@ -86,10 +86,28 @@ internal static class PerimeterContour
         return ToRevitDimLines(outerEdges, view, hosts, elevation, shortCurveTolerance, traceIds);
     }
 
-    private static void LogContourBuild(IReadOnlyList<WallContourSourceSegment> sources, WallContourBuildResult contour)
+    private static void LogContourBuild(
+        IReadOnlyList<WallContourSourceSegment> walls,
+        IReadOnlyList<WallContourSourceSegment> sources,
+        WallContourBuildResult contour)
     {
+        HashSet<long> sourceIds = [.. sources.Select(static source => source.SourceId)];
         DimLineJournal.LogStageMessage(DimLineStyles.Contour,
-            "sources " + string.Join(",", sources.Select(static source => source.SourceId).Distinct().OrderBy(static id => id)));
+            "merged into sources " + string.Join(",", walls.Select(static wall => wall.SourceId).Where(id => !sourceIds.Contains(id)).Distinct().OrderBy(static id => id)));
+        foreach (WallContourSourceSegment source in sources)
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
+                "source " + source.SourceId + " " + FormatPoint(source.Start) + ".." + FormatPoint(source.End)
+                + " w=" + DimLineLogText.FormatFeetAsWholeMm(source.Width));
+        }
+
+        foreach (WallContourHangInfo hang in contour.Hangs)
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
+                "hang " + hang.SourceId + (hang.IsStartEnd ? " start " : " end ") + FormatPoint(hang.EndPoint)
+                + " nearest non-parallel " + DimLineLogText.FormatFeetAsWholeMm(hang.NearestNonParallelDistance) + " mm");
+        }
+
         if (contour.FailureReason is not null)
         {
             DimLineJournal.LogStageMessage(DimLineStyles.Contour,
@@ -102,6 +120,9 @@ internal static class PerimeterContour
                 "dropped " + string.Join(",", contour.Dropped.Select(static info => info.SourceId).Distinct()));
         }
     }
+
+    private static string FormatPoint(XYZ point)
+        => "(" + DimLineLogText.FormatFeetAsWholeMm(point.X) + "," + DimLineLogText.FormatFeetAsWholeMm(point.Y) + ")";
 
     private static WallContourBuildResult? TryStitchFallback(
         WallContourBuildResult contour,
