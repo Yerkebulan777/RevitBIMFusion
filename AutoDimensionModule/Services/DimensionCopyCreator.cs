@@ -130,16 +130,23 @@ internal static class DimensionCopyCreator
         }
 
         // Раскладка текста — после проверки привязок: текст не меняет геометрию, а отказ не отменяет размер.
+        long dimensionId = ElementIdHelper.GetRaw(created.Id);
+        string sourceText = DimensionCopyTextLog.Capture(doc, plan.Source.DimensionId);
+        string sourceGeometry = DimensionCopyTextLog.SourceGeometry(plan.Source);
+        string beforeText = DimensionCopyTextLog.Capture(doc, dimensionId);
         DimensionCopyText.Result text = DimensionCopyText.Apply(created, plan.Source.Text, line, [.. plan.Picks.Select(static pick => pick.Along)], tolerances);
-        if (text.Missed > 0)
-        {
-            logger.LogInformation(
-                "Copy {SourceId}: text layout applied {Applied}, missed {Missed}: {Detail}.",
-                plan.Source.DimensionId,
-                text.Applied,
-                text.Missed,
-                text.Detail);
-        }
+        string afterText = DimensionCopyTextLog.Capture(doc, dimensionId);
+        logger.LogInformation(
+            "Copy text {SourceId} -> {DimensionId}: text layout applied {Applied}, missed {Missed}. Source: {Source}. Source geometry: {Geometry}. Before: {Before}. Apply: {Detail}. After apply: {After}",
+            plan.Source.DimensionId,
+            dimensionId,
+            text.Applied,
+            text.Missed,
+            sourceText,
+            sourceGeometry,
+            beforeText,
+            text.Detail,
+            afterText);
 
         ExistingLinearDimensionPolicy.MarkAsAutoDimension(created);
         if (!DimensionCopyProvenance.Write(created, plan.ProvenanceKey))
@@ -147,7 +154,6 @@ internal static class DimensionCopyCreator
             return RollBack(sub, "copy provenance not written");
         }
 
-        long dimensionId = ElementIdHelper.GetRaw(created.Id);
         return sub.Commit() == TransactionStatus.Committed
             ? new Outcome(DimensionCopyStatus.Created, dimensionId, string.Empty)
             : new Outcome(DimensionCopyStatus.Rejected, 0, "subtransaction commit failed");

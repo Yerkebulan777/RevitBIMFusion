@@ -1,3 +1,4 @@
+using System.Text;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -218,6 +219,7 @@ public static class DimensionCopyCoordinator
         Document doc = target.View.Document;
         int created = 0, skipped = 0;
         var notes = new List<ReportReason>();
+        var copied = new List<(long SourceId, long DimensionId)>();
         using var transaction = new Transaction(doc, "AUTODIM Copy to Floors: " + target.View.Name);
         if (transaction.Start() != TransactionStatus.Started)
         {
@@ -257,6 +259,7 @@ public static class DimensionCopyCoordinator
                 if (outcome.Status == DimensionCopyStatus.Created)
                 {
                     created++;
+                    copied.Add((chain.Source.DimensionId, outcome.DimensionId));
                     if (chain.Source.Witnesses.Any(static witness => witness.Substituted))
                     {
                         // Значение копии может отличаться от источника: грань подменена ближайшей стеной.
@@ -309,6 +312,15 @@ public static class DimensionCopyCoordinator
 
             if (transaction.Commit() == TransactionStatus.Committed)
             {
+                // Commit уже пересчитал Revit: фиксируем фактический текст, не вызывая дополнительную регенерацию.
+                var text = new StringBuilder();
+                foreach (var copy in copied)
+                {
+                    text.AppendLine().Append("Copy text ").Append(copy.SourceId).Append(" -> ").Append(copy.DimensionId)
+                        .Append(": after view commit: ").Append(DimensionCopyTextLog.Capture(doc, copy.DimensionId));
+                }
+
+                _logger.LogInformation("Copy text view {ViewId}: final positions {Positions}", target.ViewId, text.ToString());
                 return (created, skipped, 0, notes);
             }
 
