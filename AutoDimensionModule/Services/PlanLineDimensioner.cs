@@ -316,7 +316,6 @@ internal static class PlanLineDimensioner
             dimensionLine,
             references,
             type,
-            offset: null,
             failureLogger);
         if (created is null)
         {

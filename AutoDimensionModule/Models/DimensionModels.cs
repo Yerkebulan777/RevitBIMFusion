@@ -226,24 +226,7 @@ internal sealed record DimLine(
     }
 
     internal static List<RoomRef> UnionRooms(DimLine left, DimLine right)
-    {
-        var seen = new HashSet<long>();
-        var rooms = new List<RoomRef>();
-        AddUniqueRooms(left);
-        AddUniqueRooms(right);
-        return rooms;
-
-        void AddUniqueRooms(DimLine line)
-        {
-            foreach (RoomRef room in line.Rooms)
-            {
-                if (seen.Add(ElementIdHelper.GetRaw(room.Id)))
-                {
-                    rooms.Add(room);
-                }
-            }
-        }
-    }
+        => DistinctRooms(left.Rooms.Concat(right.Rooms));
 
     internal static List<RoomRef> UnionEnteredRooms(DimLine left, DimLine right)
         => DistinctRooms(left.EnteredRooms.Concat(right.EnteredRooms));

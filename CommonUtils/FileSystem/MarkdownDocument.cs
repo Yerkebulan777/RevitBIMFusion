@@ -10,8 +10,6 @@ public sealed class MarkdownDocument
 
     public string Preamble { get; set; } = string.Empty;
 
-    public IReadOnlyList<KeyValuePair<string, string>> Sections => _sections;
-
     public static MarkdownDocument Load(string path)
         => File.Exists(path) ? Parse(File.ReadAllText(path)) : new MarkdownDocument();
 

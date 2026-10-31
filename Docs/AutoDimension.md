@@ -206,6 +206,8 @@ Settings выставляет видимость без прогона. Сост
 
 ## Критично: Revit API раскладки текста
 
+`DimensionHelper.CreateDimension(view, line, references, dimensionType, logger)` создаёт размер по готовой линии без дополнительного перемещения. Положение линии выбирается до вызова; перегрузки принимают `ReferenceArray` или `IEnumerable<Reference>`.
+
 `ExistingLinearDimensionPolicy.DeleteReplaceableDimensions` — фаза 1. У многосегментной цепочки `Dimension.TextPosition` / `IsLocked` бросают `InvalidOperationException` — читать через `DimensionSegment`. Outline сохраняемых размеров уходит в сессию раскладки; в TX Create Policy повторно не зовут.
 
 Режим **«Long без видимой выноски»** на смешанной цепочке Long/Short:

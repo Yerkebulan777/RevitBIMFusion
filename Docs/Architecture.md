@@ -4,7 +4,7 @@ Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `Aut
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 
-Инфраструктура CommonUtils: создание директорий выполняется напрямую через `Directory.CreateDirectory`. Метаданные этапов AutoDIM читаются через `DimensionSettingsCatalog.GetStage(step)`. Настройки печати PDF24 инкапсулированы в `Pdf24VirtualPrinter`.
+Инфраструктура CommonUtils: директории создаются через `Directory.CreateDirectory`; `MarkdownDocument` читает документ через `Load`/`Parse`, заменяет секции через `SetSection`, выводит через `ToString`/`Save`. Коллекция секций остаётся внутренней. Метаданные этапов AutoDIM — `DimensionSettingsCatalog.GetStage(step)`, настройки PDF24 — `Pdf24VirtualPrinter`.
 
 ## Composition Root
 
@@ -30,8 +30,8 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 ## Модули
 
 - **`DrawingExportModule`** — PDF/DWG/NWC/IFC/DATA. Алгоритм: [`Export.md`](Export.md).
-- **`WorkerBridge`** — TaskFile/ResultFile. Контракт: [`BimPluginContract.md`](BimPluginContract.md).
-- **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**) и окно настроек алгоритма. Средняя глубина до осей/граней стен и запас текста используют общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию и единицы. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
+- **`WorkerBridge`** — TaskFile/ResultFile. AUTODIM зарегистрирован в хосте через `AutoDimensionWorkerCommand`: лента и batch используют общий координатор; batch откатывает каждый вид без сохранения RVT. Протокол и запуск — [WorkerBridge AUTODIM](BimPluginContract.md#autodim), [run-autodim](../.agents/skills/run-autodim/SKILL.md).
+- **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**, **Copy to Floors**). Средняя глубина до осей/граней стен и запас текста используют общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию и единицы. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
 - **`ElementInfoModule`** — кнопка **INFO**: категория, тип, Id и основные параметры выбранных элементов в буфер; у линий — стиль и длина. Окно показывает число элементов и категории. Формат: [`ElementInfo.md`](ElementInfo.md).
 
 ## Внутренние модули AutoDIM
@@ -53,5 +53,3 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 3. Интерактив — кнопка в `RibbonPanelBuilder`. Headless — `IWorkerCommand` в `AppServices` (`WorkerCommandHandler` не править).
 
 Релиз: [`CONTRIBUTING.md`](../CONTRIBUTING.md#release-versioning--process). MSI: [`Installer/AGENTS.md`](../Installer/AGENTS.md).
-
-AUTODIM Worker: host `AutoDimensionWorkerCommand` реализует `IWorkerCommand` и вызывает `AutoDimensionModule.Core.DimensionBatch`; WorkerBridge остаётся независимым от AutoDimensionModule. Лента и batch используют общий coordinator и проверку вида; batch задаёт политику чужих размеров и путь анализа, сохраняет per-view диагностику и откатывает каждый вид. Полный протокол — [BimPluginContract.md#autodim](BimPluginContract.md#autodim). Локальный runner и навык агента — `scripts/run-autodim.ps1`, [run-autodim](../.agents/skills/run-autodim/SKILL.md); проверка протокола без Revit — `scripts/test-run-autodim.ps1`.

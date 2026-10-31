@@ -8,7 +8,7 @@ public static class DimensionHelper
 {
     private const double Epsilon = 1e-9;
 
-    public static Dimension? CreateDimension(View view, Line line, ReferenceArray references, DimensionType? dimensionType = null, XYZ? offset = null, ILogger? logger = null)
+    public static Dimension? CreateDimension(View view, Line line, ReferenceArray references, DimensionType? dimensionType = null, ILogger? logger = null)
     {
         if (view is null || line is null || references is null || references.Size < 2 || !line.IsBound || line.Length < Epsilon)
         {
@@ -21,11 +21,11 @@ public static class DimensionHelper
         {
             if (doc.IsModifiable)
             {
-                return CreateLinearDimension(doc, view, line, references, dimensionType, offset);
+                return CreateLinearDimension(doc, view, line, references, dimensionType);
             }
 
             return TransactionHelper.CreateTransaction(doc, "Создать размер", () =>
-                CreateLinearDimension(doc, view, line, references, dimensionType, offset), logger: null);
+                CreateLinearDimension(doc, view, line, references, dimensionType), logger: null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -35,7 +35,7 @@ public static class DimensionHelper
         }
     }
 
-    public static Dimension? CreateDimension(View view, Line line, IEnumerable<Reference> references, DimensionType? dimensionType = null, XYZ? offset = null, ILogger? logger = null)
+    public static Dimension? CreateDimension(View view, Line line, IEnumerable<Reference> references, DimensionType? dimensionType = null, ILogger? logger = null)
     {
         var array = new ReferenceArray();
         foreach (Reference reference in references)
@@ -46,7 +46,7 @@ public static class DimensionHelper
             }
         }
 
-        return CreateDimension(view, line, array, dimensionType, offset, logger);
+        return CreateDimension(view, line, array, dimensionType, logger);
     }
 
 
@@ -60,17 +60,8 @@ public static class DimensionHelper
     }
 
 
-    private static Dimension CreateLinearDimension(Document doc, View view, Line line, ReferenceArray references, DimensionType? dimensionType, XYZ? offset)
-    {
-        Dimension dimension = dimensionType is not null
+    private static Dimension CreateLinearDimension(Document doc, View view, Line line, ReferenceArray references, DimensionType? dimensionType)
+        => dimensionType is not null
             ? doc.Create.NewDimension(view, line, references, dimensionType)
             : doc.Create.NewDimension(view, line, references);
-
-        if (offset is not null && !offset.IsZeroLength())
-        {
-            ElementTransformUtils.MoveElement(doc, dimension.Id, offset);
-        }
-
-        return dimension;
-    }
 }

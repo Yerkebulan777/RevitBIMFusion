@@ -43,7 +43,7 @@ public static class SheetModelHelper
                 continue;
             }
 
-            string sheetName = NormalizeSheetName(viewSheet.Name);
+            string sheetName = viewSheet.Name.GetSafeFileName();
 
             if (string.IsNullOrWhiteSpace(sheetName))
             {
@@ -68,8 +68,6 @@ public static class SheetModelHelper
 
         return [.. SheetBrowserSorter.Sort(collected, item => item.Key, keys.Descending).Select(item => item.Model)];
     }
-
-    private static string NormalizeSheetName(string rawName) => rawName.GetSafeFileName().NormalizeLength();
 
     public static IEnumerable<ViewSheet> GetBrowserVisibleSheets(Document doc, BrowserOrganization organization)
     {

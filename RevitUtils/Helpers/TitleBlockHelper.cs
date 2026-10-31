@@ -6,10 +6,6 @@ namespace RevitUtils.Helpers;
 
 public static class TitleBlockHelper
 {
-    public static bool TryPrepareSheetLayout(Document doc, ViewSheet sheet, ILogger? logger, out string? failureReason)
-        => TryPrepareSheetLayout(doc, sheet, logger, out failureReason, out _);
-
-
     public static bool TryPrepareSheetLayout(
         Document doc,
         ViewSheet sheet,
