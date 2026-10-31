@@ -9,17 +9,18 @@ internal static class RoomBoundaryPipeline
 {
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
     {
-        List<Room> rooms = RoomBoundaryCollector.GetRoomsOnLevel(view);
-        DimStepState[] roomSteps = [.. settings.GetStepsInGroup(StageGroup.Room)];
-        (List<DimLine> lines, List<DimLine> perimeter) = DimensionRunProfile.MeasureDuration(
-            "Room bounds",
-            () => RoomBoundaryCollector.CollectBoundaryLines(
-                rooms,
-                view,
-                hosts,
-                roomSteps,
-                [.. perimeterLines],
-                context));
+        if (!settings.RoomsEnabled)
+        {
+            RoomBoundaryCollector.PrepareRoomGeometry(view, hosts, context);
+        }
+
+        (List<DimLine> lines, List<DimLine> perimeter) = settings.RoomsEnabled
+            ? DimensionRunProfile.MeasureDuration(
+                "Room bounds",
+                () => RoomBoundaryCollector.CollectBoundaryLines(
+                    RoomBoundaryCollector.GetRoomsOnLevel(view), view, hosts,
+                    [.. settings.GetStepsInGroup(StageGroup.Room)], [.. perimeterLines], context))
+            : ([], [.. perimeterLines]);
 
         foreach (DimStepState step in settings.GetStepsInGroup(StageGroup.Plan))
         {

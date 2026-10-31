@@ -87,11 +87,13 @@ public partial class DimensionSettingsWindow : Window
         AddFixedStage(DimStep.Planning, PlanSection, settings);
         AddFixedStage(DimStep.Creation, DimensionsSection, settings);
         AddFixedStage(DimStep.Text, DimensionsSection, settings);
+        PerimeterVisibilityBox.IsChecked = settings.PerimeterEnabled;
+        RoomVisibilityBox.IsChecked = settings.RoomsEnabled;
+        DimensionsVisibilityBox.IsChecked = settings.DimensionsEnabled;
         foreach (StepRow step in _steps)
         {
-            step.PropertyChanged += Step_PropertyChanged;
+            step.ExecutionEnabled = settings.IsGroupEnabled(step.Step);
         }
-        UpdateGroupVisibility();
     }
 
     private void AddSteps(StageGroup group, string section, DimensionAlgorithmSettings settings)
@@ -111,28 +113,10 @@ public partial class DimensionSettingsWindow : Window
         var box = (CheckBox)sender;
         string section = box == PerimeterVisibilityBox ? PerimeterSection
             : box == RoomVisibilityBox ? RoomSection : DimensionsSection;
-        StepRow.SetGroupVisibility(_steps, section, box.IsChecked == true);
-    }
-
-    private void Step_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(StepRow.Shown) or nameof(StepRow.CanShow))
+        foreach (StepRow step in _steps.Where(step => step.Section == section))
         {
-            UpdateGroupVisibility();
+            step.ExecutionEnabled = box.IsChecked == true;
         }
-    }
-
-    private void UpdateGroupVisibility()
-    {
-        UpdateGroupVisibility(PerimeterVisibilityBox, PerimeterSection);
-        UpdateGroupVisibility(RoomVisibilityBox, RoomSection);
-        UpdateGroupVisibility(DimensionsVisibilityBox, DimensionsSection);
-    }
-
-    private void UpdateGroupVisibility(CheckBox box, string section)
-    {
-        box.IsEnabled = _steps.Any(step => step.Section == section && step.CanShow);
-        box.IsChecked = StepRow.GroupVisibility(_steps, section);
     }
 
     private void AddFixedStage(DimStep step, string section, DimensionAlgorithmSettings settings)
@@ -304,6 +288,9 @@ public partial class DimensionSettingsWindow : Window
         }
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.PerimeterEnabled = PerimeterVisibilityBox.IsChecked == true;
+        settings.RoomsEnabled = RoomVisibilityBox.IsChecked == true;
+        settings.DimensionsEnabled = DimensionsVisibilityBox.IsChecked == true;
         settings.Steps.Clear();
         foreach (StepRow step in _steps)
         {

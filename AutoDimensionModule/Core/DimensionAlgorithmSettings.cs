@@ -55,6 +55,24 @@ internal sealed class DimensionAlgorithmSettings
 
     internal static bool IsAnyDebugEnabled(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
 
+    public bool PerimeterEnabled { get; set; } = true;
+
+    public bool RoomsEnabled { get; set; } = true;
+
+    public bool DimensionsEnabled { get; set; } = true;
+
+    internal bool ReplaceExistingDimensions => PerimeterEnabled && RoomsEnabled && DimensionsEnabled;
+
+    internal bool IsGroupEnabled(DimStep step) => step switch
+    {
+        DimStep.Contour or DimStep.Perim => PerimeterEnabled,
+        DimStep.Finish => RoomsEnabled,
+        DimStep.Creation or DimStep.Text => DimensionsEnabled,
+        _ when DimensionSettingsCatalog.GetStage(step).Group == StageGroup.Preparation => PerimeterEnabled,
+        _ when DimensionSettingsCatalog.GetStage(step).Group == StageGroup.Room => RoomsEnabled,
+        _ => true,
+    };
+
     public bool LineSelectionEnabled { get; set; } = true;
 
     public bool PlanningEnabled { get; set; } = true;
@@ -71,7 +89,7 @@ internal sealed class DimensionAlgorithmSettings
         DimStep[] stages = [.. DimensionSettingsCatalog.Stages.Select(static stage => stage.Step)];
         static string FormatStageNumbers(IEnumerable<DimStep> steps) =>
             string.Join(",", steps.Select(DimensionSettingsCatalog.GetStageNumber).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "none";
-        return $"Settings: disabled {FormatStageNumbers(stages.Where(step => !IsEnabled(step)))}; " +
+        return $"Settings: disabled {FormatStageNumbers(stages.Where(step => !IsEnabled(step) || !IsGroupEnabled(step)))}; " +
             $"debug {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
             $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}.";
     }
@@ -168,6 +186,12 @@ internal sealed class DimensionAlgorithmSettings
 
         ReadShown(root.Element("Shown"), settings);
         ReadDebug(root.Element("Debug"), settings);
+        if (root.Element("Groups") is { } groups)
+        {
+            settings.PerimeterEnabled = IsXmlFlagEnabled(groups, "Perimeter");
+            settings.RoomsEnabled = IsXmlFlagEnabled(groups, "Rooms");
+            settings.DimensionsEnabled = IsXmlFlagEnabled(groups, "Dimensions");
+        }
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
         if (root.Element(PlanningElement) is { } planning)
         {
@@ -225,6 +249,11 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(ResultScoreVersion), ResultScoreVersion), new XAttribute(nameof(LineScoreVersion), LineScoreVersion));
+        if (!PerimeterEnabled || !RoomsEnabled || !DimensionsEnabled)
+        {
+            root.Add(new XElement("Groups", new XAttribute("Perimeter", PerimeterEnabled),
+                new XAttribute("Rooms", RoomsEnabled), new XAttribute("Dimensions", DimensionsEnabled)));
+        }
         if (!LineSelectionEnabled)
         {
             root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));

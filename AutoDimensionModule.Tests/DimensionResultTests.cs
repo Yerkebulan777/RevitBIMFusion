@@ -18,6 +18,26 @@ public sealed class DimensionResultTests
         Assert.True(result.IsSuccess);
         Assert.Equal(complete, result.IsComplete);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoLinesNeverReportsComplete(bool existingOverlap)
+    {
+        DimensionResult result = DimensionResult.NoLines(existingOverlap);
+        Assert.True(result.IsSuccess);
+        Assert.False(result.IsComplete);
+        Assert.NotEmpty(result.Message);
+    }
+
+    [Fact]
+    public void NoCreatedDimensionsNeverReportsComplete()
+    {
+        DimensionResult result = DimensionResult.NoDimensions();
+        Assert.True(result.IsSuccess);
+        Assert.False(result.IsComplete);
+        Assert.NotEmpty(result.Message);
+    }
+
     [Fact]
     public void PartialUnresolvedIsSuccessfulRibbonResultWithoutAbort()
     {

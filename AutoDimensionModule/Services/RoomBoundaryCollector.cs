@@ -51,6 +51,21 @@ internal static class RoomBoundaryCollector
         return rooms;
     }
 
+    internal static void PrepareRoomGeometry(ViewPlan view, PlanHostSnapshot hosts, DimLineContext context)
+    {
+        using SpatialElementBoundaryOptions options = new()
+        {
+            SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
+            StoreFreeBoundaryFaces = true,
+        };
+        var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.RoomSquareMm),
+            hosts.CutElevation, [], context);
+        foreach (Room room in GetRoomsOnLevel(view))
+        {
+            _ = PrepareRoomBoundary(state, room, options);
+        }
+    }
+
 
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
         IEnumerable<Room> rooms,

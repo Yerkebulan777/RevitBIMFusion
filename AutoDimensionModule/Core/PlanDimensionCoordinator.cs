@@ -181,20 +181,37 @@ public static class PlanDimensionCoordinator
     private static DimensionResult RunDimensioningPipeline(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run,
         bool? replaceForeignDimensions)
     {
+        if (!algorithm.PerimeterEnabled && !algorithm.RoomsEnabled)
+        {
+            return new DimensionResult(true, "Группы периметра и помещений отключены; существующие размеры сохранены.") { IsComplete = false };
+        }
+
+        DimensionReferencePairs? existingPairs = null;
+        int existingCount = 0;
+        if (algorithm.DimensionsEnabled && !algorithm.ReplaceExistingDimensions)
+        {
+            if (!ExistingLinearDimensionPolicy.TryCollectReferencePairs(view, out DimensionReferencePairs pairs, out existingCount))
+            {
+                return new DimensionResult(true, "Не удалось прочитать привязки существующих размеров; новые размеры не созданы.") { IsComplete = false };
+            }
+
+            existingPairs = pairs;
+        }
+
         Document doc = view.Document;
         PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
             "Plan geometry",
             () => PlanHostSnapshot.CaptureVisibleHosts(view, run.CutZ));
         using PlanHostSnapshot snapshot = hosts;
-        IList<Element> collected = DimensionRunProfile.MeasureDuration(
-            "View elements",
-            () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories));
+        IList<Element> collected = algorithm.PerimeterEnabled
+            ? DimensionRunProfile.MeasureDuration("View elements", () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories))
+            : [];
         List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
         var traceIds = new TraceIds();
-        List<DimLine> perimeterLines = DimensionRunProfile.MeasureDuration(
-            "Perimeter",
-            () => BuildPerimeter(view, collected, hosts, thickWalls, traceIds).ToList());
-        if (perimeterLines.Count == 0)
+        List<DimLine> perimeterLines = algorithm.PerimeterEnabled
+            ? DimensionRunProfile.MeasureDuration("Perimeter", () => BuildPerimeter(view, collected, hosts, thickWalls, traceIds).ToList())
+            : [];
+        if (algorithm.PerimeterEnabled && perimeterLines.Count == 0)
         {
             return ReportFailure("No outer perimeter found.");
         }
@@ -202,13 +219,17 @@ public static class PlanDimensionCoordinator
         string failure = "Could not commit the dimension transaction.";
         LabelViewApplyResult textResult = LabelApply.SummarizeResults([], abortTransaction: false);
         int textContourLineCount = 0;
+        int createdDimensions = 0;
         bool dimensionsComplete = true;
         bool visibilityCommitted = false;
         bool textCaptured = false;
-        bool qualityComplete = true;
+        bool qualityComplete = existingCount == 0;
+        bool noLines = false;
+        bool noDimensions = false;
+        int skippedExisting = 0;
         ChainFact[] expectedMeasurements = [];
 
-        int foreign = ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view);
+        int foreign = algorithm.ReplaceExistingDimensions ? ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view) : 0;
         if (foreign > 0 && !(replaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
         {
             return ReportFailure($"Cancelled: {foreign} linear dimensions on the view are not from AUTODIM.");
@@ -224,11 +245,20 @@ public static class PlanDimensionCoordinator
                         () =>
                         {
                             DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
-                            return ExistingLinearDimensionPolicy.DeleteReplaceableDimensions(view, run.CutZ);
+                            return algorithm.ReplaceExistingDimensions
+                                ? ExistingLinearDimensionPolicy.DeleteReplaceableDimensions(view, run.CutZ)
+                                : algorithm.DimensionsEnabled ? ExistingLinearDimensionPolicy.CollectExistingOutlines(view, run.CutZ) : [];
                         }));
 
                 List<DimLine> roomLines;
                 var prepared = new Dictionary<int, PreparedDimensionReferences>();
+                bool OverlapsExisting(DimLine line)
+                {
+                    string[] references = [.. prepared[line.TraceId].Faces.Select(face =>
+                        ExistingLinearDimensionPolicy.ReferenceKey(doc, face.Reference))];
+                    return existingPairs!.Overlaps(references);
+                }
+
                 IReadOnlyDictionary<long, string> gridNotes;
                 var session = new DimensionTextLayoutSession(
                     view.Scale,
@@ -241,7 +271,7 @@ public static class PlanDimensionCoordinator
                     gridNotes = geometry.GridNotes;
                     foreach (DimStepState step in algorithm.GetStepsInGroup(StageGroup.Preparation))
                     {
-                        if (step.Enabled)
+                        if (step.Enabled && algorithm.PerimeterEnabled)
                         {
                             DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(step.Step).Title, () => geometry.LoadWalls(doc, hosts));
                             DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, perimeterLines);
@@ -255,13 +285,41 @@ public static class PlanDimensionCoordinator
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         "Room lines",
                         () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, scoring));
+                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    {
+                        noLines = true;
+                        return false;
+                    }
+
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
                         () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
+                    if (existingPairs is not null)
+                    {
+                        // shortcut: a shared pair skips the whole chain; split it when existing segments can be reused.
+                        skippedExisting += roomLines.RemoveAll(OverlapsExisting);
+                        skippedExisting += perimeterLines.RemoveAll(OverlapsExisting);
+                        if (skippedExisting > 0)
+                        {
+                            _logger.LogWarning("Existing dimensions: skipped {Count} overlapping chains.", skippedExisting);
+                        }
+
+                        if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                        {
+                            noLines = true;
+                            return false;
+                        }
+                    }
                     LogLinesFingerprint(roomLines, perimeterLines);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
                         () => DimensionPlacement.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
+                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    {
+                        noLines = true;
+                        return false;
+                    }
+
                 }
                 hosts.DropSolids();
                 DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
@@ -275,6 +333,23 @@ public static class PlanDimensionCoordinator
                     DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, roomLines, perimeterLines);
                 }
 
+                if (existingPairs is not null)
+                {
+                    int skippedAfterPlanning = roomLines.RemoveAll(OverlapsExisting) + perimeterLines.RemoveAll(OverlapsExisting);
+                    if (skippedAfterPlanning > 0)
+                    {
+                        skippedExisting += skippedAfterPlanning;
+                        planForecast = null;
+                        _logger.LogWarning("Existing dimensions: skipped {Count} chains after planning.", skippedAfterPlanning);
+                    }
+
+                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    {
+                        noLines = true;
+                        return false;
+                    }
+                }
+
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
                     {
                         DimLineJournal.DrawLines(doc, view, roomLines, traceIds, run);
@@ -283,6 +358,11 @@ public static class PlanDimensionCoordinator
                 {
                     failure = "Could not commit stage lines.";
                     return false;
+                }
+
+                if (!algorithm.DimensionsEnabled)
+                {
+                    return true;
                 }
 
                 DimensionCategoryVisibility categoryVisibility = DimensionCategoryVisibility.Capture(view, DimStyleToggle.GetDimensionsCategory(doc).Id);
@@ -299,6 +379,7 @@ public static class PlanDimensionCoordinator
                             () => DimensionPlacement.CreateDimensionsInOrder(view, placementContext, perimeterLines, roomLines));
                         expectedMeasurements = planForecast?.R0Chains ?? placement.Expected;
                         dimensionsComplete = placement.Complete;
+                        createdDimensions = placement.Created.Count;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
                         roomLines = [.. placement.Lines.Where(static line => !line.IsPerimeter)];
                         perimeterLines = [.. placement.Lines.Where(static line => line.IsPerimeter)];
@@ -308,6 +389,12 @@ public static class PlanDimensionCoordinator
                         textCaptured = DimensionRunProfile.MeasureDuration("Read dimension text", session.CaptureTextPositions);
                         return session;
                     }));
+
+                if (createdDimensions == 0)
+                {
+                    noDimensions = true;
+                    return false;
+                }
 
                 LabelLayoutResult solved = DimensionRunProfile.MeasureDuration("Find text positions", textLayout.CalculateTextLayout);
                 ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
@@ -413,7 +500,14 @@ public static class PlanDimensionCoordinator
                     && confirmedU == 0 && confirmedC == 0 && unreadText == 0 && textCaptured && dimensionsComplete;
                 if (!qualityComplete)
                 {
-                    _logger.LogWarning("Quality needs review; required measurements are preserved. Keeping dimensions with diagnostics.");
+                    if (existingCount > 0)
+                    {
+                        _logger.LogWarning("Existing dimensions are preserved but not included in the quality audit; review the result.");
+                    }
+                    else
+                    {
+                        _logger.LogWarning("Quality needs review; required measurements are preserved. Keeping dimensions with diagnostics.");
+                    }
                 }
 
                 visibilityCommitted = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
@@ -427,6 +521,11 @@ public static class PlanDimensionCoordinator
                 return true;
             }))
         {
+            if (!algorithm.DimensionsEnabled)
+            {
+                return new DimensionResult(true, "Создание размеров отключено; существующие размеры сохранены.") { IsComplete = false };
+            }
+
             if (textContourLineCount > 0)
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + textContourLineCount + ".");
@@ -436,8 +535,21 @@ public static class PlanDimensionCoordinator
             return qualityComplete ? result : result with
             {
                 IsComplete = false,
-                Message = "Размеры сохранены. Есть замечания к качеству; подробности в журнале.",
+                Message = skippedExisting > 0
+                    ? "Существующие размеры сохранены. Пересекающиеся цепочки пропущены; проверьте итоговое качество."
+                    : existingCount > 0 ? "Существующие размеры сохранены; проверьте общее качество размеров."
+                    : "Размеры сохранены. Есть замечания к качеству; подробности в журнале.",
             };
+        }
+
+        if (noLines)
+        {
+            return DimensionResult.NoLines(skippedExisting > 0);
+        }
+
+        if (noDimensions)
+        {
+            return DimensionResult.NoDimensions();
         }
 
         return ReportFailure(failure);

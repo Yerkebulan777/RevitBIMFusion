@@ -105,7 +105,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="12"/>
               </Grid.ColumnDefinitions>
-              <CheckBox IsChecked="True"
+              <CheckBox IsChecked="{Binding ExecutionEnabled}"
                         IsEnabled="False" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
               <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
                         VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
@@ -152,16 +152,16 @@
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="Видимость" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <TextBlock Text="Выполнение групп" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <CheckBox x:Name="PerimeterVisibilityBox" Content="Периметр и грани" Margin="4,0,0,8"
                       Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
-                      ToolTip="Видимость доступных слоёв группы. Сначала включите отладку этапов."/>
+                      ToolTip="Выполнять этапы периметра и граней."/>
             <CheckBox x:Name="RoomVisibilityBox" Content="Помещение" Margin="4,0,0,8"
                       Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
-                      ToolTip="Видимость доступных слоёв группы. Сначала включите отладку этапов."/>
+                      ToolTip="Выполнять этапы помещений."/>
             <CheckBox x:Name="DimensionsVisibilityBox" Content="Размеры" Margin="4,0,0,0"
                       Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
-                      ToolTip="Видимость доступных слоёв группы. Сначала включите отладку этапов."/>
+                      ToolTip="Создавать размеры и применять раскладку текста."/>
           </StackPanel>
           <StackPanel Grid.Column="2">
             <TextBlock Text="Типы размеров" FontWeight="SemiBold" Margin="0,0,0,8"/>

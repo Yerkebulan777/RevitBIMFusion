@@ -92,6 +92,51 @@ internal static class ExistingLinearDimensionPolicy
         return keptOutlines;
     }
 
+    internal static List<TextOutline> CollectExistingOutlines(View view, double cutZ)
+    {
+        var outlines = new List<TextOutline>();
+        var metrics = new DimensionTextMetrics(view.Scale);
+        foreach (Dimension dimension in CollectLinearDimensions(view))
+        {
+            CollectOutlines(dimension, cutZ, metrics, outlines);
+        }
+
+        return outlines;
+    }
+
+    internal static bool TryCollectReferencePairs(View view, out DimensionReferencePairs pairs, out int count)
+    {
+        pairs = new DimensionReferencePairs();
+        List<Dimension> dimensions = CollectLinearDimensions(view);
+        count = dimensions.Count;
+        foreach (Dimension dimension in dimensions)
+        {
+            try
+            {
+                string[] references = [.. dimension.References.Cast<Reference>().Select(reference => ReferenceKey(view.Document, reference))];
+                if (references.Length < 2)
+                {
+                    return false;
+                }
+
+                pairs.Add(references);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(ExistingLinearDimensionPolicy),
+                    $"Cannot read references of existing dimension {dimension.Id}: {ex.Message}", null);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static string ReferenceKey(Document doc, Reference reference)
+        => doc.GetElement(reference.ElementId) is Grid
+            ? "grid:" + ElementIdHelper.GetRaw(reference.ElementId)
+            : reference.ConvertToStableRepresentation(doc);
+
     private static List<Dimension> CollectLinearDimensions(View view)
     {
         Document doc = view.Document;

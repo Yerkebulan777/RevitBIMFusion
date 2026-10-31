@@ -60,42 +60,6 @@ public sealed class DimensionStepRowTests
     }
 
     [Fact]
-    public void GroupVisibilityUpdatesOnlyAvailableStagesInSelectedSection()
-    {
-        var first = new StepRow(DimStep.Contour, "perimeter") { DebugEnabled = true };
-        var second = new StepRow(DimStep.Perim, "perimeter") { DebugEnabled = true };
-        var disabled = new StepRow(DimStep.Finish, "perimeter");
-        var other = new StepRow(DimStep.Finish, "room") { DebugEnabled = true };
-        StepRow[] rows = [first, second, disabled, other];
-
-        Assert.False(StepRow.GroupVisibility(rows, "perimeter"));
-        first.Shown = true;
-        Assert.Null(StepRow.GroupVisibility(rows, "perimeter"));
-        StepRow.SetGroupVisibility(rows, "perimeter", true);
-        Assert.True(StepRow.GroupVisibility(rows, "perimeter"));
-        Assert.False(disabled.Shown);
-        Assert.False(other.Shown);
-        StepRow.SetGroupVisibility(rows, "perimeter", false);
-        Assert.False(StepRow.GroupVisibility(rows, "perimeter"));
-    }
-    [Fact]
-    public void DimensionsGroupShowsOnlyAvailableDimensionsStages()
-    {
-        var creation = new StepRow(DimStep.Creation, "dimensions") { DebugEnabled = true };
-        var text = new StepRow(DimStep.Text, "dimensions") { DebugEnabled = true };
-        var plan = new StepRow(DimStep.Dimensions, "plan") { DebugEnabled = true };
-        StepRow[] rows = [creation, text, plan];
-
-        StepRow.SetGroupVisibility(rows, "dimensions", true);
-        Assert.True(StepRow.GroupVisibility(rows, "dimensions"));
-        Assert.True(text.Shown);
-        Assert.False(creation.Shown);
-        Assert.False(plan.Shown);
-        StepRow.SetGroupVisibility(rows, "dimensions", false);
-        Assert.False(text.Shown);
-    }
-
-    [Fact]
     public void DuplicateStageExplainsFullyDuplicatedLinesAndAllowsVisibilityWithDebug()
     {
         var row = new StepRow(DimStep.DupRef, string.Empty);
