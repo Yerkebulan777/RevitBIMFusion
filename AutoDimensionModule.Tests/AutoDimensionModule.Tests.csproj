@@ -60,6 +60,7 @@
         <Compile Include="..\AutoDimensionModule\Services\PlanXyIndex.cs" Link="Services\PlanXyIndex.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterFacadePack.cs" Link="Services\PerimeterFacadePack.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PerimeterEdgeOuterFace.cs" Link="Services\PerimeterEdgeOuterFace.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\PerimeterContourStitch.cs" Link="Services\PerimeterContourStitch.cs" />
         <Compile Include="..\RevitUtils\Helpers\GridFloodFill.cs" Link="RevitUtils\GridFloodFill.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryWallProbe.cs" Link="Services\RoomBoundaryWallProbe.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionFacePick.cs" Link="Services\DimensionFacePick.cs" />

@@ -51,9 +51,11 @@ internal static class DimLineJournal
         }
     }
 
+    internal static bool IsStageLogEnabled(string section) => LogManager.IsEnabled(LogLevel.Debug) && IsSectionDebugEnabled(section);
+
     internal static void LogStageMessage(string section, string line)
     {
-        if (!LogManager.IsEnabled(LogLevel.Debug) || !IsSectionDebugEnabled(section))
+        if (!IsStageLogEnabled(section))
         {
             return;
         }

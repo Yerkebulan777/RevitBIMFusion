@@ -51,27 +51,19 @@ internal static class PerimeterContour
             MaxParallelStubSin,
             CollinearPerp);
 
+        LogContourBuild(guidedWallSegments, sources, contour);
+        bool closerOpen = contour.FailureReason is not null;
         HashSet<long> droppedIds = [.. contour.Dropped.Select(static info => info.SourceId)];
-        // Hanging walls join too: a collinear facade gap leaves both its sides out of the edges.
-        HashSet<long> blackStartIds = [.. contour.Edges
-            .Where(static edge => edge.Kind == WallContourEdgeKind.Wall)
-            .Select(static edge => edge.SourceId)
-            .Concat(contour.Hangs.Select(static hang => hang.SourceId))];
 
-        HashSet<long> excludedIds =
-        [
-            .. droppedIds,
-            .. rawColumnAxisSegments.Select(static segment => segment.SourceId),
-            .. sources.GroupBy(static segment => segment.SourceId).Where(static group => group.Count() >= 2).Select(static group => group.Key),
-        ];
-
-        List<WallContourSourceSegment> wallStitchSources =
-            [.. sources.Where(source => blackStartIds.Contains(source.SourceId) && !excludedIds.Contains(source.SourceId))];
-        contour = TryStitchFallback(contour, wallStitchSources, FacadeExtendMax) ?? contour;
+        List<WallContourSourceSegment> facadeStitchSources = PerimeterContourStitch.FacadeSources(sources, rawColumnAxisSegments, contour);
+        contour = TryStitchFallback(contour, facadeStitchSources, FacadeExtendMax) ?? contour;
 
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
-        LogContourBuild(guidedWallSegments, sources, contour);
+        if (closerOpen && contour.FailureReason is null)
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Contour, "closed by stitch fallback");
+        }
 
         IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.AlignToOuterFaces(
             contour.Edges,
@@ -93,34 +85,38 @@ internal static class PerimeterContour
         IReadOnlyList<WallContourSourceSegment> sources,
         WallContourBuildResult contour)
     {
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.Contour))
+        {
+            return;
+        }
+
         HashSet<long> sourceIds = [.. sources.Select(static source => source.SourceId)];
-        DimLineJournal.LogStageMessage(DimLineStyles.Contour,
-            "merged into sources " + string.Join(",", walls.Select(static wall => wall.SourceId).Where(id => !sourceIds.Contains(id)).Distinct().OrderBy(static id => id)));
+        Log("merged into sources " + Ids(walls.Select(static wall => wall.SourceId).Where(id => !sourceIds.Contains(id))));
         foreach (WallContourSourceSegment source in sources)
         {
-            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
-                "source " + source.SourceId + " " + FormatPoint(source.Start) + ".." + FormatPoint(source.End)
+            Log("source " + source.SourceId + " " + FormatPoint(source.Start) + ".." + FormatPoint(source.End)
                 + " w=" + DimLineLogText.FormatFeetAsWholeMm(source.Width));
         }
 
         foreach (WallContourHangInfo hang in contour.Hangs)
         {
-            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
-                "hang " + hang.SourceId + (hang.IsStartEnd ? " start " : " end ") + FormatPoint(hang.EndPoint)
+            Log("hang " + hang.SourceId + (hang.IsStartEnd ? " start " : " end ") + FormatPoint(hang.EndPoint)
                 + " nearest non-parallel " + DimLineLogText.FormatFeetAsWholeMm(hang.NearestNonParallelDistance) + " mm");
         }
 
         if (contour.FailureReason is not null)
         {
-            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
-                "open: " + contour.FailureReason + "; edges " + contour.Edges.Count + ", hangs " + contour.Hangs.Count);
+            Log("open: " + contour.FailureReason + "; edges " + contour.Edges.Count + ", hangs " + contour.Hangs.Count);
         }
 
         if (contour.Dropped.Count > 0)
         {
-            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
-                "dropped " + string.Join(",", contour.Dropped.Select(static info => info.SourceId).Distinct()));
+            Log("dropped " + Ids(contour.Dropped.Select(static info => info.SourceId)));
         }
+
+        static string Ids(IEnumerable<long> ids) => string.Join(",", ids.Distinct().OrderBy(static id => id));
+
+        static void Log(string line) => DimLineJournal.LogStageMessage(DimLineStyles.Contour, line);
     }
 
     private static string FormatPoint(XYZ point)
@@ -194,21 +190,20 @@ internal static class PerimeterContour
             if (!TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.Contour, "skip short " + edge.SourceId);
+                continue;
             }
-            else
-            {
-                RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
-                (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe, traceIds);
-                lines.Add(dimLine);
-                if (behind.Count > 0)
-                {
-                    pending.Add((lines.Count - 1, "behind", behind));
-                }
 
-                if (probeSkip.Length > 0)
-                {
-                    pending.Add((lines.Count - 1, "probe-skip", probeSkip));
-                }
+            RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
+            (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe, traceIds);
+            lines.Add(dimLine);
+            if (behind.Count > 0)
+            {
+                pending.Add((lines.Count - 1, "behind", behind));
+            }
+
+            if (probeSkip.Length > 0)
+            {
+                pending.Add((lines.Count - 1, "probe-skip", probeSkip));
             }
         }
 

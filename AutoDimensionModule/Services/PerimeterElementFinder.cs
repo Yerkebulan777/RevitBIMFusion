@@ -31,54 +31,43 @@ internal static class PerimeterElementFinder
         }
 
         GridFloodFill grid = BuildFacadeGrid(footprints, GridCellSize, cutZ);
-        HashSet<ElementId> candidates = CollectFloodCandidates(footprints, grid);
+        HashSet<ElementId> candidates = CollectFloodCandidates(footprints, grid, out Dictionary<ElementId, (double Plus, double Minus, double Axis)> evidence);
         HashSet<ElementId> floodCandidates = [.. candidates];
         IReadOnlyList<PerimeterFacadePack.Capsule> capsules = ToCapsules(footprints, cutZ);
         ExpandFacadePack(capsules, candidates);
         IReadOnlyList<WallContourSourceSegment> wallSegments = CollectWallContourSegments(footprints, capsules, candidates, grid, cutZ);
         IReadOnlyList<WallContourSourceSegment> columnAxisSegments = CollectColumnAxisSegments(elements, candidates, cutZ);
-        LogWallSelection(elements, footprints, grid, floodCandidates, candidates, wallSegments);
+        LogWallSelection(elements, footprints, evidence, floodCandidates, candidates, wallSegments);
 
         return ([.. candidates], wallSegments, columnAxisSegments, grid);
     }
 
-    // A wall id missing from every line was not in the view's element set.
+    // Lists rejected walls only: an accepted facade wall appears in none of these lines.
     private static void LogWallSelection(
         IList<Element> elements,
         IReadOnlyList<Footprint> footprints,
-        GridFloodFill grid,
+        Dictionary<ElementId, (double Plus, double Minus, double Axis)> evidence,
         HashSet<ElementId> floodCandidates,
         HashSet<ElementId> candidates,
         IReadOnlyList<WallContourSourceSegment> wallSegments)
     {
-        if (!DimLineJournal.IsDebugEnabled(DimStep.Contour))
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.Contour))
         {
             return;
         }
 
-        Log("finder walls in view " + elements.OfType<Wall>().Count());
-        Log("finder thin " + Ids(elements.OfType<Wall>().Where(BoundaryWeightResolver.IsThinWall).Select(static wall => wall.Id)));
+        List<Wall> walls = [.. elements.OfType<Wall>()];
+        Log("finder walls in view " + walls.Count);
+        Log("finder thin " + Ids(walls.Where(BoundaryWeightResolver.IsThinWall).Select(static wall => wall.Id)));
         Log("finder pack " + Ids(candidates.Where(id => !floodCandidates.Contains(id))));
 
-        var outside = new Dictionary<ElementId, (double Plus, double Minus, double Axis)>();
-        foreach (Footprint footprint in footprints)
-        {
-            if (footprint.IsColumnBox || candidates.Contains(footprint.Element.Id))
-            {
-                continue;
-            }
-
-            (double plus, double minus) = grid.MeasureOutsideLength(footprint.Start, footprint.End, footprint.HalfWidth);
-            _ = outside.TryGetValue(footprint.Element.Id, out (double Plus, double Minus, double Axis) total);
-            outside[footprint.Element.Id] = (total.Plus + plus, total.Minus + minus, total.Axis + footprint.Start.DistanceTo(footprint.End));
-        }
-
-        Log("finder not-exposed " + Ids(outside.Where(static pair => pair.Value.Plus + pair.Value.Minus <= 0).Select(static pair => pair.Key)));
-        foreach (KeyValuePair<ElementId, (double Plus, double Minus, double Axis)> pair in outside.Where(static pair => pair.Value.Plus + pair.Value.Minus > 0))
+        var rejected = evidence.Where(pair => !candidates.Contains(pair.Key)).ToList();
+        Log("finder not-exposed " + Ids(rejected.Where(static pair => pair.Value.Plus + pair.Value.Minus <= 0).Select(static pair => pair.Key)));
+        foreach (KeyValuePair<ElementId, (double Plus, double Minus, double Axis)> pair in rejected.Where(static pair => pair.Value.Plus + pair.Value.Minus > 0))
         {
             Log("finder partly-exposed " + ElementIdHelper.GetRaw(pair.Key)
-                + " outside +" + UnitManager.FootToMm(pair.Value.Plus, 0) + "/-" + UnitManager.FootToMm(pair.Value.Minus, 0)
-                + " of " + UnitManager.FootToMm(pair.Value.Axis, 0) + " mm, need " + DimensionThresholds.PerimeterMinFacadeLengthMm);
+                + " outside +" + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Plus) + "/-" + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Minus)
+                + " of " + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Axis) + " mm, need " + DimensionThresholds.PerimeterMinFacadeLengthMm);
         }
 
         HashSet<long> segmentIds = [.. wallSegments.Select(static segment => segment.SourceId)];
@@ -147,10 +136,13 @@ internal static class PerimeterElementFinder
         return grid;
     }
 
-    private static HashSet<ElementId> CollectFloodCandidates(IReadOnlyList<Footprint> footprints, GridFloodFill grid)
+    private static HashSet<ElementId> CollectFloodCandidates(
+        IReadOnlyList<Footprint> footprints,
+        GridFloodFill grid,
+        out Dictionary<ElementId, (double Plus, double Minus, double Axis)> evidence)
     {
         var candidates = new HashSet<ElementId>();
-        var evidence = new Dictionary<ElementId, (double Plus, double Minus, double Axis)>();
+        evidence = [];
 
         foreach (Footprint footprint in footprints)
         {
