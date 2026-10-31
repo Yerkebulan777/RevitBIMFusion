@@ -69,6 +69,7 @@ internal static class PerimeterContour
 
         List<WallContourSourceSegment> keptStitchSources = [.. sources.Where(source => !droppedIds.Contains(source.SourceId))];
         contour = TryStitchFallback(contour, keptStitchSources, MaxExtension) ?? contour;
+        LogContourBuild(sources, contour);
 
         IReadOnlyList<PerimeterEdgeOuterFace.OuterEdge> outerEdges = PerimeterEdgeOuterFace.AlignToOuterFaces(
             contour.Edges,
@@ -83,6 +84,23 @@ internal static class PerimeterContour
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
 
         return ToRevitDimLines(outerEdges, view, hosts, elevation, shortCurveTolerance, traceIds);
+    }
+
+    private static void LogContourBuild(IReadOnlyList<WallContourSourceSegment> sources, WallContourBuildResult contour)
+    {
+        DimLineJournal.LogStageMessage(DimLineStyles.Contour,
+            "sources " + string.Join(",", sources.Select(static source => source.SourceId).Distinct().OrderBy(static id => id)));
+        if (contour.FailureReason is not null)
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
+                "open: " + contour.FailureReason + "; edges " + contour.Edges.Count + ", hangs " + contour.Hangs.Count);
+        }
+
+        if (contour.Dropped.Count > 0)
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Contour,
+                "dropped " + string.Join(",", contour.Dropped.Select(static info => info.SourceId).Distinct()));
+        }
     }
 
     private static WallContourBuildResult? TryStitchFallback(
@@ -146,10 +164,15 @@ internal static class PerimeterContour
         {
             if (!IsParallelToWall(edge))
             {
+                DimLineJournal.LogStageMessage(DimLineStyles.Contour, "skip not-parallel " + edge.SourceId);
                 continue;
             }
 
-            if (TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
+            if (!TryCreateLine(edge.Start, edge.End, elevation, shortCurveTolerance, out Line? line))
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.Contour, "skip short " + edge.SourceId);
+            }
+            else
             {
                 RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
                 (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe, traceIds);
