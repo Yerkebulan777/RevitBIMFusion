@@ -61,41 +61,10 @@
     <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
       <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
-      <Grid Margin="6,0,6,4">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="28"/>
-          <ColumnDefinition Width="28"/>
-          <ColumnDefinition Width="28"/>
-          <ColumnDefinition Width="28"/>
-          <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-        <TextBlock Text="Вкл." Style="{StaticResource Caption}" ToolTip="Выполнять этап"/>
-        <TextBlock Grid.Column="1" Text="Отл." Style="{StaticResource Caption}" ToolTip="Отладка: линии и журнал этапа"/>
-        <TextBlock Grid.Column="2" Text="Вид." Style="{StaticResource Caption}" ToolTip="Видимость отладочного слоя"/>
-        <TextBlock Grid.Column="4" Text="Этап" Style="{StaticResource Caption}"/>
-      </Grid>
-
-      <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
-               SelectionChanged="StepList_SelectionChanged" BorderBrush="{StaticResource LineBrush}"
-               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-        <ListBox.GroupStyle>
-          <GroupStyle>
-            <GroupStyle.HeaderTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" FontWeight="SemiBold"
-                           Margin="4,4,0,1"/>
-              </DataTemplate>
-            </GroupStyle.HeaderTemplate>
-          </GroupStyle>
-        </ListBox.GroupStyle>
-        <ListBox.ItemContainerStyle>
-          <Style TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="4,1"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-          </Style>
-        </ListBox.ItemContainerStyle>
-        <ListBox.ItemTemplate>
-          <DataTemplate>
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                  BorderThickness="0,0,0,1" Padding="10,5">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="28"/>
@@ -103,27 +72,69 @@
                 <ColumnDefinition Width="28"/>
                 <ColumnDefinition Width="28"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
               </Grid.ColumnDefinitions>
-              <CheckBox IsChecked="{Binding ExecutionEnabled}"
-                        IsEnabled="False" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
-              <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
-                        VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
-              <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
-                        IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
-                        VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
-              <TextBox x:Name="StepNumber" Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
-                       IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
-                       Padding="0" VerticalContentAlignment="Center" ToolTip="Номер слоя снимка"/>
-              <TextBlock x:Name="StepName" Grid.Column="4" Text="{Binding Name}" VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis"/>
-              <Ellipse Grid.Column="5" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
-                       VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
-                       Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
+              <TextBlock Text="Вкл." Style="{StaticResource Caption}" ToolTip="Выполнять этап"/>
+              <TextBlock Grid.Column="1" Text="Отл." Style="{StaticResource Caption}" ToolTip="Отладка: линии и журнал этапа"/>
+              <TextBlock Grid.Column="2" Text="Вид." Style="{StaticResource Caption}" ToolTip="Видимость отладочного слоя"/>
+              <TextBlock Grid.Column="4" Text="Этап" Style="{StaticResource Caption}"/>
             </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+          </Border>
+
+          <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
+                   SelectionChanged="StepList_SelectionChanged" BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.GroupStyle>
+              <GroupStyle>
+                <GroupStyle.HeaderTemplate>
+                  <DataTemplate>
+                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="0,0,0,1" Padding="10,5">
+                      <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" FontWeight="SemiBold"/>
+                    </Border>
+                  </DataTemplate>
+                </GroupStyle.HeaderTemplate>
+              </GroupStyle>
+            </ListBox.GroupStyle>
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border BorderBrush="#EDEDED" BorderThickness="0,0,0,1" Padding="10,5">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="28"/>
+                      <ColumnDefinition Width="28"/>
+                      <ColumnDefinition Width="28"/>
+                      <ColumnDefinition Width="28"/>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="12"/>
+                    </Grid.ColumnDefinitions>
+                    <CheckBox IsChecked="{Binding ExecutionEnabled}"
+                              IsEnabled="False" VerticalAlignment="Center" ToolTip="Выполнять шаг"/>
+                    <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
+                              VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
+                    <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+                              IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
+                              VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
+                    <TextBox x:Name="StepNumber" Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
+                             IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
+                             Padding="0" VerticalContentAlignment="Center" ToolTip="Номер слоя снимка"/>
+                    <TextBlock x:Name="StepName" Grid.Column="4" Text="{Binding Name}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                    <Ellipse Grid.Column="5" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
+                             VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
+                             Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
 
       <DockPanel x:Name="OrderControls" Margin="0,8,0,0" LastChildFill="False">
         <Button x:Name="ButtonUp" Style="{StaticResource IconButton}" Content="▲" Click="Up_Click"
@@ -153,7 +164,7 @@
           </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="Выполнение групп" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <CheckBox x:Name="PerimeterVisibilityBox" Content="Периметр и грани" Margin="4,0,0,8"
+            <CheckBox x:Name="PerimeterVisibilityBox" Content="Периметр" Margin="4,0,0,8"
                       Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
                       ToolTip="Выполнять этапы периметра и граней."/>
             <CheckBox x:Name="RoomVisibilityBox" Content="Помещение" Margin="4,0,0,8"
