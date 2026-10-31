@@ -13,9 +13,9 @@ namespace AutoDimensionModule.Ui;
 
 public partial class DimensionSettingsWindow : Window
 {
-    private const string PerimeterSection = "ПЕРИМЕТР И ГРАНИ";
-    private const string RoomSection = "ПОМЕЩЕНИЕ · каждая комната";
-    private const string PlanSection = "ПЛАН · все помещения";
+    private const string PerimeterSection = "ПЕРИМЕТР";
+    private const string RoomSection = "ПОМЕЩЕНИЯ";
+    private const string PlanSection = "ОБРАБОТКА";
     private const string DimensionsSection = "РАЗМЕРЫ";
 
     private readonly ObservableCollection<StepRow> _steps = [];
