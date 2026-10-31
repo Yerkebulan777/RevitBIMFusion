@@ -111,11 +111,13 @@ internal readonly record struct CopyWitness(long HostId, bool IsGrid, double Alo
 internal readonly record struct CopyFacePlan(long HostId, double Along, double OffsetMin, double OffsetMax);
 
 /// <summary>
-/// Текст одного сегмента источника. Смещения текста и выноски — от Origin сегмента в XY:
-/// у копии та же XY-линия, поэтому смещение переносится без пересчёта. Null — значение не читалось.
+/// Текст одного сегмента источника. Смещения текста и выноски — в XY от середины сегмента на линии размера
+/// (середина интервала привязок номер <paramref name="Interval"/>), а не от Origin: Origin Revit не обязан быть серединой.
+/// Интервал же задаёт и пару сегмент источника → сегмент копии.
+/// Null — значение не читалось.
 /// </summary>
 internal sealed record CopySegmentText(
-    XYZ Origin,
+    int Interval,
     XYZ? TextOffset,
     XYZ? LeaderOffset,
     string Prefix,

@@ -106,43 +106,29 @@ internal static class DimensionCopyGeometry
         => Math.Min(face.OffsetMax, witness.Offset + witness.HalfSpan) - Math.Max(face.OffsetMin, witness.Offset - witness.HalfSpan);
 
     /// <summary>
-    /// Пара «сегмент источника → сегмент копии» по ближайшему Origin в XY. Порядок сегментов Revit
-    /// не гарантирует, а линия и witness совпадают, поэтому Origin (середина сегмента) однозначен.
-    /// Null — разное число сегментов или Origin без пары в допуске <paramref name="toleranceFt"/>.
+    /// Номер интервала между соседними привязками, в который попадает <paramref name="along"/>; за краями — ближайший.
+    /// Origin сегмента Revit не обязан быть его серединой, но лежит внутри сегмента.
     /// </summary>
-    internal static int[]? MatchSegmentOrigins(IReadOnlyList<XYZ> source, IReadOnlyList<XYZ> target, double toleranceFt)
+    internal static int IntervalOf(IReadOnlyList<double> sortedAlongs, double along)
     {
-        if (source.Count != target.Count || source.Count == 0)
+        int interval = 0;
+        for (int index = 1; index < sortedAlongs.Count - 1 && along >= sortedAlongs[index]; index++)
         {
-            return null;
+            interval = index;
         }
 
-        int[] map = new int[source.Count];
-        bool[] used = new bool[target.Count];
-        for (int index = 0; index < source.Count; index++)
-        {
-            int nearest = -1;
-            double nearestDistance = double.MaxValue;
-            for (int candidate = 0; candidate < target.Count; candidate++)
-            {
-                double distance = PlanarMath.DistanceXy(source[index], target[candidate]);
-                if (!used[candidate] && distance < nearestDistance)
-                {
-                    (nearest, nearestDistance) = (candidate, distance);
-                }
-            }
-
-            if (nearest < 0 || nearestDistance > toleranceFt)
-            {
-                return null;
-            }
-
-            used[nearest] = true;
-            map[index] = nearest;
-        }
-
-        return map;
+        return interval;
     }
+
+    /// <summary>Середина интервала привязок; у размера без сегментов — середина между крайними привязками.</summary>
+    internal static double IntervalMid(IReadOnlyList<double> sortedAlongs, int interval, bool whole) =>
+        whole
+            ? (sortedAlongs[0] + sortedAlongs[^1]) / 2
+            : (sortedAlongs[interval] + sortedAlongs[interval + 1]) / 2;
+
+    /// <summary>Середина сегмента на линии размера, XY.</summary>
+    internal static XYZ SegmentMid(CopyLinePlan line, IReadOnlyList<double> sortedAlongs, int interval, bool whole) =>
+        line.PointAt(IntervalMid(sortedAlongs, interval, whole));
 
     /// <summary>
     /// Центр грани witness в плане. Линия размера обычно проходит за концами стен, поэтому

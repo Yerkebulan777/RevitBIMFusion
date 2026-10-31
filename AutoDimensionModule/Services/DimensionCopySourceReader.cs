@@ -70,30 +70,33 @@ internal static class DimensionCopySourceReader
             intervals,
             DimensionCopyStatus.Ready,
             string.Empty,
-            ReadText(dimension));
+            ReadText(dimension, line, witnesses, tolerances));
     }
 
     /// <summary>
     /// Раскладка текста: по сегменту (у единичного размера — сам размер) смещения текста и выноски
-    /// от Origin и надписи. Нечитаемое свойство даёт null/пустую строку, а не отказ всей цепочки.
+    /// от середины сегмента на линии (по привязкам) и надписи. Нечитаемое свойство даёт null/пустую строку, а не отказ всей цепочки.
     /// </summary>
-    internal static CopyTextLayout? ReadText(Dimension dimension)
+    internal static CopyTextLayout? ReadText(Dimension dimension, CopyLinePlan line, IReadOnlyList<CopyWitness> witnesses, DimensionCopyTolerances tolerances)
     {
         try
         {
+            double[] alongs = [.. witnesses.Select(static witness => witness.Along).OrderBy(static along => along)];
             var segments = new List<CopySegmentText>();
             if (dimension.NumberOfSegments > 1)
             {
                 foreach (DimensionSegment segment in dimension.Segments)
                 {
                     XYZ origin = segment.Origin;
+                    int interval = DimensionCopyGeometry.IntervalOf(alongs, line.Along(origin));
+                    XYZ mid = DimensionCopyGeometry.SegmentMid(line, alongs, interval, whole: false);
                     segments.Add(new CopySegmentText(
-                        Flat(origin),
-                        OffsetFrom(origin, () => segment.TextPosition),
+                        interval,
+                        OffsetFrom(mid, () => segment.TextPosition, line, tolerances),
 #if REVIT2019
                         null,
 #else
-                        OffsetFrom(origin, () => segment.LeaderEndPosition),
+                        OffsetFrom(mid, () => segment.LeaderEndPosition, line, tolerances),
 #endif
                         segment.Prefix ?? string.Empty,
                         segment.Suffix ?? string.Empty,
@@ -105,14 +108,14 @@ internal static class DimensionCopySourceReader
                 return new CopyTextLayout(segments, null);
             }
 
-            XYZ wholeOrigin = dimension.Origin;
+            XYZ wholeMid = DimensionCopyGeometry.SegmentMid(line, alongs, 0, whole: true);
             segments.Add(new CopySegmentText(
-                Flat(wholeOrigin),
-                OffsetFrom(wholeOrigin, () => dimension.TextPosition),
+                0,
+                OffsetFrom(wholeMid, () => dimension.TextPosition, line, tolerances),
 #if REVIT2019
                 null,
 #else
-                OffsetFrom(wholeOrigin, () => dimension.LeaderEndPosition),
+                OffsetFrom(wholeMid, () => dimension.LeaderEndPosition, line, tolerances),
 #endif
                 dimension.Prefix ?? string.Empty,
                 dimension.Suffix ?? string.Empty,
@@ -131,14 +134,23 @@ internal static class DimensionCopySourceReader
         }
     }
 
-    private static XYZ Flat(XYZ point) => new(point.X, point.Y, 0);
-
-    /// <summary>XY-смещение точки от Origin; свойство, недоступное для этого размера, — null.</summary>
-    private static XYZ? OffsetFrom(XYZ origin, Func<XYZ?> read)
+    /// <summary>
+    /// XY-смещение точки от середины сегмента; свойство, недоступное для этого размера, — null.
+    /// Смещение вдоль линии в пределах TextFt обнуляется: штатный текст источника не должен читаться сдвинутым
+    /// из-за приближённых привязок.
+    /// </summary>
+    private static XYZ? OffsetFrom(XYZ mid, Func<XYZ?> read, CopyLinePlan line, DimensionCopyTolerances tolerances)
     {
         try
         {
-            return read() is XYZ point ? new XYZ(point.X - origin.X, point.Y - origin.Y, 0) : null;
+            if (read() is not XYZ point)
+            {
+                return null;
+            }
+
+            var offset = new XYZ(point.X - mid.X, point.Y - mid.Y, 0);
+            double along = offset.DotProduct(line.Direction);
+            return Math.Abs(along) <= tolerances.TextFt ? offset - (line.Direction * along) : offset;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

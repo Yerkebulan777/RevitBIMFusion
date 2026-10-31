@@ -93,27 +93,21 @@ public class DimensionCopyFaceMatchTests
     }
 
     [Fact]
-    public void SegmentOriginsMatchRegardlessOfOrder()
+    public void SegmentMidIsIntervalCentreEvenWhenOriginIsOffCentre()
     {
-        int[]? map = DimensionCopyGeometry.MatchSegmentOrigins(
-            [new XYZ(1, 0, 0), new XYZ(3, 0, 0), new XYZ(6, 0, 0)],
-            [new XYZ(6, 0, 5), new XYZ(1, 0, 5), new XYZ(3, 0, 5)],
-            _tolerances.PositionFt);
+        double[] alongs = [0, 1000, 3000];
 
-        Assert.Equal(new[] { 1, 2, 0 }, map);
+        // Origin сегмента 1000..3000 лежит у его начала, но середина — 2000.
+        int interval = DimensionCopyGeometry.IntervalOf(alongs, 1100);
+
+        Assert.Equal(1, interval);
+        Assert.Equal(2000, DimensionCopyGeometry.IntervalMid(alongs, interval, whole: false));
+        Assert.Equal(0, DimensionCopyGeometry.IntervalOf(alongs, -50));
+        Assert.Equal(1, DimensionCopyGeometry.IntervalOf(alongs, 9000));
+        Assert.Equal(1500, DimensionCopyGeometry.IntervalMid(alongs, 0, whole: true));
+        // Граница между интервалами относится к следующему; два одинаковых Along не ломают индекс.
+        Assert.Equal(1, DimensionCopyGeometry.IntervalOf(alongs, 1000));
+        Assert.Equal(0, DimensionCopyGeometry.IntervalOf([0, 1000], 600));
+        Assert.Equal(2500, DimensionCopyGeometry.IntervalMid(alongs, 1, whole: false) + 500);
     }
-
-    [Fact]
-    public void SegmentCountMismatchHasNoMap() =>
-        Assert.Null(DimensionCopyGeometry.MatchSegmentOrigins(
-            [new XYZ(1, 0, 0), new XYZ(3, 0, 0)],
-            [new XYZ(1, 0, 0)],
-            _tolerances.PositionFt));
-
-    [Fact]
-    public void FarSegmentOriginHasNoMap() =>
-        Assert.Null(DimensionCopyGeometry.MatchSegmentOrigins(
-            [new XYZ(1, 0, 0)],
-            [new XYZ(2.5, 0, 0)],
-            _tolerances.PositionFt));
 }

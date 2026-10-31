@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Перенос раскладки текста источника на созданную копию: надписи (Prefix/Suffix/Above/Below/ValueOverride),
-/// положение текста и конца выноски от Origin сегмента. Сегменты сопоставляются по Origin в XY,
+/// положение текста и конца выноски от середины сегмента (по привязкам). Сегменты сопоставляются по номеру интервала между привязками,
 /// а не по индексу: порядок Segments после NewDimension Revit не гарантирует.
 /// Best effort: несовпадение раскладки не отменяет размер, а возвращается числом пропущенных сегментов.
 /// </summary>
@@ -15,41 +15,49 @@ internal static class DimensionCopyText
 {
     internal readonly record struct Result(int Applied, int Missed, string Detail);
 
-    internal static Result Apply(Dimension created, CopyTextLayout? layout, DimensionCopyTolerances tolerances)
+    internal static Result Apply(Dimension created, CopyTextLayout? layout, CopyLinePlan line, IReadOnlyList<double> targetAlongs, DimensionCopyTolerances tolerances)
     {
         if (layout is null || layout.Segments.Count == 0)
         {
             return new Result(0, 0, "no source text");
         }
 
-        var targets = new List<(DimensionSegment? Segment, XYZ Origin)>();
-        if (created.NumberOfSegments > 1)
+        double[] alongs = [.. targetAlongs.OrderBy(static along => along)];
+        bool whole = created.NumberOfSegments <= 1;
+        int intervals = whole ? 1 : alongs.Length - 1;
+        var targets = new Dictionary<int, DimensionSegment?>();
+        if (alongs.Length >= 2 && layout.Segments.Count == intervals)
         {
-            foreach (DimensionSegment segment in created.Segments)
+            if (whole)
             {
-                targets.Add((segment, segment.Origin));
+                targets.Add(0, null);
+            }
+            else
+            {
+                foreach (DimensionSegment segment in created.Segments)
+                {
+                    // Origin лежит внутри сегмента, но не обязательно в середине: он нужен только для номера интервала.
+                    targets[DimensionCopyGeometry.IntervalOf(alongs, line.Along(segment.Origin))] = segment;
+                }
             }
         }
-        else
-        {
-            targets.Add((null, created.Origin));
-        }
 
-        // Origin — середина сегмента; witness копии совпадают в PositionFt, поэтому середина — в нём же.
-        int[]? map = DimensionCopyGeometry.MatchSegmentOrigins(
-            [.. layout.Segments.Select(static segment => segment.Origin)],
-            [.. targets.Select(static target => target.Origin)],
-            tolerances.PositionFt * 2);
-        if (map is null)
+        if (targets.Count != layout.Segments.Count)
         {
             return new Result(0, layout.Segments.Count, "segments " + targets.Count + " != " + layout.Segments.Count);
         }
 
         int applied = 0, missed = 0;
-        for (int index = 0; index < map.Length; index++)
+        foreach (CopySegmentText sourceText in layout.Segments)
         {
-            (DimensionSegment? segment, XYZ origin) = targets[map[index]];
-            if (TryApply(created, segment, origin, layout.Segments[index], tolerances))
+            if (!targets.TryGetValue(sourceText.Interval, out DimensionSegment? segment))
+            {
+                missed++;
+                continue;
+            }
+
+            XYZ mid = DimensionCopyGeometry.SegmentMid(line, alongs, sourceText.Interval, whole);
+            if (TryApply(created, segment, mid, sourceText, tolerances))
             {
                 applied++;
             }
@@ -82,7 +90,7 @@ internal static class DimensionCopyText
     private static bool TryApply(
         Dimension dimension,
         DimensionSegment? segment,
-        XYZ origin,
+        XYZ mid,
         CopySegmentText source,
         DimensionCopyTolerances tolerances)
     {
@@ -100,14 +108,14 @@ internal static class DimensionCopyText
         ok &= TrySetPoint(
             () => segment is null ? dimension.TextPosition : segment.TextPosition,
             point => SetTextPosition(dimension, segment, point),
-            origin,
+            mid,
             source.TextOffset,
             tolerances);
 #if !REVIT2019
         ok &= TrySetPoint(
             () => segment is null ? dimension.LeaderEndPosition : segment.LeaderEndPosition,
             point => SetLeaderEnd(dimension, segment, point),
-            origin,
+            mid,
             source.LeaderOffset,
             tolerances);
 #endif
@@ -133,10 +141,10 @@ internal static class DimensionCopyText
     }
 
     /// <summary>
-    /// Точка копии = Origin копии + XY-смещение источника; Z — текущий у копии (плоскость вида).
-    /// Совпадение с позицией по умолчанию в допуске — запись пропускается, текст остаётся «неперемещённым».
+    /// Точка копии = середина сегмента копии + XY-смещение источника; Z — текущий у копии (плоскость вида).
+    /// Совпадение с текущей (штатной) позицией в допуске TextFt — запись пропускается, текст остаётся «неперемещённым».
     /// </summary>
-    private static bool TrySetPoint(Func<XYZ?> read, Action<XYZ> write, XYZ origin, XYZ? offset, DimensionCopyTolerances tolerances)
+    private static bool TrySetPoint(Func<XYZ?> read, Action<XYZ> write, XYZ mid, XYZ? offset, DimensionCopyTolerances tolerances)
     {
         if (offset is null)
         {
@@ -150,8 +158,8 @@ internal static class DimensionCopyText
                 return false;
             }
 
-            XYZ wanted = new(origin.X + offset.X, origin.Y + offset.Y, current.Z);
-            if (PlanarMath.DistanceXy(current, wanted) > tolerances.PositionFt)
+            XYZ wanted = new(mid.X + offset.X, mid.Y + offset.Y, current.Z);
+            if (PlanarMath.DistanceXy(current, wanted) > tolerances.TextFt)
             {
                 write(wanted);
             }

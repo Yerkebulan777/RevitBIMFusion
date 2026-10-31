@@ -130,7 +130,7 @@ internal static class DimensionCopyCreator
         }
 
         // Раскладка текста — после проверки привязок: текст не меняет геометрию, а отказ не отменяет размер.
-        DimensionCopyText.Result text = DimensionCopyText.Apply(created, plan.Source.Text, tolerances);
+        DimensionCopyText.Result text = DimensionCopyText.Apply(created, plan.Source.Text, line, [.. plan.Picks.Select(static pick => pick.Along)], tolerances);
         if (text.Missed > 0)
         {
             logger.LogInformation(
