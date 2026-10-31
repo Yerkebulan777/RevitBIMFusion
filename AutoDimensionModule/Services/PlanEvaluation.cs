@@ -24,7 +24,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout);
     private const int CachedViewCount = 2;
 
-    private readonly Dictionary<(int Chain, int Axis, string Keep), List<LayoutLabel>> _labels = [];
+    private readonly Dictionary<(int Chain, int Axis), List<LayoutLabel>> _labels = [];
     // Входы сессии неизменны; ключ включает оси всего вида, а не только текущего куска.
     private readonly Dictionary<string, CachedView> _views = [];
     private readonly Queue<string> _viewOrder = [];
@@ -65,14 +65,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     internal HashSet<PlanMeasure> R0 => _r0.Measures;
 
-    internal PlanMeasure[] FindLostMeasures(int[] axes) => PlanCoverage.FindLostMeasures(R0, PlanCoverage.CollectMeasuredPairs(AssignReferences(chains, axes).Kept));
+    internal PlanMeasure[] FindLostMeasures(int[] axes) => PlanCoverage.FindLostMeasures(R0, PlanCoverage.CollectMeasuredPairs(GetFacts(chains, axes)));
 
-    internal double GetMaximumLabelWidthMm(int index)
-    {
-        ChainFact fact = chains[index].Fact;
-        bool[] all = [.. fact.Witnesses.Select(static _ => true)];
-        return GetLabelsAtAxis(index, 0, all).Select(static label => UnitManager.FootToMm(label.Width)).DefaultIfEmpty().Max();
-    }
+    internal double GetMaximumLabelWidthMm(int index) =>
+        GetLabelsAtAxis(index, 0).Select(static label => UnitManager.FootToMm(label.Width)).DefaultIfEmpty().Max();
 
     internal PlanScreen ScreenPlan(int[] group, int[] choice)
     {
@@ -96,22 +92,21 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         }
 
         _ledger.Start();
-        (ChainFact[] kept, bool[][] keep, int[] rank) = AssignReferences(chains, axes);
+        ChainFact[] kept = GetFacts(chains, axes);
         _ledger.Stop();
         PlanKey geometry = EvaluateGeometry(axes, kept);
 
         _build.Start();
-        int[] members = [.. Enumerable.Range(0, chains.Count).OrderBy(m => rank[m])];
         var labels = new List<LayoutLabel>();
         var obstacles = new List<IReadOnlyList<LabelQuad>>();
         var owners = new List<Chain>();
         var ownerIndex = new List<int>();
         double shift = geometry.M;
-        foreach (int m in members)
+        for (int m = 0; m < chains.Count; m++)
         {
-            foreach (LayoutLabel label in GetLabelsAtAxis(m, axes[m], keep[m]))
+            foreach (LayoutLabel label in GetLabelsAtAxis(m, axes[m]))
             {
-                labels.Add(label with { Id = labels.Count, ChainId = rank[m] });
+                labels.Add(label with { Id = labels.Count, ChainId = m });
                 obstacles.Add(chains[m].Obstacles.Frames);
                 owners.Add(chains[m]);
                 ownerIndex.Add(m);
@@ -265,16 +260,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     private static (ChainFact[] Chains, HashSet<PlanMeasure> Measures) BuildBaseline(IReadOnlyList<Chain> chains)
     {
-        ChainFact[] kept = AssignReferences(chains, new int[chains.Count]).Kept;
+        ChainFact[] kept = GetFacts(chains, new int[chains.Count]);
         return (kept, PlanCoverage.CollectMeasuredPairs(kept));
-    }
-
-    private static (ChainFact[] Kept, bool[][] Keep, int[] Rank) AssignReferences(IReadOnlyList<Chain> chains, int[] axes)
-    {
-        ChainFact[] facts = GetFacts(chains, axes);
-        int[] rank = [.. Enumerable.Range(0, chains.Count)];
-        bool[][] keep = [.. facts.Select(static fact => fact.Witnesses.Select(static _ => true).ToArray())];
-        return (facts, keep, rank);
     }
 
     // Блокеры — по первым LabelTrace.MaxRejected отказам каждой подписи.
@@ -322,15 +309,14 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return hits;
     }
 
-    private List<LayoutLabel> GetLabelsAtAxis(int chain, int axis, bool[] keep)
+    private List<LayoutLabel> GetLabelsAtAxis(int chain, int axis)
     {
-        string mask = new([.. keep.Select(static kept => kept ? '1' : '0')]);
-        if (!_labels.TryGetValue((chain, axis, mask), out List<LayoutLabel>? labels))
+        if (!_labels.TryGetValue((chain, axis), out List<LayoutLabel>? labels))
         {
             Chain item = chains[chain];
-            ChainFact fact = item.GetFactAtAxis(axis) with { Witnesses = [.. item.Fact.Witnesses.Where((_, k) => keep[k])] };
+            ChainFact fact = item.GetFactAtAxis(axis);
             labels = fact.Witnesses.Count < 2 ? [] : prepareLabels(fact, item.Metrics, item.Normal);
-            _labels.Add((chain, axis, mask), labels);
+            _labels.Add((chain, axis), labels);
         }
 
         return labels;

@@ -396,6 +396,64 @@ public sealed class LedgerSegmentationTests
         AssertCoverageAndNoDuplicates(chains, plan);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChainedOwnershipKeepsEveryDistinctMeasurement(bool coveredMiddle)
+    {
+        ChainFact[] chains =
+        [
+            Chain(0, -2000, 0, 1000, 1200),
+            Chain(1, 0, 1, coveredMiddle ? [700, 850, 1000, 1300] : [700, 1000, 1300]),
+            Chain(2, 1500, 0.5, coveredMiddle ? [0, 700, 1000, 1300, 2000] : [0, 1000, 2000]),
+        ];
+
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+
+        Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 0).References);
+        Assert.Empty(plan.Issues);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FullyCoveredChainRemovesOnlyItsDuplicateSegment(bool corners)
+    {
+        ChainFact[] chains = [Chain(0, -150, 0, 1000, 2000), Chain(1, 150, 1, 0, 1000, 2000, 4000)];
+        chains = [.. chains.Select(chain => chain with
+        {
+            Witnesses = [.. chain.Witnesses.Select(witness => witness with { IsCorner = corners })],
+        })];
+
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+
+        Assert.Equal(1, Assert.Single(plan.Pieces).Chain);
+        Assert.Equal([0, 1, 2, 3], plan.Pieces[0].References);
+        Assert.Equal(1, plan.RemovedSegments);
+        Assert.Empty(plan.Issues);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(5000)]
+    public void GridPairAndIntermediateWallKeepDistinctMeasurements(double perpMm)
+    {
+        ChainFact gridOnly = Chain(0, -150, 0, 0, 3000);
+        gridOnly = gridOnly with { Witnesses = [.. gridOnly.Witnesses.Select(witness => witness with { Host = WitnessHost.Grid })] };
+        ChainFact measured = Chain(1, perpMm, 1, 0, 1500, 3000);
+        measured = measured with { Witnesses = [measured.Witnesses[0] with { Host = WitnessHost.Grid }, measured.Witnesses[1], measured.Witnesses[2] with { Host = WitnessHost.Grid }] };
+        ChainFact[] chains = [gridOnly, measured];
+
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+
+        Assert.Equal(2, plan.Pieces.Length);
+        Assert.Equal(0, plan.RemovedSegments);
+        Assert.Empty(plan.Issues);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+
     private static ReferenceLedger.SegmentPlan BuildSegments(ChainFact[] chains, Func<int, int[], IReadOnlyList<ReferenceLedger.LedgerPiece>, DimLineScore?> score, Func<IReadOnlyList<ReferenceLedger.LedgerPiece>, PlanKey?>? evaluate = null) =>
         ReferenceLedger.BuildSegments(chains, pieces => ScorePieces(chains, pieces, score), evaluate ?? (_ => new PlanKey(0, 0, 0, 0)));
 

@@ -1,4 +1,4 @@
-﻿using AutoDimensionModule.Core;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
@@ -88,10 +88,10 @@ public sealed class LedgerPriorityTests
     {
         ChainFact first = Chain(0, -500, 0, 0, 1000, 2000) with { Score = null };
         ChainFact second = Chain(1, 500, 1, -500, 1000, 2500);
-        var placement = new ReferenceLedger.Placement([first, second]);
-        Assert.Null(placement.Owners[0][1]);
-        Assert.Null(placement.Owners[1][1]);
-        Assert.Single(placement.DescribeKeptDuplicates());
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
+        Assert.Null(owners[0][1]);
+        Assert.Null(owners[1][1]);
+        Assert.Single(DimensionAnalysis.Analyze([first, second])[0].DiagnosticDuplicates);
     }
 
     [Theory]
@@ -108,10 +108,10 @@ public sealed class LedgerPriorityTests
         chains[1] = chains[1] with { ShiftNormal = new LabelPoint(0, -1) };
         chains[2] = chains[2] with { ShiftNormal = new LabelPoint(0, -1) };
         ChainFact[] permuted = [chains[a], chains[b], chains[c]];
-        var placement = new ReferenceLedger.Placement(permuted);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners(permuted);
         for (int i = 0; i < permuted.Length; i++)
         {
-            Assert.All(placement.GetExpectedReferences(i), kept => Assert.Equal(permuted[i].DimensionId != 0, kept));
+            Assert.All(owners[i], owner => Assert.Equal(permuted[i].DimensionId != 0, owner is null));
         }
     }
 

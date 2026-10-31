@@ -30,7 +30,6 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
     private readonly Dictionary<long, Wall> _walls = [];
     private readonly Dictionary<long, Grid> _grids = [];
     private readonly List<CopyHostAxis> _wallAxes = [];
-    private readonly List<CopyHostAxis> _gridAxes = [];
     private readonly List<CopyHostAxis> _axes = [];
     private readonly PlanXyIndex _index = new(HostCellFt);
     private readonly PlanXyIndex _wallIndex = new(HostCellFt);
@@ -48,8 +47,6 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
     internal double CutZ { get; }
 
     internal IReadOnlyList<CopyHostAxis> WallAxes => _wallAxes;
-
-    internal IReadOnlyList<CopyHostAxis> GridAxes => _gridAxes;
 
     internal static DimensionCopyTargetIndex Create(ViewPlan view, double cutZ)
     {
@@ -186,7 +183,6 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
 
             long id = ElementIdHelper.GetRaw(grid.Id);
             _grids[id] = grid;
-            _gridAxes.Add(gridAxis);
             AddAxis(gridAxis);
         }
     }

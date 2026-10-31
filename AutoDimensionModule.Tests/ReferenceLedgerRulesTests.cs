@@ -95,14 +95,9 @@ public class ReferenceLedgerRulesTests
     {
         ChainFact shortPerimeter = Chain(0, -500, 10000, 0, BoundaryWeight.Insulation, 1000, 2000);
         ChainFact longPerimeter = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
-        var placement = new ReferenceLedger.Placement([shortPerimeter, longPerimeter]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([shortPerimeter, longPerimeter]);
 
-        Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
-        Assert.All(placement.DescribeKeptDuplicates(), static kept => Assert.Equal((KeepReason.Stronger, KeepReason.Stronger), (kept.Own, kept.Neighbor)));
-        placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
-        Assert.Equal([true, true], placement.GetRetainedReferences(0));
-        placement.ConfirmAcceptedReferences(0, [true, true]);
-        Assert.Equal([true, true, true, true], placement.GetRetainedReferences(1));
+        Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
     }
 
     [Theory]
@@ -152,18 +147,11 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void NoRemainingFaceRemovesLineAfterOwnerConfirmation()
+    public void EmptyRetainedMaskRemovesLine()
     {
-        ChainFact donor = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
-        ChainFact owner = Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
-        owner = Better(owner);
-        var placement = new ReferenceLedger.Placement([donor, owner]);
+        ChainFact chain = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
 
-        Assert.Equal([1, 0], placement.Order);
-        Assert.NotNull(ReferenceLedger.FindRetainedExtent(donor, placement.GetRetainedReferences(0), 500, 2500));
-        placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
-
-        Assert.Null(ReferenceLedger.FindRetainedExtent(donor, placement.GetRetainedReferences(0), 500, 2500));
+        Assert.Null(ReferenceLedger.FindRetainedExtent(chain, [false, false], 500, 2500));
     }
 
     [Fact]
@@ -172,12 +160,9 @@ public class ReferenceLedgerRulesTests
         ChainFact perimeter = Chain(0, -500, 10, 0, BoundaryWeight.Brickwork, 1000, 2000);
         ChainFact room = Chain(1, 5000, 10, 1, BoundaryWeight.Insulation, 0, 1000, 2000, 4000);
         room = room with { Witnesses = [.. room.Witnesses.Select(static w => w with { IsCorner = true })] };
-        var placement = new ReferenceLedger.Placement([perimeter, room]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([perimeter, room]);
 
-        Assert.Equal([0, 1], placement.Order);
-        Assert.Equal([true, true], placement.GetRetainedReferences(0));
-        placement.ConfirmAcceptedReferences(0, [true, true]);
-        Assert.Equal([true, true, true, true], placement.GetRetainedReferences(1));
+        Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
     }
 
     [Theory]
@@ -197,21 +182,6 @@ public class ReferenceLedgerRulesTests
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([chains[a], chains[b], chains[c]]);
 
         Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
-    }
-
-    [Fact]
-    public void ChainCoveredByNeighbourGivesAllFacesIncludingCornersAndIsDropped()
-    {
-        ChainFact small = Corners(Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 1000, 2000));
-        ChainFact large = Corners(Chain(1, 150, 10000, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000));
-        large = Better(large);
-        var placement = new ReferenceLedger.Placement([small, large]);
-
-        Assert.Equal([new LedgerOwner(1, 1), new LedgerOwner(1, 2)], placement.Owners[0]);
-        Assert.All(placement.Owners[1], static owner => Assert.Null(owner));
-        Assert.Equal([1, 0], placement.Order);
-        placement.ConfirmAcceptedReferences(1, [true, true, true, true]);
-        Assert.Null(ReferenceLedger.FindRetainedExtent(small, placement.GetRetainedReferences(0), 500, 2500));
     }
 
     [Fact]
@@ -241,57 +211,14 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
-    public void CoverNotesNameRuleThatKeepsNestedChain()
-    {
-        ChainFact small = Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
-        ChainFact large = Chain(1, 150, 10000, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
-        large = Better(large);
-        ChainFact through = small with { Witnesses = [.. small.Witnesses.Select(static witness => witness with { PerpMinMm = -1000, PerpMaxMm = 1000 })] };
-        ChainFact far = small with { PerpMm = 5000 };
-        ChainFact crossing = small with { Witnesses = [.. small.Witnesses.Select(static witness => witness with { CrossesLine = true })] };
-
-        Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([small, large]));
-        Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([through, large]));
-        Assert.Equal([(0, 1, "covered")], ReferenceLedger.DescribeChainCoverage([crossing, large]));
-        Assert.Equal([(0, 1, "not a neighbor: across 4850 mm")], ReferenceLedger.DescribeChainCoverage([far, large]));
-        ChainFact shifted = small with { Witnesses = [small.Witnesses[0] with { AlongMm = 1200 }, small.Witnesses[1]] };
-        Assert.Equal([(0, 1, "face 10@1200 at neighbor shifted along by -200 mm, across 300 mm; own: line -150, face across -100..100; neighbor: line 150, face across -100..100")], ReferenceLedger.DescribeChainCoverage([shifted, large]));
-        Assert.Equal([(0, 1, "face 10@1200 at neighbor shifted along by -200 mm, across 4850 mm, not a neighbor; own: line 5000, face across -100..100; neighbor: line 150, face across -100..100")], ReferenceLedger.DescribeChainCoverage([shifted with { PerpMm = 5000 }, large]));
-    }
-
-    [Fact]
-    public void GridOnlyChainIsDroppedOnlyWhenItsGridPairIsMeasuredElsewhere()
-    {
-        ChainFact gridOnly = Chain(0, -150, 10, 1, BoundaryWeight.Brickwork, 0, 3000) with
-        {
-            Witnesses = [new WitnessFact(0, -100, 100, 100, WitnessHost.Grid), new WitnessFact(3000, -100, 100, 200, WitnessHost.Grid)],
-        };
-        ChainFact measured = Chain(1, 5000, 10, 1, BoundaryWeight.Brickwork, 0, 1500, 3000) with
-        {
-            Witnesses = [new WitnessFact(0, 4900, 5100, 100, WitnessHost.Grid), new WitnessFact(1500, 4900, 5100, 10, WitnessHost.Along), new WitnessFact(3000, 4900, 5100, 200, WitnessHost.Grid)],
-        };
-
-        var dropped = new ReferenceLedger.Placement([gridOnly, measured]);
-        Assert.Equal([false, false], dropped.GetRetainedReferences(0, out bool isDropped));
-        Assert.True(isDropped);
-        Assert.Equal([false, false], dropped.GetExpectedReferences(0));
-        Assert.Equal([true, true, true], dropped.GetRetainedReferences(1));
-
-        var alone = new ReferenceLedger.Placement([gridOnly]);
-        Assert.Equal([true, true], alone.GetRetainedReferences(0, out bool isAloneDropped));
-        Assert.False(isAloneDropped);
-    }
-
-    [Fact]
     public void RoomEndFaceStaysWhenPerimeterDoesNotReachItsNextFace()
     {
         ChainFact room = Chain(0, 0, 10, 1, BoundaryWeight.Auxiliary, 0, 1000);
         ChainFact perimeter = Chain(1, 500, 10, 0, BoundaryWeight.Insulation, 990, 5000);
 
-        var placement = new ReferenceLedger.Placement([room, perimeter]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([room, perimeter]);
 
-        Assert.All(placement.Owners.SelectMany(static row => row), static owner => Assert.Null(owner));
-        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.EndNotCovered, KeepReason.EndNotCovered)], placement.DescribeKeptDuplicates());
+        Assert.All(owners.SelectMany(static row => row), static owner => Assert.Null(owner));
     }
 
     [Fact]
@@ -329,9 +256,11 @@ public class ReferenceLedgerRulesTests
         first = first with { Witnesses = [first.Witnesses[0], first.Witnesses[1] with { IsCorner = true }, first.Witnesses[2]] };
         second = second with { Witnesses = [second.Witnesses[0], second.Witnesses[1] with { IsCorner = true }, second.Witnesses[2]] };
 
-        var placement = new ReferenceLedger.Placement([first, second]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([first, second]);
 
-        Assert.Equal([new KeptDuplicate(0, 1, 1, KeepReason.Stronger, KeepReason.Stronger)], placement.DescribeKeptDuplicates());
+        Assert.Null(owners[0][1]);
+        Assert.Null(owners[1][1]);
+        Assert.Equal(DuplicateCause.NoOwner, Assert.Single(DimensionAnalysis.Analyze([first, second])[0].DiagnosticDuplicates).Cause);
     }
 
     private static ChainFact Better(ChainFact chain) => chain with { Score = chain.Score!.Value with { TextMargin = 0.25 } };

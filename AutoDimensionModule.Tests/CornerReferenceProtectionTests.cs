@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -22,13 +22,11 @@ public sealed class CornerReferenceProtectionTests
             [new(0, -100, 100, 3, WitnessHost.Along),
              new(1000, -100, 100, 5215024, WitnessHost.Along) { CrossesLine = crossing },
              new(3000, -100, 100, 4, WitnessHost.Along)], [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, 0.5, 1000));
-        var placement = new ReferenceLedger.Placement([donor, other]);
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([donor, other]);
 
-        placement.ConfirmAcceptedReferences(1, [true, true, true]);
-
-        Assert.Equal(corner && !crossing, placement.GetRetainedReferences(0)[0]);
-        Assert.True(placement.GetRetainedReferences(0)[1]);
-        Assert.True(placement.GetRetainedReferences(1)[1]);
+        Assert.Equal(corner && !crossing, owners[0][0] is null);
+        Assert.Null(owners[0][1]);
+        Assert.Null(owners[1][1]);
     }
 
     [Theory]
