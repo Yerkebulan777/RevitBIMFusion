@@ -1,3 +1,4 @@
+using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -13,6 +14,8 @@ namespace AutoDimensionModule.Services;
 internal static class DimensionCopyGeometry
 {
     internal readonly record struct HostMatch(int[] TargetBySource, DimensionCopyStatus Status, string Detail);
+
+    internal readonly record struct ChainGeometry(CopyLinePlan Line, IReadOnlyList<CopyWitness> Witnesses);
 
     internal static bool IsReversed(CopyLinePlan line) =>
         line.Direction.X < -DimensionCopyTolerances.SemanticEpsilon
@@ -413,6 +416,64 @@ internal static class DimensionCopyGeometry
 
         static int[] Unmatched(int count) => [.. Enumerable.Repeat(-1, count)];
     }
+
+    /// <summary>Приёмка созданной цепочки; значения читаются только после проверки линии и witness.</summary>
+    internal static (DimensionCopyStatus Status, string Detail) InspectCreatedChain(ChainGeometry planned, ChainGeometry created, Func<(IReadOnlyList<double> Segments, double? Whole)> readMeasurements, DimensionCopyTolerances tolerances)
+    {
+        bool direct = PlanarMath.DistanceXy(created.Line.Start, planned.Line.Start) <= tolerances.PositionFt
+            && PlanarMath.DistanceXy(created.Line.End, planned.Line.End) <= tolerances.PositionFt;
+        bool reversed = PlanarMath.DistanceXy(created.Line.Start, planned.Line.End) <= tolerances.PositionFt
+            && PlanarMath.DistanceXy(created.Line.End, planned.Line.Start) <= tolerances.PositionFt;
+        if (!direct && !reversed)
+        {
+            double startDelta = Math.Min(
+                PlanarMath.DistanceXy(created.Line.Start, planned.Line.Start),
+                PlanarMath.DistanceXy(created.Line.Start, planned.Line.End));
+            double endDelta = Math.Min(
+                PlanarMath.DistanceXy(created.Line.End, planned.Line.Start),
+                PlanarMath.DistanceXy(created.Line.End, planned.Line.End));
+            string detail = "created line off the source XY line by "
+                + UnitManager.FootToMm(startDelta) + "/" + UnitManager.FootToMm(endDelta) + " mm (start/end)";
+            return (DimensionCopyStatus.Rejected, detail);
+        }
+
+        // Revit не гарантирует порядок References: обе подписи упорядочиваются в координатах планируемой линии.
+        CopyChainSignature expected = Signature(planned.Line, planned.Witnesses);
+        CopyChainSignature actual = Signature(planned.Line, created.Witnesses);
+        if (!expected.HostIds.SequenceEqual(actual.HostIds))
+        {
+            string detail = "created hosts " + string.Join("/", actual.HostIds) + " != planned " + string.Join("/", expected.HostIds);
+            return (DimensionCopyStatus.Rejected, detail);
+        }
+
+        DimensionCopyStatus status = ValidateChain(expected.Alongs, actual.Alongs, tolerances, out string mismatch);
+        if (status != DimensionCopyStatus.Ready)
+        {
+            return (DimensionCopyStatus.Rejected, "created witness mismatch: " + mismatch);
+        }
+
+        (IReadOnlyList<double> reported, double? whole) = readMeasurements();
+        IReadOnlyList<double> intervals = Intervals(actual.Alongs);
+        status = ValidateMeasurements(intervals, reported, whole, tolerances, out mismatch);
+        if (status != DimensionCopyStatus.Ready)
+        {
+            // Хосты и witness уже проверены; Revit может вернуть сегменты в обратном порядке.
+            IReadOnlyList<double> backward = [.. intervals.Reverse()];
+            status = ValidateMeasurements(backward, reported, whole, tolerances, out _);
+        }
+
+        if (status == DimensionCopyStatus.Ready)
+        {
+            return (DimensionCopyStatus.Ready, string.Empty);
+        }
+
+        string measurements = $"created segments mismatch: {mismatch}; between references mm [{Mm(intervals)}]; Revit segments mm [{Mm(reported)}]; "
+            + $"source order along mm [{Mm(planned.Witnesses.Select(static witness => witness.Along))}]";
+        return (DimensionCopyStatus.SegmentMismatch, measurements);
+    }
+
+    private static string Mm(IEnumerable<double> feet) =>
+        string.Join(" / ", feet.Select(static value => UnitManager.FootToMm(value, 2).ToString("0.##", CultureInfo.InvariantCulture)));
 
     /// <summary>Количество witness, порядок, знаковые координаты и положительные интервалы.</summary>
     internal static DimensionCopyStatus ValidateChain(

@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -13,9 +12,6 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 internal static class DimensionCopyCreator
 {
-    /// <summary>Начало причины отказа по длинам сегментов: по нему отказ получает статус SegmentMismatch.</summary>
-    private const string SegmentMismatchPrefix = "created segments mismatch";
-
     /// <param name="Threw">Цепочка пропущена из-за неожиданного исключения, а не обычного отказа.</param>
     internal sealed record Outcome(DimensionCopyStatus Status, long DimensionId, string Detail, bool Threw = false);
 
@@ -127,13 +123,10 @@ internal static class DimensionCopyCreator
             return RollBack(sub, "Revit did not accept the dimension");
         }
 
-        string invalid = Inspect(view, created, plan, line, tolerances);
-        if (invalid.Length > 0)
+        var inspection = Inspect(view, created, plan, line, tolerances);
+        if (inspection.Status != DimensionCopyStatus.Ready)
         {
-            return RollBack(
-                sub,
-                invalid,
-                invalid.StartsWith(SegmentMismatchPrefix, StringComparison.Ordinal) ? DimensionCopyStatus.SegmentMismatch : DimensionCopyStatus.Rejected);
+            return RollBack(sub, inspection.Detail, inspection.Status);
         }
 
         // Раскладка текста — после проверки привязок: текст не меняет геометрию, а отказ не отменяет размер.
@@ -169,12 +162,12 @@ internal static class DimensionCopyCreator
     }
 
     /// <summary>Обратная проверка: состав ссылок, целевые хосты, порядок witness, XY линии и фактические сегменты.</summary>
-    private static string Inspect(View view, Dimension created, DimensionCopyChainPlan plan, CopyLinePlan line, DimensionCopyTolerances tolerances)
+    private static (DimensionCopyStatus Status, string Detail) Inspect(View view, Dimension created, DimensionCopyChainPlan plan, CopyLinePlan line, DimensionCopyTolerances tolerances)
     {
         view.Document.Regenerate();
         if (created.References.Size != plan.Picks.Count)
         {
-            return "references " + created.References.Size + " != " + plan.Picks.Count;
+            return (DimensionCopyStatus.Rejected, "references " + created.References.Size + " != " + plan.Picks.Count);
         }
 
         // Концы unbound-линии размера недоступны: геометрия читается тем же способом, что и у источника.
@@ -188,60 +181,17 @@ internal static class DimensionCopyCreator
             out string detail);
         if (status != DimensionCopyStatus.Ready)
         {
-            return "created geometry unreadable: " + detail;
+            return (DimensionCopyStatus.Rejected, "created geometry unreadable: " + detail);
         }
 
-        bool direct = PlanarMath.DistanceXy(createdLine.Start, line.Start) <= tolerances.PositionFt
-            && PlanarMath.DistanceXy(createdLine.End, line.End) <= tolerances.PositionFt;
-        bool reversed = PlanarMath.DistanceXy(createdLine.Start, line.End) <= tolerances.PositionFt
-            && PlanarMath.DistanceXy(createdLine.End, line.Start) <= tolerances.PositionFt;
-        if (!direct && !reversed)
-        {
-            double startDelta = Math.Min(
-                PlanarMath.DistanceXy(createdLine.Start, line.Start),
-                PlanarMath.DistanceXy(createdLine.Start, line.End));
-            double endDelta = Math.Min(
-                PlanarMath.DistanceXy(createdLine.End, line.Start),
-                PlanarMath.DistanceXy(createdLine.End, line.End));
-            return "created line off the source XY line by "
-                + UnitManager.FootToMm(startDelta) + "/" + UnitManager.FootToMm(endDelta) + " mm (start/end)";
-        }
-
-        // Порядок References после NewDimension Revit не гарантирует: Signature упорядочивает witness
-        // вдоль линии, поэтому сравнение не зависит от индексов входного массива.
-        CopyChainSignature expected = DimensionCopyGeometry.Signature(
-            line,
-            [.. plan.Picks.Select(static pick => new CopyWitness(pick.HostId, pick.IsGrid, pick.Along, pick.Offset))]);
-        CopyChainSignature actual = DimensionCopyGeometry.Signature(line, witnesses);
-        if (!expected.HostIds.SequenceEqual(actual.HostIds))
-        {
-            return "created hosts " + string.Join("/", actual.HostIds) + " != planned " + string.Join("/", expected.HostIds);
-        }
-
-        status = DimensionCopyGeometry.ValidateChain(expected.Alongs, actual.Alongs, tolerances, out detail);
-        if (status != DimensionCopyStatus.Ready)
-        {
-            return "created witness mismatch: " + detail;
-        }
-
-        ReadMeasured(created, out IReadOnlyList<double> reported, out double? whole);
-        IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(actual.Alongs);
-        status = DimensionCopyGeometry.ValidateMeasurements(intervals, reported, whole, tolerances, out detail);
-        if (status != DimensionCopyStatus.Ready)
-        {
-            // Revit отдаёт сегменты в направлении, которое может быть обратным направлению witness (на практике
-            // отказы были точным разворотом). Хосты и позиции уже проверены выше, поэтому допустим любой из двух порядков.
-            status = DimensionCopyGeometry.ValidateMeasurements([.. intervals.Reverse()], reported, whole, tolerances, out _);
-        }
-
-        return status == DimensionCopyStatus.Ready
-            ? string.Empty
-            : $"{SegmentMismatchPrefix}: {detail}; between references mm [{Mm(intervals)}]; Revit segments mm [{Mm(reported)}]; "
-                + $"source order along mm [{Mm(plan.Picks.Select(static pick => pick.Along))}]";
+        CopyWitness[] plannedWitnesses = [.. plan.Picks.Select(static pick => new CopyWitness(pick.HostId, pick.IsGrid, pick.Along, pick.Offset))];
+        var planned = new DimensionCopyGeometry.ChainGeometry(line, plannedWitnesses);
+        var actual = new DimensionCopyGeometry.ChainGeometry(createdLine, witnesses);
+        return DimensionCopyGeometry.InspectCreatedChain(planned, actual, () => ReadMeasured(created), tolerances);
     }
 
     /// <summary>Фактические сегменты размера; для двух привязок Revit возвращает единое Value.</summary>
-    private static void ReadMeasured(Dimension dimension, out IReadOnlyList<double> segments, out double? whole)
+    private static (IReadOnlyList<double> Segments, double? Whole) ReadMeasured(Dimension dimension)
     {
         var values = new List<double>();
         foreach (DimensionSegment segment in dimension.Segments)
@@ -252,22 +202,18 @@ internal static class DimensionCopyCreator
             }
         }
 
-        segments = values;
-        whole = null;
         if (values.Count > 0)
         {
-            return;
+            return (values, null);
         }
 
         try
         {
-            whole = dimension.Value;
+            return (values, dimension.Value);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {
-            whole = null;
+            return (values, null);
         }
     }
-
-    private static string Mm(IEnumerable<double> feet) => string.Join(" / ", feet.Select(DimensionCopyFaceMatcher.FormatMm));
 }

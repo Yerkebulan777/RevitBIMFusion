@@ -24,13 +24,13 @@ internal sealed class DimensionTextLayoutSession(
     private readonly Dictionary<string, PendingText> _byKey = [];
     private TextLayoutPreparation<ElementId>? _preparation;
     private string _solveCost = string.Empty;
-    private (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? _forecastLayout;
-    private ChainFact[] _forecastChains = [];
+    private LabelLayoutReuse.Forecast? _forecastLayout;
 
     internal void SetForecastLayout((LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? layout, ChainFact[] chains)
     {
-        _forecastLayout = layout;
-        _forecastChains = chains;
+        _forecastLayout = layout is { } forecast
+            ? new LabelLayoutReuse.Forecast(forecast.Labels, forecast.Obstacles, forecast.TraceIds, forecast.Result, chains)
+            : null;
     }
 
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
@@ -181,8 +181,9 @@ internal sealed class DimensionTextLayoutSession(
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
         if (_forecastLayout is { } forecast)
         {
-            LabelLayoutResult? reused = LabelLayoutReuse.TryReuse(forecast.Labels, forecast.Obstacles, forecast.Result, labels, obstacles);
-            if (reused is not null && MatchesForecastChains(forecast.TraceIds))
+            var actual = new LabelLayoutReuse.Actual(labels, obstacles, _created.Count, ReadAcceptedMeasurements, ReadLabelTraceIds);
+            var attempt = LabelLayoutReuse.TryReuseForecast(forecast, actual);
+            if (attempt.Layout is { } reused)
             {
                 _solveCost = "reused forecast";
                 LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), "Text layout: reused verified forecast.", null);
@@ -190,8 +191,8 @@ internal sealed class DimensionTextLayoutSession(
             }
 
             LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession),
-                reused is null ? "Text layout: forecast inputs changed; recalculating."
-                    : "Text layout: forecast references changed; recalculating.", null);
+                attempt.InputsMatch ? "Text layout: forecast references changed; recalculating."
+                    : "Text layout: forecast inputs changed; recalculating.", null);
         }
         (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
@@ -199,31 +200,10 @@ internal sealed class DimensionTextLayoutSession(
         return result;
     }
 
-    private bool MatchesForecastChains(IReadOnlyList<int> traces)
+    private IEnumerable<int?> ReadLabelTraceIds()
     {
-        if (traces.Count != _pending.Count || _created.Count != _forecastChains.Length
-            || _forecastChains.Select(static chain => chain.TraceId).Distinct().Count() != _forecastChains.Length)
-        {
-            return false;
-        }
-
-        (ChainFact[] accepted, int unread) = ReadAcceptedMeasurements();
-        if (unread != 0 || accepted.Length != _forecastChains.Length)
-        {
-            return false;
-        }
-
-        for (int i = 0; i < accepted.Length; i++)
-        {
-            ChainFact before = _forecastChains[i], after = accepted[i];
-            if (before.TraceId != after.TraceId || !before.Witnesses.OrderBy(static w => w.AlongMm).SequenceEqual(after.Witnesses.OrderBy(static w => w.AlongMm)))
-            {
-                return false;
-            }
-        }
-
         var byDimension = _created.ToDictionary(static chain => chain.Dimension.Id, static chain => chain.Landed?.TraceId ?? 0);
-        return _pending.Select((pending, i) => byDimension.TryGetValue(pending.Dimension.Id, out int trace) && trace == traces[i]).All(static match => match);
+        return _pending.Select(pending => byDimension.TryGetValue(pending.Dimension.Id, out int trace) ? (int?)trace : null);
     }
 
     private static string DescribeLayoutCost(long obstacleHits, long placedChecks, long candidates, int roomQueries, double roomMs) =>
