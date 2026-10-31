@@ -221,9 +221,8 @@ public static class PlanDimensionCoordinator
         int textContourLineCount = 0;
         int createdDimensions = 0;
         bool dimensionsComplete = true;
-        bool visibilityCommitted = false;
         bool textCaptured = false;
-        bool qualityComplete = existingCount == 0;
+        DimensionResult? completedResult = null;
         bool noLines = false;
         bool noDimensions = false;
         int skippedExisting = 0;
@@ -330,6 +329,7 @@ public static class PlanDimensionCoordinator
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
                 }
                 PlanVerification.Forecast? planForecast = null;
+                PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {
                     (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0, ConflictReport forecastConflicts) = DimensionRunProfile.MeasureDuration(
@@ -408,7 +408,7 @@ public static class PlanDimensionCoordinator
                 {
                     ChainFact[] landed = [.. textLayout.Landed];
                     PlanVerification.Creation comparison = PlanVerification.CompareCreation(planForecast, landed, solved, factConflicts);
-                    qualityComplete &= !comparison.Regressed && comparison.OnlyForecast.Length == 0 && comparison.OnlyFact.Length == 0;
+                    creationCheck = comparison;
                     _logger.LogInformation(
                         "Placement check: forecast U {ForecastU}, C {ForecastC}, labels {ForecastLabels}, R0 {ForecastR0}; actual U {FactU}, C {FactC}, labels {FactLabels}, R0 {FactR0}{Regress}.",
                         expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length, comparison.Coverage,
@@ -501,10 +501,10 @@ public static class PlanDimensionCoordinator
 
                 PlanKey baseline = planForecast?.Key ?? new PlanKey(solved.UnresolvedCount, factConflicts.Pairs.Length, required, measurements.X);
                 var appliedFact = new PlanVerification.Applied(confirmedU, confirmedC, unreadText, false);
-                PlanVerification.ApplyCheck appliedCheck = PlanVerification.CompareApply(baseline, appliedFact);
-                qualityComplete &= !appliedCheck.Regressed && measurements.X <= baseline.X && measurements.D == 1
-                    && confirmedU == 0 && confirmedC == 0 && unreadText == 0 && textCaptured && dimensionsComplete;
-                if (!qualityComplete)
+                var completion = PlanVerification.CompleteRun(creationCheck, baseline, appliedFact, measurements,
+                    new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting));
+                completedResult = completion.Result;
+                if (!completion.QualityComplete)
                 {
                     if (existingCount > 0)
                     {
@@ -516,7 +516,7 @@ public static class PlanDimensionCoordinator
                     }
                 }
 
-                visibilityCommitted = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
+                bool visibilityCommitted = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
                     categoryVisibility.Restore());
                 if (!visibilityCommitted)
                 {
@@ -537,15 +537,7 @@ public static class PlanDimensionCoordinator
                 DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + textContourLineCount + ".");
             }
 
-            DimensionResult result = DimensionResult.FromLayout(textResult, dimensionsComplete, visibilityCommitted, textCaptured);
-            return qualityComplete ? result : result with
-            {
-                IsComplete = false,
-                Message = skippedExisting > 0
-                    ? "Существующие размеры сохранены. Пересекающиеся цепочки пропущены; проверьте итоговое качество."
-                    : existingCount > 0 ? "Существующие размеры сохранены; проверьте общее качество размеров."
-                    : "Размеры сохранены. Есть замечания к качеству; подробности в журнале.",
-            };
+            return completedResult!;
         }
 
         if (noLines)

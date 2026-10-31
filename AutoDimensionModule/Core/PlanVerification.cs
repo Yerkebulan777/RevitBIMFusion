@@ -33,6 +33,25 @@ internal static class PlanVerification
         internal bool MustRollback => Lost.Length > 0 || Unread > 0;
     }
 
+    internal sealed record CompletionState(LabelViewApplyResult Layout, bool DimensionsComplete, bool TextCaptured, int ExistingCount, int SkippedExisting);
+
+    internal static (bool QualityComplete, DimensionResult Result) CompleteRun(Creation? creation, PlanKey baseline, Applied actual, Measurements measurements, CompletionState state)
+    {
+        bool qualityComplete = state.ExistingCount == 0
+            && (creation is null || (!creation.Regressed && creation.OnlyForecast.Length == 0 && creation.OnlyFact.Length == 0))
+            && !CompareApply(baseline, actual).Regressed && measurements.X <= baseline.X && measurements.D == 1
+            && actual.U == 0 && actual.C == 0 && actual.Unread == 0 && state.TextCaptured && state.DimensionsComplete;
+        DimensionResult result = DimensionResult.FromLayout(state.Layout, state.DimensionsComplete, visibilityCommitted: true, textCaptured: state.TextCaptured);
+        return (qualityComplete, qualityComplete ? result : result with
+        {
+            IsComplete = false,
+            Message = state.SkippedExisting > 0
+                ? "Существующие размеры сохранены. Пересекающиеся цепочки пропущены; проверьте итоговое качество."
+                : state.ExistingCount > 0 ? "Существующие размеры сохранены; проверьте общее качество размеров."
+                : "Размеры сохранены. Есть замечания к качеству; подробности в журнале.",
+        });
+    }
+
     internal static Creation CompareCreation(Forecast forecast, ChainFact[] landed, LabelLayoutResult solved, ConflictReport fact)
     {
         HashSet<PlanMeasure> baseline = PlanCoverage.CollectMeasuredPairs(forecast.R0Chains);
