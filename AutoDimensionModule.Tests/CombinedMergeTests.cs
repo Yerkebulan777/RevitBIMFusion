@@ -33,6 +33,7 @@ public sealed class CombinedMergeTests
         DimLineJournal.Lines.Clear();
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), Line(3, 0, 1000, 1500)], Context(references));
         Assert.Single(merged);
+        // The collinear #1+#3 has the larger line + pair total.
         Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 
@@ -72,7 +73,7 @@ public sealed class CombinedMergeTests
     }
 
     [Fact]
-    public void CrowdedMergeCandidateFailsLineMinimum()
+    public void CrowdingCountsInLineMinimum()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100);
         DimLine perpendicular = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(300), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1000), [])
@@ -85,13 +86,14 @@ public sealed class CombinedMergeTests
         // Alone, the candidate is not crowded by its own two sources.
         DimLine alone = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
         Assert.Equal(0, alone.Score!.Value.Crowding);
-        DimensionThresholds.MergeLineMinScore = alone.Score!.Value.Total - 0.5;
+        DimensionThresholds.MergeLineMinScore = alone.Score!.Value.GateTotal - 0.5;
         Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
 
-        // A perpendicular line 300 mm from the label centre (crowd 0.9) pushes the same candidate below the minimum.
+        // A perpendicular line 300 mm from the label centre (crowd 0.9) crowds the candidate, and crowding is
+        // subtracted in the line minimum like any other coefficient, so the merge is refused.
         DimLineJournal.Lines.Clear();
         Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context()).Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("line-score") && text.Contains("crowd="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" stay line-score") && text.Contains(" - crowd="));
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());

@@ -143,7 +143,7 @@ internal sealed record DimLine(
     internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
         => this with
         {
-            WallAxisGapMm = PlanWallAxes.MeasureAxisGapMm(Span, walls),
+            WallAxisGapMm = PlanWallAxes.MeasureMeanAxisGapMm(Span, walls),
             ScoreGapMm = PlanWallAxes.MeasureFaceGapMm(Span, walls),
         };
 

@@ -18,21 +18,14 @@ public sealed class MergeReachScoreTests
     [InlineData(4)]
     [InlineData(5)]
     [InlineData(6)]
-    public void ContinuationCountAddsNoBonusAndIndistinguishablePartnersKeepParents(int continuations)
+    public void ContinuationCountAddsNoBonusAndIndistinguishablePartnersStillMerge(int continuations)
     {
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         List<DimLine> result = RoomLineMerger.MergeAcrossRooms(Enumerable.Range(1, continuations + 2).Select(id => Line(id, 0)).ToArray(),
             Context(new DimensionReferenceCounter { PackingResult = line => F(line, 1) }));
-        Assert.Equal(continuations == 0 ? 1 : continuations + 2, result.Count);
-        if (continuations == 0)
-        {
-            Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
-        }
-        else
-        {
-            Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("→"));
-        }
+        Assert.Single(result);
+        Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("ReachShare") || text.Contains(" reach "));
     }
 
@@ -87,7 +80,7 @@ public sealed class MergeReachScoreTests
         Assert.DoesNotContain("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
     [Fact]
-    public void EqualPartnersWithPreferredNormalDoNotUseTraceId()
+    public void EqualPartnersWithPreferredNormalMergeWithoutUsingTraceId()
     {
         using var pairMin = new PairMinScoreScope();
         var references = new DimensionReferenceCounter
@@ -95,7 +88,7 @@ public sealed class MergeReachScoreTests
             PackingResult = line => F(line, line.OwnBoundaryElementIds.Any(id => id.Value == 2) ? 1 : 0),
         };
         DimLineJournal.Lines.Clear();
-        Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(3, 0), Line(2, 0, -1)], Context(references)).Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("→"));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(3, 0), Line(2, 0, -1)], Context(references)));
+        Assert.Contains(2L, merged.OwnBoundaryElementIds.Select(id => id.Value));
     }
 }

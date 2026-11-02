@@ -317,7 +317,7 @@ internal static class RoomMergePair
     private static int ChooseOpposingShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
-        return PlanWallAxes.MeasureAxisGapMm(middle.Reversed, walls) > PlanWallAxes.MeasureAxisGapMm(middle, walls) ? -1 : 1;
+        return PlanWallAxes.MeasureMeanAxisGapMm(middle.Reversed, walls) > PlanWallAxes.MeasureMeanAxisGapMm(middle, walls) ? -1 : 1;
     }
 
     private static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)

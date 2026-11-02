@@ -35,16 +35,15 @@ public sealed class ResultScoreTests
     }
 
     [Theory]
-    [InlineData(2.49, 7, 0, "line-score")]
-    [InlineData(5, 3.49, 5, "pair-score")]
-    [InlineData(5, 7, 1.49, "merge-score")]
-    [InlineData(2.5, 3.5, 1.5, null)]
-    public void EachScorePassesItsOwnHalfCoefficientMinimum(double lineTotal, double pairTotal, double mergeTotal, string? rejection)
+    [InlineData(2.49, 7, "line-score")]
+    [InlineData(5, 3.49, "pair-score")]
+    [InlineData(2.5, 3.5, null)]
+    public void EachScorePassesItsOwnMinimum(double lineTotal, double pairTotal, string? rejection)
     {
         using var minimums = PairMinScoreScope.Legacy();
         var line = new DimLineScore(lineTotal, 0, 0, 0, CollisionCount: 5);
         var pair = new DimPairScore(pairTotal, 0, 0);
-        string? why = RoomLineMerger.GetScoreRejectionReason(line with { Length = mergeTotal }, pair);
+        string? why = RoomLineMerger.GetScoreRejectionReason(line, pair);
         if (rejection is null)
         {
             Assert.Null(why);

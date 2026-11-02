@@ -1,14 +1,18 @@
 using System.Globalization;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels)
+internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels, IReadOnlyList<PlanEvaluation.Chain>? depthBaseline = null)
 {
     internal sealed record Chain(ChainFact Fact, LabelMetrics Metrics, LabelPoint Normal, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
+        internal DimLine? Source { get; init; }
+        internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = [];
+
         internal double CalculateShiftRows(int axis) => Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm;
 
         internal double CalculateShiftMm(int axis) => Sign * (AxesMm[axis] - AxesMm[0]);
@@ -37,6 +41,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
 
     private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = BuildBaseline(chains);
+    private readonly DimLine[] _depthSources = [.. (depthBaseline ?? chains).Select(static chain => chain.Source).OfType<DimLine>()];
+    private readonly Dictionary<int, Chain> _depthByTrace = (depthBaseline ?? chains).Where(static chain => chain.Source is not null).ToDictionary(static chain => chain.Source!.TraceId);
 
     internal string Times => $"faces {FormatNumber(_ledger.Elapsed.TotalMilliseconds)}, labels {FormatNumber(_build.Elapsed.TotalMilliseconds)}, " +
         $"crossings {FormatNumber(_crossings.Elapsed.TotalMilliseconds)}, layout {FormatNumber(_layout.Elapsed.TotalMilliseconds)}, conflicts {FormatNumber(_conflicts.Elapsed.TotalMilliseconds)}";
@@ -236,7 +242,70 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int coverage = R0.Count(measures.Contains);
         _ledger.Stop();
         double shift = chains.Select((chain, i) => chain.CalculateShiftRows(axes[i])).Sum();
-        return new PlanKey(0, 0, coverage, crossings, M: shift, D: segments == 0 ? 1 : -1);
+        return new PlanKey(0, 0, coverage, crossings, M: shift, D: segments == 0 ? 1 : -1)
+        {
+            HasDepthViolation = HasInsufficientDepth(axes),
+        };
+    }
+
+    private bool HasInsufficientDepth(int[] axes)
+    {
+        if (chains.All(static chain => chain.Source is null) || depthBaseline is null && axes.All(static axis => axis == 0))
+        {
+            return false;
+        }
+
+        var selected = new List<DimLine>(_depthSources.Length);
+        for (int i = 0; i < chains.Count; i++)
+        {
+            if (chains[i].Source is not DimLine source)
+            {
+                continue;
+            }
+            double shiftMm = chains[i].CalculateShiftMm(axes[i]);
+            selected.Add(source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(shiftMm) });
+        }
+
+        int selectedIndex = 0;
+        for (int i = 0; i < chains.Count; i++)
+        {
+            Chain chain = chains[i];
+            if (chain.Source is not DimLine source)
+            {
+                continue;
+            }
+            DimLine positioned = selected[selectedIndex++];
+            bool hadSource = _depthByTrace.TryGetValue(source.TraceId, out Chain? original);
+            DimLine before = original?.Source ?? source;
+            double shiftMm = UnitManager.FootToMm(positioned.ProjectInto(before).PerpOffset - before.PerpOffset);
+            if (Math.Abs(shiftMm) < 1e-6)
+            {
+                shiftMm = 0;
+            }
+            double side = shiftMm < 0 ? -1 : 1;
+            double minDepthMm = DimensionThresholds.ResolveRoomOffsetMm(side * before.ShiftNormal.X, side * before.ShiftNormal.Y) + chain.RowPitchMm / 2;
+            if (hadSource && shiftMm == 0)
+            {
+                int beforeDepthMm = PlanWallAxes.MeasureShiftDepthMm(before, chain.ShiftObstacles, _depthSources);
+                minDepthMm = Math.Min(minDepthMm, beforeDepthMm);
+            }
+            else if (shiftMm != 0)
+            {
+                DimLine toward = shiftMm < 0 ? before with { ShiftNormal = before.ShiftNormal.Negate(), PerpOffset = -before.PerpOffset } : before;
+                int initialDepthMm = PlanWallAxes.MeasureShiftDepthMm(toward, chain.ShiftObstacles, selected);
+                if (Math.Abs(shiftMm) >= initialDepthMm)
+                {
+                    return true;
+                }
+            }
+
+            int depthMm = PlanWallAxes.MeasureShiftDepthMm(before, chain.ShiftObstacles, selected, shiftMm);
+            if (depthMm < minDepthMm)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private (int X, int Segments) GetGeometryPair(int a, int b, int[] axes, ChainFact[] facts)

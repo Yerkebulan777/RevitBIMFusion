@@ -64,7 +64,7 @@ internal static class RoomLineMerger
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
             "Factors (higher is better): line g=front gap o=own wall a=area c=center d=density k=collisions Proportion=clearance ratio Length=length TextMargin=text margin crowd=crowding penalty DensityRows=rows (not in total); "
             + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements) Unique=unique result faces WallBetween=walls between Duplicates=duplicate faces and segments (included once); best total first, upper bounds d=1 k=1 TextMargin=1 crowd=0 Unique=1; "
-            + "stay reasons: offset=distance between parallel lines over limit, gap=ends further apart than limit, wall=no shared wall axis, line-score/pair-score/merge-score=score below minimum, upper-bound=pruned by optimistic bound; a line row shows count per reason and the nearest miss");
+            + "stay reasons: offset=distance between parallel lines over limit, gap=ends further apart than limit, wall=no shared wall axis, pair-score/line-score=score below minimum, upper-bound=pruned by optimistic bound; a line row shows count per reason and the nearest miss");
         var counts = new MergeCounts(exhaustive);
         while (FindBestMerge(lines, context, counts) is JoinOption best)
         {
@@ -113,24 +113,14 @@ internal static class RoomLineMerger
 
         var options = new List<JoinOption>();
         double maximum = double.NegativeInfinity;
-        int selectedCount = -1;
-        JoinOption? selected = null;
         while (queue.Count > 0)
         {
             (double negativeBound, int i) = queue.Min;
+            // The bound is above any skipped total, so a candidate below the tie band of the best can never win or tie.
             if (!counts.Exhaustive && -negativeBound < maximum - DimensionThresholds.DimLineScoreTieShare)
             {
-                if (selectedCount != options.Count)
-                {
-                    selected = SelectBestMerge(options);
-                    selectedCount = options.Count;
-                }
-
-                if (selected is JoinOption proved && -negativeBound < proved.Total - DimensionThresholds.DimLineScoreTieShare)
-                {
-                    counts.Pruned += queue.Count;
-                    break;
-                }
+                counts.Pruned += queue.Count;
+                break;
             }
 
             queue.Remove(queue.Min);
@@ -153,7 +143,7 @@ internal static class RoomLineMerger
             }
         }
 
-        return selectedCount == options.Count ? selected : SelectBestMerge(options);
+        return SelectBestMerge(options);
     }
 
     private static List<MergeCandidate> BuildMergeCandidates(List<DimLine> lines, DimLineContext context, PlanXyIndex index, SupportUsage supports, MergeCounts counts)
@@ -373,12 +363,6 @@ internal static class RoomLineMerger
 
     internal static string? GetScoreRejectionReason(DimLineScore line, DimPairScore pair)
     {
-        double lineMin = DimensionThresholds.MergeLineMinScore;
-        if (line.Total < lineMin)
-        {
-            return "line-score " + DimLineScore.FormatValue(line.Total) + "<" + DimLineScore.FormatValue(lineMin) + " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.Total) + " pair " + pair.FormatFactors();
-        }
-
         double pairMin = DimensionThresholds.MergePairMinScore;
         double pairTotal = pair.Total;
         if (pairTotal < pairMin)
@@ -387,11 +371,10 @@ internal static class RoomLineMerger
                 + (pair.Inputs is null ? string.Empty : " inputs: " + pair.Inputs);
         }
 
-        double mergeMin = DimensionThresholds.MergeResultMinScore;
-        double result = line.TextMargin + line.Proportion + line.Length;
-        if (result < mergeMin)
+        double lineMin = DimensionThresholds.MergeLineMinScore;
+        if (line.GateTotal < lineMin)
         {
-            return "merge-score " + DimLineScore.FormatValue(result) + "<" + DimLineScore.FormatValue(mergeMin) + " " + line.FormatFactors() + " pair " + pair.FormatFactors();
+            return "line-score " + DimLineScore.FormatValue(line.GateTotal) + "<" + DimLineScore.FormatValue(lineMin) + " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.GateTotal) + " (k not counted) pair " + pair.FormatFactors();
         }
 
         return null;
@@ -451,32 +434,15 @@ internal static class RoomLineMerger
         public double Total => Score.Total + Pair.Total;
     }
 
+    // Winner = largest line + pair score. Options within DimLineScoreTieShare of it are equal: the shift normal decides, then the lowest result geometry (independent of input order), then the first by index.
     private static JoinOption? SelectBestMerge(List<JoinOption> options)
     {
-        var pairs = new List<JoinOption>();
-        foreach (IGrouping<(int Head, int Partner), JoinOption> positions in options.GroupBy(static option => (option.Head, option.Partner)))
+        List<JoinOption> tied = BestByTotal(options, static option => option.Total);
+        if (tied.Count == 0)
         {
-            List<JoinOption> winners = BestScoreAndNormal(positions.ToList());
-            if (winners.Count == 1)
-            {
-                pairs.Add(winners[0]);
-            }
+            return null;
         }
 
-        List<JoinOption> tied = BestScoreAndNormal(pairs);
-        // Even disjoint ties can change one another's Common, Unique and Crowding after merging.
-        return tied.Count == 1 ? tied[0] : null;
-    }
-
-    private static List<JoinOption> BestScoreAndNormal(List<JoinOption> options)
-    {
-        if (options.Count == 0)
-        {
-            return [];
-        }
-
-        double maximum = options.Max(static option => option.Total);
-        List<JoinOption> tied = [.. options.Where(option => maximum - option.Total < DimensionThresholds.DimLineScoreTieShare || option.Total == maximum)];
         XYZ normal = tied[0].Line.ShiftNormal;
         foreach (JoinOption option in tied)
         {
@@ -486,7 +452,25 @@ internal static class RoomLineMerger
             }
         }
 
-        return [.. tied.Where(option => DimLine.CompareShiftDirection(option.Line.ShiftNormal, normal) == 0)];
+        return tied
+            .Where(option => DimLine.CompareShiftDirection(option.Line.ShiftNormal, normal) == 0)
+            .OrderBy(static option => option.Line.PerpOffset)
+            .ThenBy(static option => option.Line.AlongMin)
+            .ThenBy(static option => option.Line.AlongMax)
+            .ThenBy(static option => option.Head)
+            .ThenBy(static option => option.Partner)
+            .First();
+    }
+
+    internal static List<T> BestByTotal<T>(IReadOnlyList<T> items, Func<T, double> total)
+    {
+        if (items.Count == 0)
+        {
+            return [];
+        }
+
+        double best = items.Max(total);
+        return [.. items.Where(item => best - total(item) < DimensionThresholds.DimLineScoreTieShare || total(item) == best)];
     }
 
     private static List<DimLine> MergeFixedPoint(

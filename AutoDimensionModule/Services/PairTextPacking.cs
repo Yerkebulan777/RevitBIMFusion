@@ -31,10 +31,9 @@ internal sealed class PairTextPacking
     private int[] _edgeSteps = [];
     private int _textCount;
     private double _halfPitch;
-    private readonly MeanDepthProfile _depthProfile = new();
     private readonly List<MeanDepthProfile.Span> _depthBoundary = [];
 
-    private readonly record struct DepthBand(double Min, double Max, double TextMin, double TextMax, double OpenDepth);
+    private readonly record struct DepthBand(double Min, double Max, double OpenDepth);
 
     internal Result EvaluateAvailableSpace(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters)
     {
@@ -146,7 +145,7 @@ internal sealed class PairTextPacking
             {
                 double shift = LabelLayoutConfig.CalculateAlongOffset(step, metrics.Height, alongPitch);
                 double delta = Math.Sign(_edgeSteps[k]) * (shift - firstShift);
-                var band = new DepthBand(start + delta, end + delta, textStart + delta, textEnd + delta, limit);
+                var band = new DepthBand(start + delta, end + delta, limit);
                 (double current, Segment? obstacle) = MeasureClearance(boundary, frame, band);
 
                 if (current > best)
@@ -286,7 +285,7 @@ internal sealed class PairTextPacking
     private (double Depth, Segment? Obstacle) MeasureClearance(IReadOnlyList<Segment> boundary, Frame frame, DepthBand band)
     {
         _depthBoundary.Clear();
-        double perpendicularSlope = Math.Tan(VectorHelper.ParallelAngle);
+        double parallelSlope = Math.Tan(VectorHelper.ParallelAngle);
         for (int i = 0; i < boundary.Count; i++)
         {
             Segment segment = boundary[i];
@@ -294,19 +293,9 @@ internal sealed class PairTextPacking
             double u2 = segment.End.Dot(frame.Along);
             double v1 = segment.Start.Dot(frame.Normal) - frame.Offset;
             double v2 = segment.End.Dot(frame.Normal) - frame.Offset;
-            if (Math.Max(v1, v2) <= Tolerance || Math.Max(u1, u2) < band.Min || Math.Min(u1, u2) > band.Max)
+            if (Math.Abs(v2 - v1) >= Math.Abs(u2 - u1) * parallelSlope
+                || Math.Max(v1, v2) <= Tolerance || Math.Max(u1, u2) < band.Min || Math.Min(u1, u2) > band.Max)
             {
-                continue;
-            }
-
-            if (Math.Abs(u2 - u1) <= Tolerance + Math.Abs(v2 - v1) * perpendicularSlope)
-            {
-                if (Math.Max(u1, u2) >= band.TextMin && Math.Min(u1, u2) <= band.TextMax)
-                {
-                    double depth = Math.Max(0, Math.Min(v1, v2));
-                    _depthBoundary.Add(new(band.TextMin, band.TextMax, depth, depth, i));
-                }
-
                 continue;
             }
 
@@ -334,7 +323,8 @@ internal sealed class PairTextPacking
             }
         }
 
-        var result = _depthProfile.MeasureMeanDepth(_depthBoundary, band.Min, band.Max, band.OpenDepth);
+        double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
+        var result = MeanDepthProfile.MeasureMeanDepth(_depthBoundary, band.Min, band.Max, band.OpenDepth, probeStep);
         Segment? obstacle = result.Obstacle < 0 ? null : boundary[result.Obstacle];
         return (result.Depth, obstacle);
     }

@@ -144,16 +144,15 @@ public class DimLineScoreTests
     [Theory]
     [InlineData(2.49, 0, 7, "line-score 2.49<2.5 g=2.49 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total) short 0.01")]
     [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 short 0.01")]
-    [InlineData(2.5, 1.49, 7, "merge-score 1.49<1.5 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.49 + TextMargin=0; DensityRows=0 (not in total)")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]
-    public void MergeScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
+    public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
     {
         using var minimums = PairMinScoreScope.Legacy();
         DimLineScore score = new DimLineScore(gap, 0, 0, 0, CollisionCount: 5) with { Length = length };
         DimPairScore pairScore = Pair(proximity: pair);
-        // line-score и merge-score дописывают факторы пары; pair-score печатает их сам.
-        string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " pair " + pairScore.FormatFactors();
+        // line-score дописывает факторы пары; pair-score печатает их сам.
+        string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " (k not counted) pair " + pairScore.FormatFactors();
         Assert.Equal(expected, RoomLineMerger.GetScoreRejectionReason(score, pairScore));
     }
 
@@ -166,26 +165,47 @@ public class DimLineScoreTests
         Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
 
     [Theory]
-    [InlineData(3000, 3000, 0.5)]
-    [InlineData(3000, 4242.640687119285, 0.8601050226)]
+    [InlineData(3000, 3000, 0.5000000000)]
+    [InlineData(3000, 4242.640687119285, 0.1285924103)]
     [InlineData(4854.101966249685, 3000, 1)]
-    [InlineData(3000, 4854.101966249685, 1)]
-    [InlineData(3000, 6000, 0.7797899548)]
-    [InlineData(6000, 3000, 0.7797899548)]
-    [InlineData(3000, 9000, 0.3584940857)]
+    [InlineData(3000, 4854.101966249685, 0.0625)]
+    [InlineData(3000, 6000, 0.0161127861)]
+    [InlineData(6000, 3000, 0.8741968859)]
+    [InlineData(3000, 9000, 0.0005694407)]
     [InlineData(0, 3000, 0)]
     [InlineData(3000, 0, 0)]
     [InlineData(-1, 3000, 0)]
-    [InlineData(1, 2.618033988749895, 0.5)]
-    [InlineData(2.618033988749895, 1, 0.5)]
-    [InlineData(1, 4.23606797749979, 0)]
-    [InlineData(4.23606797749979, 1, 0)]
-    [InlineData(1, 10, 0)]
+    [InlineData(1, 2.618033988749895, 0.0019531250)]
+    [InlineData(2.618033988749895, 1, 0.5000000000)]
+    [InlineData(1, 4.23606797749979, 0.0000152588)]
     public void ProportionScoresGoldenDivisionOfWallDistances(double forward, double backward, double expected) =>
         Assert.Equal(expected, DimLineScore.ProportionShare(forward, backward), 9);
 
     [Fact]
-    public void MergeTotalAndFactorsIncludeProportionAndLength()
+    public void ProportionIsContinuousWithIntermediateValuesAroundGoldenRatio()
+    {
+        double golden = 1.6180339887498949;
+        double previous = DimLineScore.ProportionShare(1000, 1000);
+        // Rises strictly up to the golden ratio, falls strictly after it; never jumps to 0 or 1.
+        foreach (double ratio in new[] { 1.1, 1.25, 1.4, 1.5, 1.6 })
+        {
+            double share = DimLineScore.ProportionShare(ratio * 1000, 1000);
+            Assert.InRange(share, previous + 1e-6, 1 - 1e-6);
+            previous = share;
+        }
+
+        Assert.Equal(1, DimLineScore.ProportionShare(golden * 1000, 1000), 9);
+        previous = 1;
+        foreach (double ratio in new[] { 1.7, 2, 2.6, 3.2, 4.2, 8 })
+        {
+            double share = DimLineScore.ProportionShare(ratio * 1000, 1000);
+            Assert.InRange(share, 1e-9, previous - 1e-6);
+            previous = share;
+        }
+    }
+
+    [Fact]
+    public void GateTotalAndFactorsIncludeProportionAndLength()
     {
         DimLineScore merge = new DimLineScore(0, 0, 0, double.PositiveInfinity) with { Proportion = 0.5, Length = 0.5 };
         Assert.Equal(3, merge.Total, 9);
@@ -213,10 +233,10 @@ public class DimLineScoreTests
     [InlineData(1)]
     [InlineData(304.8)]
     [InlineData(1000)]
-    public void ProportionIsIndependentOfUnitsAndWallSide(double scale)
+    public void ProportionIsIndependentOfUnitsAndSensitiveToShiftSide(double scale)
     {
-        Assert.Equal(0.9212958691, DimLineScore.ProportionShare(1.5 * scale, scale), 9);
-        Assert.Equal(0.9212958691, DimLineScore.ProportionShare(scale, 1.5 * scale), 9);
+        Assert.Equal(0.9829722808, DimLineScore.ProportionShare(1.5 * scale, scale), 9);
+        Assert.Equal(0.0950516635, DimLineScore.ProportionShare(scale, 1.5 * scale), 9);
     }
 
     [Fact]

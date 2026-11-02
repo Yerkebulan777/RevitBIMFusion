@@ -7,14 +7,14 @@ namespace AutoDimensionModule.Tests;
 public sealed class WallMeanDepthTests
 {
     [Theory]
-    [InlineData(0, 1, 1676, 1829)]
-    [InlineData(2.8, 1, 1676, 1829)]
-    [InlineData(4.985, 0.03, 1824, 1977)]
-    [InlineData(9, 1, 1676, 1829)]
-    [InlineData(9, 2, 1676, 1829)]
-    [InlineData(-1, 2, 1676, 1829)]
+    [InlineData(0, 1, 1829, 1981)]
+    [InlineData(2.8, 1, 1829, 1981)]
+    [InlineData(4.985, 0.03, 1321, 1473)]
+    [InlineData(9, 1, 1829, 1981)]
+    [InlineData(9, 2, 1829, 1981)]
+    [InlineData(-1, 2, 1829, 1981)]
     [InlineData(0, 10, 305, 457)]
-    public void NearWallContributesOnlyItsOverlapLength(double start, double length, int expectedFace, int expectedAxis)
+    public void NearWallContributesOnlyAtHitProbes(double start, double length, int expectedFace, int expectedAxis)
     {
         RoomLineCornerJoin.AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0);
         PlanWallAxes.Axis near = new(new XYZ(start, 1.5, 0), XYZ.BasisX, length, 0.5);
@@ -38,8 +38,8 @@ public sealed class WallMeanDepthTests
         PlanWallAxes.Axis Wall(double start, double length, double depth) => new(along * start + normal * (8 + depth), along, length, 0);
         PlanWallAxes.Axis[] walls = [Wall(20, 10, 6), Wall(22, 4, 2), Wall(24, 4, 1), Wall(20, 10, -1)];
 
-        Assert.Equal(975, PlanWallAxes.MeasureFaceGapMm(line, walls));
-        Assert.Equal(975, PlanWallAxes.MeasureMeanAxisGapMm(line, Enumerable.Reverse(walls).ToArray()));
+        Assert.Equal(1321, PlanWallAxes.MeasureFaceGapMm(line, walls));
+        Assert.Equal(1321, PlanWallAxes.MeasureMeanAxisGapMm(line, Enumerable.Reverse(walls).ToArray()));
     }
 
     [Fact]

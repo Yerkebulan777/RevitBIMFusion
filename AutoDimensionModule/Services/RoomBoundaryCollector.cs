@@ -127,7 +127,7 @@ internal static class RoomBoundaryCollector
                     DimensionThresholds.ContourCollinearPerpMm,
                     DimensionThresholds.ContourCollinearPerpMm);
             case DimStep.Offset:
-                return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.GapWalls);
+                return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.ShiftObstacles);
             case DimStep.Extend:
                 return RoomLineWallExtender.ExtendLinesToWallsAndGrids(lines, state.Grids, state.Context);
             case DimStep.SmallRoom:

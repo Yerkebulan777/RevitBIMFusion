@@ -12,7 +12,7 @@ public sealed class LazyMergeQueueTests
     [Fact]
     public void ZeroTieMarginStillIncludesExactBest()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         double saved = DimensionThresholds.DimLineScoreTieShare;
         DimensionThresholds.DimLineScoreTieShare = 0;
         try
@@ -30,7 +30,7 @@ public sealed class LazyMergeQueueTests
     [Fact]
     public void DuplicatesContributeToPairMinimumExactlyOnce()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4);
         var pair = new DimPairScore(1, 1, 1) { Duplicates = 1 };
         Assert.Equal(4, pair.Total);
         Assert.Null(RoomLineMerger.GetScoreRejectionReason(default, pair));
@@ -53,41 +53,42 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void EqualPartnersWithEqualNormalsStayUnmergedRegardlessOfInputOrder()
+    public void EqualPartnersStillMergeRegardlessOfInputOrder()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 0), MergeAxisScoreTests.Line(3, 0)];
-        Assert.Equal(3, RoomLineMerger.MergeAcrossRooms(lines, MergeAxisScoreTests.Context(new())).Count);
-        Assert.Equal(3, RoomLineMerger.MergeAcrossRooms(lines.AsEnumerable().Reverse().ToArray(), MergeAxisScoreTests.Context(new())).Count);
+        Assert.Single(RoomLineMerger.MergeAcrossRooms(lines, MergeAxisScoreTests.Context(new())));
+        Assert.Single(RoomLineMerger.MergeAcrossRooms(lines.AsEnumerable().Reverse().ToArray(), MergeAxisScoreTests.Context(new())));
     }
 
     [Fact]
-    public void EqualAxesWithEqualNormalsKeepParentsInBothInputOrders()
+    public void EqualAxesWithEqualNormalsMergeAtTheSamePositionInBothInputOrders()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 100)];
         var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
-        Assert.Equal(2, RoomLineMerger.MergeAcrossRooms(lines, MergeAxisScoreTests.Context(references)).Count);
-        Assert.Equal(2, RoomLineMerger.MergeAcrossRooms(lines.AsEnumerable().Reverse().ToArray(), MergeAxisScoreTests.Context(references)).Count);
+        DimLine forward = Assert.Single(RoomLineMerger.MergeAcrossRooms(lines, MergeAxisScoreTests.Context(references)));
+        DimLine backward = Assert.Single(RoomLineMerger.MergeAcrossRooms(lines.AsEnumerable().Reverse().ToArray(), MergeAxisScoreTests.Context(references)));
+        Assert.Equal(forward.PerpOffset, backward.PerpOffset);
     }
 
     [Fact]
-    public void IndependentEqualPairsDoNotUseEnumerationOrderAsATieBreak()
+    public void IndependentEqualPairsMergeInAnyEnumerationOrder()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine a = MergeAxisScoreTests.Line(1, 0);
         DimLine b = MergeAxisScoreTests.Line(2, 0);
         DimLine c = MergeAxisScoreTests.Line(3, 0) with { AlongMin = 100, AlongMax = 100 + a.Length };
         DimLine d = c with { TraceId = 4, OwnBoundaryElementIds = [new ElementId(4)] };
         var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
-        Assert.Equal(4, RoomLineMerger.MergeAcrossRooms([a, b, c, d], MergeAxisScoreTests.Context(references)).Count);
-        Assert.Equal(4, RoomLineMerger.MergeAcrossRoomsExhaustively([d, c, b, a], MergeAxisScoreTests.Context(references)).Count);
+        Assert.Equal(2, RoomLineMerger.MergeAcrossRoomsExhaustively([d, c, b, a], MergeAxisScoreTests.Context(references)).Count);
+        Assert.Equal(2, RoomLineMerger.MergeAcrossRooms([a, b, c, d], MergeAxisScoreTests.Context(references)).Count);
     }
 
     [Fact]
     public void ProvedLoserSkipsHeavyWorkUntilTheNextMutation()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine a = MergeAxisScoreTests.Line(1, 0, length: 10000) with { Rooms = [new(new ElementId(100), 1, XYZ.Zero)] };
         DimLine b = a with { TraceId = 2, OwnBoundaryElementIds = [new ElementId(2)] };
         DimLine c = MergeAxisScoreTests.Line(3, 0, length: 1000) with { AlongMin = 100, AlongMax = 100 + MergeAxisScoreTests.Mm(1000), Rooms = [new(new ElementId(200), 10000, XYZ.Zero)] };
@@ -114,12 +115,11 @@ public sealed class LazyMergeQueueTests
     }
 
     [Theory]
-    [InlineData(10, -100, -100)]
-    [InlineData(-100, 10, -100)]
-    [InlineData(-100, -100, 4)]
-    public void EachImpossibleMinimumSkipsHeavyMergedMeasurements(double lineMin, double pairMin, double resultMin)
+    [InlineData(10, -100)]
+    [InlineData(-100, 10)]
+    public void EachImpossibleMinimumSkipsHeavyMergedMeasurements(double lineMin, double pairMin)
     {
-        using var minimums = new PairMinScoreScope(lineMin, pairMin, resultMin);
+        using var minimums = new PairMinScoreScope(lineMin, pairMin);
         int measured = 0;
         var references = new DimensionReferenceCounter
         {
@@ -139,7 +139,7 @@ public sealed class LazyMergeQueueTests
     [Fact]
     public void GoldenAxisBetweenParentsCompetesByFullScore()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
         PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0, length: 4000), MergeAxisScoreTests.Line(2, 2000, length: 4000)];
@@ -155,7 +155,7 @@ public sealed class LazyMergeQueueTests
     [Fact]
     public void LazyQueueMatchesFullGreedyEnumerationAfterEveryMerge()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, resultMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         var random = new Random(713);
         for (int sample = 0; sample < 30; sample++)
         {
@@ -175,12 +175,12 @@ public sealed class LazyMergeQueueTests
     }
 
     [Theory]
-    [InlineData(-100, -100, -100)]
-    [InlineData(4, 4, 1)]
-    [InlineData(5, 6, 2)]
-    public void LazyQueueMatchesFullScheduleWithChangingSharedSupportsAndWalls(double lineMin, double pairMin, double resultMin)
+    [InlineData(-100, -100)]
+    [InlineData(3, 3)]
+    [InlineData(5, 6)]
+    public void LazyQueueMatchesFullScheduleWithChangingSharedSupportsAndWalls(double lineMin, double pairMin)
     {
-        using var minimums = new PairMinScoreScope(lineMin, pairMin, resultMin);
+        using var minimums = new PairMinScoreScope(lineMin, pairMin);
         var random = new Random(951);
         PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
         PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];

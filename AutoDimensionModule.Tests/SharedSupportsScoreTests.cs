@@ -119,7 +119,7 @@ public sealed class SharedSupportsScoreTests
     }
 
     [Fact]
-    public void BonusCountsInPairMinimumWithoutCompensatingForBadMergeResult()
+    public void BonusCountsInPairMinimum()
     {
         using var minimums = PairMinScoreScope.Legacy();
         var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
@@ -130,7 +130,6 @@ public sealed class SharedSupportsScoreTests
         Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(goodMerge, below));
         Assert.Equal(3.5, enough.Total);
         Assert.Null(RoomLineMerger.GetScoreRejectionReason(goodMerge, enough));
-        Assert.StartsWith("merge-score", RoomLineMerger.GetScoreRejectionReason(line, enough));
     }
 
     [Fact]

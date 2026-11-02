@@ -73,6 +73,8 @@ internal sealed class DimLineContext(
 
     internal IReadOnlyList<PlanWallAxes.Axis> GapWalls { get; } = gapWalls;
 
+    internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = gapWalls;
+
     internal List<RoomOutline> RoomOutlines { get; } = [];
 
     internal ILookup<long, PlanWallAxes.Axis> Own { get; } = wallAxes

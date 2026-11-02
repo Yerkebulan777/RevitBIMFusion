@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -36,9 +37,6 @@ internal static class PlanWallAxes
 
         return [.. boundary];
     }
-
-    internal static double? FindNearestAxisDistance(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, IReadOnlyList<Axis> targets)
-        => FindNearestAxisAlongRay(line, along, rayDirection, targets, minHalfWidth: null, padEnds: false)?.Distance;
 
     internal static bool AreAllWallAxesWithinLimit(IReadOnlyList<double> axes, double newPerp)
         => axes.All(axis => IsWithinWallAxisLimit(Math.Abs(newPerp - axis)));
@@ -298,43 +296,35 @@ internal static class PlanWallAxes
         return bestPerp;
     }
 
-    internal const int MeanGapCapMm = 5000;
-
-    internal static int MeasureAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-    {
-        double? nearest = null;
-        foreach (double? hit in SampleAxisDistances(line, walls))
-        {
-            if (hit < (nearest ?? double.PositiveInfinity))
-            {
-                nearest = hit;
-            }
-        }
-
-        return nearest is double ft ? (int)UnitManager.FootToWholeMm(ft) : int.MaxValue;
-    }
+    internal const int MeanGapCapMm = 10_000;
 
     internal static int MeasureMeanAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => MeasureCappedMeanDepthMm(line, walls, toFace: false);
+        => MeasureWallDepthMm(line, walls, toFace: false);
 
-    private static double?[] SampleAxisDistances(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    internal static int MeasureShiftDepthMm(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double shiftMm = 0)
     {
-        int stations = Math.Max(CalculateProbeCount(line), 2);
-        double pieceFt = line.Length / stations;
-        var hits = new double?[stations - 1];
-        for (int index = 1; index < stations; index++)
+        var obstacles = new List<Axis>(walls);
+        foreach (DimLine other in dimensionLines)
         {
-            double along = line.AlongMin + (index * pieceFt);
-            hits[index - 1] = FindNearestAxisDistance(line, along, line.ShiftNormal, walls);
+            if (ReferenceEquals(line, other) || line.TraceId > 0 && line.TraceId == other.TraceId)
+            {
+                continue;
+            }
+
+            XYZ start = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin);
+            obstacles.Add(new(start, other.Direction, other.Length, 0));
         }
 
-        return hits;
+        RoomLineCornerJoin.AxisSpan span = line.Span with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(shiftMm) };
+        if (shiftMm < 0)
+        {
+            span = span.Reversed;
+        }
+
+        return MeasureMeanAxisGapMm(span, obstacles);
     }
 
-    private static int CalculateProbeCount(RoomLineCornerJoin.AxisSpan line)
-        => DimensionThresholds.CalculateProbePieceCount(UnitManager.FootToMm(line.Length), DimensionThresholds.AlongProbeStepMm);
-
-    private static int MeasureCappedMeanDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
+    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
     {
         if (line.Length <= 0)
         {
@@ -344,7 +334,7 @@ internal static class PlanWallAxes
         List<MeanDepthProfile.Span> boundary = [];
         foreach (Axis wall in walls)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            if (!VectorHelper.IsParallel(line.Direction, wall.Direction))
             {
                 continue;
             }
@@ -387,13 +377,14 @@ internal static class PlanWallAxes
         }
 
         double limit = UnitManager.MmToFoot(MeanGapCapMm);
-        var result = new MeanDepthProfile().MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit);
-        double meanMm = UnitManager.FootToMm(result.Depth);
-        return double.IsPositiveInfinity(result.Depth) ? int.MaxValue : (int)Math.Round(meanMm, MidpointRounding.AwayFromZero);
+        double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
+        var result = MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep);
+        double depth = result.Depth;
+        return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
     }
 
     internal static int MeasureFaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => MeasureCappedMeanDepthMm(line, walls, toFace: true);
+        => MeasureWallDepthMm(line, walls, toFace: true);
 
     internal static AxisHit? FindNearestAxisAlongRay(
         RoomLineCornerJoin.AxisSpan line,

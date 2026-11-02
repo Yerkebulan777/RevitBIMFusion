@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -16,6 +16,7 @@ public class PairPackingMergeTests
     [InlineData(6.000001, false)]
     public void PairUpperBoundEqualToMinimumStillMeasuresEveryAllowedAxis(double minimum, bool measured)
     {
+        using var scope = new PairMinScoreScope(lineMin: -100);
         double previous = DimensionThresholds.MergePairMinScore;
         int mergedMeasurements = 0;
         var references = new DimensionReferenceCounter
@@ -95,14 +96,13 @@ public class PairPackingMergeTests
     }
 
     [Fact]
-    public void EqualOptionsWithEqualNormalsKeepParentsInBothInputOrders()
+    public void EqualOptionsWithEqualNormalsStillMergeInBothInputOrders()
     {
         using var pairMin = new PairMinScoreScope();
         foreach (int[] neighbors in new[] { new[] { 3, 2 }, new[] { 2, 3 } })
         {
             DimLineJournal.Lines.Clear();
-            Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter())).Count);
-            Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("→"));
+            Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter())));
         }
     }
 
@@ -183,16 +183,10 @@ public class PairPackingMergeTests
     [Fact]
     public void MergeExcludesOwnWallsFromTextBufferFallback()
     {
-        using var minimums = PairMinScoreScope.Legacy();
         PlanWallAxes.Axis Box(long host) => new(
             new XYZ(0, 0, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(100), host);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Box(1), Box(2)], new TraceIds());
 
-        DimLineJournal.Lines.Clear();
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], context);
-
-        Assert.Equal(2, merged.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("upper-bound merge-score") && text.Contains(" + TextMargin=1;"));
         DimLine measured = context.PrepareAndScoreLine(Line(1, 0, 2000) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)] });
         Assert.Equal(1, measured.Score!.Value.TextMargin);
     }
@@ -237,7 +231,7 @@ public class PairPackingMergeTests
             direction * UnitManager.MmToFoot(fromMm) + normal * UnitManager.MmToFoot(depthMm),
             direction, UnitManager.MmToFoot(toMm - fromMm), 0);
         PlanWallAxes.Axis[] walls = openHalf
-            ? [Wall(0, 1000, 500), Wall(0, 2000, -4450)]
+            ? [Wall(0, 1000, 500), Wall(0, 2000, -8495)]
             : [Wall(0, 1000, 500), Wall(1000, 2000, 1500), Wall(0, 2000, -1618)];
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
         DimLine first = Line(1, 0, 1000) with { Direction = direction, ShiftNormal = normal };

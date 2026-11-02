@@ -39,7 +39,7 @@ public sealed class MergeAxisScoreTests
     [InlineData(-0.1, 0, 0, null)]
     [InlineData(-0.1, 0, -0.1, 50)]
     [InlineData(0, 0, -0.1, null)]
-    public void PositionTiesCompareToBestAndAmbiguousAxesKeepParents(double far, double middle, double near, int? expected)
+    public void PositionTiesCompareToBestAndEqualAxesStillMerge(double far, double middle, double near, int? expected)
     {
         using var pairMin = new PairMinScoreScope();
         var references = new DimensionReferenceCounter
@@ -58,8 +58,23 @@ public sealed class MergeAxisScoreTests
         }
         else
         {
-            Assert.Equal(2, result.Count);
+            Assert.Single(result);
         }
+    }
+
+    [Fact]
+    public void MergePrefersMoreDepthAheadOfItsShiftNormal()
+    {
+        using var pairMin = new PairMinScoreScope();
+        var references = new DimensionReferenceCounter { PackingResult = line => F(line, 0) };
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(0, Mm(-4500), 0), XYZ.BasisX, Mm(900), 0),
+            new(new XYZ(0, Mm(3000), 0), XYZ.BasisX, Mm(900), 0),
+        ];
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 0)], Context(references, walls)));
+        Assert.Equal(-1, merged.ShiftNormal.Y, 9);
+        Assert.Equal(0.9829722808, merged.Score!.Value.Proportion, 9);
     }
 
     internal static PairTextPacking.Result F(DimLine line, double value)

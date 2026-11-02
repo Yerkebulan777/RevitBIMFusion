@@ -1,4 +1,4 @@
-﻿using AutoDimensionModule.Core;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
@@ -18,25 +18,27 @@ public class PlanWallAxesTests
     [Fact]
     public void AxisHitKeepsNearerWall()
     {
-        double? distance = PlanWallAxes.FindNearestAxisDistance(
+        PlanWallAxes.AxisHit? hit = PlanWallAxes.FindNearestAxisAlongRay(
             Line(),
             5,
             new XYZ(0, 1, 0),
-            [HorizontalWall(10), HorizontalWall(4)]);
+            [HorizontalWall(10), HorizontalWall(4)],
+            minHalfWidth: null,
+            padEnds: false);
 
-        Assert.Equal(4.0, distance.GetValueOrDefault(), 6);
+        Assert.Equal(4.0, hit.GetValueOrDefault().Distance, 6);
     }
 
     [Fact]
     public void AxisGapMmIgnoresWallBehindAxis()
     {
-        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(perpOffset: 3), [HorizontalWall(2), HorizontalWall(6)]);
+        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Line(perpOffset: 3), [HorizontalWall(2), HorizontalWall(6)]);
 
         Assert.Equal(914, gapMm);
     }
 
     [Fact]
-    public void AxisGapMmTakesMinimumInteriorStation()
+    public void AxisGapMmAveragesInteriorProbes()
     {
         double lengthFt = UnitManager.MmToFoot(2500);
         double joint = lengthFt * 2.0 / 3.0;
@@ -44,36 +46,36 @@ public class PlanWallAxesTests
         PlanWallAxes.Axis atJoint = new(new XYZ(joint - 0.15, 2, 0), new XYZ(1, 0, 0), 0.3, 0);
         PlanWallAxes.Axis atFixedStep = new(new XYZ(UnitManager.MmToFoot(1000) - 0.05, 1, 0), new XYZ(1, 0, 0), 0.1, 0);
 
-        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(alongMax: lengthFt), [far, atJoint, atFixedStep]);
-
-        Assert.Equal(610, gapMm);
-    }
-
-    [Fact]
-    public void AxisGapMmIgnoresEndpoints()
-    {
-        PlanWallAxes.Axis atStart = new(new XYZ(-0.2, 1, 0), new XYZ(1, 0, 0), 0.5, 0);
-
-        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(), [atStart, HorizontalWall(6)]);
+        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Line(alongMax: lengthFt), [far, atJoint, atFixedStep]);
 
         Assert.Equal(1829, gapMm);
     }
 
     [Fact]
-    public void AxisGapMmOnShortLineUsesMiddle()
+    public void AxisGapMmIgnoresNoiseBetweenProbes()
+    {
+        PlanWallAxes.Axis atStart = new(new XYZ(-0.2, 1, 0), new XYZ(1, 0, 0), 0.5, 0);
+
+        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Line(), [atStart, HorizontalWall(6)]);
+
+        Assert.Equal(1829, gapMm);
+    }
+
+    [Fact]
+    public void AxisGapMmOnShortLineAveragesBothProbes()
     {
         PlanWallAxes.Axis atMiddle = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 5, 0);
         PlanWallAxes.Axis atStep = new(new XYZ(4.5, 2, 0), new XYZ(1, 0, 0), 2, 0);
 
-        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(alongMax: 6), [atMiddle, atStep]);
+        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Line(alongMax: 6), [atMiddle, atStep]);
 
-        Assert.Equal(1829, gapMm);
+        Assert.Equal(1219, gapMm);
     }
 
     [Fact]
     public void AxisGapMmIsMaxWhenNoWall()
     {
-        int gapMm = PlanWallAxes.MeasureAxisGapMm(Line(), []);
+        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Line(), []);
 
         Assert.Equal(int.MaxValue, gapMm);
     }
@@ -87,9 +89,9 @@ public class PlanWallAxesTests
     }
 
     [Theory]
-    [InlineData(6, 1676)]
-    [InlineData(30, 4530)]
-    public void FaceGapMmWeightsDepthByWallOverlap(double farWallFt, int expectedMean)
+    [InlineData(6, 1829)]
+    [InlineData(30, 9144)]
+    public void FaceGapMmAveragesDepthAtProbes(double farWallFt, int expectedMean)
     {
         PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
@@ -99,26 +101,25 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void FaceGapMmWeightsOpenPartByItsLength()
+    public void FaceGapMmTreatsUnhitPartsAsOpen()
     {
         PlanWallAxes.Axis pier = new(new XYZ(2.8, 1.5, 0), new XYZ(1, 0, 0), 1, 0.5);
 
-        Assert.Equal(4530, PlanWallAxes.MeasureFaceGapMm(Line(), [pier]));
+        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureFaceGapMm(Line(), [pier]));
     }
 
     [Theory]
-    [InlineData(2)]
-    [InlineData(6)]
-    public void FaceGapMmWeightsShortWallOnShortLine(double lengthFt)
+    [InlineData(2, 305)]
+    [InlineData(6, int.MaxValue)]
+    public void FaceGapMmSamplesShortLinesAtPieceCenters(double lengthFt, int expected)
     {
         PlanWallAxes.Axis pier = new(new XYZ(lengthFt / 2 - 0.1, 1.5, 0), new XYZ(1, 0, 0), 0.2, 0.5);
 
-        double expected = 5000 - (5000 - 304.8) * 0.2 / lengthFt;
-        Assert.Equal((int)Math.Round(expected), PlanWallAxes.MeasureFaceGapMm(Line(alongMax: lengthFt), [pier]));
+        Assert.Equal(expected, PlanWallAxes.MeasureFaceGapMm(Line(alongMax: lengthFt), [pier]));
     }
 
     [Fact]
-    public void FaceGapMmPrefersCleanFrontOverBumpy()
+    public void FaceGapMmIgnoresBumpsBetweenProbes()
     {
         PlanWallAxes.Axis bump = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
@@ -126,7 +127,7 @@ public class PlanWallAxesTests
         int bumpy = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(6), bump]);
 
         Assert.Equal(1829, clean);
-        Assert.True(clean > bumpy);
+        Assert.Equal(clean, bumpy);
     }
 
     [Fact]
@@ -138,7 +139,7 @@ public class PlanWallAxesTests
 
     [Fact]
     public void FaceGapMmCapsFarWallAtMaxFaceGap()
-        => Assert.Equal(DimLineScore.MaxFaceGapMm, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(30), HorizontalWall(-30)]));
+        => Assert.Equal(10000, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(40), HorizontalWall(-40)]));
 
     [Fact]
     public void FaceGapMmMeasuresToWallFace()
@@ -364,13 +365,12 @@ public class PlanWallAxesTests
     }
 
     [Theory]
-    [InlineData(6, 1676)]
-    [InlineData(30, 4530)]
-    public void AxisMeanGapMmWeightsDepthByWallOverlap(double farWallFt, int expectedMean)
+    [InlineData(6, 1829)]
+    [InlineData(30, 9144)]
+    public void AxisMeanGapMmUsesSameProbesAsFaceGap(double farWallFt, int expectedMean)
     {
         PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
 
-        Assert.Equal(305, PlanWallAxes.MeasureAxisGapMm(Line(), [HorizontalWall(farWallFt), pier]));
         Assert.Equal(expectedMean, PlanWallAxes.MeasureMeanAxisGapMm(Line(), [HorizontalWall(farWallFt), pier]));
         Assert.Equal(int.MaxValue, PlanWallAxes.MeasureMeanAxisGapMm(Line(), []));
     }

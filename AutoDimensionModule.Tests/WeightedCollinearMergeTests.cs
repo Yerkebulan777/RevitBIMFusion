@@ -11,7 +11,6 @@ namespace AutoDimensionModule.Tests;
 public sealed class WeightedCollinearMergeTests : IDisposable
 {
     private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
-    private readonly double _savedResult = DimensionThresholds.MergeResultMinScore;
     private readonly double _savedPair = DimensionThresholds.MergePairMinScore;
     private readonly double _savedInsulation = DimensionThresholds.InsulationMergePerpMm;
 
@@ -19,14 +18,12 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     {
         DimensionThresholds.MergeLineMinScore = 0;
         DimensionThresholds.MergePairMinScore = 0;
-        DimensionThresholds.MergeResultMinScore = -5;
     }
 
     public void Dispose()
     {
         DimensionThresholds.MergeLineMinScore = _savedLine;
         DimensionThresholds.MergePairMinScore = _savedPair;
-        DimensionThresholds.MergeResultMinScore = _savedResult;
         DimensionThresholds.InsulationMergePerpMm = _savedInsulation;
     }
 

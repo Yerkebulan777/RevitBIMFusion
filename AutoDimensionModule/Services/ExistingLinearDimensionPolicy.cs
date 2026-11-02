@@ -137,6 +137,22 @@ internal static class ExistingLinearDimensionPolicy
             ? "grid:" + ElementIdHelper.GetRaw(reference.ElementId)
             : reference.ConvertToStableRepresentation(doc);
 
+    internal static List<PlanWallAxes.Axis> CollectDimensionAxes(View view)
+    {
+        var axes = new List<PlanWallAxes.Axis>();
+        foreach (Dimension dimension in CollectLinearDimensions(view))
+        {
+            if (DimensionCopySourceReader.ReadPlainLine(dimension) is not { } line)
+            {
+                throw new InvalidOperationException($"Retained dimension {dimension.Id}: could not read its line.");
+            }
+
+            axes.Add(new(line.Start, line.Direction, line.Length, 0));
+        }
+
+        return axes;
+    }
+
     private static List<Dimension> CollectLinearDimensions(View view)
     {
         Document doc = view.Document;

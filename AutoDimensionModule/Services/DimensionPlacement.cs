@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
@@ -358,9 +358,9 @@ internal static class DimensionPlacement
                             break;
                         }
 
-                        if (!StaysWithinOriginalAxisCap(joined, required, context.Scoring.TraceIds, [lines[i].TraceId, lines[j].TraceId]))
+                        if (!PlanAxisPositions.StaysWithinOriginalAxisCap(joined, required, context.Scoring.TraceIds, [lines[i].TraceId, lines[j].TraceId]))
                         {
-                            Reject("shift beyond 1000 mm");
+                            Reject("shift outside forward 250 mm steps");
                             continue;
                         }
 
@@ -419,41 +419,6 @@ internal static class DimensionPlacement
             using Line geometry = context.Run.CreateLine(source)!;
             var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, context.Prepared[source.TraceId]);
             return CreateChainFact(context.TextLayout, request, 0);
-        }
-    }
-
-    private static bool StaysWithinOriginalAxisCap(DimLine line, ChainFact[] original, TraceIds traceIds, int[] parents)
-    {
-        HashSet<int> ancestors = [];
-        foreach (int parent in parents)
-        {
-            Visit(parent);
-        }
-
-        foreach (ChainFact fact in original.Where(fact => ancestors.Contains(fact.TraceId)))
-        {
-            XYZ normal = new(-fact.Dy, fact.Dx, 0);
-            foreach (double along in new[] { line.AlongMin, line.AlongMax })
-            {
-                XYZ point = line.Direction * along + line.ShiftNormal * line.PerpOffset;
-                if (Math.Abs(UnitManager.FootToMm(point.DotProduct(normal)) - fact.PerpMm) > 1000 + 1e-6)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-
-        void Visit(int id)
-        {
-            if (ancestors.Add(id) && traceIds.TryGetParents(id, out int[] source))
-            {
-                foreach (int parent in source)
-                {
-                    Visit(parent);
-                }
-            }
         }
     }
 

@@ -1,75 +1,30 @@
-using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal static class RoomOffsetLineBuilder
+internal static partial class RoomOffsetLineBuilder
 {
-    public static List<DimLine> ApplyOffset(
-        IReadOnlyList<DimLine> lines,
-        IReadOnlyList<PlanWallAxes.Axis> walls)
+    public static List<DimLine> ApplyOffset(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        return [.. lines.Select(line =>
+        var shifted = new List<DimLine>(lines.Count);
+        foreach (DimLine line in lines)
         {
-            DimLine measured = line with
-            {
-                WallAxisGapMm = PlanWallAxes.MeasureAxisGapMm(line.Span, walls),
-            };
+            DimLine measured = line with { WallAxisGapMm = PlanWallAxes.MeasureShiftDepthMm(line, walls, lines) };
             double baseMm = DimensionThresholds.ResolveRoomOffsetMm(measured.ShiftNormal.X, measured.ShiftNormal.Y);
             double gapMm = DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(
-                UnitManager.FootSqToMeterSq(measured.Rooms.Max(static room => room.IsoperimetricAreaFtSq)),
-                measured.WallAxisGapMm);
+                UnitManager.FootSqToMeterSq(measured.Rooms.Max(static room => room.IsoperimetricAreaFtSq)), measured.WallAxisGapMm);
             double shapeMm = measured.Rooms.Max(room => DimensionThresholds.ResolveRoomOffsetShapeCorrectionMm(
                 UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq), measured.WallAxisGapMm, room.ShapeComplexity));
             double shortMm = DimensionThresholds.ResolveRoomOffsetShortLineMm(UnitManager.FootToWholeMm(measured.Length));
-            DimLine shifted = measured with
+            shifted.Add(measured with
             {
                 PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(baseMm + gapMm + shapeMm + shortMm),
                 OffsetWhy = DimLineLogText.FormatOffsetReason(baseMm, gapMm, shapeMm, shortMm),
-            };
-            return shifted with { WallAxisGapMm = PlanWallAxes.MeasureAxisGapMm(shifted.Span, walls) };
-        })];
-    }
+            });
+        }
 
-    internal static DimLine BuildFinishLine(
-        Line finish,
-        Room room,
-        RoomRef roomRef,
-        double cutZ,
-        TraceIds traceIds)
-    {
-        XYZ startPoint = finish.GetEndPoint(0);
-        XYZ endPoint = finish.GetEndPoint(1);
-
-        XYZ roomSideNormal = GeometryHelper.ResolveRoomSideNormal(
-            finish,
-            room,
-            null,
-            DimensionThresholds.RoomInteriorStepMm,
-            DimensionThresholds.RoomPolygonProbeMm);
-
-        XYZ start = new(startPoint.X, startPoint.Y, cutZ);
-        XYZ end = new(endPoint.X, endPoint.Y, cutZ);
-        XYZ hint = new(roomSideNormal.X, roomSideNormal.Y, 0);
-
-        XYZ direction = VectorHelper.CanonicalGridDirection(end - start);
-        XYZ shiftNormal = VectorHelper.ShiftToward(direction, hint);
-        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.CreateAxisSpan(start, end, direction, shiftNormal);
-
-        return new DimLine(
-            span.Direction,
-            span.ShiftNormal,
-            span.AlongMin,
-            span.AlongMax,
-            span.PerpOffset,
-            [roomRef])
-        {
-            Chords = [finish],
-            TraceId = traceIds.Allocate(),
-        };
+        return [.. shifted.Select(line => line with { WallAxisGapMm = PlanWallAxes.MeasureShiftDepthMm(line, walls, shifted) })];
     }
 }

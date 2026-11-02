@@ -12,7 +12,6 @@ internal readonly record struct DimLineScore(
     int CollisionCount = 0,
     double Crowding = 0)
 {
-    internal const int MaxFaceGapMm = 5000;
     private const double MinGapMm = 500;
     private const double BestGapMm = 3000;
     private const double BestCenterMm = 1000;
@@ -24,6 +23,8 @@ internal readonly record struct DimLineScore(
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
     private static readonly double GoldenRatioLn = Math.Log((1 + Math.Sqrt(5)) / 2);
+    // σ колокола Proportion: score(a/b = 1) = score(a/b = φ²) = 0,5.
+    private static readonly double ProportionSigmaLn = GoldenRatioLn / Math.Sqrt(2 * Math.Log(2));
 
     public double Density => IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
 
@@ -35,7 +36,10 @@ internal readonly record struct DimLineScore(
 
     internal double? OwnWall { get; init; }
 
-    public double Total => Gap + (OwnWall ?? 0) + Area + Center + Density + Collision + TextMargin + Proportion + Length - Crowding;
+    public double Total => GateTotal + Collision;
+
+    // Сумма для порога склейки: все коэффициенты, кроме Collision (k).
+    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + Center + Density + Proportion + Length + TextMargin - Crowding;
 
     internal double Proportion { get; init; }
 
@@ -61,8 +65,10 @@ internal readonly record struct DimLineScore(
             return 0;
         }
 
-        double ratioLn = Math.Log(Math.Max(forwardGap, backwardGap) / Math.Min(forwardGap, backwardGap));
-        return 1 - Math.Min(1, Math.Abs(ratioLn - GoldenRatioLn) / (2 * GoldenRatioLn));
+        double ratioLn = Math.Log(forwardGap / backwardGap);
+        // Впереди по направлению сдвига должно быть в φ раз больше места, чем позади.
+        double offset = (ratioLn - GoldenRatioLn) / ProportionSigmaLn;
+        return Math.Exp(-0.5 * offset * offset);
     }
 
     internal static DimLineScore Calculate(

@@ -279,7 +279,10 @@ public static class PlanDimensionCoordinator
 
                     var references = new DimensionReferenceCounter(view, geometry, hosts, run);
                     List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
-                    var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds);
+                    var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds)
+                    {
+                        ShiftObstacles = [.. thickWalls, .. ExistingLinearDimensionPolicy.CollectDimensionAxes(view)],
+                    };
                     placementContext = new DimensionRunContext(session, run, scoring, prepared);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         "Room lines",

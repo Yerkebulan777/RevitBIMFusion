@@ -1,4 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
@@ -39,6 +41,134 @@ public sealed class PlanEvaluationTests
 
         Assert.True(firstChecks > 10);
         Assert.True(roomChecks - firstChecks < firstChecks / 2);
+    }
+
+    [Theory]
+    [InlineData(400, 800, false)]
+    [InlineData(400, 1000, true)]
+    [InlineData(400, 1600, true)]
+    [InlineData(800, 600, false)]
+    public void JointAxisDepthUsesEverySelectedNeighborPosition(double firstAxis, double secondAxis, bool allowed)
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        var evaluation = new PlanEvaluation(DepthChains(firstAxis, secondAxis), preparation.Forecast);
+        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+
+        PlanKey joint = evaluation.EvaluatePlan([0, 1], [1, 1], false);
+
+        Assert.Equal(allowed, joint.PreservesBaseline(baseline));
+        Assert.Equal(allowed, evaluation.ScreenPlan([0, 1], [1, 1]).Key.PreservesBaseline(baseline));
+        if (firstAxis == 400)
+        {
+            Assert.True(evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
+            Assert.True(evaluation.EvaluatePlan([0, 1], [0, 1], false).PreservesBaseline(baseline));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AxisSearchRejectsAnOtherwiseBetterJointMoveWithInsufficientDepth(bool screen)
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        PlanEvaluation.Chain[] prepared = DepthChains(400, 800);
+        var evaluation = new PlanEvaluation(prepared, preparation.Forecast);
+        PlanChain[] chains = [new(1, [0, 400], 200) { Score = 2 }, new(2, [1200, 800], 200) { Score = 1 }];
+
+        PlanResult result = PlanSearch.FindBestAxisPositions(chains, [(0, 1)],
+            choice => evaluation.EvaluatePlan([0, 1], choice, true),
+            choice => screen ? evaluation.ScreenPlan([0, 1], choice) : default, 50, 3);
+
+        Assert.Equal([0, 1], result.Choice);
+        Assert.Equal(2, result.Key.C);
+        Assert.True(result.Key.PreservesBaseline(result.Baseline));
+    }
+
+    [Fact]
+    public void AxisMoveAlsoPreservesDepthForTheStationaryNeighbor()
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        var evaluation = new PlanEvaluation(DepthChains(800, 800), preparation.Forecast);
+        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+
+        Assert.False(evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(40, false)]
+    public void FinalCollinearMergePreservesDepthAgainstTheSelectedPlan(double mergedAxisMm, bool allowed)
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        PlanEvaluation.Chain PrepareSource(DimLine line, params double[] along)
+        {
+            double axis = UnitManager.FootToMm(line.PerpOffset * line.ShiftNormal.Y);
+            return Prepared(Fact(line.TraceId, axis, along), [axis]) with
+            {
+                Source = line,
+                RowPitchMm = 200,
+                Sign = line.ShiftNormal.Y,
+                Normal = new LabelPoint(0, line.ShiftNormal.Y),
+            };
+        }
+        DimLine first = MergeAxisScoreTests.Line(1, 0, length: 1500);
+        var second = first with { TraceId = 2, AlongMin = first.AlongMax, AlongMax = UnitManager.MmToFoot(3000), PerpOffset = UnitManager.MmToFoot(40) };
+        var neighbor = first with { TraceId = 3, ShiftNormal = XYZ.BasisY.Negate(), AlongMax = second.AlongMax, PerpOffset = UnitManager.MmToFoot(-630) };
+        PlanEvaluation.Chain[] baseline = [PrepareSource(first, 0, 1000, 1500), PrepareSource(second, 1500, 2000, 3000), PrepareSource(neighbor, 0, 2300, 3000)];
+        MergeFrame frame = MergeFrame.Create(first, second);
+        var axis = frame.CreateSpanAtOffset(UnitManager.MmToFoot(mergedAxisMm));
+        DimLine merged = Assert.IsType<DimLine>(RoomLineMerger.BuildFinalCollinearLine(first, second, axis, [])) with { TraceId = 4 };
+        PlanEvaluation.Chain[] selected = [PrepareSource(merged, 0, 1000, 1500, 2000, 3000), baseline[2]];
+        var evaluation = new PlanEvaluation(selected, preparation.Forecast, baseline);
+        PlanKey before = new PlanEvaluation(baseline, preparation.Forecast).EvaluatePlan([0, 1, 2], [0, 0, 0], false);
+
+        PlanKey final = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+
+        Assert.Equal(603, PlanWallAxes.MeasureShiftDepthMm(neighbor, [], [first, second, neighbor]));
+        Assert.Equal(allowed, final.PreservesBaseline(before));
+    }
+
+    [Theory]
+    [InlineData(-100, true)]
+    [InlineData(50, false)]
+    public void ExistingStationaryDepthDeficitCanImproveButCannotGrow(double target, bool allowed)
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        PlanEvaluation.Chain[] chains = DepthChains(target, 800);
+        chains[1] = chains[1] with
+        {
+            Fact = chains[1].Fact with { PerpMm = 400, Witnesses = [.. chains[1].Fact.Witnesses.Select(w => w with { PerpMinMm = 400, PerpMaxMm = 400 })] },
+            AxesMm = [400],
+            Source = chains[1].Source! with { PerpOffset = UnitManager.MmToFoot(-400) },
+        };
+        var evaluation = new PlanEvaluation(chains, preparation.Forecast);
+        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+
+        Assert.Equal(allowed, evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
+    }
+
+    private static PlanEvaluation.Chain[] DepthChains(double firstAxis, double secondAxis)
+    {
+        ChainFact first = Fact(1, 0, 0, 1000, 3000);
+        ChainFact second = Fact(2, 1200, 0, 2000, 3000);
+        first = first with { Witnesses = [.. first.Witnesses.Select(witness => witness with { PerpMinMm = 0, PerpMaxMm = 0 })] };
+        second = second with { Witnesses = [.. second.Witnesses.Select(witness => witness with { PerpMinMm = 1200, PerpMaxMm = 1200 })] };
+        PlanEvaluation.Chain PrepareDepthChain(ChainFact fact, double target, double sign)
+        {
+            double y = UnitManager.MmToFoot(fact.PerpMm);
+            var band = new LabelQuad(new LabelPoint(5, y), new LabelPoint(1, 0), 100, UnitManager.MmToFoot(100));
+            var obstacles = new LabelObstacles([new LabelObstacle(band, "baseline band")]);
+            var source = new DimLine(XYZ.BasisX, new XYZ(0, sign, 0), 0,
+                UnitManager.MmToFoot(3000), sign * y, []) { TraceId = fact.TraceId };
+            return Prepared(fact, [fact.PerpMm, target], obstacles) with
+            {
+                Source = source,
+                RowPitchMm = 200,
+                Sign = sign,
+                Normal = new LabelPoint(0, sign),
+            };
+        }
+        return [PrepareDepthChain(first, firstAxis, 1), PrepareDepthChain(second, secondAxis, -1)];
     }
 
     private static readonly LabelMetrics Glyph = LabelLayoutConfig.CreateMetrics(0.01, 1);

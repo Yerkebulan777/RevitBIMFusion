@@ -116,7 +116,7 @@ public sealed class CoefficientContractTests
     [InlineData(3000)]
     [InlineData(3001)]
     [InlineData(10000)]
-    public void PairDistanceAndProportionAreSymmetricAndBounded(double distance)
+    public void PairDistancesAreSymmetricAndLineFactorsAreBounded(double distance)
     {
         Assert.Equal(DimPairScore.ProximityShare(distance), DimPairScore.ProximityShare(-distance));
         Assert.Equal(DimPairScore.CollinearityShare(distance, -2000), DimPairScore.CollinearityShare(-distance, -2000));
@@ -126,7 +126,7 @@ public sealed class CoefficientContractTests
         Assert.InRange(DimLineScore.OwnWallShare(distance), -1, 1);
         double proportion = DimLineScore.ProportionShare(distance, 3000);
         Assert.InRange(proportion, 0, 1);
-        Assert.Equal(proportion, DimLineScore.ProportionShare(3000, distance), 9);
+        Assert.InRange(DimLineScore.ProportionShare(3000, distance), 0, 1);
         Assert.Equal(proportion, DimLineScore.ProportionShare(distance * 3, 9000), 9);
     }
 
