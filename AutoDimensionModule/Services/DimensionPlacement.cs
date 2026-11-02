@@ -181,6 +181,14 @@ internal static class DimensionPlacement
             }
         }), line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line));
 
+        for (int chain = 0; chain < facts.Length; chain++)
+        {
+            if (!plan.Pieces.Any(piece => piece.Chain == chain))
+            {
+                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + facts[chain].TraceId + " no pieces left: witnesses " + facts[chain].Witnesses.Count);
+            }
+        }
+
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
         foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
@@ -436,6 +444,7 @@ internal static class DimensionPlacement
         {
             if (context.Run.CreateLine(line) is not Line geometry)
             {
+                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + line.TraceId + " no request: line too short");
                 continue;
             }
 
