@@ -243,7 +243,7 @@ internal static class PerimeterContour
                 continue;
             }
 
-            RoomLineCornerJoin.AxisSpan span = SpanOf(edge.Start, edge.End, outward);
+            RoomLineCornerJoin.AxisSpan span = SpanOf(edge, outward);
             (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe, traceIds);
             lines.Add(dimLine);
             if (behind.Count > 0)
@@ -409,15 +409,20 @@ internal static class PerimeterContour
         }
     }
 
-    private static RoomLineCornerJoin.AxisSpan SpanOf(XYZ start, XYZ end, XYZ outward)
+    private static RoomLineCornerJoin.AxisSpan SpanOf(WallContourEdge edge, XYZ outward)
     {
+        XYZ start = edge.Start;
+        XYZ end = edge.End;
         XYZ delta = end - start;
         if (delta.IsZeroLength())
         {
             return new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 0, 0);
         }
 
-        XYZ direction = delta.Normalize();
+        // Склеенное ребро допускает небольшой наклон (ParallelAngle), а Revit требует направление размера, совпадающее с нормалями граней.
+        XYZ direction = edge.Kind == WallContourEdgeKind.Wall && !edge.WallDirection.IsZeroLength()
+            ? new XYZ(edge.WallDirection.X, edge.WallDirection.Y, 0).Normalize() * Math.Sign(edge.WallDirection.DotProduct(delta))
+            : delta.Normalize();
         return RoomLineCornerJoin.CreateAxisSpan(start, end, direction, VectorHelper.ShiftToward(direction, outward));
     }
 
