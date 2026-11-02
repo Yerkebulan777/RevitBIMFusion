@@ -410,6 +410,7 @@ internal static class RoomLineMerger
         double shift = DimPairScore.ShiftShare(left.HasOpposingShift(right));
         (double supportShare, string supportDetails) = supportUsage.MeasureSharedSupports(left, right);
         double facesShare = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces);
+        double wallBetween = PlanWallAxes.CalculateWallSeparationScore(pair.Frame.Span, pair.ItemSpan, walls);
         return DimPairScore.Calculate(gapMm, rooms, shift) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
@@ -417,9 +418,9 @@ internal static class RoomLineMerger
             Common = DimPairScore.CommonShare(facesShare, supportShare),
             Inputs = "Rooms(" + FormatRoomsInput(left, right) + ") Overlap(" + UnitManager.FootToWholeMm(Math.Max(0, pair.AlongOverlap)) + "/" + UnitManager.FootToWholeMm(pair.ItemLength)
                 + " mm of the shorter) Shift(opposing=" + left.HasOpposingShift(right) + ") Proximity(perp " + gapMm + " mm) Collinearity(perp " + gapMm + " mm, along gap "
-                + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ")",
+                + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) WallBetween(ids " + (wallBetween == 1 ? string.Empty : string.Join(",", PlanWallAxes.FindWallIdsBetween(pair.Frame.Span, pair.ItemSpan, walls))) + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ")",
             CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails,
-            WallBetween = PlanWallAxes.CalculateWallSeparationScore(pair.Frame.Span, pair.ItemSpan, walls),
+            WallBetween = wallBetween,
             Duplicates = FaceDuplicates.Share(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
         };
     }

@@ -244,7 +244,7 @@ public sealed class CoefficientContractTests
     [InlineData(0, 1000.49, 600, 0)]
     [InlineData(0, 1000.51, 600, -1)]
     [InlineData(0, 4000, 600, -1)]
-    [InlineData(10000, 4000, 600, 0)]
+    [InlineData(10000, 4000, 600, 1)]
     [InlineData(0, 4000, 0, 1)]
     [InlineData(0, 4000, 1200, 1)]
     [InlineData(0, 4000, -1, 1)]

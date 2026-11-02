@@ -455,6 +455,10 @@ public class PlanWallAxesTests
         Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
     }
 
+    [Fact]
+    public void WallBetweenShareIgnoresParallelWallBeyondLineEnds() =>
+        Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(5000, 600, 600)]));
+
     [Theory]
     [InlineData(600, 0)]
     [InlineData(1100, -1)]

@@ -127,8 +127,14 @@ internal static class PlanWallAxes
             return -1;
         }
 
-        return EnumerateWallsBetween(first, second, walls).Any() || EnumerateWallsBetween(second, first, walls).Any() ? 0 : 1;
+        return FindWallIdsBetween(first, second, walls).Count > 0 ? 0 : 1;
     }
+
+    // Только стены в пределах длины хотя бы одной из линий: стена с тем же смещением в другом месте плана не «между».
+    internal static List<long> FindWallIdsBetween(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
+        => [.. EnumerateWallsBetween(first, second, walls).Concat(EnumerateWallsBetween(second, first, walls))
+            .Where(w => OverlapsAlong(first, w.Min, w.Max) || OverlapsAlong(second, w.Min, w.Max))
+            .Select(static w => w.Wall.HostId).Distinct()];
 
     internal static Axis? FindSeparatingWall(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
