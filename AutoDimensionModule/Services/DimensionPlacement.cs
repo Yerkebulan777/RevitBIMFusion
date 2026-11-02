@@ -179,7 +179,7 @@ internal static class DimensionPlacement
             {
                 qualityTime.Stop();
             }
-        }));
+        }), line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line));
 
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();

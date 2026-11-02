@@ -124,7 +124,7 @@ internal static class ReferenceLedger
         }
     }
 
-    internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null)
+    internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null, Action<string>? log = null)
     {
         int[][] order = [.. chains.Select(chain => Enumerable.Range(0, chain.Witnesses.Count).OrderBy(i => chain.Witnesses[i].AlongMm).ToArray())];
         bool[][] active = [.. order.Select(indices => Enumerable.Repeat(true, Math.Max(0, indices.Length - 1)).ToArray())];
@@ -314,6 +314,11 @@ internal static class ReferenceLedger
             foreach (SegmentStar owner in best.Stars)
             {
                 locked.Add(owner.Owner);
+                string Edge((int Chain, int Edge) edge) => "#" + chains[edge.Chain].TraceId + " "
+                    + FormatWitness(chains[edge.Chain].Witnesses[order[edge.Chain][edge.Edge]]) + ".."
+                    + FormatWitness(chains[edge.Chain].Witnesses[order[edge.Chain][edge.Edge + 1]]);
+                log?.Invoke(
+                    "segment owner " + Edge(owner.Owner) + " removes " + string.Join("; ", owner.Members.Where(member => member != owner.Owner).Select(Edge)));
             }
             foreach (var member in best.Removed)
             {
