@@ -120,31 +120,40 @@ internal static class PlanWallAxes
         return blocking;
     }
 
-    internal static double CalculateWallSeparationScore(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
+    internal readonly record struct WallCoverage(double Score, double CoveredFt, double LengthFt, IReadOnlyList<long> Ids)
     {
-        if (FindSeparatingWall(first, second, walls) is not null || FindSeparatingWall(second, first, walls) is not null)
-        {
-            return -1;
-        }
-
-        return FindWallIdsBetween(first, second, walls).Count > 0 ? 0 : 1;
+        internal string Describe() => "ids " + string.Join(",", Ids)
+            + ", covered " + UnitManager.FootToWholeMm(CoveredFt) + "/" + UnitManager.FootToWholeMm(LengthFt) + " mm of the shorter";
     }
 
-    // Только стены в пределах длины хотя бы одной из линий: стена с тем же смещением в другом месте плана не «между».
-    internal static List<long> FindWallIdsBetween(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
-        => [.. EnumerateWallsBetween(first, second, walls).Concat(EnumerateWallsBetween(second, first, walls))
-            .Where(w => OverlapsAlong(first, w.Min, w.Max) || OverlapsAlong(second, w.Min, w.Max))
-            .Select(static w => w.Wall.HostId).Distinct()];
+    internal static double CalculateWallSeparationScore(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
+        => MeasureWallsBetween(first, second, walls).Score;
 
-    internal static Axis? FindSeparatingWall(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    // Линейно: 1 без стен, 0 когда стены закрывают половину более короткой линии, -1 когда закрывают её целиком.
+    // Считаются только стены в пределах длины этой линии: стена с тем же смещением в другом месте плана не «между».
+    internal static WallCoverage MeasureWallsBetween(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
     {
-        List<(Axis Wall, double Min, double Max)> between = EnumerateWallsBetween(axis, line, walls).ToList();
-        if (UnitManager.FootToWholeMm(CalculateCoveredLength(line, between.Select(static w => (w.Min, w.Max)))) <= DimensionThresholds.WallBetweenMaxMm)
+        double firstLength = first.AlongMax - first.AlongMin;
+        double secondLength = second.AlongMax - second.AlongMin;
+        if (Math.Abs(firstLength - secondLength) > 1e-9)
         {
-            return null;
+            return firstLength < secondLength ? MeasureAgainstShorter(first, second, walls) : MeasureAgainstShorter(second, first, walls);
         }
 
-        return between.Where(w => OverlapsAlong(line, w.Min, w.Max)).Select(static w => (Axis?)w.Wall).FirstOrDefault();
+        // Равные длины: порядок аргументов не должен менять оценку, берём худшую из двух.
+        WallCoverage byFirst = MeasureAgainstShorter(first, second, walls);
+        WallCoverage bySecond = MeasureAgainstShorter(second, first, walls);
+        return bySecond.Score < byFirst.Score ? bySecond : byFirst;
+    }
+
+    private static WallCoverage MeasureAgainstShorter(RoomLineCornerJoin.AxisSpan shorter, RoomLineCornerJoin.AxisSpan other, IReadOnlyList<Axis> walls)
+    {
+        List<(Axis Wall, double Min, double Max)> between = [.. EnumerateWallsBetween(shorter, other, walls)
+            .Where(w => OverlapsAlong(shorter, w.Min, w.Max))];
+        double length = shorter.AlongMax - shorter.AlongMin;
+        double covered = CalculateCoveredLength(shorter, between.Select(static w => (w.Min, w.Max)));
+        double score = length > 0 ? Math.Max(-1, Math.Min(1, 1 - 2 * covered / length)) : 1;
+        return new(score, covered, length, [.. between.Select(static w => w.Wall.HostId).Distinct()]);
     }
 
     private static IEnumerable<(Axis Wall, double Min, double Max)> EnumerateWallsBetween(

@@ -131,7 +131,6 @@ internal static class DimensionThresholds
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
-    public static double WallBetweenMaxMm { get; set; } = 1000.0;
 
     public static double MaxMergePerpMm => Math.Max(
         Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),

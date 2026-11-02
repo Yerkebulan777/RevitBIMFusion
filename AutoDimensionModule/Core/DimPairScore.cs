@@ -22,12 +22,13 @@ internal readonly record struct DimPairScore(
 
     internal string? CommonDetails { get; init; }
 
-    // Raw inputs behind each factor, for the refusal log: who gave which score.
-    internal string? Inputs { get; init; }
+    // Как и Common, считает грани: считается сразу после него.
+    internal double Unique { get; init; }
 
     internal double WallBetween { get; init; }
 
-    internal double Unique { get; init; }
+    // Raw inputs behind each factor, for the refusal log: who gave which score.
+    internal string? Inputs { get; init; }
 
     // Доля дублей граней и сегментов меньшей линии у соседа.
     internal double Duplicates { get; init; }
@@ -82,8 +83,8 @@ internal readonly record struct DimPairScore(
             + " + Proximity=" + DimLineScore.FormatValue(Proximity)
             + " + Collinearity=" + DimLineScore.FormatValue(Collinearity)
             + " + Common=" + DimLineScore.FormatValue(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
-            + " + WallBetween=" + DimLineScore.FormatValue(WallBetween)
             + " + Unique=" + DimLineScore.FormatValue(Unique)
+            + " + WallBetween=" + DimLineScore.FormatValue(WallBetween)
             + " + Duplicates=" + DimLineScore.FormatValue(Duplicates);
 
     public override string ToString() => DimLineScore.FormatValue(Total) + " (" + FormatFactors() + ")";

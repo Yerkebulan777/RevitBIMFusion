@@ -347,22 +347,21 @@ public sealed class MergeInsideRoomTests
     }
 
     [Theory]
-    [InlineData(500, 1)]
-    [InlineData(1000, 1)]
-    [InlineData(1500, 2)]
-    [InlineData(3000, 2)]
-    public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallLengthMm, int expectedCount)
+    [InlineData(400, "0.2", 1)]
+    [InlineData(1000, "-1", 2)]
+    public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallLengthMm, string score, int expectedCount)
     {
         using var pairMin = new PairMinScoreScope(pairMin: 3);
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
-        PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
+        PlanWallAxes.Axis wall = new(new XYZ(Mm(3000), 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
 
         DimLineJournal.Lines.Clear();
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly(wall));
 
         Assert.Equal(expectedCount, merged.Count);
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + WallBetween=" + score + " + "));
         if (expectedCount == 2)
         {
             Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + WallBetween=-1"));

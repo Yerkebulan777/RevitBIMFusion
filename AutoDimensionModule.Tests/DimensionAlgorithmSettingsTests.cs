@@ -260,7 +260,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "legacy-caps.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm PairScoreVersion="3" ResultScoreVersion="3" LineScoreVersion="5">
+            <AutoDimensionAlgorithm PairScoreVersion="4" ResultScoreVersion="3" LineScoreVersion="5">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="17.5"/>
                 <Threshold Name="MergePairMinScore" Value="12.5"/>
@@ -274,11 +274,29 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
+    public void PairMinimumSavedUnderPreviousPairScoreVersionResetsToDefault()
+    {
+        string path = Path.Combine(_temp.Create(), "old-pair-version.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm PairScoreVersion="3" ResultScoreVersion="3" LineScoreVersion="5">
+              <Thresholds>
+                <Threshold Name="MergePairMinScore" Value="7"/>
+                <Threshold Name="WallBetweenMaxMm" Value="1500"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.MergePairMinScore)), loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.False(loaded.Values.ContainsKey("WallBetweenMaxMm"));
+    }
+
+    [Fact]
     public void ValuesAboveLegacyCapStillFallBackToDefault()
     {
         string path = Path.Combine(_temp.Create(), "above-legacy.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm PairScoreVersion="3" ResultScoreVersion="3" LineScoreVersion="5">
+            <AutoDimensionAlgorithm PairScoreVersion="4" ResultScoreVersion="3" LineScoreVersion="5">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="18.5"/>
                 <Threshold Name="MergePairMinScore" Value="13.5"/>

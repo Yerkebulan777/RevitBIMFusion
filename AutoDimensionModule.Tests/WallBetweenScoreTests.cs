@@ -1,4 +1,6 @@
-﻿using Autodesk.Revit.DB;
+﻿using System.Globalization;
+using System.Text.RegularExpressions;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -11,10 +13,10 @@ namespace AutoDimensionModule.Tests;
 public sealed class WallBetweenScoreTests
 {
     [Theory]
-    [InlineData(1000, 0)]
-    [InlineData(1001, -1)]
+    [InlineData(1000, 0.5)]
+    [InlineData(2000, 0)]
     [InlineData(4000, -1)]
-    public void WallBetweenPenalizesButDoesNotForbidMerge(int overlapMm, int penalty)
+    public void WallBetweenPenalizesButDoesNotForbidMerge(int overlapMm, double penalty)
     {
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
@@ -22,13 +24,13 @@ public sealed class WallBetweenScoreTests
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
 
         Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, [wall])));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + WallBetween=" + penalty + " + Unique="));
+        Assert.True(LogsWallBetween(penalty), string.Join("\n", DimLineJournal.Lines));
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
     }
 
     [Theory]
-    [InlineData(1000, 1)]
-    [InlineData(1001, 2)]
+    [InlineData(2000, 1)]
+    [InlineData(4000, 2)]
     public void PenaltyCountsBeforePairMinimum(int overlapMm, int expectedCount)
     {
         using var pairMin = new PairMinScoreScope();
@@ -48,7 +50,8 @@ public sealed class WallBetweenScoreTests
             Assert.True(expectedCount == count, string.Join("\n", DimLineJournal.Lines));
             if (expectedCount == 2)
             {
-                Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + WallBetween=-1"));
+                Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + WallBetween=-1")
+                    && text.Contains("WallBetween(ids 100, covered 4000/4000 mm of the shorter)"));
             }
         }
         finally
@@ -88,7 +91,7 @@ public sealed class WallBetweenScoreTests
         {
             second = second with { ShiftNormal = XYZ.BasisY.Negate(), PerpOffset = -second.PerpOffset };
         }
-        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(1200), 0, 100);
+        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(1500), 0, 100);
         if (vertical)
         {
             first = first with { Direction = XYZ.BasisY, ShiftNormal = XYZ.BasisX };
@@ -98,32 +101,28 @@ public sealed class WallBetweenScoreTests
         DimLineJournal.Lines.Clear();
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
         RoomLineMerger.MergeAcrossRooms(reverse ? [second, first] : [first, second], Context(references, [wall]));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + WallBetween=-1 + Unique="));
+        Assert.True(LogsWallBetween(-1), string.Join("\n", DimLineJournal.Lines));
     }
 
     [Theory]
-    [InlineData(600, 0)]
-    [InlineData(601, -1)]
-    public void CoverageUsesUnionAndSettings(int secondLength, int expected)
+    [InlineData(600, 0.25)]
+    [InlineData(1100, 0)]
+    public void CoverageUsesUnion(int secondLength, double expected)
     {
-        double saved = DimensionThresholds.WallBetweenMaxMm;
-        try
-        {
-            DimensionThresholds.WallBetweenMaxMm = 1500;
-            PlanWallAxes.Axis[] walls =
-            [
-                new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(1000), 0, 100),
-                new(new XYZ(Mm(900), Mm(500), 0), XYZ.BasisX, Mm(secondLength), 0, 101),
-            ];
-            using var pairMin = new PairMinScoreScope();
-            DimLineJournal.Lines.Clear();
-            var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
-            Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, walls)));
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + WallBetween=" + expected + " + Unique="));
-        }
-        finally
-        {
-            DimensionThresholds.WallBetweenMaxMm = saved;
-        }
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(1000), 0, 100),
+            new(new XYZ(Mm(900), Mm(500), 0), XYZ.BasisX, Mm(secondLength), 0, 101),
+        ];
+        using var pairMin = new PairMinScoreScope();
+        DimLineJournal.Lines.Clear();
+        var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
+        Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, walls)));
+        Assert.True(LogsWallBetween(expected), string.Join("\n", DimLineJournal.Lines));
     }
+
+    // Значение коэффициента из журнала числом: не зависит от формата и культуры.
+    private static bool LogsWallBetween(double expected) => DimLineJournal.Lines.Any(text =>
+        Regex.Match(text, @" \+ WallBetween=(-?\d+(?:[.,]\d+)?) \+ ") is { Success: true } match
+        && Math.Abs(double.Parse(match.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture) - expected) < 0.005);
 }

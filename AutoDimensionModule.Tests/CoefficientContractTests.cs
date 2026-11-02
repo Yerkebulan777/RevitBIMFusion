@@ -240,9 +240,8 @@ public sealed class CoefficientContractTests
     }
 
     [Theory]
-    [InlineData(0, 1000, 600, 0)]
-    [InlineData(0, 1000.49, 600, 0)]
-    [InlineData(0, 1000.51, 600, -1)]
+    [InlineData(0, 750, 600, 0.5)]
+    [InlineData(0, 1500, 600, 0)]
     [InlineData(0, 4000, 600, -1)]
     [InlineData(10000, 4000, 600, 1)]
     [InlineData(0, 4000, 0, 1)]
@@ -263,23 +262,23 @@ public sealed class CoefficientContractTests
             var second = first with { PerpOffset = 1200 / 304.8 };
             PlanWallAxes.Axis[] walls = [new(direction * (startMm / 304.8) + normal * (offsetMm / 304.8), direction, lengthMm / 304.8, 0)];
 
-            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first, second, walls));
-            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(second, first, walls));
-            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first.Reversed, second.Reversed, walls));
+            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first, second, walls), 9);
+            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(second, first, walls), 9);
+            Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first.Reversed, second.Reversed, walls), 9);
         }
     }
 
     [Theory]
-    [InlineData(600, 0)]
-    [InlineData(601, -1)]
+    [InlineData(600, 1.0 / 3)]
+    [InlineData(1100, 0)]
     public void WallBetweenUnionsOverlapsAndDoesNotCountDuplicateWalls(int secondLengthMm, double expected)
     {
         var first = new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 3000 / 304.8, 0);
         var second = first with { PerpOffset = 1200 / 304.8 };
         var left = new PlanWallAxes.Axis(new XYZ(0, 600 / 304.8, 0), XYZ.BasisX, 600 / 304.8, 0);
         var right = left with { Start = new XYZ(400 / 304.8, 600 / 304.8, 0), Length = secondLengthMm / 304.8 };
-        Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first, second, [left, right, left, right]));
-        Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(second, first, [right, left]));
+        Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(first, second, [left, right, left, right]), 9);
+        Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(second, first, [right, left]), 9);
     }
 
     [Theory]

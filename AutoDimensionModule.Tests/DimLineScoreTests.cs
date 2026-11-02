@@ -138,12 +138,12 @@ public class DimLineScoreTests
         DimPairScore pair = DimPairScore.Calculate(0, rooms: 1, shift: 1);
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(3, pair.Total, 9);
-        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0 + Duplicates=0)", pair.ToString());
+        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0)", pair.ToString());
     }
 
     [Theory]
     [InlineData(2.49, 0, 7, "line-score 2.49<2.5 g=2.49 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=0 + TextMargin=0; DensityRows=0 (not in total) short 0.01")]
-    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + WallBetween=0 + Unique=0 + Duplicates=0 short 0.01")]
+    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 short 0.01")]
     [InlineData(2.5, 1.49, 7, "merge-score 1.49<1.5 g=2.5 + o=0 + a=0 + c=0 + d=0 + k=0 + Proportion=0 + Length=1.49 + TextMargin=0; DensityRows=0 (not in total)")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]
@@ -151,7 +151,10 @@ public class DimLineScoreTests
     {
         using var minimums = PairMinScoreScope.Legacy();
         DimLineScore score = new DimLineScore(gap, 0, 0, 0, CollisionCount: 5) with { Length = length };
-        Assert.Equal(why, RoomLineMerger.GetScoreRejectionReason(score, Pair(proximity: pair)));
+        DimPairScore pairScore = Pair(proximity: pair);
+        // line-score и merge-score дописывают факторы пары; pair-score печатает их сам.
+        string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " pair " + pairScore.FormatFactors();
+        Assert.Equal(expected, RoomLineMerger.GetScoreRejectionReason(score, pairScore));
     }
 
     private static DimPairScore Pair(double proximity = 0) => new(proximity, 0, 0);
