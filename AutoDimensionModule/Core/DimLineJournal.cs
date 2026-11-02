@@ -72,6 +72,8 @@ internal static class DimLineJournal
 
         string hosts = FormatHosts(line);
         _log.Add((CreateDimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
+        // Stage-11 rows are keyed by trace id; this ties them to the dimension the user sees in Revit.
+        LogStageMessage(DimLineStyles.CrossMerge, "#" + line.TraceId + " dimension=" + dimensionId);
     }
 
     private static string FormatHosts(DimLine line)

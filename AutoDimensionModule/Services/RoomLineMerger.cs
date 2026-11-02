@@ -183,7 +183,7 @@ internal static class RoomLineMerger
                     if (!counts.Exhaustive && GetScoreRejectionReason(upper, pairUpper) is string why)
                     {
                         counts.Pruned++;
-                        counts.NoteStay(lines[head].TraceId, lines[partner].TraceId, "upper-bound " + why);
+                        counts.NoteStay(lines[head].TraceId, lines[partner].TraceId, "upper-bound " + why + DescribePair(lines[head], lines[partner]));
                         continue;
                     }
 
@@ -346,6 +346,14 @@ internal static class RoomLineMerger
 
     private readonly record struct MergeCandidate(int Head, int Partner, Join Join, DimPairScore Pair, double UpperBound);
 
+    // Inputs behind the pair factors (overlap, perp offset, rooms), so a refusal is readable without the other log sections.
+    private static string DescribePair(DimLine first, DimLine second)
+        => " | " + DescribeLine(first) + " ; " + DescribeLine(second);
+
+    private static string DescribeLine(DimLine line)
+        => "#" + line.TraceId + " rooms=" + DimLineSnapshots.FormatRoomIds(line) + " "
+            + DimLineLogText.FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
+
     private static string DescribeTextPacking(PairTextPacking.Result text)
     {
         PairTextPacking.BufferSpace space = text.Space;
@@ -368,14 +376,15 @@ internal static class RoomLineMerger
         double lineMin = DimensionThresholds.MergeLineMinScore;
         if (line.Total < lineMin)
         {
-            return "line-score " + DimLineScore.FormatValue(line.Total) + "<" + DimLineScore.FormatValue(lineMin) + " " + line.FormatFactors();
+            return "line-score " + DimLineScore.FormatValue(line.Total) + "<" + DimLineScore.FormatValue(lineMin) + " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.Total);
         }
 
         double pairMin = DimensionThresholds.MergePairMinScore;
         double pairTotal = pair.Total;
         if (pairTotal < pairMin)
         {
-            return "pair-score " + DimLineScore.FormatValue(pairTotal) + "<" + DimLineScore.FormatValue(pairMin) + " " + pair.FormatFactors();
+            return "pair-score " + DimLineScore.FormatValue(pairTotal) + "<" + DimLineScore.FormatValue(pairMin) + " " + pair.FormatFactors() + " short " + DimLineScore.FormatValue(pairMin - pairTotal)
+                + (pair.Inputs is null ? string.Empty : " inputs: " + pair.Inputs);
         }
 
         double mergeMin = DimensionThresholds.MergeResultMinScore;
@@ -406,11 +415,17 @@ internal static class RoomLineMerger
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
             Common = DimPairScore.CommonShare(facesShare, supportShare),
+            Inputs = "Rooms(" + FormatRoomsInput(left, right) + ") Overlap(" + UnitManager.FootToWholeMm(Math.Max(0, pair.AlongOverlap)) + "/" + UnitManager.FootToWholeMm(pair.ItemLength)
+                + " mm of the shorter) Shift(opposing=" + left.HasOpposingShift(right) + ") Proximity(perp " + gapMm + " mm) Collinearity(perp " + gapMm + " mm, along gap "
+                + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ")",
             CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails,
             WallBetween = PlanWallAxes.CalculateWallSeparationScore(pair.Frame.Span, pair.ItemSpan, walls),
             Duplicates = FaceDuplicates.Share(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
         };
     }
+
+    private static string FormatRoomsInput(DimLine left, DimLine right)
+        => "#" + left.TraceId + " [" + DimLineSnapshots.FormatRoomIds(left) + "] vs #" + right.TraceId + " [" + DimLineSnapshots.FormatRoomIds(right) + "], shared=" + SharesRoom(left, right);
 
     // Позиции граней line вдоль оси frame, мм, по возрастанию; проекция та же, что у DimLine.ProjectInto.
     private static double[] ReferenceAlongMm(DimLine line, DimLine frame)

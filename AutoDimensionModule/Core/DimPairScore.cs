@@ -22,6 +22,9 @@ internal readonly record struct DimPairScore(
 
     internal string? CommonDetails { get; init; }
 
+    // Raw inputs behind each factor, for the refusal log: who gave which score.
+    internal string? Inputs { get; init; }
+
     internal double WallBetween { get; init; }
 
     internal double Unique { get; init; }
