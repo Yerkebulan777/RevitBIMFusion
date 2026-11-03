@@ -42,7 +42,7 @@ internal static class LabelLayoutConfig
 
     internal const double ReferencePadFactor = 0.03;
     internal const double ReferenceTopPadFactor = 0.03;
-    internal const double ReferenceVerticalPadFactor = 0.3;
+    internal const double ReferenceVerticalPadFactor = 0.15;
     internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceVerticalPadFactor;
 
     internal const double RoomProbeMm = 150;
