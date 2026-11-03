@@ -100,14 +100,14 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
         foreach (DimStep step in settings.Shown.Keys.ToArray())
         {
-            settings.Shown[step] = step == DimStep.Text;
+            settings.Shown[step] = step == DimStep.Creation;
         }
 
         settings.DebugEnabled[DimStep.Dimensions] = true;
-        settings.DebugEnabled[DimStep.Text] = true;
+        settings.DebugEnabled[DimStep.Creation] = true;
         settings.PlanningEnabled = true;
 
-        Assert.Equal("Settings: disabled 11; debug 13,16; visible 16.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 11; debug 13,15; visible 15.", settings.DescribeSettings());
     }
 
     [Fact]
@@ -460,6 +460,62 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void LegacyCreationAndTextDebugMergeRegardlessOfOrder(bool creation, bool text, bool expected)
+    {
+        foreach (bool reverse in new[] { false, true })
+        {
+            string path = Path.Combine(_temp.Create(), "legacy-merge.xml");
+            string creationStep = $"<Step Name=\"Creation\" Value=\"{creation}\"/>";
+            string textStep = $"<Step Name=\"Text\" Value=\"{text}\"/>";
+            string steps = reverse ? textStep + creationStep : creationStep + textStep;
+            string xml = $"<AutoDimensionAlgorithm><Debug>{steps}</Debug><Shown><Layer Name=\"Text\" Value=\"true\"/></Shown></AutoDimensionAlgorithm>";
+            File.WriteAllText(path, xml);
+
+            DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+            Assert.Equal(expected, loaded.DebugEnabled[DimStep.Creation]);
+            Assert.Equal(expected, loaded.Shown[DimStep.Creation]);
+            Assert.True(loaded.TrySave(path));
+            Assert.DoesNotContain("Name=\"Text\"", File.ReadAllText(path));
+            DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+            Assert.Equal(expected, reloaded.DebugEnabled[DimStep.Creation]);
+            Assert.Equal(expected, reloaded.Shown[DimStep.Creation]);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<Shown><Layer Name=\"Text\" Value=\"false\"/></Shown>")]
+    public void LegacyHiddenTextStaysHiddenAndOtherSettingsSurvive(string shown)
+    {
+        string path = Path.Combine(_temp.Create(), "legacy-hidden.xml");
+        string xml = $"""
+            <AutoDimensionAlgorithm>
+              <Groups Perimeter="false" Rooms="true" Dimensions="true"/>
+              <Thresholds><Threshold Name="PerimeterOffsetMm" Value="750.5"/></Thresholds>
+              <Debug><Step Name="Creation" Value="true"/></Debug>
+              {shown}
+            </AutoDimensionAlgorithm>
+            """;
+        File.WriteAllText(path, xml);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(loaded.DebugEnabled[DimStep.Creation]);
+        Assert.False(loaded.Shown[DimStep.Creation]);
+        Assert.False(loaded.PerimeterEnabled);
+        Assert.Equal(750.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
+        Assert.True(loaded.TrySave(path));
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(reloaded.DebugEnabled[DimStep.Creation]);
+        Assert.False(reloaded.Shown[DimStep.Creation]);
+        Assert.False(reloaded.PerimeterEnabled);
+        Assert.Equal(750.5, reloaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void LegacyStageLayerVisibilityRequiresDebug(bool debug)
@@ -499,7 +555,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
         settings.Shown[DimStep.Contour] = true;
         settings.Shown[DimStep.Dimensions] = false;
-        settings.Shown[DimStep.Text] = false;
+        settings.Shown[DimStep.Creation] = false;
         settings.Shown[DimStep.Finish] = true;
         settings.DebugEnabled[DimStep.Contour] = true;
         settings.DebugEnabled[DimStep.Weight] = true;
@@ -512,14 +568,14 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(loaded.Shown[DimStep.Finish]);
         Assert.False(loaded.Shown[DimStep.Weight]);
         Assert.False(loaded.Shown[DimStep.Dimensions]);
-        Assert.False(loaded.Shown[DimStep.Text]);
+        Assert.False(loaded.Shown[DimStep.Creation]);
         Assert.Equal(settings.DebugEnabled, loaded.DebugEnabled);
         Assert.False(File.Exists(path + ".tmp"));
     }
 
     [Theory]
     [InlineData((int)DimStep.Faces, false)]
-    [InlineData((int)DimStep.Creation, false)]
+    [InlineData((int)DimStep.Creation, true)]
     [InlineData((int)DimStep.DupRef, true)]
     public void StageVisibilityHonorsJournalOnlyWithDebug(int stageNumber, bool expectedShown)
     {

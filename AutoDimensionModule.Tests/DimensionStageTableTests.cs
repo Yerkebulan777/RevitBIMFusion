@@ -25,10 +25,10 @@ public class DimensionStageTableTests
     public void DisplayOrderHasSeparateCornerStageAndContiguousNumbers()
     {
         StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step))];
-        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "CrossMerge", "DupRef", "Dimensions", "Planning", "Creation", "Text"];
+        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "CrossMerge", "DupRef", "Dimensions", "Planning", "Creation"];
 
         Assert.Equal(expected, ordered.Select(static stage => stage.Step.ToString()));
-        Assert.Equal(Enumerable.Range(1, 16).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step)));
+        Assert.Equal(Enumerable.Range(1, 15).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step)));
         Assert.Equal("CornerJoin", DimensionSettingsCatalog.RoomSteps[0].ToString());
     }
 
@@ -44,15 +44,16 @@ public class DimensionStageTableTests
     }
 
     [Fact]
-    public void CreationStageIsFixedJournalOnlyAndOwnsOverhang()
+    public void CreationStageIncludesTextLayoutAndOwnsParameters()
     {
         DimStep step = DimStep.Creation;
         Assert.Equal("15", DimensionSettingsCatalog.GetStageNumber(step));
-        Assert.Equal("Создание размеров", DimensionSettingsCatalog.GetStage(step).Title);
-        Assert.True(DimensionSettingsCatalog.GetStage(step).JournalOnly);
+        Assert.Equal("Создание размеров и раскладка текста", DimensionSettingsCatalog.GetStage(step).Title);
+        Assert.False(DimensionSettingsCatalog.GetStage(step).JournalOnly);
         Assert.True(DimensionAlgorithmSettings.CreateDefault().IsEnabled(step));
         ThresholdInfo info = DimensionSettingsCatalog.Items.Single(info => info.Name == nameof(DimensionThresholds.DimensionLineOverhangMm));
         Assert.Equal([step], info.Steps);
+        Assert.Equal([step], DimensionSettingsCatalog.Items.Single(info => info.Name == nameof(DimensionThresholds.TextLineMinNeighborLengthMm)).Steps);
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public class DimensionStageTableTests
     public void StepKeysSkipRetiredFourteenToSixteen()
     {
         DimStep[] steps = [.. Enum.GetValues(typeof(DimStep)).Cast<DimStep>()];
-        int[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 18, 19];
+        int[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 17, 18, 19];
 
         Assert.Equal(expected, steps.Select(static step => (int)step));
     }

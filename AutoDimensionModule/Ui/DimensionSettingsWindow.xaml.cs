@@ -83,7 +83,6 @@ public partial class DimensionSettingsWindow : Window
         AddFixedStage(DimStep.Dimensions, PlanSection, settings);
         AddFixedStage(DimStep.Planning, PlanSection, settings);
         AddFixedStage(DimStep.Creation, DimensionsSection, settings);
-        AddFixedStage(DimStep.Text, DimensionsSection, settings);
         PerimeterVisibilityBox.IsChecked = settings.PerimeterEnabled;
         RoomVisibilityBox.IsChecked = settings.RoomsEnabled;
         DimensionsVisibilityBox.IsChecked = settings.DimensionsEnabled;

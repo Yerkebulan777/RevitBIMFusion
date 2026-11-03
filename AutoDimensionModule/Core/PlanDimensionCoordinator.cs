@@ -486,7 +486,7 @@ public static class PlanDimensionCoordinator
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
                     {
                         LabelViewApplyResult applied = textLayout.ApplyTextPositions(solved);
-                        if (algorithm.DebugEnabled[DimStep.Text])
+                        if (algorithm.DebugEnabled[DimStep.Creation])
                         {
                             DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.CreateStageAppearance(view, DimLineStyles.Text);
                             textContourLineCount = textLayout.DrawTextContours(view, text);
