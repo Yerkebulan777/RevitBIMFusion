@@ -22,6 +22,39 @@ public class DimensionFacePickTests
         Assert.Equal("near", dropped[1]);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    public void ProtectedFacesCloserThanMaxGapKeepOnlyOne(double gap)
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 100, FaceLength: 1000, Along: 0, HostId: 1),
+            new(Thickness: 200, FaceLength: 1000, Along: gap, HostId: 2),
+            new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
+        ];
+        var dropped = new string?[faces.Length];
+
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, dropped, protectedFaces: [true, true, false]);
+
+        Assert.Equal([0, 2], kept);
+        Assert.Equal("near", dropped[1]);
+    }
+
+    [Fact]
+    public void ProtectedFacesFartherThanMaxGapStayTogether()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 100, FaceLength: 1000, Along: 0, HostId: 1),
+            new(Thickness: 200, FaceLength: 1000, Along: 31, HostId: 2),
+        ];
+
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, protectedFaces: [true, true]);
+
+        Assert.Equal([0, 1], kept);
+    }
+
     [Fact]
     public void BothShortEndsOfSameHostAreEnds()
     {

@@ -52,7 +52,8 @@ internal readonly record struct DimensionFacePick(
 
             bool firstProtected = protectedFaces?[order[i]] == true;
             bool secondProtected = protectedFaces?[order[i + 1]] == true;
-            if (firstProtected && secondProtected)
+            // Две защищённые грани остаются обе, только если между ними сегмент длиннее maxGap.
+            if (firstProtected && secondProtected && gap > maxGap)
             {
                 i++;
                 continue;
