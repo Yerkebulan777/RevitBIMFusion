@@ -221,6 +221,37 @@ public sealed class PlanEvaluationTests
         Assert.True(FaceDuplicates.HasNewSegments([first, second], [first, second with { TraceId = 5 }]));
         Assert.True(FaceDuplicates.HasNewSegments([first, second], [first, second, first]));
     }
+    [Fact]
+    public void MergedLineKeepsExistingDuplicateButCannotInheritAnotherLinesDuplicate()
+    {
+        var ids = new TraceIds();
+        int first = ids.Allocate(), second = ids.Allocate(), unrelated = ids.Allocate();
+        int intermediate = ids.Allocate(first, unrelated);
+        int merged = ids.Allocate(intermediate, ids.Allocate());
+        ChainFact a = Fact(first, 0, 0, 1000);
+        ChainFact b = Fact(second, 100, 0, 1000);
+        ChainFact mergedA = a with { TraceId = merged };
+        Assert.False(FaceDuplicates.HasNewSegments([a, b], [mergedA, b], ids));
+        Assert.False(PlanVerification.VerifyMeasurements([a, b], [mergedA, b], 0, ids).HasNewDuplicates);
+        var evaluation = new PlanEvaluation([Prepared(mergedA, [0]), Prepared(b, [100])], (_, _, _) => [],
+            [Prepared(a, [0]), Prepared(b, [100])], ids);
+        Assert.False(evaluation.EvaluatePlan([0, 1], [0, 0], false).HasNewDuplicates);
+        int unrelatedMerge = ids.Allocate(unrelated, ids.Allocate());
+        Assert.True(FaceDuplicates.HasNewSegments([a, b], [a with { TraceId = unrelatedMerge }, b], ids));
+        Assert.True(FaceDuplicates.HasNewSegments([a, b], [mergedA, b, b with { TraceId = ids.Allocate() }], ids));
+    }
+    [Fact]
+    public void DuplicateMatchingReassignsAmbiguousAncestorsWithoutLosingOldSegments()
+    {
+        var ids = new TraceIds();
+        int first = ids.Allocate(), second = ids.Allocate(), other = ids.Allocate();
+        int merged = ids.Allocate(first, other);
+        var a = new FaceDuplicates.Duplicate(true, first, second, "a", "b");
+        var b = a with { Left = other };
+        var ambiguous = a with { Left = merged };
+        Assert.False(FaceDuplicates.HasNewSegments([a, b], [ambiguous, a], ids));
+        Assert.True(FaceDuplicates.HasNewSegments([a], [ambiguous, a], ids));
+    }
     private static readonly LabelMetrics Glyph = LabelLayoutConfig.CreateMetrics(0.01, 1);
     private static ChainFact Fact(int id, double perp, params double[] along) => new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing))], [], 3000, "", 0, TraceId: id);
     private static PlanEvaluation.Chain Prepared(ChainFact fact, double[] axes, LabelObstacles? obstacles = null)

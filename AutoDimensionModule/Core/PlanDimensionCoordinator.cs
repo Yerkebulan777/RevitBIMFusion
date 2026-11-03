@@ -504,7 +504,7 @@ public static class PlanDimensionCoordinator
                 (int confirmedU, int confirmedC, int unreadText) = textLayout.MeasureAppliedLayout(solved, textResult);
                 (ChainFact[] confirmedChains, int unreadMeasurements) = textLayout.ReadAcceptedMeasurements();
                 PlanVerification.Measurements measurements = DimensionRunProfile.MeasureDuration(
-                    "Verify measurements", () => PlanVerification.VerifyMeasurements(expectedMeasurements, confirmedChains, unreadMeasurements));
+                    "Verify measurements", () => PlanVerification.VerifyMeasurements(expectedMeasurements, confirmedChains, unreadMeasurements, traceIds));
                 int required = PlanCoverage.CollectMeasuredPairs(expectedMeasurements).Count;
                 _logger.LogInformation(
                     "Quality after Apply: U {U}, C {C}, X {X}, D {D}; required {Kept}/{Required}, exact R0 lost {ExactLost}; duplicate faces {Faces}, segments {Segments}; unread measurements {Unread}, text {UnreadText}.",

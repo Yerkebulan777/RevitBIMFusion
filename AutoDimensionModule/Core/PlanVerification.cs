@@ -1,4 +1,5 @@
 using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
@@ -82,7 +83,7 @@ internal static class PlanVerification
         return new ApplyCheck(actual.U, actual.C, actual.Unread, actual.Cancelled, regressed);
     }
 
-    internal static Measurements VerifyMeasurements(ChainFact[] expected, ChainFact[] actual, int unread)
+    internal static Measurements VerifyMeasurements(ChainFact[] expected, ChainFact[] actual, int unread, TraceIds? traceIds = null)
     {
         int faces = 0, segments = 0, crossings = 0;
         double[][] positions = [.. actual.Select(static chain => chain.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static along => along).ToArray())];
@@ -111,7 +112,7 @@ internal static class PlanVerification
         PlanMeasure[] exactLost = PlanCoverage.FindLostMeasures(baseline, landed);
         PlanMeasure[] lost = FindLostMeasurements(expected, actual);
         return new Measurements(lost, exactLost, unread) { DuplicateFaces = faces, DuplicateSegments = segments, X = crossings,
-            HasNewDuplicates = segments > 0 && FaceDuplicates.HasNewSegments(expected, actual) };
+            HasNewDuplicates = segments > 0 && FaceDuplicates.HasNewSegments(expected, actual, traceIds) };
     }
 
     private static PlanMeasure[] FindLostMeasurements(ChainFact[] expected, ChainFact[] actual)

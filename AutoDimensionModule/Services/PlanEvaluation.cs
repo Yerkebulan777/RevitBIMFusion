@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels, IReadOnlyList<PlanEvaluation.Chain>? depthBaseline = null)
+internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels, IReadOnlyList<PlanEvaluation.Chain>? depthBaseline = null, TraceIds? traceIds = null)
 {
     internal sealed record Chain(ChainFact Fact, LabelMetrics Metrics, LabelPoint Normal, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
@@ -35,13 +35,11 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
     private readonly LabelBatchLayout.CandidateCache _candidateCache = new();
     // При фиксированных гранях X/D пары зависят только от двух выбранных осей.
-    private readonly Dictionary<(int A, int AxisA, int B, int AxisB), (int X, int Segments)> _pairs = [];
-    private readonly double[][] _positions = [.. chains.Select(static chain =>
-        chain.Fact.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static along => along).ToArray())];
+    private readonly Dictionary<(int A, int AxisA, int B, int AxisB), (int X, FaceDuplicates.Duplicate[] Segments)> _pairs = [];
     private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
 
     private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = BuildBaseline(chains);
-    private readonly List<string> _duplicateBaseline = FaceDuplicates.Collect([.. (depthBaseline ?? chains).Select(static chain => chain.Fact)]);
+    private readonly List<FaceDuplicates.Duplicate> _duplicateBaseline = FaceDuplicates.Collect([.. (depthBaseline ?? chains).Select(static chain => chain.Fact)]);
     private readonly DimLine[] _depthSources = [.. (depthBaseline ?? chains).Select(static chain => chain.Source).OfType<DimLine>()];
     private readonly Dictionary<int, Chain> _depthByTrace = (depthBaseline ?? chains).Where(static chain => chain.Source is not null).ToDictionary(static chain => chain.Source!.TraceId);
     private int[]? _clearanceChoice;
@@ -258,14 +256,15 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private PlanKey EvaluateGeometry(int[] axes, ChainFact[] facts)
     {
         _crossings.Start();
-        int crossings = 0, segments = 0;
+        int crossings = 0;
+        var segments = new List<FaceDuplicates.Duplicate>();
         for (int a = 0; a < chains.Count; a++)
         {
             for (int b = a + 1; b < chains.Count; b++)
             {
                 var pair = GetGeometryPair(a, b, axes, facts);
                 crossings += pair.X;
-                segments += pair.Segments;
+                segments.AddRange(pair.Segments);
             }
         }
 
@@ -275,10 +274,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int coverage = R0.Count(measures.Contains);
         _ledger.Stop();
         double shift = chains.Select((chain, i) => chain.CalculateShiftRows(axes[i])).Sum();
-        return new PlanKey(0, 0, coverage, crossings, M: shift, D: segments == 0 ? 1 : -1)
+        return new PlanKey(0, 0, coverage, crossings, M: shift, D: segments.Count == 0 ? 1 : -1)
         {
             HasDepthViolation = HasInsufficientDepth(axes),
-            HasNewDuplicates = segments > 0 && FaceDuplicates.HasNewSegments(_duplicateBaseline, facts),
+            HasNewDuplicates = segments.Count > 0 && FaceDuplicates.HasNewSegments(_duplicateBaseline, segments, traceIds),
         };
     }
 
@@ -342,7 +341,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return false;
     }
 
-    private (int X, int Segments) GetGeometryPair(int a, int b, int[] axes, ChainFact[] facts)
+    private (int X, FaceDuplicates.Duplicate[] Segments) GetGeometryPair(int a, int b, int[] axes, ChainFact[] facts)
     {
         var key = (a, axes[a], b, axes[b]);
         if (!_pairs.TryGetValue(key, out var pair))
@@ -350,8 +349,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             bool parallel = DimensionAnalysis.IsParallel(facts[a], facts[b]);
             int x = DimensionAnalysis.CountWitnessCrossings(facts[a], facts[b], parallel)
                 + DimensionAnalysis.CountWitnessCrossings(facts[b], facts[a], parallel);
-            int duplicates = DimensionAnalysis.AreNeighboringChains(facts[a], facts[b])
-                ? FaceDuplicates.Count(_positions[a], _positions[b]).Segments : 0;
+            FaceDuplicates.Duplicate[] duplicates = FaceDuplicates.Collect(facts[a], facts[b]);
             _pairs.Add(key, pair = (x, duplicates));
         }
 

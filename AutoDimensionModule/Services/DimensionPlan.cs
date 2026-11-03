@@ -191,7 +191,7 @@ internal static class DimensionPlan
     private static (PlanKey Key, int Labels, ConflictReport Conflicts, ChainFact[] Facts, int FullLayouts, (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout) ForecastFixed(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, IReadOnlyList<PlanEvaluation.Chain> depthBaseline)
     {
         List<Chain> chains = PrepareChains(context, perimeterLines, roomLines, candidates: false);
-        var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), context.TextLayout.GetPreparation(document).Forecast, depthBaseline) { CaptureLayout = true };
+        var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), context.TextLayout.GetPreparation(document).Forecast, depthBaseline, context.Scoring.TraceIds) { CaptureLayout = true };
         int[] all = [.. Enumerable.Range(0, chains.Count)];
         PlanKey key = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
         return (key, simulator.LastLabels, simulator.LastConflicts, [.. chains.Select(static chain => chain.Prepared.Fact)], simulator.LayoutEvaluations, simulator.LastLayout);

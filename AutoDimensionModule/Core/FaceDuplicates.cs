@@ -1,3 +1,5 @@
+using AutoDimensionModule.Services;
+
 namespace AutoDimensionModule.Core;
 
 // Дубль грани и дубль сегмента (GLOSSARY): одно правило для склейки 11 и ledger 14.
@@ -5,55 +7,88 @@ internal static class FaceDuplicates
 {
     internal const double AlongMm = 30;
 
-    internal static bool HasNewSegments(IReadOnlyList<ChainFact> baseline, IReadOnlyList<ChainFact> candidate)
-        => HasNewSegments(Collect(baseline), candidate);
+    internal readonly record struct Duplicate(bool Horizontal, int Left, int Right, string LeftSegment, string RightSegment);
 
-    internal static bool HasNewSegments(List<string> baseline, IReadOnlyList<ChainFact> candidate)
+    internal static bool HasNewSegments(IReadOnlyList<ChainFact> baseline, IReadOnlyList<ChainFact> candidate, TraceIds? traceIds = null)
+        => HasNewSegments(Collect(baseline), Collect(candidate), traceIds);
+
+    internal static bool HasNewSegments(IReadOnlyList<Duplicate> baseline, IReadOnlyList<Duplicate> candidate, TraceIds? traceIds = null)
     {
-        var remaining = new List<string>(baseline);
-        foreach (string segment in Collect(candidate))
+        int[] assigned = Enumerable.Repeat(-1, baseline.Count).ToArray();
+        for (int i = 0; i < candidate.Count; i++)
         {
-            if (!remaining.Remove(segment))
+            if (!Match(i, new bool[baseline.Count]))
             {
                 return true;
             }
         }
         return false;
+
+        bool Match(int index, bool[] seen)
+        {
+            Duplicate current = candidate[index];
+            for (int j = 0; j < baseline.Count; j++)
+            {
+                Duplicate old = baseline[j];
+                if (seen[j] || current.Horizontal != old.Horizontal || !SameOwnersAndSegments(current, old))
+                {
+                    continue;
+                }
+                seen[j] = true;
+                if (assigned[j] < 0 || Match(assigned[j], seen))
+                {
+                    assigned[j] = index;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool SameOwnersAndSegments(Duplicate current, Duplicate old) =>
+            current.LeftSegment == old.LeftSegment && current.RightSegment == old.RightSegment
+                && Descends(current.Left, old.Left) && Descends(current.Right, old.Right)
+            || current.LeftSegment == old.RightSegment && current.RightSegment == old.LeftSegment
+                && Descends(current.Left, old.Right) && Descends(current.Right, old.Left);
+
+        bool Descends(int child, int parent) => child == parent
+            || traceIds is not null && traceIds.TryGetParents(child, out int[] parents) && parents.Any(id => Descends(id, parent));
     }
 
-    internal static List<string> Collect(IReadOnlyList<ChainFact> chains)
+    internal static List<Duplicate> Collect(IReadOnlyList<ChainFact> chains)
     {
-        var result = new List<string>();
+        var result = new List<Duplicate>();
         for (int i = 0; i < chains.Count; i++)
         {
             for (int j = i + 1; j < chains.Count; j++)
             {
-                ChainFact left = chains[i], right = chains[j];
-                if (!DimensionAnalysis.AreNeighboringChains(left, right))
-                {
-                    continue;
-                }
-                WitnessFact[] a = [.. left.Witnesses.OrderBy(static w => w.AlongMm)];
-                WitnessFact[] b = [.. right.Witnesses.OrderBy(static w => w.AlongMm)];
-                int previous = -1;
-                for (int k = 0; k < a.Length; k++)
-                {
-                    int match = FindMatch(a, k, b, static w => w.AlongMm);
-                    if (match >= 0 && previous >= 0 && Math.Abs(match - previous) == 1)
-                    {
-                        string first = Segment(a[k - 1], a[k]);
-                        string second = Segment(b[previous], b[match]);
-                        // shortcut: merged owners get new trace IDs; compare ancestry if those merges need acceptance.
-                        int low = Math.Min(left.TraceId, right.TraceId);
-                        int high = Math.Max(left.TraceId, right.TraceId);
-                        result.Add((Math.Abs(left.Dx) >= Math.Abs(left.Dy) ? "H" : "V") + low + ":" + high + ":"
-                            + (string.CompareOrdinal(first, second) <= 0 ? first + "|" + second : second + "|" + first));
-                    }
-                    previous = match;
-                }
+                result.AddRange(Collect(chains[i], chains[j]));
             }
         }
         return result;
+    }
+
+    internal static Duplicate[] Collect(ChainFact left, ChainFact right)
+    {
+        if (!DimensionAnalysis.AreNeighboringChains(left, right))
+        {
+            return [];
+        }
+        var result = new List<Duplicate>();
+        WitnessFact[] a = [.. left.Witnesses.OrderBy(static w => w.AlongMm)];
+        WitnessFact[] b = [.. right.Witnesses.OrderBy(static w => w.AlongMm)];
+        int previous = -1;
+        for (int k = 0; k < a.Length; k++)
+        {
+            int match = FindMatch(a, k, b, static w => w.AlongMm);
+            if (match >= 0 && previous >= 0 && Math.Abs(match - previous) == 1)
+            {
+                string first = Segment(a[k - 1], a[k]);
+                string second = Segment(b[previous], b[match]);
+                result.Add(new Duplicate(Math.Abs(left.Dx) >= Math.Abs(left.Dy), left.TraceId, right.TraceId, first, second));
+            }
+            previous = match;
+        }
+        return [.. result];
 
         static string Segment(WitnessFact a, WitnessFact b)
         {
