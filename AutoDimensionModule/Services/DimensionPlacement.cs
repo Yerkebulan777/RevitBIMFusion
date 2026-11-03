@@ -508,6 +508,21 @@ internal static class DimensionPlacement
         return requests;
     }
 
+    internal static DimensionPlacementRequest? PrepareGridRemovalRequest(DimensionRunContext context, DimensionPlacementRequest original, ChainFact fact, int[] references, IReadOnlyList<DimLine> neighbours)
+    {
+        if (PrepareRetainedSource(original, fact, references) is not DimLine source)
+        {
+            return null;
+        }
+        PlanLineDimensioner.PickedFace[] faces = [.. references.Select(i => original.References.Faces[i])];
+        source = ScoreRetainedSource(context, source, faces, neighbours);
+        if (context.Run.CreateLine(source) is not Line geometry)
+        {
+            return null;
+        }
+        return original with { Line = geometry, Source = source, References = original.References with { Faces = [.. faces] } };
+    }
+
     internal static ChainFact CreateChainFact(DimensionTextLayoutSession textLayout, DimensionPlacementRequest request, int index)
     {
         XYZ direction = request.Line.Direction;

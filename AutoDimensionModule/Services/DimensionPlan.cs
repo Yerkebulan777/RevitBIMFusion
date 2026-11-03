@@ -20,10 +20,30 @@ internal static class DimensionPlan
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains, ConflictReport Conflicts) OptimizeLinePositions(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, IReadOnlyList<PlanWallAxes.Axis> clearance)
     {
         TextLayoutPreparation<ElementId> preparation = context.TextLayout.GetPreparation(document);
-        List<Chain> chains = PrepareChains(context, perimeterLines, roomLines, candidates: true);
-        var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), preparation.Forecast);
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionPlacement.PrepareRequestsAndFacts(context, perimeterLines, roomLines);
+        List<Chain> chains = PrepareChains(context, requests, facts, candidates: true);
+        PlanGridRemoval.Result grids = PlanGridRemoval.Run([.. chains.Select(static chain => chain.Prepared)], preparation.Forecast, PrepareGridTrial,
+            message => DimLineJournal.LogStageMessage(DimLineStyles.Planning, message));
+        var simulator = grids.Evaluation;
+        PlanKey viewBefore = grids.Key;
         int[] all = [.. Enumerable.Range(0, chains.Count)];
-        PlanKey viewBefore = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
+        int gridLayouts = grids.Layouts - simulator.LayoutEvaluations;
+        if (grids.References.Where((kept, i) => kept.Length != facts[i].Witnesses.Count).Any())
+        {
+            for (int i = 0; i < chains.Count; i++)
+            {
+                DimLine source = grids.Chains[i].Source!;
+                context.Prepared[source.TraceId] = requests[i].References with { Faces = [.. grids.References[i].Select(k => requests[i].References.Faces[k])] };
+            }
+            DimLine[] remaining = [.. grids.Chains.Select(static chain => chain.Source!)];
+            Dictionary<int, DimLine> retained = DimLineCrowding.RecalculateCrowdingAndCrossings(remaining, context.Scoring.GapWalls).ToDictionary(static line => line.TraceId);
+            roomLines = [.. roomLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
+            perimeterLines = [.. perimeterLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
+            chains = PrepareChains(context, perimeterLines, roomLines, candidates: true);
+            gridLayouts = grids.Layouts;
+            simulator = new PlanEvaluation([.. chains.Select(static chain => chain.Prepared)], preparation.Forecast);
+            viewBefore = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
+        }
         XyBox[] zones = [.. chains.Select((chain, i) => BuildCandidateZone(chain, simulator.GetMaximumLabelWidthMm(i)))];
         List<(int A, int B)> pairs = [.. all.SelectMany(a => all.Where(b => b > a && zones[a].Overlaps(zones[b])).Select(b => (a, b)))];
         foreach ((int a, int b) in simulator.LastBlockedPairs)
@@ -64,7 +84,7 @@ internal static class DimensionPlan
         List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring.GapWalls);
         Dictionary<int, DimLine> selectedLines = selectedPerimeter.Concat(selectedRooms).ToDictionary(static line => line.TraceId);
         PlanEvaluation.Chain[] depthBaseline = [.. chains.Select(chain => chain.Prepared with { Source = selectedLines[chain.Line.TraceId] })];
-        ChainFact[] original = simulator.R0Chains;
+        ChainFact[] original = grids.Required;
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
         WarnNewNeighbourFaces(context, selectedPerimeter, selectedRooms, original);
         (List<DimLine> mergedRooms, List<DimLine> mergedPerimeter) = DimensionPlacement.MergeFinalCollinear(context, selectedRooms, selectedPerimeter, original, clearance);
@@ -89,11 +109,24 @@ internal static class DimensionPlan
 
         string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), global pairs {pairs.Count}, axes moved {moved.Count}; " +
             $"candidate states {result.Simulations} of {budget}, screens {result.Screens}, proven pruned {result.Pruned}; " +
-            $"full layouts {simulator.LayoutEvaluations + finalLayouts}, reused {simulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
+            $"full layouts {simulator.LayoutEvaluations + gridLayouts + finalLayouts}, reused {simulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
             $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {simulator.Times}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         context.TextLayout.SetForecastLayout(final.Layout, final.Facts);
         return (mergedRooms, mergedPerimeter, key, final.Labels, original, final.Conflicts);
+
+        PlanEvaluation.Chain? PrepareGridTrial(int chain, int[] references, IReadOnlyList<PlanEvaluation.Chain> current)
+        {
+            DimLine[] neighbours = [.. current.Select(static item => item.Source!)];
+            DimensionPlacementRequest? retained = DimensionPlacement.PrepareGridRemovalRequest(context, requests[chain], chains[chain].Prepared.Fact, references, neighbours);
+            if (retained is not { } request)
+            {
+                return null;
+            }
+            using Line geometry = request.Line;
+            ChainFact fact = DimensionPlacement.CreateChainFact(context.TextLayout, request, chain);
+            return PrepareChains(context, [request], [fact], candidates: false)[0].Prepared;
+        }
 
         int CountRetained(ChainFact[] actual) => required.Count(PlanCoverage.CollectMeasuredPairs(actual).Contains);
     }
