@@ -125,7 +125,8 @@ internal static class DimensionPlan
             }
             using Line geometry = request.Line;
             ChainFact fact = DimensionPlacement.CreateChainFact(context.TextLayout, request, chain);
-            return PrepareChains(context, [request], [fact], candidates: false)[0].Prepared;
+            List<Chain> prepared = PrepareChains(context, [request], [fact], candidates: false);
+            return prepared[0].Prepared;
         }
 
         int CountRetained(ChainFact[] actual) => required.Count(PlanCoverage.CollectMeasuredPairs(actual).Contains);

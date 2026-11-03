@@ -7,11 +7,15 @@ namespace AutoDimensionModule.Services;
 
 internal static class PlanGridRemoval
 {
-    internal sealed record Result(PlanEvaluation.Chain[] Chains, int[][] References, ChainFact[] Required, PlanEvaluation Evaluation, PlanKey Key, double PerpendicularMm, int Layouts);
+    internal sealed record Result(PlanEvaluation.Chain[] Chains, int[][] References, ChainFact[] Required, PlanEvaluation Evaluation, PlanKey Key)
+    {
+        internal double PerpendicularMm { get; init; }
+        internal int Layouts { get; init; }
+    }
     private sealed record Candidate(int Chain, int Reference, string Key);
+    private sealed record Trial(Result State, string Rejection, int Layouts = 0);
 
-    internal static Result Run(PlanEvaluation.Chain[] original, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels,
-        Func<int, int[], IReadOnlyList<PlanEvaluation.Chain>, PlanEvaluation.Chain?> prepareChain, Action<string>? log = null)
+    internal static Result Run(PlanEvaluation.Chain[] original, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels, Func<int, int[], IReadOnlyList<PlanEvaluation.Chain>, PlanEvaluation.Chain?> prepareChain, Action<string>? log = null)
     {
         int[] all = [.. Enumerable.Range(0, original.Length)];
         int[] axes = new int[original.Length];
@@ -20,88 +24,84 @@ internal static class PlanGridRemoval
         ChainFact[] required = [.. original.Select(static chain => chain.Fact)];
         var evaluation = new PlanEvaluation(chains, prepareLabels) { CaptureLayout = true };
         PlanKey key = evaluation.EvaluatePlan(all, axes, layout: true);
-        double perpendicular = MeasurePerpendicular(evaluation);
+        var state = new Result(chains, references, required, evaluation, key) { PerpendicularMm = MeasurePerpendicular(evaluation) };
         int layouts = evaluation.LayoutEvaluations;
         bool changed;
         do
         {
             changed = false;
-            foreach (Candidate candidate in FindCandidates(chains, evaluation))
+            foreach (Candidate candidate in FindCandidates(state.Chains, state.Evaluation))
             {
-                WitnessFact grid = chains[candidate.Chain].Fact.Witnesses[candidate.Reference];
-                string reason = "less than two references";
-                double nextPerpendicular = perpendicular;
-                PlanKey nextKey = key;
-                if (references[candidate.Chain].Length > 2)
+                WitnessFact grid = state.Chains[candidate.Chain].Fact.Witnesses[candidate.Reference];
+                Trial trial = EvaluateRemoval(state, candidate, original, prepareLabels, prepareChain);
+                layouts += trial.Layouts;
+                string outcome = trial.Rejection.Length == 0 ? "removed" : "kept " + trial.Rejection;
+                log?.Invoke($"#{state.Chains[candidate.Chain].Fact.TraceId} plan Grid {grid.HostId}: {outcome}; across {Format(state.PerpendicularMm)} -> {Format(trial.State.PerpendicularMm)} mm; U{trial.State.Key.U} C{trial.State.Key.C}");
+                if (trial.Rejection.Length > 0)
                 {
-                    int[] kept = [.. references[candidate.Chain].Where((_, i) => i != candidate.Reference)];
-                    PlanEvaluation.Chain? prepared = prepareChain(candidate.Chain, kept, chains);
-                    if (prepared is not null && prepared.Fact.Witnesses.Count >= 2 && prepared.Fact.Witnesses.SequenceEqual(kept.Select(i => original[candidate.Chain].Fact.Witnesses[i])))
-                    {
-                        PlanEvaluation.Chain[] trial = [.. chains];
-                        trial[candidate.Chain] = prepared;
-                        ChainFact[] nextRequired = [.. required];
-                        nextRequired[candidate.Chain] = original[candidate.Chain].Fact with
-                        {
-                            Witnesses = [.. kept.Select(i => original[candidate.Chain].Fact.Witnesses[i])],
-                            Labels = [],
-                        };
-                        var next = new PlanEvaluation(trial, prepareLabels, original) { CaptureLayout = true };
-                        nextKey = next.EvaluatePlan(all, axes, layout: true);
-                        layouts += next.LayoutEvaluations;
-                        nextPerpendicular = MeasurePerpendicular(next);
-                        reason = GetRejection(next, nextKey, key, perpendicular, nextPerpendicular, nextRequired, trial);
-                        if (reason.Length == 0)
-                        {
-                            chains = trial;
-                            references[candidate.Chain] = kept;
-                            required = nextRequired;
-                            evaluation = next;
-                            key = nextKey;
-                            changed = true;
-                        }
-                    }
-                    else
-                    {
-                        reason = "unusable geometry or references";
-                    }
+                    continue;
                 }
-                string outcome = changed ? "removed" : "kept " + reason;
-                log?.Invoke($"#{chains[candidate.Chain].Fact.TraceId} plan Grid {grid.HostId}: {outcome}; across {Format(perpendicular)} -> {Format(nextPerpendicular)} mm; U{nextKey.U} C{nextKey.C}");
-                if (changed)
-                {
-                    perpendicular = nextPerpendicular;
-                    break;
-                }
+                state = trial.State;
+                changed = true;
+                break;
             }
         } while (changed);
-        return new(chains, references, required, evaluation, key, perpendicular, layouts);
+        return state with { Layouts = layouts };
     }
 
-    private static string GetRejection(PlanEvaluation trial, PlanKey next, PlanKey before, double perpendicular, double nextPerpendicular,
-        ChainFact[] required, PlanEvaluation.Chain[] chains)
+    private static Trial EvaluateRemoval(Result current, Candidate candidate, PlanEvaluation.Chain[] original, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels, Func<int, int[], IReadOnlyList<PlanEvaluation.Chain>, PlanEvaluation.Chain?> prepareChain)
     {
-        if (trial.TruncatedLayouts > 0 || trial.LastLayout is null || double.IsNaN(nextPerpendicular) || double.IsInfinity(nextPerpendicular))
+        if (current.References[candidate.Chain].Length <= 2)
+        {
+            return new(current, "less than two references");
+        }
+        int[] kept = [.. current.References[candidate.Chain].Where((_, i) => i != candidate.Reference)];
+        WitnessFact[] expected = [.. kept.Select(i => original[candidate.Chain].Fact.Witnesses[i])];
+        PlanEvaluation.Chain? prepared = prepareChain(candidate.Chain, kept, current.Chains);
+        if (prepared is null || prepared.Fact.Witnesses.Count < 2 || !prepared.Fact.Witnesses.SequenceEqual(expected))
+        {
+            return new(current, "unusable geometry or references");
+        }
+        PlanEvaluation.Chain[] chains = [.. current.Chains];
+        chains[candidate.Chain] = prepared;
+        int[][] references = [.. current.References];
+        references[candidate.Chain] = kept;
+        ChainFact[] required = [.. current.Required];
+        required[candidate.Chain] = original[candidate.Chain].Fact with { Witnesses = expected, Labels = [] };
+        var evaluation = new PlanEvaluation(chains, prepareLabels, original) { CaptureLayout = true };
+        int[] all = [.. Enumerable.Range(0, original.Length)];
+        int[] axes = new int[original.Length];
+        PlanKey key = evaluation.EvaluatePlan(all, axes, layout: true);
+        var next = new Result(chains, references, required, evaluation, key) { PerpendicularMm = MeasurePerpendicular(evaluation) };
+        string rejection = GetRejection(next, current);
+        return new(next, rejection, evaluation.LayoutEvaluations);
+    }
+
+    private static string GetRejection(Result next, Result before)
+    {
+        if (next.Evaluation.TruncatedLayouts > 0 || next.Evaluation.LastLayout is null || double.IsNaN(next.PerpendicularMm) || double.IsInfinity(next.PerpendicularMm))
         {
             return "incomplete layout";
         }
-        if (next.U > before.U || next.C > before.C)
+        if (next.Key.U > before.Key.U || next.Key.C > before.Key.C)
         {
             return "text quality";
         }
-        if (next.HasDepthViolation || next.X > before.X || next.D < before.D)
+        if (next.Key.HasDepthViolation || next.Key.X > before.Key.X || next.Key.D < before.Key.D)
         {
             return "geometry";
         }
-        ChainFact[] actual = [.. chains.Select(static chain => chain.Fact)];
-        if (PlanVerification.VerifyMeasurements(required, actual, unread: 0).MustRollback)
+        ChainFact[] actual = [.. next.Chains.Select(static chain => chain.Fact)];
+        PlanVerification.Measurements coverage = PlanVerification.VerifyMeasurements(next.Required, actual, unread: 0);
+        if (coverage.MustRollback)
         {
             return "required measurements";
         }
         double toleranceMm = UnitManager.FootToMm(LabelLayoutConfig.GeometryTolerance);
-        return nextPerpendicular + toleranceMm < perpendicular ? string.Empty : "no across improvement";
+        bool improves = next.PerpendicularMm + toleranceMm < before.PerpendicularMm;
+        string rejection = improves ? string.Empty : "no across improvement";
+        return rejection;
     }
-
     private static List<Candidate> FindCandidates(PlanEvaluation.Chain[] chains, PlanEvaluation evaluation)
     {
         var candidates = new List<Candidate>();
@@ -114,6 +114,9 @@ internal static class PlanGridRemoval
         for (int chain = 0; chain < chains.Length; chain++)
         {
             ChainFact fact = chains[chain].Fact;
+            IEnumerable<WitnessFact> ordered = fact.Witnesses.OrderBy(static witness => witness.AlongMm);
+            IEnumerable<string> supports = ordered.Select(static witness => Format(witness.AlongMm) + ":" + witness.ReferenceKey);
+            string geometry = string.Join(";", supports);
             for (int k = 0; k < fact.Witnesses.Count; k++)
             {
                 WitnessFact witness = fact.Witnesses[k];
@@ -121,7 +124,6 @@ internal static class PlanGridRemoval
                 {
                     continue;
                 }
-                string geometry = string.Join(";", fact.Witnesses.OrderBy(static w => w.AlongMm).Select(static w => Format(w.AlongMm) + ":" + w.ReferenceKey));
                 string key = FormattableString.Invariant($"{fact.Dx:R}/{fact.Dy:R}/{fact.PerpMm:R}/{witness.AlongMm:R}/{witness.ReferenceKey}/{geometry}");
                 candidates.Add(new(chain, k, key));
             }

@@ -118,6 +118,24 @@ public sealed class PlanGridRemovalTests
         Assert.Equal(first.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
         Assert.Equal(first.Fact.Witnesses, result.Required[0].Witnesses);
     }
+    [Fact]
+    public void TwoGridsInOneChainKeepOriginalReferenceIndicesAndBothNewWallSegments()
+    {
+        PlanEvaluation.Chain chain = Prepare(1, Face(1460, 5, grid: true), Face(700, 2), Face(0, 1), Face(730, 3, grid: true), Face(1430, 4), Face(2160, 6));
+        PlanGridRemoval.Result result = Run(chain);
+
+        Assert.Equal([1, 2, 4, 5], result.References[0]);
+        Assert.Equal([2L, 1L, 4L, 6L], result.Chains[0].Fact.Witnesses.Select(w => w.HostId));
+        Assert.DoesNotContain(result.Required[0].Witnesses, w => w.Host == WitnessHost.Grid);
+        HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(result.Required);
+        Assert.Equal(3, required.Count);
+        Assert.Contains(new PlanMeasure(true, 2, 700, 4, 1430), required);
+        Assert.Contains(new PlanMeasure(true, 4, 1430, 6, 2160), required);
+        Assert.Equal(0, result.PerpendicularMm);
+        ChainFact lostWall = result.Required[0] with { Witnesses = [.. result.Required[0].Witnesses.Where(w => w.HostId != 4)] };
+        PlanVerification.Measurements audit = PlanVerification.VerifyMeasurements(result.Required, [lostWall], 0);
+        Assert.True(audit.MustRollback);
+    }
     private static PlanGridRemoval.Result Run(PlanEvaluation.Chain chain)
     {
         var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
