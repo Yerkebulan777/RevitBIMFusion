@@ -124,9 +124,9 @@ internal static class DimensionThresholds
     public static double ReachToWallMaxMm { get; set; } = 1500.0;
     public static double ReachPastWallMm { get; set; } = 150.0;
 
-    public static double InsulationMergePerpMm { get; set; } = 1000.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 1500.0;
-    public static double BrickworkMergePerpMm { get; set; } = 2000.0;
+    public static double InsulationMergePerpMm { get; set; } = 1500.0;
+    public static double RoomHoleMergePerpMm { get; set; } = 2000.0;
+    public static double BrickworkMergePerpMm { get; set; } = 2500.0;
     public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
     public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
     public static double MergeWallAxisMinMm { get; set; } = 500.0;

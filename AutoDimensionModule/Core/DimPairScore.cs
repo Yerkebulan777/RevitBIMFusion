@@ -71,6 +71,10 @@ internal readonly record struct DimPairScore(
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
         => !leftHasRoom || !rightHasRoom ? 0 : sharesRoom ? 1 : 0.5;
 
+    // Доля дублей меньшей линии на шкале -1…1: нет дублей — штраф, все повторены — максимум. Нет граней — нейтрально 0.
+    internal static double DuplicatesShare(IReadOnlyList<double> leftMm, IReadOnlyList<double> rightMm)
+        => leftMm.Count == 0 || rightMm.Count == 0 ? 0 : (2 * FaceDuplicates.Share(leftMm, rightMm)) - 1;
+
     internal static double ShiftShare(bool opposes) => !opposes ? 1 : 0;
 
     internal static double OverlapShare(double overlap, double shortLength)

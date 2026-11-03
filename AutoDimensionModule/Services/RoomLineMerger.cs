@@ -404,7 +404,7 @@ internal static class RoomLineMerger
                 + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) WallBetween(" + wallBetween.Describe() + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ")",
             CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails,
             WallBetween = wallBetween.Score,
-            Duplicates = FaceDuplicates.Share(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
+            Duplicates = DimPairScore.DuplicatesShare(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
         };
     }
 

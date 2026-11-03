@@ -61,7 +61,7 @@ public sealed class MergeReachScoreTests
         };
         DimLineJournal.Lines.Clear();
         List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 10000), Line(2, 1000, length: 10000),
-            Line(3, -2000, length: 10000), Line(4, -2000, length: 10000)], Context(references));
+            Line(3, -3500, length: 10000), Line(4, -3500, length: 10000)], Context(references));
         string first = DimLineJournal.Lines.First(text => text.Contains("→"));
         Assert.Contains("#1+#2", first);
         Assert.Equal(1000, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.Single(line => line.OwnBoundaryElementIds.Any(id => id.Value == 1)).PerpOffset));
