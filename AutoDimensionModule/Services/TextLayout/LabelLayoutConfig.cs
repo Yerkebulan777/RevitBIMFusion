@@ -40,8 +40,8 @@ internal static class LabelLayoutConfig
 
     internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
-    internal const double ReferencePadFactor = 0.03;
-    internal const double ReferenceTopPadFactor = 0.03;
+    internal const double ReferencePadFactor = 0.05;
+    internal const double ReferenceTopPadFactor = 0.05;
     internal const double ReferenceVerticalPadFactor = 0.15;
     internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceVerticalPadFactor;
 
