@@ -17,7 +17,7 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
         OpenOptions openOptions = RevitFileHelper.CreateAuditDetachOptions();
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
-        using var dialogMonitor = new RevitDialogMonitor(application, logger);
+        using var dialogMonitor = new RevitDialogMonitor(application, logger, TaskFilePathResolver.TryResolveEnvTaskFile(out _));
 
         UIDocument? uidoc = application.OpenAndActivateDocument(modelPath, openOptions, detachAndPrompt: true);
 

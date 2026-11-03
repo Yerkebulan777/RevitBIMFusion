@@ -65,6 +65,10 @@ public static class PlanDimensionCoordinator
             DimLineJournal.Reset();
             GeometryHelper.ClearRoomPolygonCache();
             LogManager.MinimumLevel = LogLevel.Information;
+            // Revit wrappers free native memory in finalizers; the managed heap stays small, so the GC would not run on its own.
+            // shortcut: unconditional blocking gen2 GC per view (~hundreds of ms); gate on element count if it shows in profiles.
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true);
+            GC.WaitForPendingFinalizers();
         }
     }
 

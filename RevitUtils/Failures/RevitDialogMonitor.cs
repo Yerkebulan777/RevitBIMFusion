@@ -46,10 +46,18 @@ public sealed class RevitDialogMonitor : IDisposable
     private readonly ConcurrentQueue<DialogEventInfo> _pendingEvents = new();
     private bool _disposed;
 
-    public RevitDialogMonitor(UIApplication application, ILogger logger)
+    /// <param name="enabled">Auto-clicking dialogs is for the unattended worker only; pass false in a user's interactive session.</param>
+    public RevitDialogMonitor(UIApplication application, ILogger logger, bool enabled)
     {
         _application = application;
         _logger = logger;
+
+        if (!enabled)
+        {
+            _monitorTask = Task.CompletedTask;
+            return;
+        }
+
         _application.DialogBoxShowing += OnDialogShowing;
         _monitorTask = Task.Run(() => MonitorLoop(_cancellation.Token));
     }

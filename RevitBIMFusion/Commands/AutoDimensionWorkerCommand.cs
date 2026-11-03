@@ -34,7 +34,7 @@ public sealed class AutoDimensionWorkerCommand(ILogger<AutoDimensionWorkerComman
         File.WriteAllText(Path.Combine(directory, "report.md"), "# AUTODIM batch\n\nOpening model; no RVT will be saved.\n");
         try
         {
-            using var monitor = new RevitDialogMonitor(application, logger);
+            using var monitor = new RevitDialogMonitor(application, logger, enabled: true); // Run() already requires the worker env task file.
             using OpenOptions options = RevitFileHelper.CreateAuditDetachOptions();
             using ModelPath model = ModelPathUtils.ConvertUserVisiblePathToModelPath(task.FilePath);
             using UIDocument uidoc = application.OpenAndActivateDocument(model, options, detachAndPrompt: true)

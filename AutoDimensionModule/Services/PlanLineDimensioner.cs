@@ -99,7 +99,8 @@ internal static class PlanLineDimensioner
             }
 
             var faces = new List<CachedFace>();
-            GeometryElement? geometry = wall.get_Geometry(_options);
+            // Fine-detail wall solids are large native objects; CachedFace keeps only Reference and corner copies.
+            using GeometryElement? geometry = wall.get_Geometry(_options);
             if (geometry is not null)
             {
                 CollectSolidFaces(geometry, wall, faces);

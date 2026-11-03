@@ -12,7 +12,7 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
 {
     public ResultFile Resave(UIApplication application, string revitFilePath)
     {
-        using var dialogMonitor = new RevitDialogMonitor(application, logger);
+        using var dialogMonitor = new RevitDialogMonitor(application, logger, TaskFilePathResolver.TryResolveEnvTaskFile(out _));
 
         ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(revitFilePath);
 
