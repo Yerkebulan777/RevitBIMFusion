@@ -36,7 +36,6 @@ public sealed class DimensionGroupExecutionTests
         Assert.Equal(rooms, loaded.IsGroupEnabled(DimStep.Finish));
         Assert.Equal(rooms, loaded.IsGroupEnabled(DimStep.CornerJoin));
         Assert.Equal(dimensions, loaded.IsGroupEnabled(DimStep.Creation));
-        Assert.Equal(dimensions, loaded.IsGroupEnabled(DimStep.Text));
         Assert.True(loaded.IsGroupEnabled(DimStep.Planning));
         Assert.Equal(perimeter && rooms && dimensions, loaded.ReplaceExistingDimensions);
         Assert.True(loaded.DebugEnabled[DimStep.Finish]);

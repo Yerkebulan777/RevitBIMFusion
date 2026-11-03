@@ -56,7 +56,7 @@ internal sealed class DimensionAlgorithmSettings
     {
         DimStep.Contour or DimStep.Perim => PerimeterEnabled,
         DimStep.Finish => RoomsEnabled,
-        DimStep.Creation or DimStep.Text => DimensionsEnabled,
+        DimStep.Creation => DimensionsEnabled,
         _ when DimensionSettingsCatalog.GetStage(step).Group == StageGroup.Preparation => PerimeterEnabled,
         _ when DimensionSettingsCatalog.GetStage(step).Group == StageGroup.Room => RoomsEnabled,
         _ => true,
@@ -335,6 +335,10 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement element in debug?.Elements("Step") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
+            if (name == "Text")
+            {
+                name = nameof(DimStep.Creation);
+            }
             if (name == "Winner")
             {
                 name = nameof(DimStep.DupRef);
@@ -342,7 +346,7 @@ internal sealed class DimensionAlgorithmSettings
             if (Enum.TryParse(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
             {
                 settings.DebugEnabled[step] = IsXmlFlagEnabled(element)
-                    || (step == DimStep.DupRef && settings.DebugEnabled[step]);
+                    || ((step == DimStep.DupRef || step == DimStep.Creation) && settings.DebugEnabled[step]);
                 // Прежняя отладка 14 «Общие грани и размеры» включала и журнал создания размеров.
                 if (step == DimStep.Dimensions && settings.DebugEnabled[step])
                 {
@@ -362,6 +366,10 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement layer in element.Elements("Layer"))
         {
             string raw = (string?)layer.Attribute("Name") ?? string.Empty;
+            if (raw == "Text")
+            {
+                raw = nameof(DimStep.Creation);
+            }
             if (raw == "Winner")
             {
                 raw = nameof(DimStep.DupRef);
@@ -369,7 +377,7 @@ internal sealed class DimensionAlgorithmSettings
             if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
                 settings.Shown[step] = IsXmlFlagEnabled(layer)
-                    || (step == DimStep.DupRef && settings.Shown[step]);
+                    || ((step == DimStep.DupRef || step == DimStep.Creation) && settings.Shown[step]);
             }
         }
     }
