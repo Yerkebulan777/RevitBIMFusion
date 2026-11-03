@@ -81,60 +81,54 @@ internal static class DimensionCopySourceReader
     {
         try
         {
-            double[] alongs = [.. witnesses.Select(static witness => witness.Along).OrderBy(static along => along)];
-            var segments = new List<CopySegmentText>();
-            if (dimension.NumberOfSegments > 1)
-            {
-                DimensionSegment[] sourceSegments = [.. dimension.Segments.Cast<DimensionSegment>()];
-                double[] origins = [.. sourceSegments.Select(segment => line.Along(segment.Origin))];
-                int[] intervals = DimensionCopyGeometry.TextIntervals(alongs, origins);
-                if (intervals.Length != sourceSegments.Length)
+            bool whole = dimension.NumberOfSegments <= 1;
+            DimensionSegment[] segments = whole ? [] : [.. dimension.Segments.Cast<DimensionSegment>()];
+            var snapshot = new DimensionCopyTextLayout.Snapshot(line, [.. witnesses.Select(static witness => witness.Along)], whole);
+            return DimensionCopyTextLayout.CaptureSource(
+                snapshot,
+                () => [.. segments.Select(segment => line.Along(segment.Origin))],
+                index =>
                 {
-                    return null;
-                }
-
-                for (int index = 0; index < sourceSegments.Length; index++)
-                {
-                    DimensionSegment segment = sourceSegments[index];
-                    int interval = intervals[index];
-                    XYZ mid = DimensionCopyGeometry.SegmentMid(line, alongs, interval, whole: false);
-                    segments.Add(new CopySegmentText(
-                        interval,
-                        OffsetFrom(mid, () => segment.TextPosition, line, tolerances),
+                    if (whole)
+                    {
+                        return new DimensionCopyTextLayout.SourceText(
+                            ReadTextPoint(() => dimension.TextPosition),
 #if REVIT2019
-                        null,
+                            null)
 #else
-                        OffsetFrom(mid, () => segment.LeaderEndPosition, line, tolerances),
+                            ReadTextPoint(() => dimension.LeaderEndPosition))
 #endif
-                        segment.Prefix ?? string.Empty,
-                        segment.Suffix ?? string.Empty,
-                        segment.Above ?? string.Empty,
-                        segment.Below ?? string.Empty,
-                        segment.ValueOverride ?? string.Empty));
-                }
+                        {
+                            Prefix = dimension.Prefix ?? string.Empty,
+                            Suffix = dimension.Suffix ?? string.Empty,
+                            Above = dimension.Above ?? string.Empty,
+                            Below = dimension.Below ?? string.Empty,
+                            ValueOverride = dimension.ValueOverride ?? string.Empty,
+                        };
+                    }
 
-                return new CopyTextLayout(segments, null);
-            }
-
-            XYZ wholeMid = DimensionCopyGeometry.SegmentMid(line, alongs, 0, whole: true);
-            segments.Add(new CopySegmentText(
-                0,
-                OffsetFrom(wholeMid, () => dimension.TextPosition, line, tolerances),
+                    DimensionSegment segment = segments[index];
+                    return new DimensionCopyTextLayout.SourceText(
+                        ReadTextPoint(() => segment.TextPosition),
 #if REVIT2019
-                null,
+                        null)
 #else
-                OffsetFrom(wholeMid, () => dimension.LeaderEndPosition, line, tolerances),
+                        ReadTextPoint(() => segment.LeaderEndPosition))
 #endif
-                dimension.Prefix ?? string.Empty,
-                dimension.Suffix ?? string.Empty,
-                dimension.Above ?? string.Empty,
-                dimension.Below ?? string.Empty,
-                dimension.ValueOverride ?? string.Empty));
+                    {
+                        Prefix = segment.Prefix ?? string.Empty,
+                        Suffix = segment.Suffix ?? string.Empty,
+                        Above = segment.Above ?? string.Empty,
+                        Below = segment.Below ?? string.Empty,
+                        ValueOverride = segment.ValueOverride ?? string.Empty,
+                    };
+                },
 #if REVIT2019
-            return new CopyTextLayout(segments, null);
+                static () => null,
 #else
-            return new CopyTextLayout(segments, dimension.HasLeader);
+                () => dimension.HasLeader,
 #endif
+                tolerances);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -142,23 +136,12 @@ internal static class DimensionCopySourceReader
         }
     }
 
-    /// <summary>
-    /// XY-смещение точки от середины сегмента; свойство, недоступное для этого размера, — null.
-    /// Смещение вдоль линии в пределах TextFt обнуляется: штатный текст источника не должен читаться сдвинутым
-    /// из-за приближённых привязок.
-    /// </summary>
-    private static XYZ? OffsetFrom(XYZ mid, Func<XYZ?> read, CopyLinePlan line, DimensionCopyTolerances tolerances)
+    /// <summary>Свойство, недоступное для этого размера, — null.</summary>
+    private static XYZ? ReadTextPoint(Func<XYZ?> read)
     {
         try
         {
-            if (read() is not XYZ point)
-            {
-                return null;
-            }
-
-            var offset = new XYZ(point.X - mid.X, point.Y - mid.Y, 0);
-            double along = offset.DotProduct(line.Direction);
-            return Math.Abs(along) <= tolerances.TextFt ? offset - (line.Direction * along) : offset;
+            return read();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

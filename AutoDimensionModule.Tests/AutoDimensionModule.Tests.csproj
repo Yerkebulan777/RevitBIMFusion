@@ -53,6 +53,7 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionCopyTolerances.cs" Link="Core\DimensionCopyTolerances.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionCopyReport.cs" Link="Core\DimensionCopyReport.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionCopyGeometry.cs" Link="Services\DimensionCopyGeometry.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionCopyTextLayout.cs" Link="Services\DimensionCopyTextLayout.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionCopyDuplicateDetector.cs" Link="Services\DimensionCopyDuplicateDetector.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomOutline.cs" Link="Models\RoomOutline.cs" />
         <Compile Include="..\RevitUtils\Helpers\ElementIdHelper.cs" Link="RevitUtils\ElementIdHelper.cs" />

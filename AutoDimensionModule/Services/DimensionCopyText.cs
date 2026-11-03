@@ -23,63 +23,37 @@ internal static class DimensionCopyText
             return new Result(0, 0, "no source text");
         }
 
-        double[] alongs = [.. targetAlongs.OrderBy(static along => along)];
-        string targetPositions = "target alongs mm " + string.Join(",", alongs.Select(static along => DimensionCopyTextLog.Millimeters(along)));
-        if (layout.Segments.Select(static segment => segment.Interval).Distinct().Count() != layout.Segments.Count)
-        {
-            return new Result(0, layout.Segments.Count, "source segment intervals are not unique; text skipped");
-        }
-
         bool whole = created.NumberOfSegments <= 1;
-        int intervals = whole ? 1 : alongs.Length - 1;
-        var targets = new Dictionary<int, DimensionSegment?>();
-        if (alongs.Length >= 2 && layout.Segments.Count == intervals)
-        {
-            if (whole)
+        DimensionSegment[] targets = [];
+        var snapshot = new DimensionCopyTextLayout.Snapshot(line, targetAlongs, whole);
+        DimensionCopyTextLayout.TargetPlan plan = DimensionCopyTextLayout.PlanTarget(
+            snapshot, layout, () =>
             {
-                targets.Add(0, null);
-            }
-            else
-            {
-                DimensionSegment[] targetSegments = [.. created.Segments.Cast<DimensionSegment>()];
-                double[] origins = [.. targetSegments.Select(segment => line.Along(segment.Origin))];
-                int[] targetIntervals = DimensionCopyGeometry.TextIntervals(alongs, origins);
-                if (targetIntervals.Length != targetSegments.Length)
-                {
-                    return new Result(0, layout.Segments.Count, "target segment origins are missing or ambiguous; text skipped");
-                }
-
-                for (int index = 0; index < targetSegments.Length; index++)
-                {
-                    targets.Add(targetIntervals[index], targetSegments[index]);
-                }
-            }
-        }
-
-        if (targets.Count != layout.Segments.Count)
+                targets = [.. created.Segments.Cast<DimensionSegment>()];
+                return [.. targets.Select(segment => line.Along(segment.Origin))];
+            }, tolerances);
+        if (!plan.CanApply)
         {
-            return new Result(0, layout.Segments.Count, targetPositions + "; segments " + targets.Count + " != " + layout.Segments.Count);
+            return new Result(0, layout.Segments.Count, plan.Detail);
         }
 
         int applied = 0, missed = 0;
-        var detail = new StringBuilder(targetPositions);
-        int sourceIndex = 0;
-        foreach (CopySegmentText sourceText in layout.Segments)
+        var detail = new StringBuilder(plan.Detail);
+        for (int sourceIndex = 0; sourceIndex < layout.Segments.Count; sourceIndex++)
         {
-            detail.AppendLine().Append("source segment ").Append(sourceIndex++)
+            CopySegmentText sourceText = layout.Segments[sourceIndex];
+            detail.AppendLine().Append("source segment ").Append(sourceIndex)
                 .Append(" -> interval ").Append(sourceText.Interval);
-            if (!targets.TryGetValue(sourceText.Interval, out DimensionSegment? segment))
+            if (plan.Placements[sourceIndex] is not { } placement)
             {
                 detail.Append(": target missing");
                 missed++;
                 continue;
             }
 
-            XYZ mid = DimensionCopyGeometry.SegmentMid(line, alongs, sourceText.Interval, whole);
-            bool keepDefaultPosition = DimensionCopyGeometry.KeepDefaultTextPosition(sourceText.TextOffset, line.Direction, tolerances.PositionFt);
-            var placement = (Mid: mid, KeepDefaultPosition: keepDefaultPosition);
-            var result = TryApply(created, segment, placement, sourceText, tolerances);
-            detail.Append(": mid ").Append(DimensionCopyTextLog.Point(mid)).Append("; ").Append(result.Detail);
+            DimensionSegment? segment = whole ? null : targets[placement.TargetIndex];
+            var result = TryApply(created, segment, (placement.Mid, placement.KeepDefaultPosition), sourceText, tolerances);
+            detail.Append(": mid ").Append(DimensionCopyTextLog.Point(placement.Mid)).Append("; ").Append(result.Detail);
             if (result.Success)
             {
                 applied++;
@@ -91,8 +65,7 @@ internal static class DimensionCopyText
         }
 
 #if !REVIT2019
-        if (layout.HasLeader is bool hasLeader && created.NumberOfSegments <= 1
-            && !DimensionCopyGeometry.KeepDefaultTextPosition(layout.Segments[0].TextOffset, line.Direction, tolerances.PositionFt))
+        if (plan.HasLeader is bool hasLeader)
         {
             try
             {
