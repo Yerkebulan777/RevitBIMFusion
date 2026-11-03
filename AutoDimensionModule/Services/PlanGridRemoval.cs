@@ -124,7 +124,7 @@ internal static class PlanGridRemoval
                 WitnessFact witness = fact.Witnesses[k];
                 BoundaryWeight weight = witness.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : witness.Weight.NormalizeUnknown();
                 bool removable = weight.CanRemoveForTextLayout();
-                if (!removable || !HasMovedNeighbor(chain, witness.AlongMm))
+                if (!removable || !IsLowerPriorityEnd(chain, witness.AlongMm, weight))
                 {
                     continue;
                 }
@@ -134,7 +134,7 @@ internal static class PlanGridRemoval
         }
         return [.. candidates.OrderByDescending(static candidate => candidate.Weight).ThenBy(static candidate => candidate.Key, StringComparer.Ordinal)];
 
-        bool HasMovedNeighbor(int chain, double alongMm)
+        bool IsLowerPriorityEnd(int chain, double alongMm, BoundaryWeight weight)
         {
             for (int i = 0; i < layout.Labels.Length; i++)
             {
@@ -147,9 +147,20 @@ internal static class PlanGridRemoval
                 double midpoint = UnitManager.FootToMm(label.Origin.Dot(label.Along));
                 double halfLength = UnitManager.FootToMm(label.Length) / 2;
                 double endpointGap = Math.Abs(Math.Abs(alongMm - midpoint) - halfLength);
-                if (endpointGap <= UnitManager.FootToMm(LabelLayoutConfig.GeometryTolerance))
+                double toleranceMm = UnitManager.FootToMm(LabelLayoutConfig.GeometryTolerance);
+                if (endpointGap > toleranceMm)
                 {
-                    return true;
+                    continue;
+                }
+                double oppositeAlong = 2 * midpoint - alongMm;
+                foreach (WitnessFact opposite in chains[chain].Fact.Witnesses)
+                {
+                    BoundaryWeight oppositeWeight = opposite.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : opposite.Weight.NormalizeUnknown();
+                    double gap = Math.Abs(opposite.AlongMm - oppositeAlong);
+                    if (gap <= toleranceMm && (int)weight > (int)oppositeWeight)
+                    {
+                        return true;
+                    }
                 }
             }
             return false;

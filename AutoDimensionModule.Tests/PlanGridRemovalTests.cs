@@ -8,6 +8,36 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PlanGridRemovalTests
 {
+    [Fact]
+    public void RejectedLowerPriorityRemovalDoesNotRemoveTheHigherPriorityEndInstead()
+    {
+        WitnessFact auxiliary = Face(0, 1) with { Weight = BoundaryWeight.Auxiliary };
+        WitnessFact invisible = Face(100, 2) with { Weight = BoundaryWeight.Invisible };
+        PlanEvaluation.Chain chain = WithObstacle(Prepare(1, auxiliary, invisible, Face(2000, 3)), new XyBox(-5, -0.01, 2, 0.01));
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        PlanGridRemoval.Result result = PlanGridRemoval.Run([chain], preparation.Forecast,
+            (_, kept, current) => kept.Contains(1) ? Retain(chain, kept) : null);
+
+        Assert.Equal(chain.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
+        Assert.Equal(chain.Fact.Witnesses, result.Required[0].Witnesses);
+    }
+
+    [Theory]
+    [InlineData(false, (int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.Auxiliary)]
+    [InlineData(true, (int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.Auxiliary)]
+    [InlineData(false, (int)BoundaryWeight.Invisible, 0)]
+    [InlineData(false, 0, -1)]
+    public void EqualPriorityEndsOfMovedSegmentAreBothPreserved(bool grid, int leftWeight, int rightWeight)
+    {
+        WitnessFact left = Face(0, 1) with { Weight = (BoundaryWeight)leftWeight };
+        WitnessFact right = Face(100, 2, grid) with { Weight = (BoundaryWeight)rightWeight };
+        PlanEvaluation.Chain chain = WithObstacle(Prepare(1, left, right, Face(2000, 3)), new XyBox(-5, -0.01, 2, 0.01));
+        PlanGridRemoval.Result result = Run(chain);
+
+        Assert.Equal(chain.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
+        Assert.True(result.PerpendicularMm > 0);
+    }
+
     [Theory]
     [InlineData(false, (int)BoundaryWeight.Invisible)]
     [InlineData(true, (int)BoundaryWeight.Invisible)]
