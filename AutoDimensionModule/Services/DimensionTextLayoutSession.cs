@@ -23,14 +23,18 @@ internal sealed class DimensionTextLayoutSession(
     private readonly Dictionary<string, PendingText> _byKey = [];
     private TextLayoutPreparation<ElementId>? _preparation;
     private string _solveCost = string.Empty;
-    private LabelLayoutReuse.Forecast? _forecastLayout;
+    private (PlanVerification.Forecast Plan, LabelLayoutReuse.Forecast? Layout)? _forecast;
 
-    internal void SetForecastLayout((LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? layout, ChainFact[] chains)
+    internal PlanVerification.Forecast? PlanForecast => _forecast?.Plan;
+
+    internal void SetForecast(PlanVerification.Forecast plan, (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? layout, ChainFact[] chains)
     {
-        _forecastLayout = layout is { } forecast
+        _forecast = (plan, layout is { } forecast
             ? new LabelLayoutReuse.Forecast(forecast.Labels, forecast.Obstacles, forecast.TraceIds, forecast.Result, chains)
-            : null;
+            : null);
     }
+
+    internal void ClearForecast() => _forecast = null;
 
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
 
@@ -178,7 +182,7 @@ internal sealed class DimensionTextLayoutSession(
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
-        if (_forecastLayout is { } forecast)
+        if (_forecast?.Layout is { } forecast)
         {
             var actual = new LabelLayoutReuse.Actual(labels, obstacles, _created.Count, ReadAcceptedMeasurements, ReadLabelTraceIds);
             var attempt = LabelLayoutReuse.TryReuseForecast(forecast, actual);

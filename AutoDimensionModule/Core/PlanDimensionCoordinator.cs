@@ -349,14 +349,12 @@ public static class PlanDimensionCoordinator
                 {
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
                 }
-                PlanVerification.Forecast? planForecast = null;
                 PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {
-                    (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0, ConflictReport forecastConflicts) = DimensionRunProfile.MeasureDuration(
+                    (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStage(DimStep.Planning).Title,
                         () => DimensionPlan.OptimizeLinePositions(doc, placementContext, perimeterLines, roomLines, clearance));
-                    planForecast = new PlanVerification.Forecast(forecastKey, forecastLabels, r0, forecastConflicts);
                     DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, roomLines, perimeterLines);
                 }
 
@@ -366,7 +364,7 @@ public static class PlanDimensionCoordinator
                     if (skippedAfterPlanning > 0)
                     {
                         skippedExisting += skippedAfterPlanning;
-                        planForecast = null;
+                        session.ClearForecast();
                         _logger.LogWarning("Existing dimensions: skipped {Count} chains after planning.", skippedAfterPlanning);
                     }
 
@@ -377,6 +375,7 @@ public static class PlanDimensionCoordinator
                     }
                 }
 
+                PlanVerification.Forecast? planForecast = session.PlanForecast;
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
                     {
                         DimLineJournal.DrawLines(doc, view, roomLines, traceIds, run);
