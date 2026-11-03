@@ -471,7 +471,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             string path = Path.Combine(_temp.Create(), "legacy-merge.xml");
             string creationStep = $"<Step Name=\"Creation\" Value=\"{creation}\"/>";
             string textStep = $"<Step Name=\"Text\" Value=\"{text}\"/>";
-            File.WriteAllText(path, $"<AutoDimensionAlgorithm><Debug>{(reverse ? textStep + creationStep : creationStep + textStep)}</Debug><Shown><Layer Name=\"Text\" Value=\"true\"/></Shown></AutoDimensionAlgorithm>");
+            string steps = reverse ? textStep + creationStep : creationStep + textStep;
+            string xml = $"<AutoDimensionAlgorithm><Debug>{steps}</Debug><Shown><Layer Name=\"Text\" Value=\"true\"/></Shown></AutoDimensionAlgorithm>";
+            File.WriteAllText(path, xml);
 
             DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
             Assert.Equal(expected, loaded.DebugEnabled[DimStep.Creation]);
@@ -482,6 +484,35 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             Assert.Equal(expected, reloaded.DebugEnabled[DimStep.Creation]);
             Assert.Equal(expected, reloaded.Shown[DimStep.Creation]);
         }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<Shown><Layer Name=\"Text\" Value=\"false\"/></Shown>")]
+    public void LegacyHiddenTextStaysHiddenAndOtherSettingsSurvive(string shown)
+    {
+        string path = Path.Combine(_temp.Create(), "legacy-hidden.xml");
+        string xml = $"""
+            <AutoDimensionAlgorithm>
+              <Groups Perimeter="false" Rooms="true" Dimensions="true"/>
+              <Thresholds><Threshold Name="PerimeterOffsetMm" Value="750.5"/></Thresholds>
+              <Debug><Step Name="Creation" Value="true"/></Debug>
+              {shown}
+            </AutoDimensionAlgorithm>
+            """;
+        File.WriteAllText(path, xml);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(loaded.DebugEnabled[DimStep.Creation]);
+        Assert.False(loaded.Shown[DimStep.Creation]);
+        Assert.False(loaded.PerimeterEnabled);
+        Assert.Equal(750.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
+        Assert.True(loaded.TrySave(path));
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.True(reloaded.DebugEnabled[DimStep.Creation]);
+        Assert.False(reloaded.Shown[DimStep.Creation]);
+        Assert.False(reloaded.PerimeterEnabled);
+        Assert.Equal(750.5, reloaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
     }
 
     [Theory]
