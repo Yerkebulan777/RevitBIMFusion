@@ -19,6 +19,17 @@ public class PlanSearchTests
         PlanSearch.FindBestAxisPositions(chains, pairs ?? [], simulate, screen ?? (choice => new PlanScreen(simulate(choice), false)), budget, maxPasses);
 
     [Fact]
+    public void SearchDoesNotSimulateMovesRejectedByClearance()
+    {
+        var simulated = new List<string>();
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250)], [(0, 1)],
+            choice => { simulated.Add(string.Join(",", choice)); return new PlanKey(choice[0] == 0 ? 2 : 0, 0, 1, 0); },
+            _ => default, 100, 2, canMove: (_, next) => next[0] == 0);
+        Assert.DoesNotContain(simulated, state => state.StartsWith("1,", StringComparison.Ordinal));
+        Assert.Equal(0, result.Choice[0]);
+        Assert.Contains("0,0", simulated);
+    }
+    [Fact]
     public void KeyIsLexicographic()
     {
         Assert.True(new PlanKey(U: 0, C: 0, H: 5, X: 3).CompareTo(new PlanKey(U: 2, C: 4, H: 5, X: 6)) > 0);

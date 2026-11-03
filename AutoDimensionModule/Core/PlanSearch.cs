@@ -104,7 +104,7 @@ internal static class PlanSearch
 {
     private sealed record Move(int[] Choice, PlanKey Key, int Rank);
 
-    private sealed class SearchState(Func<int[], PlanKey> simulate, Func<int[], PlanScreen> screen, int budget, Func<int[], int, PlanKey>? simulateLimited)
+    private sealed class SearchState(Func<int[], PlanKey> simulate, Func<int[], PlanScreen> screen, int budget, Func<int[], int, PlanKey>? simulateLimited, Func<int[], int[], bool>? canMove)
     {
         private readonly Dictionary<string, PlanKey> _simulated = [];
         private readonly Dictionary<string, PlanScreen> _screened = [];
@@ -135,7 +135,7 @@ internal static class PlanSearch
             foreach (int[] choice in choices)
             {
                 string id = string.Join(",", choice);
-                if (choice.SequenceEqual(current) || !seen.Add(id))
+                if (choice.SequenceEqual(current) || !seen.Add(id) || canMove is not null && !canMove(current, choice))
                 {
                     continue;
                 }
@@ -201,9 +201,10 @@ internal static class PlanSearch
         Func<int[], PlanScreen> screen,
         int budget,
         int maxPasses,
-        Func<int[], int, PlanKey>? simulateLimited = null)
+        Func<int[], int, PlanKey>? simulateLimited = null,
+        Func<int[], int[], bool>? canMove = null)
     {
-        var search = new SearchState(simulate, screen, budget, simulateLimited);
+        var search = new SearchState(simulate, screen, budget, simulateLimited, canMove);
         int[] current = new int[chains.Count];
         PlanKey baseline = search.Simulate(current) ?? default;
         PlanKey best = baseline;

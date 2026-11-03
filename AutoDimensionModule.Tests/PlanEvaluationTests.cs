@@ -147,6 +147,19 @@ public sealed class PlanEvaluationTests
         Assert.Equal(allowed, evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
     }
 
+    [Fact]
+    public void PlacementRechecksCurrentNeighborBeforeEachMove()
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        PlanEvaluation.Chain[] chains = DepthChains(750, 1200);
+        chains[0] = chains[0] with { AxesMm = [0, 750, 1000] };
+        chains[1] = chains[1] with { Fact = chains[1].Fact with { PerpMm = 1500 }, AxesMm = [1500], Source = chains[1].Source! with { PerpOffset = UnitManager.MmToFoot(-1500) } };
+        var evaluation = new PlanEvaluation(chains, preparation.Forecast);
+        int[] current = [0, 0];
+        Assert.True(evaluation.HasMoveClearance(current, [1, 0], []));
+        current[0] = 1;
+        Assert.False(evaluation.HasMoveClearance(current, [2, 0], []));
+    }
     private static PlanEvaluation.Chain[] DepthChains(double firstAxis, double secondAxis)
     {
         ChainFact first = Fact(1, 0, 0, 1000, 3000);

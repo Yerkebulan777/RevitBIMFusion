@@ -141,11 +141,14 @@ internal sealed record DimLine(
     }
 
     internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
-        => this with
+    {
+        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Span, walls);
+        return this with
         {
-            WallAxisGapMm = PlanWallAxes.MeasureMeanAxisGapMm(Span, walls),
-            ScoreGapMm = PlanWallAxes.MeasureFaceGapMm(Span, walls),
+            WallAxisGapMm = gapMm,
+            ScoreGapMm = gapMm,
         };
+    }
 
     internal DimLine KeepBoundaryIds(Func<long, bool> keep)
     {

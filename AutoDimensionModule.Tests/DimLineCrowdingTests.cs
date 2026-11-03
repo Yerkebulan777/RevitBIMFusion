@@ -64,6 +64,13 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
+    public void WallCrowdingUsesAxisRegardlessOfThickness()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        PlanWallAxes.Axis wall = Wall(hostId: OtherHost, yMm: 600, halfWidthMm: 200);
+        Assert.Equal(0.3, DimLineCrowding.Measure(line, [line], [wall]), 9);
+    }
+    [Fact]
     public void OwnWallIsIgnoredAndOtherWallCountsAfterHalfWidth()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);

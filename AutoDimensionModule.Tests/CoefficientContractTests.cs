@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -86,7 +86,7 @@ public sealed class CoefficientContractTests
         double gapFt = gapMm / 304.8;
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0,
             [new(new ElementId(1), 148.00376822975866 * Math.PI / 4, new XYZ(0, 5500 / 304.8, 0))]);
-        PlanWallAxes.Axis wall = new(new XYZ(-1, gapFt + 100 / 304.8, 0), XYZ.BasisX, 12, 100 / 304.8);
+        PlanWallAxes.Axis wall = new(new XYZ(-1, Math.Max(gapFt, 0.001 / 304.8), 0), XYZ.BasisX, 12, 100 / 304.8);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 5 }, [], [wall], new TraceIds());
 
         DimLineScore score = context.PrepareAndScoreLine(line).Score!.Value;

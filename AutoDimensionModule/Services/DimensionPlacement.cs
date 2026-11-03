@@ -372,7 +372,7 @@ internal static class DimensionPlacement
         return context.Scoring.CompleteMeasuredScore(measured) with { ReferenceFaceCount = measured.ReferenceFaces.Count };
     }
 
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeFinalCollinear(DimensionRunContext context, List<DimLine> roomLines, List<DimLine> perimeterLines, ChainFact[] required)
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeFinalCollinear(DimensionRunContext context, List<DimLine> roomLines, List<DimLine> perimeterLines, ChainFact[] required, IReadOnlyList<PlanWallAxes.Axis> clearance)
     {
         List<DimLine> lines = [.. perimeterLines, .. roomLines];
         int accepted = 0;
@@ -406,6 +406,14 @@ internal static class DimensionPlacement
                             break;
                         }
 
+                        DimLine[] neighbours = [.. lines.Where((_, k) => k != i && k != j)];
+                        if (!PlanWallAxes.HasMovementClearance(lines[i], joined, clearance, neighbours)
+                            || !PlanWallAxes.HasMovementClearance(lines[j], joined, clearance, neighbours))
+                        {
+                            Reject("clearance below 1000 mm");
+                            continue;
+                        }
+
                         if (!PlanAxisPositions.StaysWithinOriginalAxisCap(joined, required, context.Scoring.TraceIds, [lines[i].TraceId, lines[j].TraceId]))
                         {
                             Reject("shift outside forward 250 mm steps");
@@ -427,7 +435,6 @@ internal static class DimensionPlacement
                             continue;
                         }
 
-                        DimLine[] neighbours = [.. lines.Where((_, k) => k != i && k != j)];
                         DimLine scored = ScoreRetainedSource(context, joined, faces, neighbours);
                         options.Add((scored, references));
                     }

@@ -16,7 +16,7 @@ internal static class PlanWallAxes
 
     internal static PairTextPacking.Segment[] BuildPackingBoundary(IReadOnlyList<Axis> walls, HashSet<long> excludeIds)
     {
-        var boundary = new List<PairTextPacking.Segment>(walls.Count * 4);
+        var boundary = new List<PairTextPacking.Segment>(walls.Count);
         foreach (Axis wall in walls)
         {
             if (excludeIds.Contains(wall.HostId))
@@ -25,14 +25,7 @@ internal static class PlanWallAxes
             }
 
             XYZ end = wall.Start + wall.Direction * wall.Length;
-            XYZ side = XYZ.BasisZ.CrossProduct(wall.Direction) * wall.HalfWidth;
-            XYZ[] corners = [wall.Start + side, end + side, end - side, wall.Start - side];
-            for (int i = 0; i < corners.Length; i++)
-            {
-                XYZ start = corners[i];
-                XYZ next = corners[(i + 1) % corners.Length];
-                boundary.Add(new(new(start.X, start.Y), new(next.X, next.Y)));
-            }
+            boundary.Add(new(new(wall.Start.X, wall.Start.Y), new(end.X, end.Y)));
         }
 
         return [.. boundary];
@@ -301,27 +294,77 @@ internal static class PlanWallAxes
     internal static int MeasureMeanAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
         => MeasureWallDepthMm(line, walls, toFace: false);
 
-    internal static int MeasureShiftDepthMm(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double shiftMm = 0)
+    internal static bool HasPlacementClearance(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
     {
-        var obstacles = new List<Axis>(walls);
-        foreach (DimLine other in dimensionLines)
+        foreach (Axis obstacle in ShiftObstacles(line, walls, dimensionLines))
         {
-            if (ReferenceEquals(line, other) || line.TraceId > 0 && line.TraceId == other.TraceId)
+            if (!TryProjectAxis(line.Span, obstacle, out var projection))
             {
                 continue;
             }
 
-            XYZ start = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin);
-            obstacles.Add(new(start, other.Direction, other.Length, 0));
+            (double u1, double u2, double v1, double v2) = projection;
+            double start = Math.Max(line.AlongMin, u1);
+            double finish = Math.Min(line.AlongMax, u2);
+            if (finish <= start || u2 <= u1)
+            {
+                continue;
+            }
+
+            double slope = (v2 - v1) / (u2 - u1);
+            double near = Math.Min(v1 + slope * (start - u1), v1 + slope * (finish - u1));
+            double far = Math.Max(v1 + slope * (start - u1), v1 + slope * (finish - u1));
+            if (far >= -1e-9 && near < UnitManager.MmToFoot(1000) - 1e-9)
+            {
+                return false;
+            }
         }
 
+        return true;
+    }
+
+    internal static bool HasMovementClearance(DimLine before, DimLine after, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
+    {
+        double shift = after.ProjectInto(before).PerpOffset - before.PerpOffset;
+        if (Math.Abs(shift) < 1e-9)
+        {
+            return true;
+        }
+        DimLine toward = shift < 0 ? before with { ShiftNormal = before.ShiftNormal.Negate(), PerpOffset = -before.PerpOffset } : before;
+        return HasPlacementClearance(toward, walls, dimensionLines);
+    }
+
+    internal static int MeasureShiftDepthMm(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double shiftMm = 0)
+    {
         RoomLineCornerJoin.AxisSpan span = line.Span with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(shiftMm) };
         if (shiftMm < 0)
         {
             span = span.Reversed;
         }
 
-        return MeasureMeanAxisGapMm(span, obstacles);
+        return MeasureMeanAxisGapMm(span, [.. ShiftObstacles(line, walls, dimensionLines)]);
+    }
+
+    private static IEnumerable<Axis> ShiftObstacles(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines) =>
+        walls.Concat(dimensionLines
+            .Where(other => !ReferenceEquals(line, other) && (line.TraceId <= 0 || line.TraceId != other.TraceId))
+            .Select(other => new Axis(RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin), other.Direction, other.Length, 0)));
+
+    private static bool TryProjectAxis(RoomLineCornerJoin.AxisSpan line, Axis wall, out (double U1, double U2, double V1, double V2) projection)
+    {
+        projection = default;
+        if (!VectorHelper.IsParallel(line.Direction, wall.Direction))
+        {
+            return false;
+        }
+
+        XYZ end = wall.Start + wall.Direction * wall.Length;
+        double u1 = wall.Start.DotProduct(line.Direction);
+        double u2 = end.DotProduct(line.Direction);
+        double v1 = wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset;
+        double v2 = end.DotProduct(line.ShiftNormal) - line.PerpOffset;
+        projection = u1 <= u2 ? (u1, u2, v1, v2) : (u2, u1, v2, v1);
+        return u1 != u2;
     }
 
     private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
@@ -334,25 +377,15 @@ internal static class PlanWallAxes
         List<MeanDepthProfile.Span> boundary = [];
         foreach (Axis wall in walls)
         {
-            if (!VectorHelper.IsParallel(line.Direction, wall.Direction))
+            if (!TryProjectAxis(line, wall, out var projection))
             {
                 continue;
             }
 
-            XYZ end = wall.Start + wall.Direction * wall.Length;
-            double u1 = wall.Start.DotProduct(line.Direction);
-            double u2 = end.DotProduct(line.Direction);
-            double v1 = wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset;
-            double v2 = end.DotProduct(line.ShiftNormal) - line.PerpOffset;
+            (double u1, double u2, double v1, double v2) = projection;
             if (Math.Max(v1, v2) <= 0)
             {
                 continue;
-            }
-
-            if (u1 > u2)
-            {
-                (u1, u2) = (u2, u1);
-                (v1, v2) = (v2, v1);
             }
 
             double start = Math.Max(line.AlongMin, u1);

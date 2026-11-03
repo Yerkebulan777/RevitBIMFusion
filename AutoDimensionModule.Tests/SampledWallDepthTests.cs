@@ -102,6 +102,58 @@ public sealed class SampledWallDepthTests
         Assert.Equal(4000, PlanWallAxes.MeasureShiftDepthMm(source, [Wall(0, 3000, 4000)], [source with { }, behind]));
     }
 
+    [Theory]
+    [InlineData(999, false)]
+    [InlineData(1000, true)]
+    [InlineData(1001, true)]
+    public void PlacementNeedsOneMeterClearanceEvenForShortParallelObstacles(double distance, bool allowed)
+    {
+        DimLine source = Line(3000) with { TraceId = 1 };
+        DimLine other = Line(3000) with { TraceId = 2, AlongMin = UnitManager.MmToFoot(700), AlongMax = UnitManager.MmToFoot(800), PerpOffset = UnitManager.MmToFoot(distance) };
+        Assert.Equal(allowed, PlanWallAxes.HasPlacementClearance(source, [Wall(700, 800, distance)], [source]));
+        Assert.Equal(allowed, PlanWallAxes.HasPlacementClearance(source, [], [source, other]));
+    }
+
+    [Fact]
+    public void FinalMergeMayKeepAnAxisButCannotMoveItTowardACloseWall()
+    {
+        DimLine source = Line(3000) with { TraceId = 1 };
+        PlanWallAxes.Axis[] walls = [Wall(0, 3000, 900)];
+        Assert.True(PlanWallAxes.HasMovementClearance(source, source, walls, []));
+        Assert.False(PlanWallAxes.HasMovementClearance(source, source with { PerpOffset = UnitManager.MmToFoot(250) }, walls, []));
+        Assert.True(PlanWallAxes.HasMovementClearance(source, source with { PerpOffset = UnitManager.MmToFoot(-250) }, walls, []));
+    }
+    [Fact]
+    public void PlacementDoesNotTreatSeparateAxesAsWallFaces()
+    {
+        DimLine source = Line(3000) with { TraceId = 1 };
+        PlanWallAxes.Axis[] faces = [new(new XYZ(UnitManager.MmToFoot(3000), UnitManager.MmToFoot(-100), 0), XYZ.BasisX.Negate(), UnitManager.MmToFoot(3000), 0, 42), Wall(0, 3000, 1500) with { HostId = 42 }];
+        Assert.True(PlanWallAxes.HasPlacementClearance(source, faces, [source]));
+    }
+    [Fact]
+    public void GapScoreUsesWallAxisRatherThanWallThickness()
+    {
+        DimLine source = Line(3000);
+        PlanWallAxes.Axis wall = Wall(0, 3000, 1100) with { HalfWidth = UnitManager.MmToFoot(200) };
+        Assert.Equal(1100, source.WithWallAxisGap([wall]).ScoreGapMm);
+    }
+    [Fact]
+    public void PlacementClearanceUsesWallAxisRatherThanWallThickness()
+    {
+        DimLine source = Line(3000) with { TraceId = 1 };
+        PlanWallAxes.Axis wall = Wall(0, 3000, 1100) with { HalfWidth = UnitManager.MmToFoot(200) };
+        Assert.True(PlanWallAxes.HasPlacementClearance(source, [wall], [source]));
+    }
+    [Fact]
+    public void PlacementBlocksCoincidentLinesAndIgnoresWallAxisBehind()
+    {
+        DimLine source = Line(3000) with { TraceId = 1 };
+        DimLine coincident = Line(3000) with { TraceId = 2 };
+        PlanWallAxes.Axis wall = Wall(0, 3000, -100) with { HalfWidth = UnitManager.MmToFoot(200) };
+        Assert.False(PlanWallAxes.HasPlacementClearance(source, [], [source, coincident]));
+        Assert.True(PlanWallAxes.HasPlacementClearance(source, [wall], [source]));
+    }
+
     [Fact]
     public void DimensionLinesCanLimitShiftWithoutWalls()
     {

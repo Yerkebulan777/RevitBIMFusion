@@ -98,9 +98,9 @@ internal static class DimLineCrowding
 
                 var start = new LabelPoint(wall.Start.X, wall.Start.Y);
                 var end = new LabelPoint(start.X + (wall.Direction.X * wall.Length), start.Y + (wall.Direction.Y * wall.Length));
-                if (IsNear(center, start, end, reach + wall.HalfWidth))
+                if (IsNear(center, start, end, reach))
                 {
-                    open *= 1 - Weight(Math.Max(0, Distance(center, start, end) - wall.HalfWidth));
+                    open *= 1 - Weight(Distance(center, start, end));
                 }
             }
 

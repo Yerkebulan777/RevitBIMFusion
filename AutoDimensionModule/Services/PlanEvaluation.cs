@@ -43,6 +43,9 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = BuildBaseline(chains);
     private readonly DimLine[] _depthSources = [.. (depthBaseline ?? chains).Select(static chain => chain.Source).OfType<DimLine>()];
     private readonly Dictionary<int, Chain> _depthByTrace = (depthBaseline ?? chains).Where(static chain => chain.Source is not null).ToDictionary(static chain => chain.Source!.TraceId);
+    private int[]? _clearanceChoice;
+    private DimLine?[] _clearancePositions = [];
+    private DimLine[]?[] _clearanceNeighbours = [];
 
     internal string Times => $"faces {FormatNumber(_ledger.Elapsed.TotalMilliseconds)}, labels {FormatNumber(_build.Elapsed.TotalMilliseconds)}, " +
         $"crossings {FormatNumber(_crossings.Elapsed.TotalMilliseconds)}, layout {FormatNumber(_layout.Elapsed.TotalMilliseconds)}, conflicts {FormatNumber(_conflicts.Elapsed.TotalMilliseconds)}";
@@ -68,6 +71,35 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? LastLayout { get; private set; }
 
     internal ChainFact[] R0Chains => _r0.Chains;
+
+    internal bool HasMoveClearance(int[] current, int[] next, IReadOnlyList<PlanWallAxes.Axis> obstacles)
+    {
+        if (_clearanceChoice is null || !_clearanceChoice.SequenceEqual(current))
+        {
+            _clearanceChoice = [.. current];
+            _clearancePositions = [.. chains.Select((chain, i) => chain.Source is DimLine line
+                ? line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(chain.CalculateShiftMm(current[i])) }
+                : null)];
+            _clearanceNeighbours = new DimLine[chains.Count][];
+        }
+        for (int i = 0; i < chains.Count; i++)
+        {
+            if (current[i] == next[i] || chains[i].Source is not DimLine source)
+            {
+                continue;
+            }
+
+            DimLine line = _clearancePositions[i]!;
+            double targetShift = chains[i].CalculateShiftMm(next[i]);
+            DimLine target = source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(targetShift) };
+            DimLine[] neighbours = _clearanceNeighbours[i] ??= [.. _clearancePositions.Where((_, index) => index != i).OfType<DimLine>()];
+            if (!PlanWallAxes.HasMovementClearance(line, target, obstacles, neighbours))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     internal HashSet<PlanMeasure> R0 => _r0.Measures;
 

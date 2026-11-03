@@ -17,7 +17,7 @@ internal static class DimensionPlan
 
     private sealed record Chain(DimLine Line, PlanEvaluation.Chain Prepared, IReadOnlyList<PlanWallAxes.Axis> Obstacles, IReadOnlyList<DimLine> DimensionLines);
 
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains, ConflictReport Conflicts) OptimizeLinePositions(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines)
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter, PlanKey Forecast, int Labels, ChainFact[] R0Chains, ConflictReport Conflicts) OptimizeLinePositions(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, IReadOnlyList<PlanWallAxes.Axis> clearance)
     {
         TextLayoutPreparation<ElementId> preparation = context.TextLayout.GetPreparation(document);
         List<Chain> chains = PrepareChains(context, perimeterLines, roomLines, candidates: true);
@@ -44,7 +44,8 @@ internal static class DimensionPlan
             : PlanSearch.FindBestAxisPositions(planChains, pairs,
                 choice => simulator.EvaluatePlan(all, choice, layout: true),
                 choice => simulator.ScreenPlan(all, choice), budget, DimensionThresholds.PlanMaxPasses,
-                (choice, limit) => simulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit));
+                (choice, limit) => simulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit),
+                (current, next) => simulator.HasMoveClearance(current, next, clearance));
         layoutTime.Stop();
         var moved = new Dictionary<int, double>();
         if (result.Key.PreservesBaseline(viewBefore))
@@ -66,7 +67,7 @@ internal static class DimensionPlan
         ChainFact[] original = simulator.R0Chains;
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
         WarnNewNeighbourFaces(context, selectedPerimeter, selectedRooms, original);
-        (List<DimLine> mergedRooms, List<DimLine> mergedPerimeter) = DimensionPlacement.MergeFinalCollinear(context, selectedRooms, selectedPerimeter, original);
+        (List<DimLine> mergedRooms, List<DimLine> mergedPerimeter) = DimensionPlacement.MergeFinalCollinear(context, selectedRooms, selectedPerimeter, original, clearance);
         var final = ForecastFixed(document, context, mergedPerimeter, mergedRooms, depthBaseline);
         int finalLayouts = final.FullLayouts;
         PlanKey selectedKey = moved.Count == 0 ? viewBefore : result.Key;

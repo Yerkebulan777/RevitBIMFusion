@@ -275,6 +275,7 @@ public static class PlanDimensionCoordinator
                     lockedOutlines,
                     logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation));
                 DimensionRunContext placementContext;
+                List<PlanWallAxes.Axis> clearance = [];
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
                 {
                     gridNotes = geometry.GridNotes;
@@ -288,10 +289,12 @@ public static class PlanDimensionCoordinator
                     }
 
                     var references = new DimensionReferenceCounter(view, geometry, hosts, run);
-                    List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(view, hosts.CutElevation);
+                    List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(
+                        view, hosts.CutElevation, algorithm.IsEnabled(DimStep.Planning) ? run.CutZ : null, out clearance);
+                    List<PlanWallAxes.Axis> dimensionAxes = ExistingLinearDimensionPolicy.CollectDimensionAxes(view);
                     var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds)
                     {
-                        ShiftObstacles = [.. thickWalls, .. ExistingLinearDimensionPolicy.CollectDimensionAxes(view)],
+                        ShiftObstacles = [.. thickWalls, .. dimensionAxes],
                     };
                     placementContext = new DimensionRunContext(session, run, scoring, prepared);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
@@ -335,6 +338,10 @@ public static class PlanDimensionCoordinator
                         return false;
                     }
 
+                    if (algorithm.IsEnabled(DimStep.Planning))
+                    {
+                        clearance.AddRange(dimensionAxes);
+                    }
                 }
                 hosts.DropSolids();
                 if (algorithm.IsEnabled(DimStep.Dimensions))
@@ -347,7 +354,7 @@ public static class PlanDimensionCoordinator
                 {
                     (roomLines, perimeterLines, PlanKey forecastKey, int forecastLabels, ChainFact[] r0, ConflictReport forecastConflicts) = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStage(DimStep.Planning).Title,
-                        () => DimensionPlan.OptimizeLinePositions(doc, placementContext, perimeterLines, roomLines));
+                        () => DimensionPlan.OptimizeLinePositions(doc, placementContext, perimeterLines, roomLines, clearance));
                     planForecast = new PlanVerification.Forecast(forecastKey, forecastLabels, r0, forecastConflicts);
                     DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, roomLines, perimeterLines);
                 }

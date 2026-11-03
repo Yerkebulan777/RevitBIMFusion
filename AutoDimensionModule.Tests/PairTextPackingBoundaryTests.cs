@@ -8,6 +8,14 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PairTextPackingBoundaryTests
 {
+    [Fact]
+    public void WallFallbackUsesAxisInsteadOfWallOutline()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, 2, 0), XYZ.BasisX, 10, 0.5, 1);
+        PairTextPacking.Segment segment = Assert.Single(PlanWallAxes.BuildPackingBoundary([wall], []));
+        Assert.Equal(new LabelPoint(0, 2), segment.Start);
+        Assert.Equal(new LabelPoint(10, 2), segment.End);
+    }
     private static readonly LabelMetrics Metrics = new(0.1, 0.3) { GlyphLift = 0.03 };
 
     [Theory]
