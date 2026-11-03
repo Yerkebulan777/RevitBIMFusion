@@ -13,6 +13,13 @@ internal enum BoundaryWeight
 
 internal static class BoundaryWeightExtensions
 {
+    internal static BoundaryWeight NormalizeUnknown(this BoundaryWeight weight) => weight switch
+    {
+        BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork
+            or BoundaryWeight.Auxiliary or BoundaryWeight.Invisible => weight,
+        _ => BoundaryWeight.Invisible,
+    };
+
     internal static bool CanRemoveForTextLayout(this BoundaryWeight weight)
         => weight is not (BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork);
 

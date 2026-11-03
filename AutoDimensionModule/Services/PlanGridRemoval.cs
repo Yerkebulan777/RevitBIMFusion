@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 
@@ -12,7 +13,7 @@ internal static class PlanGridRemoval
         internal double PerpendicularMm { get; init; }
         internal int Layouts { get; init; }
     }
-    private sealed record Candidate(int Chain, int Reference, string Key);
+    private sealed record Candidate(int Chain, int Reference, BoundaryWeight Weight, string Key);
     private sealed record Trial(Result State, string Rejection, int Layouts = 0);
 
     internal static Result Run(PlanEvaluation.Chain[] original, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels, Func<int, int[], IReadOnlyList<PlanEvaluation.Chain>, PlanEvaluation.Chain?> prepareChain, Action<string>? log = null)
@@ -121,16 +122,17 @@ internal static class PlanGridRemoval
             for (int k = 0; k < fact.Witnesses.Count; k++)
             {
                 WitnessFact witness = fact.Witnesses[k];
-                bool removable = witness.Host == WitnessHost.Grid || witness.CanRemoveForTextLayout;
+                BoundaryWeight weight = witness.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : witness.Weight.NormalizeUnknown();
+                bool removable = weight.CanRemoveForTextLayout();
                 if (!removable || !HasMovedNeighbor(chain, witness.AlongMm))
                 {
                     continue;
                 }
                 string key = FormattableString.Invariant($"{fact.Dx:R}/{fact.Dy:R}/{fact.PerpMm:R}/{witness.AlongMm:R}/{witness.ReferenceKey}/{geometry}");
-                candidates.Add(new(chain, k, key));
+                candidates.Add(new(chain, k, weight, key));
             }
         }
-        return [.. candidates.OrderBy(static candidate => candidate.Key, StringComparer.Ordinal)];
+        return [.. candidates.OrderByDescending(static candidate => candidate.Weight).ThenBy(static candidate => candidate.Key, StringComparer.Ordinal)];
 
         bool HasMovedNeighbor(int chain, double alongMm)
         {

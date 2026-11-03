@@ -293,6 +293,7 @@ internal static class DimensionPlacement
         if (!weights.TryGetValue(hostId, out BoundaryWeight weight))
         {
             weight = BoundaryWeightResolver.ResolveWeightWithReason(view.Document.GetElement(ElementIdHelper.Create(hostId)), view).Weight;
+            weight = weight.NormalizeUnknown();
             weights[hostId] = weight;
         }
         return weight;
@@ -541,14 +542,17 @@ internal static class DimensionPlacement
         {
             WitnessFact fact = DimLineMeasurement.CreateWitnessFact(face.Corners, along, normal, face.HostId, face.Host);
             string key = face.StableKey;
+            BoundaryWeight hostWeight = GetHostWeight(face.HostId, view, weights);
+            long referenceHost = ElementIdHelper.GetRaw(face.Reference.ElementId);
+            BoundaryWeight referenceWeight = GetHostWeight(referenceHost, view, weights);
+            // Reference ownership keeps RoomHole protected; merge-weight exceptions do not apply.
+            BoundaryWeight weight = (int)hostWeight <= (int)referenceWeight ? hostWeight : referenceWeight;
             return fact with
             {
                 ReferenceKey = key,
                 CrossesLine = request.Source.CrossingFaceReferences.Contains(key),
                 IsCorner = request.Source.CornerFaceReferences.Contains(key),
-                CanRemoveForTextLayout = face.Host == WitnessHost.Grid
-                    || (GetHostWeight(face.HostId, view, weights).CanRemoveForTextLayout()
-                        && GetHostWeight(ElementIdHelper.GetRaw(face.Reference.ElementId), view, weights).CanRemoveForTextLayout()),
+                Weight = face.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : weight,
             };
         })];
         LabelMetrics typeMetrics = textLayout.Metrics.GetForType(request.Type);

@@ -9,6 +9,23 @@ namespace AutoDimensionModule.Tests;
 public sealed class PlanGridRemovalTests
 {
     [Theory]
+    [InlineData(false, (int)BoundaryWeight.Invisible)]
+    [InlineData(true, (int)BoundaryWeight.Invisible)]
+    [InlineData(false, 0)]
+    [InlineData(true, -1)]
+    public void InvisibleAndUnknownSupportsAreRemovedBeforeAuxiliaryAndGrid(bool grid, int rawWeight)
+    {
+        WitnessFact auxiliary = Face(0, 1, grid) with { Weight = BoundaryWeight.Auxiliary };
+        WitnessFact invisible = Face(100, 2) with { Weight = (BoundaryWeight)rawWeight };
+        PlanEvaluation.Chain chain = WithObstacle(Prepare(1, auxiliary, invisible, Face(2000, 3)), new XyBox(-5, -0.01, 2, 0.01));
+        PlanGridRemoval.Result result = Run(chain);
+
+        Assert.Equal([1L, 3L], result.Chains[0].Fact.Witnesses.Select(w => w.HostId));
+        Assert.Equal(0, result.PerpendicularMm);
+        Assert.Equal([0, 2], result.References[0]);
+    }
+
+    [Theory]
     [InlineData((int)BoundaryWeight.Auxiliary, true)]
     [InlineData(0, true)]
     [InlineData(999, true)]
@@ -19,7 +36,7 @@ public sealed class PlanGridRemovalTests
     public void OnlyAuxiliarySupportIsRemovedWhenPerpendicularMovementImproves(int rawWeight, bool auxiliaryOnly)
     {
         BoundaryWeight weight = (BoundaryWeight)rawWeight;
-        WitnessFact support = Face(730, 3) with { CanRemoveForTextLayout = weight.CanRemoveForTextLayout() };
+        WitnessFact support = Face(730, 3) with { Weight = weight };
         PlanEvaluation.Chain chain = Prepare(1, Face(0, 1), Face(700, 2), support, Face(1430, 4));
         PlanGridRemoval.Result result = Run(chain);
 
@@ -37,7 +54,7 @@ public sealed class PlanGridRemovalTests
     [InlineData(true)]
     public void AuxiliarySupportStaysWithoutPerpendicularMovementOrTwoOtherSupports(bool tooFewSupports)
     {
-        WitnessFact support = Face(0, 1) with { CanRemoveForTextLayout = true };
+        WitnessFact support = Face(0, 1) with { Weight = BoundaryWeight.Auxiliary };
         PlanEvaluation.Chain chain = tooFewSupports
             ? WithObstacle(Prepare(1, support, Face(100, 2)), new XyBox(-5, -0.01, 5, 0.01))
             : Prepare(1, support, Face(2000, 2), Face(4000, 3));
@@ -190,7 +207,11 @@ public sealed class PlanGridRemovalTests
         return chain with { Obstacles = obstacles, ObstacleIndex = index };
     }
     private static WitnessFact Face(double along, long host, bool grid = false)
-        => new(along, -100, 100, host, grid ? WitnessHost.Grid : WitnessHost.Crossing) { ReferenceKey = "face" + host };
+        => new(along, -100, 100, host, grid ? WitnessHost.Grid : WitnessHost.Crossing)
+        {
+            ReferenceKey = "face" + host,
+            Weight = grid ? BoundaryWeight.Auxiliary : BoundaryWeight.Brickwork,
+        };
 
     private static PlanEvaluation.Chain Prepare(int trace, params WitnessFact[] witnesses)
     {
