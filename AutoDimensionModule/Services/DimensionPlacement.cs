@@ -275,11 +275,7 @@ internal static class DimensionPlacement
         bool any = false;
         foreach (PlanLineDimensioner.PickedFace face in faces.Where(static face => face.Host != WitnessHost.Grid))
         {
-            if (!hostWeights.TryGetValue(face.HostId, out BoundaryWeight weight))
-            {
-                weight = BoundaryWeightResolver.ResolveWeightWithReason(view.Document.GetElement(ElementIdHelper.Create(face.HostId)), view).Weight;
-                hostWeights[face.HostId] = weight;
-            }
+            BoundaryWeight weight = GetHostWeight(face.HostId, view, hostWeights);
 
             if (weight != BoundaryWeight.Auxiliary)
             {
@@ -290,6 +286,16 @@ internal static class DimensionPlacement
         }
 
         return any;
+    }
+
+    private static BoundaryWeight GetHostWeight(long hostId, View view, Dictionary<long, BoundaryWeight> weights)
+    {
+        if (!weights.TryGetValue(hostId, out BoundaryWeight weight))
+        {
+            weight = BoundaryWeightResolver.ResolveWeightWithReason(view.Document.GetElement(ElementIdHelper.Create(hostId)), view).Weight;
+            weights[hostId] = weight;
+        }
+        return weight;
     }
 
     private static (PlanKey? Key, int Layouts) EvaluateSegmentQuality(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> original, ChainFact[] facts, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
@@ -311,7 +317,7 @@ internal static class DimensionPlacement
                 requests.Add(new(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, retained));
             }
 
-            ChainFact[] trial = [.. requests.Select((request, i) => CreateChainFact(context.TextLayout, request, i))];
+            ChainFact[] trial = [.. requests.Select((request, i) => CreateChainFact(context, request, i))];
             if (PlanVerification.VerifyMeasurements(facts, trial, unread: 0).MustRollback)
             {
                 return (null, 0);
@@ -428,7 +434,7 @@ internal static class DimensionPlacement
                         }
 
                         var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(joined.Direction), new(joined.Direction, joined.ShiftNormal), joined, references);
-                        ChainFact fact = CreateChainFact(context.TextLayout, request, 0);
+                        ChainFact fact = CreateChainFact(context, request, 0);
                         if (!RoomLineMerger.PreservesFinalMeasurements(parents, fact))
                         {
                             Reject("required aggregate or segment would disappear");
@@ -473,14 +479,14 @@ internal static class DimensionPlacement
         {
             using Line geometry = context.Run.CreateLine(source)!;
             var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, context.Prepared[source.TraceId]);
-            return CreateChainFact(context.TextLayout, request, 0);
+            return CreateChainFact(context, request, 0);
         }
     }
 
     internal static (List<DimensionPlacementRequest> Requests, ChainFact[] Facts) PrepareRequestsAndFacts(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
     {
         List<DimensionPlacementRequest> requests = BuildRequests(context, perimeterLines, roomLines);
-        return (requests, [.. requests.Select((request, index) => CreateChainFact(context.TextLayout, request, index))]);
+        return (requests, [.. requests.Select((request, index) => CreateChainFact(context, request, index))]);
     }
 
     private static List<DimensionPlacementRequest> BuildRequests(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
@@ -523,8 +529,11 @@ internal static class DimensionPlacement
         return original with { Line = geometry, Source = source, References = original.References with { Faces = [.. faces] } };
     }
 
-    internal static ChainFact CreateChainFact(DimensionTextLayoutSession textLayout, DimensionPlacementRequest request, int index)
+    internal static ChainFact CreateChainFact(DimensionRunContext context, DimensionPlacementRequest request, int index)
     {
+        DimensionTextLayoutSession textLayout = context.TextLayout;
+        View view = context.Scoring.View;
+        var weights = new Dictionary<long, BoundaryWeight>();
         XYZ direction = request.Line.Direction;
         XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
         XYZ normal = XYZ.BasisZ.CrossProduct(along);
@@ -537,6 +546,9 @@ internal static class DimensionPlacement
                 ReferenceKey = key,
                 CrossesLine = request.Source.CrossingFaceReferences.Contains(key),
                 IsCorner = request.Source.CornerFaceReferences.Contains(key),
+                CanRemoveForTextLayout = face.Host == WitnessHost.Grid
+                    || (GetHostWeight(face.HostId, view, weights).CanRemoveForTextLayout()
+                        && GetHostWeight(ElementIdHelper.GetRaw(face.Reference.ElementId), view, weights).CanRemoveForTextLayout()),
             };
         })];
         LabelMetrics typeMetrics = textLayout.Metrics.GetForType(request.Type);

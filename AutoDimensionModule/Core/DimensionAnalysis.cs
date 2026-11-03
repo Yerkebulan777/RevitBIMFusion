@@ -18,6 +18,7 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
     internal string ReferenceKey { get; init; } = string.Empty;
     internal bool CrossesLine { get; init; }
     internal bool IsCorner { get; init; }
+    internal bool CanRemoveForTextLayout { get; init; }
 }
 
 internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved);

@@ -1,4 +1,5 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
@@ -7,6 +8,45 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PlanGridRemovalTests
 {
+    [Theory]
+    [InlineData((int)BoundaryWeight.Auxiliary, true)]
+    [InlineData(0, true)]
+    [InlineData(999, true)]
+    [InlineData((int)BoundaryWeight.Insulation, false)]
+    [InlineData((int)BoundaryWeight.RoomHole, false)]
+    [InlineData((int)BoundaryWeight.Brickwork, false)]
+    [InlineData((int)BoundaryWeight.Invisible, true)]
+    public void OnlyAuxiliarySupportIsRemovedWhenPerpendicularMovementImproves(int rawWeight, bool auxiliaryOnly)
+    {
+        BoundaryWeight weight = (BoundaryWeight)rawWeight;
+        WitnessFact support = Face(730, 3) with { CanRemoveForTextLayout = weight.CanRemoveForTextLayout() };
+        PlanEvaluation.Chain chain = Prepare(1, Face(0, 1), Face(700, 2), support, Face(1430, 4));
+        PlanGridRemoval.Result result = Run(chain);
+
+        Assert.Equal(auxiliaryOnly ? 3 : 4, result.Chains[0].Fact.Witnesses.Count);
+        Assert.Equal(!auxiliaryOnly, result.Chains[0].Fact.Witnesses.Any(w => w.HostId == 3));
+        if (auxiliaryOnly)
+        {
+            Assert.Equal(0, result.PerpendicularMm);
+            Assert.Contains(new PlanMeasure(true, 2, 700, 4, 1430), PlanCoverage.CollectMeasuredPairs(result.Required));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AuxiliarySupportStaysWithoutPerpendicularMovementOrTwoOtherSupports(bool tooFewSupports)
+    {
+        WitnessFact support = Face(0, 1) with { CanRemoveForTextLayout = true };
+        PlanEvaluation.Chain chain = tooFewSupports
+            ? WithObstacle(Prepare(1, support, Face(100, 2)), new XyBox(-5, -0.01, 5, 0.01))
+            : Prepare(1, support, Face(2000, 2), Face(4000, 3));
+        PlanGridRemoval.Result result = Run(chain);
+
+        Assert.Equal(chain.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
+        Assert.Equal(chain.Fact.Witnesses, result.Required[0].Witnesses);
+    }
+
     [Fact]
     public void InternalGridIsRemovedWhenWholeViewPerpendicularMovementImproves()
     {

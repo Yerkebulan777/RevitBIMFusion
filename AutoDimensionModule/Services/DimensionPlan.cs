@@ -124,7 +124,7 @@ internal static class DimensionPlan
                 return null;
             }
             using Line geometry = request.Line;
-            ChainFact fact = DimensionPlacement.CreateChainFact(context.TextLayout, request, chain);
+            ChainFact fact = DimensionPlacement.CreateChainFact(context, request, chain);
             List<Chain> prepared = PrepareChains(context, [request], [fact], candidates: false);
             return prepared[0].Prepared;
         }

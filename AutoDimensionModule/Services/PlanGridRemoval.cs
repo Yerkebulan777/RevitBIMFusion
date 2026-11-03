@@ -33,10 +33,11 @@ internal static class PlanGridRemoval
             foreach (Candidate candidate in FindCandidates(state.Chains, state.Evaluation))
             {
                 WitnessFact grid = state.Chains[candidate.Chain].Fact.Witnesses[candidate.Reference];
+                string kind = grid.Host == WitnessHost.Grid ? "Grid" : "Reference";
                 Trial trial = EvaluateRemoval(state, candidate, original, prepareLabels, prepareChain);
                 layouts += trial.Layouts;
                 string outcome = trial.Rejection.Length == 0 ? "removed" : "kept " + trial.Rejection;
-                log?.Invoke($"#{state.Chains[candidate.Chain].Fact.TraceId} plan Grid {grid.HostId}: {outcome}; across {Format(state.PerpendicularMm)} -> {Format(trial.State.PerpendicularMm)} mm; U{trial.State.Key.U} C{trial.State.Key.C}");
+                log?.Invoke($"#{state.Chains[candidate.Chain].Fact.TraceId} plan {kind} {grid.HostId}: {outcome}; across {Format(state.PerpendicularMm)} -> {Format(trial.State.PerpendicularMm)} mm; U{trial.State.Key.U} C{trial.State.Key.C}");
                 if (trial.Rejection.Length > 0)
                 {
                     continue;
@@ -120,7 +121,8 @@ internal static class PlanGridRemoval
             for (int k = 0; k < fact.Witnesses.Count; k++)
             {
                 WitnessFact witness = fact.Witnesses[k];
-                if (witness.Host != WitnessHost.Grid || !HasMovedNeighbor(chain, witness.AlongMm))
+                bool removable = witness.Host == WitnessHost.Grid || witness.CanRemoveForTextLayout;
+                if (!removable || !HasMovedNeighbor(chain, witness.AlongMm))
                 {
                     continue;
                 }

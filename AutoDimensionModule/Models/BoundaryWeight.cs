@@ -13,6 +13,9 @@ internal enum BoundaryWeight
 
 internal static class BoundaryWeightExtensions
 {
+    internal static bool CanRemoveForTextLayout(this BoundaryWeight weight)
+        => weight is not (BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork);
+
     public static double GetMinLengthMm(this BoundaryWeight weight, bool cardinal)
         => (weight switch
         {
