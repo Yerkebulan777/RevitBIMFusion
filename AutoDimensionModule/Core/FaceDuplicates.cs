@@ -5,6 +5,64 @@ internal static class FaceDuplicates
 {
     internal const double AlongMm = 30;
 
+    internal static bool HasNewSegments(IReadOnlyList<ChainFact> baseline, IReadOnlyList<ChainFact> candidate)
+        => HasNewSegments(Collect(baseline), candidate);
+
+    internal static bool HasNewSegments(List<string> baseline, IReadOnlyList<ChainFact> candidate)
+    {
+        var remaining = new List<string>(baseline);
+        foreach (string segment in Collect(candidate))
+        {
+            if (!remaining.Remove(segment))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal static List<string> Collect(IReadOnlyList<ChainFact> chains)
+    {
+        var result = new List<string>();
+        for (int i = 0; i < chains.Count; i++)
+        {
+            for (int j = i + 1; j < chains.Count; j++)
+            {
+                ChainFact left = chains[i], right = chains[j];
+                if (!DimensionAnalysis.AreNeighboringChains(left, right))
+                {
+                    continue;
+                }
+                WitnessFact[] a = [.. left.Witnesses.OrderBy(static w => w.AlongMm)];
+                WitnessFact[] b = [.. right.Witnesses.OrderBy(static w => w.AlongMm)];
+                int previous = -1;
+                for (int k = 0; k < a.Length; k++)
+                {
+                    int match = FindMatch(a, k, b, static w => w.AlongMm);
+                    if (match >= 0 && previous >= 0 && Math.Abs(match - previous) == 1)
+                    {
+                        string first = Segment(a[k - 1], a[k]);
+                        string second = Segment(b[previous], b[match]);
+                        // shortcut: merged owners get new trace IDs; compare ancestry if those merges need acceptance.
+                        int low = Math.Min(left.TraceId, right.TraceId);
+                        int high = Math.Max(left.TraceId, right.TraceId);
+                        result.Add((Math.Abs(left.Dx) >= Math.Abs(left.Dy) ? "H" : "V") + low + ":" + high + ":"
+                            + (string.CompareOrdinal(first, second) <= 0 ? first + "|" + second : second + "|" + first));
+                    }
+                    previous = match;
+                }
+            }
+        }
+        return result;
+
+        static string Segment(WitnessFact a, WitnessFact b)
+        {
+            string first = a.HostId + "@" + Math.Round(a.AlongMm);
+            string second = b.HostId + "@" + Math.Round(b.AlongMm);
+            return string.CompareOrdinal(first, second) <= 0 ? first + "/" + second : second + "/" + first;
+        }
+    }
+
     // Ближайшая грань строго ближе AlongMm вдоль; -1, если такой нет.
     internal static int FindNearest<T>(IReadOnlyList<T> faces, Func<T, double> alongMm, double atMm)
     {

@@ -207,11 +207,11 @@ public class PlanSearchTests
     }
 
     [Fact]
-    public void DuplicateFreeCoefficientIsRequiredEvenWhenReadabilityImproves()
+    public void ExistingDuplicateDoesNotBlockReadabilityImprovement()
     {
         PlanResult result = Run([Chain(1, 0, 100)],
             choice => new PlanKey(choice[0] == 0 ? 1 : 0, 0, 2, 0, D: -1));
-        Assert.Equal([0], result.Choice);
+        Assert.Equal([1], result.Choice);
         Assert.False(new PlanKey(0, 0, 2, 0, D: -1).IsClean);
         Assert.True(new PlanKey(0, 0, 2, 0, D: 1).CompareTo(new PlanKey(0, 0, 2, 0, D: -1)) > 0);
     }

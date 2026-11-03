@@ -89,7 +89,7 @@ internal static class PlanGridRemoval
         {
             return "text quality";
         }
-        if (next.Key.HasDepthViolation || next.Key.X > before.Key.X || next.Key.D < before.Key.D)
+        if (next.Key.HasDepthViolation || next.Key.HasNewDuplicates || next.Key.X > before.Key.X || next.Key.D < before.Key.D)
         {
             return "geometry";
         }
@@ -122,6 +122,11 @@ internal static class PlanGridRemoval
             for (int k = 0; k < fact.Witnesses.Count; k++)
             {
                 WitnessFact witness = fact.Witnesses[k];
+                if (witness.Host == WitnessHost.Crossing && witness.AlongMm > fact.AlongMinMm && witness.AlongMm < fact.AlongMaxMm
+                    && fact.Witnesses.Any(other => other.HostId == witness.HostId && other.CrossesLine))
+                {
+                    continue;
+                }
                 BoundaryWeight weight = witness.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : witness.Weight.NormalizeUnknown();
                 bool removable = weight.CanRemoveForTextLayout();
                 if (!removable || !IsLowerPriorityEnd(chain, witness.AlongMm, weight))

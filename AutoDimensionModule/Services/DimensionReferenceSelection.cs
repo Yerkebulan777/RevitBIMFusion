@@ -10,6 +10,7 @@ internal static class DimensionReferenceSelection
     internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine)
     {
         internal double AlongMm { get; init; } = Pick.Along;
+        internal WitnessHost Host { get; init; } = WitnessHost.Other;
     }
 
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces)
@@ -142,7 +143,11 @@ internal static class DimensionReferenceSelection
                 int[] indices = [.. Enumerable.Range(0, input.Faces.Length).Where(index => ids.Contains(input.Faces[index].RawId))];
                 DimensionFacePick[] picks = [.. indices.Select(index => input.Faces[index].Pick)];
                 var rejected = new string?[indices.Length];
-                IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, rejected);
+                double minAlong = picks.Length == 0 ? 0 : picks.Min(static pick => pick.Along);
+                double maxAlong = picks.Length == 0 ? 0 : picks.Max(static pick => pick.Along);
+                bool[] protectedFaces = [.. indices.Select(index => input.Faces[index].CrossesLine && input.Faces[index].Host == WitnessHost.Crossing
+                    && input.Faces[index].Pick.Along > minAlong && input.Faces[index].Pick.Along < maxAlong)];
+                IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, rejected, protectedFaces: protectedFaces);
                 for (int k = 0; k < indices.Length; k++)
                 {
                     reasons[indices[k]] = rejected[k];

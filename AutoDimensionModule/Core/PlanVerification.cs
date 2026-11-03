@@ -28,6 +28,7 @@ internal static class PlanVerification
     {
         internal int DuplicateFaces { get; init; }
         internal int DuplicateSegments { get; init; }
+        internal bool HasNewDuplicates { get; init; }
         internal int X { get; init; }
         internal int D => DuplicateSegments == 0 ? 1 : -1;
         internal bool MustRollback => Lost.Length > 0 || Unread > 0;
@@ -39,7 +40,7 @@ internal static class PlanVerification
     {
         bool qualityComplete = state.ExistingCount == 0
             && (creation is null || (!creation.Regressed && creation.OnlyForecast.Length == 0 && creation.OnlyFact.Length == 0))
-            && !CompareApply(baseline, actual).Regressed && measurements.X <= baseline.X && measurements.D == 1
+            && !CompareApply(baseline, actual).Regressed && measurements.X <= baseline.X && !measurements.HasNewDuplicates && measurements.D >= baseline.D
             && actual.U == 0 && actual.C == 0 && actual.Unread == 0 && state.TextCaptured && state.DimensionsComplete;
         DimensionResult result = DimensionResult.FromLayout(state.Layout, state.DimensionsComplete, visibilityCommitted: true, textCaptured: state.TextCaptured);
         return (qualityComplete, qualityComplete ? result : result with
@@ -109,7 +110,8 @@ internal static class PlanVerification
         HashSet<PlanMeasure> landed = PlanCoverage.CollectMeasuredPairs(actual);
         PlanMeasure[] exactLost = PlanCoverage.FindLostMeasures(baseline, landed);
         PlanMeasure[] lost = FindLostMeasurements(expected, actual);
-        return new Measurements(lost, exactLost, unread) { DuplicateFaces = faces, DuplicateSegments = segments, X = crossings };
+        return new Measurements(lost, exactLost, unread) { DuplicateFaces = faces, DuplicateSegments = segments, X = crossings,
+            HasNewDuplicates = segments > 0 && FaceDuplicates.HasNewSegments(expected, actual) };
     }
 
     private static PlanMeasure[] FindLostMeasurements(ChainFact[] expected, ChainFact[] actual)

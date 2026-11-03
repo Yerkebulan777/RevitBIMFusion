@@ -13,12 +13,75 @@ public sealed class LedgerSegmentationTests
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000, 3000), Chain(1, 500, 1, 1000, 2000)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
-        Assert.Equal([0, 1], plan.Pieces[0].References);
-        Assert.Equal([2, 3], plan.Pieces[1].References);
-        Assert.Equal([0, 1], plan.Pieces[2].References);
-        Assert.Equal([0, 0, 1], plan.Pieces.Select(piece => piece.Chain));
-        Assert.Equal(1, plan.RemovedSegments);
-        Assert.Empty(plan.Issues);
+        Assert.Single(plan.Pieces, piece => piece.Chain == 0);
+        Assert.Equal([0, 1, 2, 3], plan.Pieces.Single(piece => piece.Chain == 0).References);
+    }
+
+    [Fact]
+    public void CrossWallFacesAreRetainedOnEachChain()
+    {
+        ChainFact first = Chain(0, 0, 0, 0, 1000, 1200, 2000);
+        first = first with { Witnesses = [first.Witnesses[0], first.Witnesses[1] with { Host = WitnessHost.Crossing, HostId = 42, CrossesLine = true }, first.Witnesses[2] with { Host = WitnessHost.Crossing, HostId = 42 }, first.Witnesses[3]] };
+        ChainFact[] chains = [first, Chain(1, 500, 1, 1000, 1200) with { IsPerimeter = true }];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+        Assert.Equal([0, 1, 2, 3], plan.Pieces.Single(piece => piece.Chain == 0).References);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CrossingWallEndIsTrimmedForHigherPriorityLine(bool end)
+    {
+        ChainFact first = Chain(0, 0, 0, end ? [0, 800, 1000] : [0, 200, 1000]);
+        int edge = end ? 2 : 0;
+        WitnessFact[] witnesses = [.. first.Witnesses];
+        witnesses[edge] = witnesses[edge] with { Host = WitnessHost.Crossing, HostId = 42, CrossesLine = true };
+        witnesses[1] = witnesses[1] with { Host = WitnessHost.Crossing, HostId = 42 };
+        first = first with { Witnesses = witnesses };
+        ChainFact[] chains = [first, Chain(1, 500, 1, end ? [800, 1000] : [0, 200]) with { IsPerimeter = true }];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+        Assert.Equal(end ? [0, 1] : [1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
+        Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 1).References);
+    }
+    [Fact]
+    public void DuplicatesAtSameEndAreTrimmedOneByOnePastCrossingWall()
+    {
+        ChainFact first = Chain(0, 0, 0, 0, 1000, 2000, 3000);
+        WitnessFact[] faces = [.. first.Witnesses];
+        faces[2] = faces[2] with { Host = WitnessHost.Crossing, HostId = 42, CrossesLine = true };
+        first = first with { Witnesses = faces };
+        ChainFact[] chains = [first, Chain(1, 500, 1, 1000, 2000, 3000)];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+        Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 0).References);
+        Assert.Equal(2, plan.RemovedSegments);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreviouslyTrimmedCrossingFaceDoesNotBlockOtherEnd(bool reverse)
+    {
+        ChainFact first = Chain(0, 0, 0, 0, 1000, 2000, 3000);
+        WitnessFact[] faces = [.. first.Witnesses];
+        int end = reverse ? 3 : 0;
+        faces[end] = faces[end] with { Host = WitnessHost.Crossing, HostId = 42, CrossesLine = true };
+        first = first with { Witnesses = faces };
+        ChainFact[] chains = [first,
+            Chain(1, 500, 1, reverse ? [2000, 3000] : [0, 1000]),
+            Chain(2, -500, 0.5, reverse ? [0, 1000] : [2000, 3000])];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+        Assert.Equal([1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
+        Assert.Equal(2, plan.RemovedSegments);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+    [Fact]
+    public void UnsafeInteriorRemovalDoesNotStopIndependentEndTrimming()
+    {
+        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000, 3000), Chain(1, 500, 1, 1000, 2000),
+            Chain(2, 5000, 0, 0, 1000, 2000), Chain(3, 5500, 0.5, 0, 1000)];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+        Assert.Equal([0, 1, 2, 3], plan.Pieces.Single(piece => piece.Chain == 0).References);
+        Assert.Equal([1, 2], plan.Pieces.Single(piece => piece.Chain == 2).References);
     }
 
     [Fact]
@@ -376,6 +439,7 @@ public sealed class LedgerSegmentationTests
         Assert.Equal(2, plan.QualityEvaluations);
         AssertCoverageAndNoDuplicates(chains, plan);
     }
+
     [Fact]
     public void TwentyEqualEdgesCompareBothCompleteOwnerPiecesOnlyOnce()
     {
@@ -411,8 +475,16 @@ public sealed class LedgerSegmentationTests
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
 
         Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 0).References);
-        Assert.Empty(plan.Issues);
-        AssertCoverageAndNoDuplicates(chains, plan);
+        if (coveredMiddle)
+        {
+            Assert.NotEmpty(plan.Issues);
+            Assert.All(plan.Pieces.GroupBy(piece => piece.Chain), group => Assert.Single(group));
+        }
+        else
+        {
+            Assert.Empty(plan.Issues);
+            AssertCoverageAndNoDuplicates(chains, plan);
+        }
     }
 
     [Theory]

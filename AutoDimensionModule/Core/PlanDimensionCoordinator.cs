@@ -153,6 +153,7 @@ public static class PlanDimensionCoordinator
                 faces[index] = new DimensionReferenceSelection.Face(key, face.RawId, face.Pick, crosses)
                 {
                     AlongMm = UnitManager.FootToMm((center - segment!.GetEndPoint(0)).DotProduct(segment.Direction)),
+                    Host = face.Face.Host,
                 };
             }
             var input = new DimensionReferenceSelection.Input(line, bound, faces) { Miss = miss };
@@ -519,7 +520,8 @@ public static class PlanDimensionCoordinator
                     return false;
                 }
 
-                PlanKey baseline = planForecast?.Key ?? new PlanKey(solved.UnresolvedCount, factConflicts.Pairs.Length, required, measurements.X);
+                PlanKey baseline = planForecast?.Key ?? new PlanKey(solved.UnresolvedCount, factConflicts.Pairs.Length, required, measurements.X,
+                    D: FaceDuplicates.Collect(expectedMeasurements).Count == 0 ? 1 : -1);
                 var appliedFact = new PlanVerification.Applied(confirmedU, confirmedC, unreadText, false);
                 var completion = PlanVerification.CompleteRun(creationCheck, baseline, appliedFact, measurements,
                     new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting));

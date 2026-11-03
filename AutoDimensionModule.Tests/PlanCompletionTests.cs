@@ -79,6 +79,14 @@ public sealed class PlanCompletionTests
         Assert.True(completion.Result.IsSuccess);
     }
 
+    [Fact]
+    public void PreservedDuplicateDoesNotPreventCompletionButNewDuplicateDoes()
+    {
+        var baseline = new PlanKey(0, 0, 0, 0, D: -1);
+        var measurements = new PlanVerification.Measurements([], [], 0) { DuplicateSegments = 1 };
+        Assert.True(Complete(measurements: measurements, baseline: baseline).QualityComplete);
+        Assert.False(Complete(measurements: measurements with { HasNewDuplicates = true }, baseline: baseline).QualityComplete);
+    }
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]

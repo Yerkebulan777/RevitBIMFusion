@@ -592,10 +592,32 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(["own"], decisions[0].Line.CornerFaceReferences);
     }
 
-    private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100)
+    [Fact]
+    public void InteriorCrossedWallFaceIsNotDiscardedByNearbyFace()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
+            [Candidate("start", 1, 0), Candidate("wall", 2, 1000, true, 200, WitnessHost.Crossing),
+             Candidate("near", 3, 1010, false, 50), Candidate("end", 4, 2000)])];
+        var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
+        Assert.Contains(1, decision.Selected.Faces);
+    }
+
+    [Fact]
+    public void InteriorLongitudinalWallFaceCanBeDiscardedByNearbyFace()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
+            [Candidate("start", 1, 0), Candidate("wall", 2, 1000, true, 200, WitnessHost.Along),
+             Candidate("near", 3, 1010, false, 50), Candidate("end", 4, 2000)])];
+        var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
+        Assert.DoesNotContain(1, decision.Selected.Faces);
+        Assert.Contains(2, decision.Selected.Faces);
+    }
+    private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100, WitnessHost host = WitnessHost.Other)
     {
         var pick = new DimensionFacePick(thickness, 1000, along, id);
-        return new DimensionReferenceSelection.Face(key, id, pick, crosses);
+        return new DimensionReferenceSelection.Face(key, id, pick, crosses) { Host = host };
     }
 
     private static List<string> Select(Face[] faces, IReadOnlyList<long> ids, IReadOnlyList<string> excluded)

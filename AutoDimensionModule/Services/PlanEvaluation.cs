@@ -41,6 +41,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
 
     private readonly (ChainFact[] Chains, HashSet<PlanMeasure> Measures) _r0 = BuildBaseline(chains);
+    private readonly List<string> _duplicateBaseline = FaceDuplicates.Collect([.. (depthBaseline ?? chains).Select(static chain => chain.Fact)]);
     private readonly DimLine[] _depthSources = [.. (depthBaseline ?? chains).Select(static chain => chain.Source).OfType<DimLine>()];
     private readonly Dictionary<int, Chain> _depthByTrace = (depthBaseline ?? chains).Where(static chain => chain.Source is not null).ToDictionary(static chain => chain.Source!.TraceId);
     private int[]? _clearanceChoice;
@@ -277,6 +278,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return new PlanKey(0, 0, coverage, crossings, M: shift, D: segments == 0 ? 1 : -1)
         {
             HasDepthViolation = HasInsufficientDepth(axes),
+            HasNewDuplicates = segments > 0 && FaceDuplicates.HasNewSegments(_duplicateBaseline, facts),
         };
     }
 

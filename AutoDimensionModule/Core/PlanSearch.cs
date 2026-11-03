@@ -5,13 +5,14 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0, int D = 1) : IComparable<PlanKey>
 {
     internal bool HasDepthViolation { get; init; }
+    internal bool HasNewDuplicates { get; init; }
 
     internal bool IsClean => !HasDepthViolation && U == 0 && C == 0 && X == 0 && D == 1;
 
     public int CompareTo(PlanKey other) =>
         (other.U, other.C, other.X, D, other.M).CompareTo((U, C, X, other.D, M));
 
-    internal bool PreservesBaseline(PlanKey baseline) => !HasDepthViolation && D == 1 && U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
+    internal bool PreservesBaseline(PlanKey baseline) => !HasDepthViolation && !HasNewDuplicates && D >= baseline.D && U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
 }
 
 internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm)
@@ -142,7 +143,7 @@ internal static class PlanSearch
 
                 PlanScreen estimate = Screen(choice, id);
                 if (estimate.Key.HasDepthViolation || estimate.ExactGeometry
-                    && (estimate.Key.X > baseline.X || estimate.Key.H != baseline.H || estimate.Key.D != 1))
+                    && (estimate.Key.X > baseline.X || estimate.Key.H != baseline.H || estimate.Key.D < baseline.D || estimate.Key.HasNewDuplicates))
                 {
                     Pruned++;
                     continue;

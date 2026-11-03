@@ -55,6 +55,23 @@ public sealed class PlanGridRemovalTests
         Assert.Equal([0, 2], result.References[0]);
     }
 
+    [Fact]
+    public void CrossingWallAtChainEndCanBeRemovedToImproveText()
+    {
+        WitnessFact support = Face(0, 1) with { Weight = BoundaryWeight.Invisible, CrossesLine = true };
+        PlanEvaluation.Chain chain = WithObstacle(Prepare(1, support, Face(100, 2), Face(2000, 3)), new XyBox(-5, -0.01, 2, 0.01));
+        PlanGridRemoval.Result result = Run(chain);
+        Assert.DoesNotContain(result.Chains[0].Fact.Witnesses, witness => witness.HostId == 1);
+    }
+    [Fact]
+    public void CrossingWallFaceIsNotRemovedToImproveText()
+    {
+        WitnessFact support = Face(730, 3) with { Weight = BoundaryWeight.Auxiliary, CrossesLine = true };
+        PlanEvaluation.Chain chain = Prepare(1, Face(0, 1), Face(700, 2), support, Face(1430, 4));
+        PlanGridRemoval.Result result = Run(chain);
+        Assert.Contains(result.Chains[0].Fact.Witnesses, witness => witness.HostId == 3);
+    }
+
     [Theory]
     [InlineData((int)BoundaryWeight.Auxiliary, true)]
     [InlineData(0, true)]
@@ -205,6 +222,7 @@ public sealed class PlanGridRemovalTests
         Assert.Equal(first.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
         Assert.Equal(first.Fact.Witnesses, result.Required[0].Witnesses);
     }
+
     [Fact]
     public void TwoGridsInOneChainKeepOriginalReferenceIndicesAndBothNewWallSegments()
     {

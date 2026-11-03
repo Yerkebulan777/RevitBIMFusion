@@ -255,52 +255,71 @@ internal static class ReferenceLedger
             SegmentBatch? best = null;
             PlanKey? bestQuality = null;
             bool unknown = false;
-            foreach (SegmentBatch contender in batches)
+            SegmentBatch[] individual = [.. batches.Where(static batch => batch.Stars.Length > 1)
+                .SelectMany(static batch => batch.Stars.Select(star => new SegmentBatch([star],
+                    [.. star.Members.Where(member => member != star.Owner)], star.Key)))];
+            for (int phase = 0; phase < 2 && best is null && !unknown; phase++)
             {
-                foreach (var member in contender.Removed)
-                {
-                    active[member.Chain][member.Edge] = false;
-                }
-                try
-                {
-                    LedgerPiece[] trial = BuildPieces();
-                    ChainFact[] trialFacts = BuildFacts(trial);
-                    if (!PreservesMeasurements(trial, trialFacts))
-                    {
-                        continue;
-                    }
-                    if (trialFacts.Any(static fact => fact.Score is null))
-                    {
-                        unknown = true;
-                        continue;
-                    }
-                    PlanKey? quality = new PlanKey(0, 0, 0, 0);
-                    if (compareQuality)
-                    {
-                        qualityEvaluations++;
-                        quality = evaluateResult?.Invoke(trial);
-                    }
-                    if (quality is not PlanKey known)
-                    {
-                        unknown = true;
-                        continue;
-                    }
-                    if (best is null || known.CompareTo(bestQuality!.Value) > 0
-                        || known.CompareTo(bestQuality!.Value) == 0 && string.CompareOrdinal(contender.Key, best.Key) < 0)
-                    {
-                        best = contender;
-                        bestQuality = known;
-                    }
-                }
-                finally
+                foreach (SegmentBatch contender in phase == 0 ? batches : individual)
                 {
                     foreach (var member in contender.Removed)
                     {
-                        active[member.Chain][member.Edge] = true;
+                        active[member.Chain][member.Edge] = false;
+                    }
+                    try
+                    {
+                        LedgerPiece[] trial = BuildPieces();
+                        if (trial.GroupBy(static piece => piece.Chain).Any(static group => group.Count() > 1)
+                            || contender.Removed.Select(static member => member.Chain).Distinct()
+                                .SelectMany(i => chains[i].Witnesses.Select((witness, k) => (witness, i, k)))
+                                .Any(item => item.witness.Host == WitnessHost.Crossing
+                                    && chains[item.i].Witnesses.Any(other => other.HostId == item.witness.HostId && other.CrossesLine)
+                                    && pieces.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
+                                    && !trial.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
+                                    && (!trial.Any(piece => piece.Chain == item.i)
+                                        || !pieces.Any(piece => piece.Chain == item.i
+                                            && (piece.References[0] == item.k || piece.References[piece.References.Length - 1] == item.k)))))
+                        {
+                            continue;
+                        }
+                        ChainFact[] trialFacts = BuildFacts(trial);
+                        if (!PreservesMeasurements(trial, trialFacts))
+                        {
+                            continue;
+                        }
+                        if (trialFacts.Any(static fact => fact.Score is null))
+                        {
+                            unknown = true;
+                            continue;
+                        }
+                        PlanKey? quality = new PlanKey(0, 0, 0, 0);
+                        if (compareQuality)
+                        {
+                            qualityEvaluations++;
+                            quality = evaluateResult?.Invoke(trial);
+                        }
+                        if (quality is not PlanKey known)
+                        {
+                            unknown = true;
+                            continue;
+                        }
+                        if (best is null || known.CompareTo(bestQuality!.Value) > 0
+                            || known.CompareTo(bestQuality!.Value) == 0 && string.CompareOrdinal(contender.Key, best.Key) < 0)
+                        {
+                            best = contender;
+                            bestQuality = known;
+                        }
+                    }
+                    finally
+                    {
+                        foreach (var member in contender.Removed)
+                        {
+                            active[member.Chain][member.Edge] = true;
+                        }
                     }
                 }
             }
-            if (unknown || best is null)
+            if (unknown)
             {
                 foreach (string[] chainReasons in reasons)
                 {
@@ -310,6 +329,14 @@ internal static class ReferenceLedger
                     }
                 }
                 return Finish();
+            }
+            if (best is null)
+            {
+                foreach (var member in contenders.SelectMany(static star => star.Members))
+                {
+                    locked.Add(member);
+                }
+                continue;
             }
             foreach (SegmentStar owner in best.Stars)
             {

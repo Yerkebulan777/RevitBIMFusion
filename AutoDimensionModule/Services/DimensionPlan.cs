@@ -83,7 +83,11 @@ internal static class DimensionPlan
         List<DimLine> selectedRooms = ApplyAxisShifts(roomLines, moved, context.Scoring.GapWalls);
         List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring.GapWalls);
         Dictionary<int, DimLine> selectedLines = selectedPerimeter.Concat(selectedRooms).ToDictionary(static line => line.TraceId);
-        PlanEvaluation.Chain[] depthBaseline = [.. chains.Select(chain => chain.Prepared with { Source = selectedLines[chain.Line.TraceId] })];
+        PlanEvaluation.Chain[] depthBaseline = [.. chains.Select((chain, i) => chain.Prepared with
+        {
+            Source = selectedLines[chain.Line.TraceId],
+            Fact = chain.Prepared.GetFactAtAxis(simulator.Current[i]),
+        })];
         ChainFact[] original = grids.Required;
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
         WarnNewNeighbourFaces(context, selectedPerimeter, selectedRooms, original);
