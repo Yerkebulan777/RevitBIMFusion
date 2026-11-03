@@ -460,31 +460,38 @@ public sealed class LedgerSegmentationTests
         AssertCoverageAndNoDuplicates(chains, plan);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ChainedOwnershipKeepsEveryDistinctMeasurement(bool coveredMiddle)
+    [Fact]
+    public void ChainedOwnershipKeepsEveryDistinctMeasurement()
     {
         ChainFact[] chains =
         [
             Chain(0, -2000, 0, 1000, 1200),
-            Chain(1, 0, 1, coveredMiddle ? [700, 850, 1000, 1300] : [700, 1000, 1300]),
-            Chain(2, 1500, 0.5, coveredMiddle ? [0, 700, 1000, 1300, 2000] : [0, 1000, 2000]),
+            Chain(1, 0, 1, [700, 1000, 1300]),
+            Chain(2, 1500, 0.5, [0, 1000, 2000]),
         ];
 
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
 
         Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 0).References);
-        if (coveredMiddle)
-        {
-            Assert.NotEmpty(plan.Issues);
-            Assert.All(plan.Pieces.GroupBy(piece => piece.Chain), group => Assert.Single(group));
-        }
-        else
-        {
-            Assert.Empty(plan.Issues);
-            AssertCoverageAndNoDuplicates(chains, plan);
-        }
+        Assert.Empty(plan.Issues);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+
+    [Fact]
+    public void ChainedOwnershipWithCoveredMiddleReportsIssueAndDoesNotSplit()
+    {
+        ChainFact[] chains =
+        [
+            Chain(0, -2000, 0, 1000, 1200),
+            Chain(1, 0, 1, [700, 850, 1000, 1300]),
+            Chain(2, 1500, 0.5, [0, 700, 1000, 1300, 2000]),
+        ];
+
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+
+        Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 0).References);
+        Assert.NotEmpty(plan.Issues);
+        Assert.All(plan.Pieces.GroupBy(piece => piece.Chain), group => Assert.Single(group));
     }
 
     [Theory]

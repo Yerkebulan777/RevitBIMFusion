@@ -73,7 +73,7 @@ internal readonly record struct DimensionFacePick(
                 continue;
             }
 
-            bool keepFirst = firstProtected || (!secondProtected && HasHigherPriority(first, second));
+            bool keepFirst = firstProtected == secondProtected ? HasHigherPriority(first, second) : firstProtected;
             int drop = keepFirst ? i + 1 : i;
             MarkRejectedFace(drop, "near");
             order.RemoveAt(drop);

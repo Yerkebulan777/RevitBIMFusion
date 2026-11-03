@@ -614,6 +614,20 @@ public sealed class DimensionReferenceSelectionTests
         Assert.DoesNotContain(1, decision.Selected.Faces);
         Assert.Contains(2, decision.Selected.Faces);
     }
+
+    [Fact]
+    public void AbuttingCrossingWallFacesNeverBecomeZeroLengthSegment()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
+            [Candidate("start", 1, 0), Candidate("a", 2, 1000, true, 200, WitnessHost.Crossing),
+             Candidate("b", 3, 1000, true, 100, WitnessHost.Crossing), Candidate("end", 4, 2000)])];
+
+        var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
+
+        Assert.Equal(["start", "b", "end"], decision.Selected.Faces.Select(index => inputs[0].Faces[index].Key));
+    }
+
     private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100, WitnessHost host = WitnessHost.Other)
     {
         var pick = new DimensionFacePick(thickness, 1000, along, id);

@@ -73,6 +73,17 @@ public class DimensionAnalysisTests
         Assert.True(Yields(chains, 0, 1));
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
+    public void NearWitnessesAreFacesNotFartherThanMaxGap(double gapMm, bool near)
+    {
+        ChainFact chain = Horizontal(1, 0, Labels(1, 500), Jamb(0), Jamb(1000), Jamb(1000 + gapMm), Jamb(3000));
+
+        Assert.Equal(near, DimensionAnalysis.HasNearWitnesses(chain, 30));
+    }
+
     [Fact]
     public void SharedWallCrossingBothLinesIsDuplicate()
     {

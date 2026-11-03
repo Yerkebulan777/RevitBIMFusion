@@ -276,6 +276,28 @@ public class PlanSearchTests
     }
 
     [Fact]
+    public void ExactScreenWithNewDuplicateIsPrunedEvenWhenBaselineHasDuplicates()
+    {
+        int simulations = 0;
+        PlanResult result = Run([Chain(1, 0, 100)],
+            _ => { simulations++; return new PlanKey(1, 0, 2, 0, D: -1); },
+            screen: _ => new PlanScreen(new PlanKey(0, 0, 2, 0, D: -1) { HasNewDuplicates = true }, true));
+        Assert.Equal(1, simulations);
+        Assert.Equal(1, result.Pruned);
+        Assert.Equal([0], result.Choice);
+    }
+
+    [Fact]
+    public void ExactScreenWithOnlyExistingDuplicatesIsNotPruned()
+    {
+        PlanResult result = Run([Chain(1, 0, 100)],
+            choice => new PlanKey(choice[0] == 0 ? 1 : 0, 0, 2, 0, D: -1),
+            screen: choice => new PlanScreen(new PlanKey(choice[0] == 0 ? 1 : 0, 0, 2, 0, D: -1), true));
+        Assert.Equal(0, result.Pruned);
+        Assert.Equal([1], result.Choice);
+    }
+
+    [Fact]
     public void EqualMoveScoreGroupIsAnchoredAtTheWorstScoreInEveryPermutation()
     {
         PlanChain[] original =

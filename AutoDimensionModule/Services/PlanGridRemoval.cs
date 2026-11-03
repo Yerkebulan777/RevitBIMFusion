@@ -89,7 +89,7 @@ internal static class PlanGridRemoval
         {
             return "text quality";
         }
-        if (next.Key.HasDepthViolation || next.Key.HasNewDuplicates || next.Key.X > before.Key.X || next.Key.D < before.Key.D)
+        if (next.Key.HasDepthViolation || !next.Key.DuplicatesNoWorseThan(before.Key) || next.Key.X > before.Key.X)
         {
             return "geometry";
         }

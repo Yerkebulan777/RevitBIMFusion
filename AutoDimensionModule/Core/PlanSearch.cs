@@ -12,7 +12,9 @@ internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0
     public int CompareTo(PlanKey other) =>
         (other.U, other.C, other.X, D, other.M).CompareTo((U, C, X, other.D, M));
 
-    internal bool PreservesBaseline(PlanKey baseline) => !HasDepthViolation && !HasNewDuplicates && D >= baseline.D && U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
+    internal bool DuplicatesNoWorseThan(PlanKey baseline) => !HasNewDuplicates && D >= baseline.D;
+
+    internal bool PreservesBaseline(PlanKey baseline) => !HasDepthViolation && DuplicatesNoWorseThan(baseline) && U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
 }
 
 internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm)
@@ -143,7 +145,7 @@ internal static class PlanSearch
 
                 PlanScreen estimate = Screen(choice, id);
                 if (estimate.Key.HasDepthViolation || estimate.ExactGeometry
-                    && (estimate.Key.X > baseline.X || estimate.Key.H != baseline.H || estimate.Key.D < baseline.D || estimate.Key.HasNewDuplicates))
+                    && (estimate.Key.X > baseline.X || estimate.Key.H != baseline.H || !estimate.Key.DuplicatesNoWorseThan(baseline)))
                 {
                     Pruned++;
                     continue;

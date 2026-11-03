@@ -591,6 +591,7 @@ public sealed class PlanEvaluationTests
         Assert.Equal(reference.Choice, optimized.Choice);
         Assert.Equal(reference.Key, optimized.Key);
         Assert.Equal(reference.Baseline, optimized.Baseline);
+        // Дубли исходного состояния не отсекают кандидатов: отсечение по D покрыто в PlanSearchTests.
         Assert.Equal(1, optimized.Key.D);
     }
 

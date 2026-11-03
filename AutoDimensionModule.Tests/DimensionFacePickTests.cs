@@ -42,6 +42,22 @@ public class DimensionFacePickTests
     }
 
     [Fact]
+    public void ProtectedFacesCloserThanMaxGapKeepHigherPriority()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 1000, Along: 0, HostId: 1),
+            new(Thickness: 100, FaceLength: 1000, Along: 10, HostId: 2),
+        ];
+        var dropped = new string?[faces.Length];
+
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, dropped, protectedFaces: [true, true]);
+
+        Assert.Equal([1], kept);
+        Assert.Equal("near", dropped[0]);
+    }
+
+    [Fact]
     public void ProtectedFacesFartherThanMaxGapStayTogether()
     {
         DimensionFacePick[] faces =

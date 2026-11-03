@@ -436,6 +436,12 @@ internal static class DimensionPlacement
 
                         var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(joined.Direction), new(joined.Direction, joined.ShiftNormal), joined, references);
                         ChainFact fact = CreateChainFact(context, request, 0);
+                        if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.NearbyParallelFaceMm))
+                        {
+                            Reject("faces closer than NearbyParallelFaceMm");
+                            continue;
+                        }
+
                         if (!RoomLineMerger.PreservesFinalMeasurements(parents, fact))
                         {
                             Reject("required aggregate or segment would disappear");

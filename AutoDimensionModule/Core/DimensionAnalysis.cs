@@ -112,6 +112,13 @@ internal static class DimensionAnalysis
     internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
         => witness.AlongMm - alongMinMm <= DimensionThresholds.CornerJoinMm || alongMaxMm - witness.AlongMm <= DimensionThresholds.CornerJoinMm;
 
+    // Соседние грани цепочки не дальше maxGapMm: сегмент короче порога (вплоть до 0 мм).
+    internal static bool HasNearWitnesses(ChainFact chain, double maxGapMm)
+    {
+        double[] along = [.. chain.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
+        return along.Skip(1).Where((value, i) => value - along[i] <= maxGapMm).Any();
+    }
+
     internal static int FindDuplicateIndex(ChainFact chain, int witness, ChainFact other)
         => FaceDuplicates.FindMatch(chain.Witnesses, witness, other.Witnesses, static found => found.AlongMm);
 

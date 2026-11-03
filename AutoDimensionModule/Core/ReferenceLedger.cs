@@ -269,16 +269,7 @@ internal static class ReferenceLedger
                     try
                     {
                         LedgerPiece[] trial = BuildPieces();
-                        if (trial.GroupBy(static piece => piece.Chain).Any(static group => group.Count() > 1)
-                            || contender.Removed.Select(static member => member.Chain).Distinct()
-                                .SelectMany(i => chains[i].Witnesses.Select((witness, k) => (witness, i, k)))
-                                .Any(item => item.witness.Host == WitnessHost.Crossing
-                                    && chains[item.i].Witnesses.Any(other => other.HostId == item.witness.HostId && other.CrossesLine)
-                                    && pieces.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
-                                    && !trial.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
-                                    && (!trial.Any(piece => piece.Chain == item.i)
-                                        || !pieces.Any(piece => piece.Chain == item.i
-                                            && (piece.References[0] == item.k || piece.References[piece.References.Length - 1] == item.k)))))
+                        if (SplitsChain(trial) || DropsInteriorCrossingFace(pieces, contender, trial))
                         {
                             continue;
                         }
@@ -325,7 +316,7 @@ internal static class ReferenceLedger
                 {
                     for (int edge = 0; edge < chainReasons.Length; edge++)
                     {
-                        chainReasons[edge] = unknown ? "result quality unavailable" : "no safe retained owner";
+                        chainReasons[edge] = "result quality unavailable";
                     }
                 }
                 return Finish();
@@ -372,6 +363,20 @@ internal static class ReferenceLedger
                 fact.PerpMm.ToString("G17", CultureInfo.InvariantCulture), Support(order[chain][edge]), Support(order[chain][edge + 1]),
                 string.Join(";", order[chain].Select(Support)));
         }
+
+        static bool SplitsChain(LedgerPiece[] trial) => trial.GroupBy(static piece => piece.Chain).Any(static group => group.Count() > 1);
+
+        // Удаление не должно убирать внутреннюю грань пересекающей стены; крайнюю грань куска убрать можно.
+        bool DropsInteriorCrossingFace(LedgerPiece[] current, SegmentBatch contender, LedgerPiece[] trial)
+            => contender.Removed.Select(static member => member.Chain).Distinct()
+                .SelectMany(i => chains[i].Witnesses.Select((witness, k) => (witness, i, k)))
+                .Any(item => item.witness.Host == WitnessHost.Crossing
+                    && chains[item.i].Witnesses.Any(other => other.HostId == item.witness.HostId && other.CrossesLine)
+                    && current.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
+                    && !trial.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
+                    && (!trial.Any(piece => piece.Chain == item.i)
+                        || !current.Any(piece => piece.Chain == item.i
+                            && (piece.References[0] == item.k || piece.References[piece.References.Length - 1] == item.k))));
 
         LedgerPiece[] BuildPieces()
         {
