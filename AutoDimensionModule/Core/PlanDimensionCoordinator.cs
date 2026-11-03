@@ -251,17 +251,17 @@ public static class PlanDimensionCoordinator
 
                 List<DimLine> roomLines;
                 var prepared = new Dictionary<int, PreparedDimensionReferences>();
-                bool OverlapsExisting(DimLine line)
+                bool CoveredByExisting(DimLine line)
                 {
                     string[] references = [.. prepared[line.TraceId].Faces.Select(face =>
                         ExistingLinearDimensionPolicy.ReferenceKey(doc, face.Reference))];
-                    bool overlaps = existingPairs!.Overlaps(references, out (string, string) pair);
-                    if (overlaps)
+                    bool covered = existingPairs!.Covers(references);
+                    if (covered)
                     {
-                        _logger.LogWarning("Existing dimensions: chain #{Trace} skipped, references {First} and {Second} already measured.", line.TraceId, pair.Item1, pair.Item2);
+                        _logger.LogWarning("Existing dimensions: chain #{Trace} skipped, all {Count} references already measured.", line.TraceId, references.Length);
                     }
 
-                    return overlaps;
+                    return covered;
                 }
 
                 IReadOnlyDictionary<long, string> gridNotes;
@@ -304,12 +304,12 @@ public static class PlanDimensionCoordinator
                         () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
                     if (existingPairs is not null)
                     {
-                        // shortcut: a shared pair skips the whole chain; split it when existing segments can be reused.
-                        skippedExisting += roomLines.RemoveAll(OverlapsExisting);
-                        skippedExisting += perimeterLines.RemoveAll(OverlapsExisting);
+                        // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.
+                        skippedExisting += roomLines.RemoveAll(CoveredByExisting);
+                        skippedExisting += perimeterLines.RemoveAll(CoveredByExisting);
                         if (skippedExisting > 0)
                         {
-                            _logger.LogWarning("Existing dimensions: skipped {Count} overlapping chains.", skippedExisting);
+                            _logger.LogWarning("Existing dimensions: skipped {Count} chains already covered.", skippedExisting);
                         }
 
                         if (roomLines.Count == 0 && perimeterLines.Count == 0)
@@ -350,7 +350,7 @@ public static class PlanDimensionCoordinator
 
                 if (existingPairs is not null)
                 {
-                    int skippedAfterPlanning = roomLines.RemoveAll(OverlapsExisting) + perimeterLines.RemoveAll(OverlapsExisting);
+                    int skippedAfterPlanning = roomLines.RemoveAll(CoveredByExisting) + perimeterLines.RemoveAll(CoveredByExisting);
                     if (skippedAfterPlanning > 0)
                     {
                         skippedExisting += skippedAfterPlanning;

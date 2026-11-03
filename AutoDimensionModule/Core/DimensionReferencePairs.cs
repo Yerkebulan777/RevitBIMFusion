@@ -18,24 +18,29 @@ internal sealed class DimensionReferencePairs
         }
     }
 
-    internal bool Overlaps(IReadOnlyList<string> references) => Overlaps(references, out _);
-
-    internal bool Overlaps(IReadOnlyList<string> references, out (string, string) pair)
+    /// <summary>Существующие размеры связывают все ссылки цепочки в одно целое: новый размер ничего не добавит. Порядок ссылок не важен.</summary>
+    internal bool Covers(IReadOnlyList<string> references)
     {
-        for (int i = 0; i < references.Count; i++)
+        if (references.Count < 2)
         {
-            for (int j = i + 1; j < references.Count; j++)
+            return false;
+        }
+
+        var reached = new HashSet<int> { 0 };
+        var queue = new Queue<int>([0]);
+        while (queue.Count > 0)
+        {
+            int from = queue.Dequeue();
+            for (int to = 0; to < references.Count; to++)
             {
-                pair = Pair(references[i], references[j]);
-                if (_pairs.Contains(pair))
+                if (!reached.Contains(to) && _pairs.Contains(Pair(references[from], references[to])) && reached.Add(to))
                 {
-                    return true;
+                    queue.Enqueue(to);
                 }
             }
         }
 
-        pair = default;
-        return false;
+        return reached.Count == references.Count;
     }
 
     private static (string, string) Pair(string a, string b)
