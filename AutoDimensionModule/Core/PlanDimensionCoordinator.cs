@@ -255,7 +255,13 @@ public static class PlanDimensionCoordinator
                 {
                     string[] references = [.. prepared[line.TraceId].Faces.Select(face =>
                         ExistingLinearDimensionPolicy.ReferenceKey(doc, face.Reference))];
-                    return existingPairs!.Overlaps(references);
+                    bool overlaps = existingPairs!.Overlaps(references, out (string, string) pair);
+                    if (overlaps)
+                    {
+                        _logger.LogWarning("Existing dimensions: chain #{Trace} skipped, references {First} and {Second} already measured.", line.TraceId, pair.Item1, pair.Item2);
+                    }
+
+                    return overlaps;
                 }
 
                 IReadOnlyDictionary<long, string> gridNotes;

@@ -18,19 +18,23 @@ internal sealed class DimensionReferencePairs
         }
     }
 
-    internal bool Overlaps(IReadOnlyList<string> references)
+    internal bool Overlaps(IReadOnlyList<string> references) => Overlaps(references, out _);
+
+    internal bool Overlaps(IReadOnlyList<string> references, out (string, string) pair)
     {
         for (int i = 0; i < references.Count; i++)
         {
             for (int j = i + 1; j < references.Count; j++)
             {
-                if (_pairs.Contains(Pair(references[i], references[j])))
+                pair = Pair(references[i], references[j]);
+                if (_pairs.Contains(pair))
                 {
                     return true;
                 }
             }
         }
 
+        pair = default;
         return false;
     }
 
