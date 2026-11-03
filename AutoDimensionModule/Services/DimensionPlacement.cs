@@ -191,7 +191,22 @@ internal static class DimensionPlacement
 
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
+        var hostWeights = new Dictionary<long, BoundaryWeight>();
+        var kept = new List<ReferenceLedger.LedgerPiece>();
         foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
+        {
+            if (HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights))
+            {
+                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[piece.Chain].Source.TraceId + " dropped: only Auxiliary faces left (" + piece.References.Length + " refs)");
+            }
+            else
+            {
+                kept.Add(piece);
+            }
+        }
+
+        int droppedAuxiliary = plan.Pieces.Length - kept.Count;
+        foreach (ReferenceLedger.LedgerPiece piece in kept)
         {
             if (piece.Source is not DimLine source)
             {
@@ -199,21 +214,21 @@ internal static class DimensionPlacement
             }
 
             int parent = requests[piece.Chain].Source.TraceId;
-            if (plan.Pieces.Count(other => other.Chain == piece.Chain) > 1)
+            if (kept.Count(other => other.Chain == piece.Chain) > 1)
             {
                 source = source with { TraceId = context.Scoring.TraceIds.Allocate(parent) };
             }
 
-            List<PlanLineDimensioner.PickedFace> faces = [.. piece.References.Select(index => requests[piece.Chain].References.Faces[index])];
-            context.Prepared[source.TraceId] = requests[piece.Chain].References with { Faces = faces };
+            context.Prepared[source.TraceId] = requests[piece.Chain].References with { Faces = [.. FacesOf(piece)] };
             (source.IsPerimeter ? perimeter : rooms).Add(source);
         }
 
+        // Audit stays on plan.Pieces, not kept: an Auxiliary-only drop is intended, and counting it as lost would roll the view back.
         ChainFact[] retained = [.. plan.Pieces.Select(piece => facts[piece.Chain] with { Witnesses = [.. piece.References.Select(index => facts[piece.Chain].Witnesses[index])] })];
         PlanVerification.Measurements audit = PlanVerification.VerifyMeasurements(facts, retained, unread: 0);
         int requiredBefore = PlanCoverage.CollectMeasuredPairs(facts).Count;
         int requiredAfter = PlanCoverage.CollectMeasuredPairs(retained).Count;
-        string message = $"Segments: removed {plan.RemovedSegments}, pieces {plan.Pieces.Length}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
+        string message = $"Segments: removed {plan.RemovedSegments}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
         DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, message);
         if (plan.Issues.Length > 0)
         {
@@ -230,6 +245,9 @@ internal static class DimensionPlacement
 
         return (rooms, perimeter);
 
+        IEnumerable<PlanLineDimensioner.PickedFace> FacesOf(ReferenceLedger.LedgerPiece piece)
+            => piece.References.Select(index => requests[piece.Chain].References.Faces[index]);
+
         DimLine?[] ScorePieces(IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
         {
             DimLine?[] sources = [.. pieces.Select(piece => PrepareRetainedSource(requests[piece.Chain], facts[piece.Chain], piece.References))];
@@ -243,13 +261,35 @@ internal static class DimensionPlacement
                 ReferenceLedger.LedgerPiece piece = pieces[i];
                 sources[i] = measurements.Score(piece.Chain, piece.References, () =>
                 {
-                    List<PlanLineDimensioner.PickedFace> faces = [.. piece.References.Select(index => requests[piece.Chain].References.Faces[index])];
-                    return CompleteRetainedSource(context, source, faces);
+                    return CompleteRetainedSource(context, source, [.. FacesOf(piece)]);
                 }, completed => DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapWalls));
                 crowding++;
             }
             return sources;
         }
+    }
+
+    // Grid faces are ignored; a line with no non-Grid face is not "Auxiliary-only" and stays.
+    private static bool HasOnlyAuxiliaryFaces(IEnumerable<PlanLineDimensioner.PickedFace> faces, View view, Dictionary<long, BoundaryWeight> hostWeights)
+    {
+        bool any = false;
+        foreach (PlanLineDimensioner.PickedFace face in faces.Where(static face => face.Host != WitnessHost.Grid))
+        {
+            if (!hostWeights.TryGetValue(face.HostId, out BoundaryWeight weight))
+            {
+                weight = BoundaryWeightResolver.ResolveWeightWithReason(view.Document.GetElement(ElementIdHelper.Create(face.HostId)), view).Weight;
+                hostWeights[face.HostId] = weight;
+            }
+
+            if (weight != BoundaryWeight.Auxiliary)
+            {
+                return false;
+            }
+
+            any = true;
+        }
+
+        return any;
     }
 
     private static (PlanKey? Key, int Layouts) EvaluateSegmentQuality(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> original, ChainFact[] facts, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
