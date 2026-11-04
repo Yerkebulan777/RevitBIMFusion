@@ -34,7 +34,7 @@ public static class LinkHelper
                 }
                 else
                 {
-                    HandleUnloadedLink(doc, linkType, logger);
+                    HandleUnloadedLink(doc, linkType, warnings, logger);
                 }
             }
 
@@ -70,10 +70,16 @@ public static class LinkHelper
 
         bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
 
-        if (!isLoaded || !sectionName.Equals("ELE"))
+        if (!sectionName.Equals("ELE"))
         {
             string reason = isLoaded ? $"loaded, section {sectionName} (STR keeps ELE only)" : $"not loaded, section {sectionName}";
             _ = TryDeleteLink(doc, linkType, reason, logger);
+            return;
+        }
+
+        if (!isLoaded)
+        {
+            DeleteUnloadedLink(doc, linkType, $"not loaded, section {sectionName}", warnings, logger);
             return;
         }
 
@@ -238,7 +244,7 @@ public static class LinkHelper
     }
 
 
-    private static void HandleUnloadedLink(Document doc, RevitLinkType linkType, ILogger? logger)
+    private static void HandleUnloadedLink(Document doc, RevitLinkType linkType, List<string> warnings, ILogger? logger)
     {
         if (RevitLinkType.IsLoaded(doc, linkType.Id))
         {
@@ -246,7 +252,20 @@ public static class LinkHelper
             return;
         }
 
-        _ = TryDeleteLink(doc, linkType, "not loaded", logger);
+        DeleteUnloadedLink(doc, linkType, "not loaded", warnings, logger);
+    }
+
+
+    // A link Revit could not load means missing underlays in the export: the result must say so, not only the log.
+    private static void DeleteUnloadedLink(Document doc, RevitLinkType linkType, string reason, List<string> warnings, ILogger? logger)
+    {
+        string name = SafeLinkName(linkType);
+        string path = SafeLinkPath(linkType);
+
+        if (TryDeleteLink(doc, linkType, reason, logger))
+        {
+            warnings.Add($"Удалена незагруженная связь '{name}' ({path})");
+        }
     }
 
 
