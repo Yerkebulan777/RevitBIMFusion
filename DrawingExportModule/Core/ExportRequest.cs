@@ -19,6 +19,8 @@ public sealed record ExportRequest
 
     public string ExportDirectory => Directory.CreateDirectory(ExportDirectoryPath).FullName;
 
+    internal const string DwgSearchPattern = "*.dwg";
+
     internal string DwgCompleteMarkerPath => Path.Combine(ExportDirectoryPath, ".rbf-dwg-export-complete");
 
     public string? OutputFilePath
@@ -92,8 +94,7 @@ public sealed record ExportRequest
         if (ExportType == ExportType.Dwg)
         {
             string directory = ExportDirectoryPath;
-            if (!OutputFreshness.IsFresh(revitFilePath, DwgCompleteMarkerPath, maxAge)
-                || !OutputFreshness.AreAllFresh(revitFilePath, directory, "*.dwg", maxAge))
+            if (!OutputFreshness.IsFreshWithManifest(revitFilePath, DwgCompleteMarkerPath, directory, DwgSearchPattern, maxAge))
             {
                 return false;
             }
