@@ -8,12 +8,12 @@ Per-user MSI, **один пакет на год Revit**, один embedded cab, 
 - Установка/удаление снимает leftover `.addin` из `%ProgramData%\…\Addins\<year>\`; `dotnet clean` хоста — APPDATA-копию. Repair выключен.
 - Удаление: `msiexec /x Output\ru-RU\RevitBIMFusion-*-Revit<year>.msi`, Revit закрыт. Старый per-machine из ARP per-user MSI не снимает.
 
-| Инвариант | Зачем |
-|-----------|--------|
+| Инвариант                                                    | Зачем                                             |
+| ------------------------------------------------------------ | ------------------------------------------------- |
 | `UpgradeCode` уникален на год; `ProductCode` новый на сборку | `UpgradeCode` не менять после первого релиза года |
-| Heat `Guid="*"` | `-gg` ломает uninstall |
-| `Scope=perUser` | как F5; HKCU `RegistryGuid` |
-| Suppress ICE38/64/91 | payload в профиле; чужие add-in не трогаем |
-| `ARPNOMODIFY` / `ARPNOREPAIR` | Repair подписанного MSI ломает ARP |
-| `CloseApplication` Revit.exe | иначе 1603 |
-| `AllowSameVersionUpgrades` | тот же X.Y.Z снимает старый продукт года |
+| Heat `Guid="*"`                                              | `-gg` ломает uninstall                            |
+| `Scope=perUser`                                              | как F5; HKCU `RegistryGuid`                       |
+| Suppress ICE38/64/91                                         | payload в профиле; чужие add-in не трогаем        |
+| `ARPNOMODIFY` / `ARPNOREPAIR`                                | Repair подписанного MSI ломает ARP                |
+| `CloseApplication` Revit.exe                                 | иначе 1603                                        |
+| `AllowSameVersionUpgrades`                                   | тот же X.Y.Z снимает старый продукт года          |

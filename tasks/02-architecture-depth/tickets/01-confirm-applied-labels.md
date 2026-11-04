@@ -1,6 +1,6 @@
 # 01 — Подтверждать Apply через чистый модуль применения текста
 
-- ID: 01. Статус: pending. Зависит от: нет.
+- ID: 01. Статус: реализован; проверки и итог — в progress.md. Зависит от: нет.
 - Приоритет: Important. Риск: medium.
 - База: `Yerkebulan777/RevitBIMFusion`, `master@fcd6332d517791ef457828acbbc0e9fe8bc20d51`.
 
@@ -94,19 +94,19 @@ internal static (int U, int C, int Unread) MeasureAppliedLayout(
 
 Все новые тесты вызывают `LabelApply.MeasureAppliedLayout`. Для простых рамок используйте `hasLeader: false`, разнесите неконфликтующие подписи. Обозначения: `t = LabelLayoutConfig.ApplyTolerance`, результат — `(U,C,Unread)`.
 
-| Сценарий | Ожидание |
-| --- | --- |
-| Нет snapshots | `(0,0,0)`; callbacks не вызваны |
-| Две подписи: успешный `ApplyPlannedPositions`, затем совпавшие фактические позиции | `(0,0,0)`; запись по ключам, чтение `[0,1]` |
-| Одна применённая подпись, отклонение `0`, `0.5*t`, `t` | `(0,0,0)`; obstacle callback получает исходную геометрию chosen |
-| Одна применённая подпись, отклонение `2*t` | `(1,0,0)`; Frame/Elbow/End сдвинуты, Origin сохранён |
-| Две применённые подписи; первая не прочитана, вторая прочитана | `(1,0,1)`; чтение `[0,1]` до первого obstacle callback |
-| План `[chosenA,null]`, Apply вернул NotApplied и UnresolvedCount=1 | `(2,0,0)`; обе подписи не подтверждены; для второй используется snapshot |
-| Одна подпись; отдельно AbortTransaction, отсутствующий компонент, NotApplied, ApplyFailure | В каждом случае чтение выполнено, `(1,0,0)` |
-| Snapshots `[b,a]`, ключи планов `[a,b]`, placements в порядке snapshots | `(0,0,0)`; чтение `[0,1]`; ключи сравниваются ordinal |
-| Две применённые рамки из `(0,0)` и `(10,0)`; вторая фактически попала в первую | `(1,1,0)` при нуле препятствий |
-| Одна применённая подпись не прочитана; obstacle callback возвращает 2 | `(1,2,1)`; callback получает chosen |
-| Два snapshots, один placement, один план, два компонента | `(1,0,0)`; лишний компонент игнорируется, оба snapshots прочитаны |
+| Сценарий                                                                                   | Ожидание                                                                 |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Нет snapshots                                                                              | `(0,0,0)`; callbacks не вызваны                                          |
+| Две подписи: успешный `ApplyPlannedPositions`, затем совпавшие фактические позиции         | `(0,0,0)`; запись по ключам, чтение `[0,1]`                              |
+| Одна применённая подпись, отклонение `0`, `0.5*t`, `t`                                     | `(0,0,0)`; obstacle callback получает исходную геометрию chosen          |
+| Одна применённая подпись, отклонение `2*t`                                                 | `(1,0,0)`; Frame/Elbow/End сдвинуты, Origin сохранён                     |
+| Две применённые подписи; первая не прочитана, вторая прочитана                             | `(1,0,1)`; чтение `[0,1]` до первого obstacle callback                   |
+| План `[chosenA,null]`, Apply вернул NotApplied и UnresolvedCount=1                         | `(2,0,0)`; обе подписи не подтверждены; для второй используется snapshot |
+| Одна подпись; отдельно AbortTransaction, отсутствующий компонент, NotApplied, ApplyFailure | В каждом случае чтение выполнено, `(1,0,0)`                              |
+| Snapshots `[b,a]`, ключи планов `[a,b]`, placements в порядке snapshots                    | `(0,0,0)`; чтение `[0,1]`; ключи сравниваются ordinal                    |
+| Две применённые рамки из `(0,0)` и `(10,0)`; вторая фактически попала в первую             | `(1,1,0)` при нуле препятствий                                           |
+| Одна применённая подпись не прочитана; obstacle callback возвращает 2                      | `(1,2,1)`; callback получает chosen                                      |
+| Два snapshots, один placement, один план, два компонента                                   | `(1,0,0)`; лишний компонент игнорируется, оба snapshots прочитаны        |
 
 Существующие `LabelForecastTests`, `LabelGeometryTests`, `PlanCompletionTests`, `PlanVerificationTests` должны пройти без изменения своих ожиданий.
 
@@ -145,9 +145,9 @@ foreach ($flavor in @('Debug','Release')) {
 
 Передайте полный текст этого билета вместе с одним из следующих заданий. Только основной агент обновляет progress.
 
-- **Explorer.** «Проверь базу fcd6332 и все сигнатуры этого билета. Прочитай `AutoDimensionModule/Services/DimensionTextLayoutSession.cs`, `AutoDimensionModule/Services/TextLayout/LabelApply.cs`, `AutoDimensionModule/Services/TextLayout/LabelForecast.cs`, `AutoDimensionModule/Services/TextLayout/LabelGeometry.cs`, `AutoDimensionModule/Services/TextLayout/LabelLayoutConfig.cs`, `AutoDimensionModule/Services/TextLayout/LabelLayoutModels.cs`, `RevitUtils/Helpers/UnitManager.cs`, `AutoDimensionModule.Tests/LabelApplyTests.cs` и `AutoDimensionModule.Tests/AutoDimensionModule.Tests.csproj`. Подтверди callers, единицы, порядок чтения, границы обходов и подключение файлов к тестам. Ничего не меняй. Верни MATCH либо DRIFT, точные сигнатуры и максимум 15 строк пояснения». 
-- **Implementer.** «Реализуй включённый билет 01. Владение: только `AutoDimensionModule/Services/TextLayout/LabelApply.cs`, `AutoDimensionModule/Services/DimensionTextLayoutSession.cs`, `AutoDimensionModule.Tests/LabelApplyTests.cs`, `Docs/Architecture.md`, `Docs/AutoDimension-TextLayout.md`. Ты работаешь не один: не откатывай чужие изменения. Следуй шагам и STOP; верни изменённые сигнатуры, результаты тестов/сборок и блокеры, без полных файлов». 
-- **Reviewer.** «Проверь diff билета 01 в `AutoDimensionModule/Services/TextLayout/LabelApply.cs`, `AutoDimensionModule/Services/DimensionTextLayoutSession.cs`, `AutoDimensionModule.Tests/LabelApplyTests.cs`, `Docs/Architecture.md`, `Docs/AutoDimension-TextLayout.md` по всем пунктам DoD включённого билета. Особенно проверь чтение всех snapshots до CountConflicts, ключ snapshot, округление и геометрию внутри допуска. Ничего не меняй. Верни PASS либо FAIL, точные места и не более 10 замечаний». 
+- **Explorer.** «Проверь базу fcd6332 и все сигнатуры этого билета. Прочитай `AutoDimensionModule/Services/DimensionTextLayoutSession.cs`, `AutoDimensionModule/Services/TextLayout/LabelApply.cs`, `AutoDimensionModule/Services/TextLayout/LabelForecast.cs`, `AutoDimensionModule/Services/TextLayout/LabelGeometry.cs`, `AutoDimensionModule/Services/TextLayout/LabelLayoutConfig.cs`, `AutoDimensionModule/Services/TextLayout/LabelLayoutModels.cs`, `RevitUtils/Helpers/UnitManager.cs`, `AutoDimensionModule.Tests/LabelApplyTests.cs` и `AutoDimensionModule.Tests/AutoDimensionModule.Tests.csproj`. Подтверди callers, единицы, порядок чтения, границы обходов и подключение файлов к тестам. Ничего не меняй. Верни MATCH либо DRIFT, точные сигнатуры и максимум 15 строк пояснения».
+- **Implementer.** «Реализуй включённый билет 01. Владение: только `AutoDimensionModule/Services/TextLayout/LabelApply.cs`, `AutoDimensionModule/Services/DimensionTextLayoutSession.cs`, `AutoDimensionModule.Tests/LabelApplyTests.cs`, `Docs/Architecture.md`, `Docs/AutoDimension-TextLayout.md`. Ты работаешь не один: не откатывай чужие изменения. Следуй шагам и STOP; верни изменённые сигнатуры, результаты тестов/сборок и блокеры, без полных файлов».
+- **Reviewer.** «Проверь diff билета 01 в `AutoDimensionModule/Services/TextLayout/LabelApply.cs`, `AutoDimensionModule/Services/DimensionTextLayoutSession.cs`, `AutoDimensionModule.Tests/LabelApplyTests.cs`, `Docs/Architecture.md`, `Docs/AutoDimension-TextLayout.md` по всем пунктам DoD включённого билета. Особенно проверь чтение всех snapshots до CountConflicts, ключ snapshot, округление и геометрию внутри допуска. Ничего не меняй. Верни PASS либо FAIL, точные места и не более 10 замечаний».
 
 Вне объёма: новый алгоритм раскладки, изменение прогноза, исправление чисел качества, новые настройки, `PlanVerification.CompleteRun`, выбор связей.
 

@@ -1,6 +1,6 @@
 # Незагруженные связи: удаление без предупреждения
 
-Дата: 2026-11-04. План из одного тикета согласован Владельцем. Реализация не выполнена.
+Дата: 2026-11-04. Требование согласовано Владельцем и реализовано в составе адаптированного [билет 02 архитектурного пакета](../02-architecture-depth/tickets/02-link-selection-rules.md). Выполняйте его в составе этого билета, а не отдельным изменением старого `DeleteUnloadedLink`. Фактическое завершение и ручные проверки фиксирует основной агент в progress.md; эта запись сама по себе не подтверждает Revit-прогон.
 
 ## Цель и база
 
@@ -12,27 +12,27 @@
 - Источники проверены через GitHub на этом коммите; локальный checkout недоступен автору для чтения через Git.
 - База: [коммит](https://github.com/Yerkebulan777/RevitBIMFusion/commit/fcd6332d517791ef457828acbbc0e9fe8bc20d51).
 
-Перед реализацией сравните HEAD с базой. Отличающийся SHA требует проверки затронутых файлов; несовпадение сигнатур или описанной логики — STOP. Не откатывайте чужие изменения и не выполняйте полный revert коммита.
+Исходный тикет ниже сохранён как запись решения на указанной базе и отдельно не исполняется. Для реализации используйте актуальный архитектурный билет. При разборе истории сравните HEAD с базой. Отличающийся SHA требует проверки затронутых файлов; несовпадение сигнатур или описанной логики — STOP. Не откатывайте чужие изменения и не выполняйте полный revert коммита.
 
 ## Карта тикетов
 
-| ID | Тикет | Приоритет | Риск | Зависит от |
-| --- | --- | --- | --- | --- |
-| 01 | [Убрать предупреждение об удалении незагруженной связи](tickets/01-remove-unloaded-link-warning.md) | Critical | low | — |
+| ID  | Тикет                                                                                               | Приоритет | Риск | Зависит от |
+| --- | --------------------------------------------------------------------------------------------------- | --------- | ---- | ---------- |
+| 01  | [Убрать предупреждение об удалении незагруженной связи](tickets/01-remove-unloaded-link-warning.md) | Critical  | low  | —          |
 
 Разрешены изменения `RevitUtils/Helpers/LinkHelper.cs`, `Docs/BimPluginContract.md`, `RevitUtils/AGENTS.md`. Публичный API и XML-схемы сохраняются. Предупреждения о недействительных связях и диагностика неудачного удаления сохраняются.
 
 ## Протокол исполнителя
 
-* The main agent keeps in context only: README, the current ticket, progress.md. Subagents don't
+- The main agent keeps in context only: README, the current ticket, progress.md. Subagents don't
   see the main context — they get self-contained prompts and return short summaries with exact
   signatures, never whole files.
-* One ticket at a time, in dependency order.
-* Loop per ticket: explorer confirms the spec matches the code and resolves `UNVERIFIED` items
+- One ticket at a time, in dependency order.
+- Loop per ticket: explorer confirms the spec matches the code and resolves `UNVERIFIED` items
   (drift → stop and report) → implementer makes the minimal diff following the guardrails →
   build all configurations → reviewer checks the diff against the DoD (PASS or FAIL; max 2 fix
   loops, then stop and report) → update progress.md.
-* After the last ticket: run verification.md scenarios in Revit and record the result.
+- After the last ticket: run verification.md scenarios in Revit and record the result.
 
 Передавайте каждому субагенту полный текущий тикет и соответствующий ему запрос из раздела «Субагенты». Только основной агент обновляет `progress.md`; остальные файлы пакета исполнитель не меняет. Исходники меняются в checkout репозитория, а не в `sources/`.
 

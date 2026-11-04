@@ -38,8 +38,6 @@ internal sealed class DimensionTextLayoutSession(
 
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
 
-    private readonly record struct ConfirmedLabel(LabelCandidate Placement, bool Applied, double MismatchMm, bool Unread);
-
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes TextAxes, ChainFact? Landed);
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot, ElementId? Home)
     {
@@ -446,49 +444,14 @@ internal sealed class DimensionTextLayoutSession(
 
     internal (int U, int C, int Unread) MeasureAppliedLayout(LabelLayoutResult result, LabelViewApplyResult applied)
     {
-        ConfirmedLabel[] labels = ReadAppliedLabels(result, applied);
-        int conflicts = LabelGeometry.CountConflicts(
-            [.. labels.Select(static label => label.Placement)],
-            (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames));
-        int unresolved = labels.Count(static label => !label.Applied || label.MismatchMm > 0 || label.Unread);
-        return (unresolved, conflicts, labels.Count(static label => label.Unread));
-    }
-
-    private ConfirmedLabel[] ReadAppliedLabels(LabelLayoutResult result, LabelViewApplyResult applied)
-    {
-        var appliedKeys = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < result.Plans.Count && i < applied.Components.Count; i++)
-        {
-            if (!applied.AbortTransaction && applied.Components[i].Status == LabelApplyStatus.AppliedValidated)
-            {
-                appliedKeys.UnionWith(result.Plans[i].TextKeys);
-            }
-        }
-
-        var labels = new ConfirmedLabel[_pending.Count];
-        for (int i = 0; i < _pending.Count; i++)
+        List<LabelCandidate> snapshots = _pending.ConvertAll(static pending => pending.Snapshot);
+        return LabelApply.MeasureAppliedLayout(snapshots, result, applied, i =>
         {
             PendingText pending = _pending[i];
-            LabelCandidate? chosen = i < result.Placements.Length ? result.Placements[i] : null;
-            ConfirmedLabel actual = ReadAppliedPosition(pending, chosen ?? pending.Snapshot);
-            labels[i] = actual with { Applied = appliedKeys.Contains(pending.Snapshot.TextKey) && chosen is not null };
-        }
-
-        return labels;
-    }
-
-    private static ConfirmedLabel ReadAppliedPosition(PendingText pending, LabelCandidate chosen)
-    {
-        if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ actual))
-        {
-            return new ConfirmedLabel(chosen, true, 0, true);
-        }
-
-        var read = new LabelPoint(actual.X, actual.Y);
-        double distance = (read - chosen.Position).Length;
-        return distance <= LabelLayoutConfig.ApplyTolerance
-            ? new ConfirmedLabel(chosen, true, 0, false)
-            : new ConfirmedLabel(LabelForecast.WithActualPosition(chosen, read), true, UnitManager.FootToMm(distance), false);
+            return DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ actual)
+                ? new LabelPoint(actual.X, actual.Y)
+                : null;
+        }, (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames));
     }
 
     private LabelCandidate? GetOriginalPosition(string key) => _byKey.TryGetValue(key, out PendingText? pending) ? pending.Snapshot : null;

@@ -1,5 +1,7 @@
 # Проверка автоматического AUTODIM, 2026-10-23
 
+> Историческая запись от 2026-10-23: выводы, числа тестов, метрики и пути относятся к указанным версиям кода. Текущий алгоритм и протокол описаны в [AutoDimension](../AutoDimension.md), [Planning](../AutoDimension-Planning.md) и [контракте Worker](../BimPluginContract.md). Эти прогоны не подтверждают текущую сборку.
+
 Контракт: [AUTODIM](../BimPluginContract.md#autodim), навык: [run-autodim](../../.agents/skills/run-autodim/SKILL.md).
 
 ## Проверки

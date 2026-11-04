@@ -36,7 +36,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 | `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA                                                              | [AGENTS](DrawingExportModule/AGENTS.md) · [Export](Docs/Export.md)         |
 | `WorkerBridge`        | TaskFile/ResultFile                                                               | [AGENTS](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md)   |
 | `AutoDimensionModule` | AutoDIM ribbon                                                                    | [AGENTS](AutoDimensionModule/AGENTS.md)                                    |
-| `ElementInfoModule`   | PARAMS → clipboard                                                                  | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
+| `ElementInfoModule`   | PARAMS → clipboard                                                                | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
 | `Installer`           | WiX 4 per-user MSI                                                                | [AGENTS](Installer/AGENTS.md)                                              |
 
 Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText}.log` (задача); прошлый прогон — с датой, при занятом имени — с суффиксом ` (1)`. Все логи старше 3 дней удаляются при следующей инициализации журналирования.
@@ -50,6 +50,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 - Реализованное не откатывать без подтверждения; критичную ошибку — сначала объяснить.
 
 <!-- gitnexus:start -->
+
 # GitNexus — Code Intelligence
 
 This project is indexed by GitNexus as **RevitBIMFusion** (32787 symbols, 86791 relationships, 852 execution flows).
@@ -75,23 +76,23 @@ This project is indexed by GitNexus as **RevitBIMFusion** (32787 symbols, 86791 
 
 ## Resources
 
-| Resource | Use for |
-| --- | --- |
-| `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/RevitBIMFusion/clusters` | All functional areas |
-| `gitnexus://repo/RevitBIMFusion/processes` | All execution flows |
-| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace |
+| Resource                                        | Use for                                  |
+| ----------------------------------------------- | ---------------------------------------- |
+| `gitnexus://repo/RevitBIMFusion/context`        | Codebase overview, check index freshness |
+| `gitnexus://repo/RevitBIMFusion/clusters`       | All functional areas                     |
+| `gitnexus://repo/RevitBIMFusion/processes`      | All execution flows                      |
+| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace             |
 
 ## CLI
 
-| Task | Read this skill file |
-| --- | --- |
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus-cli/SKILL.md` |
+| Task                                         | Read this skill file                               |
+| -------------------------------------------- | -------------------------------------------------- |
+| Understand architecture / "How does X work?" | `.agents/skills/gitnexus-exploring/SKILL.md`       |
+| Blast radius / "What breaks if I change X?"  | `.agents/skills/gitnexus-impact-analysis/SKILL.md` |
+| Trace bugs / "Why is X failing?"             | `.agents/skills/gitnexus-debugging/SKILL.md`       |
+| Rename / extract / split / refactor          | `.agents/skills/gitnexus-refactoring/SKILL.md`     |
+| Tools, resources, schema reference           | `.agents/skills/gitnexus-guide/SKILL.md`           |
+| Index, status, clean, wiki CLI commands      | `.agents/skills/gitnexus-cli/SKILL.md`             |
 
 <!-- gitnexus:end -->
 
