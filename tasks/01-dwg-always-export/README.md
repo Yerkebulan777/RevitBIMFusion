@@ -2,6 +2,8 @@
 
 Дата: 2026-11-04. Статус: спецификация; код ещё не изменён.
 
+> Требует повторной сверки перед исполнением. База ниже сохранена как история требования. В текущем Worker временная копия RVT не создаётся и `temporaryDirectoryPath` не записывается; DWG использует `OutputFreshness.IsFreshWithManifest`, а не только пустой маркер. Упоминания TEMP RVT и `TemporaryDirectoryPath` в исходных тикетах не описывают текущий код. При исполнении соблюдайте STOP и актуализируйте затронутый тикет по подтверждённым исходникам; данный пакет не реализован этой очисткой документов.
+
 ## Цель и база
 
 Worker всегда экспортирует DWG заново. Итог содержит только файлы текущего запуска. Обнаруженное изменение основного RVT во время запуска запрещает успешный результат.
@@ -17,11 +19,11 @@ Worker всегда экспортирует DWG заново. Итог соде
 
 ## Карта тикетов
 
-| ID | Файл | Результат | Приоритет | Риск | Зависит от |
-| --- | --- | --- | --- | --- | --- |
-| 01 | `tickets/01-remove-dwg-skip.md` | DWG всегда экспортируется; маркер больше не используется | Critical | low | — |
-| 02 | `tickets/02-clean-dwg-directory.md` | Перед записью удалён прежний комплект | Critical | medium | 01 |
-| 03 | `tickets/03-check-source-change.md` | Изменившийся основной RVT даёт failed | Important | medium | 02 |
+| ID  | Файл                                | Результат                                                | Приоритет | Риск   | Зависит от |
+| --- | ----------------------------------- | -------------------------------------------------------- | --------- | ------ | ---------- |
+| 01  | `tickets/01-remove-dwg-skip.md`     | DWG всегда экспортируется; маркер больше не используется | Critical  | low    | —          |
+| 02  | `tickets/02-clean-dwg-directory.md` | Перед записью удалён прежний комплект                    | Critical  | medium | 01         |
+| 03  | `tickets/03-check-source-change.md` | Изменившийся основной RVT даёт failed                    | Important | medium | 02         |
 
 Риски тикетов — инженерная оценка ограниченного изменения. GitNexus сообщил `HIGH` для `ExportRequest.IsFreshOutputAvailable` и `TaskExecutor.Execute` из-за цепочки `ExportWorkerCommand.Prepare` → `WorkerCommandHandler.Execute` → `WorkerEventHandler.Execute`. Это не разрешение пропустить проверки других форматов.
 
@@ -39,15 +41,15 @@ Revit API остаётся в текущем API-контексте. Не доб
 
 ## Протокол исполнителя
 
-* The main agent keeps in context only: README, the current ticket, progress.md. Subagents don't
+- The main agent keeps in context only: README, the current ticket, progress.md. Subagents don't
   see the main context — they get self-contained prompts and return short summaries with exact
   signatures, never whole files.
-* One ticket at a time, in dependency order.
-* Loop per ticket: explorer confirms the spec matches the code and resolves `UNVERIFIED` items
+- One ticket at a time, in dependency order.
+- Loop per ticket: explorer confirms the spec matches the code and resolves `UNVERIFIED` items
   (drift → stop and report) → implementer makes the minimal diff following the guardrails →
   build all configurations → reviewer checks the diff against the DoD (PASS or FAIL; max 2 fix
   loops, then stop and report) → update progress.md.
-* After the last ticket: run verification.md scenarios in Revit and record the result.
+- After the last ticket: run verification.md scenarios in Revit and record the result.
 
 Каждому субагенту передавайте полный текущий тикет. Он не должен открывать другие тикеты. Только основной агент обновляет `progress.md`; остальные файлы пакета исполнитель не меняет. Реализация меняет только разрешённые исходники репозитория, не зеркало `sources/`.
 

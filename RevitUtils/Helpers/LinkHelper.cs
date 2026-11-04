@@ -30,11 +30,11 @@ public static class LinkHelper
 
                 if (activeSection == "STR")
                 {
-                    HandleStrSectionLink(doc, linkType, warnings, logger);
+                    HandleStrSectionLink(doc, linkType, activeSection, warnings, logger);
                 }
                 else
                 {
-                    HandleUnloadedLink(doc, linkType, warnings, logger);
+                    HandleUnloadedLink(doc, linkType, activeSection, logger);
                 }
             }
 
@@ -52,38 +52,37 @@ public static class LinkHelper
     }
 
 
-    private static void HandleStrSectionLink(Document doc, RevitLinkType linkType, List<string> warnings, ILogger? logger)
+    private static void HandleStrSectionLink(Document doc, RevitLinkType linkType, string activeSection, List<string> warnings, ILogger? logger)
     {
+        LinkState link;
+
         if (!TryGetExternalFileReference(linkType, out ExternalFileReference? externalFileReference))
         {
-            RemoveInvalidLink(doc, linkType, warnings, logger);
-            return;
+            link = new LinkState(false, LinkReferenceState.Invalid, string.Empty);
         }
-
-        if (externalFileReference is null)
+        else if (externalFileReference is null)
         {
-            LogKept(logger, linkType, "no file reference object");
-            return;
+            link = new LinkState(false, LinkReferenceState.Missing, string.Empty);
         }
-
-        string sectionName = GetSection(externalFileReference);
-
-        bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
-
-        if (!sectionName.Equals("ELE"))
+        else
         {
-            string reason = isLoaded ? $"loaded, section {sectionName} (STR keeps ELE only)" : $"not loaded, section {sectionName}";
-            _ = TryDeleteLink(doc, linkType, reason, logger);
-            return;
+            string sectionName = GetSection(externalFileReference);
+            bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
+            link = new LinkState(isLoaded, LinkReferenceState.Available, sectionName);
         }
 
-        if (!isLoaded)
+        LinkRuleResult result = LinkRules.ApplyLinkRule(activeSection, link,
+            (removalReason, reason) => DeleteLinkForRule(doc, linkType, removalReason, reason, logger));
+
+        if (result.KeepReason is not null)
         {
-            DeleteUnloadedLink(doc, linkType, $"not loaded, section {sectionName}", warnings, logger);
-            return;
+            LogKept(logger, linkType, result.KeepReason);
         }
 
-        LogKept(logger, linkType, $"loaded, section {sectionName}");
+        if (result.Warning is not null)
+        {
+            warnings.Add(result.Warning);
+        }
     }
 
 
@@ -169,21 +168,24 @@ public static class LinkHelper
     }
 
 
-    private static void RemoveInvalidLink(Document doc, RevitLinkType linkType, List<string> warnings, ILogger? logger)
+    private static LinkDeleteResult DeleteLinkForRule(Document doc, RevitLinkType linkType, LinkRemovalReason removalReason, string reason, ILogger? logger)
     {
+        if (removalReason != LinkRemovalReason.Invalid)
+        {
+            bool deleted = TryDeleteLink(doc, linkType, reason, logger);
+            return new LinkDeleteResult(deleted, string.Empty);
+        }
+
         string name = SafeLinkName(linkType);
 
         if (!linkType.IsValidObject)
         {
             logger?.LogWarning("Link NOT removed: {LinkName} | object already invalid", name);
-        }
-        else if (TryDeleteLink(doc, linkType, "invalid link, no file reference", logger, LogLevel.Warning))
-        {
-            warnings.Add($"Удалена недействительная связь '{name}'");
-            return;
+            return new LinkDeleteResult(false, name);
         }
 
-        warnings.Add($"Недействительная связь '{name}' — удалить не удалось");
+        bool succeeded = TryDeleteLink(doc, linkType, reason, logger, LogLevel.Warning);
+        return new LinkDeleteResult(succeeded, name);
     }
 
 
@@ -204,67 +206,48 @@ public static class LinkHelper
     {
         List<ElementId> allIds = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElementIds()];
 
-        Dictionary<string, ElementId> keepersByName = new(10);
-
-        foreach (ElementId linkId in allIds)
+        string? ReadValidName(int index)
         {
+            ElementId linkId = allIds[index];
+
             if (doc.GetElement(linkId) is not RevitLinkType link || !link.IsValidObject)
             {
                 logger?.LogWarning("Link skipped: Id={ElementId} | not a valid RevitLinkType (dedupe)", linkId);
-                continue;
+                return null;
             }
 
-            string name = link.Name;
+            return link.Name;
+        }
 
-            if (keepersByName.TryGetValue(name, out ElementId? keeperId))
+        bool TryDelete(int index, LinkRemovalReason removalReason)
+        {
+            if (doc.GetElement(allIds[index]) is not RevitLinkType link)
             {
-                bool isLinkLoaded = RevitLinkType.IsLoaded(doc, linkId);
-                bool isKeeperLoaded = RevitLinkType.IsLoaded(doc, keeperId);
-
-                if (isLinkLoaded && !isKeeperLoaded)
-                {
-                    if (doc.GetElement(keeperId) is RevitLinkType keeper
-                        && TryDeleteLink(doc, keeper, "duplicate name, replaced by loaded copy", logger))
-                    {
-                        keepersByName[name] = linkId;
-                    }
-                }
-                else
-                {
-                    _ = TryDeleteLink(doc, link, "duplicate name", logger);
-                }
-
-                continue;
+                return false;
             }
 
-            keepersByName[name] = linkId;
+            string reason = removalReason == LinkRemovalReason.ReplacedByLoadedCopy
+                ? "duplicate name, replaced by loaded copy"
+                : "duplicate name";
+            return TryDeleteLink(doc, link, reason, logger);
         }
 
-        return [.. keepersByName.Values];
+        IReadOnlyList<int> keeperIndices = LinkRules.SelectKeepers(allIds.Count, ReadValidName,
+            index => RevitLinkType.IsLoaded(doc, allIds[index]), TryDelete);
+        return [.. keeperIndices.Select(index => allIds[index])];
     }
 
 
-    private static void HandleUnloadedLink(Document doc, RevitLinkType linkType, List<string> warnings, ILogger? logger)
+    private static void HandleUnloadedLink(Document doc, RevitLinkType linkType, string activeSection, ILogger? logger)
     {
-        if (RevitLinkType.IsLoaded(doc, linkType.Id))
+        bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
+        var link = new LinkState(isLoaded, LinkReferenceState.NotRead, string.Empty);
+        LinkRuleResult result = LinkRules.ApplyLinkRule(activeSection, link,
+            (removalReason, reason) => DeleteLinkForRule(doc, linkType, removalReason, reason, logger));
+
+        if (result.KeepReason is not null)
         {
-            LogKept(logger, linkType, "loaded");
-            return;
-        }
-
-        DeleteUnloadedLink(doc, linkType, "not loaded", warnings, logger);
-    }
-
-
-    // A link Revit could not load means missing underlays in the export: the result must say so, not only the log.
-    private static void DeleteUnloadedLink(Document doc, RevitLinkType linkType, string reason, List<string> warnings, ILogger? logger)
-    {
-        string name = SafeLinkName(linkType);
-        string path = SafeLinkPath(linkType);
-
-        if (TryDeleteLink(doc, linkType, reason, logger))
-        {
-            warnings.Add($"Удалена незагруженная связь '{name}' ({path})");
+            LogKept(logger, linkType, result.KeepReason);
         }
     }
 

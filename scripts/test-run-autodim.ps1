@@ -1,4 +1,4 @@
-# Tests the runner protocol with a fake Revit. Shared XML settings are read only.
+﻿# Tests the runner with fake Revit; temporarily backs up and restores the Settings XML. The runner only reads it.
 $ErrorActionPreference = 'Stop'
 $testDirectory = Join-Path $env:TEMP ('RBF-autodim-runner-test-' + [Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($testDirectory)
@@ -41,6 +41,13 @@ $addinDirectory = Join-Path $fakeAppData 'Autodesk\Revit\Addins\2023'
 $fakeAssembly = Join-Path $testDirectory 'RevitBIMFusion.dll'
 [IO.File]::WriteAllText($fakeAssembly, 'test assembly identity')
 [IO.File]::WriteAllText((Join-Path $testDirectory 'AutoDimensionModule.dll'), 'test module identity')
+$settingsDirectory = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RevitBIMFusion\Settings'
+$settingsPath = Join-Path $settingsDirectory 'AutoDimensionAlgorithm.xml'
+$settingsBackup = $settingsPath + '.runner-backup-' + [Guid]::NewGuid().ToString('N')
+$settingsFixture = $settingsPath + '.runner-fixture-' + [Guid]::NewGuid().ToString('N')
+$settingsBackupCreated = $false
+$settingsFixtureInstalled = $false
+$settingsXml = '<AutoDimensionAlgorithm><HorizontalType>Fake H</HorizontalType><VerticalType>Fake V</VerticalType></AutoDimensionAlgorithm>'
 $addin = [xml]'<RevitAddIns><AddIn><Assembly /></AddIn></RevitAddIns>'
 $addin.SelectSingleNode('/RevitAddIns/AddIn/Assembly').InnerText = $fakeAssembly
 $addin.Save((Join-Path $addinDirectory 'RevitBIMFusion.addin'))
@@ -53,6 +60,17 @@ $cacheExisted = Test-Path -LiteralPath $pathCache
 $cacheOriginal = if ($cacheExisted) { [IO.File]::ReadAllText($pathCache) } else { $null }
 $sentinel = $null
 try {
+    [void][IO.Directory]::CreateDirectory($settingsDirectory)
+    [IO.File]::WriteAllText($settingsFixture, $settingsXml)
+    $fixtureHash = (Get-FileHash -LiteralPath $settingsFixture -Algorithm SHA256).Hash
+    if (Test-Path -LiteralPath $settingsPath) {
+        [IO.File]::Move($settingsPath, $settingsBackup)
+        $settingsBackupCreated = $true
+        $originalHash = (Get-FileHash -LiteralPath $settingsBackup -Algorithm SHA256).Hash
+    }
+    [IO.File]::Move($settingsFixture, $settingsPath)
+    $settingsFixtureInstalled = $true
+
     $env:APPDATA = $fakeAppData
     $env:REVITBIMFUSION_TASK_FILE = 'parent-environment-unchanged'
     $sentinel = Start-Process -FilePath $fakeRevit -ArgumentList 'sentinel' -WindowStyle Hidden -PassThru
@@ -63,6 +81,7 @@ try {
         if ($env:REVITBIMFUSION_TASK_FILE -ne 'parent-environment-unchanged') { throw 'Parent environment changed.' }
         if ($sentinel.HasExited) { throw 'Runner killed an unrelated process with the same name.' }
         $info = Get-Content -LiteralPath (Join-Path $output 'runner.json') -Raw | ConvertFrom-Json
+        if ($info.settings -ne $settingsPath -or [IO.File]::ReadAllText($settingsPath) -ne $settingsXml) { throw 'Runner did not preserve the Settings XML fixture.' }
         if (Get-Process -Id $info.processId -ErrorAction SilentlyContinue) { throw 'Child process left running.' }
     }
     $occupied = Join-Path $testDirectory 'occupied'
@@ -85,19 +104,57 @@ try {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-autodim.ps1') -RevitPath $fakeRevit -OutputDirectory $noCacheOut -TimeoutSeconds 2
     if ($LASTEXITCODE -ne 2) { throw "No remembered path: expected 2, got $LASTEXITCODE" }
 
-    Write-Host "Runner self-check passed; fixtures retained in $testDirectory"
 }
 finally {
-    $env:APPDATA = $previousAppData
-    $env:REVITBIMFUSION_TASK_FILE = $previousTask
-    if ($cacheExisted) {
-        [IO.File]::WriteAllText($pathCache, $cacheOriginal, (New-Object System.Text.UTF8Encoding($false)))
+    try {
+        $env:APPDATA = $previousAppData
+        $env:REVITBIMFUSION_TASK_FILE = $previousTask
+        if ($cacheExisted) {
+            [IO.File]::WriteAllText($pathCache, $cacheOriginal, (New-Object System.Text.UTF8Encoding($false)))
+        }
+        else {
+            Remove-Item -LiteralPath $pathCache -ErrorAction SilentlyContinue
+        }
+        if ($sentinel) {
+            if (-not $sentinel.HasExited) { $sentinel.Kill(); [void]$sentinel.WaitForExit(5000) }
+            $sentinel.Dispose()
+        }
     }
-    else {
-        Remove-Item -LiteralPath $pathCache -ErrorAction SilentlyContinue
-    }
-    if ($sentinel) {
-        if (-not $sentinel.HasExited) { $sentinel.Kill(); [void]$sentinel.WaitForExit(5000) }
-        $sentinel.Dispose()
+    finally {
+        if ($settingsFixtureInstalled) {
+            if (-not (Test-Path -LiteralPath $settingsPath)) { throw "Settings XML disappeared; original retained at $settingsBackup" }
+            $settingsStream = [IO.File]::Open($settingsPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Delete)
+            $hasher = [Security.Cryptography.SHA256]::Create()
+            try {
+                $currentHash = [BitConverter]::ToString($hasher.ComputeHash($settingsStream)).Replace('-', '')
+                if ($currentHash -ne $fixtureHash) { throw "Settings XML changed concurrently; both current XML and backup retained: $settingsBackup" }
+                [IO.File]::Move($settingsPath, $settingsFixture)
+            }
+            finally {
+                $hasher.Dispose()
+                $settingsStream.Dispose()
+            }
+            # The path can be replaced while the stream still points at the old fixture.
+            if ((Get-FileHash -LiteralPath $settingsFixture -Algorithm SHA256).Hash -ne $fixtureHash) {
+                try {
+                    [IO.File]::Move($settingsFixture, $settingsPath)
+                }
+                catch {
+                    throw "Settings XML changed concurrently; current XML, captured XML ($settingsFixture), and original backup ($settingsBackup) retained. $($_.Exception.Message)"
+                }
+                throw "Settings XML changed concurrently; current XML restored and original backup retained: $settingsBackup"
+            }
+            if ($settingsBackupCreated) {
+                [IO.File]::Move($settingsBackup, $settingsPath)
+                if ((Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256).Hash -ne $originalHash) { throw 'Restored Settings XML hash mismatch.' }
+                Write-Host "Settings XML restored byte-for-byte; SHA256 $originalHash"
+            }
+            Remove-Item -LiteralPath $settingsFixture
+        }
+        elseif ($settingsBackupCreated) {
+            if (Test-Path -LiteralPath $settingsPath) { throw "Settings XML appeared concurrently; both current XML and backup retained: $settingsBackup" }
+            [IO.File]::Move($settingsBackup, $settingsPath)
+        }
     }
 }
+Write-Host "Runner self-check passed; fixtures retained in $testDirectory"

@@ -7,6 +7,15 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionAlgorithmSettingsTests : IDisposable
 {
     [Fact]
+    public void DefaultFilePathIsInDocumentsSettingsDirectory()
+    {
+        string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        string expected = Path.Combine(documents, "RevitBIMFusion", "Settings", "AutoDimensionAlgorithm.xml");
+
+        Assert.Equal(expected, DimensionAlgorithmSettings.FilePath);
+    }
+
+    [Fact]
     public void DisabledStagesClearDependentFlagsOnLoadAndSave()
     {
         string path = Path.Combine(_temp.Create(), "disabled.xml");

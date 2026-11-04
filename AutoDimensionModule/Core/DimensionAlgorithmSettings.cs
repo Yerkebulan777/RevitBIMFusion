@@ -13,6 +13,7 @@ internal sealed class DimensionAlgorithmSettings
     internal static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         "RevitBIMFusion",
+        "Settings",
         "AutoDimensionAlgorithm.xml");
 
     private const string RootName = "AutoDimensionAlgorithm";

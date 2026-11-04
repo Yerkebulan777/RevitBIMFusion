@@ -11,7 +11,7 @@ description: Run AUTODIM on all suitable floor plans through WorkerBridge when a
 
    If Revit is running, its DLLs are locked. Ask the user to save and close Revit, then run this step again. Before the first run on a fresh deployment, verify the protocol with `scripts/test-run-autodim.ps1` (uses a fake Revit; no rebuild or Revit needed).
 
-2. Check the shared settings `~/Documents/RevitBIMFusion/AutoDimensionAlgorithm.xml`. `HorizontalType` and `VerticalType` must be real dimension types in the model. Change the XML only if the task needs it; keep the user's other settings. The script never changes this file.
+2. Check the shared user settings `~/Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`. The plugin and runner use this path for all Revit versions; the XML is outside the plugin installation folder. If XML or H/V types are missing, open the model and save valid horizontal/vertical types through AUTODIM → Settings before a headless run. The runner never creates XML or selects types. Keep the user's other settings; the script never changes this XML.
 
 3. Run the script once:
 

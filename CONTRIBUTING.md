@@ -62,7 +62,7 @@ npm ci
 
 ### Регрессия AutoDIM (агент / headless)
 
-Чистая логика — `dotnet test AutoDimensionModule.Tests`. Полный прогон на модели — только через headless AUTODIM: сначала deploy хоста `Debug.R23`, затем `scripts/run-autodim.ps1` ([контракт](Docs/BimPluginContract.md#autodim), навык [run-autodim](.agents/skills/run-autodim/SKILL.md)). Скрипт не собирает add-in и не меняет `AutoDimensionAlgorithm.xml`. Протокол runner без Revit: `scripts/test-run-autodim.ps1`. Успех пакета — `IsComplete` на каждом виде (полный Apply, размеры, видимость, чтение текста), не только метрики `U`/`C` в `report.md`.
+Чистая логика — `dotnet test AutoDimensionModule.Tests`. Полный прогон на модели — только через headless AUTODIM: сначала deploy хоста `Debug.R23`, затем `scripts/run-autodim.ps1` ([контракт](Docs/BimPluginContract.md#autodim), навык [run-autodim](.agents/skills/run-autodim/SKILL.md)). Скрипт не собирает add-in и не меняет `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`. Плагин и runner используют этот общий пользовательский файл вне каталога установки DLL. Перед первым запуском сохраните H/V через AUTODIM → Settings в контрольной модели. Протокол runner без Revit: `scripts/test-run-autodim.ps1`. Успех пакета — `IsComplete` на каждом виде (полный Apply, размеры, видимость, чтение текста), не только метрики `U`/`C` в `report.md`.
 
 ## CI Runner
 
