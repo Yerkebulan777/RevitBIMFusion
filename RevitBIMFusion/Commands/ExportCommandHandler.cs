@@ -28,7 +28,7 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
 
         ResultFile outcome = ResultFileMapper.FromExport(result, FilePathHelper.GetCentralModelPath(uidoc.Document), []);
         (Result revitResult, message) = Present(outcome);
-        LogManager.ShutdownAndDiscardIfClean();
+        LogManager.Shutdown();
         return revitResult;
     }
 

@@ -8,6 +8,7 @@ public static class LogManager
 {
     private static readonly string _documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     private static readonly string _basePath = Path.Combine(_documentsPath, "RevitBIMFusion");
+    private static readonly object _sync = new();
     public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
     private static AppLogger? _logger;
 
@@ -16,24 +17,86 @@ public static class LogManager
     public static bool IsEnabled(LogLevel level)
         => level != LogLevel.None && level >= MinimumLevel;
 
-    public static AppLogger ResolveLogger() => LazyInitializer.EnsureInitialized(ref _logger, () => new AppLogger(Path.Combine(_basePath, "RevitBIMFusion.log")))!;
+    public static AppLogger ResolveLogger()
+    {
+        AppLogger? logger = Volatile.Read(ref _logger);
+        if (logger is not null)
+        {
+            return logger;
+        }
+
+        lock (_sync)
+        {
+            logger = _logger;
+            if (logger is null)
+            {
+                CleanupLogs(_basePath, 3);
+                _ = Directory.CreateDirectory(_basePath);
+                string path = Path.Combine(_basePath, "RevitBIMFusion.log");
+                Archive(path);
+                path = ResolveAvailablePath(path, out StreamWriter? writer);
+                logger = new AppLogger(path, writer);
+                _ = Interlocked.Exchange(ref _logger, logger);
+            }
+            return logger;
+        }
+    }
 
 
     public static void Initialize(string revitFileName, string commandText, int maxAgeDays = 3)
     {
         string logFolder = Path.Combine(LogsDirectory, commandText.ToUpperInvariant());
-        FileCleaner.CleanupFilesByAge(logFolder, maxAgeDays, "*.log");
+        CleanupLogs(_basePath, maxAgeDays);
         string fileName = Path.GetFileNameWithoutExtension(revitFileName);
         string safeName = $"{fileName} {commandText}".GetSafeFileName();
         string logPath = Path.Combine(logFolder, safeName + ".log");
 
-        _ = Directory.CreateDirectory(logFolder);
-        MinimumLevel = LogLevel.Information;
-        AppLogger? previous = Interlocked.Exchange(ref _logger, null);
-        previous?.Dispose();
-        Archive(logPath);
-        logPath = ResolveAvailablePath(logPath, out StreamWriter? writer);
-        _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath, writer));
+        lock (_sync)
+        {
+            _ = Directory.CreateDirectory(logFolder);
+            MinimumLevel = LogLevel.Information;
+            AppLogger? previous = Interlocked.Exchange(ref _logger, null);
+            previous?.Dispose();
+            Archive(logPath);
+            logPath = ResolveAvailablePath(logPath, out StreamWriter? writer);
+            _ = Interlocked.Exchange(ref _logger, new AppLogger(logPath, writer));
+        }
+    }
+
+    internal static void CleanupLogs(string basePath, int maxAgeDays)
+    {
+        try
+        {
+            FileCleaner.CleanupFilesByAge(basePath, maxAgeDays, "RevitBIMFusion.log");
+            FileCleaner.CleanupFilesByAge(basePath, maxAgeDays, "RevitBIMFusion *.log");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        try
+        {
+            string logsDirectory = Path.Combine(basePath, "Logs");
+            if (Directory.Exists(logsDirectory))
+            {
+                foreach (string folder in Directory.GetDirectories(logsDirectory))
+                {
+                    try
+                    {
+                        if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) == 0)
+                        {
+                            FileCleaner.CleanupFilesByAge(folder, maxAgeDays, "*.log");
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
 
@@ -83,43 +146,22 @@ public static class LogManager
 
     public static void Shutdown()
     {
-        MinimumLevel = LogLevel.Information;
-        AppLogger? previous = Interlocked.Exchange(ref _logger, null);
-        previous?.Dispose();
-    }
-
-
-    public static void ShutdownAndDiscardIfClean()
-    {
-        AppLogger? previous = Interlocked.Exchange(ref _logger, null);
-        if (previous is null)
+        lock (_sync)
         {
             MinimumLevel = LogLevel.Information;
-            return;
-        }
-
-        string path = previous.FilePath;
-        bool clean = !previous.HadError;
-
-        try
-        {
-            previous.Dispose();
-            string root = Path.GetFullPath(LogsDirectory)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (clean
-                && Path.GetFullPath(path).StartsWith(
-                    root + Path.DirectorySeparatorChar,
-                    StringComparison.OrdinalIgnoreCase))
+            AppLogger? previous = Interlocked.Exchange(ref _logger, null);
+            try
             {
-                FileCleaner.DeleteExistsFile(path);
+                previous?.Dispose();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
             }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-        }
-
-        MinimumLevel = LogLevel.Information;
     }
+
+
+    public static void ShutdownAndDiscardIfClean() => Shutdown();
 
 
 }
