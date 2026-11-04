@@ -14,6 +14,8 @@ public static class LinkHelper
         int before = 0;
         int after = 0;
 
+        LoadUnloadedLinks(doc, activeSection, logger);
+
         bool committed = TransactionHelper.CreateTransaction(doc, "CheckLinks", () =>
         {
             before = CountLinks(doc);
@@ -85,6 +87,45 @@ public static class LinkHelper
         }
 
         LogKept(logger, linkType, $"loaded, section {sectionName}");
+    }
+
+
+    // Outside the transaction; STR keeps ELE links only, so other sections are not worth loading there.
+    private static void LoadUnloadedLinks(Document doc, string activeSection, ILogger? logger)
+    {
+        List<RevitLinkType> unloaded = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>()
+            .Where(link => link.IsValidObject && !RevitLinkType.IsLoaded(doc, link.Id))];
+
+        foreach (RevitLinkType linkType in unloaded)
+        {
+            if (activeSection == "STR" && !IsEleLink(linkType))
+            {
+                continue;
+            }
+
+            try
+            {
+                LinkLoadResult result = linkType.Load();
+                logger?.LogInformation("Link load: {LinkName} -> {Result}", SafeLinkName(linkType), result.LoadResult);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger?.LogWarning("Link load: {LinkName} -> error: {Message}", SafeLinkName(linkType), ex.Message);
+            }
+        }
+    }
+
+
+    private static bool IsEleLink(RevitLinkType linkType)
+    {
+        if (!TryGetExternalFileReference(linkType, out ExternalFileReference? reference) || reference is null)
+        {
+            return false;
+        }
+
+        string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(reference.GetAbsolutePath());
+        _ = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName, out _);
+        return sectionName.Equals("ELE");
     }
 
 
