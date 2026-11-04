@@ -106,7 +106,8 @@ public static class LinkHelper
             try
             {
                 LinkLoadResult result = linkType.Load();
-                logger?.LogInformation("Link load: {LinkName} -> {Result}", SafeLinkName(linkType), result.LoadResult);
+                string exists = result.LoadResult == LinkLoadResultType.LinkLoaded ? string.Empty : $" (exists={LinkFileExists(linkType)})";
+                logger?.LogInformation("Link load: {LinkName} -> {Result}{Exists}", SafeLinkName(linkType), result.LoadResult, exists);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -114,6 +115,13 @@ public static class LinkHelper
             }
         }
     }
+
+
+    // File.Exists from the Revit process: False means it cannot see the path (e.g. an unmapped drive letter).
+    private static string LinkFileExists(RevitLinkType linkType) =>
+        TryGetExternalFileReference(linkType, out ExternalFileReference? reference) && reference is not null
+            ? Safe(() => File.Exists(ModelPathUtils.ConvertModelPathToUserVisiblePath(reference.GetAbsolutePath())))
+            : Unknown;
 
 
     private static bool IsEleLink(RevitLinkType linkType)
