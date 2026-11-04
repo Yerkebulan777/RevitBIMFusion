@@ -21,7 +21,7 @@ Stateless Revit API helpers 2019–2026; модули зовут их, не сы
 - `RevitDialogMonitor`: 3 с → safe click; ambiguous — оставить.
 - `DebugLineHelper`: `CreateAppearance` раз на прогон → `TryDraw`.
 - `AssemblyResolver` **до** `AppServices.Initialize()`; чужой `AssemblyResolve` сверяет имя со снимком DLL, на диск не ходит. `FindMissingDependencies(requiredAssemblies, lazyAssemblies)` — LoadFrom неподписанных, кроме `lazy`; переданные имена — только по файлу, без загрузки. PDF: `TryLoadBundled` перед печатью, не на старте Revit.
-- `LinkHelper.ManageDocumentLinks` (только воркер, на отсоединённом открытии исходного файла; в открытой модели пользователя не звать): снимок Id → `Delete` (не во время iterator). Перед удалением незагруженные связи пробуются `Load()` (результат в лог, дубли по имени пропускаются); битый `GetExternalFileReference` → удалить связь + warning, экспорт не падает.
+- `LinkHelper.ManageDocumentLinks` (только воркер, на отсоединённом открытии исходного файла; в открытой модели пользователя не звать): снимок Id → `Delete` (не во время iterator). Связи грузит сам Revit при открытии (как в обычной работе), add-in их не перезагружает; что не загрузилось — удаляется; битый `GetExternalFileReference` → удалить связь + warning, экспорт не падает.
 
 ## Печать PDF
 

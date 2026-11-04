@@ -14,9 +14,7 @@ public static class LinkHelper
         int before = 0;
         int after = 0;
 
-        LoadUnloadedLinks(doc, activeSection, logger);
-
-        // Links that are still unloaded are deleted in the transaction below.
+        // Revit loads links itself on open; links it could not load are deleted below.
         bool committed = TransactionHelper.CreateTransaction(doc, "CheckLinks", () =>
         {
             before = CountLinks(doc);
@@ -81,70 +79,6 @@ public static class LinkHelper
 
         LogKept(logger, linkType, $"loaded, section {sectionName}");
     }
-
-
-    // Outside the transaction; STR keeps ELE links only, so other sections are not worth loading there.
-    private static void LoadUnloadedLinks(Document doc, string activeSection, ILogger? logger)
-    {
-        List<RevitLinkType> links = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>().Where(link => link.IsValidObject)];
-        HashSet<string> seenNames = [.. links.Where(link => RevitLinkType.IsLoaded(doc, link.Id)).Select(link => link.Name)];
-        List<RevitLinkType> unloaded = [.. links.Where(link => !RevitLinkType.IsLoaded(doc, link.Id))];
-
-        foreach (RevitLinkType linkType in unloaded)
-        {
-            // A same-named link is a duplicate that DeduplicateLinksByName deletes, so loading it is wasted.
-            if (!seenNames.Add(linkType.Name))
-            {
-                continue;
-            }
-
-            try
-            {
-                if (activeSection == "STR" && !IsEleLink(linkType))
-                {
-                    continue;
-                }
-
-                LinkLoadResult result = linkType.Load();
-
-                if (result.LoadResult == LinkLoadResultType.LinkLoaded)
-                {
-                    logger?.LogInformation("Link load: {LinkName} -> {Result}", SafeLinkName(linkType), result.LoadResult);
-                }
-                else
-                {
-                    logger?.LogInformation("Link load: {LinkName} -> {Result} (exists={Exists})", SafeLinkName(linkType), result.LoadResult, LinkFileExists(linkType));
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger?.LogWarning("Link load: {LinkName} -> error: {Message}", SafeLinkName(linkType), ex.Message);
-            }
-        }
-    }
-
-
-    // File.Exists from the Revit process: False means it cannot see the path (e.g. an unmapped drive letter).
-    private static bool? LinkFileExists(RevitLinkType linkType)
-    {
-        if (!TryGetExternalFileReference(linkType, out ExternalFileReference? reference) || reference is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return File.Exists(ResolvedPath(reference));
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            return null;
-        }
-    }
-
-
-    private static bool IsEleLink(RevitLinkType linkType) =>
-        TryGetExternalFileReference(linkType, out ExternalFileReference? reference) && reference is not null && GetSection(reference).Equals("ELE");
 
 
     private static string GetSection(ExternalFileReference reference)
