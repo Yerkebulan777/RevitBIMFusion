@@ -21,7 +21,7 @@ public class OutputFreshnessTests
             WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-1.dwg"), DateTime.UtcNow.AddHours(-1));
             WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-2.dwg"), DateTime.UtcNow.AddHours(-2));
 
-            Assert.True(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, "*.dwg", MaxAge));
+            Assert.True(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
         });
     }
 
@@ -36,7 +36,7 @@ public class OutputFreshnessTests
             Assert.False(OutputFreshness.AreAllFresh(
                 sourcePath,
                 Path.Combine(directory, "missing"),
-                "*.dwg",
+                Dwg,
                 MaxAge));
         });
     }
@@ -53,7 +53,7 @@ public class OutputFreshnessTests
             WriteFile(sourcePath, DateTime.UtcNow.AddDays(-2));
             WriteFile(Path.Combine(dwgDirectory, "readme.txt"), DateTime.UtcNow);
 
-            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, "*.dwg", MaxAge));
+            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
         });
     }
 
@@ -70,7 +70,7 @@ public class OutputFreshnessTests
             WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-1.dwg"), DateTime.UtcNow);
             WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-2.dwg"), DateTime.UtcNow.AddDays(-3));
 
-            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, "*.dwg", MaxAge));
+            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
         });
     }
 
@@ -86,7 +86,7 @@ public class OutputFreshnessTests
             WriteFile(sourcePath, DateTime.UtcNow.AddDays(-40));
             WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-1.dwg"), DateTime.UtcNow.AddDays(-31));
 
-            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, "*.dwg", MaxAge));
+            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
         });
     }
 

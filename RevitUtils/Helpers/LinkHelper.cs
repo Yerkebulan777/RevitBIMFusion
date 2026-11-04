@@ -223,9 +223,9 @@ public static class LinkHelper
                         keepersByName[name] = linkId;
                     }
                 }
-                else if (TryDeleteLink(doc, link, "duplicate name", logger))
+                else
                 {
-                    continue;
+                    _ = TryDeleteLink(doc, link, "duplicate name", logger);
                 }
 
                 continue;
