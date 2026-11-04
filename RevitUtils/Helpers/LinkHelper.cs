@@ -35,6 +35,11 @@ public static class LinkHelper
                 {
                     HandleUnloadedLink(doc, linkType, logger);
                 }
+
+                if (doc.GetElement(linkId) is RevitLinkType { IsValidObject: true } keptLink)
+                {
+                    MakeAbsolute(keptLink, logger);
+                }
             }
 
             after = CountLinks(doc);
@@ -80,6 +85,23 @@ public static class LinkHelper
         }
 
         LogKept(logger, linkType, $"loaded, section {sectionName}");
+    }
+
+
+    // The detached copy is saved to %TEMP%, where relative link paths no longer resolve.
+    private static void MakeAbsolute(RevitLinkType linkType, ILogger? logger)
+    {
+        try
+        {
+            if (linkType.PathType == PathType.Relative)
+            {
+                linkType.PathType = PathType.Absolute;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogWarning(ex, "Link path type not changed: {LinkName} (Id={ElementId})", SafeLinkName(linkType), linkType.Id);
+        }
     }
 
 
