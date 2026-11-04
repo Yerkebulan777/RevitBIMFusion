@@ -35,8 +35,6 @@ public sealed record ResultFile
 
     public string? OutputFiles { get; init; }
 
-    public string? TemporaryDirectoryPath { get; init; }
-
     public long? ExecutionTimeMilliseconds { get; init; }
 
     public static ResultFile Done(string outputFiles, string? warningMessage = null) =>

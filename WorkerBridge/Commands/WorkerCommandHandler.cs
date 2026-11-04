@@ -17,7 +17,6 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
         string? resultFilePath = null;
         string? revitFilePath = null;
         ResultFile? resultFile;
-        PreparedWorkerCommand? prepared = null;
 
         try
         {
@@ -28,7 +27,7 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
 
             IWorkerCommand? command = ResolveCommand(task.CommandText);
 
-            prepared = command?.Prepare(application, task);
+            PreparedWorkerCommand? prepared = command?.Prepare(application, task);
 
             LogManager.Initialize(
                 prepared?.ModelName ?? Path.GetFileNameWithoutExtension(task.FilePath),
@@ -37,7 +36,6 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
             logger.LogInformation("Running cmd {CommandText} ", task.CommandText);
 
             resultFile = prepared is null ? ResultFile.Failed("Unsupported command.") : prepared.Run();
-
         }
         catch (Exception ex) when (IsRecoverable(ex))
         {
@@ -46,11 +44,7 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
 
         executionTimer.Stop();
 
-        resultFile = resultFile with
-        {
-            ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds,
-            TemporaryDirectoryPath = prepared?.TemporaryDirectoryPath,
-        };
+        resultFile = resultFile with { ExecutionTimeMilliseconds = executionTimer.ElapsedMilliseconds };
 
         Result revitResult;
 

@@ -11,7 +11,7 @@ namespace DrawingExportModule.Services;
 
 internal sealed class ElementDataExporter(ILogger logger)
 {
-    public void Export(Document doc, string outputPath)
+    public void Export(Document doc, string modelFileName, string outputPath)
     {
         IReadOnlyList<SheetModel> sheets = [.. SheetModelHelper.GetSheetModels(doc)];
 
@@ -36,7 +36,7 @@ internal sealed class ElementDataExporter(ILogger logger)
         int totalElements = groups.Sum(group => group.Count);
 
         string markdown = BuildMarkdown(
-            Path.GetFileName(doc.PathName),
+            modelFileName,
             DateTime.UtcNow,
             sheets,
             groups,

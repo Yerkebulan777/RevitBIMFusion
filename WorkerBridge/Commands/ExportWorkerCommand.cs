@@ -1,5 +1,4 @@
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
 using Microsoft.Extensions.Logging;
 using WorkerBridge.Core;
@@ -21,13 +20,6 @@ public sealed class ExportWorkerCommand(ExportType exportType, TaskExecutor exec
             return new PreparedWorkerCommand(request.RevitFileName, () => ResultFile.Done(outputPath));
         }
 
-        string temporaryDirectoryPath = DirectoryLocator.CreateTempDirectory();
-        string sourceFileName = Path.GetFileName(task.FilePath);
-        string temporaryRevitFilePath = Path.Combine(temporaryDirectoryPath, sourceFileName);
-
-        return new PreparedWorkerCommand(
-            request.RevitFileName,
-            () => executor.Execute(application, task, request, temporaryRevitFilePath),
-            temporaryDirectoryPath);
+        return new PreparedWorkerCommand(request.RevitFileName, () => executor.Execute(application, task, request));
     }
 }

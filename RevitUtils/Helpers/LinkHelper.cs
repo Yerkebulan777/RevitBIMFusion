@@ -16,6 +16,7 @@ public static class LinkHelper
 
         LoadUnloadedLinks(doc, activeSection, logger);
 
+        // Links that are still unloaded are deleted in the transaction below.
         bool committed = TransactionHelper.CreateTransaction(doc, "CheckLinks", () =>
         {
             before = CountLinks(doc);
@@ -36,11 +37,6 @@ public static class LinkHelper
                 else
                 {
                     HandleUnloadedLink(doc, linkType, logger);
-                }
-
-                if (doc.GetElement(linkId) is RevitLinkType { IsValidObject: true } keptLink)
-                {
-                    MakeAbsolute(keptLink, logger);
                 }
             }
 
@@ -72,10 +68,7 @@ public static class LinkHelper
             return;
         }
 
-        ModelPath modelPath = externalFileReference.GetAbsolutePath();
-        string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(modelPath);
-        string path = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName, out _);
-        logger?.LogDebug("Get link section by path: {Path} -> {SectionName} ", path, sectionName);
+        string sectionName = GetSection(externalFileReference);
 
         bool isLoaded = RevitLinkType.IsLoaded(doc, linkType.Id);
 
@@ -93,21 +86,35 @@ public static class LinkHelper
     // Outside the transaction; STR keeps ELE links only, so other sections are not worth loading there.
     private static void LoadUnloadedLinks(Document doc, string activeSection, ILogger? logger)
     {
-        List<RevitLinkType> unloaded = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>()
-            .Where(link => link.IsValidObject && !RevitLinkType.IsLoaded(doc, link.Id))];
+        List<RevitLinkType> links = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>().Where(link => link.IsValidObject)];
+        HashSet<string> seenNames = [.. links.Where(link => RevitLinkType.IsLoaded(doc, link.Id)).Select(link => link.Name)];
+        List<RevitLinkType> unloaded = [.. links.Where(link => !RevitLinkType.IsLoaded(doc, link.Id))];
 
         foreach (RevitLinkType linkType in unloaded)
         {
-            if (activeSection == "STR" && !IsEleLink(linkType))
+            // A same-named link is a duplicate that DeduplicateLinksByName deletes, so loading it is wasted.
+            if (!seenNames.Add(linkType.Name))
             {
                 continue;
             }
 
             try
             {
+                if (activeSection == "STR" && !IsEleLink(linkType))
+                {
+                    continue;
+                }
+
                 LinkLoadResult result = linkType.Load();
-                string exists = result.LoadResult == LinkLoadResultType.LinkLoaded ? string.Empty : $" (exists={LinkFileExists(linkType)})";
-                logger?.LogInformation("Link load: {LinkName} -> {Result}{Exists}", SafeLinkName(linkType), result.LoadResult, exists);
+
+                if (result.LoadResult == LinkLoadResultType.LinkLoaded)
+                {
+                    logger?.LogInformation("Link load: {LinkName} -> {Result}", SafeLinkName(linkType), result.LoadResult);
+                }
+                else
+                {
+                    logger?.LogInformation("Link load: {LinkName} -> {Result} (exists={Exists})", SafeLinkName(linkType), result.LoadResult, LinkFileExists(linkType));
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -118,40 +125,37 @@ public static class LinkHelper
 
 
     // File.Exists from the Revit process: False means it cannot see the path (e.g. an unmapped drive letter).
-    private static string LinkFileExists(RevitLinkType linkType) =>
-        TryGetExternalFileReference(linkType, out ExternalFileReference? reference) && reference is not null
-            ? Safe(() => File.Exists(ModelPathUtils.ConvertModelPathToUserVisiblePath(reference.GetAbsolutePath())))
-            : Unknown;
-
-
-    private static bool IsEleLink(RevitLinkType linkType)
+    private static bool? LinkFileExists(RevitLinkType linkType)
     {
         if (!TryGetExternalFileReference(linkType, out ExternalFileReference? reference) || reference is null)
         {
-            return false;
+            return null;
         }
 
-        string linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(reference.GetAbsolutePath());
-        _ = DirectoryLocator.GetBaseDirectory(linkPath, out string sectionName, out _);
-        return sectionName.Equals("ELE");
-    }
-
-
-    // The detached copy is saved to %TEMP%, where relative link paths no longer resolve.
-    private static void MakeAbsolute(RevitLinkType linkType, ILogger? logger)
-    {
         try
         {
-            if (linkType.PathType == PathType.Relative)
-            {
-                linkType.PathType = PathType.Absolute;
-            }
+            return File.Exists(ResolvedPath(reference));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger?.LogWarning(ex, "Link path type not changed: {LinkName} (Id={ElementId})", SafeLinkName(linkType), linkType.Id);
+            return null;
         }
     }
+
+
+    private static bool IsEleLink(RevitLinkType linkType) =>
+        TryGetExternalFileReference(linkType, out ExternalFileReference? reference) && reference is not null && GetSection(reference).Equals("ELE");
+
+
+    private static string GetSection(ExternalFileReference reference)
+    {
+        _ = DirectoryLocator.GetBaseDirectory(ResolvedPath(reference), out string sectionName, out _);
+        return sectionName;
+    }
+
+
+    private static string ResolvedPath(ExternalFileReference reference) =>
+        ModelPathUtils.ConvertModelPathToUserVisiblePath(reference.GetAbsolutePath());
 
 
     private static int CountLinks(Document doc) =>
@@ -159,20 +163,16 @@ public static class LinkHelper
 
 
     private static void LogKept(ILogger? logger, RevitLinkType linkType, string reason) =>
-        logger?.LogInformation("Link kept: {LinkName} (Id={ElementId}) | {Reason} | {Path}", SafeLinkName(linkType), linkType.Id, reason, SafeLinkPath(linkType));
+        logger?.LogInformation("Link kept: {LinkName} | {Reason}", SafeLinkName(linkType), reason);
 
 
-    // "[Relative, NotFound] stored=... resolved=..." — path type and status explain why a link did not load.
+    // "NotFound: B:\..." — status and resolved path explain why a link did not load.
     private static string DescribePath(ExternalFileReference reference)
     {
-        string stored = Safe(() => ModelPathUtils.ConvertModelPathToUserVisiblePath(reference.GetPath()));
-        string resolved = Safe(() => ModelPathUtils.ConvertModelPathToUserVisiblePath(reference.GetAbsolutePath()));
-        string type = Safe(() => reference.PathType);
+        string resolved = Safe(() => ResolvedPath(reference));
         string status = Safe(() => reference.GetLinkedFileStatus());
 
-        return stored == resolved
-            ? $"[{type}, {status}] {resolved}"
-            : $"[{type}, {status}] stored={stored} resolved={resolved}";
+        return $"{status}: {resolved}";
     }
 
 
@@ -319,28 +319,27 @@ public static class LinkHelper
     private static bool TryDeleteLink(Document doc, RevitLinkType linkType, string reason, ILogger? logger, LogLevel level = LogLevel.Information)
     {
         // Describe the link first: the element is gone after Delete.
-        ElementId id = linkType.Id;
         string name = SafeLinkName(linkType);
         string path = SafeLinkPath(linkType);
         int deleted;
 
         try
         {
-            deleted = doc.Delete(id).Count;
+            deleted = doc.Delete(linkType.Id).Count;
         }
         catch (Exception ex)
         {
-            logger?.LogError(ex, "Link NOT removed: {LinkName} (Id={ElementId}) | {Reason} | {Path}", name, id, reason, path);
+            logger?.LogError(ex, "Link NOT removed: {LinkName} | {Reason} | {Path}", name, reason, path);
             return false;
         }
 
         if (deleted == 0)
         {
-            logger?.LogWarning("Link NOT removed: {LinkName} (Id={ElementId}) | {Reason} | {Path} | Delete returned no elements", name, id, reason, path);
+            logger?.LogWarning("Link NOT removed: {LinkName} | {Reason} | {Path} | nothing deleted", name, reason, path);
             return false;
         }
 
-        logger?.Log(level, "Link removed: {LinkName} (Id={ElementId}) | {Reason} | {Path} | {Count} element(s) deleted", name, id, reason, path, deleted);
+        logger?.Log(level, "Link removed: {LinkName} | {Reason} | {Path}", name, reason, path);
         return true;
     }
 }

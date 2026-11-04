@@ -9,4 +9,4 @@ public interface IWorkerCommand
     public PreparedWorkerCommand Prepare(UIApplication application, TaskFile task);
 }
 
-public sealed record PreparedWorkerCommand(string ModelName, Func<ResultFile> Run, string? TemporaryDirectoryPath = null);
+public sealed record PreparedWorkerCommand(string ModelName, Func<ResultFile> Run);
