@@ -80,7 +80,8 @@ internal static class DuplicateLineFilter
     {
         HashSet<string> firstFaces = CollectUsableFaceKeys(first.Faces);
         HashSet<string> secondFaces = CollectUsableFaceKeys(second.Faces);
-        if (firstFaces.Count == 0 || secondFaces.Count == 0 || !new HashSet<long>(first.Ids).Overlaps(second.Ids))
+        if (firstFaces.Count == 0 || secondFaces.Count == 0
+            || (!new HashSet<long>(first.Ids).Overlaps(second.Ids) && !SharesRoom(first.Line, second.Line)))
         {
             return false;
         }
@@ -96,6 +97,10 @@ internal static class DuplicateLineFilter
 
     private static HashSet<string> CollectUsableFaceKeys(IEnumerable<string> faces)
         => new(faces.Where(static face => face.Length > 0), StringComparer.Ordinal);
+
+    private static bool SharesRoom(DimLine first, DimLine second)
+        => new HashSet<long>(first.Rooms.Concat(first.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)))
+            .Overlaps(second.Rooms.Concat(second.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)));
 
     private static bool HasSimilarGeometry(DimLine first, DimLine second)
     {
