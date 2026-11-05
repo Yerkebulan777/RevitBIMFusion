@@ -38,6 +38,19 @@ public class SharedReferenceDuplicatesTests
         Assert.Equal([duplicates, duplicates], result.Counts);
     }
 
+    [Theory]
+    [InlineData(30, false)]
+    [InlineData(30.001, true)]
+    public void Stage12RequiresMoreThanThirtyMillimetresOfOverlap(double overlapMm, bool gives)
+    {
+        double overlap = RevitUtils.Helpers.UnitManager.MmToFoot(overlapMm);
+        DimLine second = TestLine with { AlongMin = TestLine.AlongMax - overlap, AlongMax = TestLine.AlongMax + 1 };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["face"], ["face"]], [TestLine, second]);
+
+        Assert.Equal(gives ? [1, 1] : [0, 0], result.Counts);
+    }
+
     [Fact]
     public void PerpendicularLinesCannotDuplicateFaces()
     {

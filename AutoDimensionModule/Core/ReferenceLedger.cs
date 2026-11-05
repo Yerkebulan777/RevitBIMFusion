@@ -42,6 +42,12 @@ internal static class ReferenceLedger
             || new HashSet<long>(first.RoomIds).Overlaps(second.RoomIds);
     }
 
+    private static bool HasComparableOverlap(DimLine first, DimLine second)
+    {
+        (double alongMin, double alongMax, _) = second.ProjectInto(first);
+        return UnitManager.FootToMm(Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin)) > MinimumComparableOverlapMm;
+    }
+
     internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
         => [.. line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)).Distinct()];
 
@@ -812,6 +818,7 @@ internal static class ReferenceLedger
             if (!sharedPairs.TryGetValue(pair, out bool shared))
             {
                 shared = DimensionAnalysis.AreNeighboringChains(lines[i], lines[other])
+                    && HasComparableOverlap(lines[i], lines[other])
                     && (sets[i].Overlaps(sets[other]) || rooms[i].Overlaps(rooms[other]));
                 sharedPairs.Add(pair, shared);
             }
