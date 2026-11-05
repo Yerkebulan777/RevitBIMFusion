@@ -1,4 +1,5 @@
-﻿using AutoDimensionModule.Core;
+﻿using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Xunit;
 
@@ -280,6 +281,48 @@ public class ReferenceLedgerRulesTests
         {
             ReferenceElementIds = [2],
             RoomIds = [100],
+        };
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([lower, higher]);
+
+        Assert.Equal(new LedgerOwner(1, 1), owners[0][1]);
+    }
+
+    [Fact]
+    public void EnteredRoomAllowsLedgerOwnershipWithoutSharedElement()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            EnteredRooms = [new RoomRef(new ElementId(100), 0, XYZ.Zero)],
+        };
+        ChainFact lower = Chain(0, 0, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000) with
+        {
+            ReferenceElementIds = [1],
+            RoomIds = ReferenceLedger.CollectRoomIds(line),
+        };
+        ChainFact higher = Better(Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000)) with
+        {
+            ReferenceElementIds = [2],
+            RoomIds = [100],
+        };
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([lower, higher]);
+
+        Assert.Equal(new LedgerOwner(1, 1), owners[0][1]);
+    }
+
+    [Fact]
+    public void SharedHostAllowsLedgerOwnershipWithoutSharedRoom()
+    {
+        ChainFact lower = Chain(0, 0, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000) with
+        {
+            ReferenceElementIds = [1],
+            RoomIds = [100],
+        };
+        ChainFact higher = Better(Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000)) with
+        {
+            ReferenceElementIds = [1],
+            RoomIds = [200],
         };
 
         LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([lower, higher]);
