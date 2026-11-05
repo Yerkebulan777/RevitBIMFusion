@@ -12,7 +12,7 @@ public class DimensionStageTableTests
         Assert.Equal("14", DimensionSettingsCatalog.GetStageNumber(step));
         Assert.Equal("Размещение размерных линий", DimensionSettingsCatalog.GetStage(step).Title);
         Assert.True(DimensionAlgorithmSettings.CreateDefault().IsEnabled(step));
-        string[] names = [nameof(DimensionThresholds.PlanAxisRows), nameof(DimensionThresholds.PlanMaxPasses),
+        string[] names = [nameof(DimensionThresholds.PlanAxisRows), nameof(DimensionThresholds.PlanMaxChainProbes),
             nameof(DimensionThresholds.PlanMaxSimulations), nameof(DimensionThresholds.CrossesToleranceMm)];
         foreach (string name in names)
         {

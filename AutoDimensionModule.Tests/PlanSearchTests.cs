@@ -109,6 +109,40 @@ public class PlanSearchTests
     }
 
     [Fact]
+    public void EveryChainHasTheSameProbeLimit()
+    {
+        PlanChain[] chains = [Chain(1, 0, 10, 20, 30, 40), Chain(2, 0, 10, 20, 30, 40)];
+        var moved = new int[2];
+        PlanResult result = PlanSearch.FindBestAxisPositions(chains, [],
+            choice => { moved[0] += choice[0] != 0 ? 1 : 0; moved[1] += choice[1] != 0 ? 1 : 0; return new PlanKey(1, 0, 1, 0); },
+            _ => default, 1000, int.MaxValue, focus: _ => new PlanFocus([0, 1], []), chainProbeLimit: 2);
+        // Базовый план не расходует пробы; каждая линия получает не больше двух новых вариантов, и ни одна не остаётся без проб.
+        Assert.Equal("probes", result.Stop);
+        Assert.Equal(2, moved[0]);
+        Assert.Equal(2, moved[1]);
+    }
+
+    [Fact]
+    public void PairMoveFitsTheProbeLimitOfBothChains()
+    {
+        PlanChain[] chains = [Chain(1, 0, 10), Chain(2, 0, 10)];
+        int simulated = 0;
+        PlanResult result = PlanSearch.FindBestAxisPositions(chains, [],
+            choice => { simulated++; return new PlanKey(choice is [1, 1] ? 0 : 1, 0, 1, 0); },
+            _ => default, 1000, 5, focus: _ => new PlanFocus([], [(0, 1)]), chainProbeLimit: 2);
+        Assert.Equal([1, 1], result.Choice);
+        Assert.Equal(4, simulated);
+    }
+
+    [Fact]
+    public void NoProbeLimitDoesNotChangeStopReason()
+    {
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 10)], [],
+            static _ => new PlanKey(1, 0, 1, 0), _ => default, 100, 5, focus: _ => new PlanFocus([0], []));
+        Assert.Equal("no-gain", result.Stop);
+    }
+
+    [Fact]
     public void LineFirstDebtAloneDoesNotStartSearch()
     {
         PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250)], [],

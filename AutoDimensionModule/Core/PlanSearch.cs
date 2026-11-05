@@ -104,12 +104,16 @@ internal static class PlanSearch
 {
     private sealed record Move(int[] Choice, PlanKey Key, int Rank);
 
-    private sealed class SearchState(Func<int[], PlanKey> simulate, Func<int[], PlanScreen> screen, int budget, Func<int[], int, PlanKey>? simulateLimited, Func<int[], int[], bool>? canMove)
+    private sealed class SearchState(Func<int[], PlanKey> simulate, Func<int[], PlanScreen> screen, int budget, Func<int[], int, PlanKey>? simulateLimited, Func<int[], int[], bool>? canMove, int chainCount, int chainProbeLimit)
     {
         private readonly Dictionary<string, PlanKey> _simulated = [];
         private readonly Dictionary<string, PlanScreen> _screened = [];
+        // Пробы цепочки: новые оценённые варианты, двигающие её линию. У каждой цепочки свой одинаковый лимит.
+        private readonly int[] _probes = new int[chainCount];
 
         internal int Simulations => _simulated.Count;
+        // Был ли в последнем вызове FindBestMove вариант, отклонённый лимитом проб.
+        internal bool ProbeBlockedLastMove { get; private set; }
         internal int Screens { get; private set; }
         internal int Pruned { get; private set; }
 
@@ -130,12 +134,18 @@ internal static class PlanSearch
         internal (Move? Winner, bool Budget) FindBestMove(
             IReadOnlyList<PlanChain> chains, int[] current, PlanKey baseline, PlanKey best, IEnumerable<int[]> choices)
         {
+            ProbeBlockedLastMove = false;
             var seen = new HashSet<string>();
             var candidates = new List<(int[] Choice, PlanScreen Screen)>();
             foreach (int[] choice in choices)
             {
                 string id = string.Join(",", choice);
                 if (choice.SequenceEqual(current) || !seen.Add(id) || canMove is not null && !canMove(current, choice))
+                {
+                    continue;
+                }
+
+                if (ProbeBlocked(current, choice, id))
                 {
                     continue;
                 }
@@ -154,12 +164,29 @@ internal static class PlanSearch
             var tied = new List<Move>();
             bool exhausted = false;
             int rank = 0;
-            foreach (var candidate in candidates.OrderByDescending(static move => move.Screen.Key))
+            // При равной оценке первой проверяется цепочка с меньшим числом проб: лимит расходуется поровну.
+            foreach (var candidate in candidates.OrderByDescending(static move => move.Screen.Key)
+                .ThenBy(move => MovedChains(current, move.Choice).DefaultIfEmpty(0).Max(i => _probes[i])))
             {
+                string candidateId = string.Join(",", candidate.Choice);
+                bool fresh = !_simulated.ContainsKey(candidateId);
+                if (ProbeBlocked(current, candidate.Choice, candidateId))
+                {
+                    continue;
+                }
+
                 if (Simulate(candidate.Choice, best.U) is not PlanKey key)
                 {
                     exhausted = true;
                     break;
+                }
+
+                if (fresh)
+                {
+                    foreach (int i in MovedChains(current, candidate.Choice))
+                    {
+                        _probes[i]++;
+                    }
                 }
 
                 if (key.PreservesBaseline(baseline) && key.CompareTo(best) > 0)
@@ -180,6 +207,21 @@ internal static class PlanSearch
 
             return (exhausted ? null : SelectWinner(chains, current, tied), exhausted);
         }
+
+        // Новый (не из кеша) вариант запрещён, если лимит проб исчерпан у любой из двигаемых цепочек.
+        private bool ProbeBlocked(int[] current, int[] choice, string id)
+        {
+            if (_simulated.ContainsKey(id) || !MovedChains(current, choice).Any(i => _probes[i] >= chainProbeLimit))
+            {
+                return false;
+            }
+
+            ProbeBlockedLastMove = true;
+            return true;
+        }
+
+        private static IEnumerable<int> MovedChains(int[] current, int[] choice) =>
+            Enumerable.Range(0, choice.Length).Where(i => choice[i] != current[i]);
 
         private PlanScreen Screen(int[] choice, string id)
         {
@@ -203,9 +245,10 @@ internal static class PlanSearch
         int maxPasses,
         Func<int[], int, PlanKey>? simulateLimited = null,
         Func<int[], int[], bool>? canMove = null,
-        Func<int[], PlanFocus>? focus = null)
+        Func<int[], PlanFocus>? focus = null,
+        int chainProbeLimit = int.MaxValue)
     {
-        var search = new SearchState(simulate, screen, budget, simulateLimited, canMove);
+        var search = new SearchState(simulate, screen, budget, simulateLimited, canMove, chains.Count, chainProbeLimit);
         int[] current = new int[chains.Count];
         PlanKey baseline = search.Simulate(current) ?? default;
         PlanKey best = baseline;
@@ -246,7 +289,7 @@ internal static class PlanSearch
 
             if (winner is null)
             {
-                return Result("no-gain");
+                return Result(search.ProbeBlockedLastMove ? "probes" : "no-gain");
             }
         }
 
