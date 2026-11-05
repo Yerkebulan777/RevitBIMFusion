@@ -26,7 +26,7 @@ internal static class DimensionPlan
         int budget = DimensionThresholds.PlanMaxSimulations;
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
         // The full view is one interacting component until leader/repair reach proves smaller independent groups.
-        PlanResult result = viewBefore.U == 0 && viewBefore.C == 0 && viewBefore.R == 0
+        PlanResult result = viewBefore.U == 0 && viewBefore.C == 0
             ? new PlanResult(new int[chains.Count], viewBefore, viewBefore, "no text problems", 0, 0)
             : PlanSearch.FindBestAxisPositions(planChains, [],
                 choice => simulator.EvaluatePlan(all, choice, layout: true),

@@ -62,6 +62,8 @@ public sealed class LabelConstraintRepairTests
         Assert.False(result.Traces![1].LineFirst);
         Assert.Equal(0, result.Traces[1].SwappedWith);
         Assert.Equal(1, result.Traces[0].Probes);
+        Assert.Equal(2, result.Traces[1].Probes);
+        Assert.True(result.Traces[0].LineFirst);
     }
 
     [Fact]
@@ -72,9 +74,10 @@ public sealed class LabelConstraintRepairTests
         [OnlyAllow(labels[0], 0, 0.325), OnlyAllow(labels[1], -0.325, 0), OnlyAllow(labels[2], 0, -0.325)];
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
         Assert.Equal(2, result.Traces![0].SwappedWith);
-        Assert.True(result.Traces[0].Probes > 0);
-        Assert.True(result.Traces[2].Probes > 0);
-        Assert.True(result.Traces[2].LineFirst || LabelClassifier.FitsOnSegment(labels[2]));
+        Assert.Equal(1, result.Traces[0].Probes);
+        Assert.Equal(0, result.Traces[1].Probes);
+        Assert.Equal(3, result.Traces[2].Probes);
+        Assert.True(result.Traces[0].LineFirst);
         Assert.Equal(0, LabelLayoutTestKit.Run([Label(5, 0)]).Traces![0].Probes);
     }
 

@@ -218,7 +218,7 @@ internal static class PlanSearch
         }
 
         // План, шаг «Оси построением»: U/C запускают поиск; M только сравнивает его допустимые ходы.
-        if (baseline.U == 0 && baseline.C == 0 && baseline.R == 0)
+        if (baseline.U == 0 && baseline.C == 0)
         {
             return Result(baseline.IsClean ? "clean" : "no-text-conflict");
         }
@@ -226,13 +226,11 @@ internal static class PlanSearch
         for (int pass = 0; pass < maxPasses; pass++)
         {
             PlanFocus? problems = focus?.Invoke(current);
+            // Одиночные ходы проблемных линий и парные ходы по текстовым коллизиям оцениваются вместе: линия соседа часто лежит вне проблемного набора.
             var (winner, exhausted) = search.FindBestMove(chains, current, baseline, best, problems is null
                 ? EnumerateMoves(chains, pairs, current)
-                : EnumerateChainMoves(chains, problems.Chains, current));
-            if (problems is not null && winner is null && !exhausted)
-            {
-                (winner, exhausted) = search.FindBestMove(chains, current, baseline, best, problems.Collisions.SelectMany(pair => EnumeratePairMoves(chains, current, pair.A, pair.B)));
-            }
+                : EnumerateChainMoves(chains, problems.Chains, current)
+                    .Concat(problems.Collisions.SelectMany(pair => EnumeratePairMoves(chains, current, pair.A, pair.B))));
 
             if (winner is not null)
             {

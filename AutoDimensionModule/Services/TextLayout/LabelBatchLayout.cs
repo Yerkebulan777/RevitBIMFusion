@@ -2,7 +2,7 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Services.TextLayout;
 
-internal static class LabelBatchLayout
+internal static partial class LabelBatchLayout
 {
     private readonly record struct StackColumn(LabelCandidate Locked, int MaxRow, int LockedIndex);
 
@@ -675,7 +675,7 @@ internal static class LabelBatchLayout
         }
 
         // Длинный текст при коллизии на линии сначала просит подвинуться соседний текст и только потом уходит в ряд.
-        bool neighborPending = LabelClassifier.FitsOnSegment(batch.Labels[i]);
+        bool neighborPending = edge is null && LabelClassifier.FitsOnSegment(batch.Labels[i]);
         foreach (LabelCandidate candidate in EnumeratePlacementCandidates(batch, i))
         {
             if (neighborPending && candidate.Row != 0)
@@ -795,180 +795,9 @@ internal static class LabelBatchLayout
         return candidates;
     }
 
-    private static bool TrySwapColumn(Batch batch, int i, PlanXyIndex placed)
-    {
-        int group = batch.Roles[i].StackGroupId;
-        if (group == 0
-            || !batch.StackColumns.TryGetValue(group, out StackColumn column)
-            || column.Locked.Row < 1
-            || column.MaxRow != column.Locked.Row
-            || column.MaxRow >= LabelLayoutConfig.MaxRows
-            || EnumerateColumnCandidates(batch, i).Any(candidate => IsCandidateFree(batch, i, candidate, placed)))
-        {
-            return false;
-        }
-
-        int j = column.LockedIndex;
-        LabelCandidate old = column.Locked;
-        placed.Remove(j);
-        foreach (LabelCandidate near in CanSwapNearColumn(batch.Labels[i], old))
-        {
-            LabelCandidate far = LabelCandidates.CreateColumnCandidate(batch.Labels[j], near, old.Row + 1);
-            if (near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom || !IsCandidateFree(batch, i, near, placed))
-            {
-                continue;
-            }
-
-            placed.Add(i, near.Envelope);
-            batch.Placements[i] = near;
-            if (IsCandidateFree(batch, j, far, placed))
-            {
-                placed.Add(j, far.Envelope);
-                batch.Placements[j] = far;
-                batch.StackColumns[group] = new StackColumn(near, far.Row, i);
-                batch.Traces[i].SwappedWith = j;
-                batch.Traces[j].SwappedWith = i;
-                return true;
-            }
-
-            placed.Remove(i);
-            batch.Placements[i] = null;
-        }
-
-        placed.Add(j, old.Envelope);
-        return false;
-    }
-
-    private static IEnumerable<LabelCandidate> CanSwapNearColumn(LayoutLabel label, LabelCandidate locked) =>
-        LabelLayoutConfig.UsesHerringbone(label.CharCount)
-            ? LabelCandidates.EnumerateHerringboneCandidates(label, locked, locked.Row)
-            : [LabelCandidates.CreateColumnCandidate(label, locked, locked.Row)];
-
     private static bool IsCandidateFree(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
     {
         return IsObstacleClear(batch, i, candidate) && FindPlacedBlocker(batch, candidate, placed) < 0;
-    }
-
-    private static bool TryRepairPlacement(Batch batch, int i, PlanXyIndex placed, bool lineOnly = false)
-    {
-        var alternatives = new Dictionary<int, List<LabelCandidate>>();
-        var moves = new List<(LabelCandidate Candidate, int OwnStep, int Blocker, LabelCandidate Alternative, int BlockerStep)>();
-        int ownSteps = 0;
-        foreach (LabelCandidate candidate in EnumeratePlacementCandidates(batch, i, cache: false))
-        {
-            if ((lineOnly && candidate.Row != 0) || !IsObstacleClear(batch, i, candidate))
-            {
-                continue;
-            }
-
-            int blocker = FindPlacedBlocker(batch, candidate, placed);
-            if (blocker < 0 || batch.Placements[blocker] is null || HasPlacedDependents(batch, blocker)
-                || FindPlacedBlocker(batch, candidate, placed, blocker) >= 0)
-            {
-                continue;
-            }
-
-            if (!alternatives.TryGetValue(blocker, out List<LabelCandidate>? options))
-            {
-                alternatives.Add(blocker, options = FindBlockerAlternatives(batch, blocker, placed));
-            }
-
-            for (int step = 0; step < options.Count; step++)
-            {
-                if (!LabelGeometry.Conflicts(candidate, options[step]))
-                {
-                    moves.Add((candidate, ownSteps, blocker, options[step], step));
-                }
-            }
-
-            ownSteps++;
-        }
-
-        // Подпись с меньшим числом проб двигается первой, пока счётчики не сравняются; дальше — поочерёдно.
-        int ownProbes = batch.Traces[i].Probes;
-        foreach (var move in moves
-            .OrderBy(move => Math.Max(ownProbes + move.OwnStep, batch.Traces[move.Blocker].Probes + move.BlockerStep))
-            .ThenBy(static move => move.OwnStep + move.BlockerStep)
-            .ThenBy(static move => move.OwnStep))
-        {
-            LabelCandidate old = batch.Placements[move.Blocker]!;
-            batch.Placements[move.Blocker] = move.Alternative;
-            bool valid = HasNeighborGap(batch, i, move.Candidate);
-            for (int j = 0; valid && j < batch.Labels.Count; j++)
-            {
-                if (batch.Roles[j].LineNeighborIndex == move.Blocker && batch.Placements[j] is { } neighbor)
-                {
-                    valid = HasNeighborGap(batch, j, neighbor);
-                }
-            }
-
-            if (!valid)
-            {
-                batch.Placements[move.Blocker] = old;
-                continue;
-            }
-
-            placed.Remove(move.Blocker);
-            placed.Add(move.Blocker, move.Alternative.Envelope);
-            batch.Placements[i] = move.Candidate;
-            int group = batch.Roles[move.Blocker].StackGroupId;
-            if (group != 0)
-            {
-                batch.StackColumns[group] = new StackColumn(move.Alternative, move.Alternative.Row, move.Blocker);
-            }
-
-            batch.Traces[i].SwappedWith = move.Blocker;
-            batch.Traces[move.Blocker].SwappedWith = i;
-            batch.Traces[i].Probes += move.OwnStep + 1;
-            batch.Traces[move.Blocker].Probes += move.BlockerStep + 1;
-            return true;
-        }
-
-        batch.Traces[i].Probes += ownSteps;
-        foreach (KeyValuePair<int, List<LabelCandidate>> options in alternatives)
-        {
-            batch.Traces[options.Key].Probes += options.Value.Count;
-        }
-
-        return false;
-    }
-
-    private static List<LabelCandidate> FindBlockerAlternatives(Batch batch, int blocker, PlanXyIndex placed)
-    {
-        string current = batch.Placements[blocker]!.CandidateKey;
-        var options = new List<LabelCandidate>();
-        foreach (LabelCandidate alternative in EnumeratePlacementCandidates(batch, blocker, cache: false))
-        {
-            if (alternative.CandidateKey != current && IsObstacleClear(batch, blocker, alternative)
-                && HasNeighborGap(batch, blocker, alternative)
-                && FindPlacedBlocker(batch, alternative, placed, blocker) < 0)
-            {
-                options.Add(alternative);
-            }
-        }
-
-        return options;
-    }
-
-    private static bool HasPlacedDependents(Batch batch, int i)
-    {
-        int group = batch.Roles[i].StackGroupId;
-        for (int j = 0; j < batch.Labels.Count; j++)
-        {
-            if (j == i || batch.Placements[j] is null)
-            {
-                continue;
-            }
-
-            if ((group != 0 && batch.Roles[j].StackGroupId == group)
-                || batch.Roles[i].GroupPartnerIndex == j
-                || (batch.EdgeAnchors.TryGetValue(j, out int[]? anchors) && anchors.Contains(i)))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static bool HasNeighborGap(Batch batch, int i, LabelCandidate candidate) =>
