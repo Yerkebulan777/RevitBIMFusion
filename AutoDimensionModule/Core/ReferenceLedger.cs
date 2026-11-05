@@ -1,5 +1,6 @@
 using System.Globalization;
 using AutoDimensionModule.Models;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
@@ -753,7 +754,7 @@ internal static class ReferenceLedger
         }
 
         HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
-        HashSet<long>[] rooms = [.. lines.Select(static line => line.Rooms.Concat(line.EnteredRooms).Select(static room => (long)room.Id.IntegerValue).ToHashSet())];
+        HashSet<long>[] rooms = [.. lines.Select(static line => line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)).ToHashSet())];
         var sharedPairs = new Dictionary<(int, int), bool>();
         var counts = new int[faces.Count];
         var partnerSets = new HashSet<int>?[faces.Count];

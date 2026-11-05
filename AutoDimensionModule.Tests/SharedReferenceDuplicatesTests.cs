@@ -9,6 +9,8 @@ public class SharedReferenceDuplicatesTests
 {
     private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
+    private static RoomRef Room(long id) => new(new ElementId(id), 0, XYZ.Zero);
+
     [Theory]
     [InlineData(0, false, false, 3000, 1)]
     [InlineData(90, false, false, 3000, 1)]
@@ -74,7 +76,7 @@ public class SharedReferenceDuplicatesTests
     }
 
     [Fact]
-    public void SameFaceWithoutSharedElementIsNotADuplicate()
+    public void SameFaceWithoutSharedElementOrRoomIsNotADuplicate()
     {
         (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
             [[1], [2]],
@@ -83,6 +85,45 @@ public class SharedReferenceDuplicatesTests
         Assert.Equal([0, 0], counts);
         Assert.Empty(partners[0]);
         Assert.Empty(partners[1]);
+    }
+
+    [Fact]
+    public void SharedFaceOnSharedRoomCountsWithoutSharedElement()
+    {
+        DimLine first = TestLine with { Rooms = [Room(10)] };
+        DimLine second = TestLine with { Rooms = [Room(10)] };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [2]], [["face"], ["face"]], [first, second]);
+
+        Assert.Equal([1, 1], result.Counts);
+        Assert.Equal([1], result.Partners[0]);
+        Assert.Equal([0], result.Partners[1]);
+    }
+
+    [Fact]
+    public void SharedFaceOnEnteredRoomCountsWithoutSharedElement()
+    {
+        DimLine first = TestLine with { EnteredRooms = [Room(10)] };
+        DimLine second = TestLine with { Rooms = [Room(10)] };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [2]], [["face"], ["face"]], [first, second]);
+
+        Assert.Equal([1, 1], result.Counts);
+        Assert.Equal([1], result.Partners[0]);
+        Assert.Equal([0], result.Partners[1]);
+    }
+
+    [Fact]
+    public void SharedRoomWithoutSharedFaceIsNotADuplicate()
+    {
+        DimLine first = TestLine with { Rooms = [Room(10)] };
+        DimLine second = TestLine with { Rooms = [Room(10)] };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [2]], [["face-a"], ["face-b"]], [first, second]);
+
+        Assert.Equal([0, 0], result.Counts);
+        Assert.Empty(result.Partners[0]);
+        Assert.Empty(result.Partners[1]);
     }
 
     [Fact]
