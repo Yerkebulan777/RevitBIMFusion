@@ -25,10 +25,12 @@ internal static class ReferenceLedger
     private readonly record struct SegmentCandidate(int Chain, int Start, int End);
 
     private const double TrimTailMm = 100;
+    private const double MinimumComparableOverlapMm = 30;
 
     private static bool AreComparableChains(ChainFact first, ChainFact second)
     {
-        if (!DimensionAnalysis.AreNeighboringChains(first, second))
+        if (!DimensionAnalysis.AreNeighboringChains(first, second)
+            || Math.Min(first.AlongMaxMm, second.AlongMaxMm) - Math.Max(first.AlongMinMm, second.AlongMinMm) <= MinimumComparableOverlapMm)
         {
             return false;
         }

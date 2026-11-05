@@ -248,6 +248,25 @@ public class ReferenceLedgerRulesTests
         Assert.Equal(new LedgerOwner(2, 1), owners[0][1]);
     }
 
+    [Theory]
+    [InlineData(30, false)]
+    [InlineData(30.001, true)]
+    public void LedgerOwnershipRequiresMoreThanThirtyMillimetresOfOverlap(double overlapMm, bool gives)
+    {
+        ChainFact lower = Chain(0, 0, 10, 1, BoundaryWeight.Brickwork, 0, 10, 20, overlapMm) with
+        {
+            ReferenceElementIds = [1],
+        };
+        ChainFact higher = Better(Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 10, 20, overlapMm)) with
+        {
+            ReferenceElementIds = [1],
+        };
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([lower, higher]);
+
+        Assert.Equal(gives, owners[0].Any(static owner => owner is not null));
+    }
+
     [Fact]
     public void SharedRoomAllowsLedgerOwnershipWithoutSharedElement()
     {
