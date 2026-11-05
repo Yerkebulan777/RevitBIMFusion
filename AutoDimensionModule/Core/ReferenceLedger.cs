@@ -45,7 +45,7 @@ internal static class ReferenceLedger
     private static bool HasComparableOverlap(DimLine first, DimLine second)
     {
         (double alongMin, double alongMax, _) = second.ProjectInto(first);
-        return UnitManager.FootToMm(Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin)) > MinimumComparableOverlapMm;
+        return UnitManager.FootToMm(Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin), 9) > MinimumComparableOverlapMm;
     }
 
     internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
