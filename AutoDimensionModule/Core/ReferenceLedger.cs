@@ -753,6 +753,7 @@ internal static class ReferenceLedger
         }
 
         HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
+        HashSet<long>[] rooms = [.. lines.Select(static line => line.Rooms.Concat(line.EnteredRooms).Select(static room => (long)room.Id.IntegerValue).ToHashSet())];
         var sharedPairs = new Dictionary<(int, int), bool>();
         var counts = new int[faces.Count];
         var partnerSets = new HashSet<int>?[faces.Count];
@@ -790,7 +791,8 @@ internal static class ReferenceLedger
             var pair = i < other ? (i, other) : (other, i);
             if (!sharedPairs.TryGetValue(pair, out bool shared))
             {
-                shared = DimensionAnalysis.AreNeighboringChains(lines[i], lines[other]) && sets[i].Overlaps(sets[other]);
+                shared = DimensionAnalysis.AreNeighboringChains(lines[i], lines[other])
+                    && (sets[i].Overlaps(sets[other]) || rooms[i].Overlaps(rooms[other]));
                 sharedPairs.Add(pair, shared);
             }
 
