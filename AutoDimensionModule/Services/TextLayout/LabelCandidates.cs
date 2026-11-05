@@ -258,7 +258,7 @@ internal static class LabelCandidates
 
     private static void AddRaisedSlots(List<Slot> slots, AlongDirection directions, int side)
     {
-        for (int row = 1; row <= LabelLayoutConfig.MaxRows; row++)
+        for (int row = 1; row <= LabelLayoutConfig.MaxStandaloneRows; row++)
         {
             AddRowSlots(slots, directions, row, LabelLayoutConfig.MaxAlongSteps, side);
         }

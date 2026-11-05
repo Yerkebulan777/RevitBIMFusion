@@ -113,7 +113,7 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
         }
         foreach (int side in new[] { 1, -1 })
         {
-            for (int row = 1; row <= 5; row++)
+            for (int row = 1; row <= 3; row++)
             {
                 for (int step = 1; step <= 5; step++)
                 {

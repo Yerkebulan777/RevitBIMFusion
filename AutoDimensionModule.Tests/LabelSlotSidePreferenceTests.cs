@@ -43,14 +43,14 @@ public sealed class LabelSlotSidePreferenceTests
     }
 
     [Fact]
-    public void OwnFarStepBeatsOppositeNearStepInFartherRow()
+    public void OwnFarStepBeatsOppositeLastRowInFartherRing()
     {
         LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
-        LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxRows && c.Step == 1 && c.AlongShift > 0);
+        LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxStandaloneRows && c.Step == LabelLayoutConfig.MaxAlongSteps - 1 && c.AlongShift > 0);
         Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeHigh) < 0);
     }
 

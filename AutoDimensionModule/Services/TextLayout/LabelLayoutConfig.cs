@@ -57,9 +57,13 @@ internal static class LabelLayoutConfig
     internal static double CalculateSpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
     internal const int MaxAlongSteps = 5;
+    // Предел рядов столбика, ёлочки, TryBeside и мест края группы (CollectEdgeSlots).
     internal const int MaxRows = 5;
+    // Предел рядов самостоятельного места (AddRaisedSlots); первая подпись столбика тоже выбирается в нём.
+    internal const int MaxStandaloneRows = 3;
 
     internal const int EdgeAlongSteps = 5;
+    // Только порядок перебора рядов края группы (ближние 1…3, затем дальние), не предел.
     internal const int EdgeNearRows = 3;
     internal const int EdgeLineSteps = 3;
 
