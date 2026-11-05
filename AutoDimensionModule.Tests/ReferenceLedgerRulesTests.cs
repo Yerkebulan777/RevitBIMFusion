@@ -250,6 +250,7 @@ public class ReferenceLedgerRulesTests
 
     [Theory]
     [InlineData(30, false)]
+    [InlineData(30.0000000001, true)]
     [InlineData(30.001, true)]
     public void LedgerOwnershipRequiresMoreThanThirtyMillimetresOfOverlap(double overlapMm, bool gives)
     {

@@ -45,7 +45,7 @@ internal static class ReferenceLedger
     private static bool HasComparableOverlap(DimLine first, DimLine second)
     {
         (double alongMin, double alongMax, _) = second.ProjectInto(first);
-        return UnitManager.FootToMm(Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin), 9) > MinimumComparableOverlapMm;
+        return Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin) > UnitManager.MmToFoot(MinimumComparableOverlapMm);
     }
 
     internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
@@ -779,7 +779,7 @@ internal static class ReferenceLedger
         }
 
         HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
-        HashSet<long>[] rooms = [.. lines.Select(static line => line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)).ToHashSet())];
+        HashSet<long>[] rooms = [.. lines.Select(static line => new HashSet<long>(line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id))))];
         var sharedPairs = new Dictionary<(int, int), bool>();
         var counts = new int[faces.Count];
         var partnerSets = new HashSet<int>?[faces.Count];

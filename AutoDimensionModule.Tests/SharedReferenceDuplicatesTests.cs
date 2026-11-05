@@ -40,13 +40,13 @@ public class SharedReferenceDuplicatesTests
 
     [Theory]
     [InlineData(30, false)]
+    [InlineData(30.0000000001, true)]
     [InlineData(30.001, true)]
     public void Stage12RequiresMoreThanThirtyMillimetresOfOverlap(double overlapMm, bool gives)
     {
-        double overlap = RevitUtils.Helpers.UnitManager.MmToFoot(overlapMm);
-        DimLine second = TestLine with { AlongMin = TestLine.AlongMax - overlap, AlongMax = TestLine.AlongMax + 1 };
+        DimLine first = TestLine with { AlongMax = RevitUtils.Helpers.UnitManager.MmToFoot(overlapMm) };
 
-        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["face"], ["face"]], [TestLine, second]);
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["face"], ["face"]], [first, first]);
 
         Assert.Equal(gives ? [1, 1] : [0, 0], result.Counts);
     }
