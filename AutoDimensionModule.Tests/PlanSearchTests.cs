@@ -63,14 +63,45 @@ public class PlanSearchTests
     }
 
     [Fact]
-    public void CandidateZonesRespectAxisOrientationAndDistance()
+    public void FocusMovesOnlyTheProblemLineWhenThatSolvesIt()
     {
-        XyBox horizontal = PlanGroups.CreateZone(1, 0, 0, 1000, 0, 300);
-        XyBox vertical = PlanGroups.CreateZone(0, 1, 0, 1000, -300, 0);
-        XyBox far = PlanGroups.CreateZone(1, 0, 0, 1000, 5000, 5300);
-        Assert.Equal(new XyBox(0, 0, 300, 1000), vertical);
-        Assert.True(horizontal.Overlaps(vertical));
-        Assert.False(horizontal.Overlaps(far));
+        var simulated = new List<string>();
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250), Chain(3, 0, 250)], [],
+            choice => { simulated.Add(string.Join(",", choice)); return new PlanKey(choice[0] == 1 ? 0 : 1, 0, 1, 0); },
+            _ => default, 100, 5, focus: current => current[0] == 0 ? new PlanFocus([0], [(0, 1)]) : PlanFocus.Empty);
+        Assert.Equal([1, 0, 0], result.Choice);
+        Assert.Equal(["0,0,0", "1,0,0"], simulated);
+    }
+
+    [Fact]
+    public void FocusTriesTextPairOnlyAfterOwnLineFails()
+    {
+        var simulated = new List<string>();
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250), Chain(3, 0, 250)], [],
+            choice => { simulated.Add(string.Join(",", choice)); return new PlanKey(choice is [1, 1, 0] ? 0 : 1, 0, 1, 0); },
+            _ => default, 100, 1, focus: _ => new PlanFocus([0], [(0, 1)]));
+        Assert.Equal([1, 1, 0], result.Choice);
+        Assert.Equal(["0,0,0", "1,0,0", "0,1,0", "1,1,0"], simulated);
+    }
+
+    [Fact]
+    public void ObstacleProblemNeverMovesAnotherLine()
+    {
+        var simulated = new List<string>();
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250)], [],
+            choice => { simulated.Add(string.Join(",", choice)); return new PlanKey(1, 0, 1, 0); },
+            _ => default, 100, 5, focus: _ => new PlanFocus([0], []));
+        Assert.Equal("no-gain", result.Stop);
+        Assert.Equal(["0,0", "1,0"], simulated);
+    }
+
+    [Fact]
+    public void LineFirstDebtStartsSearchAndOutranksDisplacement()
+    {
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250)], [],
+            choice => choice[0] == 0 ? new PlanKey(0, 0, 1, 0) { R = 1 } : new PlanKey(0, 0, 1, 0, M: 5),
+            _ => default, 100, 5, focus: _ => new PlanFocus([0], []));
+        Assert.Equal([1], result.Choice);
     }
 
     [Fact]

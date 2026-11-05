@@ -310,7 +310,7 @@ internal sealed class DimensionTextLayoutSession(
             }));
         }
 
-        return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: {place}{neighbors}{swap}; rejected: obstacle {trace.ByObstacle}, text {trace.ByPlaced} (own chain {trace.ByPlaced - trace.ByOtherChain}, other chains {trace.ByOtherChain}){rejected}";
+        return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: {place}{neighbors}{swap}; rejected: obstacle {trace.ByObstacle}, text {trace.ByPlaced} (own chain {trace.ByPlaced - trace.ByOtherChain}, other chains {trace.ByOtherChain}), probes {trace.Probes}{rejected}";
     }
 
     private string FormatNumber(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";

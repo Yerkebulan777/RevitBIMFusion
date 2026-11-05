@@ -320,7 +320,6 @@ public sealed class PlanEvaluationTests
         ChainFact dense = Fact(1, -500, 0, 1000, 2000, 4000) with { Labels = [new LabelFact(10000, 250, false)] };
         ChainFact sparse = Fact(2, 500, -500, 1000, 2000, 4500) with { Labels = [new LabelFact(10, 250, false)] };
         var evaluation = new PlanEvaluation([Prepared(dense, [-500]), Prepared(sparse, [500, 5000])], PrepareLabels);
-        Assert.True(evaluation.GetMaximumLabelWidthMm(0) > 0);
         evaluation.EvaluatePlan([0, 1], [0, 0], false);
         int baselineLabels = evaluation.LastLabels;
         evaluation.EvaluatePlan([0, 1], [0, 1], false);
@@ -468,9 +467,11 @@ public sealed class PlanEvaluationTests
         ConflictReport original = evaluation.LastConflicts;
         string[] blocked = evaluation.LastBlocked;
         var pairs = evaluation.LastBlockedPairs;
+        PlanFocus focus = evaluation.LastFocus;
         int labels = evaluation.LastLabels;
         evaluation.EvaluatePlan([0], [1], true);
         PlanKey reused = evaluation.EvaluatePlan([1], [0], true);
+        Assert.Same(focus, evaluation.LastFocus);
         Assert.Equal(2, evaluation.LayoutEvaluations);
         Assert.Equal(1, evaluation.LayoutCacheHits);
         Assert.Equal(baseline, reused);
@@ -530,6 +531,38 @@ public sealed class PlanEvaluationTests
         Assert.Equal(full.Baseline, aborted.Baseline);
         Assert.Equal(full.Choice, aborted.Choice);
         Assert.Equal(full.Key, aborted.Key);
+    }
+
+    [Fact]
+    public void FocusSolvesObstacleProblemWithOwnLineAndFewerStatesThanFullEnumeration()
+    {
+        var wall = new LabelObstacles([new LabelObstacle(LabelQuad.FromBox(new XyBox(-10, -10, 10, 10)), "wall")]);
+        PlanEvaluation.Chain[] prepared =
+        [
+            Prepared(Fact(1, 0, 0, 1000), [0, 10000], wall),
+            Prepared(Fact(2, 200000, 0, 1000), [200000, 200250, 200500, 200750, 201000]),
+            Prepared(Fact(3, 400000, 0, 1000), [400000, 400250, 400500, 400750, 401000]),
+        ];
+        List<LayoutLabel> PrepareLabels(ChainFact fact, LabelMetrics _, LabelPoint __)
+        {
+            var point = new LabelPoint(UnitManager.MmToFoot(500), UnitManager.MmToFoot(fact.PerpMm));
+            return [new LayoutLabel(0, 0, 0, 0.7, point, point, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1)];
+        }
+
+        PlanChain[] chains = [.. prepared.Select((chain, i) => new PlanChain(i + 1, chain.AxesMm, 100) { Score = i })];
+        int[] all = [0, 1, 2];
+        var evaluation = new PlanEvaluation(prepared, PrepareLabels);
+        PlanResult focused = PlanSearch.FindBestAxisPositions(chains, [],
+            choice => evaluation.EvaluatePlan(all, choice, true), _ => default, 100, 3,
+            focus: choice => evaluation.FindFocus(all, choice));
+        PlanFocus first = new PlanEvaluation(prepared, PrepareLabels).FindFocus(all, [0, 0, 0]);
+        PlanResult exhaustive = PlanSearch.FindBestAxisPositions(chains, [],
+            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan(all, choice, true), _ => default, 100, 3);
+        Assert.Equal([0], first.Chains);
+        Assert.Empty(first.Collisions);
+        Assert.Equal([1, 0, 0], focused.Choice);
+        Assert.Equal(exhaustive.Key, focused.Key);
+        Assert.True(focused.Simulations < exhaustive.Simulations, $"{focused.Simulations} vs {exhaustive.Simulations}");
     }
 
     [Fact]

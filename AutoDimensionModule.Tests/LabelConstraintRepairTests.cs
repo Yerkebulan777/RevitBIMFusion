@@ -46,6 +46,39 @@ public sealed class LabelConstraintRepairTests
     }
 
     [Fact]
+    public void BlockedFitAsksNeighborTextToMoveBeforeLeavingItsLine()
+    {
+        // Подпись 0 ставится первой; раньше подпись 1 сразу ушла бы в свободный ряд, не трогая соседа.
+        LayoutLabel[] labels = [Label(0, 0), Label(1, 0)];
+        LabelPoint row = LabelCandidates.BuildCandidates(labels[1], new LabelRole(LabelKind.Fit, AlongDirection.None))
+            .First(static candidate => candidate.Row == 1).Position;
+        IReadOnlyList<LabelQuad>[] obstacles = [OnlyAllow(labels[0], 0, 0.325), OnlyAllowPoints(labels[1], new LabelPoint(0, 0), row)];
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelLayoutTestKit.AssertClear(result);
+        Assert.Equal(0.325, result.Placements[0]!.Position.X, 8);
+        Assert.Equal(0, result.Placements[1]!.Position.X, 8);
+        Assert.Equal(0, result.Placements[1]!.Row);
+        Assert.False(result.Traces![1].LineFirst);
+        Assert.Equal(0, result.Traces[1].SwappedWith);
+        Assert.Equal(1, result.Traces[0].Probes);
+    }
+
+    [Fact]
+    public void RepairCountsProbesOnBothCollidingTextsOnly()
+    {
+        LayoutLabel[] labels = [Label(0, 0), Label(1, -0.325), Label(2, 0)];
+        IReadOnlyList<LabelQuad>[] obstacles =
+        [OnlyAllow(labels[0], 0, 0.325), OnlyAllow(labels[1], -0.325, 0), OnlyAllow(labels[2], 0, -0.325)];
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
+        Assert.Equal(2, result.Traces![0].SwappedWith);
+        Assert.True(result.Traces[0].Probes > 0);
+        Assert.True(result.Traces[2].Probes > 0);
+        Assert.True(result.Traces[2].LineFirst || LabelClassifier.FitsOnSegment(labels[2]));
+        Assert.Equal(0, LabelLayoutTestKit.Run([Label(5, 0)]).Traces![0].Probes);
+    }
+
+    [Fact]
     public void RepairIsDeterministicWhenInputOrderIsReversed()
     {
         LayoutLabel[] labels = [Label(0, 0), Label(1, -0.325), Label(2, 0)];

@@ -24,7 +24,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         };
     }
 
-    private sealed record CachedView(PlanKey Key, int Labels, string[] Blocked, (int Chain, int Blocker)[] BlockedPairs, ConflictReport Conflicts,
+    private sealed record CachedView(PlanKey Key, int Labels, string[] Blocked, (int Chain, int Blocker)[] BlockedPairs, PlanFocus Focus, ConflictReport Conflicts,
         (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout);
     private const int CachedViewCount = 2;
 
@@ -62,6 +62,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal string[] LastBlocked { get; private set; } = [];
 
     internal (int Chain, int Blocker)[] LastBlockedPairs { get; private set; } = [];
+
+    internal PlanFocus LastFocus { get; private set; } = PlanFocus.Empty;
 
     internal ConflictReport LastConflicts { get; private set; } = ConflictReport.Empty;
 
@@ -104,8 +106,11 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     internal PlanMeasure[] FindLostMeasures(int[] axes) => PlanCoverage.FindLostMeasures(R0, PlanCoverage.CollectMeasuredPairs(GetFacts(chains, axes)));
 
-    internal double GetMaximumLabelWidthMm(int index) =>
-        GetLabelsAtAxis(index, 0).Select(static label => UnitManager.FootToMm(label.Width)).DefaultIfEmpty().Max();
+    internal PlanFocus FindFocus(int[] group, int[] choice)
+    {
+        _ = EvaluatePlan(group, choice, layout: true);
+        return LastFocus;
+    }
 
     internal PlanScreen ScreenPlan(int[] group, int[] choice)
     {
@@ -206,9 +211,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int conflicts = LastConflicts.Pairs.Length;
 
         _conflicts.Stop();
-        PlanKey key = geometry with { U = unresolved, C = conflicts, M = shift };
+        PlanKey key = geometry with { U = unresolved, C = conflicts, M = shift, R = traces?.Count(static trace => trace.LineFirst) ?? 0 };
         if (layout)
         {
+            LastFocus = BuildFocus(placements, traces, ownerIndex, conflicts == 0 ? [] : LabelGeometry.FindConflictPairs(final, hits));
             CacheLayout(id, key);
         }
 
@@ -225,6 +231,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         LastLabels = cached.Labels;
         LastBlocked = cached.Blocked;
         LastBlockedPairs = cached.BlockedPairs;
+        LastFocus = cached.Focus;
         LastConflicts = cached.Conflicts;
         LastLayout = cached.Layout;
         LayoutCacheHits++;
@@ -238,8 +245,33 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             _ = _views.Remove(_viewOrder.Dequeue());
         }
 
-        _views.Add(id, new CachedView(key, LastLabels, LastBlocked, LastBlockedPairs, LastConflicts, LastLayout));
+        _views.Add(id, new CachedView(key, LastLabels, LastBlocked, LastBlockedPairs, LastFocus, LastConflicts, LastLayout));
         _viewOrder.Enqueue(id);
+    }
+
+    private PlanFocus BuildFocus(LabelCandidate?[] placements, IReadOnlyList<LabelTrace>? traces, List<int> owner, List<(int A, int B)> conflicts)
+    {
+        var problems = new SortedSet<int>();
+        for (int i = 0; i < placements.Length; i++)
+        {
+            if (placements[i] is null || traces is not null && traces[i].LineFirst)
+            {
+                _ = problems.Add(owner[i]);
+            }
+        }
+
+        var collisions = new SortedSet<(int A, int B)>(LastBlockedPairs.Select(static pair => (Math.Min(pair.Chain, pair.Blocker), Math.Max(pair.Chain, pair.Blocker))));
+        foreach ((int a, int b) in conflicts)
+        {
+            _ = problems.Add(owner[a]);
+            if (b >= 0 && owner[a] != owner[b])
+            {
+                _ = problems.Add(owner[b]);
+                _ = collisions.Add((Math.Min(owner[a], owner[b]), Math.Max(owner[a], owner[b])));
+            }
+        }
+
+        return new PlanFocus([.. problems], [.. collisions]);
     }
 
     private int[] ResolveAxes(int[] group, int[] choice)

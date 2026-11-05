@@ -176,6 +176,10 @@ internal sealed class LabelTrace
     internal int ByOtherChain;
     internal int SwappedWith = -1;
     internal int Rank = -1;
+    // Пробы только в коллизиях текст-текст: стены и колонны очередь подписей не уравнивают.
+    internal int Probes;
+    // Подпись решена соседним текстом или рядом раньше, чем проверен сдвиг своей линии.
+    internal bool LineFirst;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
     internal List<(LabelCandidate Candidate, int Blocker)>? Slots;
 
@@ -196,6 +200,7 @@ internal sealed class LabelTrace
         else
         {
             ByPlaced++;
+            Probes++;
             ByOtherChain += otherChain ? 1 : 0;
         }
 

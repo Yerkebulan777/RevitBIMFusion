@@ -6,11 +6,13 @@ internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0
 {
     internal bool HasDepthViolation { get; init; }
     internal bool HasNewDuplicates { get; init; }
+    // Подписи, решённые соседним текстом или рядом: сдвиг своей линии проверяется раньше и при равных U/C/X/D важнее M.
+    internal int R { get; init; }
 
     internal bool IsClean => !HasDepthViolation && U == 0 && C == 0 && X == 0 && D == 1;
 
     public int CompareTo(PlanKey other) =>
-        (other.U, other.C, other.X, D, other.M).CompareTo((U, C, X, other.D, M));
+        (other.U, other.C, other.X, D, other.R, other.M).CompareTo((U, C, X, other.D, R, M));
 
     internal bool DuplicatesNoWorseThan(PlanKey baseline) => !HasNewDuplicates && D >= baseline.D;
 
@@ -23,6 +25,12 @@ internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm
 }
 
 internal readonly record struct PlanScreen(PlanKey Key, bool ExactGeometry);
+
+// Chains двигают свою линию; Collisions — пары цепочек с коллизией текст-текст, стены и колонны в них не входят.
+internal sealed record PlanFocus(int[] Chains, (int A, int B)[] Collisions)
+{
+    internal static readonly PlanFocus Empty = new([], []);
+}
 
 internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, string Stop, int Simulations, int Screens, int Pruned = 0, int WinnerRank = -1);
 
@@ -90,17 +98,6 @@ internal static class PlanCoverage
             .ThenBy(static measure => measure.AlongA)
             .ThenBy(static measure => measure.HostA)
             .ThenBy(static measure => measure.AlongB)];
-}
-
-internal static class PlanGroups
-{
-    internal static XyBox CreateZone(double dx, double dy, double alongMin, double alongMax, double perpMin, double perpMax)
-    {
-        double[] xs = [.. new[] { alongMin, alongMax }.SelectMany(a => new[] { perpMin, perpMax }.Select(p => (a * dx) - (p * dy)))];
-        double[] ys = [.. new[] { alongMin, alongMax }.SelectMany(a => new[] { perpMin, perpMax }.Select(p => (a * dy) + (p * dx)))];
-        return new XyBox(xs.Min(), ys.Min(), xs.Max(), ys.Max());
-    }
-
 }
 
 internal static class PlanSearch
@@ -205,7 +202,8 @@ internal static class PlanSearch
         int budget,
         int maxPasses,
         Func<int[], int, PlanKey>? simulateLimited = null,
-        Func<int[], int[], bool>? canMove = null)
+        Func<int[], int[], bool>? canMove = null,
+        Func<int[], PlanFocus>? focus = null)
     {
         var search = new SearchState(simulate, screen, budget, simulateLimited, canMove);
         int[] current = new int[chains.Count];
@@ -220,14 +218,22 @@ internal static class PlanSearch
         }
 
         // План, шаг «Оси построением»: U/C запускают поиск; M только сравнивает его допустимые ходы.
-        if (baseline.U == 0 && baseline.C == 0)
+        if (baseline.U == 0 && baseline.C == 0 && baseline.R == 0)
         {
             return Result(baseline.IsClean ? "clean" : "no-text-conflict");
         }
 
         for (int pass = 0; pass < maxPasses; pass++)
         {
-            var (winner, exhausted) = search.FindBestMove(chains, current, baseline, best, EnumerateMoves(chains, pairs, current));
+            PlanFocus? problems = focus?.Invoke(current);
+            var (winner, exhausted) = search.FindBestMove(chains, current, baseline, best, problems is null
+                ? EnumerateMoves(chains, pairs, current)
+                : EnumerateChainMoves(chains, problems.Chains, current));
+            if (problems is not null && winner is null && !exhausted)
+            {
+                (winner, exhausted) = search.FindBestMove(chains, current, baseline, best, problems.Collisions.SelectMany(pair => EnumeratePairMoves(chains, current, pair.A, pair.B)));
+            }
+
             if (winner is not null)
             {
                 current = winner.Choice;
@@ -272,15 +278,9 @@ internal static class PlanSearch
     private static IEnumerable<int[]> EnumerateMoves(
         IReadOnlyList<PlanChain> chains, IReadOnlyList<(int A, int B)> pairs, int[] current)
     {
-        for (int i = 0; i < chains.Count; i++)
+        foreach (int[] choice in EnumerateChainMoves(chains, Enumerable.Range(0, chains.Count), current))
         {
-            for (int axis = 0; axis < chains[i].AxesMm.Length; axis++)
-            {
-                if (axis != current[i])
-                {
-                    yield return WithAxisChoices(current, (i, axis));
-                }
-            }
+            yield return choice;
         }
 
         foreach ((int a, int b) in pairs)
@@ -288,6 +288,20 @@ internal static class PlanSearch
             foreach (int[] choice in EnumeratePairMoves(chains, current, a, b))
             {
                 yield return choice;
+            }
+        }
+    }
+
+    private static IEnumerable<int[]> EnumerateChainMoves(IReadOnlyList<PlanChain> chains, IEnumerable<int> moved, int[] current)
+    {
+        foreach (int i in moved)
+        {
+            for (int axis = 0; axis < chains[i].AxesMm.Length; axis++)
+            {
+                if (axis != current[i])
+                {
+                    yield return WithAxisChoices(current, (i, axis));
+                }
             }
         }
     }

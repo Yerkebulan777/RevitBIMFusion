@@ -22,28 +22,18 @@ internal static class DimensionPlan
         (roomLines, perimeterLines, List<Chain> chains, PlanGridRemoval.Result grids, PlanEvaluation simulator, PlanKey viewBefore, int gridLayouts) =
             RemoveReferences(context, document, perimeterLines, roomLines);
         int[] all = [.. Enumerable.Range(0, chains.Count)];
-        XyBox[] zones = [.. chains.Select((chain, i) => BuildCandidateZone(chain, simulator.GetMaximumLabelWidthMm(i)))];
-        List<(int A, int B)> pairs = [.. all.SelectMany(a => all.Where(b => b > a && zones[a].Overlaps(zones[b])).Select(b => (a, b)))];
-        foreach ((int a, int b) in simulator.LastBlockedPairs)
-        {
-            var pair = (Math.Min(a, b), Math.Max(a, b));
-            if (pair.Item1 != pair.Item2 && !pairs.Contains(pair))
-            {
-                pairs.Add(pair);
-            }
-        }
-
         PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm) { Score = chain.Line.Score?.Total ?? 0 })];
         int budget = DimensionThresholds.PlanMaxSimulations;
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
         // The full view is one interacting component until leader/repair reach proves smaller independent groups.
-        PlanResult result = viewBefore.U == 0 && viewBefore.C == 0
+        PlanResult result = viewBefore.U == 0 && viewBefore.C == 0 && viewBefore.R == 0
             ? new PlanResult(new int[chains.Count], viewBefore, viewBefore, "no text problems", 0, 0)
-            : PlanSearch.FindBestAxisPositions(planChains, pairs,
+            : PlanSearch.FindBestAxisPositions(planChains, [],
                 choice => simulator.EvaluatePlan(all, choice, layout: true),
                 choice => simulator.ScreenPlan(all, choice), budget, DimensionThresholds.PlanMaxPasses,
                 (choice, limit) => simulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit),
-                (current, next) => simulator.HasMoveClearance(current, next, clearance));
+                (current, next) => simulator.HasMoveClearance(current, next, clearance),
+                choice => simulator.FindFocus(all, choice));
         layoutTime.Stop();
         var moved = new Dictionary<int, double>();
         if (result.Key.PreservesBaseline(viewBefore))
@@ -89,7 +79,7 @@ internal static class DimensionPlan
             DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{move.Key} plan: axis {FormatNumber(move.Value)} mm");
         }
 
-        string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), global pairs {pairs.Count}, axes moved {moved.Count}; " +
+        string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), axes moved {moved.Count}; " +
             $"candidate states {result.Simulations} of {budget}, screens {result.Screens}, proven pruned {result.Pruned}; " +
             $"full layouts {simulator.LayoutEvaluations + gridLayouts + finalLayouts}, reused {simulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
             $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {simulator.Times}";
@@ -252,13 +242,6 @@ internal static class DimensionPlan
             }).WithWallAxisGap(walls)
             : line)];
 
-    private static XyBox BuildCandidateZone(Chain chain, double widthMm)
-    {
-        ChainFact fact = chain.Prepared.Fact;
-        double depthMm = chain.Prepared.RowPitchMm;
-        return PlanGroups.CreateZone(fact.Dx, fact.Dy, fact.AlongMinMm - widthMm, fact.AlongMaxMm + widthMm, chain.Prepared.AxesMm.Min() - depthMm, chain.Prepared.AxesMm.Max() + depthMm);
-    }
-
     private static double[] BuildCandidateAxes(TextLayoutPreparation<ElementId> preparation, Chain chain)
     {
         return PlanAxisPositions.BuildAxes(chain.Prepared.Fact.PerpMm, chain.Prepared.Sign, DimensionThresholds.PlanAxisRows, Allowed);
@@ -352,7 +335,7 @@ internal static class DimensionPlan
     }
 
 
-    internal static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
+    internal static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} R{key.R} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
 
     private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
