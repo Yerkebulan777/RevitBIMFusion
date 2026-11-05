@@ -43,6 +43,10 @@ internal sealed record ChainFact(
 
     internal int RoomCount { get; init; } = IsPerimeter ? 0 : 1;
 
+    internal IReadOnlyList<long> ReferenceElementIds { get; init; } = [];
+
+    internal IReadOnlyList<long> RoomIds { get; init; } = [];
+
     internal double AlongMinMm => Witnesses.Count == 0 ? 0 : Witnesses.Min(static witness => witness.AlongMm);
 
     internal double AlongMaxMm => Witnesses.Count == 0 ? 0 : Witnesses.Max(static witness => witness.AlongMm);

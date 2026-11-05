@@ -581,6 +581,8 @@ internal static class DimensionPlacement
             TraceId = request.Source.TraceId,
             Weight = request.Source.Weight,
             RoomCount = request.Source.Rooms.Count,
+            ReferenceElementIds = [.. request.References.Faces.Select(face => ElementIdHelper.GetRaw(face.Reference.ElementId)).Distinct()],
+            RoomIds = [.. request.Source.Rooms.Concat(request.Source.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)).Distinct()],
             Score = request.Source.Score,
             ShiftNormal = new LabelPoint(request.Source.ShiftNormal.X, request.Source.ShiftNormal.Y),
         };

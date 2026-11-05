@@ -26,6 +26,20 @@ internal static class ReferenceLedger
 
     private const double TrimTailMm = 100;
 
+    private static bool AreComparableChains(ChainFact first, ChainFact second)
+    {
+        if (!DimensionAnalysis.AreNeighboringChains(first, second))
+        {
+            return false;
+        }
+
+        bool hasRelationData = first.ReferenceElementIds.Count > 0 || second.ReferenceElementIds.Count > 0
+            || first.RoomIds.Count > 0 || second.RoomIds.Count > 0;
+        return !hasRelationData
+            || new HashSet<long>(first.ReferenceElementIds).Overlaps(second.ReferenceElementIds)
+            || new HashSet<long>(first.RoomIds).Overlaps(second.RoomIds);
+    }
+
     internal static LedgerOwner?[][] AssignWitnessOwners(IReadOnlyList<ChainFact> chains)
     {
         int count = chains.Count;
@@ -39,7 +53,7 @@ internal static class ReferenceLedger
             owners[i] = new LedgerOwner?[chains[i].Witnesses.Count];
             for (int j = 0; j < count; j++)
             {
-                if (j != i && DimensionAnalysis.AreNeighboringChains(chains[i], chains[j]))
+                if (j != i && AreComparableChains(chains[i], chains[j]))
                 {
                     neighbors[i].Add(j);
                 }
@@ -151,7 +165,7 @@ internal static class ReferenceLedger
                     var members = new List<(int Chain, int Edge)> { owner };
                     for (int j = 0; j < pieces.Length; j++)
                     {
-                        if (i == j || pieces[i].Chain == pieces[j].Chain || !DimensionAnalysis.AreNeighboringChains(facts[i], facts[j]))
+                        if (i == j || pieces[i].Chain == pieces[j].Chain || !AreComparableChains(facts[i], facts[j]))
                         {
                             continue;
                         }
@@ -432,7 +446,7 @@ internal static class ReferenceLedger
                     bool covered = false;
                     for (int i = 0; i < pieces.Length && !covered; i++)
                     {
-                        covered = DimensionAnalysis.AreNeighboringChains(chains[chain], facts[i])
+                        covered = AreComparableChains(chains[chain], facts[i])
                             && IsMatchingSegment(chains[chain], order[chain][edge], order[chain][edge + 1], facts[i]);
                     }
 
@@ -453,7 +467,7 @@ internal static class ReferenceLedger
             {
                 for (int j = i + 1; j < pieces.Length; j++)
                 {
-                    if (pieces[i].Chain == pieces[j].Chain || !DimensionAnalysis.AreNeighboringChains(facts[i], facts[j]))
+                    if (pieces[i].Chain == pieces[j].Chain || !AreComparableChains(facts[i], facts[j]))
                     {
                         continue;
                     }
@@ -517,7 +531,7 @@ internal static class ReferenceLedger
                 var candidates = new List<SegmentCandidate> { new(i, edge, edge + 1) };
                 for (int j = 0; j < chains.Count; j++)
                 {
-                    if (i == j || !DimensionAnalysis.AreNeighboringChains(chains[i], chains[j]))
+                    if (i == j || !AreComparableChains(chains[i], chains[j]))
                     {
                         continue;
                     }
