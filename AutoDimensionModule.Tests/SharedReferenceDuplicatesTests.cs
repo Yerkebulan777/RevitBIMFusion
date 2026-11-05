@@ -114,6 +114,16 @@ public class SharedReferenceDuplicatesTests
     }
 
     [Fact]
+    public void Stage13RoomIdsMergeOwnedAndEnteredRooms()
+    {
+        DimLine line = TestLine with { Rooms = [Room(10)], EnteredRooms = [Room(10), Room(20)] };
+
+        IReadOnlyList<long> roomIds = ReferenceLedger.CollectRoomIds(line);
+
+        Assert.Equal([10L, 20L], roomIds);
+    }
+
+    [Fact]
     public void SharedRoomWithoutSharedFaceIsNotADuplicate()
     {
         DimLine first = TestLine with { Rooms = [Room(10)] };

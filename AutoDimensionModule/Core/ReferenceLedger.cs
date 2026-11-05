@@ -40,6 +40,9 @@ internal static class ReferenceLedger
             || new HashSet<long>(first.RoomIds).Overlaps(second.RoomIds);
     }
 
+    internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
+        => [.. line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)).Distinct()];
+
     internal static LedgerOwner?[][] AssignWitnessOwners(IReadOnlyList<ChainFact> chains)
     {
         int count = chains.Count;

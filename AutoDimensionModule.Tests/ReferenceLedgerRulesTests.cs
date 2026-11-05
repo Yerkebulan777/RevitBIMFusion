@@ -249,6 +249,44 @@ public class ReferenceLedgerRulesTests
     }
 
     [Fact]
+    public void SharedRoomAllowsLedgerOwnershipWithoutSharedElement()
+    {
+        ChainFact lower = Chain(0, 0, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000) with
+        {
+            ReferenceElementIds = [1],
+            RoomIds = [100],
+        };
+        ChainFact higher = Better(Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000)) with
+        {
+            ReferenceElementIds = [2],
+            RoomIds = [100],
+        };
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([lower, higher]);
+
+        Assert.Equal(new LedgerOwner(1, 1), owners[0][1]);
+    }
+
+    [Fact]
+    public void UnrelatedChainsDoNotCompeteForDuplicateFaces()
+    {
+        ChainFact lower = Chain(0, 0, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000) with
+        {
+            ReferenceElementIds = [1],
+            RoomIds = [100],
+        };
+        ChainFact higher = Better(Chain(1, 500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000)) with
+        {
+            ReferenceElementIds = [2],
+            RoomIds = [200],
+        };
+
+        LedgerOwner?[][] owners = ReferenceLedger.AssignWitnessOwners([lower, higher]);
+
+        Assert.All(owners.SelectMany(static chain => chain), static owner => Assert.Null(owner));
+    }
+
+    [Fact]
     public void EqualCornersAreReportedAsATie()
     {
         ChainFact first = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000);
