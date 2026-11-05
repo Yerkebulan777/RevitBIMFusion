@@ -164,7 +164,7 @@ internal static class DimensionThresholds
 
     public static int PlanAxisRows { get; set; } = 3;
 
-    public static int PlanMaxChainProbes { get; set; } = 10;
+    public static int PlanMaxChainProbes { get; set; } = 100;
 
     public static int PlanMaxSimulations { get; set; } = 10000;
 
