@@ -179,7 +179,7 @@ internal static class DimensionPlacement
             {
                 qualityTime.Stop();
             }
-        }), line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line));
+        }), line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line), IsShortenedBelowMinimum);
 
         for (int chain = 0; chain < facts.Length; chain++)
         {
@@ -193,10 +193,18 @@ internal static class DimensionPlacement
         var perimeter = new List<DimLine>();
         var hostWeights = new Dictionary<long, BoundaryWeight>();
         var kept = new List<ReferenceLedger.LedgerPiece>();
+        int droppedShort = 0;
+        int droppedAuxiliary = 0;
         foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
         {
-            if (HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights))
+            if (IsShortenedBelowMinimum(piece))
             {
+                droppedShort++;
+                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[piece.Chain].Source.TraceId + " dropped: shortened line below minimum length");
+            }
+            else if (HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights))
+            {
+                droppedAuxiliary++;
                 DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[piece.Chain].Source.TraceId + " dropped: only Auxiliary faces left (" + piece.References.Length + " refs)");
             }
             else
@@ -205,7 +213,6 @@ internal static class DimensionPlacement
             }
         }
 
-        int droppedAuxiliary = plan.Pieces.Length - kept.Count;
         foreach (ReferenceLedger.LedgerPiece piece in kept)
         {
             if (piece.Source is not DimLine source)
@@ -223,12 +230,12 @@ internal static class DimensionPlacement
             (source.IsPerimeter ? perimeter : rooms).Add(source);
         }
 
-        // Audit stays on plan.Pieces, not kept: an Auxiliary-only drop is intended, and counting it as lost would roll the view back.
+        // Audit stays on plan.Pieces: deliberate drops must not roll the view back.
         ChainFact[] retained = [.. plan.Pieces.Select(piece => facts[piece.Chain] with { Witnesses = [.. piece.References.Select(index => facts[piece.Chain].Witnesses[index])] })];
         PlanVerification.Measurements audit = PlanVerification.VerifyMeasurements(facts, retained, unread: 0);
         int requiredBefore = PlanCoverage.CollectMeasuredPairs(facts).Count;
         int requiredAfter = PlanCoverage.CollectMeasuredPairs(retained).Count;
-        string message = $"Segments: removed {plan.RemovedSegments}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
+        string message = $"Segments: removed {plan.RemovedSegments}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, dropped short {droppedShort}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
         DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, message);
         if (plan.Issues.Length > 0)
         {
@@ -247,6 +254,9 @@ internal static class DimensionPlacement
 
         IEnumerable<PlanLineDimensioner.PickedFace> FacesOf(ReferenceLedger.LedgerPiece piece)
             => piece.References.Select(index => requests[piece.Chain].References.Faces[index]);
+
+        bool IsShortenedBelowMinimum(ReferenceLedger.LedgerPiece piece)
+            => piece.Source is DimLine source && ReferenceLedger.IsShortenedBelowMinimum(requests[piece.Chain].Source.Length, source.Length);
 
         DimLine?[] ScorePieces(IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
         {

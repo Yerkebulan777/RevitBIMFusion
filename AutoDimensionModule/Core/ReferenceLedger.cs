@@ -27,6 +27,9 @@ internal static class ReferenceLedger
     private const double TrimTailMm = 100;
     private const double MinimumComparableOverlapMm = 30;
 
+    internal static bool IsShortenedBelowMinimum(double originalLength, double retainedLength)
+        => retainedLength < originalLength && UnitManager.FootToMm(retainedLength, 9) < DimensionThresholds.RetainedLineMinLengthMm;
+
     private static bool AreComparableChains(ChainFact first, ChainFact second)
     {
         if (!DimensionAnalysis.AreNeighboringChains(first, second)
@@ -150,7 +153,7 @@ internal static class ReferenceLedger
         }
     }
 
-    internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null, Action<string>? log = null)
+    internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null, Action<string>? log = null, Func<LedgerPiece, bool>? isDiscarded = null)
     {
         int[][] order = [.. chains.Select(chain => Enumerable.Range(0, chain.Witnesses.Count).OrderBy(i => chain.Witnesses[i].AlongMm).ToArray())];
         bool[][] active = [.. order.Select(indices => Enumerable.Repeat(true, Math.Max(0, indices.Length - 1)).ToArray())];
@@ -299,8 +302,9 @@ internal static class ReferenceLedger
                         {
                             continue;
                         }
-                        ChainFact[] trialFacts = BuildFacts(trial);
-                        if (!PreservesMeasurements(trial, trialFacts))
+                        LedgerPiece[] retained = isDiscarded is null ? trial : [.. trial.Where(piece => !isDiscarded(piece))];
+                        ChainFact[] trialFacts = BuildFacts(retained);
+                        if (!PreservesMeasurements(retained, trialFacts))
                         {
                             continue;
                         }
@@ -313,7 +317,7 @@ internal static class ReferenceLedger
                         if (compareQuality)
                         {
                             qualityEvaluations++;
-                            quality = evaluateResult?.Invoke(trial);
+                            quality = evaluateResult?.Invoke(retained);
                         }
                         if (quality is not PlanKey known)
                         {

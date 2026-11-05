@@ -58,6 +58,7 @@ internal static class DimensionThresholds
     public static double RoomHoleMinLengthMm { get; set; } = 100.0;
     public static double BrickworkMinLengthMm { get; set; } = 200.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 300.0;
+    public static double RetainedLineMinLengthMm { get; set; } = 300.0;
 
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;

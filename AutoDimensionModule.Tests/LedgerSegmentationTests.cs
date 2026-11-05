@@ -9,6 +9,17 @@ namespace AutoDimensionModule.Tests;
 public sealed class LedgerSegmentationTests
 {
     [Fact]
+    public void ShortRemainderCannotOwnTheOnlyCopyOfANeighborsMeasurement()
+    {
+        ChainFact[] chains = [Chain(0, 0, 0.5, 0, 100, 1000), Chain(1, 500, 0, 0, 100), Chain(2, -500, 1, 100, 1000)];
+        bool Discard(ReferenceLedger.LedgerPiece piece) => piece.Chain == 0 && piece.References.SequenceEqual([0, 1]);
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains,
+            pieces => ScorePieces(chains, pieces, (chain, _, _) => chains[chain].Score),
+            _ => new PlanKey(0, 0, 0, 0), isDiscarded: Discard);
+
+        Assert.Contains(plan.Pieces, piece => piece.Chain == 1 && !Discard(piece));
+    }
+    [Fact]
     public void InteriorDuplicateKeepsBothDistinctAdjacentMeasurements()
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000, 3000), Chain(1, 500, 1, 1000, 2000)];
