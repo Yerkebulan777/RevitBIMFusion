@@ -1,3 +1,4 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 using static AutoDimensionModule.Tests.LabelLayoutTestKit;
@@ -357,7 +358,7 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void BlockedEdgeColumnKeepsNeighborUnresolved()
+    public void BlockedEdgeColumnFallsBackWhenColumnBlocked()
     {
         LayoutLabel[] chain =
         [
@@ -372,6 +373,26 @@ public sealed class LabelStackColumnTests
         LabelQuad[] blocks = [.. Enumerable.Range(1, LabelLayoutConfig.MaxRows)
             .Select(row => LabelCandidates.CreateColumnCandidate(chain[2], anchor, row).Frame)];
         Assert.NotEmpty(blocks);
+        IReadOnlyList<LabelQuad> empty = [];
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, empty, blocks, empty]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.NotNull(result.Placements[2]);
+        Assert.Equal(leader.Position, result.Placements[3]!.Position);
+    }
+
+    [Fact]
+    public void BlockedEdgeColumnKeepsNeighborUnresolved()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10),
+            Short(1, 8, 1, charCount: 2),
+            Short(2, 8.7, 2, charCount: 2),
+            Short(3, 9.4, 3, charCount: 2),
+        ];
+        LabelLayoutResult free = Run(chain);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(free.Placements[3]);
+        IReadOnlyList<LabelQuad> blocks = [LabelQuad.FromBox(new XyBox(-100, -100, 100, 100))];
         IReadOnlyList<LabelQuad> empty = [];
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, empty, blocks, empty]);
         Assert.Equal(1, result.UnresolvedCount);

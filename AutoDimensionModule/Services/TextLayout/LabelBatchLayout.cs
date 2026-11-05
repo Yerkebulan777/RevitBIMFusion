@@ -673,11 +673,15 @@ internal static partial class LabelBatchLayout
 
     private static void PlaceLabel(Batch batch, int i, PlanXyIndex placed, LabelCandidate? edge)
     {
-        if (edge is not null)
+        if (edge is not null && TryPlaceMovedEdge(batch, i, out int edgeIndex, out _))
         {
-            LayoutLabel label = batch.Labels[i];
-            double shift = (edge.Position - label.DefaultPosition).Dot(label.Along);
-            batch.Traces[i].Role = batch.Roles[i] with { Preferred = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive };
+            double shift = (edge.Position - batch.Labels[i].DefaultPosition).Dot(batch.Labels[i].Along);
+            LabelCandidate anchor = edge with { AlongShift = shift };
+            bool preferColumn = batch.Labels[i].CharCount == batch.Labels[edgeIndex].CharCount;
+            if (TryPlaceColumnWithFallback(batch, i, placed, anchor, Math.Max(1, edge.Row + 1), preferColumn))
+            {
+                return;
+            }
         }
 
         // Длинный текст при коллизии на линии сначала просит подвинуться соседний текст и только потом уходит в ряд.
@@ -700,6 +704,122 @@ internal static partial class LabelBatchLayout
         }
     }
 
+    private static bool TryPlaceColumnWithFallback(Batch batch, int i, PlanXyIndex placed, LabelCandidate anchor, int startRow, bool preferColumn)
+    {
+        LayoutLabel label = batch.Labels[i];
+        double shift = anchor.AlongShift;
+        AlongDirection edgeDir = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive;
+        AlongDirection oppositeDir = edgeDir == AlongDirection.Negative ? AlongDirection.Positive : AlongDirection.Negative;
+
+        batch.Traces[i].Role = batch.Roles[i] with { Preferred = edgeDir };
+
+        bool TryColumn()
+        {
+            for (int row = startRow; row <= LabelLayoutConfig.MaxRows; row++)
+            {
+                LabelCandidate colCandidate = LabelCandidates.CreateColumnCandidate(label, anchor, row);
+                if (TryAcceptCandidate(batch, i, colCandidate, placed))
+                {
+                    return true;
+                }
+
+                if (!IsBlockedByOwnChainText(batch, i, colCandidate, placed))
+                {
+                    break;
+                }
+            }
+
+            return false;
+        }
+
+        bool TryHerringbone()
+        {
+            int row = startRow;
+            int index = 0;
+            foreach (LabelCandidate hbCandidate in LabelCandidates.EnumerateHerringboneCandidates(label, anchor, row))
+            {
+                if (index++ == 0)
+                {
+                    continue;
+                }
+
+                if (hbCandidate.AlongShift * shift >= 0 && TryAcceptCandidate(batch, i, hbCandidate, placed))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (preferColumn)
+        {
+            if (TryColumn())
+            {
+                return true;
+            }
+
+            if (TryHerringbone())
+            {
+                return true;
+            }
+        }
+        else
+        {
+            if (TryHerringbone())
+            {
+                return true;
+            }
+
+            if (TryColumn())
+            {
+                return true;
+            }
+        }
+
+        LabelRole fallbackRole = batch.Roles[i] with
+        {
+            Preferred = oppositeDir,
+            LineDirections = oppositeDir,
+            GroupEdge = false,
+        };
+        batch.Roles[i] = fallbackRole;
+        batch.Traces[i].Role = fallbackRole;
+
+        foreach (LabelCandidate ownCandidate in LabelCandidates.EnumerateCandidates(label, fallbackRole, created: null))
+        {
+            if (TryAcceptCandidate(batch, i, ownCandidate, placed))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsBlockedByOwnChainText(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
+    {
+        if (!IsObstacleClear(batch, i, candidate))
+        {
+            return false;
+        }
+
+        XyBox candidateEnvelope = batch.EnvelopeOf(candidate);
+        XyBox reach = candidateEnvelope.Expand(LabelLayoutConfig.GeometryTolerance);
+        var checker = new OwnChainBlockerCheck
+        {
+            Batch = batch,
+            Candidate = candidate,
+            CandidateEnvelope = candidateEnvelope,
+            Reach = reach,
+            OwnChainId = batch.Labels[i].ChainId,
+            HasOwnBlocker = false,
+            HasForeignBlocker = false,
+        };
+        placed.Visit(reach, ref checker);
+        return checker.HasOwnBlocker && !checker.HasForeignBlocker;
+    }
+
     private static IEnumerable<LabelCandidate> EnumeratePlacementCandidates(Batch batch, int i, bool cache = true)
     {
         LayoutLabel label = batch.Labels[i];
@@ -718,6 +838,22 @@ internal static partial class LabelBatchLayout
                     {
                         yield return candidate;
                     }
+                }
+            }
+
+            if (!cache)
+            {
+                AlongDirection edgeDir = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive;
+                AlongDirection oppositeDir = edgeDir == AlongDirection.Negative ? AlongDirection.Positive : AlongDirection.Negative;
+                LabelRole fallbackRole = batch.Roles[i] with
+                {
+                    Preferred = oppositeDir,
+                    LineDirections = oppositeDir,
+                    GroupEdge = false,
+                };
+                foreach (LabelCandidate candidate in LabelCandidates.EnumerateCandidates(label, fallbackRole, created: null))
+                {
+                    yield return candidate;
                 }
             }
 
@@ -937,6 +1073,44 @@ internal static partial class LabelBatchLayout
 
             Blocker = id;
             return false;
+        }
+    }
+
+    private struct OwnChainBlockerCheck : PlanXyIndex.IVisitor
+    {
+        internal Batch Batch;
+        internal LabelCandidate Candidate;
+        internal XyBox CandidateEnvelope;
+        internal XyBox Reach;
+        internal int OwnChainId;
+        internal bool HasOwnBlocker;
+        internal bool HasForeignBlocker;
+
+        public bool Visit(int id, XyBox occupiedEnvelope)
+        {
+            if (!occupiedEnvelope.Intersects(Reach))
+            {
+                return true;
+            }
+
+            Batch.PlacedConflictChecks++;
+            LabelCandidate occupied = Batch.Placements[id] ?? Batch.Defaults[id];
+            if (!LabelGeometry.Conflicts(Candidate, occupied, CandidateEnvelope, occupiedEnvelope))
+            {
+                return true;
+            }
+
+            if (Batch.Labels[id].ChainId == OwnChainId)
+            {
+                HasOwnBlocker = true;
+            }
+            else
+            {
+                HasForeignBlocker = true;
+                return false;
+            }
+
+            return true;
         }
     }
 
