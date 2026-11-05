@@ -14,9 +14,8 @@ public class PlanSearchTests
         Func<int[], PlanKey> simulate,
         (int, int)[]? pairs = null,
         int budget = 100,
-        int maxPasses = 5,
         Func<int[], PlanScreen>? screen = null) =>
-        PlanSearch.FindBestAxisPositions(chains, pairs ?? [], simulate, screen ?? (choice => new PlanScreen(simulate(choice), false)), budget, maxPasses);
+        PlanSearch.FindBestAxisPositions(chains, pairs ?? [], simulate, screen ?? (choice => new PlanScreen(simulate(choice), false)), budget);
 
     [Fact]
     public void SearchDoesNotSimulateMovesRejectedByClearance()
@@ -24,7 +23,7 @@ public class PlanSearchTests
         var simulated = new List<string>();
         PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250)], [(0, 1)],
             choice => { simulated.Add(string.Join(",", choice)); return new PlanKey(choice[0] == 0 ? 2 : 0, 0, 1, 0); },
-            _ => default, 100, 2, canMove: (_, next) => next[0] == 0);
+            _ => default, 100, canMove: (_, next) => next[0] == 0);
         Assert.DoesNotContain(simulated, state => state.StartsWith("1,", StringComparison.Ordinal));
         Assert.Equal(0, result.Choice[0]);
         Assert.Contains("0,0", simulated);
@@ -68,7 +67,7 @@ public class PlanSearchTests
         var simulated = new List<string>();
         PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250), Chain(3, 0, 250)], [],
             choice => { simulated.Add(string.Join(",", choice)); return new PlanKey(choice is [1, 0, 0] ? 0 : 1, 0, 1, 0); },
-            _ => default, 100, 5, focus: current => current[0] == 0 ? new PlanFocus([0], [(0, 1)]) : PlanFocus.Empty);
+            _ => default, 100, focus: current => current[0] == 0 ? new PlanFocus([0], [(0, 1)]) : PlanFocus.Empty);
         Assert.Equal([1, 0, 0], result.Choice);
         Assert.Equal(["0,0,0", "1,0,0", "0,1,0", "1,1,0"], simulated);
         Assert.DoesNotContain(simulated, static state => state.EndsWith(",1", StringComparison.Ordinal));
@@ -79,7 +78,7 @@ public class PlanSearchTests
     {
         PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250), Chain(3, 0, 250)], [],
             choice => new PlanKey(choice is [1, 1, 0] ? 0 : 1, 0, 1, 0),
-            _ => default, 100, 1, focus: _ => new PlanFocus([0], [(0, 1)]));
+            _ => default, 100, focus: _ => new PlanFocus([0], [(0, 1)]));
         Assert.Equal([1, 1, 0], result.Choice);
     }
 
@@ -89,7 +88,7 @@ public class PlanSearchTests
         var simulated = new List<string>();
         PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250), Chain(2, 0, 250)], [],
             choice => { simulated.Add(string.Join(",", choice)); return new PlanKey(1, 0, 1, 0); },
-            _ => default, 100, 5, focus: _ => new PlanFocus([0], []));
+            _ => default, 100, focus: _ => new PlanFocus([0], []));
         Assert.Equal("no-gain", result.Stop);
         Assert.Equal(["0,0", "1,0"], simulated);
     }
@@ -104,7 +103,7 @@ public class PlanSearchTests
                 2 => new PlanKey(0, 0, 1, 0, M: 5),
                 _ => new PlanKey(1, 0, 1, 0),
             },
-            _ => default, 100, 5, focus: _ => new PlanFocus([0], []));
+            _ => default, 100, focus: _ => new PlanFocus([0], []));
         Assert.Equal([2], result.Choice);
     }
 
@@ -115,7 +114,7 @@ public class PlanSearchTests
         var moved = new int[2];
         PlanResult result = PlanSearch.FindBestAxisPositions(chains, [],
             choice => { moved[0] += choice[0] != 0 ? 1 : 0; moved[1] += choice[1] != 0 ? 1 : 0; return new PlanKey(1, 0, 1, 0); },
-            _ => default, 1000, int.MaxValue, focus: _ => new PlanFocus([0, 1], []), chainProbeLimit: 2);
+            _ => default, 1000, focus: _ => new PlanFocus([0, 1], []), chainProbeLimit: 2);
         // Базовый план не расходует пробы; каждая линия получает не больше двух новых вариантов, и ни одна не остаётся без проб.
         Assert.Equal("probes", result.Stop);
         Assert.Equal(2, moved[0]);
@@ -126,19 +125,49 @@ public class PlanSearchTests
     public void PairMoveFitsTheProbeLimitOfBothChains()
     {
         PlanChain[] chains = [Chain(1, 0, 10), Chain(2, 0, 10)];
-        int simulated = 0;
         PlanResult result = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => { simulated++; return new PlanKey(choice is [1, 1] ? 0 : 1, 0, 1, 0); },
-            _ => default, 1000, 5, focus: _ => new PlanFocus([], [(0, 1)]), chainProbeLimit: 2);
+            static choice => new PlanKey(choice is [1, 1] ? 0 : 1, 0, 1, 0),
+            _ => default, 1000, focus: _ => new PlanFocus([], [(0, 1)]), chainProbeLimit: 2);
         Assert.Equal([1, 1], result.Choice);
-        Assert.Equal(4, simulated);
+    }
+
+    [Fact]
+    public void EqualEstimatesAlternateBetweenChainsByTheirProbeCounts()
+    {
+        var order = new List<string>();
+        _ = PlanSearch.FindBestAxisPositions([Chain(1, 0, 10, 20), Chain(2, 0, 10)], [],
+            choice => { order.Add(string.Join(",", choice)); return new PlanKey(1, 0, 1, 0); },
+            _ => default, 100, focus: _ => new PlanFocus([0, 1], []), chainProbeLimit: 5);
+        // Первая линия получила пробу, значит следующей идёт вторая, и только потом снова первая.
+        Assert.Equal(["0,0", "1,0", "0,1", "2,0"], order);
+    }
+
+    [Fact]
+    public void CachedVariantCostsNoProbeAndKeepsTheStopReason()
+    {
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 10)], [],
+            static choice => new PlanKey(choice[0] == 1 ? 0 : 1, 0, 1, 0), _ => default, 100,
+            focus: _ => new PlanFocus([0], []), chainProbeLimit: 1);
+        // Вариант [0] уже оценён как базовый: возврат к нему не тратит пробу, лимит не блокирует поиск.
+        Assert.Equal([1], result.Choice);
+        Assert.Equal("no-gain", result.Stop);
+    }
+
+    [Fact]
+    public void PairMoveIsBlockedWhenOneChainHasSpentItsProbes()
+    {
+        PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 10), Chain(2, 0, 10)], [],
+            static choice => new PlanKey(choice is [1, 1] ? 0 : 1, 0, 1, 0), _ => default, 100,
+            focus: _ => new PlanFocus([], [(0, 1)]), chainProbeLimit: 1);
+        Assert.Equal([0, 0], result.Choice);
+        Assert.Equal("probes", result.Stop);
     }
 
     [Fact]
     public void NoProbeLimitDoesNotChangeStopReason()
     {
         PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 10)], [],
-            static _ => new PlanKey(1, 0, 1, 0), _ => default, 100, 5, focus: _ => new PlanFocus([0], []));
+            static _ => new PlanKey(1, 0, 1, 0), _ => default, 100, focus: _ => new PlanFocus([0], []));
         Assert.Equal("no-gain", result.Stop);
     }
 
@@ -146,7 +175,7 @@ public class PlanSearchTests
     public void LineFirstDebtAloneDoesNotStartSearch()
     {
         PlanResult result = PlanSearch.FindBestAxisPositions([Chain(1, 0, 250)], [],
-            static _ => new PlanKey(0, 0, 1, 0) { R = 3 }, _ => default, 100, 5, focus: _ => new PlanFocus([0], []));
+            static _ => new PlanKey(0, 0, 1, 0) { R = 3 }, _ => default, 100, focus: _ => new PlanFocus([0], []));
         Assert.Equal(1, result.Simulations);
     }
 
@@ -185,18 +214,18 @@ public class PlanSearchTests
     }
 
     [Fact]
-    public void BudgetAndPassLimitStopSearch()
+    public void BudgetStopsSearch()
     {
         PlanChain[] chains = [Chain(1, 0, 100, 200, 300)];
         static PlanKey Simulate(int[] c) => new(0, 3 - c[0], 1, 0);
 
         PlanResult budget = Run(chains, Simulate, budget: 1);
-        PlanResult passes = Run(chains, Simulate, maxPasses: 1);
+        PlanResult unlimited = Run(chains, Simulate);
 
         Assert.Equal("budget", budget.Stop);
         Assert.Equal([0], budget.Choice);
-        Assert.Equal("passes", passes.Stop);
-        Assert.Equal([3], passes.Choice);
+        Assert.Equal("no-gain", unlimited.Stop);
+        Assert.Equal([3], unlimited.Choice);
     }
 
     [Fact]

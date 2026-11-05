@@ -77,7 +77,7 @@ public sealed class PlanEvaluationTests
 
         PlanResult result = PlanSearch.FindBestAxisPositions(chains, [(0, 1)],
             choice => evaluation.EvaluatePlan([0, 1], choice, true),
-            choice => screen ? evaluation.ScreenPlan([0, 1], choice) : default, 50, 3);
+            choice => screen ? evaluation.ScreenPlan([0, 1], choice) : default, 50);
 
         Assert.Equal([0, 1], result.Choice);
         Assert.Equal(2, result.Key.C);
@@ -520,11 +520,11 @@ public sealed class PlanEvaluationTests
         int truncatedBefore = limited.TruncatedLayouts;
         PlanResult aborted = PlanSearch.FindBestAxisPositions(chains, [],
             choice => limited.EvaluatePlan([0, 1], choice, true),
-            _ => default, 100, 3,
+            _ => default, 100,
             (choice, limit) => limited.EvaluatePlan([0, 1], choice, true, abortUnresolved: limit));
         PlanResult full = PlanSearch.FindBestAxisPositions(chains, [],
             choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan([0, 1], choice, true),
-            _ => default, 100, 3);
+            _ => default, 100);
         Assert.True(limited.TruncatedLayouts > truncatedBefore, "the limited search must truncate at least one layout");
         Assert.True(full.Key.U < full.Baseline.U, $"the full search must find a better plan; baseline={full.Baseline}, winner={full.Key}");
         Assert.Equal(0, aborted.Key.U);
@@ -553,11 +553,11 @@ public sealed class PlanEvaluationTests
         int[] all = [0, 1, 2];
         var evaluation = new PlanEvaluation(prepared, PrepareLabels);
         PlanResult focused = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => evaluation.EvaluatePlan(all, choice, true), _ => default, 100, 3,
+            choice => evaluation.EvaluatePlan(all, choice, true), _ => default, 100,
             focus: choice => evaluation.FindFocus(all, choice));
         PlanFocus first = new PlanEvaluation(prepared, PrepareLabels).FindFocus(all, [0, 0, 0]);
         PlanResult exhaustive = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan(all, choice, true), _ => default, 100, 3);
+            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan(all, choice, true), _ => default, 100);
         Assert.Equal([0], first.Chains);
         Assert.Empty(first.Collisions);
         Assert.Equal([1, 0, 0], focused.Choice);
@@ -617,8 +617,8 @@ public sealed class PlanEvaluationTests
 
         PlanResult optimized = PlanSearch.FindBestAxisPositions(chains, [],
             choice => cached.EvaluatePlan([0, 1], choice, true),
-            choice => cached.ScreenPlan([0, 1], choice), 100, 3);
-        PlanResult reference = PlanSearch.FindBestAxisPositions(chains, [], EvaluateAll, _ => default, 100, 3);
+            choice => cached.ScreenPlan([0, 1], choice), 100);
+        PlanResult reference = PlanSearch.FindBestAxisPositions(chains, [], EvaluateAll, _ => default, 100);
         Assert.True(reference.Baseline.U > 0 || reference.Baseline.C > 0);
         Assert.Equal([3, 0], reference.Choice);
         Assert.Equal(reference.Choice, optimized.Choice);

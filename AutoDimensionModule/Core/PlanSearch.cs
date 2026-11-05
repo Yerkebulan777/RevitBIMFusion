@@ -164,9 +164,7 @@ internal static class PlanSearch
             var tied = new List<Move>();
             bool exhausted = false;
             int rank = 0;
-            // При равной оценке первой проверяется цепочка с меньшим числом проб: лимит расходуется поровну.
-            foreach (var candidate in candidates.OrderByDescending(static move => move.Screen.Key)
-                .ThenBy(move => MovedChains(current, move.Choice).DefaultIfEmpty(0).Max(i => _probes[i])))
+            foreach (var candidate in OrderByEstimateThenProbes(candidates, current))
             {
                 string candidateId = string.Join(",", candidate.Choice);
                 bool fresh = !_simulated.ContainsKey(candidateId);
@@ -208,6 +206,31 @@ internal static class PlanSearch
             return (exhausted ? null : SelectWinner(chains, current, tied), exhausted);
         }
 
+        // При равной оценке первой идёт цепочка с меньшим числом проб; счётчики читаются заново после каждого выбора, лимит расходуется поровну.
+        private IEnumerable<(int[] Choice, PlanScreen Screen)> OrderByEstimateThenProbes(List<(int[] Choice, PlanScreen Screen)> candidates, int[] current)
+        {
+            foreach (var group in candidates.GroupBy(static move => move.Screen.Key).OrderByDescending(static group => group.Key))
+            {
+                List<(int[] Choice, PlanScreen Screen)> rest = [.. group];
+                while (rest.Count > 0)
+                {
+                    int pick = 0;
+                    int fewest = int.MaxValue;
+                    for (int i = 0; i < rest.Count; i++)
+                    {
+                        int probes = MovedChains(current, rest[i].Choice).DefaultIfEmpty(0).Max(c => _probes[c]);
+                        if (probes < fewest)
+                        {
+                            (pick, fewest) = (i, probes);
+                        }
+                    }
+
+                    yield return rest[pick];
+                    rest.RemoveAt(pick);
+                }
+            }
+        }
+
         // Новый (не из кеша) вариант запрещён, если лимит проб исчерпан у любой из двигаемых цепочек.
         private bool ProbeBlocked(int[] current, int[] choice, string id)
         {
@@ -242,7 +265,6 @@ internal static class PlanSearch
         Func<int[], PlanKey> simulate,
         Func<int[], PlanScreen> screen,
         int budget,
-        int maxPasses,
         Func<int[], int, PlanKey>? simulateLimited = null,
         Func<int[], int[], bool>? canMove = null,
         Func<int[], PlanFocus>? focus = null,
@@ -266,7 +288,7 @@ internal static class PlanSearch
             return Result(baseline.IsClean ? "clean" : "no-text-conflict");
         }
 
-        for (int pass = 0; pass < maxPasses; pass++)
+        while (true)
         {
             PlanFocus? problems = focus?.Invoke(current);
             // Одиночные ходы проблемных линий и парные ходы по текстовым коллизиям оцениваются вместе: линия соседа часто лежит вне проблемного набора.
@@ -292,8 +314,6 @@ internal static class PlanSearch
                 return Result(search.ProbeBlockedLastMove ? "probes" : "no-gain");
             }
         }
-
-        return Result("passes");
     }
 
     private static Move? SelectWinner(IReadOnlyList<PlanChain> chains, int[] current, List<Move> tied)

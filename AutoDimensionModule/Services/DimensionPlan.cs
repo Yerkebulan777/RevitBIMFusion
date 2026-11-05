@@ -30,7 +30,7 @@ internal static class DimensionPlan
             ? new PlanResult(new int[chains.Count], viewBefore, viewBefore, "no text problems", 0, 0)
             : PlanSearch.FindBestAxisPositions(planChains, [],
                 choice => simulator.EvaluatePlan(all, choice, layout: true),
-                choice => simulator.ScreenPlan(all, choice), budget, int.MaxValue,
+                choice => simulator.ScreenPlan(all, choice), budget,
                 (choice, limit) => simulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit),
                 (current, next) => simulator.HasMoveClearance(current, next, clearance),
                 choice => simulator.FindFocus(all, choice),
