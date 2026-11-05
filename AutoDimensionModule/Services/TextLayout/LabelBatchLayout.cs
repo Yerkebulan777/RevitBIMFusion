@@ -135,6 +135,7 @@ internal static partial class LabelBatchLayout
                 batch.EdgeAnchors.TryGetValue(sequence[^2], out int[]? anchors);
                 batch.EdgeAnchors[sequence[^2]] = [.. anchors ?? [], sequence[^1]];
             }
+
         }
 
         for (var i = 0; i < batch.Labels.Count; i++)
@@ -648,14 +649,19 @@ internal static partial class LabelBatchLayout
     {
         if (batch.EdgeAnchors.TryGetValue(i, out int[]? anchors))
         {
+            LayoutLabel label = batch.Labels[i];
             foreach (int anchor in anchors)
             {
                 if (batch.Placements[anchor] is { Row: 0 } moved
                     && Math.Abs(moved.AlongShift) > LabelLayoutConfig.GeometryTolerance)
                 {
-                    edgeIndex = anchor;
-                    edge = moved;
-                    return true;
+                    double shift = (moved.Position - label.DefaultPosition).Dot(label.Along);
+                    if (Math.Abs(shift) <= LabelLayoutConfig.StackMaxAlongShift + LabelLayoutConfig.GeometryTolerance)
+                    {
+                        edgeIndex = anchor;
+                        edge = moved;
+                        return true;
+                    }
                 }
             }
         }
@@ -779,16 +785,29 @@ internal static partial class LabelBatchLayout
         }
 
         LayoutLabel label = batch.Labels[i];
+        bool isEdgeColumn = batch.ChainEdges.Contains(column.LockedIndex);
+        double shift = isEdgeColumn
+            ? (column.Locked.Position - label.DefaultPosition).Dot(label.Along)
+            : column.Locked.AlongShift;
+        if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift + LabelLayoutConfig.GeometryTolerance)
+        {
+            return [];
+        }
+
         var candidates = new List<LabelCandidate>();
         for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
             if (LabelLayoutConfig.UsesHerringbone(label.CharCount))
             {
-                candidates.AddRange(LabelCandidates.EnumerateHerringboneCandidates(label, column.Locked, row));
+                candidates.AddRange(isEdgeColumn
+                    ? LabelCandidates.EnumerateHerringboneCandidates(label, column.Locked, row, shift)
+                    : LabelCandidates.EnumerateHerringboneCandidates(label, column.Locked, row));
             }
             else
             {
-                candidates.Add(LabelCandidates.CreateColumnCandidate(label, column.Locked, row));
+                candidates.Add(isEdgeColumn
+                    ? LabelCandidates.CreateColumnCandidate(label, column.Locked, row, shift)
+                    : LabelCandidates.CreateColumnCandidate(label, column.Locked, row));
             }
         }
 
@@ -834,8 +853,11 @@ internal static partial class LabelBatchLayout
         double alongSlack = LabelLayoutConfig.UsesHerringbone(label.CharCount)
             ? label.AlongPitch + LabelLayoutConfig.GeometryTolerance
             : LabelLayoutConfig.GeometryTolerance;
-        if (column.Locked.Side == chosen.Side
-            && Math.Abs(column.Locked.AlongShift - chosen.AlongShift) <= alongSlack)
+        bool isEdgeColumn = batch.ChainEdges.Contains(column.LockedIndex);
+        bool matchesAlong = isEdgeColumn
+            ? Math.Abs((chosen.Position - column.Locked.Position).Dot(label.Along)) <= alongSlack
+            : Math.Abs(column.Locked.AlongShift - chosen.AlongShift) <= alongSlack;
+        if (column.Locked.Side == chosen.Side && matchesAlong)
         {
             batch.StackColumns[group] = column with { MaxRow = Math.Max(column.MaxRow, chosen.Row) };
         }

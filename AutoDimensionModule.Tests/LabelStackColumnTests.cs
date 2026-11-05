@@ -470,6 +470,49 @@ public sealed class LabelStackColumnTests
         }
     }
 
+    [Fact]
+    public void ThreeLabelsAtChainEdgeStackWhenWithinLimit()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10) with { Sequence = 0 },
+            Label(1, 10.4, 1, 0.8, charCount: 3),
+            Label(2, 11.2, 2, 0.8, charCount: 3),
+            Label(3, 12.0, 3, 0.8, charCount: 3),
+            Label(4, 12.8, 4, 0.8, charCount: 3),
+        ];
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[4]);
+        LabelCandidate mid = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        LabelCandidate top = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        Assert.Equal(0, leader.Row);
+        Assert.Equal(1, mid.Row);
+        Assert.Equal(2, top.Row);
+        Assert.Equal(leader.Position.X, mid.Position.X, 9);
+        Assert.Equal(leader.Position.X, top.Position.X, 9);
+    }
+
+    [Fact]
+    public void LabelExceedingMaxAlongShiftDoesNotJoinEdgeColumn()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10) with { Sequence = 0 },
+            Label(1, 10.5, 1, 1.0, charCount: 3),
+            Label(2, 14.5, 2, 1.0, charCount: 3),
+            Label(3, 16.5, 3, 1.0, charCount: 3),
+        ];
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        LabelCandidate mid = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate far = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(leader.Position.X, mid.Position.X, 9);
+        Assert.NotEqual(leader.Position.X, far.Position.X);
+        Assert.True(Math.Abs(far.AlongShift) < 3.0);
+    }
+
     private static LayoutLabel Fit(int id, double x, double length) =>
         Label(id, x, id, length, charCount: 0);
 

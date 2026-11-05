@@ -163,13 +163,14 @@ internal static class LabelCandidates
             GetOutOfRoomPenalty(label, position));
     }
 
-    internal static IEnumerable<LabelCandidate> EnumerateHerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row)
+    internal static IEnumerable<LabelCandidate> EnumerateHerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
     {
-        yield return CreateColumnCandidate(label, locked, row);
+        double shift = alongShift ?? locked.AlongShift;
+        yield return CreateColumnCandidate(label, locked, row, shift);
 
         double pitch = label.AlongPitch;
-        double positive = locked.AlongShift + pitch;
-        double negative = locked.AlongShift - pitch;
+        double positive = shift + pitch;
+        double negative = shift - pitch;
         bool preferPositive = CalculateAlongFromOrigin(label, positive) <= CalculateAlongFromOrigin(label, negative);
         yield return CreateColumnCandidate(label, locked, row, preferPositive ? positive : negative);
         yield return CreateColumnCandidate(label, locked, row, preferPositive ? negative : positive);
