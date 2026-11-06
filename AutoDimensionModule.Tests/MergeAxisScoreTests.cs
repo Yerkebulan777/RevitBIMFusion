@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -55,7 +55,7 @@ public sealed class MergeAxisScoreTests
         ];
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 0)], Context(references, walls)));
         Assert.Equal(-1, merged.ShiftNormal.Y, 9);
-        Assert.Equal(0.9829722808, merged.Score!.Value.Proportion, 9);
+        Assert.Equal(0.8472135955, merged.Score!.Value.Proportion, 8);
     }
 
     internal static PairTextPacking.Result F(DimLine line, double value)

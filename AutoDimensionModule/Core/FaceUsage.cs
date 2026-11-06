@@ -21,7 +21,7 @@ internal sealed class FaceUsage
             }
         }
 
-        return faces.Count == 0 ? 0 : (double)unique / faces.Count;
+        return faces.Count == 0 ? 0 : 2 * ((double)unique / faces.Count) - 1;
     }
 
     private void AdjustUsageCounts(IReadOnlyList<FaceKey> faces, int delta)

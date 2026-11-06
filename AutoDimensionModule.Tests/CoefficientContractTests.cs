@@ -13,9 +13,9 @@ public sealed class CoefficientContractTests
     [Theory]
     [InlineData(0, 1)]
     [InlineData(26.909776041774304, 1)]
-    [InlineData(148.00376822975866, 0.5)]
-    [InlineData(269.097760417743, 0)]
-    [InlineData(1076.391041670972, 0)]
+    [InlineData(148.00376822975866, 0)]
+    [InlineData(269.097760417743, -1)]
+    [InlineData(1076.391041670972, -1)]
     public void AreaUsesPhysicalSquareFeetRatherThanItsOwnConversionForExpectedValues(double squareFeet, double expected)
     {
         DimLineScore score = DimLineScore.Calculate(500, Math.PI / 4 * squareFeet, new(double.PositiveInfinity, 0));
@@ -95,15 +95,15 @@ public sealed class CoefficientContractTests
         DimLineScore score = context.PrepareAndScoreLine(line).Score!.Value;
 
         Assert.Equal(expectedGap, score.Gap, 9);
-        Assert.Equal(0.5, score.Area, 9);
+        Assert.Equal(0, score.Area, 9);
         Assert.Equal(1, score.MeanDensity, 9);
         Assert.Equal(1, score.Density);
         Assert.Equal(1, score.StepDensity);
         Assert.Equal(0, score.Collision);
-        Assert.Equal(2048d / 9000, score.Length, 9);
+        Assert.Equal(-4904d / 9000, score.Length, 9);
         Assert.Equal(0, score.Proportion, 9);
         Assert.Equal(0, score.TextMargin, 9);
-        Assert.Equal(expectedGap + 2.5 + 2048d / 9000, score.Total, 9);
+        Assert.Equal(expectedGap + 2 - 4904d / 9000, score.Total, 9);
     }
 
     [Theory]
@@ -125,20 +125,20 @@ public sealed class CoefficientContractTests
         Assert.Equal(DimPairScore.ProximityShare(distance), DimPairScore.ProximityShare(-distance));
         Assert.Equal(DimPairScore.CollinearityShare(distance, -2000), DimPairScore.CollinearityShare(-distance, -2000));
         Assert.InRange(DimPairScore.ProximityShare(distance), -1, 1);
-        Assert.InRange(DimPairScore.CollinearityShare(distance, -2000), 0, 1);
-        Assert.InRange(DimLineScore.LengthShare(distance), 0, 1);
+        Assert.InRange(DimPairScore.CollinearityShare(distance, -2000), -1, 1);
+        Assert.InRange(DimLineScore.LengthShare(distance), -1, 1);
         Assert.InRange(DimLineScore.OwnWallShare(distance), -1, 1);
         double proportion = DimLineScore.ProportionShare(distance, 3000);
-        Assert.InRange(proportion, 0, 1);
-        Assert.InRange(DimLineScore.ProportionShare(3000, distance), 0, 1);
+        Assert.InRange(proportion, -1, 1);
+        Assert.InRange(DimLineScore.ProportionShare(3000, distance), -1, 1);
         Assert.Equal(proportion, DimLineScore.ProportionShare(distance * 3, 9000), 9);
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 0.25)]
-    [InlineData(2, 0.5)]
-    [InlineData(3, 0.75)]
+    [InlineData(0, -1)]
+    [InlineData(1, -0.5)]
+    [InlineData(2, 0)]
+    [InlineData(3, 0.5)]
     [InlineData(4, 1)]
     public void UniqueShareExcludesBothParentsAndTracksOtherLiveLines(int unique, double expected)
     {
@@ -171,7 +171,7 @@ public sealed class CoefficientContractTests
     {
         FaceKey[] left = [.. Enumerable.Range(1, leftCount).Select(id => new FaceKey(id, 0, 0, 0))];
         FaceKey[] right = [.. left.Take(shared), .. Enumerable.Range(100, rightCount - shared).Select(id => new FaceKey(id, 0, 0, 0))];
-        double expected = Math.Min(leftCount, rightCount) == 0 ? 0 : (double)shared / Math.Min(leftCount, rightCount);
+        double expected = Math.Min(leftCount, rightCount) == 0 ? 0 : 2 * ((double)shared / Math.Min(leftCount, rightCount)) - 1;
         Assert.Equal(expected, DimPairScore.SharedFacesShare(left, right));
         Assert.Equal(expected, DimPairScore.SharedFacesShare(Enumerable.Reverse(right).ToArray(), Enumerable.Reverse(left).ToArray()));
     }

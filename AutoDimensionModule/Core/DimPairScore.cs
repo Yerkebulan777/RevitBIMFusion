@@ -61,31 +61,38 @@ internal readonly record struct DimPairScore(
             }
         }
 
-        return (double)shared / fewer;
+        return 2 * ((double)shared / fewer) - 1;
     }
 
     internal static double CollinearityShare(double perpGapMm, double alongGapMm)
         => alongGapMm > CollinearityAlongGapMm
-            ? 0
-            : 1 - DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestGapMm, CollinearityMaxGapMm);
+            ? -1
+            : 1 - 2 * DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestGapMm, CollinearityMaxGapMm);
 
     internal static DimPairScore Calculate(double gapMm, double rooms, double shift)
         => new(ProximityShare(gapMm), rooms, shift);
 
     internal static double ProximityShare(double gapMm)
-        => Math.Abs(gapMm) >= PenaltyPairGapMm ? -1 : 1 - DimLineScore.NormalizeRange(Math.Abs(gapMm), BestPairGapMm, MaxPairGapMm);
+    {
+        double abs = Math.Abs(gapMm);
+        return abs <= MaxPairGapMm
+            ? 1 - DimLineScore.NormalizeRange(abs, BestPairGapMm, MaxPairGapMm)
+            : -DimLineScore.NormalizeRange(abs, MaxPairGapMm, PenaltyPairGapMm);
+    }
 
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
-        => !leftHasRoom || !rightHasRoom ? 0 : sharesRoom ? 1 : 0.5;
+        => !leftHasRoom && !rightHasRoom ? -1
+            : !leftHasRoom || !rightHasRoom ? 0
+            : sharesRoom ? 1 : 0.5;
 
     // Доля дублей меньшей линии на шкале -1…1: нет дублей — штраф, все повторены — максимум. Нет граней — нейтрально 0.
     internal static double DuplicatesShare(IReadOnlyList<double> leftMm, IReadOnlyList<double> rightMm)
         => leftMm.Count == 0 || rightMm.Count == 0 ? 0 : (2 * FaceDuplicates.Share(leftMm, rightMm)) - 1;
 
-    internal static double ShiftShare(bool opposes) => !opposes ? 1 : 0;
+    internal static double ShiftShare(bool opposes) => !opposes ? 1 : -1;
 
     internal static double OverlapShare(double overlap, double shortLength)
-        => shortLength <= 0 ? 0 : DimLineScore.NormalizeRange(overlap, 0, shortLength);
+        => shortLength <= 0 ? -1 : 2 * DimLineScore.NormalizeRange(overlap, 0, shortLength) - 1;
 
     internal string FormatFactors()
         => "Rooms=" + DimLineScore.FormatValue(Rooms)

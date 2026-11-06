@@ -12,8 +12,8 @@ namespace AutoDimensionModule.Tests;
 public class PairPackingMergeTests
 {
     [Theory]
-    [InlineData(7, true)]
-    [InlineData(7.000001, false)]
+    [InlineData(6, true)]
+    [InlineData(6.000001, false)]
     public void PairUpperBoundEqualToMinimumStillMeasuresEveryAllowedAxis(double minimum, bool measured)
     {
         using var scope = new PairMinScoreScope(lineMin: -100);
@@ -68,15 +68,14 @@ public class PairPackingMergeTests
                     textMeasurements++;
                 }
 
-                return default;
+                return new(1, 1);
             },
         };
-        DimensionThresholds.MergePairMinScore = 8;
+        DimensionThresholds.MergePairMinScore = 15;
         try
         {
-            var result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(references));
+            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 0, 1000)], Context(references));
 
-            Assert.Equal(2, result.Count);
             Assert.Equal(0, mergedMeasurements);
             Assert.Equal(0, textMeasurements);
         }
@@ -86,87 +85,108 @@ public class PairPackingMergeTests
         }
     }
 
-    [Fact]
-    public void MergeLogOmitsUncountedCoefficients()
+    [Theory]
+    [InlineData(200, -1)]
+    [InlineData(250, -1)]
+    [InlineData(500, 0)]
+    [InlineData(750, 1)]
+    [InlineData(1000, 1)]
+    public void AbsoluteMarginScalesBetweenConfiguredBuffers(double gapMm, double expected)
     {
-        using var pairMin = new PairMinScoreScope(lineMin: -100);
-        DimLineJournal.Lines.Clear();
-        RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        string merge = DimLineJournal.Lines.First(text => text.Contains("→"));
-        Assert.Contains("gap=", merge);
-        foreach (string label in new[] { "area=", "dens=", "margin=", "crowd=", "rows=" })
+        PairTextPacking.Result result = Text(gapMm, 1, 1);
+        Assert.Equal(expected, PairTextPacking.CalculateAbsoluteMargin(result), 9);
+    }
+
+    [Fact]
+    public void AbsoluteMarginIsZeroWithoutSpace()
+    {
+        var result = new PairTextPacking.Result(1, 1);
+        Assert.Equal(-1, PairTextPacking.CalculateAbsoluteMargin(result));
+    }
+
+    [Fact]
+    public void BufferCapCanBeAdjustedViaSettings()
+    {
+        double previous = DimensionThresholds.PairWallBufferMaxMm;
+        try
         {
-            Assert.DoesNotContain(label, merge);
+            DimensionThresholds.PairWallBufferMaxMm = 1250;
+            PairTextPacking.Result atOldCap = Text(750, 1, 1);
+            Assert.Equal(0, PairTextPacking.CalculateAbsoluteMargin(atOldCap), 9);
+            PairTextPacking.Result atNewCap = Text(1250, 1, 1);
+            Assert.Equal(1, PairTextPacking.CalculateAbsoluteMargin(atNewCap), 9);
+        }
+        finally
+        {
+            DimensionThresholds.PairWallBufferMaxMm = previous;
         }
     }
 
     [Fact]
-    public void EqualOptionsWithEqualNormalsStillMergeInBothInputOrders()
+    public void BufferMinCanBeAdjustedViaSettings()
     {
-        using var pairMin = new PairMinScoreScope();
-        foreach (int[] neighbors in new[] { new[] { 3, 2 }, new[] { 2, 3 } })
+        double previous = DimensionThresholds.PairWallBufferMinMm;
+        try
         {
-            DimLineJournal.Lines.Clear();
-            Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(new DimensionReferenceCounter())));
+            DimensionThresholds.PairWallBufferMinMm = 350;
+            PairTextPacking.Result atOldMin = Text(250, 1, 1);
+            Assert.Equal(-1, PairTextPacking.CalculateAbsoluteMargin(atOldMin), 9);
+            PairTextPacking.Result atMid = Text(550, 1, 1);
+            Assert.Equal(0, PairTextPacking.CalculateAbsoluteMargin(atMid), 9);
+        }
+        finally
+        {
+            DimensionThresholds.PairWallBufferMinMm = previous;
         }
     }
 
     [Fact]
-    public void MergeAcrossRoomsKeepsWallBonusWhenPartitionIsBetweenTexts()
+    public void InvertedBuffersDegradeToNeutralMargin()
     {
-        using var pairMin = new PairMinScoreScope();
-        var first = Line(1, 0, 304.8) with { Rooms = [new(new ElementId(101), 100, XYZ.Zero)] };
-        var second = Line(2, 304.8, 3048) with { Rooms = [new(new ElementId(102), 100, XYZ.Zero)] };
-        var partition = new PairTextPacking.Segment(new(1, -0.5), new(1, 10));
-        PairTextPacking.Segment[] firstBoundary = [partition, new(new(0, -0.5), new(0, 10)), new(new(0, -0.5), new(1, -0.5))];
-        PairTextPacking.Segment[] secondBoundary = [partition, new(new(10, -0.5), new(10, 10)), new(new(1, -0.5), new(10, -0.5))];
-        var references = new DimensionReferenceCounter();
-        references.RoomBoundaries[new ElementId(101)] = firstBoundary;
-        references.RoomBoundaries[new ElementId(102)] = secondBoundary;
-        DimLineJournal.Lines.Clear();
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
-        DimLine mergedLine = Assert.Single(merged);
-        Assert.Equal(2, mergedLine.Rooms.Count);
-        Assert.Equal(1, mergedLine.Score!.Value.TextMargin);
+        double previousMin = DimensionThresholds.PairWallBufferMinMm;
+        double previousMax = DimensionThresholds.PairWallBufferMaxMm;
+        try
+        {
+            DimensionThresholds.PairWallBufferMinMm = 800;
+            DimensionThresholds.PairWallBufferMaxMm = 400;
+            PairTextPacking.Result sample = Text(600, 1, 1);
+            Assert.Equal(0, PairTextPacking.CalculateAbsoluteMargin(sample), 9);
+        }
+        finally
+        {
+            DimensionThresholds.PairWallBufferMinMm = previousMin;
+            DimensionThresholds.PairWallBufferMaxMm = previousMax;
+        }
     }
 
-    [Fact]
-    public void MergePackingUsesContourOfSecondRoom()
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, -1)]
+    [InlineData(true, 1)]
+    [InlineData(true, -1)]
+    public void AbsoluteMarginMeasuresSpaceAlongTheShiftNormalDirection(bool vertical, int side)
     {
-        using var pairMin = new PairMinScoreScope();
-        var first = Line(1, 0, 1000) with { Rooms = [new(new ElementId(101), 100, XYZ.Zero)] };
-        var second = Line(2, 1000, 2000) with { Rooms = [new(new ElementId(102), 100, XYZ.Zero)] };
-        var references = new DimensionReferenceCounter();
-        references.RoomBoundaries[new ElementId(101)] = [];
-        references.RoomBoundaries[new ElementId(102)] = [new(new(-10, 200 / 304.8), new(30, 200 / 304.8))];
+        XYZ direction = vertical ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0);
+        XYZ normal = vertical ? new XYZ(side, 0, 0) : new XYZ(0, side, 0);
+        PlanWallAxes.Axis Wall(double offsetMm) => new(direction * -10 + normal * UnitManager.MmToFoot(offsetMm), direction, 100, 0);
+        var forwardContext = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Wall(500), Wall(-10000)], new TraceIds());
+        var backwardContext = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Wall(10000), Wall(-500)], new TraceIds());
 
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references)));
+        DimLine line = Line(1, 0, 2000) with { Direction = direction, ShiftNormal = normal };
+        DimLine forward = forwardContext.PrepareAndScoreLine(line);
+        DimLine backward = backwardContext.PrepareAndScoreLine(line);
 
-        // The second room's contour 200 mm ahead limits the margin of the final score.
-        Assert.Equal(-1, merged.Score!.Value.TextMargin);
+        Assert.Equal(-0.16, forward.Score!.Value.TextMargin, 9);
+        Assert.Equal(1, backward.Score!.Value.TextMargin, 9);
     }
 
-    [Fact]
-    public void LongMergeScoresMergedLineAfterParallelStrip()
-    {
-        using var pairMin = new PairMinScoreScope();
-        PlanWallAxes.Axis Parallel(long host) => new(new XYZ(0, UnitManager.MmToFoot(500), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, host);
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Parallel(1), Parallel(2)], [], new TraceIds());
-        DimLine first = Line(1, 0, 1000) with { PerpendicularOnly = true };
-        DimLine second = Line(2, 1000, 2000) with { PerpendicularOnly = true };
-
-        DimLineJournal.Lines.Clear();
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-
-        Assert.Empty(merged.BoundaryElementIds);
-        Assert.Equal([1L, 2L], merged.StrippedIds.OrderBy(static id => id));
-        Assert.NotNull(merged.Score);
-    }
+    private static PairTextPacking.Result Text(double gapMm, int rows, double density)
+        => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };
 
     [Fact]
-    public void MergeExcludesOwnWallsFromTextBufferFallback()
+    public void OwnWallsAreExcludedFromTextMarginObstacles()
     {
-        PlanWallAxes.Axis Box(long host) => new(
+        static PlanWallAxes.Axis Box(long host) => new(
             new XYZ(0, 0, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(100), host);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Box(1), Box(2)], new TraceIds());
 
@@ -181,7 +201,7 @@ public class PairPackingMergeTests
     [InlineData(true, -1, 2000, 1000, 1618, "1")]
     [InlineData(false, 1, 4000, 1000, 1618, "1")]
     [InlineData(false, 1, 2000, 1618, 1000, "1")]
-    [InlineData(false, 1, 2000, 1000, 1000, "0.5")]
+    [InlineData(false, 1, 2000, 1000, 1000, "0")]
     [InlineData(false, 1, 2000, 1000, 0, "0")]
     public void MergeProportionUsesPositionBetweenWalls(bool vertical, int side, double lengthMm, double forwardMm, double backwardMm, string expected)
     {

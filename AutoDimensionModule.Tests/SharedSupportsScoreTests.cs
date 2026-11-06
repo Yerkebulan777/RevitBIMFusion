@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -10,12 +10,12 @@ namespace AutoDimensionModule.Tests;
 public sealed class SharedSupportsScoreTests
 {
     [Theory]
-    [InlineData(0, 2, 0)]
-    [InlineData(1, 2, 0.5)]
-    [InlineData(1, 3, 0.6666666666666666)]
-    [InlineData(1, 5, 0.8)]
-    [InlineData(2, 2, 0.6666666666666666)]
-    [InlineData(2, 5, 0.8888888888888888)]
+    [InlineData(0, 2, -1)]
+    [InlineData(1, 2, 0)]
+    [InlineData(1, 3, 1.0 / 3)]
+    [InlineData(1, 5, 0.6)]
+    [InlineData(2, 2, 1.0 / 3)]
+    [InlineData(2, 5, 7.0 / 9)]
     public void BonusGrowsWithSharedElementsAndTheirLiveLineCounts(int shared, int lineCount, double expected)
     {
         var usage = new SupportUsage();
@@ -41,9 +41,9 @@ public sealed class SharedSupportsScoreTests
 
         var score = usage.MeasureSharedSupports(left, right);
 
-        Assert.Equal(0.5, score.Value);
+        Assert.Equal(0, score.Value);
         Assert.Equal("supports=[10:2] evidence=1", score.Details);
-        Assert.Equal(0, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
+        Assert.Equal(-1, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class SharedSupportsScoreTests
         usage.Add(left);
         usage.Add(right);
 
-        Assert.Equal(0, usage.MeasureSharedSupports(left, right).Value);
+        Assert.Equal(-1, usage.MeasureSharedSupports(left, right).Value);
         Assert.Equal("supports=[] evidence=0", usage.MeasureSharedSupports(left, right).Details);
     }
 
@@ -72,7 +72,7 @@ public sealed class SharedSupportsScoreTests
 
         var score = usage.MeasureSharedSupports(left, right);
 
-        Assert.Equal(2.0 / 3, score.Value, 12);
+        Assert.Equal(1.0 / 3, score.Value, 12);
         Assert.Equal("supports=[10:3] evidence=2", score.Details);
         Assert.Equal(score, usage.MeasureSharedSupports(right, left));
     }
@@ -105,14 +105,14 @@ public sealed class SharedSupportsScoreTests
         {
             usage.Add(line);
         }
-        Assert.Equal(0.8, usage.MeasureSharedSupports(lines[2], lines[3]).Value);
+        Assert.Equal(0.6, usage.MeasureSharedSupports(lines[2], lines[3]).Value, 12);
 
         usage.Remove(lines[0]);
         usage.Remove(lines[1]);
         DimLine merged = Line(6, XYZ.BasisX, 10, 10);
         usage.Add(merged);
 
-        Assert.Equal(0.75, usage.MeasureSharedSupports(lines[2], lines[3]).Value);
+        Assert.Equal(0.5, usage.MeasureSharedSupports(lines[2], lines[3]).Value);
         Assert.Equal("supports=[10:4] evidence=3", usage.MeasureSharedSupports(merged, lines[4]).Details);
         usage.Remove(merged);
         Assert.Equal("supports=[10:3] evidence=2", usage.MeasureSharedSupports(lines[2], lines[3]).Details);
@@ -149,8 +149,8 @@ public sealed class SharedSupportsScoreTests
         Assert.Single(merged);
         string[] joins = [.. DimLineJournal.Lines.Where(static text => text.Contains("→"))];
         Assert.Equal(2, joins.Length);
-        Assert.Contains("Common=1 faces=1 bonus=0.67 supports=[10:3] evidence=2", joins[0]);
-        Assert.Contains("Common=1 faces=1 bonus=0.5 supports=[10:2] evidence=1", joins[1]);
+        Assert.Contains("Common=1 faces=1 bonus=0.33 supports=[10:3] evidence=2", joins[0]);
+        Assert.Contains("Common=1 faces=1 bonus=0 supports=[10:2] evidence=1", joins[1]);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public sealed class SharedSupportsScoreTests
 
         string first = DimLineJournal.Lines.First(static text => text.Contains("→"));
         Assert.Contains("#1+#3", first);
-        Assert.Contains("Common=0.5 faces=0 bonus=0.5 supports=[10:2] evidence=1", first);
+        Assert.Contains("Common=0 faces=-1 bonus=0 supports=[10:2] evidence=1", first);
     }
     private static DimLine Line(int id, XYZ direction, params long[] hosts)
         => new(direction, XYZ.BasisZ.CrossProduct(direction), 0, 10, 0, [])

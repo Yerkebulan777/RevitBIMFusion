@@ -59,7 +59,7 @@ internal sealed class SupportUsage
             supports.Add(host + ":" + count);
         }
 
-        double share = evidence / (evidence + 1.0);
+        double share = evidence == 0 ? -1 : 2 * (evidence / (evidence + 1.0)) - 1;
         string details = "supports=[" + string.Join(",", supports) + "] evidence=" + evidence;
         return (share, details);
     }

@@ -17,13 +17,13 @@ internal readonly record struct DimLineScore(
     private const double WorstMeanDensity = 5.0;
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
-    internal const double Neutral = 0.5;
+    internal const double Neutral = 0;
     internal const int WorstCollisions = 9;
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
-    private static readonly double GoldenRatioLn = Math.Log((1 + Math.Sqrt(5)) / 2);
-    // σ колокола Proportion: score(a/b = 1) = score(a/b = φ²) = 0,5.
-    private static readonly double ProportionSigmaLn = GoldenRatioLn / Math.Sqrt(2 * Math.Log(2));
+    private static readonly double GoldenRatio = (1 + Math.Sqrt(5)) / 2;
+    private static readonly double GoldenPosition = 1 / GoldenRatio;
+    private static readonly double GoldenPositionDelta = GoldenPosition - 0.5;
 
     public double StepDensity => ForMerge ? 0 : IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
 
@@ -64,7 +64,7 @@ internal readonly record struct DimLineScore(
 
     internal static double GapShare(double wallGapMm) => 2 * NormalizeRange(wallGapMm, MinGapMm, BestGapMm) - 1;
 
-    internal static double LengthShare(double lengthMm) => NormalizeRange(lengthMm, ShortLineMm, LongLineMm);
+    internal static double LengthShare(double lengthMm) => 2 * NormalizeRange(lengthMm, ShortLineMm, LongLineMm) - 1;
 
     internal static double MeanDensityShare(int faceCount, double lengthMm)
     {
@@ -84,10 +84,12 @@ internal readonly record struct DimLineScore(
             return 0;
         }
 
-        double ratioLn = Math.Log(forwardGap / backwardGap);
-        // Впереди по направлению сдвига должно быть в φ раз больше места, чем позади.
-        double offset = (ratioLn - GoldenRatioLn) / ProportionSigmaLn;
-        return Math.Exp(-0.5 * offset * offset);
+        double position = forwardGap / (forwardGap + backwardGap);
+        double share = position <= GoldenPosition
+            ? (position - 0.5) / GoldenPositionDelta
+            : 1 - (position - GoldenPosition) / GoldenPositionDelta;
+
+        return Math.Max(-1, Math.Min(1, share));
     }
 
     internal static DimLineScore Calculate(
@@ -113,7 +115,7 @@ internal readonly record struct DimLineScore(
         };
 
     private static double CalculateAreaShare(double isoFtSq)
-        => 1 - NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
+        => 1 - 2 * NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
 
     internal static double NormalizeRange(double value, double zeroAt, double oneAt)
         => Math.Max(0, Math.Min(1, (value - zeroAt) / (oneAt - zeroAt)));

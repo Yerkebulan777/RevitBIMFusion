@@ -162,8 +162,8 @@ public sealed class DimLineMeasurementTests
         usage.Add(left.ReferenceFaces);
         usage.Add(right.ReferenceFaces);
 
-        Assert.Equal(0.5, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
-        Assert.Equal(0.5, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
+        Assert.Equal(0, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
+        Assert.Equal(0, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
         usage.Remove(right.ReferenceFaces);
         Assert.Equal(1, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
     }

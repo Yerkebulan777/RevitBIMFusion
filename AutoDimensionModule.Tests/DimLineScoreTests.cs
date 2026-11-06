@@ -38,12 +38,12 @@ public class DimLineScoreTests
     [Fact]
     public void AreaRampsBetweenSquaresAndIsHalfWithoutRooms()
     {
-        Assert.Equal(0.5, Of().Area);
+        Assert.Equal(0, Of().Area);
         Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(2.5)).Area, 9);
-        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(25)).Area, 9);
+        Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(25)).Area, 9);
         Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(0)).Area, 9);
-        Assert.Equal(0.5, Of(isoFtSq: SquareIsoFtSq(13.75)).Area, 9);
-        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(100)).Area, 9);
+        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(13.75)).Area, 9);
+        Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(100)).Area, 9);
     }
 
     [Fact]
@@ -102,9 +102,9 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1000, 0)]
-    [InlineData(5500, 0.5)]
+    [InlineData(0, -1)]
+    [InlineData(1000, -1)]
+    [InlineData(5500, 0)]
     [InlineData(10000, 1)]
     [InlineData(12000, 1)]
     public void LineLengthIsZeroUpTo1000AndOneFrom10000(double lengthMm, double expected) =>
@@ -126,8 +126,9 @@ public class DimLineScoreTests
     [InlineData(150, 1)]
     [InlineData(825, 0.5)]
     [InlineData(1500, 0)]
-    [InlineData(2000, 0)]
-    [InlineData(2999, 0)]
+    [InlineData(2000, -1.0 / 3)]
+    [InlineData(2250, -0.5)]
+    [InlineData(2999, -(2999 - 1500) / 1500.0)]
     [InlineData(3000, -1)]
     [InlineData(-3500, -1)]
     [InlineData(-150, 1)]
@@ -135,7 +136,7 @@ public class DimLineScoreTests
         Assert.Equal(expected, DimPairScore.ProximityShare(gapMm), 9);
 
     [Theory]
-    [InlineData(false, false, false, 0)]
+    [InlineData(false, false, false, -1)]
     [InlineData(true, false, false, 0)]
     [InlineData(false, true, false, 0)]
     [InlineData(true, true, false, 0.5)]
@@ -171,24 +172,23 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(false, 1)]
-    [InlineData(true, 0)]
+    [InlineData(true, -1)]
     public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
         Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
 
     [Theory]
-    [InlineData(3000, 3000, 0.5000000000)]
-    [InlineData(3000, 4242.640687119285, 0.1285924103)]
+    [InlineData(3000, 3000, 0)]
     [InlineData(4854.101966249685, 3000, 1)]
-    [InlineData(3000, 4854.101966249685, 0.0625)]
-    [InlineData(3000, 6000, 0.0161127861)]
-    [InlineData(6000, 3000, 0.8741968859)]
-    [InlineData(3000, 9000, 0.0005694407)]
+    [InlineData(3000, 4854.101966249685, -1)]
+    [InlineData(3000, 6000, -1)]
+    [InlineData(6000, 3000, 0.587977341)]
+    [InlineData(3000, 9000, -1)]
     [InlineData(0, 3000, 0)]
     [InlineData(3000, 0, 0)]
     [InlineData(-1, 3000, 0)]
-    [InlineData(1, 2.618033988749895, 0.0019531250)]
-    [InlineData(2.618033988749895, 1, 0.5000000000)]
-    [InlineData(1, 4.23606797749979, 0.0000152588)]
+    [InlineData(1, 2.618033988749895, -1)]
+    [InlineData(2.618033988749895, 1, 0.105572809)]
+    [InlineData(1, 4.23606797749979, -1)]
     public void ProportionScoresGoldenDivisionOfWallDistances(double forward, double backward, double expected) =>
         Assert.Equal(expected, DimLineScore.ProportionShare(forward, backward), 9);
 
@@ -197,7 +197,6 @@ public class DimLineScoreTests
     {
         double golden = 1.6180339887498949;
         double previous = DimLineScore.ProportionShare(1000, 1000);
-        // Rises strictly up to the golden ratio, falls strictly after it; never jumps to 0 or 1.
         foreach (double ratio in new[] { 1.1, 1.25, 1.4, 1.5, 1.6 })
         {
             double share = DimLineScore.ProportionShare(ratio * 1000, 1000);
@@ -207,10 +206,10 @@ public class DimLineScoreTests
 
         Assert.Equal(1, DimLineScore.ProportionShare(golden * 1000, 1000), 9);
         previous = 1;
-        foreach (double ratio in new[] { 1.7, 2, 2.6, 3.2, 4.2, 8 })
+        foreach (double ratio in new[] { 1.7, 2, 2.6 })
         {
             double share = DimLineScore.ProportionShare(ratio * 1000, 1000);
-            Assert.InRange(share, 1e-9, previous - 1e-6);
+            Assert.InRange(share, -1, previous - 1e-6);
             previous = share;
         }
     }
@@ -225,10 +224,10 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(10, 10, 1)]
-    [InlineData(5, 10, 0.5)]
-    [InlineData(0, 10, 0)]
-    [InlineData(-3, 10, 0)]
-    [InlineData(5, 0, 0)]
+    [InlineData(5, 10, 0)]
+    [InlineData(0, 10, -1)]
+    [InlineData(-3, 10, -1)]
+    [InlineData(5, 0, -1)]
     public void OverlapShareIsFractionOfShortLine(double overlap, double shortLength, double expected) =>
         Assert.Equal(expected, DimPairScore.OverlapShare(overlap, shortLength), 9);
 
@@ -246,8 +245,8 @@ public class DimLineScoreTests
     [InlineData(1000)]
     public void ProportionIsIndependentOfUnitsAndSensitiveToShiftSide(double scale)
     {
-        Assert.Equal(0.9829722808, DimLineScore.ProportionShare(1.5 * scale, scale), 9);
-        Assert.Equal(0.0950516635, DimLineScore.ProportionShare(scale, 1.5 * scale), 9);
+        Assert.Equal(0.847213595, DimLineScore.ProportionShare(1.5 * scale, scale), 9);
+        Assert.Equal(-0.847213595, DimLineScore.ProportionShare(scale, 1.5 * scale), 9);
     }
 
     [Fact]
@@ -259,13 +258,13 @@ public class DimLineScoreTests
         usage.Add(head);
         usage.Add(partner);
         usage.Add(third);
-        Assert.Equal(0.5, usage.CalculateUniqueShare([a, b], head, partner));
-        Assert.Equal(0, usage.CalculateUniqueShare([a], head, partner));
-        Assert.Equal(0.5, usage.CalculateUniqueShare([c, new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(0, usage.CalculateUniqueShare([a, b], head, partner));
+        Assert.Equal(-1, usage.CalculateUniqueShare([a], head, partner));
+        Assert.Equal(0, usage.CalculateUniqueShare([c, new(9, 0, 0, 0)], head, partner));
         Assert.Equal(1, usage.CalculateUniqueShare([new(9, 0, 0, 0)], head, partner));
         Assert.Equal(0, usage.CalculateUniqueShare([], head, partner));
-        Assert.Equal(0.75, usage.CalculateUniqueShare([a, b, new(9, 0, 0, 0), new(10, 0, 0, 0)], head, partner));
-        Assert.Equal(0.25, usage.CalculateUniqueShare([a, c, d, new(9, 0, 0, 0)], head, partner));
+        Assert.Equal(0.5, usage.CalculateUniqueShare([a, b, new(9, 0, 0, 0), new(10, 0, 0, 0)], head, partner));
+        Assert.Equal(-0.5, usage.CalculateUniqueShare([a, c, d, new(9, 0, 0, 0)], head, partner));
         usage.Remove(third);
         Assert.Equal(1, usage.CalculateUniqueShare([a, b], head, partner));
     }

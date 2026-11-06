@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -16,8 +16,8 @@ public sealed class WeightedCollinearMergeTests : IDisposable
 
     public WeightedCollinearMergeTests()
     {
-        DimensionThresholds.MergeLineMinScore = 0;
-        DimensionThresholds.MergePairMinScore = 0;
+        DimensionThresholds.MergeLineMinScore = -10;
+        DimensionThresholds.MergePairMinScore = -10;
     }
 
     public void Dispose()
