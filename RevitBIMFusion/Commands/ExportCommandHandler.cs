@@ -24,26 +24,6 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
 
         LogManager.Initialize(request.RevitFileName, exportType.ToString());
 
-        if (exportType == ExportType.Dwg)
-        {
-            try
-            {
-                string? journalPath = uidoc.Document.Application.RecordingJournalFilename;
-                if (string.IsNullOrWhiteSpace(journalPath))
-                {
-                    logger.LogWarning("Revit journal path unavailable");
-                }
-                else
-                {
-                    logger.LogInformation("Revit journal: {JournalPath}", journalPath);
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                logger.LogWarning(ex, "Revit journal path unavailable");
-            }
-        }
-
         ExportResult result = exportCoordinator.Export(uidoc, request);
 
         ResultFile outcome = ResultFileMapper.FromExport(result, FilePathHelper.GetCentralModelPath(uidoc.Document), []);

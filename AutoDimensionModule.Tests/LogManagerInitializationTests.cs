@@ -18,7 +18,7 @@ public sealed class LogManagerInitializationTests
         {
             LogManager.Shutdown();
             startupPath = LogManager.ResolveLogger().FilePath;
-            var match = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(startupPath), @"^RevitBIMFusion (pid-\d+-[0-9a-f]{32})\.log$");
+            var match = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(startupPath), @"^RevitBIMFusion (pid-\d+)\.log$");
             Assert.True(match.Success);
             LogManager.Initialize(model, command);
             string taskPath = LogManager.ResolveLogger().FilePath;
@@ -40,6 +40,53 @@ public sealed class LogManagerInitializationTests
     }
 
     [Fact]
+    public void LongModelNameKeepsPidWithinOriginalNameLength()
+    {
+        string model = new string('a', 130);
+        const string command = "TESTLONG";
+        string folder = Path.Combine(LogManager.LogsDirectory, command);
+        try
+        {
+            LogManager.Initialize(model, command);
+            AppLogger logger = LogManager.ResolveLogger();
+            string fileName = Path.GetFileNameWithoutExtension(logger.FilePath);
+            Assert.EndsWith($" pid-{System.Environment.ProcessId}", fileName, StringComparison.Ordinal);
+            Assert.True(fileName.Length <= 100, $"Name is {fileName.Length} characters long.");
+            logger.Write(DateTime.UtcNow, LogLevel.Information, "test", "diagnostic", null);
+            LogManager.Shutdown();
+            Assert.Contains("diagnostic", File.ReadAllText(logger.FilePath), StringComparison.Ordinal);
+        }
+        finally
+        {
+            LogManager.Shutdown();
+            foreach (string file in Directory.GetFiles(folder, "*.log"))
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("", 28)]
+    [InlineData("Logs\\DWG", 12)]
+    public void DeepDocumentsPathUsesFallbackDirectory(string relativeDirectory, int minNameLength)
+    {
+        using var temp = new TempDirectory();
+        string deepRoot = Path.Combine("C:\\", new string('x', 225));
+        string fallback = temp.Create();
+        string chosen = LogManager.SelectLogRoot(deepRoot, relativeDirectory, fallback, minNameLength);
+        Assert.Equal(fallback, chosen);
+        Assert.Equal(@"C:\Documents\RevitBIMFusion", LogManager.SelectLogRoot(@"C:\Documents\RevitBIMFusion", relativeDirectory, fallback, minNameLength));
+        string folder = Path.Combine(chosen, relativeDirectory);
+        Directory.CreateDirectory(folder);
+        string path = LogManager.ResolveAvailablePath(Path.Combine(folder, "pid-1234.log"), out StreamWriter? writer);
+        Assert.NotNull(writer);
+        writer.WriteLine("diagnostic");
+        writer.Dispose();
+        Assert.Contains("diagnostic", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CleanupRemovesOnlyLogsOlderThanThreeDaysAcrossCommandsAndStartup()
     {
         using var temp = new TempDirectory();
@@ -50,7 +97,7 @@ public sealed class LogManagerInitializationTests
         Directory.CreateDirectory(dim);
         string startup = Path.Combine(root, "RevitBIMFusion 20260101-010101.log");
         string oldStartup = Path.Combine(root, "RevitBIMFusion.log");
-        string processStartup = Path.Combine(root, "RevitBIMFusion pid-100-0123456789abcdef0123456789abcdef.log");
+        string processStartup = Path.Combine(root, "RevitBIMFusion pid-100.log");
         string oldPdf = Path.Combine(pdf, "old.log");
         string oldDim = Path.Combine(dim, "old.log");
         string recent = Path.Combine(dim, "recent.log");

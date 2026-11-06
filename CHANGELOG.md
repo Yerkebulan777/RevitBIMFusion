@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Имена логов RevitBIMFusion содержат PID экземпляра Revit; при слишком длинном пути Documents лог записывается в `%TEMP%/RevitBIMFusion/`.
+
 - AutoDIM: плагин и runner читают общий пользовательский `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`, вне каталога установки DLL. Перед первым запуском нужны H/V, сохранённые через Settings; runner XML не создаёт.
 
 - Worker: штатное удаление незагруженной связи больше не добавляет `warningMessage`; удаление, STR/ELE-фильтрация и журнал сохраняются. Предупреждения о недействительных связях не изменены. Выбор keeper и результат обработки проверяются через внутренний `LinkRules` с фактическим результатом удаления.

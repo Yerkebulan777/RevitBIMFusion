@@ -39,7 +39,7 @@ Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. 
 | `ElementInfoModule`   | PARAMS → clipboard                                                                | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
 | `Installer`           | WiX 4 per-user MSI                                                                | [AGENTS](Installer/AGENTS.md)                                              |
 
-Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion pid-{PID}-{GUID}.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText} pid-{PID}-{GUID}.log` (задача); идентификатор стабилен в экземпляре Revit; прошлый прогон — с датой, при занятом имени — с суффиксом ` (1)`. Все логи старше 3 дней удаляются при следующей инициализации журналирования.
+Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion pid-{PID}.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText} pid-{PID}.log` (задача); идентификатор стабилен в экземпляре Revit; прошлый прогон — с датой, при занятом имени — с суффиксом ` (1)`. Если путь слишком длинный, вместо `~/Documents/RevitBIMFusion/` используется `%TEMP%/RevitBIMFusion/`. Логи в Documents старше 3 дней удаляются при следующей инициализации; в `%TEMP%` они остаются до системной или ручной очистки.
 
 ## Development
 
