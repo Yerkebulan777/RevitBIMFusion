@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- AutoDIM склейка 11: `Area`, `Density`, `TextMargin` и `Crowding` не считаются и не входят в счёт при склейке (упаковка текста и теснота не запускаются). Порог линии `MergeLineMinScore` проверяет `gap own ctr prop len` (максимум 5), по умолчанию 3; диапазон настройки 0–5. До и после этапа 11 счёт полный: итоговые линии пересчитываются целиком. `LineScoreVersion="9"`: сохранённый порог линии заменяется умолчанием один раз. Число склеек может измениться в обе стороны — сравните прогон с прежним журналом.
+
 - Имена логов RevitBIMFusion содержат PID экземпляра Revit; при слишком длинном пути Documents лог записывается в `%TEMP%/RevitBIMFusion/`.
 
 - AutoDIM: плагин и runner читают общий пользовательский `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`, вне каталога установки DLL. Перед первым запуском нужны H/V, сохранённые через Settings; runner XML не создаёт.

@@ -42,20 +42,20 @@ namespace AutoDimensionModule.Services
 
         internal int CollisionCount { get; init; }
 
-        internal DimLine MeasureAndScoreLine(DimLine line)
+        internal DimLine MeasureAndScoreLine(DimLine line, bool forMerge = false)
         {
             Line? geometry = line.TryToLine(0, 1e-6);
             if (geometry is null)
             {
-                return DimLineMeasurement.MeasureAndScoreLine(line, null, [], CollisionCount);
+                return DimLineMeasurement.MeasureAndScoreLine(line, null, [], CollisionCount, forMerge);
             }
 
             if (Faces is { } collect)
             {
-                return DimLineMeasurement.MeasureAndScoreLine(line, geometry, collect(line), CollisionCount);
+                return DimLineMeasurement.MeasureAndScoreLine(line, geometry, collect(line), CollisionCount, forMerge);
             }
 
-            return line.WithScore([], CollisionCount) with
+            return line.WithScore([], CollisionCount, forMerge) with
             {
                 ReferenceFaces = [.. line.ReferenceFaces.Distinct()],
                 ReferenceAlongFt = [line.AlongMin, line.AlongMax],

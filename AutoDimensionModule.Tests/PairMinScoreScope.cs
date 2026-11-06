@@ -8,8 +8,8 @@ internal sealed class PairMinScoreScope : IDisposable
 
     private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
 
-    // Тесты механики склейки проверяют геометрию и стены при мягких минимумах, а не сами пороги: линия — прежние 2,5, пара — 2.
-    internal PairMinScoreScope(double lineMin = 2.5, double pairMin = 2)
+    // Тесты механики склейки проверяют геометрию и стены при мягких минимумах, а не сами пороги: линия — 0, пара — 2.
+    internal PairMinScoreScope(double lineMin = 0, double pairMin = 2)
     {
         DimensionThresholds.MergeLineMinScore = lineMin;
         DimensionThresholds.MergePairMinScore = pairMin;

@@ -56,8 +56,6 @@ internal sealed record DimLine(
 
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
-    internal PairTextPacking.Result? TextPacking { get; init; }
-
     internal string? Oppose { get; init; }
 
     internal string OffsetWhy { get; init; } = string.Empty;
@@ -213,15 +211,25 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
+    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount, bool forMerge = false)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
+        double centerShare = scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CalculateCenterShare(CalculateCenterGapMm(room.Center)));
+        DimLineScore shares = forMerge
+            ? DimLineScore.CalculateForMerge(ScoreGapMm, centerShare)
+            : DimLineScore.Calculate(
+                ScoreGapMm,
+                scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
+                centerShare,
+                DimensionReferenceDensity.MeasureSpacing(alongMm));
         // shortcut: Crowding and LineCrossings from the last DimLineCrowding.Apply are kept, not re-measured; Apply again after the line set changes.
-        var score = DimLineScore.Calculate(
-            ScoreGapMm,
-            scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
-            scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CalculateCenterShare(CalculateCenterGapMm(room.Center))),
-            DimensionReferenceDensity.MeasureSpacing(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall, Crowding = Score?.Crowding ?? 0, LineCrossings = Score?.LineCrossings ?? 0 };
+        var score = shares with
+        {
+            CollisionCount = collisionCount,
+            OwnWall = OwnWall,
+            Crowding = forMerge ? 0 : Score?.Crowding ?? 0,
+            LineCrossings = Score?.LineCrossings ?? 0,
+        };
         return this with { Score = score };
     }
 

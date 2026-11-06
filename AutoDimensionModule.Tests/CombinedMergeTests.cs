@@ -73,9 +73,18 @@ public sealed class CombinedMergeTests
     }
 
     [Fact]
-    public void CrowdingCountsInLineMinimum()
+    public void MergeSkipsFourCoefficientsAndFinalLinesGetFullScore()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100);
+        int packed = 0;
+        var references = new DimensionReferenceCounter
+        {
+            PackingResult = line =>
+            {
+                packed++;
+                return MergeAxisScoreTests.F(line, 1);
+            },
+        };
         DimLine perpendicular = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(300), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1000), [])
         {
             TraceId = 4,
@@ -83,17 +92,16 @@ public sealed class CombinedMergeTests
             OwnBoundaryElementIds = [new ElementId(4)],
         };
 
-        // Alone, the candidate is not crowded by its own two sources.
-        DimLine alone = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
-        Assert.Equal(1, alone.Score!.Value.Crowding);
-        DimensionThresholds.MergeLineMinScore = alone.Score!.Value.GateTotal - 0.5;
-        Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
-
-        // A perpendicular line 300 mm from the label centre (crowd -0.92) crowds the candidate, and crowding is
-        // added in the line minimum like any other coefficient, so the merge is refused.
+        // Crowding is not measured during the merge, so a line 300 mm from the label centre no longer refuses it.
         DimLineJournal.Lines.Clear();
-        Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context()).Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" stay line-score") && text.Contains(" + crowd=-0.92"));
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context(references));
+        Assert.Equal(2, result.Count);
+
+        // Packing ran only for the final lines, which carry the full score for the later stages.
+        Assert.Equal(result.Count, packed);
+        Assert.All(result, static line => Assert.False(line.Score!.Value.ForMerge));
+        Assert.Equal(1, result.First(line => line.TraceId != 4).Score!.Value.TextMargin);
+        Assert.NotEqual(0, result.First(line => line.TraceId != 4).Score!.Value.Crowding);
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());

@@ -25,7 +25,6 @@ public sealed class MergeAxisWallTests
     [InlineData(1000, 500, 500, 1)]
     public void BothNormalsAreScoredAtEveryPosition(int front, int back, int target, int expectedSign)
     {
-        using var pairMin = new PairMinScoreScope();
         List<PlanWallAxes.Axis> walls = [];
         if (front > 0)
         {
@@ -35,29 +34,23 @@ public sealed class MergeAxisWallTests
         {
             walls.Add(Wall(500 - back, 101));
         }
-        var references = new DimensionReferenceCounter
-        {
-            PackingResult = line => F(line, Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y) - target) < 1 ? 1 : -1),
-        };
         DimLine first = Line(1, 0, length: 9000);
         DimLine second = Line(2, -1000, -1, length: 9000);
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references, walls)));
-        Assert.Equal(expectedSign, merged.ShiftNormal.Y, 6);
-        Assert.Equal(target, UnitManager.FootToWholeMm(merged.PerpOffset * merged.ShiftNormal.Y));
+        DimLine[] atTarget = [.. RoomLineMerger.ScoreMergeOptions(first, second, Context(new DimensionReferenceCounter(), walls))
+            .Where(line => UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y) == target || UnitManager.FootToWholeMm(line.PerpOffset * -line.ShiftNormal.Y) == target)];
+        DimLine up = Assert.Single(atTarget, line => line.ShiftNormal.Y > 0);
+        DimLine down = Assert.Single(atTarget, line => line.ShiftNormal.Y < 0);
+        // A tie goes to the upward normal.
+        Assert.Equal(expectedSign, down.Score!.Value.Total > up.Score!.Value.Total + DimensionThresholds.DimLineScoreTieShare ? -1 : 1);
     }
 
     [Theory]
     [InlineData(-1000, 500)]
     [InlineData(-1001, 0)]
-    public void RejectsHigherScoringAxisBeyondOwnWallMaximum(int ownWall, int expected)
+    public void RejectsAxisBeyondOwnWallMaximum(int ownWall, int expected)
     {
-        using var pairMin = new PairMinScoreScope();
-        var references = new DimensionReferenceCounter
-        {
-            PackingResult = line => F(line, UnitManager.FootToWholeMm(line.PerpOffset) switch { 1000 => 1, 500 => 0.9, _ => 0.4 }),
-        };
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 1000)], Context(references, own: [Wall(ownWall, 1)])));
-        Assert.Equal(expected, UnitManager.FootToWholeMm(merged.PerpOffset));
+        List<DimLine> options = RoomLineMerger.ScoreMergeOptions(Line(1, 0), Line(2, 1000), Context(new DimensionReferenceCounter(), own: [Wall(ownWall, 1)]));
+        Assert.Equal(expected, options.Max(Position));
     }
 
     [Theory]
@@ -65,9 +58,8 @@ public sealed class MergeAxisWallTests
     [InlineData(51, 2)]
     public void FiftyMillimetreExceptionSkipsOwnWallRuleOnlyWithinBoundary(int gap, int count)
     {
-        using var pairMin = new PairMinScoreScope();
-        var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
-        Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, gap)], Context(references, own: [Wall(-10000, 1)])).Count);
+        using var pairMin = new PairMinScoreScope(lineMin: -100);
+        Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, gap)], Context(new DimensionReferenceCounter(), own: [Wall(-10000, 1)])).Count);
     }
 
     [Fact]
@@ -101,14 +93,8 @@ public sealed class MergeAxisWallTests
     [InlineData(260)]
     public void EachOrdinaryAxisBelowFloorIsAvailableWhenPriorGapIsPreserved(int target)
     {
-        using var pairMin = new PairMinScoreScope();
-        var references = new DimensionReferenceCounter
-        {
-            PackingResult = line => F(line, UnitManager.FootToWholeMm(line.PerpOffset) == target ? 1 : -1),
-        };
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 160), Line(2, 260)],
-            Context(references, [Wall(0, 100), Wall(600, 101)])));
-        Assert.Equal(target, UnitManager.FootToWholeMm(merged.PerpOffset));
+        List<DimLine> options = RoomLineMerger.ScoreMergeOptions(Line(1, 160), Line(2, 260), Context(new DimensionReferenceCounter(), [Wall(0, 100), Wall(600, 101)]));
+        Assert.Contains(options, line => Position(line) == target);
     }
 
     [Fact]
@@ -127,20 +113,18 @@ public sealed class MergeAxisWallTests
     [Fact]
     public void LowScoreOfWallValidPositionDoesNotEnableShift()
     {
-        var references = new DimensionReferenceCounter
-        {
-            PackingResult = line => F(line, UnitManager.FootToWholeMm(line.PerpOffset) == 300 ? 1 : -1),
-        };
-        Assert.Equal(2, RoomLineMerger.MergeAcrossRooms([Line(1, 160), Line(2, 660)], Context(references, [Wall(0, 100)])).Count);
+        using var pairMin = new PairMinScoreScope(lineMin: 100);
+        DimLineJournal.Lines.Clear();
+        Assert.Equal(2, RoomLineMerger.MergeAcrossRooms([Line(1, 160), Line(2, 660)], Context(new DimensionReferenceCounter(), [Wall(0, 100)])).Count);
+        Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("shift"));
     }
 
     [Fact]
-    public void ValidOrdinaryPairIsChosenBeforeHigherScoringShiftedPair()
+    public void ValidOrdinaryPairIsChosenBeforeShiftedPair()
     {
         using var pairMin = new PairMinScoreScope();
-        var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset - Mm(160)) < 1e-8 ? 1 : -1) };
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.MergeAcrossRooms([Line(1, 160), Line(2, 260), Line(3, 500)], Context(references, [Wall(0, 100)]));
+        RoomLineMerger.MergeAcrossRooms([Line(1, 160), Line(2, 260), Line(3, 500)], Context(new DimensionReferenceCounter(), [Wall(0, 100)]));
         Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
         Assert.DoesNotContain(" shift", DimLineJournal.Lines.First(text => text.Contains("→")));
     }

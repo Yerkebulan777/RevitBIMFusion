@@ -48,10 +48,10 @@ public sealed class OwnWallScoreTests
     {
         var withOwn = new DimLineScore(1, 0, 0, 0, CollisionCount: 5) { OwnWall = -0.5 };
         Assert.Equal(0.5, withOwn.Total, 9);
-        Assert.Contains("g=1 + o=-0.5", withOwn.FormatFactors());
+        Assert.Contains("gap=1 + own=-0.5", withOwn.FormatFactors());
         var withoutOwn = withOwn with { OwnWall = null };
         Assert.Equal(1, withoutOwn.Total, 9);
-        Assert.Contains("g=1 + o=0", withoutOwn.FormatFactors());
+        Assert.Contains("gap=1 + own=0", withoutOwn.FormatFactors());
     }
 
     [Fact]

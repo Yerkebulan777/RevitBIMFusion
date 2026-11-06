@@ -26,7 +26,10 @@ internal readonly record struct DimLineScore(
     // σ колокола Proportion: score(a/b = 1) = score(a/b = φ²) = 0,5.
     private static readonly double ProportionSigmaLn = GoldenRatioLn / Math.Sqrt(2 * Math.Log(2));
 
-    public double Density => IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
+    public double Density => ForMerge ? 0 : IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
+
+    // Stage 11 only: Area, Density, TextMargin and Crowding are neither measured nor counted. The merge rescores its final lines in full.
+    internal bool ForMerge { get; init; }
 
     public bool IsCritical => CrowdedCount > 0;
 
@@ -38,7 +41,7 @@ internal readonly record struct DimLineScore(
 
     public double Total => GateTotal + Collision;
 
-    // Сумма для порога склейки: все коэффициенты, кроме Collision (k).
+    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 11 Area, Density, TextMargin и Crowding равны 0.
     internal double GateTotal => Gap + (OwnWall ?? 0) + Area + Center + Density + Proportion + Length + TextMargin + Crowding;
 
     internal double Proportion { get; init; }
@@ -83,6 +86,9 @@ internal readonly record struct DimLineScore(
             density.StepMm,
             CrowdedCount: density.CrowdedCount);
 
+    internal static DimLineScore CalculateForMerge(int wallGapMm, double centerShare)
+        => new(NormalizeRange(wallGapMm, MinGapMm, BestGapMm), 0, centerShare, double.PositiveInfinity) { ForMerge = true };
+
     internal static double CalculateCenterShare(double centerMm) => 1 - NormalizeRange(centerMm, BestCenterMm, MaxCenterMm);
 
     private static double CalculateAreaShare(double isoFtSq)
@@ -98,16 +104,19 @@ internal readonly record struct DimLineScore(
     }
 
     public override string ToString()
-        => FormatValue(Total) + " (" + FormatFactors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
+        => FormatValue(Total) + " (" + FormatFactors() + (ForMerge ? "" : "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm))
             + (IsCritical ? " crowded " + CrowdedCount : "") + (LineCrossings > 0 ? " crossLines " + LineCrossings : "") + ")";
 
     internal string FormatFactors()
-        => "g=" + FormatValue(Gap) + " + o=" + FormatValue(OwnWall ?? 0) + " + a=" + FormatValue(Area)
-            + " + c=" + FormatValue(Center) + " + d=" + FormatValue(Density)
-            + " + k=" + FormatValue(Collision)
-            + " + Proportion=" + FormatValue(Proportion) + " + Length=" + FormatValue(Length) + " + TextMargin=" + FormatValue(TextMargin)
+        => ForMerge
+            ? "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + ctr=" + FormatValue(Center) + " + clash=" + FormatValue(Collision)
+                + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length)
+            : "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + area=" + FormatValue(Area)
+            + " + ctr=" + FormatValue(Center) + " + dens=" + FormatValue(Density)
+            + " + clash=" + FormatValue(Collision)
+            + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length) + " + margin=" + FormatValue(TextMargin)
             + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
-            + "; DensityRows=" + FormatValue(DensityRows) + " (not in total)";
+            + "; rows=" + FormatValue(DensityRows) + " (not in total)";
 
     internal static string FormatComparison(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
     {

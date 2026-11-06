@@ -13,19 +13,19 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private LabelMetrics? _verticalMetrics;
     private int[] _textCharacters = [];
 
-    internal DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
+    internal DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null, bool forMerge = false)
     {
         using Line? geometry = run.CreateLine(line);
         if (geometry is null)
         {
-            return DimLineMeasurement.MeasureAndScoreLine(line, null, [], DimLineScore.WorstCollisions);
+            return DimLineMeasurement.MeasureAndScoreLine(line, null, [], DimLineScore.WorstCollisions, forMerge);
         }
 
         IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
         faces ??= PlanLineDimensioner.CollectReferences(view, geometry, bound, cache);
         DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(static face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host))];
         int collisions = hosts.CountCollisions(geometry.GetEndPoint(0), geometry.GetEndPoint(1), bound);
-        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions);
+        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions, forMerge);
     }
 
     internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)

@@ -144,20 +144,25 @@ internal sealed class DimLineContext(
     internal DimLine PrepareAndScoreLine(DimLine line)
         => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));
 
+    // Stage 11 score: no text packing; Area, Density, TextMargin and Crowding are not counted. The merge rescores its final lines in full.
+    internal DimLine PrepareAndScoreMergedLine(DimLine line)
+    {
+        DimLine measured = References.MeasureAndScoreLine(WithWallAxisGap(ResolveBoundarySources(line)), forMerge: true);
+        double? ownWall = RoomMergePair.FindFarthestOwnWallGap(measured, Own);
+        DimLine owned = measured with { OwnWall = ownWall };
+        return owned with { Score = CalculatePositionScore(measured.Score!.Value with { OwnWall = ownWall }, owned) };
+    }
+
     internal DimLineScore CalculateMergeScoreUpperBound(DimLine line)
     {
         DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own));
-        DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0).Score!.Value, prepared);
-        // Density, Collision, TextMargin and Crowding are at most 1.
+        DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0, forMerge: true).Score!.Value, prepared);
+        // Only Collision stays optimistic; the other counted coefficients are exact here.
         return cheap with
         {
             OwnWall = RoomMergePair.FindFarthestOwnWallGap(prepared, Own),
-            DensityStepMm = double.PositiveInfinity,
-            CrowdedCount = 0,
             CollisionCount = 0,
             LineCrossings = 0,
-            Crowding = 1,
-            TextMargin = 1,
         };
     }
 
@@ -181,7 +186,7 @@ internal sealed class DimLineContext(
             TextMargin = PairTextPacking.CalculateAbsoluteMargin(text),
             DensityRows = text.DensityRows,
         };
-        return line with { Score = score, TextPacking = text };
+        return line with { Score = score };
     }
 
     private DimLineScore CalculatePositionScore(DimLineScore score, DimLine line)

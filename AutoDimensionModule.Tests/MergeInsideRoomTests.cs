@@ -267,19 +267,12 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void PairWithLineInBandMergesOnItsAxis()
     {
-        using var pairMin = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter
-        {
-            PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset - Mm(400)) < 1e-8 ? 1 : -1),
-        }, [], [nearWall with { HostId = nearWall.HostId + 1000 }], new TraceIds());
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
-
-        DimLine line = Assert.Single(merged);
-        Assert.Equal(400d, UnitManager.FootToWholeMm(line.PerpOffset));
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall with { HostId = nearWall.HostId + 1000 }], new TraceIds());
+        Assert.Contains(RoomLineMerger.ScoreMergeOptions(first, second, context), line => UnitManager.FootToWholeMm(line.PerpOffset) == 400);
     }
 
     [Fact]

@@ -20,46 +20,27 @@ public sealed class MergeAxisScoreTests
     [InlineData(100, 0, -1)]
     [InlineData(100, 0.5, -1)]
     [InlineData(100, 1, -1)]
-    public void ChoosesPositionByItsOwnPackingScore(double gap, double fraction, int sign)
+    public void OffersEveryPositionWithBothNormals(double gap, double fraction, int sign)
     {
-        using var pairMin = new PairMinScoreScope();
         double target = gap * fraction;
-        var references = new DimensionReferenceCounter
-        {
-            PackingResult = line => F(line, Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset) - target) < 1 ? 1 : -1),
-        };
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(7009805, 0, sign), Line(7009807, gap, sign)], Context(references)));
-        Assert.Equal(target, UnitManager.FootToWholeMm(merged.PerpOffset));
-        Assert.Equal(target == 0 ? 1 : sign, merged.ShiftNormal.Y, 6);
-        Assert.Equal([7009805L, 7009807L], merged.OwnBoundaryElementIds.Select(id => id.Value).Order());
+        List<DimLine> options = RoomLineMerger.ScoreMergeOptions(Line(7009805, 0, sign), Line(7009807, gap, sign), Context(new DimensionReferenceCounter()));
+        Assert.Contains(options, line => Math.Abs(Position(line)) == target && line.ShiftNormal.Y > 0);
+        Assert.Contains(options, line => Math.Abs(Position(line)) == target && line.ShiftNormal.Y < 0);
+        Assert.All(options, line => Assert.Equal([7009805L, 7009807L], line.OwnBoundaryElementIds.Select(id => id.Value).Order()));
     }
 
     [Theory]
-    [InlineData(0, 0, 0, null)]
-    [InlineData(-0.1, 0, 0, null)]
-    [InlineData(-0.1, 0, -0.1, 50)]
-    [InlineData(0, 0, -0.1, null)]
-    public void PositionTiesCompareToBestAndEqualAxesStillMerge(double far, double middle, double near, int? expected)
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void TextPackingDoesNotSteerThePosition(double nearMargin)
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(lineMin: -100);
         var references = new DimensionReferenceCounter
         {
-            PackingResult = line => F(line, UnitManager.FootToWholeMm(line.PerpOffset) switch
-            {
-                100 => 1 + far,
-                50 => 1 + middle,
-                _ => 1 + near,
-            }),
+            PackingResult = line => F(line, Position(line) == 0 ? nearMargin : -nearMargin),
         };
-        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(references));
-        if (expected is int position)
-        {
-            Assert.Equal(position, UnitManager.FootToWholeMm(Assert.Single(result).PerpOffset));
-        }
-        else
-        {
-            Assert.Single(result);
-        }
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(references)));
+        Assert.Equal(0, Position(merged));
     }
 
     [Fact]
@@ -96,4 +77,6 @@ public sealed class MergeAxisScoreTests
         IReadOnlyList<PlanWallAxes.Axis>? own = null) => new(new View(), references, own ?? [], walls ?? [], new TraceIds());
 
     internal static double Mm(double value) => UnitManager.MmToFoot(value);
+
+    internal static double Position(DimLine line) => UnitManager.FootToWholeMm(line.PerpOffset);
 }

@@ -38,7 +38,7 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void CheapBoundsDominateEveryFullCoefficientAndResultMinimum()
+    public void CheapBoundsDominateEveryMergeCoefficient()
     {
         var references = new DimensionReferenceCounter { CollisionCount = 9 };
         DimLineContext context = MergeAxisScoreTests.Context(references);
@@ -46,9 +46,24 @@ public sealed class LazyMergeQueueTests
         {
             DimLine line = MergeAxisScoreTests.Line(1, offset, length: 4000);
             DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
-            DimLineScore actual = context.PrepareAndScoreLine(line).Score!.Value;
+            DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
             Assert.True(upper.Total >= actual.Total);
-            Assert.True(upper.TextMargin + upper.Proportion + upper.Length >= actual.TextMargin + actual.Proportion + actual.Length);
+            Assert.True(upper.Proportion + upper.Length >= actual.Proportion + actual.Length);
+        }
+    }
+
+    [Fact]
+    public void GateBoundIsExactWithOwnWalls()
+    {
+        PlanWallAxes.Axis own = new(new XYZ(0, MergeAxisScoreTests.Mm(-500), 0), XYZ.BasisX, MergeAxisScoreTests.Mm(10000), 0, 1);
+        DimLineContext context = MergeAxisScoreTests.Context(new DimensionReferenceCounter(), own: [own]);
+        foreach (double offset in new[] { 0d, 100, 750, 1500 })
+        {
+            DimLine line = MergeAxisScoreTests.Line(1, offset, length: 4000);
+            DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
+            DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
+            Assert.NotNull(actual.OwnWall);
+            Assert.Equal(actual.GateTotal, upper.GateTotal, 9);
         }
     }
 
@@ -66,7 +81,7 @@ public sealed class LazyMergeQueueTests
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 100)];
-        var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
+        var references = new DimensionReferenceCounter();
         DimLine forward = Assert.Single(RoomLineMerger.MergeAcrossRooms(lines, MergeAxisScoreTests.Context(references)));
         DimLine backward = Assert.Single(RoomLineMerger.MergeAcrossRooms(lines.AsEnumerable().Reverse().ToArray(), MergeAxisScoreTests.Context(references)));
         Assert.Equal(forward.PerpOffset, backward.PerpOffset);
@@ -80,7 +95,7 @@ public sealed class LazyMergeQueueTests
         DimLine b = MergeAxisScoreTests.Line(2, 0);
         DimLine c = MergeAxisScoreTests.Line(3, 0) with { AlongMin = 100, AlongMax = 100 + a.Length };
         DimLine d = c with { TraceId = 4, OwnBoundaryElementIds = [new ElementId(4)] };
-        var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
+        var references = new DimensionReferenceCounter();
         Assert.Equal(2, RoomLineMerger.MergeAcrossRoomsExhaustively([d, c, b, a], MergeAxisScoreTests.Context(references)).Count);
         Assert.Equal(2, RoomLineMerger.MergeAcrossRooms([a, b, c, d], MergeAxisScoreTests.Context(references)).Count);
     }
@@ -104,7 +119,6 @@ public sealed class LazyMergeQueueTests
                 }
                 return [];
             },
-            PackingResult = line => MergeAxisScoreTests.F(line, 1),
         };
         string[] lazy = Geometry(RoomLineMerger.MergeAcrossRooms([a, b, c, d], MergeAxisScoreTests.Context(references)));
         int lazyCount = measurements;
@@ -137,13 +151,13 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void GoldenAxisBetweenParentsCompetesByFullScore()
+    public void GoldenAxisBetweenParentsCompetesByMergeScore()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
         PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0, length: 4000), MergeAxisScoreTests.Line(2, 2000, length: 4000)];
-        var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
+        var references = new DimensionReferenceCounter();
         foreach (DimLine[] order in new[] { lines, lines.AsEnumerable().Reverse().ToArray() })
         {
             DimLine result = Assert.Single(RoomLineMerger.MergeAcrossRooms(order, MergeAxisScoreTests.Context(references, walls)));
@@ -177,7 +191,7 @@ public sealed class LazyMergeQueueTests
     [Theory]
     [InlineData(-100, -100)]
     [InlineData(3, 3)]
-    [InlineData(5, 6)]
+    [InlineData(2, 4)]
     public void LazyQueueMatchesFullScheduleWithChangingSharedSupportsAndWalls(double lineMin, double pairMin)
     {
         using var minimums = new PairMinScoreScope(lineMin, pairMin);

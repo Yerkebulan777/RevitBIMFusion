@@ -87,12 +87,17 @@ public class PairPackingMergeTests
     }
 
     [Fact]
-    public void MergeLogIncludesPackingBonuses()
+    public void MergeLogOmitsUncountedCoefficients()
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(lineMin: -100);
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context(new DimensionReferenceCounter()));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1 + crowd=1; DensityRows=1 (not in total)"));
+        string merge = DimLineJournal.Lines.First(text => text.Contains("→"));
+        Assert.Contains("gap=", merge);
+        foreach (string label in new[] { "area=", "dens=", "margin=", "crowd=", "rows=" })
+        {
+            Assert.DoesNotContain(label, merge);
+        }
     }
 
     [Fact]
@@ -106,27 +111,6 @@ public class PairPackingMergeTests
         }
     }
 
-    [Fact]
-    public void DifferentPackingMarginsChooseBestNeighborInEveryInputOrder()
-    {
-        using var pairMin = new PairMinScoreScope();
-        int[][] orders = [[2, 3, 4], [2, 4, 3], [3, 2, 4], [3, 4, 2], [4, 2, 3], [4, 3, 2]];
-        foreach (int[] neighbors in orders)
-        {
-            var references = new DimensionReferenceCounter
-            {
-                PackingResult = line =>
-                {
-                    bool preferredPair = line.OwnBoundaryElementIds.Count == 2 && line.OwnBoundaryElementIds.Any(id => id.Value == 1) && line.OwnBoundaryElementIds.Any(id => id.Value == 4);
-                    double gapMm = preferredPair ? 750 : 250;
-                    return new(1, 1) { Space = new(1 + gapMm / 304.8, 1, null) };
-                },
-            };
-            DimLineJournal.Lines.Clear();
-            RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), .. neighbors.Select(id => Line(id, 0, 1000))], Context(references));
-            Assert.Contains("#1+#4", DimLineJournal.Lines.First(text => text.Contains("→")));
-        }
-    }
     [Fact]
     public void MergeAcrossRoomsKeepsWallBonusWhenPartitionIsBetweenTexts()
     {
@@ -143,7 +127,7 @@ public class PairPackingMergeTests
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
         DimLine mergedLine = Assert.Single(merged);
         Assert.Equal(2, mergedLine.Rooms.Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("TextMargin=1 + crowd=1; DensityRows=1 (not in total)"));
+        Assert.Equal(1, mergedLine.Score!.Value.TextMargin);
     }
 
     [Fact]
@@ -156,11 +140,10 @@ public class PairPackingMergeTests
         references.RoomBoundaries[new ElementId(101)] = [];
         references.RoomBoundaries[new ElementId(102)] = [new(new(-10, 200 / 304.8), new(30, 200 / 304.8))];
 
-        DimLineJournal.Lines.Clear();
-        RoomLineMerger.MergeAcrossRooms([first, second], Context(references));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references)));
 
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(" + TextMargin=1 + crowd=1;"));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("packing rows"));
+        // The second room's contour 200 mm ahead limits the margin of the final score.
+        Assert.Equal(-1, merged.Score!.Value.TextMargin);
     }
 
     [Fact]
@@ -202,7 +185,7 @@ public class PairPackingMergeTests
     [InlineData(false, 1, 2000, 1000, 0, "0")]
     public void MergeProportionUsesPositionBetweenWalls(bool vertical, int side, double lengthMm, double forwardMm, double backwardMm, string expected)
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(lineMin: -100);
         XYZ direction = vertical ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0);
         XYZ normal = vertical ? new XYZ(side, 0, 0) : new XYZ(0, side, 0);
         PlanWallAxes.Axis Wall(double offsetMm) => new(direction * -10 + normal * UnitManager.MmToFoot(offsetMm), direction, 100, 0);
@@ -213,7 +196,7 @@ public class PairPackingMergeTests
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("Proportion=" + expected + " + Length="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("prop=" + expected + " + len="));
     }
 
     [Theory]
@@ -239,7 +222,7 @@ public class PairPackingMergeTests
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("Proportion=1 + Length="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("prop=1 + len="));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 
