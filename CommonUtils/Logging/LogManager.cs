@@ -8,6 +8,7 @@ public static class LogManager
 {
     private static readonly string _documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     private static readonly string _basePath = Path.Combine(_documentsPath, "RevitBIMFusion");
+    private static readonly string _instanceId = CreateInstanceId();
     private static readonly object _sync = new();
     public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
     private static AppLogger? _logger;
@@ -16,6 +17,12 @@ public static class LogManager
 
     public static bool IsEnabled(LogLevel level)
         => level != LogLevel.None && level >= MinimumLevel;
+
+    private static string CreateInstanceId()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        return $"pid-{process.Id}-{Guid.NewGuid():N}";
+    }
 
     public static AppLogger ResolveLogger()
     {
@@ -32,7 +39,7 @@ public static class LogManager
             {
                 CleanupLogs(_basePath, 3);
                 _ = Directory.CreateDirectory(_basePath);
-                string path = Path.Combine(_basePath, "RevitBIMFusion.log");
+                string path = Path.Combine(_basePath, $"RevitBIMFusion {_instanceId}.log");
                 Archive(path);
                 path = ResolveAvailablePath(path, out StreamWriter? writer);
                 logger = new AppLogger(path, writer);
@@ -49,7 +56,7 @@ public static class LogManager
         CleanupLogs(_basePath, maxAgeDays);
         string fileName = Path.GetFileNameWithoutExtension(revitFileName);
         string safeName = $"{fileName} {commandText}".GetSafeFileName();
-        string logPath = Path.Combine(logFolder, safeName + ".log");
+        string logPath = Path.Combine(logFolder, $"{safeName} {_instanceId}.log");
 
         lock (_sync)
         {

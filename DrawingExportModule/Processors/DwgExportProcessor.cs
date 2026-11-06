@@ -87,13 +87,20 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         // Папка уже очищена; нужно только когда два листа дают одно имя экспорта — второй перезаписывает первый.
         File.Delete(expectedFile);
 
-        if (!doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions)
-            || !FileValidator.VerifyFileWithRetry(expectedFile, logger))
+        logger.LogInformation("Sheet {SheetNumber}: DWG export started", sheet.SheetNumber);
+        if (!doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions))
         {
-            logger.LogWarning("Sheet {SheetNumber}: DWG file not created: {File}", sheet.SheetNumber, PathNormalizer.SanitizeForLog(expectedFile));
+            logger.LogWarning("Sheet {SheetNumber}: Document.Export returned false", sheet.SheetNumber);
             return false;
         }
 
+        if (!FileValidator.VerifyFileWithRetry(expectedFile, logger))
+        {
+            logger.LogWarning("Sheet {SheetNumber}: DWG file not ready after verification: {File}", sheet.SheetNumber, PathNormalizer.SanitizeForLog(expectedFile));
+            return false;
+        }
+
+        logger.LogInformation("Sheet {SheetNumber}: DWG export completed", sheet.SheetNumber);
         return true;
     }
 

@@ -44,6 +44,26 @@ public sealed class TaskExecutor(ExportCoordinator exportCoordinator, ILogger<Ta
             PathNormalizer.SanitizeForLog(request.BaseDirectory),
             PathNormalizer.SanitizeForLog(revitFilePath));
 
+        if (request.ExportType == ExportType.Dwg)
+        {
+            try
+            {
+                string? journalPath = uidoc.Document.Application.RecordingJournalFilename;
+                if (string.IsNullOrWhiteSpace(journalPath))
+                {
+                    logger.LogWarning("Revit journal path unavailable");
+                }
+                else
+                {
+                    logger.LogInformation("Revit journal: {JournalPath}", journalPath);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger.LogWarning(ex, "Revit journal path unavailable");
+            }
+        }
+
         ExportResult result = exportCoordinator.Export(uidoc, request);
 
         if (result.IsSuccess)
