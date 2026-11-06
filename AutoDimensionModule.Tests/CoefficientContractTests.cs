@@ -18,7 +18,7 @@ public sealed class CoefficientContractTests
     [InlineData(1076.391041670972, 0)]
     public void AreaUsesPhysicalSquareFeetRatherThanItsOwnConversionForExpectedValues(double squareFeet, double expected)
     {
-        DimLineScore score = DimLineScore.Calculate(500, Math.PI / 4 * squareFeet, 0.5, new(double.PositiveInfinity, 0));
+        DimLineScore score = DimLineScore.Calculate(500, Math.PI / 4 * squareFeet, new(double.PositiveInfinity, 0));
         Assert.Equal(expected, score.Area, 9);
     }
 
@@ -26,19 +26,19 @@ public sealed class CoefficientContractTests
     [InlineData("Gap")]
     [InlineData("OwnWall")]
     [InlineData("Area")]
-    [InlineData("Center")]
+    [InlineData("MeanDensity")]
     [InlineData("Density")]
     [InlineData("Collision")]
     [InlineData("Crowding")]
     public void EachLineCoefficientContributesExactlyOnce(string factor)
     {
-        var zero = new DimLineScore(0, 0, 0, 0, CollisionCount: 5);
+        var zero = new DimLineScore(0, 0, 0, CollisionCount: 5);
         DimLineScore score = factor switch
         {
             "Gap" => zero with { Gap = 1 },
             "OwnWall" => zero with { OwnWall = 1 },
             "Area" => zero with { Area = 1 },
-            "Center" => zero with { Center = 1 },
+            "MeanDensity" => zero with { MeanDensity = 1 },
             "Density" => zero with { DensityStepMm = double.PositiveInfinity },
             "Collision" => zero with { CollisionCount = 0 },
             "Crowding" => zero with { Crowding = 1 },
@@ -56,6 +56,7 @@ public sealed class CoefficientContractTests
     [InlineData("Collinearity", 0.25)]
     [InlineData("Common", 0.25)]
     [InlineData("WallBetween", -1)]
+    [InlineData("Center", 0.25)]
     public void EachPairCoefficientContributesExactlyOnce(string factor, double expected)
     {
         var zero = new DimPairScore(0, 0, 0);
@@ -68,17 +69,19 @@ public sealed class CoefficientContractTests
             "Collinearity" => zero with { Collinearity = 0.25 },
             "Common" => zero with { Common = 0.25 },
             "WallBetween" => zero with { WallBetween = -1 },
+            "Center" => zero with { Center = 0.25 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
         Assert.Equal(expected, score.Total);
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(100, 0)]
-    [InlineData(400, 0)]
-    [InlineData(1000, 0.2)]
-    [InlineData(1750, 0.5)]
+    [InlineData(0, -1)]
+    [InlineData(100, -1)]
+    [InlineData(300, -1)]
+    [InlineData(975, -0.5)]
+    [InlineData(1650, 0)]
+    [InlineData(2325, 0.5)]
     [InlineData(3000, 1)]
     [InlineData(5000, 1)]
     public void FreshMeasuresGapAndCenterInMillimeters(double gapMm, double expectedGap)
@@ -93,13 +96,14 @@ public sealed class CoefficientContractTests
 
         Assert.Equal(expectedGap, score.Gap, 9);
         Assert.Equal(0.5, score.Area, 9);
-        Assert.Equal(0.5, score.Center, 9);
+        Assert.Equal(1, score.MeanDensity, 9);
         Assert.Equal(1, score.Density);
+        Assert.Equal(1, score.StepDensity);
         Assert.Equal(0, score.Collision);
         Assert.Equal(2048d / 9000, score.Length, 9);
         Assert.Equal(0, score.Proportion, 9);
         Assert.Equal(0, score.TextMargin, 9);
-        Assert.Equal(expectedGap + 2 + 2048d / 9000, score.Total, 9);
+        Assert.Equal(expectedGap + 2.5 + 2048d / 9000, score.Total, 9);
     }
 
     [Theory]
@@ -288,7 +292,7 @@ public sealed class CoefficientContractTests
     public void WallBetweenBonusAndPenaltyAreAppliedBeforePairMinimum(double wallBetween, bool rejected)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
+        var line = new DimLineScore(1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
         Assert.Equal(4 + wallBetween, pair.Total);
         Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Length = 2.5 }, pair) is not null);

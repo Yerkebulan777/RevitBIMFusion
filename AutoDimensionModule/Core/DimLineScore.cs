@@ -6,16 +6,15 @@ namespace AutoDimensionModule.Core;
 internal readonly record struct DimLineScore(
     double Gap,
     double Area,
-    double Center,
     double DensityStepMm,
     int CrowdedCount = 0,
     int CollisionCount = 0,
     double Crowding = 0)
 {
-    private const double MinGapMm = 500;
+    private const double MinGapMm = 300;
     private const double BestGapMm = 3000;
-    private const double BestCenterMm = 1000;
-    private const double MaxCenterMm = 10000;
+    private const double BestMeanDensity = 0.5;
+    private const double WorstMeanDensity = 5.0;
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
     internal const double Neutral = 0.5;
@@ -26,9 +25,11 @@ internal readonly record struct DimLineScore(
     // σ колокола Proportion: score(a/b = 1) = score(a/b = φ²) = 0,5.
     private static readonly double ProportionSigmaLn = GoldenRatioLn / Math.Sqrt(2 * Math.Log(2));
 
-    public double Density => ForMerge ? 0 : IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
+    public double StepDensity => ForMerge ? 0 : IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
 
-    // Stage 11 only: Area, Density, TextMargin and Crowding are neither measured nor counted. The merge rescores its final lines in full.
+    public double Density => StepDensity;
+
+    // Stage 11 only: Area, StepDensity, TextMargin and Crowding are neither measured nor counted. The merge rescores its final lines in full.
     internal bool ForMerge { get; init; }
 
     public bool IsCritical => CrowdedCount > 0;
@@ -39,10 +40,12 @@ internal readonly record struct DimLineScore(
 
     internal double? OwnWall { get; init; }
 
+    public double MeanDensity { get; init; }
+
     public double Total => GateTotal + Collision;
 
-    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 11 Area, Density, TextMargin и Crowding равны 0.
-    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + Center + Density + Proportion + Length + TextMargin + Crowding;
+    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 11 Area, StepDensity, TextMargin и Crowding равны 0.
+    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Length + TextMargin + Crowding;
 
     internal double Proportion { get; init; }
 
@@ -59,7 +62,20 @@ internal readonly record struct DimLineScore(
         return penalty <= best ? gapMm <= best ? 1 : -1 : 1 - 2 * NormalizeRange(gapMm, best, penalty);
     }
 
+    internal static double GapShare(double wallGapMm) => 2 * NormalizeRange(wallGapMm, MinGapMm, BestGapMm) - 1;
+
     internal static double LengthShare(double lengthMm) => NormalizeRange(lengthMm, ShortLineMm, LongLineMm);
+
+    internal static double MeanDensityShare(int faceCount, double lengthMm)
+    {
+        if (lengthMm <= 0)
+        {
+            return 1;
+        }
+
+        double facesPerMeter = (double)faceCount / (lengthMm / 1000.0);
+        return 1 - 2 * NormalizeRange(facesPerMeter, BestMeanDensity, WorstMeanDensity);
+    }
 
     internal static double ProportionShare(double forwardGap, double backwardGap)
     {
@@ -77,19 +93,24 @@ internal readonly record struct DimLineScore(
     internal static DimLineScore Calculate(
         int wallGapMm,
         double? isoFtSq,
-        double centerShare,
-        DimensionReferenceDensity.Profile density)
+        DimensionReferenceDensity.Profile density,
+        int faceCount = 0,
+        double lengthMm = 0)
         => new(
-            NormalizeRange(wallGapMm, MinGapMm, BestGapMm),
+            GapShare(wallGapMm),
             isoFtSq is double iso ? CalculateAreaShare(iso) : Neutral,
-            centerShare,
             density.StepMm,
-            CrowdedCount: density.CrowdedCount);
+            CrowdedCount: density.CrowdedCount)
+        {
+            MeanDensity = MeanDensityShare(faceCount, lengthMm),
+        };
 
-    internal static DimLineScore CalculateForMerge(int wallGapMm, double centerShare)
-        => new(NormalizeRange(wallGapMm, MinGapMm, BestGapMm), 0, centerShare, double.PositiveInfinity) { ForMerge = true };
-
-    internal static double CalculateCenterShare(double centerMm) => 1 - NormalizeRange(centerMm, BestCenterMm, MaxCenterMm);
+    internal static DimLineScore CalculateForMerge(int wallGapMm, int faceCount = 0, double lengthMm = 0)
+        => new(GapShare(wallGapMm), 0, double.PositiveInfinity)
+        {
+            ForMerge = true,
+            MeanDensity = MeanDensityShare(faceCount, lengthMm),
+        };
 
     private static double CalculateAreaShare(double isoFtSq)
         => 1 - NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
@@ -109,10 +130,10 @@ internal readonly record struct DimLineScore(
 
     internal string FormatFactors()
         => ForMerge
-            ? "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + ctr=" + FormatValue(Center) + " + clash=" + FormatValue(Collision)
+            ? "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + meanDens=" + FormatValue(MeanDensity) + " + clash=" + FormatValue(Collision)
                 + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length)
             : "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + area=" + FormatValue(Area)
-            + " + ctr=" + FormatValue(Center) + " + dens=" + FormatValue(Density)
+            + " + stepDens=" + FormatValue(StepDensity) + " + meanDens=" + FormatValue(MeanDensity)
             + " + clash=" + FormatValue(Collision)
             + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length) + " + margin=" + FormatValue(TextMargin)
             + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")

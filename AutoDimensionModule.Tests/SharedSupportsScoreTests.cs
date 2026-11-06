@@ -122,7 +122,7 @@ public sealed class SharedSupportsScoreTests
     public void BonusCountsInPairMinimum()
     {
         using var minimums = PairMinScoreScope.Legacy();
-        var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
+        var line = new DimLineScore(1, 1, double.PositiveInfinity);
         var below = new DimPairScore(3, 0, 0);
         DimPairScore enough = below with { Common = 0.5 };
         DimLineScore goodMerge = line with { Length = 2.5 };

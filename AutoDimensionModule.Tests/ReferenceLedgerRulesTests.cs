@@ -385,7 +385,7 @@ public class ReferenceLedgerRulesTests
         => new(id, rooms == 0, 1, 0, perp,
             [.. positions.Select(p => new WitnessFact(p, -100, 100, 10, WitnessHost.Along))],
             [new LabelFact(textWidth, 250, false)], 3000, string.Empty, 0,
-            Score: DimLineScore.Calculate(3000, null, 0.5, DimensionReferenceDensity.MeasureSpacing(positions)))
+            Score: DimLineScore.Calculate(3000, null, DimensionReferenceDensity.MeasureSpacing(positions)))
         {
             RoomCount = rooms,
             Weight = weight,

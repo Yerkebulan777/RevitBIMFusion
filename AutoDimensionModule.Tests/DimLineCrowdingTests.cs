@@ -118,7 +118,7 @@ public sealed class DimLineCrowdingTests
     [InlineData(4, 6, -1)]
     public void CollisionRunsFromOneToMinusOneAndCountsLineCrossings(int hosts, int crossings, double expected)
     {
-        DimLineScore score = new DimLineScore(0, 0, 0, 0, CollisionCount: hosts) with { LineCrossings = crossings };
+        DimLineScore score = new DimLineScore(0, 0, 0, CollisionCount: hosts) with { LineCrossings = crossings };
 
         Assert.Equal(expected, score.Collision, 9);
     }
@@ -126,7 +126,7 @@ public sealed class DimLineCrowdingTests
     [Fact]
     public void TotalAddsCrowding()
     {
-        DimLineScore score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0));
+        DimLineScore score = DimLineScore.Calculate(3000, 20, new(double.PositiveInfinity, 0));
         DimLineScore crowded = score with { Crowding = -0.75 };
 
         Assert.Equal(-0.75, crowded.Total - score.Total, 9);
@@ -137,7 +137,7 @@ public sealed class DimLineCrowdingTests
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000) with
         {
-            Score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0)) with { Crowding = 0.5 },
+            Score = DimLineScore.Calculate(3000, 20, new(double.PositiveInfinity, 0)) with { Crowding = 0.5 },
         };
 
         Assert.Equal(0.5, line.WithScore([], 0).Score!.Value.Crowding, 9);
@@ -156,7 +156,7 @@ public sealed class DimLineCrowdingTests
         {
             TraceId = trace,
             OwnBoundaryElementIds = [.. (hosts ?? []).Select(static host => new ElementId(host))],
-            Score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0)),
+            Score = DimLineScore.Calculate(3000, 20, new(double.PositiveInfinity, 0)),
         };
 
     private static PlanWallAxes.Axis Wall(long hostId, double yMm, double halfWidthMm)

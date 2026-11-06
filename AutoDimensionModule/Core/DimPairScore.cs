@@ -13,6 +13,8 @@ internal readonly record struct DimPairScore(
     private const double CollinearityBestGapMm = 50;
     private const double CollinearityMaxGapMm = 500;
     private const double CollinearityAlongGapMm = 300;
+    private const double BestCenterMm = 1000;
+    private const double MaxCenterMm = 10000;
 
     internal double Overlap { get; init; }
 
@@ -33,9 +35,14 @@ internal readonly record struct DimPairScore(
     // Доля дублей граней и сегментов меньшей линии у соседа.
     internal double Duplicates { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique + Duplicates;
+    internal double Center { get; init; }
+
+    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique + Duplicates + Center;
 
     internal static double CommonShare(double facesShare, double supportsShare) => Math.Max(facesShare, supportsShare);
+
+    internal static double CenterShare(double distanceMm)
+        => 1 - 2 * DimLineScore.NormalizeRange(distanceMm, BestCenterMm, MaxCenterMm);
 
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
@@ -89,7 +96,8 @@ internal readonly record struct DimPairScore(
             + " + Common=" + DimLineScore.FormatValue(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
             + " + Unique=" + DimLineScore.FormatValue(Unique)
             + " + WallBetween=" + DimLineScore.FormatValue(WallBetween)
-            + " + Duplicates=" + DimLineScore.FormatValue(Duplicates);
+            + " + Duplicates=" + DimLineScore.FormatValue(Duplicates)
+            + " + Center=" + DimLineScore.FormatValue(Center);
 
     public override string ToString() => DimLineScore.FormatValue(Total) + " (" + FormatFactors() + ")";
 }

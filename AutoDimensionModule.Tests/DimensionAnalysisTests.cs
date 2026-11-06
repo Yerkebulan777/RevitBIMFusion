@@ -1,4 +1,4 @@
-﻿using AutoDimensionModule.Core;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Xunit;
 
@@ -160,7 +160,7 @@ public class DimensionAnalysisTests
             Jamb(1000),
             Jamb(2000),
             Witness(3000, 100, 3000, 4, WitnessHost.Crossing)) with
-        { Score = new DimLineScore(1, 0.5, 0.5, 1000) { TextMargin = 0.25 } },
+        { Score = new DimLineScore(1, 0.5, 1000) { TextMargin = 0.25, MeanDensity = 1 } },
     ];
 
     private static (int Count, DuplicateKind Kind)? FindNeighbourDuplicate(ChainFact chain, ChainFact other)
@@ -175,7 +175,7 @@ public class DimensionAnalysisTests
 
     private static ChainFact Horizontal(long id, double perpMm, LabelFact[] labels, params WitnessFact[] witnesses)
         => new(id, false, 1, 0, perpMm, witnesses, labels, 3000, "1", 10,
-            Score: DimLineScore.Calculate(3000, null, 0.5, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
+            Score: DimLineScore.Calculate(3000, null, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
 
     private static WitnessFact Jamb(double alongMm) => Witness(alongMm, -100, 100, CommonWall, WitnessHost.Along);
 

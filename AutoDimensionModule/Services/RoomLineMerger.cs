@@ -62,8 +62,8 @@ internal static class RoomLineMerger
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         List<DimLine> lines = [.. visible.Select(context.PrepareAndScoreMergedLine)];
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-            "Factors (higher is better): line gap=front gap own=own wall ctr=center clash=collisions prop=clearance ratio len=length; area, dens, margin, crowd not counted here; "
-            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements) Unique=unique result faces WallBetween=walls between Duplicates=duplicate faces and segments (included once); best total first, upper bounds clash=1 Unique=1; "
+            "Factors (higher is better): line gap=front gap own=own wall meanDens=mean face density clash=collisions prop=clearance ratio len=length; area, stepDens, margin, crowd not counted here; "
+            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements) Unique=unique result faces WallBetween=walls between Duplicates=duplicate faces and segments (included once) Center=midpoint distance; best total first, upper bounds clash=1 Unique=1; "
             + "stay reasons: offset=distance between parallel lines over limit, gap=ends further apart than limit, wall=no shared wall axis, pair-score/line-score=score below minimum, upper-bound=pruned by optimistic bound; a line row shows count per reason and the nearest miss");
         var counts = new MergeCounts(exhaustive);
         while (FindBestMerge(lines, context, counts) is JoinOption best)
@@ -440,15 +440,17 @@ internal static class RoomLineMerger
         double shift = DimPairScore.ShiftShare(left.HasOpposingShift(right));
         double facesShare = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces);
         PlanWallAxes.WallCoverage wallBetween = PlanWallAxes.MeasureWallsBetween(pair.Frame.Span, pair.ItemSpan, walls);
+        double centerDistanceMm = UnitManager.FootToWholeMm(PlanarMath.DistanceXy(left.CenterPoint, right.CenterPoint));
         DimPairScore basePair = DimPairScore.Calculate(gapMm, rooms, shift) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
             Inputs = "Rooms(" + FormatRoomsInput(left, right) + ") Overlap(" + UnitManager.FootToWholeMm(Math.Max(0, pair.AlongOverlap)) + "/" + UnitManager.FootToWholeMm(pair.ItemLength)
                 + " mm of the shorter) Shift(opposing=" + left.HasOpposingShift(right) + ") Proximity(perp " + gapMm + " mm) Collinearity(perp " + gapMm + " mm, along gap "
-                + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) WallBetween(" + wallBetween.Describe() + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ")",
+                + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) WallBetween(" + wallBetween.Describe() + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ") Center(distance " + centerDistanceMm + " mm)",
             WallBetween = wallBetween.Score,
             Duplicates = DimPairScore.DuplicatesShare(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
+            Center = DimPairScore.CenterShare(centerDistanceMm),
         };
         return (basePair, facesShare);
     }

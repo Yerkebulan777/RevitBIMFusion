@@ -8,9 +8,11 @@ namespace AutoDimensionModule.Models;
 
 internal readonly record struct FaceKey(long HostId, double X, double Y, double Z);
 
-internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center)
+internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq)
 {
     public double ShapeComplexity { get; init; }
+
+    public RoomRef(ElementId id, double isoperimetricAreaFtSq, XYZ _) : this(id, isoperimetricAreaFtSq) { }
 }
 
 internal sealed record DimLine(
@@ -61,6 +63,8 @@ internal sealed record DimLine(
     internal string OffsetWhy { get; init; } = string.Empty;
 
     internal double Length => AlongMax - AlongMin;
+
+    public XYZ CenterPoint => (Direction * ((AlongMin + AlongMax) / 2.0)) + (ShiftNormal * PerpOffset);
 
     internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible
         && UnitManager.FootToWholeMm(Length) >= Weight.GetMinLengthMm(DimLineLogText.IsCardinal(Direction));
@@ -214,14 +218,15 @@ internal sealed record DimLine(
     internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount, bool forMerge = false)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
-        double centerShare = scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CalculateCenterShare(CalculateCenterGapMm(room.Center)));
+        double lengthMm = UnitManager.FootToWholeMm(Length);
         DimLineScore shares = forMerge
-            ? DimLineScore.CalculateForMerge(ScoreGapMm, centerShare)
+            ? DimLineScore.CalculateForMerge(ScoreGapMm, alongMm.Count, lengthMm)
             : DimLineScore.Calculate(
                 ScoreGapMm,
                 scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
-                centerShare,
-                DimensionReferenceDensity.MeasureSpacing(alongMm));
+                DimensionReferenceDensity.MeasureSpacing(alongMm),
+                alongMm.Count,
+                lengthMm);
         // shortcut: Crowding and LineCrossings from the last DimLineCrowding.Apply are kept, not re-measured; Apply again after the line set changes.
         var score = shares with
         {
@@ -253,8 +258,6 @@ internal sealed record DimLine(
         var seen = new HashSet<long>();
         return [.. rooms.Where(room => seen.Add(ElementIdHelper.GetRaw(room.Id)))];
     }
-
-    private double CalculateCenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));
 
     internal Line? TryToLine(double cutZ, double minLength)
     {

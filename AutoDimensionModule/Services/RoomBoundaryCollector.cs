@@ -196,13 +196,9 @@ internal static class RoomBoundaryCollector
             }
         }
 
-        XYZ center = loopBuffers.Count == 0 || loopBuffers[outerIndex].Polygon.Count < 3
-            ? ((LocationPoint)room.Location).Point
-            : PlanarMath.Centroid(loopBuffers[outerIndex].Polygon);
         var roomRef = new RoomRef(
             room.Id,
-            RoomIsoperimetricArea.Calculate(room.Area, room.Perimeter),
-            new XYZ(center.X, center.Y, state.CutElevation))
+            RoomIsoperimetricArea.Calculate(room.Area, room.Perimeter))
         {
             ShapeComplexity = RoomShapeComplexity.From([.. loopBuffers.Select(static loop => loop.Polygon)]),
         };

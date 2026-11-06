@@ -139,7 +139,7 @@ public class ReferenceLedgerTests
 
     private static ChainFact Horizontal(long id, double perpMm, params WitnessFact[] witnesses)
         => new(id, false, 1, 0, perpMm, witnesses, ReferenceLedger.BuildSegmentLabels(witnesses, Width, 250), 3000, string.Empty, 0,
-            Score: DimLineScore.Calculate(3000, null, 0.5, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
+            Score: DimLineScore.Calculate(3000, null, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
 
     private static WitnessFact Jamb(double alongMm) => new(alongMm, -100, 100, CommonWall, WitnessHost.Along);
 

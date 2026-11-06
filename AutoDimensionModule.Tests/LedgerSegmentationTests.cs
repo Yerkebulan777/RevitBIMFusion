@@ -130,8 +130,8 @@ public sealed class LedgerSegmentationTests
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, references, currentPieces) =>
         {
             double[] positions = [.. references.Select(index => chains[chain].Witnesses[index].AlongMm)];
-            double center = chain == 0 && references.Length == 2 ? 1 : chains[chain].Score!.Value.Center;
-            DimLineScore score = DimLineScore.Calculate(3000, null, center, DimensionReferenceDensity.MeasureSpacing(positions));
+            double meanDensity = chain == 0 && references.Length == 2 ? 1 : chains[chain].Score!.Value.MeanDensity;
+            DimLineScore score = DimLineScore.Calculate(3000, null, DimensionReferenceDensity.MeasureSpacing(positions)) with { MeanDensity = meanDensity };
             recalculated.Add((chain, references, score.Density));
             contexts.Add([.. currentPieces.Select(piece => piece.Chain)]);
             return score;
@@ -260,11 +260,11 @@ public sealed class LedgerSegmentationTests
             int id = (int)chains[chain].DimensionId;
             if (id == 1)
             {
-                return new DimLineScore(1, 1, 0.5, 1000);
+                return new DimLineScore(1, 1, 1000) { MeanDensity = 0.5 };
             }
             int competitor = id == 0 ? 2 : 0;
             bool crowded = pieces.Any(piece => chains[piece.Chain].DimensionId == competitor);
-            return new DimLineScore(1, 1, 1, 1000, Crowding: crowded ? -1 : 0);
+            return new DimLineScore(1, 1, 1000, Crowding: crowded ? -1 : 0) { MeanDensity = 1 };
         });
         Assert.Equal(1, chains[Assert.Single(plan.Pieces).Chain].DimensionId);
         Assert.Equal(2, plan.RemovedSegments);
@@ -589,6 +589,6 @@ public sealed class LedgerSegmentationTests
 
     private static ChainFact Chain(int id, double perp, double center, params double[] positions) =>
         new(id, false, 1, 0, perp, [.. positions.Select(x => new WitnessFact(x, -100, 100, (long)x, WitnessHost.Along))],
-            [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, center, 1000))
+            [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, 1000) { MeanDensity = center })
         { ShiftNormal = new LabelPoint(0, 1) };
 }

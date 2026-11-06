@@ -26,13 +26,13 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, end, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 1000),
         };
         DimensionReferenceSelection.Input[] inputs =
         [
             new(line, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
             new(line with { AlongMin = start, AlongMax = start + end, PerpOffset = gap, TraceId = 2,
-                Score = new DimLineScore(1, 0, 0, 1000) },
+                Score = new DimLineScore(1, 0, 1000) },
                 [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
         ];
 
@@ -51,7 +51,7 @@ public sealed class DimensionReferenceSelectionTests
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
-            Score = new DimLineScore(0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 1000),
         };
         DimensionReferenceSelection.Input[] inputs =
         [
@@ -72,7 +72,7 @@ public sealed class DimensionReferenceSelectionTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
-            Score = new DimLineScore(0.4, 0.5, 0.6, 1000, CollisionCount: 4) { OwnWall = -0.2 },
+            Score = new DimLineScore(0.4, 0.5, 1000, CollisionCount: 4) { MeanDensity = 0.6, OwnWall = -0.2 },
         };
         DimensionReferenceSelection.Input input = new(line, [1, 2],
             [Candidate("a", 1, 0) with { AlongMm = 100.25 }, Candidate("b", 2, 1000) with { AlongMm = 130.25 }]);
@@ -92,7 +92,7 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 10, CrowdedCount: 1, CollisionCount: 4),
+            Score = new DimLineScore(0, 0, 10, CrowdedCount: 1, CollisionCount: 4),
         };
         DimensionReferenceSelection.Input[] inputs =
         [
@@ -313,12 +313,12 @@ public sealed class DimensionReferenceSelectionTests
             TraceId = 20,
             PerpendicularOnly = true,
             StrippedIds = [2],
-            Score = new DimLineScore(0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 1000),
         };
         DimensionReferenceSelection.Input[] inputs =
         [
             new(line, [1], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
-            new(line with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 0, 1000) },
+            new(line with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 1000) },
                 [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
         ];
 
@@ -341,7 +341,7 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 1000),
         };
         DimensionReferenceSelection.Input[] inputs =
         [
@@ -425,7 +425,7 @@ public sealed class DimensionReferenceSelectionTests
     [InlineData(true)]
     public void GridDoesNotAffectIdenticalFaceWinnerOrDiagnostics(bool sameGrid)
     {
-        var score = new DimLineScore(0, 0, 0, 0, 0, 0);
+        var score = new DimLineScore(0, 0, 0, 0, 0);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Score = score, TraceId = 1 };
         var firstGrid = Candidate("grid", 3, 2000) with { Pick = new DimensionFacePick(0, 1000, 2000, 3, IsGrid: true) };
         var secondGrid = Candidate(sameGrid ? "grid" : "other-grid", 4, 3000) with { Pick = new DimensionFacePick(0, 1000, 3000, 4, IsGrid: true) };
@@ -455,7 +455,7 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 0, 0, 0),
+            Score = new DimLineScore(0, 0, 0, 0, 0),
         };
         var grid = Candidate("grid", 1, 0) with { Pick = new DimensionFacePick(0, 1000, 0, 1, IsGrid: true) };
         DimensionReferenceSelection.Input[] inputs =
@@ -481,7 +481,7 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 1,
-            Score = new DimLineScore(0, 0, 0, 0, 0, 0),
+            Score = new DimLineScore(0, 0, 0, 0, 0),
         };
         var extra = Candidate("extra", 2, 3000) with { Pick = new DimensionFacePick(100, 1000, 3000, 2, IsGrid: extraIsGrid) };
         DimensionReferenceSelection.Input[] inputs =
@@ -509,9 +509,9 @@ public sealed class DimensionReferenceSelectionTests
             TraceId = 20,
             PerpendicularOnly = true,
             StrippedIds = [2],
-            Score = new DimLineScore(0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 1000),
         };
-        var perimeter = room with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 0, 1000) };
+        var perimeter = room with { TraceId = 10, StrippedIds = [], Score = new DimLineScore(1, 0, 1000) };
         DimensionReferenceSelection.Input[] inputs =
         [
             new(room, [1], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
@@ -539,7 +539,7 @@ public sealed class DimensionReferenceSelectionTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
-            Score = new DimLineScore(0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 1000),
         };
         var miss = new Dictionary<long, string> { [1] = "noface", [4] = "thin", [99] = "gone" };
         var input = new DimensionReferenceSelection.Input(line, [1, 2, 3, 4],
@@ -578,7 +578,7 @@ public sealed class DimensionReferenceSelectionTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
-            Score = new DimLineScore(0, 0, 0, 1000),
+            Score = new DimLineScore(0, 0, 1000),
             Adopted = new Dictionary<long, string> { [2] = "corner" },
         };
         DimensionReferenceSelection.Input[] inputs =

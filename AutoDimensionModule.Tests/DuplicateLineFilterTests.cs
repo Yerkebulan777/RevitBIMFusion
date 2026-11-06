@@ -565,7 +565,7 @@ public sealed class DuplicateLineFilterTests
     private static DimLine Shifted(double alongMin, double alongMax) => TestLine with { AlongMin = alongMin, AlongMax = alongMax };
 
     private static DimLine Margin(double textMargin)
-        => TestLine with { Score = new DimLineScore(0, 0, 0, 0) { TextMargin = textMargin } };
+        => TestLine with { Score = new DimLineScore(0, 0, 0) { TextMargin = textMargin } };
 
     private static string[] Generated(string prefix, int count, int shared)
     {

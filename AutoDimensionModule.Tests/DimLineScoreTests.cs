@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -9,29 +9,30 @@ namespace AutoDimensionModule.Tests;
 
 public class DimLineScoreTests
 {
-    private static readonly DimLineScore Base = new(0.5, 0.5, 0.5, double.PositiveInfinity);
+    private static readonly DimLineScore Base = new(0.5, 0.5, double.PositiveInfinity);
 
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
-    private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, double? centerMm = null, int collisions = 0)
-        => DimLineScore.Calculate(wallGapMm, isoFtSq, centerMm is double mm ? DimLineScore.CalculateCenterShare(mm) : 0.5, DimensionReferenceDensity.MeasureSpacing([])) with { CollisionCount = collisions };
+    private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, int collisions = 0)
+        => DimLineScore.Calculate(wallGapMm, isoFtSq, DimensionReferenceDensity.MeasureSpacing([])) with { CollisionCount = collisions };
 
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
 
     private static DimLineScore OfFaces(IEnumerable<double> alongMm)
-        => DimLineScore.Calculate(500, null, 0.5, DimensionReferenceDensity.MeasureSpacing([.. alongMm]));
+        => DimLineScore.Calculate(500, null, DimensionReferenceDensity.MeasureSpacing([.. alongMm]));
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(500, 0)]
-    [InlineData(1750, 0.5)]
-    [InlineData(2999, 0.9996)]
+    [InlineData(0, -1)]
+    [InlineData(300, -1)]
+    [InlineData(975, -0.5)]
+    [InlineData(1650, 0)]
+    [InlineData(2325, 0.5)]
     [InlineData(3000, 1)]
     [InlineData(5000, 1)]
     [InlineData(9000, 1)]
     [InlineData(int.MaxValue, 1)]
-    public void GapRampsFrom500To3000AndIsOneWithoutWall(int wallGapMm, double expected) =>
+    public void GapRampsFrom300To3000AndIsOneWithoutWall(int wallGapMm, double expected) =>
         Assert.Equal(expected, Of(wallGapMm).Gap, 9);
 
     [Fact]
@@ -46,14 +47,24 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void CenterIsOneUpTo1000AndZeroAtTenMetres()
+    public void PairCenterIsOneUpTo1000AndMinusOneAtTenMetres()
     {
-        Assert.Equal(0.5, Of().Center);
-        Assert.Equal(1, Of(centerMm: 0).Center);
-        Assert.Equal(1, Of(centerMm: 1000).Center);
-        Assert.Equal(0.5, Of(centerMm: 5500).Center, 9);
-        Assert.Equal(0, Of(centerMm: 10000).Center);
-        Assert.Equal(0, Of(centerMm: 12000).Center);
+        Assert.Equal(1, DimPairScore.CenterShare(0));
+        Assert.Equal(1, DimPairScore.CenterShare(1000));
+        Assert.Equal(0, DimPairScore.CenterShare(5500), 9);
+        Assert.Equal(-1, DimPairScore.CenterShare(10000));
+        Assert.Equal(-1, DimPairScore.CenterShare(12000));
+    }
+
+    [Fact]
+    public void MeanDensityRampsFromHalfFaceToFiveFacesPerMeter()
+    {
+        Assert.Equal(1, DimLineScore.MeanDensityShare(1, 2000));
+        Assert.Equal(1, DimLineScore.MeanDensityShare(0, 5000));
+        Assert.Equal(1, DimLineScore.MeanDensityShare(1, 5000));
+        Assert.Equal(-1, DimLineScore.MeanDensityShare(5, 1000));
+        Assert.Equal(-1, DimLineScore.MeanDensityShare(10, 1000));
+        Assert.Equal(0, DimLineScore.MeanDensityShare(11, 4000), 9);
     }
 
     [Theory]
@@ -138,18 +149,18 @@ public class DimLineScoreTests
         DimPairScore pair = DimPairScore.Calculate(0, rooms: 1, shift: 1);
         Assert.Equal(1, pair.Proximity);
         Assert.Equal(3, pair.Total, 9);
-        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0)", pair.ToString());
+        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
     }
 
     [Theory]
-    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + ctr=0 + dens=0 + clash=0 + prop=0 + len=0 + margin=0; rows=0 (not in total) short 0.01")]
-    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 short 0.01")]
+    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + stepDens=0 + meanDens=0 + clash=0 + prop=0 + len=0 + margin=0; rows=0 (not in total) short 0.01")]
+    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]
     public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        DimLineScore score = new DimLineScore(gap, 0, 0, 0, CollisionCount: 5) with { Length = length };
+        DimLineScore score = new DimLineScore(gap, 0, 0, CollisionCount: 5) with { Length = length };
         DimPairScore pairScore = Pair(proximity: pair);
         // line-score дописывает факторы пары; pair-score печатает их сам.
         string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " (clash not counted) pair " + pairScore.FormatFactors();
@@ -207,7 +218,7 @@ public class DimLineScoreTests
     [Fact]
     public void GateTotalAndFactorsIncludeProportionAndLength()
     {
-        DimLineScore merge = new DimLineScore(0, 0, 0, double.PositiveInfinity) with { Proportion = 0.5, Length = 0.5 };
+        DimLineScore merge = new DimLineScore(0, 0, double.PositiveInfinity) with { Proportion = 0.5, Length = 0.5 };
         Assert.Equal(3, merge.Total, 9);
         Assert.Contains("prop=0.5 + len=0.5 + margin=0; rows=0 (not in total)", merge.FormatFactors());
     }
@@ -272,14 +283,6 @@ public class DimLineScoreTests
         DimLineScore scoreBoth = both.WithScore([], 0).Score!.Value;
 
         Assert.Equal(scoreBoth.Area, scoreEntered.Area, 9);
-        Assert.Equal(scoreBoth.Center, scoreEntered.Center, 9);
-    }
-
-    [Fact]
-    public void WithScoreWithoutRoomsUsesHalfCenterShare()
-    {
-        var line = new DimLine(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 1, 0, []);
-        Assert.Equal(0.5, line.WithScore([], collisionCount: 0).Score!.Value.Center);
     }
 
     [Fact]
@@ -293,7 +296,7 @@ public class DimLineScoreTests
 
     [Fact]
     public void LineTotalSumsOnlyLineShares() =>
-        Assert.Equal(0.5 * 3 + 1 + 1, Base.Total, 9);
+        Assert.Equal(0.5 * 2 + 1 + 1, Base.Total, 9);
 
     [Fact]
     public void HigherTotalWins()
@@ -313,12 +316,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.6 (gap=0.6 + own=0 + area=0.5 + ctr=0.5 + dens=1 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) / 3.5 (gap=0.5 + own=0 + area=0.5 + ctr=0.5 + dens=1 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) len 6000/3000",
+            "#3>#8 winner 3.1 (gap=0.6 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) len 6000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3.5 (gap=0.5 + own=0 + area=0.5 + ctr=0.5 + dens=1 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) / 3.5 (gap=0.5 + own=0 + area=0.5 + ctr=0.5 + dens=1 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base, Base, 3000, 3000));
 }

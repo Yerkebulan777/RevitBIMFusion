@@ -222,7 +222,7 @@ public sealed class LazyMergeQueueTests
     {
         foreach (double distance in new[] { -1000d, 0, 50, 150, 500, 1000, 1500, 3000, 10000, 1000000 })
         {
-            DimLineScore line = DimLineScore.Calculate((int)distance, Math.Abs(distance), DimLineScore.CalculateCenterShare(distance), DimensionReferenceDensity.MeasureSpacing([0, Math.Abs(distance)])) with
+            DimLineScore line = DimLineScore.Calculate((int)distance, Math.Abs(distance), DimensionReferenceDensity.MeasureSpacing([0, Math.Abs(distance)]), 2, Math.Abs(distance)) with
             {
                 OwnWall = DimLineScore.OwnWallShare(Math.Abs(distance)),
                 CollisionCount = (int)Math.Abs(distance),
@@ -230,7 +230,7 @@ public sealed class LazyMergeQueueTests
                 Proportion = DimLineScore.ProportionShare(Math.Abs(distance), 1000),
                 TextMargin = PairTextPacking.CalculateAbsoluteMargin(MergeAxisScoreTests.F(MergeAxisScoreTests.Line(1, 0), distance)),
             };
-            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.Center, line.Density, line.Collision, line.Length, line.Proportion, line.TextMargin,
+            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.StepDensity, line.MeanDensity, line.Collision, line.Length, line.Proportion, line.TextMargin, DimPairScore.CenterShare(distance),
                 DimPairScore.ProximityShare(distance), DimPairScore.CollinearityShare(distance, 100), DimPairScore.OverlapShare(distance, 1000),
                 DimPairScore.RoomsShare(true, true, false), DimPairScore.ShiftShare(false), DimPairScore.CommonShare(0.5, 0.8),
                 DimPairScore.DuplicatesShare([0, 1000], [distance, distance + 1000])];

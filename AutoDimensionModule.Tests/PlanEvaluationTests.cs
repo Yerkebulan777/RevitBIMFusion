@@ -358,8 +358,8 @@ public sealed class PlanEvaluationTests
     public void AxisSearchNeverChangesTheRetainedReferences()
     {
         var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        ChainFact low = Fact(1, 0, 1000, 2000) with { Score = new DimLineScore(0, 0.2, 0, double.MaxValue) };
-        ChainFact high = Fact(2, 100, 0, 1000, 2000, 4000) with { Score = new DimLineScore(0, 0.8, 0, double.MaxValue) };
+        ChainFact low = Fact(1, 0, 1000, 2000) with { Score = new DimLineScore(0, 0.2, double.MaxValue) };
+        ChainFact high = Fact(2, 100, 0, 1000, 2000, 4000) with { Score = new DimLineScore(0, 0.8, double.MaxValue) };
         var evaluation = new PlanEvaluation([Prepared(low, [0, 5000]), Prepared(high, [100])], preparation.Forecast);
 
         evaluation.EvaluatePlan([0, 1], [0, 0], false);

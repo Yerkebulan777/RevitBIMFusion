@@ -12,8 +12,8 @@ namespace AutoDimensionModule.Tests;
 public class PairPackingMergeTests
 {
     [Theory]
-    [InlineData(6, true)]
-    [InlineData(6.000001, false)]
+    [InlineData(7, true)]
+    [InlineData(7.000001, false)]
     public void PairUpperBoundEqualToMinimumStillMeasuresEveryAllowedAxis(double minimum, bool measured)
     {
         using var scope = new PairMinScoreScope(lineMin: -100);

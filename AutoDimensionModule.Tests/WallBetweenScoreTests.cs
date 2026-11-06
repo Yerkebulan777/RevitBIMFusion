@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
@@ -37,7 +37,7 @@ public sealed class WallBetweenScoreTests
         double saved = DimensionThresholds.MergePairMinScore;
         try
         {
-            DimensionThresholds.MergePairMinScore = 6;
+            DimensionThresholds.MergePairMinScore = 7;
             DimLineJournal.Lines.Clear();
             PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
             var references = new DimensionReferenceCounter
@@ -69,11 +69,11 @@ public sealed class WallBetweenScoreTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
         string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Factors"));
-        foreach (string label in new[] { "gap=", "own=", "ctr=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "len=", "Proximity=", "Collinearity=", "Common=", "faces=", "WallBetween=" })
+        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "len=", "Proximity=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
         {
             Assert.Contains(label, legend);
         }
-        Assert.Contains("area, dens, margin, crowd not counted", legend);
+        Assert.Contains("area, stepDens, margin, crowd not counted", legend);
     }
 
     [Theory]

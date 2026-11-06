@@ -144,7 +144,7 @@ internal sealed class DimLineContext(
     internal DimLine PrepareAndScoreLine(DimLine line)
         => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));
 
-    // Stage 11 score: no text packing; Area, Density, TextMargin and Crowding are not counted. The merge rescores its final lines in full.
+    // Stage 11 score: no text packing; Area, StepDensity, TextMargin and Crowding are not counted. The merge rescores its final lines in full.
     internal DimLine PrepareAndScoreMergedLine(DimLine line)
     {
         DimLine measured = References.MeasureAndScoreLine(WithWallAxisGap(ResolveBoundarySources(line)), forMerge: true);
@@ -157,7 +157,7 @@ internal sealed class DimLineContext(
     {
         DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own));
         DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0, forMerge: true).Score!.Value, prepared);
-        // Only Collision stays optimistic; the other counted coefficients are exact here.
+        // Collision and MeanDensity stay optimistic (+1); the other counted coefficients are exact here.
         return cheap with
         {
             OwnWall = RoomMergePair.FindFarthestOwnWallGap(prepared, Own),

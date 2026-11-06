@@ -28,5 +28,5 @@ public sealed class LedgerScoreThresholdTests
 
     private static ChainFact Chain(int id, double center) => new(id, false, 1, 0, id * 500,
         [new(0, -100, 100, 1, WitnessHost.Along), new(1000, -100, 100, 2, WitnessHost.Along)],
-        [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, center, 1000));
+        [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, 1000) { MeanDensity = center });
 }

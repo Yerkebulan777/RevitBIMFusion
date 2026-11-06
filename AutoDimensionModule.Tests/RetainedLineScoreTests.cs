@@ -114,7 +114,7 @@ public sealed class RetainedLineScoreTests
         {
             double[] positions = [.. source.ReferenceAlongFt.Select(static along => along * 304.8)];
             DimLine measured = source.WithScore(positions, collisionCount: 0);
-            return measured with { Score = measured.Score!.Value with { Center = source.TraceId == 2 ? 100 : 0 } };
+            return measured with { Score = measured.Score!.Value with { MeanDensity = source.TraceId == 2 ? 1 : 0 } };
         }
     }
 

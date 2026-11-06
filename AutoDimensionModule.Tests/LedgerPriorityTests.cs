@@ -21,8 +21,8 @@ public sealed class LedgerPriorityTests
     [Fact]
     public void DensityIsAlreadyPartOfLineTotal()
     {
-        ChainFact dense = Chain(0, -500, 1, 0, 1000, 2000) with { Score = new DimLineScore(1, 1, 1, 1000, CrowdedCount: 1) { OwnWall = 1 } };
-        ChainFact sparse = Chain(1, 500, 0, -500, 1000, 2500) with { Score = new DimLineScore(0, 0, 0, 1000) };
+        ChainFact dense = Chain(0, -500, 1, 0, 1000, 2000) with { Score = new DimLineScore(1, 1, 1000, CrowdedCount: 1) { OwnWall = 1 } };
+        ChainFact sparse = Chain(1, 500, 0, -500, 1000, 2500) with { Score = new DimLineScore(0, 0, 1000) };
         Assert.True(dense.Score!.Value.Density < sparse.Score!.Value.Density);
         Assert.True(dense.Score.Value.Total > sparse.Score.Value.Total);
         Assert.Equal(new LedgerOwner(0, 1), ReferenceLedger.AssignWitnessOwners([dense, sparse])[1][1]);
@@ -117,6 +117,6 @@ public sealed class LedgerPriorityTests
 
     private static ChainFact Chain(int id, double perp, double center, params double[] positions) =>
         new(id, false, 1, 0, perp, [.. positions.Select((x, i) => new WitnessFact(x, -100, 100, i + 1, WitnessHost.Along))],
-            [new LabelFact(200, 100, false)], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, center, 1000))
+            [new LabelFact(200, 100, false)], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, 1000) { MeanDensity = center })
         { ShiftNormal = new LabelPoint(0, 1) };
 }
