@@ -260,21 +260,31 @@ internal static class DimensionPlacement
 
         DimLine?[] ScorePieces(IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
         {
-            DimLine?[] sources = [.. pieces.Select(piece => PrepareRetainedSource(requests[piece.Chain], facts[piece.Chain], piece.References))];
+            var sources = new DimLine?[pieces.Count];
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                ReferenceLedger.LedgerPiece piece = pieces[i];
+                sources[i] = measurements.GetOrMeasure(piece.Chain, piece.References, () =>
+                {
+                    return PrepareRetainedSource(requests[piece.Chain], facts[piece.Chain], piece.References) is DimLine source
+                        ? CompleteRetainedSource(context, source, [.. FacesOf(piece)])
+                        : null;
+                });
+            }
+
             DimLine[] neighbours = sources.OfType<DimLine>().ToArray();
             for (int i = 0; i < pieces.Count; i++)
             {
-                if (sources[i] is not DimLine source)
+                if (sources[i] is not DimLine completed)
                 {
                     continue;
                 }
+
                 ReferenceLedger.LedgerPiece piece = pieces[i];
-                sources[i] = measurements.Score(piece.Chain, piece.References, () =>
-                {
-                    return CompleteRetainedSource(context, source, [.. FacesOf(piece)]);
-                }, completed => DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapWalls));
+                sources[i] = measurements.CompleteCrowding(piece.Chain, piece.References, completed, neighbours, context.Scoring.GapWalls);
                 crowding++;
             }
+
             return sources;
         }
     }
@@ -438,7 +448,7 @@ internal static class DimensionPlacement
 
     private static DimLine CompleteRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces)
     {
-        DimLine axis = source.WithWallAxisGap(context.Scoring.GapWalls);
+        DimLine axis = context.Scoring.WithWallAxisGap(source);
         DimLine measured = context.Scoring.References.MeasureAndScoreLine(axis, faces);
         return context.Scoring.CompleteMeasuredScore(measured) with { ReferenceFaceCount = measured.ReferenceFaces.Count };
     }

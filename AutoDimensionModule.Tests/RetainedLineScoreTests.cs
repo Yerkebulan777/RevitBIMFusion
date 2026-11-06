@@ -151,4 +151,49 @@ public sealed class RetainedLineScoreTests
         Assert.Equal(3, cache.Full);
         Assert.Equal(2, cache.Reused);
     }
+
+    [Fact]
+    public void GetOrMeasureAndCompleteCrowdingReuseWallFactorsAcrossNeighbourUpdates()
+    {
+        var cache = new RetainedLineScoreCache();
+        var counter = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
+        PlanWallAxes.Axis nearWall = new(new XYZ(0, MergeAxisScoreTests.Mm(600), 0), XYZ.BasisX, MergeAxisScoreTests.Mm(4000), 0, 99);
+        PlanWallAxes.Axis farWall = new(new XYZ(0, MergeAxisScoreTests.Mm(50000), 0), XYZ.BasisX, MergeAxisScoreTests.Mm(4000), 0, 98);
+        PlanWallAxes.Axis ownWall = new(new XYZ(0, MergeAxisScoreTests.Mm(400), 0), XYZ.BasisX, MergeAxisScoreTests.Mm(4000), 0, 1);
+        PlanWallAxes.Axis[] walls = [nearWall, farWall, ownWall];
+        DimLineContext context = MergeAxisScoreTests.Context(counter, walls);
+        DimLine neighbour = new(XYZ.BasisY, XYZ.BasisX.Negate(), MergeAxisScoreTests.Mm(-300), MergeAxisScoreTests.Mm(2000), MergeAxisScoreTests.Mm(-1000), []) { TraceId = 2 };
+        int factoryCalls = 0;
+        int[][] states = [[0, 1, 2], [0, 1], [0, 1, 2], [0, 1]];
+        for (int state = 0; state < states.Length; state++)
+        {
+            int[] references = states[state];
+            DimLine[] neighbours = state % 2 == 0 ? [neighbour] : [];
+            DimLine? measured = cache.GetOrMeasure(0, references, () =>
+            {
+                factoryCalls++;
+                return BuildCompleted(references);
+            });
+            Assert.NotNull(measured);
+            DimLine actual = cache.CompleteCrowding(0, references, measured!, neighbours, walls);
+            DimLine expected = DimLineCrowding.RecalculateCrowdingAndCrossings(BuildCompleted(references), neighbours, walls);
+            Assert.Equal(expected.Score, actual.Score);
+        }
+
+        Assert.Equal(2, factoryCalls);
+        Assert.Equal(2, cache.Full);
+        Assert.Equal(2, cache.Reused);
+
+        DimLine BuildCompleted(int[] references)
+        {
+            double[] alongMm = [.. references.Select(static value => value * 1000d)];
+            DimLine source = MergeAxisScoreTests.Line(1, 0, length: 2000).WithScore(alongMm, collisionCount: 0) with
+            {
+                OwnBoundaryElementIds = [new ElementId(1)],
+                ReferenceAlongFt = [.. alongMm.Select(MergeAxisScoreTests.Mm)],
+                ReferenceFaces = [.. references.Select(static value => new FaceKey(value + 1, value, 0, 0))],
+            };
+            return context.CompleteMeasuredScore(source);
+        }
+    }
 }

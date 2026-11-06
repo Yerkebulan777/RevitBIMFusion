@@ -17,6 +17,18 @@ internal static partial class LabelBatchLayout
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(candidate);
     }
 
+    private sealed class SameCandidateObstacles : IEqualityComparer<(LabelCandidate Candidate, IReadOnlyList<LabelQuad> Obstacles)>
+    {
+        internal static readonly SameCandidateObstacles Instance = new();
+
+        public bool Equals((LabelCandidate Candidate, IReadOnlyList<LabelQuad> Obstacles) left, (LabelCandidate Candidate, IReadOnlyList<LabelQuad> Obstacles) right)
+            => ReferenceEquals(left.Candidate, right.Candidate) && ReferenceEquals(left.Obstacles, right.Obstacles);
+
+        public int GetHashCode((LabelCandidate Candidate, IReadOnlyList<LabelQuad> Obstacles) item)
+            => unchecked((System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item.Candidate) * 397)
+                ^ System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item.Obstacles));
+    }
+
     // Снимок свободных кандидатов подписи: при сдвиге одной подписи перепроверяются только кандидаты рядом.
     private sealed class FreeCountState
     {
@@ -30,8 +42,9 @@ internal static partial class LabelBatchLayout
 
     internal sealed class CandidateCache
     {
-        private const int MaxCandidates = 100000;
+        private const int MaxCandidates = 1000000;
         private readonly Dictionary<(LayoutLabel Label, LabelRole Role), (LabelCandidate[] Candidates, int Count)> _entries = [];
+        private readonly Dictionary<(LabelCandidate Candidate, IReadOnlyList<LabelQuad> Obstacles), (bool Clear, int Hits)> _obstacleClear = new(SameCandidateObstacles.Instance);
         private int _count;
 
         internal LabelCandidate[] Get(LayoutLabel label, LabelRole role, Dictionary<LabelSlotKey, LabelCandidate> created, out int count)
@@ -51,6 +64,28 @@ internal static partial class LabelBatchLayout
                 _count += candidates.Length;
             }
             return candidates;
+        }
+
+        internal bool TryGetObstacleClear(LabelCandidate candidate, IReadOnlyList<LabelQuad> obstacles, out bool clear, out int hits)
+        {
+            if (_obstacleClear.TryGetValue((candidate, obstacles), out var cached))
+            {
+                clear = cached.Clear;
+                hits = cached.Hits;
+                return true;
+            }
+
+            clear = false;
+            hits = 0;
+            return false;
+        }
+
+        internal void SetObstacleClear(LabelCandidate candidate, IReadOnlyList<LabelQuad> obstacles, bool clear, int hits)
+        {
+            if (_obstacleClear.Count < MaxCandidates)
+            {
+                _obstacleClear[(candidate, obstacles)] = (clear, hits);
+            }
         }
     }
 
@@ -178,9 +213,17 @@ internal static partial class LabelBatchLayout
         }
 
         var boxes = batch.Obstacles[labelIndex];
+        if (batch.Cache is { } cache && cache.TryGetObstacleClear(candidate, boxes, out bool cachedClear, out int cachedHits))
+        {
+            batch.ObstacleHits += cachedHits;
+            batch.ObstacleClear[candidate] = cachedClear;
+            return cachedClear;
+        }
+
         var search = new ObstacleClearSearch { Batch = batch, Boxes = boxes, Frame = candidate.Frame, Clear = true };
         batch.Indexes[boxes].Visit(candidate.Box, ref search);
         batch.ObstacleClear[candidate] = search.Clear;
+        batch.Cache?.SetObstacleClear(candidate, boxes, search.Clear, search.Clear ? 0 : 1);
         return search.Clear;
     }
 
@@ -392,10 +435,10 @@ internal static partial class LabelBatchLayout
         {
             candidateReach = candidateReach?.Union(candidate.Envelope) ?? candidate.Envelope;
             reaches.Add(batch.EnvelopeOf(candidate).Expand(tolerance));
-            bool fits = positions.Add(candidate.Position) && HasNeighborGap(batch, i, candidate);
+            bool fits = positions.Add(candidate.Position) && HasNeighborGap(batch, i, candidate) && IsObstacleClear(batch, i, candidate);
             candidates.Add(candidate);
             eligible.Add(fits);
-            free.Add(fits && IsCandidateFree(batch, i, candidate, placed));
+            free.Add(fits && FindPlacedBlocker(batch, candidate, placed) < 0);
         }
 
         var state = new FreeCountState { Candidates = [.. candidates], Eligible = [.. eligible], Free = [.. free], Reaches = [.. reaches] };
@@ -437,7 +480,7 @@ internal static partial class LabelBatchLayout
             // иначе он не был бы свободен. Занятому нужен полный пересчёт: он мог освободиться.
             bool free = state.Free[k]
                 ? !LabelGeometry.Conflicts(candidate, newPlacement, batch.EnvelopeOf(candidate), newEnvelope)
-                : IsCandidateFree(batch, i, candidate, placed);
+                : FindPlacedBlocker(batch, candidate, placed) < 0;
             if (free == state.Free[k])
             {
                 continue;

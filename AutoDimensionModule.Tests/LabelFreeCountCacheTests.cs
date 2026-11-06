@@ -202,6 +202,7 @@ public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
         LabelLayoutResult reused = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: candidates);
         AssertSame(cached, reused);
         Assert.Equal(cached.CandidateCount, reused.CandidateCount);
+        Assert.Equal(cached.ObstacleHits, reused.ObstacleHits);
         LayoutLabel[] moved = [.. labels];
         moved[0] = moved[0] with { Origin = moved[0].Origin + new LabelPoint(0.1, 0.2), DefaultPosition = moved[0].DefaultPosition + new LabelPoint(0.1, 0.2) };
         AssertSame(LabelBatchLayout.ArrangeLabels(moved, obstacles), LabelBatchLayout.ArrangeLabels(moved, obstacles, cache: candidates));

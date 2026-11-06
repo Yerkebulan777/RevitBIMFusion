@@ -26,11 +26,21 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     private sealed record CachedView(PlanKey Key, int Labels, string[] Blocked, (int Chain, int Blocker)[] BlockedPairs, PlanFocus Focus, ConflictReport Conflicts,
         (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout);
+    private sealed record ChainDepthState(
+        int ChainIndex,
+        DimLine Source,
+        DimLine Before,
+        bool HadSource,
+        int BeforeDepthMm,
+        PlanWallAxes.Axis[] FilteredWalls,
+        int[] ParallelSelectedIndices,
+        int[] ParallelChainIndices);
     private const int CachedViewCount = 2;
 
     private readonly Dictionary<(int Chain, int Axis), List<LayoutLabel>> _labels = [];
     // Входы сессии неизменны; ключ включает оси всего вида, а не только текущего куска.
     private readonly Dictionary<string, CachedView> _views = [];
+    private readonly Dictionary<string, PlanKey> _geometry = [];
     private readonly Queue<string> _viewOrder = [];
     private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
     private readonly LabelBatchLayout.CandidateCache _candidateCache = new();
@@ -42,6 +52,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly List<FaceDuplicates.Duplicate> _duplicateBaseline = FaceDuplicates.Collect([.. (depthBaseline ?? chains).Select(static chain => chain.Fact)]);
     private readonly DimLine[] _depthSources = [.. (depthBaseline ?? chains).Select(static chain => chain.Source).OfType<DimLine>()];
     private readonly Dictionary<int, Chain> _depthByTrace = (depthBaseline ?? chains).Where(static chain => chain.Source is not null).ToDictionary(static chain => chain.Source!.TraceId);
+    private ChainDepthState[]? _depthStates;
     private int[]? _clearanceChoice;
     private DimLine?[] _clearancePositions = [];
     private DimLine[]?[] _clearanceNeighbours = [];
@@ -115,8 +126,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal PlanScreen ScreenPlan(int[] group, int[] choice)
     {
         int[] axes = ResolveAxes(group, choice);
-        ChainFact[] facts = GetFacts(chains, axes);
-        return new PlanScreen(EvaluateGeometry(axes, facts), true);
+        string id = string.Join(",", axes);
+        return new PlanScreen(EvaluateGeometry(id, axes), true);
     }
 
     internal PlanKey EvaluatePlan(int[] group, int[] choice, bool layout, int abortUnresolved = int.MaxValue)
@@ -133,10 +144,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             LayoutEvaluations++;
         }
 
-        _ledger.Start();
-        ChainFact[] kept = GetFacts(chains, axes);
-        _ledger.Stop();
-        PlanKey geometry = EvaluateGeometry(axes, kept);
+        PlanKey geometry = EvaluateGeometry(id, axes);
 
         _build.Start();
         var labels = new List<LayoutLabel>();
@@ -285,8 +293,17 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return axes;
     }
 
-    private PlanKey EvaluateGeometry(int[] axes, ChainFact[] facts)
+    private PlanKey EvaluateGeometry(string id, int[] axes)
     {
+        if (_geometry.TryGetValue(id, out PlanKey cached))
+        {
+            return cached;
+        }
+
+        _ledger.Start();
+        ChainFact[] facts = GetFacts(chains, axes);
+        _ledger.Stop();
+
         _crossings.Start();
         int crossings = 0;
         var segments = new List<FaceDuplicates.Duplicate>();
@@ -306,71 +323,179 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int coverage = R0.Count(measures.Contains);
         _ledger.Stop();
         double shift = chains.Select((chain, i) => chain.CalculateShiftRows(axes[i])).Sum();
-        return new PlanKey(0, 0, coverage, crossings, M: shift, D: segments.Count == 0 ? 1 : -1)
+        var key = new PlanKey(0, 0, coverage, crossings, M: shift, D: segments.Count == 0 ? 1 : -1)
         {
             HasDepthViolation = HasInsufficientDepth(axes),
             HasNewDuplicates = segments.Count > 0 && FaceDuplicates.HasNewSegments(_duplicateBaseline, segments, traceIds),
         };
+        _geometry.Add(id, key);
+        return key;
     }
 
     private bool HasInsufficientDepth(int[] axes)
     {
-        if (chains.All(static chain => chain.Source is null) || depthBaseline is null && axes.All(static axis => axis == 0))
+        ChainDepthState[] states = _depthStates ??= BuildDepthStates();
+        if (states.Length == 0 || depthBaseline is null && axes.All(static axis => axis == 0))
         {
             return false;
         }
 
-        var selected = new List<DimLine>(_depthSources.Length);
-        for (int i = 0; i < chains.Count; i++)
+        var selected = new DimLine[states.Length];
+        for (int s = 0; s < states.Length; s++)
         {
-            if (chains[i].Source is not DimLine source)
-            {
-                continue;
-            }
-            double shiftMm = chains[i].CalculateShiftMm(axes[i]);
-            selected.Add(source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(shiftMm) });
+            ChainDepthState state = states[s];
+            double shiftMm = chains[state.ChainIndex].CalculateShiftMm(axes[state.ChainIndex]);
+            selected[s] = state.Source with { PerpOffset = state.Source.PerpOffset + UnitManager.MmToFoot(shiftMm) };
         }
 
-        int selectedIndex = 0;
-        for (int i = 0; i < chains.Count; i++)
+        for (int s = 0; s < states.Length; s++)
         {
-            Chain chain = chains[i];
-            if (chain.Source is not DimLine source)
-            {
-                continue;
-            }
-            DimLine positioned = selected[selectedIndex++];
-            bool hadSource = _depthByTrace.TryGetValue(source.TraceId, out Chain? original);
-            DimLine before = original?.Source ?? source;
+            ChainDepthState state = states[s];
+            Chain chain = chains[state.ChainIndex];
+            DimLine positioned = selected[s];
+            DimLine before = state.Before;
             double shiftMm = UnitManager.FootToMm(positioned.ProjectInto(before).PerpOffset - before.PerpOffset);
             if (Math.Abs(shiftMm) < 1e-6)
             {
                 shiftMm = 0;
             }
+
+            if (depthBaseline is null && shiftMm == 0 && !HasMovedParallelNeighbour(state, axes))
+            {
+                continue;
+            }
+
+            DimLine[] relevantSelected = BuildRelevantSelected(state, selected);
             double side = shiftMm < 0 ? -1 : 1;
             double minDepthMm = DimensionThresholds.ResolveRoomOffsetMm(side * before.ShiftNormal.X, side * before.ShiftNormal.Y) + chain.RowPitchMm / 2;
-            if (hadSource && shiftMm == 0)
+            if (state.HadSource && shiftMm == 0)
             {
-                int beforeDepthMm = PlanWallAxes.MeasureShiftDepthMm(before, chain.ShiftObstacles, _depthSources);
-                minDepthMm = Math.Min(minDepthMm, beforeDepthMm);
+                minDepthMm = Math.Min(minDepthMm, state.BeforeDepthMm);
             }
             else if (shiftMm != 0)
             {
                 DimLine toward = shiftMm < 0 ? before with { ShiftNormal = before.ShiftNormal.Negate(), PerpOffset = -before.PerpOffset } : before;
-                int initialDepthMm = PlanWallAxes.MeasureShiftDepthMm(toward, chain.ShiftObstacles, selected);
+                int initialDepthMm = PlanWallAxes.MeasureShiftDepthMm(toward, state.FilteredWalls, relevantSelected);
                 if (Math.Abs(shiftMm) >= initialDepthMm)
                 {
                     return true;
                 }
             }
 
-            int depthMm = PlanWallAxes.MeasureShiftDepthMm(before, chain.ShiftObstacles, selected, shiftMm);
+            int depthMm = PlanWallAxes.MeasureShiftDepthMm(before, state.FilteredWalls, relevantSelected, shiftMm);
             if (depthMm < minDepthMm)
             {
                 return true;
             }
         }
+
         return false;
+    }
+
+    private ChainDepthState[] BuildDepthStates()
+    {
+        var items = new List<(int ChainIndex, DimLine Source)>(chains.Count);
+        for (int i = 0; i < chains.Count; i++)
+        {
+            if (chains[i].Source is DimLine source)
+            {
+                items.Add((i, source));
+            }
+        }
+
+        if (items.Count == 0)
+        {
+            return [];
+        }
+
+        var states = new ChainDepthState[items.Count];
+        for (int s = 0; s < items.Count; s++)
+        {
+            (int chainIndex, DimLine source) = items[s];
+            Chain chain = chains[chainIndex];
+            bool hadSource = _depthByTrace.TryGetValue(source.TraceId, out Chain? original);
+            DimLine before = original?.Source ?? source;
+            PlanWallAxes.Axis[] filteredWalls = [.. chain.ShiftObstacles.Where(wall => IsRelevantObstacle(before, wall))];
+            var parallelSelected = new List<int>();
+            var parallelChains = new List<int>();
+            for (int other = 0; other < items.Count; other++)
+            {
+                (int otherChain, DimLine otherSource) = items[other];
+                if (other == s || ReferenceEquals(before, otherSource) || (before.TraceId > 0 && before.TraceId == otherSource.TraceId))
+                {
+                    continue;
+                }
+
+                if (!GeometryUtils.VectorHelper.IsParallel(before.Direction, otherSource.Direction))
+                {
+                    continue;
+                }
+
+                double maxShiftFt = 0;
+                double[] otherAxes = chains[otherChain].AxesMm;
+                for (int a = 0; a < otherAxes.Length; a++)
+                {
+                    maxShiftFt = Math.Max(maxShiftFt, Math.Abs(UnitManager.MmToFoot(chains[otherChain].CalculateShiftMm(a))));
+                }
+
+                double driftFt = (maxShiftFt * Math.Abs(otherSource.ShiftNormal.DotProduct(before.Direction))) + 1e-6;
+                (double alongMin, double alongMax, _) = otherSource.ProjectInto(before);
+                if (alongMax <= before.AlongMin - driftFt || alongMin >= before.AlongMax + driftFt)
+                {
+                    continue;
+                }
+
+                parallelSelected.Add(other);
+                parallelChains.Add(otherChain);
+            }
+
+            int beforeDepthMm = hadSource ? PlanWallAxes.MeasureShiftDepthMm(before, filteredWalls, _depthSources) : 0;
+            states[s] = new(chainIndex, source, before, hadSource, beforeDepthMm, filteredWalls, [.. parallelSelected], [.. parallelChains]);
+        }
+
+        return states;
+    }
+
+    internal static bool IsRelevantObstacle(DimLine before, PlanWallAxes.Axis wall)
+    {
+        if (!GeometryUtils.VectorHelper.IsParallel(before.Direction, wall.Direction))
+        {
+            return false;
+        }
+
+        Autodesk.Revit.DB.XYZ end = wall.Start + wall.Direction * wall.Length;
+        double u1 = wall.Start.DotProduct(before.Direction);
+        double u2 = end.DotProduct(before.Direction);
+        return Math.Max(u1, u2) > before.AlongMin && Math.Min(u1, u2) < before.AlongMax;
+    }
+
+    private static bool HasMovedParallelNeighbour(ChainDepthState state, int[] axes)
+    {
+        for (int i = 0; i < state.ParallelChainIndices.Length; i++)
+        {
+            if (axes[state.ParallelChainIndices[i]] != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static DimLine[] BuildRelevantSelected(ChainDepthState state, DimLine[] selected)
+    {
+        if (state.ParallelSelectedIndices.Length == 0)
+        {
+            return [];
+        }
+
+        var relevant = new DimLine[state.ParallelSelectedIndices.Length];
+        for (int i = 0; i < state.ParallelSelectedIndices.Length; i++)
+        {
+            relevant[i] = selected[state.ParallelSelectedIndices[i]];
+        }
+
+        return relevant;
     }
 
     private (int X, FaceDuplicates.Duplicate[] Segments) GetGeometryPair(int a, int b, int[] axes, ChainFact[] facts)

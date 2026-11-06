@@ -9,6 +9,7 @@ namespace AutoDimensionModule.Services;
 internal sealed class RetainedLineScoreCache
 {
     private readonly Dictionary<(int Chain, string References), DimLine> _measurements = [];
+    private readonly Dictionary<(int Chain, string References), DimLineCrowding.PreparedLine> _crowding = [];
 
     internal int Full => _measurements.Count;
     internal int Reused { get; private set; }
@@ -27,6 +28,36 @@ internal sealed class RetainedLineScoreCache
         }
 
         return completeNeighbours(completed);
+    }
+
+    internal DimLine? GetOrMeasure(int chain, IReadOnlyList<int> references, Func<DimLine?> measure)
+    {
+        var key = (chain, string.Join(",", references));
+        if (_measurements.TryGetValue(key, out DimLine? completed))
+        {
+            Reused++;
+            return completed;
+        }
+
+        if (measure() is not DimLine created)
+        {
+            return null;
+        }
+
+        _measurements.Add(key, created);
+        return created;
+    }
+
+    internal DimLine CompleteCrowding(int chain, IReadOnlyList<int> references, DimLine completed, IReadOnlyList<DimLine> neighbours, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        var key = (chain, string.Join(",", references));
+        if (!_crowding.TryGetValue(key, out DimLineCrowding.PreparedLine prepared))
+        {
+            prepared = DimLineCrowding.Prepare(completed, walls);
+            _crowding.Add(key, prepared);
+        }
+
+        return DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, neighbours);
     }
 }
 
@@ -60,8 +91,11 @@ internal sealed class DimLineContext(
     IReadOnlyList<PlanWallAxes.Axis> gapWalls,
     TraceIds traceIds)
 {
+    private readonly record struct SpanKey(double Dx, double Dy, double Nx, double Ny, double AlongMin, double AlongMax, double PerpOffset);
+
     private ILookup<long, PlanWallAxes.Axis>? _byId;
     private readonly PairTextPacking _packing = new();
+    private readonly Dictionary<SpanKey, int> _axisGapCache = [];
 
     internal View View { get; } = view;
 
@@ -85,12 +119,34 @@ internal sealed class DimLineContext(
         .Concat(GapWalls)
         .ToLookup(static wall => wall.HostId);
 
+    internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span)
+    {
+        var key = new SpanKey(span.Direction.X, span.Direction.Y, span.ShiftNormal.X, span.ShiftNormal.Y, span.AlongMin, span.AlongMax, span.PerpOffset);
+        if (!_axisGapCache.TryGetValue(key, out int gapMm))
+        {
+            gapMm = PlanWallAxes.MeasureMeanAxisGapMm(span, GapWalls);
+            _axisGapCache.Add(key, gapMm);
+        }
+
+        return gapMm;
+    }
+
+    internal DimLine WithWallAxisGap(DimLine line)
+    {
+        int gapMm = MeasureGapMm(line.Span);
+        return line with
+        {
+            WallAxisGapMm = gapMm,
+            ScoreGapMm = gapMm,
+        };
+    }
+
     internal DimLine PrepareAndScoreLine(DimLine line)
-        => RecalculateScore(ResolveBoundarySources(line).WithWallAxisGap(GapWalls));
+        => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));
 
     internal DimLineScore CalculateMergeScoreUpperBound(DimLine line)
     {
-        DimLine prepared = line.WithoutParallelWalls(Own).WithWallAxisGap(GapWalls);
+        DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own));
         DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0).Score!.Value, prepared);
         // Density, Collision, TextMargin and Crowding are at most 1.
         return cheap with
@@ -130,8 +186,8 @@ internal sealed class DimLineContext(
 
     private DimLineScore CalculatePositionScore(DimLineScore score, DimLine line)
     {
-        int forwardMm = PlanWallAxes.MeasureMeanAxisGapMm(line.Span, GapWalls);
-        int backwardMm = PlanWallAxes.MeasureMeanAxisGapMm(line.Span.Reversed, GapWalls);
+        int forwardMm = MeasureGapMm(line.Span);
+        int backwardMm = MeasureGapMm(line.Span.Reversed);
         return score with
         {
             Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : DimLineScore.ProportionShare(forwardMm, backwardMm),

@@ -13,7 +13,7 @@ internal static class MeanDepthProfile
 
     internal static Result MeasureMeanDepth(IReadOnlyList<Span> boundary, double min, double max, double limit, double probeStep)
     {
-        if (max <= min)
+        if (max <= min || boundary.Count == 0)
         {
             return new(double.PositiveInfinity, -1);
         }

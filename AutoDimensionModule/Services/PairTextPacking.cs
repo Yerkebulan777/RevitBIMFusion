@@ -32,8 +32,10 @@ internal sealed class PairTextPacking
     private int _textCount;
     private double _halfPitch;
     private readonly List<MeanDepthProfile.Span> _depthBoundary = [];
+    private readonly List<ProjectedSegment> _projectedBoundary = [];
 
     private readonly record struct DepthBand(double Min, double Max, double OpenDepth);
+    private readonly record struct ProjectedSegment(double U1, double U2, double V1, double V2, double Slope, int Index);
 
     internal Result EvaluateAvailableSpace(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters)
     {
@@ -119,6 +121,7 @@ internal sealed class PairTextPacking
             return default;
         }
 
+        ProjectBoundary(boundary, frame);
         double rowPitch = LabelLayoutConfig.CalculateDefaultRowPitch(metrics.Height);
         double minGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMinMm);
         double maxGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMaxMm);
@@ -146,7 +149,7 @@ internal sealed class PairTextPacking
                 double shift = LabelLayoutConfig.CalculateAlongOffset(step, metrics.Height, alongPitch);
                 double delta = Math.Sign(_edgeSteps[k]) * (shift - firstShift);
                 var band = new DepthBand(start + delta, end + delta, limit);
-                (double current, Segment? obstacle) = MeasureClearance(boundary, frame, band);
+                (double current, Segment? obstacle) = MeasureClearance(boundary, band);
 
                 if (current > best)
                 {
@@ -282,9 +285,9 @@ internal sealed class PairTextPacking
         return rows;
     }
 
-    private (double Depth, Segment? Obstacle) MeasureClearance(IReadOnlyList<Segment> boundary, Frame frame, DepthBand band)
+    private void ProjectBoundary(IReadOnlyList<Segment> boundary, Frame frame)
     {
-        _depthBoundary.Clear();
+        _projectedBoundary.Clear();
         double parallelSlope = Math.Tan(VectorHelper.ParallelAngle);
         for (int i = 0; i < boundary.Count; i++)
         {
@@ -293,8 +296,7 @@ internal sealed class PairTextPacking
             double u2 = segment.End.Dot(frame.Along);
             double v1 = segment.Start.Dot(frame.Normal) - frame.Offset;
             double v2 = segment.End.Dot(frame.Normal) - frame.Offset;
-            if (Math.Abs(v2 - v1) >= Math.Abs(u2 - u1) * parallelSlope
-                || Math.Max(v1, v2) <= Tolerance || Math.Max(u1, u2) < band.Min || Math.Min(u1, u2) > band.Max)
+            if (Math.Abs(v2 - v1) >= Math.Abs(u2 - u1) * parallelSlope || Math.Max(v1, v2) <= Tolerance)
             {
                 continue;
             }
@@ -305,21 +307,37 @@ internal sealed class PairTextPacking
                 (v1, v2) = (v2, v1);
             }
 
-            double start = Math.Max(band.Min, u1);
-            double end = Math.Min(band.Max, u2);
-            double slope = (v2 - v1) / (u2 - u1);
-            if (v1 < 0 && v2 > 0)
+            _projectedBoundary.Add(new(u1, u2, v1, v2, (v2 - v1) / (u2 - u1), i));
+        }
+    }
+
+    private (double Depth, Segment? Obstacle) MeasureClearance(IReadOnlyList<Segment> boundary, DepthBand band)
+    {
+        _depthBoundary.Clear();
+        for (int i = 0; i < _projectedBoundary.Count; i++)
+        {
+            ProjectedSegment segment = _projectedBoundary[i];
+            if (segment.U2 < band.Min || segment.U1 > band.Max)
             {
-                start = Math.Max(start, u1 - v1 / slope);
+                continue;
             }
-            else if (v2 < 0 && v1 > 0)
+
+            double start = Math.Max(band.Min, segment.U1);
+            double end = Math.Min(band.Max, segment.U2);
+            if (segment.V1 < 0 && segment.V2 > 0)
             {
-                end = Math.Min(end, u1 - v1 / slope);
+                start = Math.Max(start, segment.U1 - segment.V1 / segment.Slope);
+            }
+            else if (segment.V2 < 0 && segment.V1 > 0)
+            {
+                end = Math.Min(end, segment.U1 - segment.V1 / segment.Slope);
             }
 
             if (end - start > Tolerance)
             {
-                _depthBoundary.Add(new(start, end, Math.Max(0, v1 + slope * (start - u1)), Math.Max(0, v1 + slope * (end - u1)), i));
+                double startDepth = Math.Max(0, segment.V1 + segment.Slope * (start - segment.U1));
+                double endDepth = Math.Max(0, segment.V1 + segment.Slope * (end - segment.U1));
+                _depthBoundary.Add(new(start, end, startDepth, endDepth, segment.Index));
             }
         }
 
