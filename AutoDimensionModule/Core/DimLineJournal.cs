@@ -140,11 +140,14 @@ internal static class DimLineJournal
                 {
                     bool changed = entry.Change.Length > 0;
                     ElementId? detailId = null;
-                    if (run.CreateLine(entry.Line) is Line geometry)
+                    using (Line? geometry = run.CreateLine(entry.Line))
                     {
-                        OverrideGraphicSettings paint = CreateStatusOverrides(changed);
-                        detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
-                        DrawDirectionMark(doc, view, geometry, entry.Line, appearance.LineStyle);
+                        if (geometry is not null)
+                        {
+                            using OverrideGraphicSettings paint = CreateStatusOverrides(changed);
+                            detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
+                            DrawDirectionMark(doc, view, geometry, entry.Line, appearance.LineStyle);
+                        }
                     }
 
                     if (detailId is not null)
@@ -396,8 +399,9 @@ internal static class DimLineJournal
 
         XYZ middle = (geometry.GetEndPoint(0) + geometry.GetEndPoint(1)) * 0.5;
         XYZ tip = middle + (shiftNormal.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
-        OverrideGraphicSettings paint = CreateDirectionMarkOverrides();
-        _ = DebugLineHelper.TryDraw(doc, view, Line.CreateBound(middle, tip), paint, lineStyle);
+        using OverrideGraphicSettings paint = CreateDirectionMarkOverrides();
+        using Line markGeometry = Line.CreateBound(middle, tip);
+        _ = DebugLineHelper.TryDraw(doc, view, markGeometry, paint, lineStyle);
     }
 
     private static string FormatLineRow(DimLine line, string change)
