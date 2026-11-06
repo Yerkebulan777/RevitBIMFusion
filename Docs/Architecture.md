@@ -4,7 +4,7 @@ Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `Aut
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 
-Инфраструктура CommonUtils: директории создаются через `Directory.CreateDirectory`; `MarkdownDocument` читает документ через `Load`/`Parse`, заменяет секции через `SetSection`, выводит через `ToString`/`Save`. Коллекция секций остаётся внутренней. Метаданные этапов AutoDIM — `DimensionSettingsCatalog.GetStage(step)`, настройки PDF24 — `Pdf24VirtualPrinter`.
+Инфраструктура CommonUtils: директории создаются через `Directory.CreateDirectory`. Метаданные этапов AutoDIM — `DimensionSettingsCatalog.GetStage(step)`, настройки PDF24 — `Pdf24VirtualPrinter`.
 
 ## Composition Root
 

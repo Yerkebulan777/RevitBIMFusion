@@ -104,7 +104,6 @@
         <Compile Include="..\AutoDimensionModule\Core\DuplicateLineFilter.cs" Link="Core\DuplicateLineFilter.cs" />
         <Compile Include="..\AutoDimensionModule\Core\ExistingDimensionRule.cs" Link="Core\ExistingDimensionRule.cs" />
         <Compile Include="..\CommonUtils\Helpers\MarkdownTable.cs" Link="CommonUtils\MarkdownTable.cs" />
-        <Compile Include="..\CommonUtils\FileSystem\MarkdownDocument.cs" Link="CommonUtils\MarkdownDocument.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
         <Compile Include="..\AutoDimensionModule\Models\BoundaryWeight.cs" Link="Models\BoundaryWeight.cs" />
         <Compile Include="..\ElementInfoModule\Core\ElementInfoRecord.cs" Link="ElementInfo\ElementInfoRecord.cs" />
