@@ -43,6 +43,8 @@ public static class DimLineStyles
 
     public static readonly string[] All = [.. LineSnapshots, Text];
 
+    private static readonly DimStep[] _allSteps = (DimStep[])Enum.GetValues(typeof(DimStep));
+
     private static readonly string[] _former =
     [
         "17 DIM Analysis",
@@ -176,13 +178,20 @@ public static class DimLineStyles
 
     internal static bool TryGetStep(string style, out DimStep step)
     {
-        foreach (DimStep candidate in Enum.GetValues(typeof(DimStep)).Cast<DimStep>())
+        foreach (DimStep candidate in _allSteps)
         {
-            if (GetLayerName(candidate) == style)
+            if (GetLayerName(candidate) == style
+                || DimensionSettingsCatalog.GetStageLogTitle(candidate).Equals(style, StringComparison.OrdinalIgnoreCase))
             {
                 step = candidate;
                 return true;
             }
+        }
+
+        if (style == Creation)
+        {
+            step = DimStep.Creation;
+            return true;
         }
 
         step = default;
@@ -190,7 +199,9 @@ public static class DimLineStyles
     }
 
     internal static string GetStageTitle(string section)
-        => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.GetStageLogTitle(step) : section;
+        => TryGetStep(section, out DimStep step)
+            ? DimensionSettingsCatalog.GetStageNumber(step) + " " + DimensionSettingsCatalog.GetStageLogTitle(step)
+            : section;
 
     internal static Color GetColor(string style)
         => style switch

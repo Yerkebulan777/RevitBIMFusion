@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
@@ -213,6 +213,7 @@ public static class PlanDimensionCoordinator
             : [];
         List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
         var traceIds = new TraceIds();
+        DimLineJournal.SetTraceIds(traceIds);
         List<DimLine> perimeterLines = algorithm.PerimeterEnabled
             ? DimensionRunProfile.MeasureDuration("Perimeter", () => BuildPerimeter(view, collected, hosts, thickWalls, traceIds).ToList())
             : [];
@@ -285,6 +286,7 @@ public static class PlanDimensionCoordinator
                         if (step.Enabled && algorithm.PerimeterEnabled)
                         {
                             DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(step.Step).Title, () => geometry.LoadWalls(doc, hosts));
+                            DimLineJournal.LogStageMessage(DimLineStyles.Faces, $"cached {geometry.WallCount} walls ({geometry.SideFaceCount} side faces, {geometry.SolidFaceCount} solid faces)");
                             DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, perimeterLines);
                         }
                     }
@@ -647,6 +649,7 @@ public static class PlanDimensionCoordinator
                 ? known with { PerpOffset = next }
                 : known;
         })];
+        DimLineJournal.LogStageMessage(DimLineStyles.Perim, $"perimeter offset: +{DimensionThresholds.PerimeterOffsetMm:0} mm");
         DimLineJournal.CaptureSnapshot(DimLineStyles.Perim, rooms: null, offset);
         return offset;
     }

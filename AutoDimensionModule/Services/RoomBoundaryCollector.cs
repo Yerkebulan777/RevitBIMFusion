@@ -97,6 +97,7 @@ internal static class RoomBoundaryCollector
             CollectOneRoom(state, shape);
         }
 
+        DimLineJournal.LogStageMessage(DimLineStyles.Finish, $"rooms: {shapes.Count}, bounds: {state.Finish.Count}");
         DimLineJournal.CaptureSnapshot(DimLineStyles.Finish, state.Finish);
         foreach (DimStepState step in steps)
         {

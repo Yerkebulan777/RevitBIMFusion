@@ -45,6 +45,9 @@ internal static class PlanLineDimensioner
         private readonly Dictionary<long, string> _gridNotes = [];
 
         internal IReadOnlyDictionary<long, string> GridNotes => _gridNotes;
+        internal int WallCount => _sideFaces.Count;
+        internal int SideFaceCount => _sideFaces.Values.Sum(static f => f.Count);
+        internal int SolidFaceCount => _solidFaces.Values.Sum(static f => f.Count);
 
         internal double CutZ { get; } = cutZ;
 

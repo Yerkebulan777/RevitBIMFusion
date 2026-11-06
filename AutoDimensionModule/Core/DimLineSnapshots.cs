@@ -33,7 +33,9 @@ internal sealed class DimLineSnapshots
 
     internal IEnumerable<Batch> WritePendingSnapshots(TraceIds traceIds)
     {
-        foreach (PendingBatch batch in _batches)
+        PendingBatch[] pending = _batches.ToArray();
+        _batches.Clear();
+        foreach (PendingBatch batch in pending)
         {
             var absorbed = new HashSet<int>();
             var entries = new List<Entry>();
@@ -79,8 +81,6 @@ internal sealed class DimLineSnapshots
                 return ids;
             }
         }
-
-        _batches.Clear();
     }
 
     private string FormatChange(DimLine line, HashSet<int> absorbed, TraceIds traceIds)
