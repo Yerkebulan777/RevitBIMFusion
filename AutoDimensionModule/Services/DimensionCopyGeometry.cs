@@ -53,9 +53,6 @@ internal static class DimensionCopyGeometry
         || (Math.Abs(line.Direction.X) <= DimensionCopyTolerances.SemanticEpsilon
             && line.Direction.Y < -DimensionCopyTolerances.SemanticEpsilon);
 
-    /// <summary>Каноническое направление линии: сначала +X, при вертикали — +Y.</summary>
-    internal static CopyLinePlan Canonical(CopyLinePlan line) => IsReversed(line) ? line.Reversed() : line;
-
     internal static double Cross(XYZ left, XYZ right) => PlanarMath.CrossZ(left, right);
 
     /// <summary>
@@ -135,21 +132,6 @@ internal static class DimensionCopyGeometry
     /// <summary>Перекрытие грани с гранью источника поперёк линии; отрицательное — зазор между ними.</summary>
     internal static double Overlap(CopyWitness witness, CopyFacePlan face)
         => Math.Min(face.OffsetMax, witness.Offset + witness.HalfSpan) - Math.Max(face.OffsetMin, witness.Offset - witness.HalfSpan);
-
-    /// <summary>
-    /// Номер интервала между соседними привязками, в который попадает <paramref name="along"/>; за краями — ближайший.
-    /// Origin сегмента Revit не обязан быть его серединой, но лежит внутри сегмента.
-    /// </summary>
-    internal static int IntervalOf(IReadOnlyList<double> sortedAlongs, double along)
-    {
-        int interval = 0;
-        for (int index = 1; index < sortedAlongs.Count - 1 && along >= sortedAlongs[index]; index++)
-        {
-            interval = index;
-        }
-
-        return interval;
-    }
 
     /// <summary>Середина интервала привязок; у размера без сегментов — середина между крайними привязками.</summary>
     internal static double IntervalMid(IReadOnlyList<double> sortedAlongs, int interval, bool whole) =>

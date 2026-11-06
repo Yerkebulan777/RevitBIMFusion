@@ -14,9 +14,6 @@ public static class OutputFreshness
             && DateTime.UtcNow - outputWrite < maxAge;
     }
 
-    public static bool AreAllFresh(string sourcePath, string directory, string searchPattern, TimeSpan maxAge) =>
-        Directory.Exists(directory) && AllFresh(sourcePath, new DirectoryInfo(directory).GetFiles(searchPattern), maxAge);
-
     /// <summary>Пишет маркер завершения со списком файлов набора — чтобы потом заметить удалённый или лишний файл. Вызывающий сначала очищает папку от старых файлов.</summary>
     public static void WriteManifest(string markerPath, string directory, string searchPattern)
     {

@@ -2,9 +2,6 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelForecast
 {
-    internal static LabelQuad[] BuildFrames(IReadOnlyList<LabelComponentPlan> plans, IReadOnlyList<LabelCandidate> snapshots) =>
-        [.. BuildCandidates(plans, snapshots).Select(static candidate => candidate.Frame)];
-
     internal static LabelCandidate WithActualPosition(LabelCandidate candidate, LabelPoint actual)
     {
         LabelPoint delta = actual - candidate.Position;

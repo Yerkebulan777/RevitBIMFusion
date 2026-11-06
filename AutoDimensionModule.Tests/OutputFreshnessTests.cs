@@ -9,84 +9,36 @@ public class OutputFreshnessTests
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
 
     [Fact]
-    public void AreAllFreshReturnsTrueWhenAllDwgAreFresh()
-    {
-        WithTemp(directory =>
-        {
-            string sourcePath = Path.Combine(directory, "model.rvt");
-            string dwgDirectory = Path.Combine(directory, "dwg");
-            _ = Directory.CreateDirectory(dwgDirectory);
-
-            WriteFile(sourcePath, DateTime.UtcNow.AddDays(-2));
-            WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-1.dwg"), DateTime.UtcNow.AddHours(-1));
-            WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-2.dwg"), DateTime.UtcNow.AddHours(-2));
-
-            Assert.True(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
-        });
-    }
+    public void IsFreshWithManifestReturnsFalseWhenAnyDwgIsOlderThanSource() =>
+        AssertManifest(false, (_, dir) => File.SetLastWriteTimeUtc(Path.Combine(dir, "Лист-ARC-2.dwg"), DateTime.UtcNow.AddDays(-3)));
 
     [Fact]
-    public void AreAllFreshReturnsFalseWhenDirectoryIsMissing()
-    {
-        WithTemp(directory =>
+    public void IsFreshWithManifestReturnsFalseWhenDwgExceedsMaxAge() =>
+        WithManifestSet((source, marker, dir) =>
         {
-            string sourcePath = Path.Combine(directory, "model.rvt");
-            WriteFile(sourcePath, DateTime.UtcNow.AddDays(-2));
-
-            Assert.False(OutputFreshness.AreAllFresh(
-                sourcePath,
-                Path.Combine(directory, "missing"),
-                Dwg,
-                MaxAge));
+            File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddDays(-40));
+            File.SetLastWriteTimeUtc(Path.Combine(dir, "Лист-ARC-1.dwg"), DateTime.UtcNow.AddDays(-31));
+            Assert.False(OutputFreshness.IsFreshWithManifest(source, marker, dir, Dwg, MaxAge));
         });
-    }
 
-    [Fact]
-    public void AreAllFreshReturnsFalseWhenNoDwgFiles()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IsFreshWithManifestReturnsFalseForMissingOrEmptyDirectory(bool createDirectory)
     {
         WithTemp(directory =>
         {
-            string sourcePath = Path.Combine(directory, "model.rvt");
+            string source = Path.Combine(directory, "model.rvt");
+            string marker = Path.Combine(directory, ".marker");
             string dwgDirectory = Path.Combine(directory, "dwg");
-            _ = Directory.CreateDirectory(dwgDirectory);
+            WriteFile(source, DateTime.UtcNow.AddDays(-2));
+            File.WriteAllText(marker, string.Empty);
+            if (createDirectory)
+            {
+                _ = Directory.CreateDirectory(dwgDirectory);
+            }
 
-            WriteFile(sourcePath, DateTime.UtcNow.AddDays(-2));
-            WriteFile(Path.Combine(dwgDirectory, "readme.txt"), DateTime.UtcNow);
-
-            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
-        });
-    }
-
-    [Fact]
-    public void AreAllFreshReturnsFalseWhenAnyDwgIsStale()
-    {
-        WithTemp(directory =>
-        {
-            string sourcePath = Path.Combine(directory, "model.rvt");
-            string dwgDirectory = Path.Combine(directory, "dwg");
-            _ = Directory.CreateDirectory(dwgDirectory);
-
-            WriteFile(sourcePath, DateTime.UtcNow.AddDays(-1));
-            WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-1.dwg"), DateTime.UtcNow);
-            WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-2.dwg"), DateTime.UtcNow.AddDays(-3));
-
-            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
-        });
-    }
-
-    [Fact]
-    public void AreAllFreshReturnsFalseWhenDwgIsOlderThanMaxAge()
-    {
-        WithTemp(directory =>
-        {
-            string sourcePath = Path.Combine(directory, "model.rvt");
-            string dwgDirectory = Path.Combine(directory, "dwg");
-            _ = Directory.CreateDirectory(dwgDirectory);
-
-            WriteFile(sourcePath, DateTime.UtcNow.AddDays(-40));
-            WriteFile(Path.Combine(dwgDirectory, "Лист-ARC-1.dwg"), DateTime.UtcNow.AddDays(-31));
-
-            Assert.False(OutputFreshness.AreAllFresh(sourcePath, dwgDirectory, Dwg, MaxAge));
+            Assert.False(OutputFreshness.IsFreshWithManifest(source, marker, dwgDirectory, Dwg, MaxAge));
         });
     }
 

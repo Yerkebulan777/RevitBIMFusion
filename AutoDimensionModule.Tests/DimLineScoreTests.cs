@@ -273,7 +273,6 @@ public class DimLineScoreTests
 
         Assert.Equal(scoreBoth.Area, scoreEntered.Area, 9);
         Assert.Equal(scoreBoth.Center, scoreEntered.Center, 9);
-        Assert.Equal(10, entered.CalculateMeanIsoperimetricAreaFtSq());
     }
 
     [Fact]
