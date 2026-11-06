@@ -298,6 +298,60 @@ internal static class DimensionPlacement
         return any;
     }
 
+    internal static int RemoveRowShortGridReferences(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    {
+        int totalRemoved = 0;
+        foreach (DimLine line in perimeterLines.Concat(roomLines))
+        {
+            if (!context.Prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? prepared)
+                || prepared.Faces.Count <= 2
+                || !prepared.Faces.Any(static face => face.Host == WitnessHost.Grid))
+            {
+                continue;
+            }
+
+            if (context.Run.CreateLine(line) is not Line geometry)
+            {
+                continue;
+            }
+
+            DimensionType dimType = context.Run.GetDimensionType(geometry.Direction);
+            LabelMetrics glyph = context.TextLayout.Metrics.GetForType(dimType);
+            XYZ alongXyz = VectorHelper.CanonicalPlanAxis(new XYZ(geometry.Direction.X, geometry.Direction.Y, 0));
+            XYZ normalXyz = XYZ.BasisZ.CrossProduct(alongXyz);
+            var alongPoint = new LabelPoint(alongXyz.X, alongXyz.Y);
+            var normalPoint = new LabelPoint(normalXyz.X, normalXyz.Y);
+
+            var witnesses = new WitnessFact[prepared.Faces.Count];
+            for (int i = 0; i < prepared.Faces.Count; i++)
+            {
+                witnesses[i] = DimLineMeasurement.CreateWitnessFact(prepared.Faces[i].Corners, alongXyz, normalXyz, prepared.Faces[i].HostId, prepared.Faces[i].Host);
+            }
+
+            int[] keptIndices = PlanGridRemoval.FilterRowShortGridIndices(
+                witnesses,
+                lengthFt =>
+                {
+                    int chars = Math.Max(1, ((long)Math.Round(UnitManager.FootToMm(lengthFt))).ToString(CultureInfo.InvariantCulture).Length);
+                    return glyph.WithVisibleTextWidth(new VisibleText(chars, Overridden: false)).Width;
+                },
+                alongPoint,
+                normalPoint,
+                gridId =>
+                {
+                    totalRemoved++;
+                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} grid {gridId} removed: borders RowShort segment");
+                });
+
+            if (keptIndices.Length != prepared.Faces.Count)
+            {
+                context.Prepared[line.TraceId] = prepared with { Faces = [.. keptIndices.Select(i => prepared.Faces[i])] };
+            }
+        }
+
+        return totalRemoved;
+    }
+
     private static BoundaryWeight GetHostWeight(long hostId, View view, Dictionary<long, BoundaryWeight> weights)
     {
         if (!weights.TryGetValue(hostId, out BoundaryWeight weight))

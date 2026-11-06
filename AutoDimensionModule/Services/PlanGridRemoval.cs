@@ -189,5 +189,81 @@ internal static class PlanGridRemoval
         return UnitManager.FootToMm(sum);
     }
 
+    internal static int[] FilterRowShortGridIndices(
+        IReadOnlyList<WitnessFact> witnesses,
+        Func<double, double> getLabelWidthFt,
+        LabelPoint alongPoint,
+        LabelPoint normalPoint,
+        Action<long>? onGridRemoved = null)
+    {
+        if (witnesses.Count <= 2 || !witnesses.Any(static w => w.Host == WitnessHost.Grid))
+        {
+            return [.. Enumerable.Range(0, witnesses.Count)];
+        }
+
+        var kept = new List<int>(Enumerable.Range(0, witnesses.Count));
+        bool changed;
+        do
+        {
+            changed = false;
+            if (kept.Count <= 2 || !kept.Any(i => witnesses[i].Host == WitnessHost.Grid))
+            {
+                break;
+            }
+
+            int[] order = [.. kept.OrderBy(i => witnesses[i].AlongMm)];
+
+            var labels = new List<LayoutLabel>(order.Length - 1);
+            for (int s = 0; s < order.Length - 1; s++)
+            {
+                double startMm = witnesses[order[s]].AlongMm;
+                double endMm = witnesses[order[s + 1]].AlongMm;
+                double lengthMm = Math.Max(0, endMm - startMm);
+                double lengthFt = UnitManager.MmToFoot(lengthMm);
+                double midMm = (startMm + endMm) * 0.5;
+                LabelPoint origin = alongPoint * UnitManager.MmToFoot(midMm);
+                int chars = Math.Max(1, ((long)Math.Round(lengthMm)).ToString(CultureInfo.InvariantCulture).Length);
+                double widthFt = getLabelWidthFt(lengthFt);
+                labels.Add(new LayoutLabel(
+                    Id: s,
+                    ChainId: 0,
+                    Sequence: s,
+                    Length: lengthFt,
+                    Origin: origin,
+                    DefaultPosition: origin,
+                    Along: alongPoint,
+                    Normal: normalPoint,
+                    Width: widthFt,
+                    Height: widthFt * 0.5,
+                    BottomPad: 0,
+                    ChainKey: string.Empty,
+                    CharCount: chars));
+            }
+
+            LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
+
+            for (int p = 1; p < order.Length - 1; p++)
+            {
+                int witnessIndex = order[p];
+                if (witnesses[witnessIndex].Host != WitnessHost.Grid)
+                {
+                    continue;
+                }
+
+                bool leftShort = roles[p - 1].Kind != LabelKind.Fit;
+                bool rightShort = roles[p].Kind != LabelKind.Fit;
+                if (leftShort || rightShort)
+                {
+                    onGridRemoved?.Invoke(witnesses[witnessIndex].HostId);
+                    kept.Remove(witnessIndex);
+                    changed = true;
+                    break;
+                }
+            }
+        } while (changed);
+
+        return [.. kept];
+    }
+
     private static string Format(double value) => value.ToString("0.#########", CultureInfo.InvariantCulture);
 }
