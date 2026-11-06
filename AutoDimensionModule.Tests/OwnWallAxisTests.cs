@@ -8,6 +8,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
+[Collection("DimLineJournal")]
 public sealed class OwnWallAxisTests
 {
     private static readonly XYZ North = new(0, 1, 0);
@@ -70,6 +71,54 @@ public sealed class OwnWallAxisTests
 
         Assert.Equal("wall-axis #11 2 " + Gap(farPerp) + ">" + Mm(limit), rejection);
         Assert.Null(RoomMergePair.FindFarthestOwnWallGap(item, own));
+    }
+
+    [Fact]
+    public void SmallRoomStrippedParallelWallBlocksFarCrossRoomMerge()
+    {
+        using var pairMin = new PairMinScoreScope();
+        PlanWallAxes.Axis[] walls =
+        [
+            Wall(0, hostId: 2),
+            Wall(1000, hostId: 1),
+            Wall(1200, hostId: 4),
+            new(new XYZ(UnitManager.MmToFoot(2000), 0, 0), North, 10, 0, HostId: 3),
+        ];
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), walls, walls, new TraceIds());
+        var smallRoom = new RoomRef(new ElementId(10), 20, new XYZ(UnitManager.MmToFoot(2000), UnitManager.MmToFoot(500), 0));
+        DimLine loser = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(4000), 0, [smallRoom])
+        {
+            TraceId = 22,
+            Weight = BoundaryWeight.Auxiliary,
+            OwnBoundaryElementIds = [new ElementId(2)],
+            Chords = [Autodesk.Revit.DB.Line.CreateBound(XYZ.Zero, new XYZ(UnitManager.MmToFoot(4000), 0, 0))],
+        };
+        DimLine winner = new(XYZ.BasisX, new XYZ(0, -1, 0), UnitManager.MmToFoot(500), UnitManager.MmToFoot(4600), -UnitManager.MmToFoot(1000), [smallRoom])
+        {
+            TraceId = 11,
+            Weight = BoundaryWeight.Insulation,
+            OwnBoundaryElementIds = [new ElementId(1), new ElementId(3)],
+            Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(UnitManager.MmToFoot(500), UnitManager.MmToFoot(1000), 0), new XYZ(UnitManager.MmToFoot(4600), UnitManager.MmToFoot(1000), 0))],
+        };
+
+        DimLine smallRoomLine = Assert.Single(RoomBoundaryFilter.FilterSmallRoomLines([loser, winner], context));
+        Assert.True(smallRoomLine.PerpendicularOnly);
+        Assert.Contains(2L, smallRoomLine.StrippedIds);
+
+        var otherRoom = new RoomRef(new ElementId(20), 120, new XYZ(UnitManager.MmToFoot(2000), UnitManager.MmToFoot(2500), 0));
+        DimLine farLine = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(5000), UnitManager.MmToFoot(1700), [otherRoom])
+        {
+            TraceId = 33,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(4), new ElementId(3)],
+            Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(0, UnitManager.MmToFoot(1200), 0), new XYZ(UnitManager.MmToFoot(5000), UnitManager.MmToFoot(1200), 0))],
+        };
+
+        DimLineJournal.Lines.Clear();
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([smallRoomLine, farLine], context);
+
+        Assert.Equal(2, result.Count);
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("wall-axis #" + smallRoomLine.TraceId + " 2 1700>1500", StringComparison.Ordinal));
     }
 
     private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>

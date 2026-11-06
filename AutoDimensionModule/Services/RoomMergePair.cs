@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
@@ -247,8 +247,8 @@ internal static class RoomMergePair
 
     internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => GetPairWallDistanceRejection(
-            EnumerateOwnWalls(pair.Frame, own),
-            EnumerateOwnWalls(pair.Item, own),
+            EnumerateOwnWalls(pair.Frame, own, includeStripped: true),
+            EnumerateOwnWalls(pair.Item, own, includeStripped: true),
             pair.Frame.ShiftNormal,
             newPerp,
             pair.Frame.TraceId,
@@ -273,8 +273,11 @@ internal static class RoomMergePair
             ? "wall-axis #" + traceId + " " + wall.HostId + " " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(gap)) + ">" + DimLineLogText.FormatMillimeters(limitMm)
             : null;
 
-    private static IEnumerable<PlanWallAxes.Axis> EnumerateOwnWalls(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
-        => line.BoundaryElementIds.SelectMany(id => own[ElementIdHelper.GetRaw(id)]);
+    private static IEnumerable<PlanWallAxes.Axis> EnumerateOwnWalls(DimLine line, ILookup<long, PlanWallAxes.Axis> own, bool includeStripped = false)
+    {
+        IEnumerable<long> ids = includeStripped ? line.BoundaryRawIds.Union(line.StrippedIds) : line.BoundaryRawIds;
+        return ids.SelectMany(id => own[id]);
+    }
 
     internal static double? FindFarthestOwnWallGap(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
