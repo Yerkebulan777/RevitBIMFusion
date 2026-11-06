@@ -1,5 +1,7 @@
 using System.Globalization;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
@@ -43,6 +45,31 @@ public sealed class OwnWallAxisTests
 
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([end], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
+    }
+
+    [Fact]
+    public void StrippedParallelWallStillBlocksAxisBeyondLimit()
+    {
+        double limit = DimensionThresholds.OwnWallMaxMm;
+        double farMm = limit + 500;
+        double farPerp = UnitManager.MmToFoot(farMm);
+        DimLine frame = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(4000), farPerp, [])
+        {
+            TraceId = 10,
+            OwnBoundaryElementIds = [new ElementId(1)],
+        };
+        DimLine item = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(2000), UnitManager.MmToFoot(500), [])
+        {
+            TraceId = 11,
+            PerpendicularOnly = true,
+            StrippedIds = [2],
+        };
+        ILookup<long, PlanWallAxes.Axis> own = new[] { Wall(farMm, hostId: 1), Wall(0, hostId: 2) }.ToLookup(static wall => wall.HostId);
+
+        string? rejection = RoomMergePair.GetOwnWallRejectionReason(MergeFrame.Create(frame, item), farPerp, own);
+
+        Assert.Equal("wall-axis #11 2 " + Gap(farPerp) + ">" + Mm(limit), rejection);
+        Assert.Null(RoomMergePair.FindFarthestOwnWallGap(item, own));
     }
 
     private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>

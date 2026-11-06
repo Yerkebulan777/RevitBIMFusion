@@ -17,7 +17,7 @@ public sealed class DimLineCrowdingTests
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
 
-        Assert.Equal(0, DimLineCrowding.Measure(line, [line], []));
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line], []));
     }
 
     [Fact]
@@ -26,7 +26,7 @@ public sealed class DimLineCrowdingTests
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine crossing = Line(2, along0Mm: -1000, along1Mm: 4000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -2000);
 
-        Assert.Equal(1, DimLineCrowding.Measure(line, [line, crossing], []), 9);
+        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, crossing], []), 9);
     }
 
     [Fact]
@@ -35,7 +35,12 @@ public sealed class DimLineCrowdingTests
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine neighbour = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 300);
 
-        Assert.Equal(0.9, DimLineCrowding.Measure(line, [line, neighbour], []), 9);
+        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 200)], []), 9);
+        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 250)], []), 9);
+        Assert.Equal(-0.92, DimLineCrowding.Measure(line, [line, neighbour], []), 9);
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 875)], []), 9);
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 1500)], []), 9);
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 2000)], []), 9);
     }
 
     [Fact]
@@ -47,8 +52,8 @@ public sealed class DimLineCrowdingTests
         DimLine parallelAhead = Line(4, along0Mm: 1100, along1Mm: 3000, perpMm: 300);
         DimLine inside = Line(5, along0Mm: 0, along1Mm: 2000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -800);
 
-        Assert.Equal(0, DimLineCrowding.Measure(line, [line, corner, beyondEnd, parallelAhead], []));
-        Assert.Equal(0.9, DimLineCrowding.Measure(line, [line, inside], []), 9);
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line, corner, beyondEnd, parallelAhead], []));
+        Assert.Equal(-0.92, DimLineCrowding.Measure(line, [line, inside], []), 9);
     }
 
     [Fact]
@@ -59,8 +64,8 @@ public sealed class DimLineCrowdingTests
         DimLine endToEnd = Line(3, along0Mm: 4500, along1Mm: 8000);
         DimLine offAxis = Line(4, along0Mm: 1000, along1Mm: 3000, perpMm: 200);
 
-        Assert.Equal(0, DimLineCrowding.Measure(line, [line, overlap, endToEnd], []));
-        Assert.Equal(1, DimLineCrowding.Measure(line, [line, offAxis], []), 9);
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line, overlap, endToEnd], []));
+        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, offAxis], []), 9);
     }
 
     [Fact]
@@ -68,7 +73,7 @@ public sealed class DimLineCrowdingTests
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         PlanWallAxes.Axis wall = Wall(hostId: OtherHost, yMm: 600, halfWidthMm: 200);
-        Assert.Equal(0.3, DimLineCrowding.Measure(line, [line], [wall]), 9);
+        Assert.Equal(-0.44, DimLineCrowding.Measure(line, [line], [wall]), 9);
     }
     [Fact]
     public void OwnWallIsIgnoredAndOtherWallCountsAfterHalfWidth()
@@ -77,8 +82,8 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis own = Wall(hostId: OwnHost, yMm: 400, halfWidthMm: 0);
         PlanWallAxes.Axis other = Wall(hostId: OtherHost, yMm: -400, halfWidthMm: 0);
 
-        Assert.Equal(0, DimLineCrowding.Measure(line, [line], [own]));
-        Assert.Equal(0.7, DimLineCrowding.Measure(line, [line], [other]), 9);
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own]));
+        Assert.Equal(-0.76, DimLineCrowding.Measure(line, [line], [other]), 9);
     }
 
     [Fact]
@@ -89,7 +94,7 @@ public sealed class DimLineCrowdingTests
 
         DimLine applied = DimLineCrowding.RecalculateCrowdingAndCrossings(line, [line, neighbour], []);
 
-        Assert.Equal(0.9, applied.Score!.Value.Crowding, 9);
+        Assert.Equal(-0.92, applied.Score!.Value.Crowding, 9);
     }
 
     [Fact]
@@ -119,12 +124,12 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
-    public void TotalSubtractsCrowding()
+    public void TotalAddsCrowding()
     {
         DimLineScore score = DimLineScore.Calculate(3000, 20, 0.5, new(double.PositiveInfinity, 0));
-        DimLineScore crowded = score with { Crowding = 0.75 };
+        DimLineScore crowded = score with { Crowding = -0.75 };
 
-        Assert.Equal(0.75, score.Total - crowded.Total, 9);
+        Assert.Equal(-0.75, crowded.Total - score.Total, 9);
     }
 
     [Fact]

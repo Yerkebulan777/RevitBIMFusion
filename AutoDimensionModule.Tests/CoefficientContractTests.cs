@@ -45,7 +45,7 @@ public sealed class CoefficientContractTests
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
         Assert.Equal(0, zero.Total);
-        Assert.Equal(factor == "Crowding" ? -1 : 1, score.Total);
+        Assert.Equal(1, score.Total);
     }
 
     [Theory]

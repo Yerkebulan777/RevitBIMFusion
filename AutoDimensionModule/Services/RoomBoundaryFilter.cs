@@ -208,7 +208,7 @@ internal static class RoomBoundaryFilter
                 double winnerCrowding = facts[winner].Line.Score!.Value.Crowding;
                 DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom,
                     "#" + facts[loser].Line.TraceId + "→#" + facts[winner].Line.TraceId + " roomhole-dup"
-                    + (loserCrowding > 0 || winnerCrowding > 0
+                    + (loserCrowding < 1 || winnerCrowding < 1
                         ? " crowd " + DimLineScore.FormatValue(loserCrowding) + "/" + DimLineScore.FormatValue(winnerCrowding)
                         : string.Empty));
             },

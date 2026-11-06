@@ -264,7 +264,7 @@ public sealed class LedgerSegmentationTests
             }
             int competitor = id == 0 ? 2 : 0;
             bool crowded = pieces.Any(piece => chains[piece.Chain].DimensionId == competitor);
-            return new DimLineScore(1, 1, 1, 1000, Crowding: crowded ? 1 : 0);
+            return new DimLineScore(1, 1, 1, 1000, Crowding: crowded ? -1 : 0);
         });
         Assert.Equal(1, chains[Assert.Single(plan.Pieces).Chain].DimensionId);
         Assert.Equal(2, plan.RemovedSegments);

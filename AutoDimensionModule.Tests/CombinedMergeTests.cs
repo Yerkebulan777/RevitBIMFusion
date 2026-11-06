@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -85,15 +85,15 @@ public sealed class CombinedMergeTests
 
         // Alone, the candidate is not crowded by its own two sources.
         DimLine alone = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
-        Assert.Equal(0, alone.Score!.Value.Crowding);
+        Assert.Equal(1, alone.Score!.Value.Crowding);
         DimensionThresholds.MergeLineMinScore = alone.Score!.Value.GateTotal - 0.5;
         Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
 
-        // A perpendicular line 300 mm from the label centre (crowd 0.9) crowds the candidate, and crowding is
-        // subtracted in the line minimum like any other coefficient, so the merge is refused.
+        // A perpendicular line 300 mm from the label centre (crowd -0.92) crowds the candidate, and crowding is
+        // added in the line minimum like any other coefficient, so the merge is refused.
         DimLineJournal.Lines.Clear();
         Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context()).Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" stay line-score") && text.Contains(" - crowd="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" stay line-score") && text.Contains(" + crowd=-0.92"));
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());

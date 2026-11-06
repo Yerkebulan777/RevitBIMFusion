@@ -39,7 +39,7 @@ internal readonly record struct DimLineScore(
     public double Total => GateTotal + Collision;
 
     // Сумма для порога склейки: все коэффициенты, кроме Collision (k).
-    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + Center + Density + Proportion + Length + TextMargin - Crowding;
+    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + Center + Density + Proportion + Length + TextMargin + Crowding;
 
     internal double Proportion { get; init; }
 
@@ -106,7 +106,7 @@ internal readonly record struct DimLineScore(
             + " + c=" + FormatValue(Center) + " + d=" + FormatValue(Density)
             + " + k=" + FormatValue(Collision)
             + " + Proportion=" + FormatValue(Proportion) + " + Length=" + FormatValue(Length) + " + TextMargin=" + FormatValue(TextMargin)
-            + (Crowding > 0 ? " - crowd=" + FormatValue(Crowding) : "")
+            + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
             + "; DensityRows=" + FormatValue(DensityRows) + " (not in total)";
 
     internal static string FormatComparison(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)

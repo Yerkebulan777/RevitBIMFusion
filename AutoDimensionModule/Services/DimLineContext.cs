@@ -92,7 +92,7 @@ internal sealed class DimLineContext(
     {
         DimLine prepared = line.WithoutParallelWalls(Own).WithWallAxisGap(GapWalls);
         DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0).Score!.Value, prepared);
-        // Density, Collision and TextMargin are at most 1; the subtracted Crowding is at least 0.
+        // Density, Collision, TextMargin and Crowding are at most 1.
         return cheap with
         {
             OwnWall = RoomMergePair.FindFarthestOwnWallGap(prepared, Own),
@@ -100,7 +100,7 @@ internal sealed class DimLineContext(
             CrowdedCount = 0,
             CollisionCount = 0,
             LineCrossings = 0,
-            Crowding = 0,
+            Crowding = 1,
             TextMargin = 1,
         };
     }

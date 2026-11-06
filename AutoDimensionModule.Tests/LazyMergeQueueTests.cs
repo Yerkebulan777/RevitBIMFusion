@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -221,7 +221,7 @@ public sealed class LazyMergeQueueTests
                 DimPairScore.RoomsShare(true, true, false), DimPairScore.ShiftShare(false), DimPairScore.CommonShare(0.5, 0.8),
                 DimPairScore.DuplicatesShare([0, 1000], [distance, distance + 1000])];
             Assert.All(coefficients, coefficient => Assert.InRange(coefficient, -1, 1));
-            Assert.InRange(line.Crowding, 0, 1);
+            Assert.InRange(line.Crowding, -1, 1);
         }
     }
 

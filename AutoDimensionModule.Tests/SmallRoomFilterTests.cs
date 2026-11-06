@@ -203,8 +203,8 @@ public sealed class SmallRoomFilterTests
             [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds())));
 
         Assert.Equal(11, kept.TraceId);
-        Assert.Equal(0.5, kept.Score!.Value.Crowding, 9);
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("crowd 0.5/0.5", StringComparison.Ordinal));
+        Assert.Equal(-0.6, kept.Score!.Value.Crowding, 9);
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("crowd -0.6/-0.6", StringComparison.Ordinal));
     }
 
     [Fact]

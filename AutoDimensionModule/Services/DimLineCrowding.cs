@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 internal static class DimLineCrowding
 {
     private const double MinDistanceMm = 250;
-    private const double MaxDistanceMm = 750;
+    private const double MaxDistanceMm = 1500;
 
     // A parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
     private const double SameAxisPerpMm = 150;
@@ -107,13 +107,13 @@ internal static class DimLineCrowding
             // One obstacle at or inside MinDistanceMm already gives the maximum.
             if (open <= 0)
             {
-                return 1;
+                return -1;
             }
 
             worst = Math.Max(worst, 1 - open);
         }
 
-        return worst;
+        return 1 - (2 * worst);
     }
 
     // Only a line inside this line's along range crowds its text; ends touching at a corner do not.
