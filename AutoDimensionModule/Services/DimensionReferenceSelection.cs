@@ -49,6 +49,7 @@ internal static class DimensionReferenceSelection
     }
 
     // Faces are collected again from the line's Ids after stage 12, so the winner takes the hosts of the faces it lacks.
+    // A wall along the line is not taken: it would count as the winner's own wall.
     // shortcut: a taken face beyond the winner's span (ends differ by up to 500 mm) is lost with the loser, re-check on the winner's segment if measurements go missing.
     private static void GiveLoserFacesToWinners(IReadOnlyList<Input> inputs, LineDecision[] lines)
     {
@@ -62,7 +63,7 @@ internal static class DimensionReferenceSelection
             int winner = removal.CoveringLines[0];
             HashSet<string> held = [.. SelectedFaces(winner).Select(static face => face.Key)];
             DimLine taken = lines[winner].Line.WithAdopted(
-                SelectedFaces(loser).Where(face => !held.Contains(face.Key)).Select(static face => ElementIdHelper.Create(face.RawId)),
+                SelectedFaces(loser).Where(face => face.Host != WitnessHost.Along && !held.Contains(face.Key)).Select(static face => ElementIdHelper.Create(face.RawId)),
                 "dup");
             lines[winner] = lines[winner] with { Line = taken };
         }

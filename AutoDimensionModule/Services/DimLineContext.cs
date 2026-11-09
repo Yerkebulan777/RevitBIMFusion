@@ -204,5 +204,5 @@ internal sealed class DimLineContext(
         => line.WithoutParallelWalls(Own).WithBoundaryWeight(View);
 
     internal DimLine EnsureScored(DimLine line)
-        => line.Score is null ? RecalculateScore(line) : line;
+        => line.Score is null ? RecalculateScore(WithWallAxisGap(line)) : line;
 }
