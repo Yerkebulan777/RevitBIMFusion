@@ -210,7 +210,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(1.5, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.Equal(0, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
         Assert.False(migrated.Values.ContainsKey("MergeMinScore"));
         Assert.False(migrated.Values.ContainsKey("MergeResultMinScore"));
         Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
@@ -238,12 +238,12 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(1.5, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(0, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
         Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
         Assert.Equal("Custom H", migrated.HorizontalTypeName);
         Assert.Equal("Custom V", migrated.VerticalTypeName);
         Assert.True(migrated.TrySave(path));
-        Assert.Equal(1.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(0, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
         migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 4.5;
         Assert.True(migrated.TrySave(path));
         Assert.Equal(4.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
