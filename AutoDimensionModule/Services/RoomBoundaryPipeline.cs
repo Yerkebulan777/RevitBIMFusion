@@ -7,13 +7,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(
-        ViewPlan view,
-        PlanHostSnapshot hosts,
-        DimensionAlgorithmSettings settings,
-        IReadOnlyList<DimLine> perimeterLines,
-        DimLineContext context,
-        Func<List<DimLine>, List<DimLine>, (List<DimLine> Rooms, List<DimLine> Perimeter)> selectDuplicates)
+    /// <summary>Room and perimeter lines through the room stages (04–10), scored.</summary>
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildBoundaryLines(
+        ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
     {
         if (!settings.RoomsEnabled)
         {
@@ -28,9 +24,13 @@ internal static class RoomBoundaryPipeline
                     [.. settings.GetStepsInGroup(StageGroup.Room)], [.. perimeterLines], context))
             : ([], [.. perimeterLines]);
 
-        // Stage 11 runs before the cross-plan merge, on scored lines.
-        (lines, perimeter) = selectDuplicates([.. lines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
+        return (Score(lines, context), Score(perimeter, context));
+    }
 
+    /// <summary>Plan stages after duplicate selection (CrossMerge), then Id attachment; returns scored lines.</summary>
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeAcrossPlan(
+        PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, List<DimLine> lines, List<DimLine> perimeter, DimLineContext context)
+    {
         foreach (DimStepState step in settings.GetStepsInGroup(StageGroup.Plan))
         {
             if (!step.Enabled)
@@ -53,8 +53,10 @@ internal static class RoomBoundaryPipeline
         List<DimLine> roomLines = DimensionRunProfile.MeasureDuration(
             "Faces to lines",
             () => RoomLineDimensionIdCollector.AttachNearbyElementIds(lines, hosts));
-        return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
+        return (Score(roomLines, context), Score(perimeter, context));
     }
+
+    private static List<DimLine> Score(IEnumerable<DimLine> lines, DimLineContext context) => [.. lines.Select(context.EnsureScored)];
 
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {
