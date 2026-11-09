@@ -2,7 +2,7 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-// Дубль грани и дубль сегмента (GLOSSARY): одно правило для склейки 12 и ledger 14.
+// Дубль грани и дубль сегмента (GLOSSARY): одно правило для склейки 11 и ledger 13.
 internal static class FaceDuplicates
 {
     internal const double AlongMm = 30;
@@ -122,6 +122,54 @@ internal static class FaceDuplicates
         int index = FindNearest(other, alongMm, alongMm(chain[face]));
         return index >= 0 && FindNearest(chain, alongMm, alongMm(other[index])) == face ? index : -1;
     }
+
+    // Keys within one line must be unique (non-empty duplicates after the first are ignored).
+    // Faces of two lines that are one face: the same key first, then (when positions are known) one to one closer than AlongMm along the axis.
+    internal static IEnumerable<(int First, int Second)> MatchFaces(
+        string[] firstKeys, double[] firstMm, string[] secondKeys, double[] secondMm)
+    {
+        if ((firstMm.Length != 0 && firstMm.Length != firstKeys.Length) || (secondMm.Length != 0 && secondMm.Length != secondKeys.Length))
+        {
+            throw new ArgumentException("Positions must be empty or have one per face.");
+        }
+
+        int[] match = [.. Enumerable.Repeat(-1, firstKeys.Length)];
+        for (int k = 0; k < firstKeys.Length; k++)
+        {
+            if (IsFirstOccurrence(firstKeys, k))
+            {
+                match[k] = Array.IndexOf(secondKeys, firstKeys[k]);
+            }
+        }
+
+        if (firstMm.Length != 0 && secondMm.Length != 0)
+        {
+            // Only faces left after the exact-key matches compete by position.
+            int[] free = [.. Enumerable.Range(0, firstKeys.Length).Where(k => match[k] < 0 && IsFirstOccurrence(firstKeys, k))];
+            int[] available = [.. Enumerable.Range(0, secondKeys.Length).Where(m => secondKeys[m].Length > 0 && !match.Contains(m))];
+            double[] freeMm = [.. free.Select(k => firstMm[k])];
+            double[] availableMm = [.. available.Select(m => secondMm[m])];
+            for (int f = 0; f < free.Length; f++)
+            {
+                int near = FindMatch(freeMm, f, availableMm, static along => along);
+                if (near >= 0)
+                {
+                    match[free[f]] = available[near];
+                }
+            }
+        }
+
+        for (int k = 0; k < match.Length; k++)
+        {
+            if (match[k] >= 0)
+            {
+                yield return (k, match[k]);
+            }
+        }
+    }
+
+    private static bool IsFirstOccurrence(string[] keys, int index)
+        => keys[index].Length > 0 && Array.IndexOf(keys, keys[index]) == index;
 
     // Позиции вдоль общей оси, отсортированы. Сегмент — соседние грани одной линии, оба конца которых — дубли соседних граней другой.
     internal static (int Faces, int Segments) Count(IReadOnlyList<double> leftMm, IReadOnlyList<double> rightMm)

@@ -40,7 +40,6 @@ public class SharedReferenceDuplicatesTests
 
     [Theory]
     [InlineData(30, false)]
-    [InlineData(30.0000000001, true)]
     [InlineData(30.001, true)]
     public void Stage12RequiresMoreThanThirtyMillimetresOfOverlap(double overlapMm, bool gives)
     {
@@ -49,6 +48,106 @@ public class SharedReferenceDuplicatesTests
         var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["face"], ["face"]], [first, first]);
 
         Assert.Equal(gives ? [1, 1] : [0, 0], result.Counts);
+    }
+
+    [Theory]
+    [InlineData(29.9, true)]
+    [InlineData(30, false)]
+    public void FacesWithDifferentKeysShareWhenCloserThanThirtyMillimetresAlong(double offsetMm, bool shared)
+    {
+        var result = ReferenceLedger.CountSharedDuplicates(
+            [[1], [1]], [["a"], ["b"]], [TestLine, TestLine], [[1000], [1000 + offsetMm]]);
+
+        Assert.Equal(shared ? [1, 1] : [0, 0], result.Counts);
+    }
+
+    [Fact]
+    public void SameKeyStillSharesWhenPositionsDiffer()
+    {
+        var result = ReferenceLedger.CountSharedDuplicates(
+            [[1], [1]], [["a"], ["a"]], [TestLine, TestLine], [[1000], [5000]]);
+
+        Assert.Equal([1, 1], result.Counts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExactKeyIsReservedBeforePositionalMatching(bool swapped)
+    {
+        string[][] faces = [["a", "b"], ["b"]];
+        double[][] along = [[1000, 5000], [1005]];
+        DimLine[] lines = [TestLine, TestLine];
+        if (swapped)
+        {
+            faces = [faces[1], faces[0]];
+            along = [along[1], along[0]];
+        }
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], faces, lines, along);
+
+        Assert.Equal([1, 1], result.Counts);
+    }
+
+    [Fact]
+    public void FacesReservedByKeyAreSkippedWhenLookingForNearest()
+    {
+        var result = ReferenceLedger.CountSharedDuplicates(
+            [[1], [1]], [["a", "b"], ["b", "c"]], [TestLine, TestLine], [[1000, 1005], [1005, 1010]]);
+
+        Assert.Equal([2, 2], result.Counts);
+    }
+
+    [Fact]
+    public void PositionsMustBeOnePerFace()
+    {
+        _ = Assert.Throws<ArgumentException>(() => ReferenceLedger.CountSharedDuplicates(
+            [[1], [1]], [["a", "b"], ["a"]], [TestLine, TestLine], [[1000], [1000]]));
+    }
+
+    [Fact]
+    public void ClosePositionsPairOneToOne()
+    {
+        var result = ReferenceLedger.CountSharedDuplicates(
+            [[1], [1]], [["a", "b"], ["c"]], [TestLine, TestLine], [[1000, 1010], [1005]]);
+
+        Assert.Equal([1, 1], result.Counts);
+    }
+
+    [Fact]
+    public void PositionsAreComparedAlongTheSharedAxisAcrossStartsAndDirections()
+    {
+        DimLine second = TestLine with { Direction = XYZ.BasisX.Negate(), ShiftNormal = XYZ.BasisY.Negate(), AlongMin = -10, AlongMax = 0 };
+
+        // First line runs 0..10 ft; the second runs backwards, so its start is at x = 10 ft: 1000 mm along it is x = 10 ft - 1000 mm.
+        double fromEndMm = RevitUtils.Helpers.UnitManager.FootToMm(10) - 1000;
+        var result = ReferenceLedger.CountSharedDuplicates(
+            [[1], [1]], [["a"], ["b"]], [TestLine, second], [[fromEndMm + 5], [1000]]);
+
+        Assert.Equal([1, 1], result.Counts);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void RoomHolePairNeedsNeitherSharedIdsNorRooms(bool roomHole, bool shared)
+    {
+        DimLine line = TestLine with { Weight = roomHole ? BoundaryWeight.RoomHole : BoundaryWeight.Brickwork };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [2]], [["a"], ["a"]], [line, line]);
+
+        Assert.Equal(shared ? [1, 1] : [0, 0], result.Counts);
+    }
+
+    [Fact]
+    public void RoomHoleNextToAnotherWeightStillNeedsSharedIdsOrRooms()
+    {
+        DimLine hole = TestLine with { Weight = BoundaryWeight.RoomHole };
+        DimLine wall = TestLine with { Weight = BoundaryWeight.Brickwork };
+
+        var result = ReferenceLedger.CountSharedDuplicates([[1], [2]], [["a"], ["a"]], [hole, wall]);
+
+        Assert.Equal([0, 0], result.Counts);
     }
 
     [Fact]

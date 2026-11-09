@@ -48,7 +48,7 @@ internal static class DimensionReferenceSelection
         return new Batch(lines, rooms, perimeter);
     }
 
-    // Faces are collected again from the line's Ids after stage 12, so the winner takes the hosts of the faces it lacks.
+    // Faces are collected again from the line's Ids after plan stages 11–12, so the winner takes the hosts of the faces it lacks.
     // A wall along the line is not taken: it would count as the winner's own wall.
     // shortcut: a taken face beyond the winner's span (ends differ by up to 500 mm) is lost with the loser, re-check on the winner's segment if measurements go missing.
     private static void GiveLoserFacesToWinners(IReadOnlyList<Input> inputs, LineDecision[] lines)
@@ -71,6 +71,10 @@ internal static class DimensionReferenceSelection
         IEnumerable<Face> SelectedFaces(int line) => lines[line].References.Selected.Faces.Select(index => inputs[line].Faces[index]);
     }
 
+    // Grid is not a shared face here; one entry per key keeps keys and positions parallel.
+    private static Face[] DistinctFaces(Input input, IEnumerable<int> indices)
+        => [.. indices.Select(index => input.Faces[index]).Where(static face => !face.Pick.IsGrid).GroupBy(static face => face.Key).Select(static group => group.First())];
+
     /// <param name="selectDuplicates">False skips the removal decision (references and diagnostics are still computed).</param>
     internal static LineDecision[] EvaluateLineCandidates(IReadOnlyList<Input> inputs, bool selectDuplicates = true)
     {
@@ -79,6 +83,7 @@ internal static class DimensionReferenceSelection
         var scores = new DimLineScore[inputs.Count];
         var originalIds = new long[inputs.Count][];
         var originalFaces = new string[inputs.Count][];
+        var originalAlong = new double[inputs.Count][];
         for (int i = 0; i < inputs.Count; i++)
         {
             Input input = inputs[i];
@@ -86,23 +91,25 @@ internal static class DimensionReferenceSelection
             double[] alongMm = [.. reference.Selected.Faces.Select(index => input.Faces[index].AlongMm)];
             DimensionReferenceDensity.Profile density = DimensionReferenceDensity.MeasureSpacing(alongMm);
             scores[i] = input.Line.Score!.Value with { DensityStepMm = density.StepMm, CrowdedCount = density.CrowdedCount };
-            string[] faces = [.. reference.Selected.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
-                .Select(index => input.Faces[index].Key).Distinct()];
+            Face[] picked = DistinctFaces(input, reference.Selected.Faces);
+            string[] faces = [.. picked.Select(static face => face.Key)];
             candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, scores[i].Total, input.Line.TraceId, input.Line)
             {
+                FaceAlongMm = [.. picked.Select(static face => face.AlongMm)],
                 CrossingFaces = reference.CrossingFaces,
                 CornerFaces = reference.CornerFaces,
                 AlongFaces = [.. reference.Selected.Faces.Where(index => input.Faces[index].Host == WitnessHost.Along)
                     .Select(index => input.Faces[index].Key).Distinct()],
             };
             originalIds[i] = [.. reference.Original.Ids];
-            originalFaces[i] = [.. reference.Original.Faces.Where(index => !input.Faces[index].Pick.IsGrid)
-                .Select(index => input.Faces[index].Key).Distinct()];
+            Face[] original = DistinctFaces(input, reference.Original.Faces);
+            originalFaces[i] = [.. original.Select(static face => face.Key)];
+            originalAlong[i] = [.. original.Select(static face => face.AlongMm)];
         }
 
         DuplicateLineFilter.CandidateDecision[]? decisions = selectDuplicates ? DuplicateLineFilter.SelectSurvivingLines(candidates) : null;
         DimLine[] lines = [.. inputs.Select(static input => input.Line)];
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces, lines);
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces, lines, originalAlong);
         var result = new LineDecision[inputs.Count];
         for (int i = 0; i < inputs.Count; i++)
         {

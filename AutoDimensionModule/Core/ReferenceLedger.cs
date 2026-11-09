@@ -760,74 +760,56 @@ internal static class ReferenceLedger
         return labels;
     }
 
-    internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(IReadOnlyList<long[]> ids, IReadOnlyList<string[]> faces, IReadOnlyList<DimLine> lines)
+    internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(
+        IReadOnlyList<long[]> ids, IReadOnlyList<string[]> faces, IReadOnlyList<DimLine> lines, IReadOnlyList<double[]>? fromStartMm = null)
     {
-        var byFace = new Dictionary<string, List<int>>();
-        for (int i = 0; i < faces.Count; i++)
-        {
-            foreach (string key in faces[i].Distinct())
-            {
-                if (key.Length == 0)
-                {
-                    continue;
-                }
-
-                if (!byFace.TryGetValue(key, out List<int>? owners))
-                {
-                    owners = [];
-                    byFace[key] = owners;
-                }
-
-                owners.Add(i);
-            }
-        }
-
         HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
         HashSet<long>[] rooms = [.. lines.Select(static line => new HashSet<long>(line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id))))];
-        var sharedPairs = new Dictionary<(int, int), bool>();
-        var counts = new int[faces.Count];
-        var partnerSets = new HashSet<int>?[faces.Count];
+        var hits = new List<(int Face, int Partner)>[faces.Count];
+        for (int i = 0; i < hits.Length; i++)
+        {
+            hits[i] = [];
+        }
+
         for (int i = 0; i < faces.Count; i++)
         {
-            foreach (string key in faces[i].Distinct())
+            if (faces[i].Length == 0)
             {
-                if (!byFace.TryGetValue(key, out List<int>? owners))
+                continue;
+            }
+
+            double[] first = fromStartMm is null ? [] : fromStartMm[i];
+            for (int other = i + 1; other < faces.Count; other++)
+            {
+                if (faces[other].Length == 0 || !SharesUsableReferences(i, other))
                 {
                     continue;
                 }
 
-                bool shared = false;
-                foreach (int other in owners)
+                foreach ((int k, int m) in FaceDuplicates.MatchFaces(faces[i], first, faces[other], OnAxisOf(i, other)))
                 {
-                    if (other != i && SharesUsableReferences(i, other))
-                    {
-                        HashSet<int> partners = partnerSets[i] ??= [];
-                        _ = partners.Add(other);
-                        shared = true;
-                    }
-                }
-
-                if (shared)
-                {
-                    counts[i]++;
+                    hits[i].Add((k, other));
+                    hits[other].Add((m, i));
                 }
             }
         }
 
-        return (counts, [.. partnerSets.Select(static set => set is null ? [] : set.ToArray())]);
+        return (
+            [.. hits.Select(static line => line.Select(static hit => hit.Face).Distinct().Count())],
+            [.. hits.Select(static line => line.OrderBy(static hit => hit.Face).ThenBy(static hit => hit.Partner).Select(static hit => hit.Partner).Distinct().ToArray())]);
 
+        // Positions of a line's faces along the direction of another line.
+        double[] OnAxisOf(int axisLine, int line)
+            => fromStartMm is null ? [] : lines[line].ProjectFacePositionsMm(fromStartMm[line], lines[axisLine].Direction);
+
+        // Each pair is asked once, so nothing is cached.
         bool SharesUsableReferences(int i, int other)
         {
-            var pair = i < other ? (i, other) : (other, i);
-            if (!sharedPairs.TryGetValue(pair, out bool shared))
-            {
-                shared = DimensionAnalysis.AreNeighboringChains(lines[i], lines[other])
-                    && HasComparableOverlap(lines[i], lines[other])
-                    && (sets[i].Overlaps(sets[other]) || rooms[i].Overlaps(rooms[other]));
-                sharedPairs.Add(pair, shared);
-            }
-
-            return shared;
+            // Two hole-edge lines of one opening need not name the same host or room: neighbouring and overlapping is enough.
+            bool bothRoomHoles = lines[i].Weight == BoundaryWeight.RoomHole && lines[other].Weight == BoundaryWeight.RoomHole;
+            return (bothRoomHoles || sets[i].Overlaps(sets[other]) || rooms[i].Overlaps(rooms[other]))
+                && DimensionAnalysis.AreNeighboringChains(lines[i], lines[other])
+                && HasComparableOverlap(lines[i], lines[other]);
         }
     }
 }

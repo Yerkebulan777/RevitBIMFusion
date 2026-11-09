@@ -33,7 +33,8 @@ public sealed class DimensionReferenceSelectionTests
             new(line, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
             new(line with { AlongMin = start, AlongMax = start + end, PerpOffset = gap, TraceId = 2,
                 Score = new DimLineScore(1, 0, 1000) },
-                [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+                // Face positions are measured from each line's start: the same physical faces sit startMm earlier on the shifted line.
+                [1, 2], [Candidate("a", 1, -startMm), Candidate("b", 2, 1000 - startMm)]),
         ];
 
         var decisions = DimensionReferenceSelection.EvaluateLineCandidates(inputs);

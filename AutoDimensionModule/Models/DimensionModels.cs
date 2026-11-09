@@ -124,6 +124,11 @@ internal sealed record DimLine(
         => SegmentMergePredicate.ProjectInto(
             frame.Direction, frame.ShiftNormal, Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
+    // Face positions given from this line's start (mm), re-expressed along another direction (mm).
+    internal double[] ProjectFacePositionsMm(double[] fromStartMm, XYZ axis)
+        => [.. fromStartMm.Select(mm => UnitManager.FootToMm(
+            ((Direction * (AlongMin + UnitManager.MmToFoot(mm))) + (ShiftNormal * PerpOffset)).DotProduct(axis)))];
+
     internal bool HasOpposingShift(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)

@@ -30,7 +30,7 @@ internal static class DimensionThresholds
     public static double InsulationLayersByWidthMaxMm { get; set; } = 100.0;
     public static double BrickworkByWidthMaxMm { get; set; } = 300.0;
 
-    public const double CornerJoinMm = 3.0;
+    public const double CornerJoinMm = 30.0;
     public static double ElementSearchMm { get; set; } = 150.0;
     public static double RoomSquareMm { get; set; } = 100.0;
     public static double PerimeterSquareMm { get; set; } = 300.0;
