@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-/// <summary>Stage 11 (<see cref="DimStep.DupRef"/>): reference faces per line and whole-line duplicate removal.</summary>
+/// <summary>Stage 10 (<see cref="DimStep.DupRef"/>): reference faces per line and whole-line duplicate removal.</summary>
 internal static class DuplicateLineSelection
 {
     private sealed record CollectedReferences(
@@ -25,7 +25,7 @@ internal static class DuplicateLineSelection
         bool filterEnabled,
         IReadOnlyList<PlanWallAxes.Axis> gapWalls)
     {
-        // Stage 10 sets Crowding only in rooms with a pair pass; every line must compete on the same terms here.
+        // Stage 09 sets Crowding only in rooms with a pair pass; every line must compete on the same terms here.
         List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapWalls);
         DimensionReferenceSelection.Batch selection = Evaluate(
             view, [.. scored.Take(rooms.Count)], [.. scored.Skip(rooms.Count)], cache, hosts, run, prepared, filterEnabled);
@@ -48,7 +48,7 @@ internal static class DuplicateLineSelection
         return (selection.Rooms, selection.Perimeter);
     }
 
-    /// <summary>Fills <paramref name="prepared"/> for lines created after stage 11 (merged lines); removes and logs nothing.</summary>
+    /// <summary>Fills <paramref name="prepared"/> for lines created after stage 10 (merged lines); removes and logs nothing.</summary>
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter) PrepareReferences(
         View view,
         List<DimLine> rooms,

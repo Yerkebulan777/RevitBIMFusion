@@ -25,7 +25,7 @@ public class DimensionStageTableTests
     public void DisplayOrderHasSeparateCornerStageAndContiguousNumbers()
     {
         StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step))];
-        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "DupRef", "CrossMerge", "Dimensions", "Planning", "Creation"];
+        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "SmallRoom", "DupRef", "CrossMerge", "Extend", "Dimensions", "Planning", "Creation"];
 
         Assert.Equal(expected, ordered.Select(static stage => stage.Step.ToString()));
         Assert.Equal(Enumerable.Range(1, 15).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step)));
@@ -80,9 +80,9 @@ public class DimensionStageTableTests
     [Fact]
     public void GroupsKeepDefaultOrder()
     {
-        Assert.Equal([DimStep.CornerJoin, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.Extend, DimStep.SmallRoom], DimensionSettingsCatalog.RoomSteps);
+        Assert.Equal([DimStep.CornerJoin, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.SmallRoom], DimensionSettingsCatalog.RoomSteps);
         Assert.Equal([DimStep.Faces], DimensionSettingsCatalog.PreparationSteps);
-        Assert.Equal([DimStep.CrossMerge], DimensionSettingsCatalog.PlanSteps);
+        Assert.Equal([DimStep.CrossMerge, DimStep.Extend], DimensionSettingsCatalog.PlanSteps);
         Assert.Equal(3, (int)DimStep.Faces);
         Assert.Equal(4, (int)DimStep.Finish);
         Assert.True(DimensionSettingsCatalog.GetStage(DimStep.Faces).JournalOnly);

@@ -23,7 +23,6 @@ internal static class RoomBoundaryCollector
         public readonly double CutElevation = cutElevation;
         public readonly DimStepState[] Steps = steps;
         public readonly DimLineContext Context = context;
-        public readonly List<PlanWallAxes.Axis> Grids = RoomHoleTargetCollector.CollectGridAxes(view, cutElevation);
         public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
         public readonly Dictionary<DimStep, List<DimLine>> ByStep = [];
@@ -129,8 +128,6 @@ internal static class RoomBoundaryCollector
                     DimensionThresholds.ContourCollinearPerpMm);
             case DimStep.Offset:
                 return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.ShiftObstacles);
-            case DimStep.Extend:
-                return RoomLineWallExtender.ExtendLinesToWallsAndGrids(lines, state.Grids, state.Context);
             case DimStep.SmallRoom:
                 return RoomBoundaryFilter.FilterSmallRoomLines(lines, state.Context);
             default:

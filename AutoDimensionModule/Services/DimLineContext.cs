@@ -144,7 +144,7 @@ internal sealed class DimLineContext(
     internal DimLine PrepareAndScoreLine(DimLine line)
         => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));
 
-    // Stage 12 score: no text packing; Area, StepDensity, TextMargin and Crowding are not counted. The merge rescores its final lines in full.
+    // Stage 11 score: no text packing; Area, StepDensity, TextMargin and Crowding are not counted. The merge rescores its final lines in full.
     internal DimLine PrepareAndScoreMergedLine(DimLine line)
     {
         DimLine measured = References.MeasureAndScoreLine(WithWallAxisGap(ResolveBoundarySources(line)), forMerge: true);

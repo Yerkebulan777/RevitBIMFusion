@@ -15,8 +15,9 @@ public sealed class ThresholdSliderTests
             var row = new ThresholdRow(info, standard);
 
             Assert.Equal(5, row.SliderValues.Count);
-            Assert.Equal(standard, row.SliderValues[2]);
-            Assert.Equal(2, row.SliderPosition);
+            int defaultIndex = standard <= info.Min ? 0 : 2;
+            Assert.Equal(standard, row.SliderValues[defaultIndex]);
+            Assert.Equal(defaultIndex, row.SliderPosition);
             double step = row.SliderValues[1] - row.SliderValues[0];
             for (int i = 0; i < row.SliderValues.Count; i++)
             {
@@ -43,7 +44,7 @@ public sealed class ThresholdSliderTests
         {
             double standard = DimensionAlgorithmSettings.GetDefaultValue(info.Name);
             var row = new ThresholdRow(info, standard);
-            bool aboveMinimum = row.SliderValues[0] > info.Min;
+            bool aboveMinimum = standard <= info.Min ? row.SliderValues[0] >= info.Min : row.SliderValues[0] > info.Min;
             bool belowMaximum = row.SliderValues[4] < info.Max;
 
             Assert.True(aboveMinimum, info.Name);
@@ -56,7 +57,7 @@ public sealed class ThresholdSliderTests
     [InlineData(nameof(DimensionThresholds.PerimeterContourGuideMinWidthMm), new double[] { 10, 20, 30, 40, 50 })]
     [InlineData(nameof(DimensionThresholds.PerimeterFacadeMaxWythes), new double[] { 3, 4, 5, 6, 7 })]
     [InlineData(nameof(DimensionThresholds.ContourMinTurnSin), new double[] { 0.3, 0.4, 0.5, 0.6, 0.7 })]
-    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), new double[] { 0.5, 1, 1.5, 2, 2.5 })]
+    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), new double[] { 0, 1, 2, 3, 4 })]
     [InlineData(nameof(DimensionThresholds.RoomOffsetShapeComplexityMin), new double[] { 0.03, 0.04, 0.05, 0.06, 0.07 })]
     [InlineData(nameof(DimensionThresholds.ReachToWallMaxMm), new double[] { 500, 1000, 1500, 2000, 2500 })]
     [InlineData(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), new double[] { 3000, 4000, 5000, 6000, 7000 })]

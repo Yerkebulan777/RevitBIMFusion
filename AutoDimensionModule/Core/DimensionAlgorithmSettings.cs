@@ -79,7 +79,7 @@ internal sealed class DimensionAlgorithmSettings
     {
         switch (step)
         {
-            case DimStep.CrossMerge:
+            case DimStep.CrossMerge or DimStep.Extend:
                 Steps = Steps.Select(state => state.Step == step ? state with { Enabled = enabled } : state).ToList().AsReadOnly();
                 break;
             case DimStep.DupRef:

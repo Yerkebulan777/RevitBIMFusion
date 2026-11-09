@@ -15,7 +15,7 @@ namespace AutoDimensionModule.Core
     {
         internal const string CrossMerge = "11 DIM CrossMerge";
 
-        internal const string SmallRoom = "10 DIM SmallRoom";
+        internal const string SmallRoom = "09 DIM SmallRoom";
 
         internal const string RoomMerge = "08 DIM RoomMerge";
 
