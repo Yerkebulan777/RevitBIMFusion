@@ -59,6 +59,21 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
+    public void AlongWallFaceOfSimilarLoserDoesNotCoverOtherLines()
+    {
+        DimLine far = TestLine with { AlongMin = -3, AlongMax = 7 };
+        DimLine other = TestLine with { AlongMin = 3, AlongMax = 13 };
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 3, "a", "b", "c"), Line(2, 2, "a", "b", "u") with { AlongFaces = ["u"] }, At(3, 4, far, "a", "x", "y", "z"), At(4, 4, other, "b", "c", "v", "w")];
+
+        var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
+
+        // "u" never reaches the winner, so only a, b, c count: lines 3 and 4 cover them and the winner can go too.
+        Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).Similar);
+        Assert.NotNull(result[0].Removal);
+    }
+
+    [Fact]
     public void HighestExactTiesSurviveEvenWithPartialCoverage()
     {
         DuplicateLineFilter.Candidate[] candidates =

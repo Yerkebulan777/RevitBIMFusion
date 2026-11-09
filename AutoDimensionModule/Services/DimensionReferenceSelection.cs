@@ -92,6 +92,8 @@ internal static class DimensionReferenceSelection
             {
                 CrossingFaces = reference.CrossingFaces,
                 CornerFaces = reference.CornerFaces,
+                AlongFaces = [.. reference.Selected.Faces.Where(index => input.Faces[index].Host == WitnessHost.Along)
+                    .Select(index => input.Faces[index].Key).Distinct()],
             };
             originalIds[i] = [.. reference.Original.Ids];
             originalFaces[i] = [.. reference.Original.Faces.Where(index => !input.Faces[index].Pick.IsGrid)

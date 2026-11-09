@@ -10,6 +10,9 @@ internal static class DuplicateLineFilter
     {
         internal string[] CrossingFaces { get; init; } = [];
         internal string[] CornerFaces { get; init; } = [];
+
+        // Faces of walls along the line: they leave with a removed line and are never taken by the winner.
+        internal string[] AlongFaces { get; init; } = [];
     }
 
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines)
@@ -64,7 +67,7 @@ internal static class DuplicateLineFilter
                 else if (priority < 0 && (same || AreSimilarCandidates(candidates[winner], candidates[partner])))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
-                    heldFaces[winner].UnionWith(faceSets[partner]);
+                    heldFaces[winner].UnionWith(faceSets[partner].Where(face => !candidates[partner].AlongFaces.Contains(face)));
                 }
             }
         }
