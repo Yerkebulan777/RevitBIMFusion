@@ -12,8 +12,7 @@ internal readonly record struct TextLayoutChainAxes(XYZ Along, XYZ ShiftNormal);
 
 internal sealed record PreparedDimensionReferences(
     List<PlanLineDimensioner.PickedFace> Faces,
-    Dictionary<long, string> Miss,
-    bool UsesParallelFallback);
+    Dictionary<long, string> Miss);
 
 internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout, PlanViewRun Run, DimLineContext Scoring, Dictionary<int, PreparedDimensionReferences> Prepared)
 {
@@ -45,11 +44,6 @@ internal static class DimensionPlacement
         PlanViewRun run = context.Run;
         DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (NearbyParallelFaceMm), ends=both ends, ledger=given to another chain");
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = PrepareRequestsAndFacts(context, perimeterLines, roomLines);
-        foreach (DimensionPlacementRequest request in requests.Where(static request => request.References.UsesParallelFallback))
-        {
-            DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " parallel-fallback " + request.References.Faces.Count);
-        }
-
         ChainFact[] expected = [.. facts.Select((fact, i) => fact with { TraceId = requests[i].Source.TraceId }).Where(static fact => fact.Witnesses.Count >= 2)];
 
         var created = new List<(DimLine Source, Dimension Dimension)>();
@@ -428,7 +422,6 @@ internal static class DimensionPlacement
         HashSet<string> keys = [.. faces.Select(static face => face.StableKey)];
         return source.KeepBoundaryIds(hosts.Contains) with
         {
-            StrippedIds = [],
             DimensionElementIds = [.. source.DimensionElementIds.Where(hosts.Contains)],
             CrossingFaceReferences = [.. source.CrossingFaceReferences.Where(keys.Contains)],
             CornerFaceReferences = [.. source.CornerFaceReferences.Where(keys.Contains)],
@@ -477,8 +470,7 @@ internal static class DimensionPlacement
                         .GroupBy(static face => face.StableKey, StringComparer.Ordinal).Select(static group => group.First())];
                     Dictionary<long, string> miss = context.Prepared[lines[i].TraceId].Miss.Concat(context.Prepared[lines[j].TraceId].Miss)
                         .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value);
-                    bool fallback = context.Prepared[lines[i].TraceId].UsesParallelFallback || context.Prepared[lines[j].TraceId].UsesParallelFallback;
-                    var references = new PreparedDimensionReferences(faces, miss, fallback);
+                    var references = new PreparedDimensionReferences(faces, miss);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
                     foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, context.Scoring.GapWalls))
                     {

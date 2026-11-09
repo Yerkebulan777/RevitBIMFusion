@@ -79,8 +79,6 @@ internal sealed record DimLine(
 
     internal bool PerpendicularOnly { get; init; }
 
-    internal IReadOnlyList<long> StrippedIds { get; init; } = [];
-
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
@@ -158,8 +156,7 @@ internal sealed record DimLine(
             return this;
         }
 
-        long[] removed = [.. OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw).Concat(Adopted.Keys).Where(raw => !keep(raw))];
-        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, StrippedIds = [.. StrippedIds.Union(removed)] };
+        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
     }
 
     internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)

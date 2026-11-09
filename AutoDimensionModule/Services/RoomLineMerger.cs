@@ -828,7 +828,6 @@ internal static class RoomLineMerger
             OwnBoundaryElementIds = own,
             Adopted = adopted,
             PerpendicularOnly = frame.PerpendicularOnly && item.PerpendicularOnly,
-            StrippedIds = [.. frame.StrippedIds.Union(item.StrippedIds)],
             CrossingFaceReferences = [.. frame.CrossingFaceReferences.Union(item.CrossingFaceReferences)],
             CornerFaceReferences = [.. frame.CornerFaceReferences.Union(item.CornerFaceReferences)],
             Oppose = oppose ?? (frame.Oppose ?? item.Oppose),

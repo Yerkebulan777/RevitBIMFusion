@@ -38,7 +38,6 @@ public class DimLineContextTests
         Assert.Equal([PerpHost], Ids(settled));
         Assert.Null(settled.Score);
         Assert.Equal([PerpHost], Ids(fresh));
-        Assert.Contains(ParallelHost, fresh.StrippedIds);
         Assert.NotNull(fresh.Score);
     }
 

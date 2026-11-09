@@ -5,7 +5,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimensionReferenceSelection
 {
-    internal readonly record struct Result<T>(IReadOnlyList<long> Ids, List<T> Faces, bool UsesParallelFallback);
+    internal readonly record struct Result(IReadOnlyList<long> Ids, List<int> Faces);
 
     internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine)
     {
@@ -18,7 +18,7 @@ internal static class DimensionReferenceSelection
         internal IReadOnlyDictionary<long, string>? Miss { get; init; }
     }
 
-    internal sealed record Decision(Result<int> Original, Result<int> Selected, string[] CrossingFaces, string[] ExcludedFaces, string?[] Dropped)
+    internal sealed record Decision(Result Original, Result Selected, string[] CrossingFaces, string[] ExcludedFaces, string?[] Dropped)
     {
         internal string[] CornerFaces { get; init; } = [];
     }
@@ -127,7 +127,7 @@ internal static class DimensionReferenceSelection
         {
             Input input = inputs[i];
             var reasons = new string?[input.Faces.Length];
-            Result<int> selected = CollectSelectedReferences(input.Line, input.BoundIds, Collect);
+            Result selected = new(input.BoundIds, Collect(input.BoundIds));
             decisions[i] = new Decision(selected, selected,
                 [.. selected.Faces.Where(index => input.Faces[index].CrossesLine)
                     .Select(index => input.Faces[index].Key).Distinct()], [], reasons)
@@ -158,18 +158,5 @@ internal static class DimensionReferenceSelection
         }
 
         return decisions;
-    }
-
-    internal static Result<T> CollectSelectedReferences<T>(DimLine line, IReadOnlyList<long> ids, Func<IReadOnlyList<long>, List<T>> collect, List<T>? primaryFaces = null)
-    {
-        List<T> faces = primaryFaces ?? collect(ids);
-        bool usesFallback = faces.Count < 2 && line.PerpendicularOnly && line.StrippedIds.Count > 0;
-        if (usesFallback)
-        {
-            ids = [.. ids.Union(line.StrippedIds)];
-            faces = collect(ids);
-        }
-
-        return new Result<T>(ids, faces, usesFallback);
     }
 }

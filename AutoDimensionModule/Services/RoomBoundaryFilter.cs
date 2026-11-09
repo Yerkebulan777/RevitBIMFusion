@@ -114,7 +114,6 @@ internal static class RoomBoundaryFilter
             OwnBoundaryElementIds = [.. line.OwnBoundaryElementIds.Where(id => !removed.Contains(ElementIdHelper.GetRaw(id)))],
             Adopted = line.Adopted.Where(pair => !removed.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value),
             DimensionElementIds = [.. line.DimensionElementIds.Where(id => !removed.Contains(id))],
-            StrippedIds = [.. line.StrippedIds.Where(id => !removed.Contains(id))],
             Weight = selected.Weight,
             HostId = selected.HostId,
             WeightWhy = selected.Why,
@@ -289,7 +288,6 @@ internal static class RoomBoundaryFilter
             Rooms = DimLine.UnionRooms(won, lost),
             EnteredRooms = DimLine.UnionEnteredRooms(won, lost),
             DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
-            StrippedIds = [.. won.StrippedIds.Union(lost.StrippedIds)],
         };
         taken = taken.WithAdopted(
             lost.BoundaryElementIds,

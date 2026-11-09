@@ -37,8 +37,11 @@ public sealed class OwnWallScoreTests
             new(new XYZ(0, Mm(10000), 0), XYZ.BasisX, 10, 0, 4),
         ];
         Assert.Equal(0, RoomMergePair.FindFarthestOwnWallGap(line, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
-        Assert.Equal(0, RoomMergePair.FindFarthestOwnWallGap(line, walls.Where(wall => wall.HostId == 2).ToLookup(wall => wall.HostId)) ?? 0, 9);
+        // Only a perpendicular own wall: nothing to be far from, full bonus.
+        Assert.Equal(1, RoomMergePair.FindFarthestOwnWallGap(line, walls.Where(wall => wall.HostId == 2).ToLookup(wall => wall.HostId)));
         Assert.Null(RoomMergePair.FindFarthestOwnWallGap(line, Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId)));
+        PlanWallAxes.Axis[] diagonal = [new(XYZ.Zero, new XYZ(1, 1, 0).Normalize(), 10, 0, 2)];
+        Assert.Null(RoomMergePair.FindFarthestOwnWallGap(line, diagonal.ToLookup(wall => wall.HostId)));
         DimLine flipped = line with { ShiftNormal = new XYZ(0, -1, 0), PerpOffset = -line.PerpOffset };
         Assert.Equal(0, RoomMergePair.FindFarthestOwnWallGap(flipped, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
     }

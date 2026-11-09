@@ -19,7 +19,6 @@ public sealed class LargeRoomInsulationTests
             OwnBoundaryElementIds = [new ElementId(1), new ElementId(3)],
             Adopted = new Dictionary<long, string> { [2] = "probe", [4] = "reach" },
             DimensionElementIds = [1, 2, 3, 4],
-            StrippedIds = [1, 2, 3, 4],
         };
 
         DimLine cleaned = Apply(line, view);
@@ -38,7 +37,6 @@ public sealed class LargeRoomInsulationTests
         Assert.Equal(expected.Density, cleaned.Score!.Value.Density);
         Assert.Equal(expected.Collision, cleaned.Score!.Value.Collision);
         Assert.Equal([3L, 4L], cleaned.DimensionElementIds);
-        Assert.Equal([3L, 4L], cleaned.StrippedIds);
         Assert.Equal(line.Span, cleaned.Span);
         Assert.Equal(line.TraceId, cleaned.TraceId);
         Assert.Same(line.Rooms, cleaned.Rooms);
@@ -74,7 +72,6 @@ public sealed class LargeRoomInsulationTests
         DimLine cleaned = Apply(line, WeightedView());
 
         Assert.Empty(cleaned.BoundaryElementIds);
-        Assert.Empty(cleaned.StrippedIds);
         Assert.Equal(BoundaryWeight.Invisible, cleaned.Weight);
         Assert.Equal(0L, cleaned.HostId);
         Assert.Empty(cleaned.WeightWhy);

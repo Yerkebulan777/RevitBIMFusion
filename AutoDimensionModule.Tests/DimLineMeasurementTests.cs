@@ -139,7 +139,6 @@ public sealed class DimLineMeasurementTests
 
         DimLine measured = context.PrepareAndScoreLine(line);
 
-        Assert.Contains(1, measured.StrippedIds);
         Assert.Equal(new FaceKey(2, 2, 0, 0), Assert.Single(measured.ReferenceFaces));
         Assert.Equal([2.0], measured.ReferenceAlongFt);
     }

@@ -247,8 +247,8 @@ internal static class RoomMergePair
 
     internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => GetPairWallDistanceRejection(
-            EnumerateOwnWalls(pair.Frame, own, includeStripped: true),
-            EnumerateOwnWalls(pair.Item, own, includeStripped: true),
+            pair.Frame.BoundaryRawIds.SelectMany(id => own[id]),
+            pair.Item.BoundaryRawIds.SelectMany(id => own[id]),
             pair.Frame.ShiftNormal,
             newPerp,
             pair.Frame.TraceId,
@@ -273,19 +273,17 @@ internal static class RoomMergePair
             ? "wall-axis #" + traceId + " " + wall.HostId + " " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(gap)) + ">" + DimLineLogText.FormatMillimeters(limitMm)
             : null;
 
-    private static IEnumerable<PlanWallAxes.Axis> EnumerateOwnWalls(DimLine line, ILookup<long, PlanWallAxes.Axis> own, bool includeStripped = false)
-    {
-        IEnumerable<long> ids = includeStripped ? line.BoundaryRawIds.Union(line.StrippedIds) : line.BoundaryRawIds;
-        return ids.SelectMany(id => own[id]);
-    }
-
+    // Share of the farthest own parallel wall; the full bonus if there are only perpendicular own walls; null (0) otherwise.
     internal static double? FindFarthestOwnWallGap(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
         double? farthest = null;
-        foreach (PlanWallAxes.Axis wall in EnumerateOwnWalls(line, own))
+        bool anyPerpendicular = false;
+        foreach (PlanWallAxes.Axis wall in line.BoundaryRawIds.SelectMany(id => own[id]))
         {
             if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
             {
+                // Not parallel to the line: counts only if truly perpendicular (a diagonal wall is neither).
+                anyPerpendicular |= SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction);
                 continue;
             }
 
@@ -293,7 +291,12 @@ internal static class RoomMergePair
             farthest = Math.Max(farthest ?? 0, gap);
         }
 
-        return farthest is double distance ? DimLineScore.OwnWallShare(UnitManager.FootToWholeMm(distance)) : null;
+        if (farthest is double distance)
+        {
+            return DimLineScore.OwnWallShare(UnitManager.FootToWholeMm(distance));
+        }
+
+        return anyPerpendicular ? DimLineScore.OwnWallFullBonus : null;
     }
 
     private static RoomLineCornerJoin.AxisSpan? FindValidOriginalAxis(

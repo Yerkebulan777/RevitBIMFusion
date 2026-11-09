@@ -74,7 +74,6 @@ public sealed class SmallRoomFilterTests
         DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => [raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0)]);
 
         Assert.Equal([PerpHost], Ids(cleaned));
-        Assert.Contains(WinnerHost, cleaned.StrippedIds);
     }
 
     [Fact]
@@ -98,7 +97,6 @@ public sealed class SmallRoomFilterTests
         DimLine fresh = context.PrepareAndScoreLine(adopted);
 
         Assert.DoesNotContain(WinnerHost, Ids(fresh));
-        Assert.Contains(WinnerHost, fresh.StrippedIds);
     }
 
     [Fact]
@@ -129,7 +127,8 @@ public sealed class SmallRoomFilterTests
     [Fact]
     public void SameShiftAndTiedScoresKeepBoth()
     {
-        DimLine loser = Line(LoserTrace, yMm: 0, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
+        // Both lines carry PerpHost so their OwnWall (perpendicular-only bonus) is equal and the scores tie.
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost, PerpHost], SmallIsoFtSq);
         DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 4600, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
 
         Assert.Equal([LoserTrace, WinnerTrace], SmallRoom(loser, winner).Select(line => line.TraceId));
@@ -469,20 +468,6 @@ public sealed class SmallRoomFilterTests
         DimLine clean = line.WithoutParallelWalls(own);
 
         Assert.Equal([ArcHost], Ids(clean));
-        Assert.Contains(WinnerHost, clean.StrippedIds);
-    }
-
-    [Fact]
-    public void WinnerTakesLoserStrippedIds()
-    {
-        DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq)
-            with { StrippedIds = [99] };
-        DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 4600, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
-
-        DimLine kept = Assert.Single(SmallRoom(loser, winner));
-
-        Assert.Equal(LoserTrace, kept.TraceId);
-        Assert.Contains(99L, kept.StrippedIds);
     }
 
     [Fact]

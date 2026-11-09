@@ -107,7 +107,7 @@ public static class PlanDimensionCoordinator
             CollectedReferences item = collected[i];
             DimensionReferenceSelection.Decision reference = decision.References;
             List<PlanLineDimensioner.PickedFace> selected = [.. reference.Selected.Faces.Select(index => item.Faces[index].Face)];
-            prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss, reference.Selected.UsesParallelFallback);
+            prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss);
             if (decision.References.ExcludedFaces.Length > 0)
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: excluded face candidates " + decision.References.ExcludedFaces.Length);
@@ -135,12 +135,11 @@ public static class PlanDimensionCoordinator
         {
             DimLine line = lines[i];
             IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
-            long[] ids = line.PerpendicularOnly ? [.. bound.Union(line.StrippedIds)] : [.. bound];
             using Line? segment = run.CreateLine(line);
             var miss = new Dictionary<long, string>();
             List<PlanLineDimensioner.FaceCandidate> all = segment is null
                 ? []
-                : PlanLineDimensioner.CollectCandidates(view, segment, ids, cache, miss);
+                : PlanLineDimensioner.CollectCandidates(view, segment, [.. bound], cache, miss);
             HashSet<long> crossingIds = segment is null ? [] : hosts.CollectCrossingHostIds(segment);
             var faces = new DimensionReferenceSelection.Face[all.Count];
             for (int index = 0; index < all.Count; index++)

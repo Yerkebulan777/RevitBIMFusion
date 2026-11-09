@@ -55,11 +55,13 @@ internal readonly record struct DimLineScore(
 
     internal double TextMargin { get; init; }
 
+    internal const double OwnWallFullBonus = 1;
+
     internal static double OwnWallShare(double gapMm)
     {
         double best = DimensionThresholds.PairOwnWallBestGapMm;
         double penalty = DimensionThresholds.PairOwnWallPenaltyGapMm;
-        return penalty <= best ? gapMm <= best ? 1 : -1 : 1 - 2 * NormalizeRange(gapMm, best, penalty);
+        return penalty <= best ? gapMm <= best ? OwnWallFullBonus : -1 : 1 - 2 * NormalizeRange(gapMm, best, penalty);
     }
 
     internal static double GapShare(double wallGapMm) => 2 * NormalizeRange(wallGapMm, MinGapMm, BestGapMm) - 1;
