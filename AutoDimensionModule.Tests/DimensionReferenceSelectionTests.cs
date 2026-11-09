@@ -296,6 +296,32 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
+    public void SkippingDuplicateSelectionKeepsReferencesAndDiagnosticsWithoutRemovals()
+    {
+        var room = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var perimeter = room with { TraceId = 10, Score = new DimLineScore(1, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(room, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(perimeter, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 1, filterEnabled: true, selectDuplicates: false);
+
+        Assert.All(batch.Lines, item =>
+        {
+            Assert.Null(item.Removal);
+            Assert.Equal([0, 1], item.References.Selected.Faces);
+            Assert.Equal(2, item.Line.DuplicateFaces);
+        });
+        Assert.Equal([20], batch.Rooms.Select(line => line.TraceId));
+    }
+
+    [Fact]
     public void PreparedMissingReasonsFollowSelectedHostsAndDoNotChangeInput()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])

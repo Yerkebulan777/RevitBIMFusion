@@ -54,7 +54,7 @@ internal static class DuplicateLineSelection
         PlanViewRun run,
         Dictionary<int, PreparedDimensionReferences> prepared)
     {
-        DimensionReferenceSelection.Batch selection = Evaluate(view, rooms, perimeter, cache, hosts, run, prepared, filterEnabled: false);
+        DimensionReferenceSelection.Batch selection = Evaluate(view, rooms, perimeter, cache, hosts, run, prepared, filterEnabled: false, selectDuplicates: false);
         return (selection.Rooms, selection.Perimeter);
     }
 
@@ -66,11 +66,12 @@ internal static class DuplicateLineSelection
         PlanHostSnapshot hosts,
         PlanViewRun run,
         Dictionary<int, PreparedDimensionReferences> prepared,
-        bool filterEnabled)
+        bool filterEnabled,
+        bool selectDuplicates = true)
     {
         CollectedReferences[] collected = CollectCandidates(view, [.. rooms, .. perimeter], cache, hosts, run);
         DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
-        DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.SelectLinesAndReferences(inputs, rooms.Count, filterEnabled);
+        DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.SelectLinesAndReferences(inputs, rooms.Count, filterEnabled, selectDuplicates);
         for (int i = 0; i < selection.Lines.Length; i++)
         {
             DimensionReferenceSelection.LineDecision decision = selection.Lines[i];

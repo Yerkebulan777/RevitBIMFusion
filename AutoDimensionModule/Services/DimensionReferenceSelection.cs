@@ -26,9 +26,9 @@ internal static class DimensionReferenceSelection
     internal sealed record LineDecision(DimLine Line, Decision References, DuplicateLineFilter.Removal? Removal, Dictionary<long, string> Miss);
     internal sealed record Batch(LineDecision[] Lines, List<DimLine> Rooms, List<DimLine> Perimeter);
 
-    internal static Batch SelectLinesAndReferences(IReadOnlyList<Input> inputs, int roomCount, bool filterEnabled)
+    internal static Batch SelectLinesAndReferences(IReadOnlyList<Input> inputs, int roomCount, bool filterEnabled, bool selectDuplicates = true)
     {
-        LineDecision[] lines = EvaluateLineCandidates(inputs);
+        LineDecision[] lines = EvaluateLineCandidates(inputs, selectDuplicates);
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
         for (int i = 0; i < lines.Length; i++)
@@ -42,7 +42,8 @@ internal static class DimensionReferenceSelection
         return new Batch(lines, rooms, perimeter);
     }
 
-    internal static LineDecision[] EvaluateLineCandidates(IReadOnlyList<Input> inputs)
+    /// <param name="selectDuplicates">False skips the removal decision (references and diagnostics are still computed).</param>
+    internal static LineDecision[] EvaluateLineCandidates(IReadOnlyList<Input> inputs, bool selectDuplicates = true)
     {
         Decision[] references = PrepareReferenceDecisions(inputs);
         var candidates = new DuplicateLineFilter.Candidate[inputs.Count];
@@ -68,7 +69,7 @@ internal static class DimensionReferenceSelection
                 .Select(index => input.Faces[index].Key).Distinct()];
         }
 
-        DuplicateLineFilter.CandidateDecision[] decisions = DuplicateLineFilter.SelectSurvivingLines(candidates);
+        DuplicateLineFilter.CandidateDecision[]? decisions = selectDuplicates ? DuplicateLineFilter.SelectSurvivingLines(candidates) : null;
         DimLine[] lines = [.. inputs.Select(static input => input.Line)];
         var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces, lines);
         var result = new LineDecision[inputs.Count];
@@ -88,7 +89,7 @@ internal static class DimensionReferenceSelection
                 CrossingFaceReferences = references[i].CrossingFaces,
                 CornerFaceReferences = references[i].CornerFaces,
             };
-            result[i] = new LineDecision(marked, reference, decisions[i].Removal, miss);
+            result[i] = new LineDecision(marked, reference, decisions?[i].Removal, miss);
         }
 
         return result;
