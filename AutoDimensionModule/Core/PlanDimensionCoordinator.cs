@@ -214,9 +214,15 @@ public static class PlanDimensionCoordinator
 
                     if (algorithm.LineSelectionEnabled || DimLineJournal.IsDebugEnabled(DimStep.DupRef))
                     {
-                        (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
+                        (List<DimLine> Rooms, List<DimLine> Perimeter) selected = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
                             () => DuplicateLineSelection.Select(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled, scoring.GapWalls));
+
+                        // Debug alone only records the stage; it must not change the run's scores.
+                        if (algorithm.LineSelectionEnabled)
+                        {
+                            (roomLines, perimeterLines) = selected;
+                        }
                     }
 
                     (roomLines, perimeterLines) = RoomBoundaryPipeline.MergeAcrossPlan(hosts, algorithm, roomLines, perimeterLines, scoring);
