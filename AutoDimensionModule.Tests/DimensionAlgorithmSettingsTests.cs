@@ -210,7 +210,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(3, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.Equal(1.5, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
         Assert.False(migrated.Values.ContainsKey("MergeMinScore"));
         Assert.False(migrated.Values.ContainsKey("MergeResultMinScore"));
         Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);

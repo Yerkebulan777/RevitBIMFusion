@@ -149,7 +149,7 @@ internal static class DimensionThresholds
 
     public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
 
-    public static double MergeLineMinScore { get; set; } = 3;
+    public static double MergeLineMinScore { get; set; } = 1.5;
 
     public static double MergePairMinScore { get; set; } = 3;
 

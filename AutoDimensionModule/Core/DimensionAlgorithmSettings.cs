@@ -20,7 +20,7 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string PairScoreVersion = "7";
 
-    private const string LineScoreVersion = "11";
+    private const string LineScoreVersion = "12";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)
