@@ -18,7 +18,7 @@ internal readonly record struct DimLineScore(
     private const double MinSquareM2 = 2.5;
     private const double MaxSquareM2 = 25;
     internal const double Neutral = 0;
-    internal const int WorstCollisions = 9;
+    internal const int WorstCollisions = 10;
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
     private static readonly double GoldenRatio = (1 + Math.Sqrt(5)) / 2;
@@ -34,7 +34,7 @@ internal readonly record struct DimLineScore(
 
     public bool IsCritical => CrowdedCount > 0;
 
-    public double Collision => 1 - 2 * NormalizeRange(CollisionCount + LineCrossings, 1, WorstCollisions);
+    public double Collision => 1 - 2 * NormalizeRange(CollisionCount + LineCrossings, 0, WorstCollisions);
 
     internal int LineCrossings { get; init; }
 

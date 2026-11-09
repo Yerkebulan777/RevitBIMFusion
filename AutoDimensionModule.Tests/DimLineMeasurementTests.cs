@@ -95,7 +95,7 @@ public sealed class DimLineMeasurementTests
         DimLine measured = counter.MeasureAndScoreLine(Line());
 
         Assert.Equal(6, measured.Score!.Value.CollisionCount);
-        Assert.Equal(-0.25, measured.Score.Value.Collision, 10);
+        Assert.Equal(-0.2, measured.Score.Value.Collision, 10);
     }
 
     [Fact]

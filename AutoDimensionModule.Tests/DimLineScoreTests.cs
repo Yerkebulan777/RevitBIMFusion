@@ -112,12 +112,13 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(0, 1)]
-    [InlineData(1, 1)]
-    [InlineData(3, 0.5)]
+    [InlineData(1, 0.8)]
+    [InlineData(3, 0.4)]
     [InlineData(5, 0)]
-    [InlineData(9, -1)]
+    [InlineData(9, -0.8)]
+    [InlineData(10, -1)]
     [InlineData(12, -1)]
-    public void CollisionIsOneUpTo1ZeroAt5AndMinusOneFrom9(int collisions, double expected) =>
+    public void CollisionIsOneAt0ZeroAt5AndMinusOneFrom10(int collisions, double expected) =>
         Assert.Equal(expected, Of(collisions: collisions).Collision, 9);
 
     [Theory]
@@ -288,8 +289,8 @@ public class DimLineScoreTests
     public void WithScoreCarriesCollisionCountIntoTheScore()
     {
         var line = new DimLine(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 1, 0, []);
-        DimLineScore score = line.WithScore([], collisionCount: 9).Score!.Value;
-        Assert.Equal(9, score.CollisionCount);
+        DimLineScore score = line.WithScore([], collisionCount: 10).Score!.Value;
+        Assert.Equal(10, score.CollisionCount);
         Assert.Equal(-1, score.Collision, 9);
     }
 
