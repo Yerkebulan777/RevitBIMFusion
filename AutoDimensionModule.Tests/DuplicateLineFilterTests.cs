@@ -41,6 +41,24 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
+    public void WeightDoesNotChangeWinnerOfOppositeDuplicates()
+    {
+        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(1300);
+        (BoundaryWeight Up, BoundaryWeight Down)[] weights =
+            [(BoundaryWeight.RoomHole, BoundaryWeight.RoomHole), (BoundaryWeight.RoomHole, BoundaryWeight.Brickwork), (BoundaryWeight.Brickwork, BoundaryWeight.RoomHole)];
+        foreach ((BoundaryWeight up, BoundaryWeight down) in weights)
+        {
+            DimLine upper = TestLine with { Weight = up };
+            DimLine lower = TestLine with { ShiftNormal = new XYZ(0, -1, 0), PerpOffset = gap, Weight = down };
+
+            var result = DuplicateLineFilter.SelectSurvivingLines([At(1, 1, upper, "a", "b"), At(2, 2, lower, "a", "b")]);
+
+            Assert.NotNull(result[0].Removal);
+            Assert.Null(result[1].Removal);
+        }
+    }
+
+    [Fact]
     public void HighestExactTiesSurviveEvenWithPartialCoverage()
     {
         DuplicateLineFilter.Candidate[] candidates =

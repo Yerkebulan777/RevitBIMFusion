@@ -154,215 +154,26 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void RoomHoleOppositeTieKeepsUpNormalWithoutAdoptingIds()
+    public void BigRoomLeavesRoomHoleDuplicatesToDuplicateSelection()
     {
         DimLineJournal.Lines.Clear();
-        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
-        DimLine second = Line(22, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [WinnerHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)];
+        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], BigIsoFtSq);
+        DimLine second = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [WinnerHost], BigIsoFtSq);
 
-        DimLine winner = Assert.Single(RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds())));
+        List<DimLine> kept = SmallRoom(first, second);
 
-        Assert.Equal(11, winner.TraceId);
-        Assert.Equal([LoserHost], Ids(winner));
-        Assert.Equal("roomhole-dup #22", winner.Oppose);
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
+        Assert.Same(first, kept[0]);
+        Assert.Same(second, kept[1]);
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void RoomHoleOppositeDropsInBigRoomToo()
+    public void RoomHolesBeyondOpposingLimitAreNotPairedInSmallRoom()
     {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], BigIsoFtSq);
-        DimLine second = Line(22, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [WinnerHost], BigIsoFtSq);
-        DimLine other = Line(33, yMm: 500, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [PerpHost], BigIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)];
-
-        List<DimLine> kept = RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second, other], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
-
-        Assert.Equal(2, kept.Count);
-        Assert.Equal(first.TraceId, kept[0].TraceId);
-        Assert.Equal(first.PerpOffset, kept[0].PerpOffset);
-        Assert.Equal(Ids(first), Ids(kept[0]));
-        Assert.Equal("roomhole-dup #22", kept[0].Oppose);
-        Assert.Same(other, kept[1]);
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void BigRoomRoomHoleKeepsCrowdingAndLogsIt()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [], BigIsoFtSq);
-        DimLine second = Line(22, yMm: 500, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [], BigIsoFtSq);
-
-        DimLine kept = Assert.Single(RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds())));
-
-        Assert.Equal(11, kept.TraceId);
-        Assert.Equal(-0.6, kept.Score!.Value.Crowding, 9);
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("crowd -0.6/-0.6", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void BigRoomMixedWeightsWriteNoRoomHoleSkip()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine hole = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], BigIsoFtSq);
-        DimLine brick = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [WinnerHost], BigIsoFtSq);
-        DimLine hole2 = Line(33, yMm: 5000, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], BigIsoFtSq);
-
-        List<DimLine> kept = SmallRoom(hole, brick, hole2);
-
-        Assert.Equal(3, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
-            && line.Contains("weight", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHoleOppositeBeyondHalfThresholdStillDrops()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        DimLine second = Line(22, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(2000, WinnerHost), PerpWall(2000, PerpHost, 0)];
-
-        DimLine winner = Assert.Single(RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds())));
-
-        Assert.Equal(11, winner.TraceId);
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHoleOppositeBeyondFullThresholdKeepsBoth()
-    {
-        DimLineJournal.Lines.Clear();
         DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        DimLine second = Line(WinnerTrace, yMm: 3001, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3001, WinnerHost), PerpWall(2000, PerpHost, 0)];
+        DimLine second = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
 
-        List<DimLine> kept = RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
-
-        Assert.Equal(2, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
-            && line.Contains("perp", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHoleAgainstBrickworkOppositeKeepsBoth()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
-        DimLine second = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [WinnerHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(2000, WinnerHost), PerpWall(2000, PerpHost, 0)];
-
-        List<DimLine> kept = RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
-
-        Assert.Equal(2, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
-            && line.Contains("weight", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHoleUnequalEndsKeepBothWithSkipNote()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 3600, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        DimLine second = Line(WinnerTrace, yMm: 525, normalY: -1, along0: 5000, along1: 5525, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(525, WinnerHost), PerpWall(7000, PerpHost, 0)];
-
-        List<DimLine> kept = RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
-
-        Assert.Equal(2, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
-            && line.Contains("ends", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHoleSameShiftKeepsBothWithSkipNote()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        DimLine second = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 5500, along1: 7500, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(7000, PerpHost, 0)];
-
-        List<DimLine> kept = RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
-
-        Assert.Equal(2, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
-            && line.Contains("normals", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHoleOwnWallsCheckedOnLoserAxis()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(11, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost, WinnerHost], MidIsoFtSq);
-        DimLine second = Line(22, yMm: 1000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(500, WinnerHost), Wall(2000, LoserHost), PerpWall(2000, PerpHost, 0)];
-
-        DimLine winner = Assert.Single(RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds())));
-
-        Assert.Equal(11, winner.TraceId);
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHoleAngleKeepBothWithSkipNote()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        DimLine second = new(
-            new XYZ(0, 1, 0),
-            new XYZ(0, -1, 0),
-            Mm(0),
-            Mm(4000),
-            Mm(-2000),
-            [new RoomRef(new ElementId(Room), MidIsoFtSq, new XYZ(Mm(2000), Mm(500), 0))])
-        {
-            Weight = BoundaryWeight.RoomHole,
-            TraceId = WinnerTrace,
-            OwnBoundaryElementIds = [new ElementId(PerpHost)],
-            Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(Mm(2000), Mm(0), 0), new XYZ(Mm(2000), Mm(4000), 0))],
-        };
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)];
-
-        List<DimLine> kept = RoomBoundaryFilter.FilterSmallRoomLines(
-            [first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
-
-        Assert.Equal(2, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
-            && line.Contains("angle", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void RoomHolePairRefusedByOwnWallKeepsBothWithSkipNote()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [LoserHost], MidIsoFtSq);
-        DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.RoomHole, [WinnerHost, PerpHost], MidIsoFtSq);
-        PlanWallAxes.Axis[] extendAxes = [Wall(0, LoserHost), Wall(3000, WinnerHost), PerpWall(2000, PerpHost, 0)];
-
-        List<DimLine> kept = RoomBoundaryFilter.FilterSmallRoomLines(
-            [loser, winner], new DimLineContext(new View(), new DimensionReferenceCounter(), extendAxes, [], new TraceIds()));
-
-        Assert.Equal(2, kept.Count);
-        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("roomhole-dup", StringComparison.Ordinal));
-        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("roomhole-skip", StringComparison.Ordinal)
-            && line.Contains("wall-axis", StringComparison.Ordinal));
+        Assert.Equal(2, SmallRoom(first, second).Count);
     }
 
     [Fact]

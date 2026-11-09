@@ -216,7 +216,7 @@ public static class PlanDimensionCoordinator
                     {
                         (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
-                            () => DuplicateLineSelection.Select(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
+                            () => DuplicateLineSelection.Select(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled, scoring.GapWalls));
                     }
 
                     (roomLines, perimeterLines) = RoomBoundaryPipeline.MergeAcrossPlan(hosts, algorithm, roomLines, perimeterLines, scoring);

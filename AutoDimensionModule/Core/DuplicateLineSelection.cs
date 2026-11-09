@@ -22,9 +22,13 @@ internal static class DuplicateLineSelection
         PlanHostSnapshot hosts,
         PlanViewRun run,
         Dictionary<int, PreparedDimensionReferences> prepared,
-        bool filterEnabled)
+        bool filterEnabled,
+        IReadOnlyList<PlanWallAxes.Axis> gapWalls)
     {
-        DimensionReferenceSelection.Batch selection = Evaluate(view, rooms, perimeter, cache, hosts, run, prepared, filterEnabled);
+        // Stage 10 sets Crowding only in rooms with a pair pass; every line must compete on the same terms here.
+        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapWalls);
+        DimensionReferenceSelection.Batch selection = Evaluate(
+            view, [.. scored.Take(rooms.Count)], [.. scored.Skip(rooms.Count)], cache, hosts, run, prepared, filterEnabled);
         DimLine[] lines = [.. selection.Lines.Select(static item => item.Line)];
         for (int i = 0; i < lines.Length; i++)
         {
