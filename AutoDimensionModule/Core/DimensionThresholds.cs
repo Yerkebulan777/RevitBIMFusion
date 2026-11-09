@@ -151,7 +151,7 @@ internal static class DimensionThresholds
 
     public static double MergeLineMinScore { get; set; } = 1.5;
 
-    public static double MergePairMinScore { get; set; } = 3;
+    public static double MergePairMinScore { get; set; } = 1.5;
 
     public static double CriticalDensityStepMm { get; set; } = 50.0;
     public static double SmallRoomWinnerMaxAreaM2 { get; set; } = 3.0;

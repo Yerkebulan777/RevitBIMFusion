@@ -238,12 +238,12 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             </AutoDimensionAlgorithm>
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(3, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(1.5, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
         Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
         Assert.Equal("Custom H", migrated.HorizontalTypeName);
         Assert.Equal("Custom V", migrated.VerticalTypeName);
         Assert.True(migrated.TrySave(path));
-        Assert.Equal(3, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(1.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
         migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 4.5;
         Assert.True(migrated.TrySave(path));
         Assert.Equal(4.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
@@ -253,7 +253,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "legacy-caps.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm ScoreVersion="8">
+            <AutoDimensionAlgorithm ScoreVersion="1">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="17.5"/>
                 <Threshold Name="MergePairMinScore" Value="12.5"/>
@@ -271,7 +271,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "old-pair-version.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm ScoreVersion="7">
+            <AutoDimensionAlgorithm ScoreVersion="0">
               <Thresholds>
                 <Threshold Name="MergePairMinScore" Value="7"/>
                 <Threshold Name="WallBetweenMaxMm" Value="1500"/>
@@ -289,7 +289,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "above-legacy.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm ScoreVersion="8">
+            <AutoDimensionAlgorithm ScoreVersion="1">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="18.5"/>
                 <Threshold Name="MergePairMinScore" Value="13.5"/>

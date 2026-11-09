@@ -18,7 +18,7 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
-    private const string ScoreVersion = "8";
+    private const string ScoreVersion = "1";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)

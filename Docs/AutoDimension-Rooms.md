@@ -295,7 +295,7 @@ Id углов видны уже в снимке 05 и передаются сл�
 | Поперёк  | Общий допуск по весу, помещениям и направлениям нормалей                                                                                                                                        | `perp`                   |
 | Вдоль    | Перекрытие, стык или зазор ≤ 1000 мм                                                                                                                                                            | `along`                  |
 | Стены    | Общий [стеновой шлюз](AutoDimension-Merging.md#не-ближе-стены-вдоль-линии): свои стены → прижим, ось родителя или сдвиг; стены между исходными линиями меняют `WallBetween` линейно от +1 до −1 | `wall-axis`, `near-wall` |
-| Счёт     | `DimPairScore.Total` ≥ `MergePairMinScore` (3), затем `DimLineScore` (gap own prop len meanDens) ≥ `MergeLineMinScore` (1,5)                                                                    | pair-score, line-score   |
+| Счёт     | `DimPairScore.Total` ≥ `MergePairMinScore` (1,5), затем `DimLineScore` (gap own prop len meanDens) ≥ `MergeLineMinScore` (1,5)                                                                  | pair-score, line-score   |
 
 Ровно порог проходит; пороги не компенсируют друг друга. Дешёвые границы и полный расчёт — в [склейках](AutoDimension-Merging.md); коэффициенты — в [модели](AutoDimension-Model.md#счёт-dimlinescore).
 
