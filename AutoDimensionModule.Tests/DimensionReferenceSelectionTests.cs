@@ -295,6 +295,30 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal([10], batch.Lines[0].Line.DuplicateWith);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SimilarLoserGivesItsUniqueFaceHostToWinner(bool filterEnabled)
+    {
+        var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var winner = loser with { TraceId = 10, Score = new DimLineScore(1, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, 2000)]),
+            new(winner, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 2, filterEnabled);
+
+        Assert.True(batch.Lines[0].Removal!.Value.Similar);
+        Assert.Equal(filterEnabled, batch.Lines[1].Line.Adopted.ContainsKey(3));
+        Assert.Equal(filterEnabled ? new[] { 10 } : [20, 10], batch.Rooms.Select(line => line.TraceId));
+    }
+
     [Fact]
     public void SkippingDuplicateSelectionKeepsReferencesAndDiagnosticsWithoutRemovals()
     {

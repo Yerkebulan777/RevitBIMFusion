@@ -31,8 +31,7 @@ internal static class DuplicateLineFilter
         double[] scores = [.. candidates.Select(static candidate => candidate.Score)];
         int[] bands = OppositePass.GetScoreBands(scores, i =>
             [.. diagnostics.Partners[i].Where(partner => faceSets[i].SetEquals(faceSets[partner])
-                || ((faceSets[i].IsSubsetOf(faceSets[partner]) || faceSets[partner].IsSubsetOf(faceSets[i]))
-                    && AreSimilarCandidates(candidates[i], candidates[partner])))]);
+                || AreSimilarCandidates(candidates[i], candidates[partner]))]);
         int ComparePriority(int first, int second)
         {
             int byScore = bands[first].CompareTo(bands[second]);
@@ -41,6 +40,7 @@ internal static class DuplicateLineFilter
 
         int[] order = [.. Enumerable.Range(0, count).OrderBy(i => i, Comparer<int>.Create(ComparePriority))];
         var protectedTies = new bool[count];
+        HashSet<string>[] heldFaces = [.. faceSets.Select(static set => new HashSet<string>(set, StringComparer.Ordinal))];
         foreach (int winner in order)
         {
             if (removals[winner] is not null || faceSets[winner].Count == 0)
@@ -61,21 +61,20 @@ internal static class DuplicateLineFilter
                 {
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
-                else if (priority < 0 && (same || (faceSets[partner].IsSubsetOf(faceSets[winner])
-                    && AreSimilarCandidates(candidates[winner], candidates[partner]))))
+                else if (priority < 0 && (same || AreSimilarCandidates(candidates[winner], candidates[partner])))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
+                    heldFaces[winner].UnionWith(faceSets[partner]);
                 }
             }
         }
 
         bands = OppositePass.GetScoreBands(scores, i => diagnostics.Partners[i]);
-        RemoveCoveredLines(faceSets, diagnostics.Partners, removals, protectedTies, ComparePriority);
+        RemoveCoveredLines(heldFaces, diagnostics.Partners, removals, protectedTies, ComparePriority);
         return [.. Enumerable.Range(0, count).Select(i =>
             new CandidateDecision(faces[i].Length, diagnostics.Counts[i], diagnostics.Partners[i], removals[i]))];
     }
 
-    // Уникальные грани оставляют проигравшую линию целиком.
     internal static bool AreSimilarCandidates(Candidate first, Candidate second)
     {
         HashSet<string> firstFaces = CollectUsableFaceKeys(first.Faces);

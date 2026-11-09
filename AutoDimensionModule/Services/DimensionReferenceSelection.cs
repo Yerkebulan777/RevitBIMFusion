@@ -1,5 +1,6 @@
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Core;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -29,6 +30,11 @@ internal static class DimensionReferenceSelection
     internal static Batch SelectLinesAndReferences(IReadOnlyList<Input> inputs, int roomCount, bool filterEnabled, bool selectDuplicates = true)
     {
         LineDecision[] lines = EvaluateLineCandidates(inputs, selectDuplicates);
+        if (filterEnabled)
+        {
+            GiveLoserFacesToWinners(inputs, lines);
+        }
+
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
         for (int i = 0; i < lines.Length; i++)
@@ -40,6 +46,28 @@ internal static class DimensionReferenceSelection
         }
 
         return new Batch(lines, rooms, perimeter);
+    }
+
+    // Faces are collected again from the line's Ids after stage 12, so the winner takes the hosts of the faces it lacks.
+    // shortcut: a taken face beyond the winner's span (ends differ by up to 500 mm) is lost with the loser, re-check on the winner's segment if measurements go missing.
+    private static void GiveLoserFacesToWinners(IReadOnlyList<Input> inputs, LineDecision[] lines)
+    {
+        for (int loser = 0; loser < lines.Length; loser++)
+        {
+            if (lines[loser].Removal is not { Similar: true } removal)
+            {
+                continue;
+            }
+
+            int winner = removal.CoveringLines[0];
+            HashSet<string> held = [.. SelectedFaces(winner).Select(static face => face.Key)];
+            DimLine taken = lines[winner].Line.WithAdopted(
+                SelectedFaces(loser).Where(face => !held.Contains(face.Key)).Select(static face => ElementIdHelper.Create(face.RawId)),
+                "dup");
+            lines[winner] = lines[winner] with { Line = taken };
+        }
+
+        IEnumerable<Face> SelectedFaces(int line) => lines[line].References.Selected.Faces.Select(index => inputs[line].Faces[index]);
     }
 
     /// <param name="selectDuplicates">False skips the removal decision (references and diagnostics are still computed).</param>

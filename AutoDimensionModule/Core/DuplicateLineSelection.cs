@@ -129,7 +129,7 @@ internal static class DuplicateLineSelection
             return;
         }
 
-        string reason = removal.Similar ? "similar line, winner has all faces"
+        string reason = removal.Similar ? "similar line, winner takes its faces"
             : removal.SameFaces ? "same faces, lower total score" : "fewer faces covered by parts of several lines";
         string total = DimLineScore.FormatValue(lines[index].Score!.Value.Total);
         string covering = string.Join("; ", removal.CoveringLines.Select(DescribeCoveringLine));

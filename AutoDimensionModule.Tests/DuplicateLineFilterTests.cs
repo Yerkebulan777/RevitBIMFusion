@@ -166,11 +166,45 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void SimilarWithUniqueFaceKeepsBoth()
+    public void SimilarWithUniqueFaceRemovesLowerScore()
     {
         DuplicateLineFilter.Candidate[] candidates = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b", "u")];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
+        Assert.Null(result[0].Removal);
+        Assert.Equal([0], Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).CoveringLines);
+    }
+
+    [Fact]
+    public void SimilarScoreTieWithUniqueFacesKeepsUpNormal()
+    {
+        DimLine down = TestLine with { ShiftNormal = new XYZ(0, -1, 0) };
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([At(1, 1, down, "a", "b", "d"), At(2, 1, TestLine, "a", "b", "u")]);
+
+        Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[0].Removal).Similar);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarScoreTieWithEqualNormalKeepsBoth()
+    {
+        DuplicateLineFilter.Candidate[] candidates = [Line(1, 1, "a", "b", "d"), Line(2, 1, "a", "b", "u")];
+        var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
         Assert.All(result, decision => Assert.Null(decision.Removal));
+    }
+
+    [Fact]
+    public void WinnerWithTakenFaceIsNotCoveredWithoutThatFace()
+    {
+        DimLine far = TestLine with { AlongMin = -3, AlongMax = 7 };
+        DimLine other = TestLine with { AlongMin = 3, AlongMax = 13 };
+        DuplicateLineFilter.Candidate[] candidates =
+            [Line(1, 3, "a", "b", "c"), Line(2, 2, "a", "b", "u"), At(3, 4, far, "a", "x", "y", "z"), At(4, 4, other, "b", "c", "v", "w")];
+
+        var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
+
+        Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).Similar);
+        Assert.Null(result[0].Removal);
     }
 
     [Fact]
@@ -201,11 +235,12 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void LowerScoreSupersetDoesNotRemoveHigherScoreSubset()
+    public void HigherScoreSubsetRemovesLowerScoreSuperset()
     {
         DuplicateLineFilter.Candidate[] candidates = [Line(1, 3, "a", "b"), Line(2, 2, "a", "b", "c")];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-        Assert.All(result, decision => Assert.Null(decision.Removal));
+        Assert.Null(result[0].Removal);
+        Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).Similar);
     }
 
     [Fact]
@@ -279,12 +314,12 @@ public sealed class DuplicateLineFilterTests
     public void PartialSharedFacesStayForBothLinesAtStage12()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "b"), Line(2, 1, "a", "c") with { CrossingFaces = ["a"] }];
+            [Line(1, 100, "a", "b", "d"), Line(2, 1, "a", "c", "e") with { CrossingFaces = ["a"] }];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
         Assert.All(result, decision => Assert.Null(decision.Removal));
-        Assert.Equal(["a", "b"], candidates[0].Faces);
-        Assert.Equal(["a", "c"], candidates[1].Faces);
-        Assert.Equal(2, result[0].ReferenceFaceCount);
+        Assert.Equal(["a", "b", "d"], candidates[0].Faces);
+        Assert.Equal(["a", "c", "e"], candidates[1].Faces);
+        Assert.Equal(3, result[0].ReferenceFaceCount);
         Assert.Equal(1, result[0].DuplicateCount);
     }
 
@@ -307,7 +342,7 @@ public sealed class DuplicateLineFilterTests
     public void CrossingUnrelatedFaceDoesNotSuppressUniqueWholeLines()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 1, "a", "unique") with { CrossingFaces = ["unique"] },
+            [At(1, 1, Shifted(2, 12), "a", "unique") with { CrossingFaces = ["unique"] },
              Line(2, 2, "a", "b") with { CrossingFaces = ["b"] },
              new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3, TestLine) { CrossingFaces = ["unique"] }];
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
@@ -333,7 +368,7 @@ public sealed class DuplicateLineFilterTests
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b"), Line(2, 1, "a", "x", "y"),
-             smaller ? Line(3, 1, "b") : Line(3, 1, "b", "z")];
+             smaller ? Line(3, 1, "b") : At(3, 1, Shifted(2, 12), "b", "z")];
 
         var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
 
@@ -509,7 +544,7 @@ public sealed class DuplicateLineFilterTests
     public void CyclicCoverageRemovesWorstThenRechecksLiveSupportersInEveryPermutation()
     {
         DuplicateLineFilter.Candidate[] original =
-            [Line(1, 1, "a", "b"), Line(2, 2, "b", "c"), Line(3, 3, "a", "c")];
+            [Line(1, 1, "a", "b"), At(2, 2, Shifted(2, 12), "b", "c"), At(3, 3, Shifted(4, 14), "a", "c")];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)
         {
@@ -558,7 +593,7 @@ public sealed class DuplicateLineFilterTests
         [
             At(1, 5.00, TestLine with { ShiftNormal = XYZ.BasisY }, "a", "b"),
             At(2, 5.04, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
-            Line(3, 5.08, "a", "c"),
+            At(3, 5.08, Shifted(2, 12), "a", "c"),
         ];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)
