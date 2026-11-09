@@ -18,9 +18,7 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
-    private const string PairScoreVersion = "7";
-
-    private const string LineScoreVersion = "12";
+    private const string ScoreVersion = "8";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -166,14 +164,8 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
-            if (name == nameof(DimensionThresholds.MergePairMinScore)
-                && (string?)root.Attribute(nameof(PairScoreVersion)) != PairScoreVersion)
-            {
-                continue;
-            }
-
-            if (name == nameof(DimensionThresholds.MergeLineMinScore)
-                && (string?)root.Attribute(nameof(LineScoreVersion)) != LineScoreVersion)
+            if ((name == nameof(DimensionThresholds.MergePairMinScore) || name == nameof(DimensionThresholds.MergeLineMinScore))
+                && (string?)root.Attribute(nameof(ScoreVersion)) != ScoreVersion)
             {
                 continue;
             }
@@ -251,7 +243,7 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
-        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(LineScoreVersion), LineScoreVersion));
+        var root = new XElement(RootName, new XAttribute(nameof(ScoreVersion), ScoreVersion));
         if (!PerimeterEnabled || !RoomsEnabled || !DimensionsEnabled)
         {
             root.Add(new XElement("Groups", new XAttribute("Perimeter", PerimeterEnabled),
