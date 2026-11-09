@@ -7,7 +7,6 @@ namespace AutoDimensionModule.Services;
 
 internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
 {
-    private readonly Dictionary<ElementId, PairTextPacking.Segment[]> _roomBoundaries = [];
     private readonly Dictionary<(ElementId Type, double Length), int> _formattedCharacters = [];
     private LabelMetrics? _horizontalMetrics;
     private LabelMetrics? _verticalMetrics;
@@ -28,25 +27,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions, forMerge);
     }
 
-    internal void RegisterRoomBoundary(ElementId room, IReadOnlyList<List<XYZ>> loops)
-    {
-        var boundary = new List<PairTextPacking.Segment>();
-        foreach (List<XYZ> loop in loops)
-        {
-            for (int i = 0; i < loop.Count; i++)
-            {
-                XYZ start = loop[i];
-                XYZ end = loop[(i + 1) % loop.Count];
-                var flatStart = new LabelPoint(start.X, start.Y);
-                var flatEnd = new LabelPoint(end.X, end.Y);
-                boundary.Add(new(flatStart, flatEnd));
-            }
-        }
-
-        _roomBoundaries[room] = [.. boundary];
-    }
-
-    internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback)
+    internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
     {
         if (line.ReferenceAlongFt.Count < 2)
         {
@@ -59,7 +40,11 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             ? (_horizontalMetrics ??= CreatePackingMetrics(type))
             : (_verticalMetrics ??= CreatePackingMetrics(type));
         PrepareTextCharacterCounts(line.ReferenceAlongFt, type);
-        return scorer.EvaluateAvailableSpace(line, metrics, _roomBoundaries, fallback, [], _textCharacters);
+        var frame = new PairTextPacking.Frame(
+            new(line.Direction.X, line.Direction.Y),
+            new(line.ShiftNormal.X, line.ShiftNormal.Y),
+            line.PerpOffset);
+        return scorer.PackTextRows(line.ReferenceAlongFt, frame, metrics, _textCharacters);
     }
 
     private LabelMetrics CreatePackingMetrics(DimensionType type)

@@ -26,8 +26,7 @@ public sealed class RetainedLineScoreTests
         };
         DimLine completed = context.CompleteMeasuredScore(measured);
         Assert.Equal(2, completed.ReferenceAlongFt.Count);
-        Assert.Equal(1, completed.Score!.Value.TextMargin);
-        Assert.Equal(3, completed.Score.Value.CollisionCount);
+        Assert.Equal(3, completed.Score!.Value.CollisionCount);
         Assert.Equal(measured.Score!.Value.Density, completed.Score.Value.Density);
     }
 
@@ -58,7 +57,6 @@ public sealed class RetainedLineScoreTests
         DimLine freed = DimLineCrowding.RecalculateCrowdingAndCrossings(completed, [], []);
         Assert.True(crowded.Score!.Value.Crowding < freed.Score!.Value.Crowding);
         Assert.Equal(completed.Score!.Value.CollisionCount, freed.Score.Value.CollisionCount);
-        Assert.Equal(completed.Score.Value.TextMargin, freed.Score.Value.TextMargin);
         Assert.Equal(0, freed.Score.Value.LineCrossings);
     }
 

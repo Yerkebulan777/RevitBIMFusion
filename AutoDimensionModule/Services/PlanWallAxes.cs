@@ -14,22 +14,6 @@ internal static class PlanWallAxes
 
     internal readonly record struct AxisHit(double Distance, long HostId);
 
-    internal static PairTextPacking.Segment[] BuildPackingBoundary(IReadOnlyList<Axis> walls, HashSet<long> excludeIds)
-    {
-        var boundary = new List<PairTextPacking.Segment>(walls.Count);
-        foreach (Axis wall in walls)
-        {
-            if (excludeIds.Contains(wall.HostId))
-            {
-                continue;
-            }
-
-            XYZ end = wall.Start + wall.Direction * wall.Length;
-            boundary.Add(new(new(wall.Start.X, wall.Start.Y), new(end.X, end.Y)));
-        }
-
-        return [.. boundary];
-    }
 
     internal static bool AreAllWallAxesWithinLimit(IReadOnlyList<double> axes, double newPerp)
         => axes.All(axis => IsWithinWallAxisLimit(Math.Abs(newPerp - axis)));

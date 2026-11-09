@@ -1,28 +1,14 @@
-using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
-using GeometryUtils;
-using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal sealed class PairTextPacking
 {
-    internal readonly record struct Segment(LabelPoint Start, LabelPoint End, int DimLineId = 0);
     internal readonly record struct Frame(LabelPoint Along, LabelPoint Normal, double Offset);
-    internal readonly record struct BufferSpace(double DepthFt, double HeightFt, Segment? Obstacle)
-    {
-        internal double GapFt => DepthFt - HeightFt;
-    }
 
-    internal readonly record struct Result(int Rows, double DensityRows)
-    {
-        internal BufferSpace Space { get; init; }
-    }
+    internal readonly record struct Result(int Rows, double DensityRows);
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
-    private readonly List<Segment> _packingBoundary = [];
     private readonly double[] _rowEnds = new double[LabelLayoutConfig.MaxRows];
     private double[] _starts = [];
     private double[] _ends = [];
@@ -31,46 +17,8 @@ internal sealed class PairTextPacking
     private int[] _edgeSteps = [];
     private int _textCount;
     private double _halfPitch;
-    private readonly List<MeanDepthProfile.Span> _depthBoundary = [];
-    private readonly List<ProjectedSegment> _projectedBoundary = [];
 
-    private readonly record struct DepthBand(double Min, double Max, double OpenDepth);
-    private readonly record struct ProjectedSegment(double U1, double U2, double V1, double V2, double Slope, int Index);
-
-    internal Result EvaluateAvailableSpace(DimLine line, LabelMetrics metrics, IReadOnlyDictionary<ElementId, Segment[]> roomBoundaries, Func<IReadOnlyList<Segment>> fallback, IReadOnlyList<Segment> dimensionLines, IReadOnlyList<int> textCharacters)
-    {
-        _packingBoundary.Clear();
-        bool hasBoundary = false;
-        foreach (RoomRef room in line.Rooms)
-        {
-            if (roomBoundaries.TryGetValue(room.Id, out Segment[]? boundary))
-            {
-                hasBoundary = true;
-                _packingBoundary.AddRange(boundary);
-            }
-        }
-
-        if (!hasBoundary)
-        {
-            _packingBoundary.AddRange(fallback());
-        }
-
-        _packingBoundary.AddRange(dimensionLines);
-        var frame = new Frame(
-            new(line.Direction.X, line.Direction.Y),
-            new(line.ShiftNormal.X, line.ShiftNormal.Y),
-            line.PerpOffset);
-        return EvaluateAvailableSpace(line.ReferenceAlongFt, frame, metrics, _packingBoundary, textCharacters);
-    }
-
-    internal Result EvaluateAvailableSpace(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, IReadOnlyList<int> textCharacters)
-    {
-        Result packing = PackTextRows(sortedReferences, frame, metrics, textCharacters);
-        BufferSpace space = MeasureBufferSpace(frame, metrics, boundary, packing.Rows);
-        return packing with { Space = space };
-    }
-
-    private Result PackTextRows(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
+    internal Result PackTextRows(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
     {
         _textCount = 0;
         if (frame.Along.Length < Tolerance || frame.Normal.Length < Tolerance)
@@ -87,94 +35,6 @@ internal sealed class PairTextPacking
 
         double density = Math.Max(-1, 1 - (rows - 1) / 2.0);
         return new Result(rows, density);
-    }
-
-    internal static double CalculateAbsoluteMargin(Result result)
-    {
-        if (result.Rows == 0)
-        {
-            return 0;
-        }
-
-        double min = DimensionThresholds.PairWallBufferMinMm;
-        double max = DimensionThresholds.PairWallBufferMaxMm;
-        if (max <= min)
-        {
-            return 0;
-        }
-
-        double capMm = max;
-        double gapMm = double.IsPositiveInfinity(result.Space.DepthFt) ? capMm : Math.Min(capMm, UnitManager.FootToMm(result.Space.GapFt));
-        gapMm = Math.Round(gapMm, MidpointRounding.AwayFromZero);
-        if (double.IsNaN(gapMm))
-        {
-            return 0;
-        }
-
-        return Math.Max(-1, Math.Min(1, 2 * (gapMm - min) / (max - min) - 1));
-    }
-
-    internal BufferSpace MeasureBufferSpace(Frame frame, LabelMetrics metrics, IReadOnlyList<Segment> boundary, int rows)
-    {
-        if (_textCount == 0 || rows == 0)
-        {
-            return default;
-        }
-
-        ProjectBoundary(boundary, frame);
-        double rowPitch = LabelLayoutConfig.CalculateDefaultRowPitch(metrics.Height);
-        double minGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMinMm);
-        double maxGap = UnitManager.MmToFoot(DimensionThresholds.PairWallBufferMaxMm);
-        double width = 0;
-        double depthSum = 0;
-        double heightSum = 0;
-        double worstGap = double.PositiveInfinity;
-        Segment? nearest = null;
-        double alongPitch = LabelLayoutConfig.CalculateDefaultAlongPitch(metrics.Height);
-        for (int k = 0; k < _textCount; k++)
-        {
-            double height = metrics.GlyphLift - metrics.BottomPad + metrics.Height + LabelLayoutConfig.CalculateRowOffset(_packedRows[k], metrics.Height, rowPitch);
-            double limit = height + (maxGap > minGap ? maxGap : minGap + Tolerance);
-            int firstStep = Math.Abs(_edgeSteps[k]);
-            int lastStep = firstStep == 0 ? 0 : LabelLayoutConfig.MaxAlongSteps;
-            double firstShift = LabelLayoutConfig.CalculateAlongOffset(firstStep, metrics.Height, alongPitch);
-            double best = double.NegativeInfinity;
-            Segment? bestObstacle = null;
-            double textStart = _starts[k] + _halfPitch;
-            double textEnd = _ends[k] - _halfPitch;
-            double start = k == 0 ? textStart : Math.Min(textStart, (_ends[k - 1] + _starts[k]) / 2);
-            double end = k + 1 == _textCount ? textEnd : Math.Max(textEnd, (_ends[k] + _starts[k + 1]) / 2);
-            for (int step = firstStep; step <= lastStep; step++)
-            {
-                double shift = LabelLayoutConfig.CalculateAlongOffset(step, metrics.Height, alongPitch);
-                double delta = Math.Sign(_edgeSteps[k]) * (shift - firstShift);
-                var band = new DepthBand(start + delta, end + delta, limit);
-                (double current, Segment? obstacle) = MeasureClearance(boundary, band);
-
-                if (current > best)
-                {
-                    best = current;
-                    bestObstacle = obstacle;
-                }
-
-                if (double.IsPositiveInfinity(best))
-                {
-                    break;
-                }
-            }
-
-            double bandWidth = end - start;
-            width += bandWidth;
-            depthSum += bandWidth * (double.IsPositiveInfinity(best) ? limit : best);
-            heightSum += bandWidth * height;
-            if (bestObstacle is not null && best - height < worstGap)
-            {
-                worstGap = best - height;
-                nearest = bestObstacle;
-            }
-        }
-
-        return new BufferSpace(nearest is null ? double.PositiveInfinity : depthSum / width, heightSum / width, nearest);
     }
 
     private void BuildIntervals(IReadOnlyList<double> references, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
@@ -283,67 +143,5 @@ internal sealed class PairTextPacking
         }
 
         return rows;
-    }
-
-    private void ProjectBoundary(IReadOnlyList<Segment> boundary, Frame frame)
-    {
-        _projectedBoundary.Clear();
-        double parallelSlope = Math.Tan(VectorHelper.ParallelAngle);
-        for (int i = 0; i < boundary.Count; i++)
-        {
-            Segment segment = boundary[i];
-            double u1 = segment.Start.Dot(frame.Along);
-            double u2 = segment.End.Dot(frame.Along);
-            double v1 = segment.Start.Dot(frame.Normal) - frame.Offset;
-            double v2 = segment.End.Dot(frame.Normal) - frame.Offset;
-            if (Math.Abs(v2 - v1) >= Math.Abs(u2 - u1) * parallelSlope || Math.Max(v1, v2) <= Tolerance)
-            {
-                continue;
-            }
-
-            if (u1 > u2)
-            {
-                (u1, u2) = (u2, u1);
-                (v1, v2) = (v2, v1);
-            }
-
-            _projectedBoundary.Add(new(u1, u2, v1, v2, (v2 - v1) / (u2 - u1), i));
-        }
-    }
-
-    private (double Depth, Segment? Obstacle) MeasureClearance(IReadOnlyList<Segment> boundary, DepthBand band)
-    {
-        _depthBoundary.Clear();
-        for (int i = 0; i < _projectedBoundary.Count; i++)
-        {
-            ProjectedSegment segment = _projectedBoundary[i];
-            if (segment.U2 < band.Min || segment.U1 > band.Max)
-            {
-                continue;
-            }
-
-            double start = Math.Max(band.Min, segment.U1);
-            double end = Math.Min(band.Max, segment.U2);
-            if (segment.V1 < 0 && segment.V2 > 0)
-            {
-                start = Math.Max(start, segment.U1 - segment.V1 / segment.Slope);
-            }
-            else if (segment.V2 < 0 && segment.V1 > 0)
-            {
-                end = Math.Min(end, segment.U1 - segment.V1 / segment.Slope);
-            }
-
-            if (end - start > Tolerance)
-            {
-                double startDepth = Math.Max(0, segment.V1 + segment.Slope * (start - segment.U1));
-                double endDepth = Math.Max(0, segment.V1 + segment.Slope * (end - segment.U1));
-                _depthBoundary.Add(new(start, end, startDepth, endDepth, segment.Index));
-            }
-        }
-
-        double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
-        var result = MeanDepthProfile.MeasureMeanDepth(_depthBoundary, band.Min, band.Max, band.OpenDepth, probeStep);
-        Segment? obstacle = result.Obstacle < 0 ? null : boundary[result.Obstacle];
-        return (result.Depth, obstacle);
     }
 }

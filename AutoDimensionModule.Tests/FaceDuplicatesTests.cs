@@ -43,7 +43,7 @@ public class FaceDuplicatesTests
     [Fact]
     public void PairTotalIncludesDuplicatesExactlyOnce()
     {
-        DimPairScore pair = new(0, 0, 0) { Duplicates = 0.75 };
+        DimPairScore pair = new(0, 0) { Duplicates = 0.75 };
 
         Assert.Equal(0.75, pair.Total);
         Assert.Contains(" + Duplicates=0.75", pair.FormatFactors());

@@ -62,8 +62,8 @@ internal static class RoomLineMerger
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         List<DimLine> lines = [.. visible.Select(context.PrepareAndScoreMergedLine)];
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-            "Factors (higher is better): line gap=front gap own=own wall meanDens=mean face density clash=collisions prop=clearance ratio len=length; area, stepDens, margin, crowd not counted here; "
-            + "pair Rooms=rooms Overlap=overlap Shift=normals Proximity=proximity Collinearity=collinearity Common=shared supports, max(faces=shared face share, bonus=shared elements) Unique=unique result faces WallBetween=walls between Duplicates=duplicate faces and segments (included once) Center=midpoint distance; best total first, upper bounds clash=1 Unique=1; "
+            "Factors (higher is better): line gap=front gap own=own wall meanDens=mean face density clash=collisions prop=clearance ratio len=length; area, stepDens, crowd not counted here; "
+            + "pair Rooms=rooms Overlap=overlap Shift=normals Collinearity=longitudinal gap Common=shared supports, max(faces=shared face share, bonus=shared elements) Unique=unique result faces WallBetween=walls between Duplicates=duplicate faces and segments (included once) Center=midpoint distance; best total first, upper bounds clash=1 Unique=1; "
             + "stay reasons: offset=distance between parallel lines over limit, gap=ends further apart than limit, wall=no shared wall axis, pair-score/line-score=score below minimum, upper-bound=pruned by optimistic bound; a line row shows count per reason and the nearest miss");
         var counts = new MergeCounts(exhaustive);
         while (FindBestMerge(lines, context, counts) is JoinOption best)
@@ -132,7 +132,9 @@ internal static class RoomLineMerger
             (Join join, DimPairScore pair) = EvaluateMerge(candidate, lines, context, faces, neighbours, counts);
             if (join.Line is DimLine joined)
             {
-                var option = new JoinOption(candidate.Head, candidate.Partner, joined, join.Kind, pair, join.Oppose);
+                int minTrace = Math.Min(lines[candidate.Head].TraceId, lines[candidate.Partner].TraceId);
+                int maxTrace = Math.Max(lines[candidate.Head].TraceId, lines[candidate.Partner].TraceId);
+                var option = new JoinOption(candidate.Head, candidate.Partner, minTrace, maxTrace, joined, join.Kind, pair, join.Oppose);
                 options.Add(option);
                 maximum = Math.Max(maximum, option.Total);
             }
@@ -435,18 +437,18 @@ internal static class RoomLineMerger
     private static (DimPairScore BasePair, double FacesShare) CalculateBasePairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Create(left, right);
-        double gapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
+
         double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, SharesRoom(left, right));
         double shift = DimPairScore.ShiftShare(left.HasOpposingShift(right));
         double facesShare = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces);
         PlanWallAxes.WallCoverage wallBetween = PlanWallAxes.MeasureWallsBetween(pair.Frame.Span, pair.ItemSpan, walls);
         double centerDistanceMm = UnitManager.FootToWholeMm(PlanarMath.DistanceXy(left.CenterPoint, right.CenterPoint));
-        DimPairScore basePair = DimPairScore.Calculate(gapMm, rooms, shift) with
+        DimPairScore basePair = DimPairScore.Calculate(rooms, shift) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
-            Collinearity = DimPairScore.CollinearityShare(gapMm, UnitManager.FootToWholeMm(-pair.AlongOverlap)),
+            Collinearity = DimPairScore.CollinearityShare(UnitManager.FootToWholeMm(-pair.AlongOverlap)),
             Inputs = "Rooms(" + FormatRoomsInput(left, right) + ") Overlap(" + UnitManager.FootToWholeMm(Math.Max(0, pair.AlongOverlap)) + "/" + UnitManager.FootToWholeMm(pair.ItemLength)
-                + " mm of the shorter) Shift(opposing=" + left.HasOpposingShift(right) + ") Proximity(perp " + gapMm + " mm) Collinearity(perp " + gapMm + " mm, along gap "
+                + " mm of the shorter) Shift(opposing=" + left.HasOpposingShift(right) + ") Collinearity(along gap "
                 + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) WallBetween(" + wallBetween.Describe() + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ") Center(distance " + centerDistanceMm + " mm)",
             WallBetween = wallBetween.Score,
             Duplicates = DimPairScore.DuplicatesShare(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
@@ -484,15 +486,15 @@ internal static class RoomLineMerger
         return along;
     }
 
-    private readonly record struct JoinOption(int Head, int Partner, DimLine Line, string Kind, DimPairScore Pair, string? Oppose = null)
+    internal readonly record struct JoinOption(int Head, int Partner, int MinTraceId, int MaxTraceId, DimLine Line, string Kind, DimPairScore Pair, string? Oppose = null)
     {
         public DimLineScore Score => Line.Score!.Value;
 
         public double Total => Score.Total + Pair.Total;
     }
 
-    // Winner = largest line + pair score. Options within DimLineScoreTieShare of it are equal: the shift normal decides, then the lowest result geometry (independent of input order), then the first by index.
-    private static JoinOption? SelectBestMerge(List<JoinOption> options)
+    // Winner = largest line + pair score. Options within DimLineScoreTieShare of it are equal: the shift normal decides, then the lowest result geometry (independent of input order), then the smallest parent TraceIds.
+    internal static JoinOption? SelectBestMerge(List<JoinOption> options)
     {
         List<JoinOption> tied = BestByTotal(options, static option => option.Total);
         if (tied.Count == 0)
@@ -514,8 +516,8 @@ internal static class RoomLineMerger
             .OrderBy(static option => option.Line.PerpOffset)
             .ThenBy(static option => option.Line.AlongMin)
             .ThenBy(static option => option.Line.AlongMax)
-            .ThenBy(static option => option.Head)
-            .ThenBy(static option => option.Partner)
+            .ThenBy(static option => option.MinTraceId)
+            .ThenBy(static option => option.MaxTraceId)
             .First();
     }
 

@@ -122,21 +122,6 @@ public class DimLineScoreTests
         Assert.Equal(expected, Of(collisions: collisions).Collision, 9);
 
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(15, 1)]
-    [InlineData(150, 1)]
-    [InlineData(825, 0.5)]
-    [InlineData(1500, 0)]
-    [InlineData(2000, -1.0 / 3)]
-    [InlineData(2250, -0.5)]
-    [InlineData(2999, -(2999 - 1500) / 1500.0)]
-    [InlineData(3000, -1)]
-    [InlineData(-3500, -1)]
-    [InlineData(-150, 1)]
-    public void ProximityIsOneUpTo150AndZeroAt1500(double gapMm, double expected) =>
-        Assert.Equal(expected, DimPairScore.ProximityShare(gapMm), 9);
-
-    [Theory]
     [InlineData(false, false, false, -1)]
     [InlineData(true, false, false, 0)]
     [InlineData(false, true, false, 0)]
@@ -148,28 +133,27 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
-        DimPairScore pair = DimPairScore.Calculate(0, rooms: 1, shift: 1);
-        Assert.Equal(1, pair.Proximity);
-        Assert.Equal(3, pair.Total, 9);
-        Assert.Equal("3 (Rooms=1 + Overlap=0 + Shift=1 + Proximity=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
+        DimPairScore pair = DimPairScore.Calculate(rooms: 1, shift: 1);
+        Assert.Equal(2, pair.Total, 9);
+        Assert.Equal("2 (Rooms=1 + Overlap=0 + Shift=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
     }
 
     [Theory]
-    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + stepDens=0 + meanDens=0 + clash=0 + prop=0 + len=0 + margin=0; rows=0 (not in total) short 0.01")]
-    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Proximity=3.49 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
+    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + stepDens=0 + meanDens=0 + clash=0 + prop=0 + len=0; rows=0 (not in total) short 0.01")]
+    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Collinearity=3.49 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]
     public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
     {
         using var minimums = PairMinScoreScope.Legacy();
         DimLineScore score = new DimLineScore(gap, 0, 0, CollisionCount: 5) with { Length = length };
-        DimPairScore pairScore = Pair(proximity: pair);
+        DimPairScore pairScore = Pair(collinearity: pair);
         // line-score дописывает факторы пары; pair-score печатает их сам.
         string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " (clash not counted) pair " + pairScore.FormatFactors();
         Assert.Equal(expected, RoomLineMerger.GetScoreRejectionReason(score, pairScore));
     }
 
-    private static DimPairScore Pair(double proximity = 0) => new(proximity, 0, 0);
+    private static DimPairScore Pair(double collinearity = 0) => new DimPairScore(0, 0) with { Collinearity = collinearity };
 
     [Theory]
     [InlineData(false, 1)]
@@ -220,7 +204,7 @@ public class DimLineScoreTests
     {
         DimLineScore merge = new DimLineScore(0, 0, double.PositiveInfinity) with { Proportion = 0.5, Length = 0.5 };
         Assert.Equal(3, merge.Total, 9);
-        Assert.Contains("prop=0.5 + len=0.5 + margin=0; rows=0 (not in total)", merge.FormatFactors());
+        Assert.Contains("prop=0.5 + len=0.5; rows=0 (not in total)", merge.FormatFactors());
     }
 
     [Theory]
@@ -235,8 +219,8 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalAndFactorsIncludeOverlap()
     {
-        DimPairScore pair = DimPairScore.Calculate(0, rooms: 1, shift: 1) with { Overlap = 0.5 };
-        Assert.Equal(3.5, pair.Total, 9);
+        DimPairScore pair = DimPairScore.Calculate(rooms: 1, shift: 1) with { Overlap = 0.5 };
+        Assert.Equal(2.5, pair.Total, 9);
         Assert.Contains(" + Overlap=0.5 ", pair.ToString());
     }
 
@@ -316,12 +300,12 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.1 (gap=0.6 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) len 6000/3000",
+            "#3>#8 winner 3.1 (gap=0.6 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) len 6000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0 + margin=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base, Base, 3000, 3000));
 }

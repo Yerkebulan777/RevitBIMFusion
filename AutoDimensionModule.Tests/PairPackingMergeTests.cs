@@ -12,8 +12,8 @@ namespace AutoDimensionModule.Tests;
 public class PairPackingMergeTests
 {
     [Theory]
-    [InlineData(6, true)]
-    [InlineData(6.000001, false)]
+    [InlineData(5, true)]
+    [InlineData(5.000001, false)]
     public void PairUpperBoundEqualToMinimumStillMeasuresEveryAllowedAxis(double minimum, bool measured)
     {
         using var scope = new PairMinScoreScope(lineMin: -100);
@@ -85,114 +85,6 @@ public class PairPackingMergeTests
         }
     }
 
-    [Theory]
-    [InlineData(200, -1)]
-    [InlineData(250, -1)]
-    [InlineData(500, 0)]
-    [InlineData(750, 1)]
-    [InlineData(1000, 1)]
-    public void AbsoluteMarginScalesBetweenConfiguredBuffers(double gapMm, double expected)
-    {
-        PairTextPacking.Result result = Text(gapMm, 1, 1);
-        Assert.Equal(expected, PairTextPacking.CalculateAbsoluteMargin(result), 9);
-    }
-
-    [Fact]
-    public void AbsoluteMarginIsZeroWithoutSpace()
-    {
-        var result = new PairTextPacking.Result(1, 1);
-        Assert.Equal(-1, PairTextPacking.CalculateAbsoluteMargin(result));
-    }
-
-    [Fact]
-    public void BufferCapCanBeAdjustedViaSettings()
-    {
-        double previous = DimensionThresholds.PairWallBufferMaxMm;
-        try
-        {
-            DimensionThresholds.PairWallBufferMaxMm = 1250;
-            PairTextPacking.Result atOldCap = Text(750, 1, 1);
-            Assert.Equal(0, PairTextPacking.CalculateAbsoluteMargin(atOldCap), 9);
-            PairTextPacking.Result atNewCap = Text(1250, 1, 1);
-            Assert.Equal(1, PairTextPacking.CalculateAbsoluteMargin(atNewCap), 9);
-        }
-        finally
-        {
-            DimensionThresholds.PairWallBufferMaxMm = previous;
-        }
-    }
-
-    [Fact]
-    public void BufferMinCanBeAdjustedViaSettings()
-    {
-        double previous = DimensionThresholds.PairWallBufferMinMm;
-        try
-        {
-            DimensionThresholds.PairWallBufferMinMm = 350;
-            PairTextPacking.Result atOldMin = Text(250, 1, 1);
-            Assert.Equal(-1, PairTextPacking.CalculateAbsoluteMargin(atOldMin), 9);
-            PairTextPacking.Result atMid = Text(550, 1, 1);
-            Assert.Equal(0, PairTextPacking.CalculateAbsoluteMargin(atMid), 9);
-        }
-        finally
-        {
-            DimensionThresholds.PairWallBufferMinMm = previous;
-        }
-    }
-
-    [Fact]
-    public void InvertedBuffersDegradeToNeutralMargin()
-    {
-        double previousMin = DimensionThresholds.PairWallBufferMinMm;
-        double previousMax = DimensionThresholds.PairWallBufferMaxMm;
-        try
-        {
-            DimensionThresholds.PairWallBufferMinMm = 800;
-            DimensionThresholds.PairWallBufferMaxMm = 400;
-            PairTextPacking.Result sample = Text(600, 1, 1);
-            Assert.Equal(0, PairTextPacking.CalculateAbsoluteMargin(sample), 9);
-        }
-        finally
-        {
-            DimensionThresholds.PairWallBufferMinMm = previousMin;
-            DimensionThresholds.PairWallBufferMaxMm = previousMax;
-        }
-    }
-
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(false, -1)]
-    [InlineData(true, 1)]
-    [InlineData(true, -1)]
-    public void AbsoluteMarginMeasuresSpaceAlongTheShiftNormalDirection(bool vertical, int side)
-    {
-        XYZ direction = vertical ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0);
-        XYZ normal = vertical ? new XYZ(side, 0, 0) : new XYZ(0, side, 0);
-        PlanWallAxes.Axis Wall(double offsetMm) => new(direction * -10 + normal * UnitManager.MmToFoot(offsetMm), direction, 100, 0);
-        var forwardContext = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Wall(500), Wall(-10000)], new TraceIds());
-        var backwardContext = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Wall(10000), Wall(-500)], new TraceIds());
-
-        DimLine line = Line(1, 0, 2000) with { Direction = direction, ShiftNormal = normal };
-        DimLine forward = forwardContext.PrepareAndScoreLine(line);
-        DimLine backward = backwardContext.PrepareAndScoreLine(line);
-
-        Assert.Equal(-0.16, forward.Score!.Value.TextMargin, 9);
-        Assert.Equal(1, backward.Score!.Value.TextMargin, 9);
-    }
-
-    private static PairTextPacking.Result Text(double gapMm, int rows, double density)
-        => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };
-
-    [Fact]
-    public void OwnWallsAreExcludedFromTextMarginObstacles()
-    {
-        static PlanWallAxes.Axis Box(long host) => new(
-            new XYZ(0, 0, 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(100), host);
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Box(1), Box(2)], new TraceIds());
-
-        DimLine measured = context.PrepareAndScoreLine(Line(1, 0, 2000) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)] });
-        Assert.Equal(1, measured.Score!.Value.TextMargin);
-    }
 
     [Theory]
     [InlineData(false, 1, 2000, 1000, 1618, "1")]

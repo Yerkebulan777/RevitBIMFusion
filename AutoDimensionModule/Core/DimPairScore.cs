@@ -3,16 +3,11 @@ using AutoDimensionModule.Models;
 namespace AutoDimensionModule.Core;
 
 internal readonly record struct DimPairScore(
-    double Proximity,
     double Rooms,
     double Shift)
 {
-    private const double BestPairGapMm = 150;
-    private const double MaxPairGapMm = 1500;
-    private const double PenaltyPairGapMm = 3000;
-    private const double CollinearityBestGapMm = 50;
-    private const double CollinearityMaxGapMm = 500;
-    private const double CollinearityAlongGapMm = 300;
+    private const double CollinearityBestAlongGapMm = 100;
+    private const double CollinearityMaxAlongGapMm = 1500;
     private const double BestCenterMm = 1000;
     private const double MaxCenterMm = 10000;
 
@@ -37,7 +32,7 @@ internal readonly record struct DimPairScore(
 
     internal double Center { get; init; }
 
-    public double Total => Proximity + Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique + Duplicates + Center;
+    public double Total => Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique + Duplicates + Center;
 
     internal static double CommonShare(double facesShare, double supportsShare) => Math.Max(facesShare, supportsShare);
 
@@ -64,21 +59,11 @@ internal readonly record struct DimPairScore(
         return 2 * ((double)shared / fewer) - 1;
     }
 
-    internal static double CollinearityShare(double perpGapMm, double alongGapMm)
-        => alongGapMm > CollinearityAlongGapMm
-            ? -1
-            : 1 - 2 * DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestGapMm, CollinearityMaxGapMm);
+    internal static double CollinearityShare(double alongGapMm)
+        => 1 - 2 * DimLineScore.NormalizeRange(alongGapMm, CollinearityBestAlongGapMm, CollinearityMaxAlongGapMm);
 
-    internal static DimPairScore Calculate(double gapMm, double rooms, double shift)
-        => new(ProximityShare(gapMm), rooms, shift);
-
-    internal static double ProximityShare(double gapMm)
-    {
-        double abs = Math.Abs(gapMm);
-        return abs <= MaxPairGapMm
-            ? 1 - DimLineScore.NormalizeRange(abs, BestPairGapMm, MaxPairGapMm)
-            : -DimLineScore.NormalizeRange(abs, MaxPairGapMm, PenaltyPairGapMm);
-    }
+    internal static DimPairScore Calculate(double rooms, double shift)
+        => new(rooms, shift);
 
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
         => !leftHasRoom && !rightHasRoom ? -1
@@ -98,7 +83,6 @@ internal readonly record struct DimPairScore(
         => "Rooms=" + DimLineScore.FormatValue(Rooms)
             + " + Overlap=" + DimLineScore.FormatValue(Overlap)
             + " + Shift=" + DimLineScore.FormatValue(Shift)
-            + " + Proximity=" + DimLineScore.FormatValue(Proximity)
             + " + Collinearity=" + DimLineScore.FormatValue(Collinearity)
             + " + Common=" + DimLineScore.FormatValue(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
             + " + Unique=" + DimLineScore.FormatValue(Unique)

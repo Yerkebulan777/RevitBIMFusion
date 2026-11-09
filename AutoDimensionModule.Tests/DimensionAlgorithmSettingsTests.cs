@@ -263,7 +263,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.False(loaded.Values.ContainsKey("MergeMinScore"));
-        Assert.Equal(10, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(9, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]

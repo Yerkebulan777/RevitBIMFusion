@@ -240,14 +240,6 @@ public sealed class DuplicateLineFilterTests
         Assert.All(result, decision => Assert.Null(decision.Removal));
     }
 
-    [Fact]
-    public void TextMarginDoesNotBreakScoreAndNormalTie()
-    {
-        DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 1, "a", "b") with { Line = Margin(0) }, Line(2, 1, "a", "b", "c") with { Line = Margin(1) }];
-        var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-        Assert.All(result, decision => Assert.Null(decision.Removal));
-    }
 
     [Fact]
     public void HigherScoreSubsetRemovesLowerScoreSuperset()
@@ -258,14 +250,6 @@ public sealed class DuplicateLineFilterTests
         Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).Similar);
     }
 
-    [Fact]
-    public void SmallerTextMarginSupersetDoesNotRemoveHigherMarginSubset()
-    {
-        DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 1, "a", "b") with { Line = Margin(1) }, Line(2, 1, "a", "b", "c") with { Line = Margin(0) }];
-        var result = DuplicateLineFilter.SelectSurvivingLines(candidates);
-        Assert.All(result, decision => Assert.Null(decision.Removal));
-    }
 
     [Fact]
     public void SimilarRemovalIsPermutationStable()
@@ -631,9 +615,6 @@ public sealed class DuplicateLineFilterTests
     }
 
     private static DimLine Shifted(double alongMin, double alongMax) => TestLine with { AlongMin = alongMin, AlongMax = alongMax };
-
-    private static DimLine Margin(double textMargin)
-        => TestLine with { Score = new DimLineScore(0, 0, 0) { TextMargin = textMargin } };
 
     private static string[] Generated(string prefix, int count, int shared)
     {

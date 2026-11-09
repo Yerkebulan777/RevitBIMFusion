@@ -37,7 +37,7 @@ public sealed class WallBetweenScoreTests
         double saved = DimensionThresholds.MergePairMinScore;
         try
         {
-            DimensionThresholds.MergePairMinScore = 6;
+            DimensionThresholds.MergePairMinScore = 7.5;
             DimLineJournal.Lines.Clear();
             PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
             var references = new DimensionReferenceCounter
@@ -63,17 +63,17 @@ public sealed class WallBetweenScoreTests
     [Fact]
     public void PenaltyEntersTotalOnceAndIsExplainedInOneLegend()
     {
-        DimPairScore score = new(1, 1, 1) { WallBetween = -1 };
-        Assert.Equal(2, score.Total, 9);
+        DimPairScore score = new(1, 1) { WallBetween = -1 };
+        Assert.Equal(1, score.Total, 9);
         Assert.Contains(" + WallBetween=-1", score.FormatFactors());
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
         string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Factors"));
-        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "len=", "Proximity=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
+        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "len=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
         {
             Assert.Contains(label, legend);
         }
-        Assert.Contains("area, stepDens, margin, crowd not counted", legend);
+        Assert.Contains("area, stepDens, crowd not counted", legend);
     }
 
     [Theory]

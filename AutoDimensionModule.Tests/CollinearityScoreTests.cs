@@ -6,26 +6,22 @@ namespace AutoDimensionModule.Tests;
 public sealed class CollinearityScoreTests
 {
     [Theory]
-    [InlineData(0, 0, 1)]
-    [InlineData(50, 0, 1)]
-    [InlineData(275, 0, 0)]
-    [InlineData(-275, 0, 0)]
-    [InlineData(100, 0, 7.0 / 9)]
-    [InlineData(500, 0, -1)]
-    [InlineData(501, 0, -1)]
-    [InlineData(0, 300, 1)]
-    [InlineData(275, 300, 0)]
-    [InlineData(0, 301, -1)]
-    [InlineData(275, 301, -1)]
-    [InlineData(0, -225, 1)]
-    [InlineData(275, -4000, 0)]
-    public void BonusUsesTransverseDistanceAndLongitudinalGate(double perpGap, double alongGap, double expected)
-        => Assert.Equal(expected, DimPairScore.CollinearityShare(perpGap, alongGap), 9);
+    [InlineData(-500, 1)]
+    [InlineData(0, 1)]
+    [InlineData(50, 1)]
+    [InlineData(100, 1)]
+    [InlineData(450, 0.5)]
+    [InlineData(800, 0)]
+    [InlineData(1150, -0.5)]
+    [InlineData(1500, -1)]
+    [InlineData(2000, -1)]
+    public void CollinearityUsesLongitudinalDistance(double alongGap, double expected)
+        => Assert.Equal(expected, DimPairScore.CollinearityShare(alongGap), 9);
 
     [Fact]
-    public void BonusContributesToTotalAndJournal()
+    public void CollinearityContributesToTotalAndJournal()
     {
-        var pair = new DimPairScore(0, 0, 0) { Collinearity = 0.75 };
+        var pair = new DimPairScore(0, 0) { Collinearity = 0.75 };
         Assert.Equal(0.75, pair.Total);
         Assert.Contains(" + Collinearity=0.75", pair.FormatFactors());
     }

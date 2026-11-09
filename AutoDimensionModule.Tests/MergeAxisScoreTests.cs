@@ -59,10 +59,7 @@ public sealed class MergeAxisScoreTests
     }
 
     internal static PairTextPacking.Result F(DimLine line, double value)
-    {
-        double gapMm = 250 + (Math.Max(-1, Math.Min(1, value)) + 1) * 250;
-        return new(1, value) { Space = new(1 + gapMm / 304.8, 1, null) };
-    }
+        => new(1, value);
 
     internal static DimLine Line(int id, double offset, int sign = 1, double length = 900)
         => new(XYZ.BasisX, new XYZ(0, sign, 0), 0, Mm(length), Mm(offset), [new(new ElementId(100), 100, XYZ.Zero)])

@@ -201,7 +201,7 @@ internal static class RoomBoundaryCollector
         };
 
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];
-        state.Context.References.RegisterRoomBoundary(room.Id, polygonLoops);
+
 
         if (polygonLoops.Count > 0)
         {

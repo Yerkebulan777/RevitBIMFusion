@@ -376,7 +376,7 @@ public class ReferenceLedgerRulesTests
         Assert.NotNull(DimensionAnalysis.FindDuplicateWitnesses(first, second));
     }
 
-    private static ChainFact Better(ChainFact chain) => chain with { Score = chain.Score!.Value with { TextMargin = 0.25 } };
+    private static ChainFact Better(ChainFact chain) => chain with { Score = chain.Score!.Value with { Area = 0.25 } };
 
     private static ChainFact Corners(ChainFact chain)
         => chain with { Witnesses = [.. chain.Witnesses.Select(static witness => witness with { IsCorner = true })] };

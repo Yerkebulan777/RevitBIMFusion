@@ -31,7 +31,7 @@ public sealed class LazyMergeQueueTests
     public void DuplicatesContributeToPairMinimumExactlyOnce()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4);
-        var pair = new DimPairScore(1, 1, 1) { Duplicates = 1 };
+        var pair = new DimPairScore(1, 1) { Duplicates = 1, Collinearity = 1 };
         Assert.Equal(4, pair.Total);
         Assert.Null(RoomLineMerger.GetScoreRejectionReason(default, pair));
         Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(default, pair with { Duplicates = 0.99 }));
@@ -228,10 +228,9 @@ public sealed class LazyMergeQueueTests
                 CollisionCount = (int)Math.Abs(distance),
                 Length = DimLineScore.LengthShare(distance),
                 Proportion = DimLineScore.ProportionShare(Math.Abs(distance), 1000),
-                TextMargin = PairTextPacking.CalculateAbsoluteMargin(MergeAxisScoreTests.F(MergeAxisScoreTests.Line(1, 0), distance)),
             };
-            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.StepDensity, line.MeanDensity, line.Collision, line.Length, line.Proportion, line.TextMargin, DimPairScore.CenterShare(distance),
-                DimPairScore.ProximityShare(distance), DimPairScore.CollinearityShare(distance, 100), DimPairScore.OverlapShare(distance, 1000),
+            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.StepDensity, line.MeanDensity, line.Collision, line.Length, line.Proportion, DimPairScore.CenterShare(distance),
+                DimPairScore.CollinearityShare(distance), DimPairScore.OverlapShare(distance, 1000),
                 DimPairScore.RoomsShare(true, true, false), DimPairScore.ShiftShare(false), DimPairScore.CommonShare(0.5, 0.8),
                 DimPairScore.DuplicatesShare([0, 1000], [distance, distance + 1000])];
             Assert.All(coefficients, coefficient => Assert.InRange(coefficient, -1, 1));

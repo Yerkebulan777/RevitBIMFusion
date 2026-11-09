@@ -29,7 +29,7 @@ internal readonly record struct DimLineScore(
 
     public double Density => StepDensity;
 
-    // Stage 11 only: Area, StepDensity, TextMargin and Crowding are neither measured nor counted. The merge rescores its final lines in full.
+    // Stage 11 only: Area, StepDensity and Crowding are neither measured nor counted. The merge rescores its final lines in full.
     internal bool ForMerge { get; init; }
 
     public bool IsCritical => CrowdedCount > 0;
@@ -44,8 +44,8 @@ internal readonly record struct DimLineScore(
 
     public double Total => GateTotal + Collision;
 
-    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 11 Area, StepDensity, TextMargin и Crowding равны 0.
-    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Length + TextMargin + Crowding;
+    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 11 Area, StepDensity и Crowding равны 0.
+    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Length + Crowding;
 
     internal double Proportion { get; init; }
 
@@ -53,7 +53,7 @@ internal readonly record struct DimLineScore(
 
     internal double DensityRows { get; init; }
 
-    internal double TextMargin { get; init; }
+
 
     internal const double OwnWallFullBonus = 1;
 
@@ -139,7 +139,7 @@ internal readonly record struct DimLineScore(
             : "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + area=" + FormatValue(Area)
             + " + stepDens=" + FormatValue(StepDensity) + " + meanDens=" + FormatValue(MeanDensity)
             + " + clash=" + FormatValue(Collision)
-            + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length) + " + margin=" + FormatValue(TextMargin)
+            + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length)
             + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
             + "; rows=" + FormatValue(DensityRows) + " (not in total)";
 

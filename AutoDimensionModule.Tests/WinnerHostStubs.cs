@@ -62,11 +62,9 @@ namespace AutoDimensionModule.Services
             };
         }
 
-        internal Dictionary<ElementId, PairTextPacking.Segment[]> RoomBoundaries { get; } = [];
-
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback)
+        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
         {
             if (PackingResult is not null)
             {
@@ -75,7 +73,11 @@ namespace AutoDimensionModule.Services
 
             var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
             int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
-            return scorer.EvaluateAvailableSpace(line, metrics, RoomBoundaries, fallback, [], characters);
+            var frame = new PairTextPacking.Frame(
+                new(line.Direction.X, line.Direction.Y),
+                new(line.ShiftNormal.X, line.ShiftNormal.Y),
+                line.PerpOffset);
+            return scorer.PackTextRows(line.ReferenceAlongFt, frame, metrics, characters);
         }
     }
 

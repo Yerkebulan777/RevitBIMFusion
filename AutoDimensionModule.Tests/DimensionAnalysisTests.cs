@@ -58,7 +58,7 @@ public class DimensionAnalysisTests
         ChainFact large = Horizontal(1, -500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { RoomAreaM2 = 30 };
         ChainFact small = Horizontal(2, 500, Labels(2, 900), Witness(500, 100, 3000, 5, WitnessHost.Crossing), Jamb(1000), Jamb(2000), Witness(4000, 100, 3000, 4, WitnessHost.Crossing)) with { RoomAreaM2 = 10 };
 
-        small = small with { Score = small.Score!.Value with { TextMargin = 0.25 } };
+        small = small with { Score = small.Score!.Value with { Area = 0.25 } };
         ChainFact[] chains = [large, small];
 
         Assert.True(Yields(chains, 0, 1));
@@ -119,7 +119,7 @@ public class DimensionAnalysisTests
             Witness(2000, -100, 100, 12, WitnessHost.Crossing),
             Witness(3000, 100, 3000, 4, WitnessHost.Crossing));
 
-        full = full with { Score = full.Score!.Value with { TextMargin = 0.25 } };
+        full = full with { Score = full.Score!.Value with { Area = 0.25 } };
         ChainFact[] chains = [subset, full];
 
         Assert.Equal(DuplicateKind.Full, FindNeighbourDuplicate(subset, full)?.Kind);
@@ -160,7 +160,7 @@ public class DimensionAnalysisTests
             Jamb(1000),
             Jamb(2000),
             Witness(3000, 100, 3000, 4, WitnessHost.Crossing)) with
-        { Score = new DimLineScore(1, 0.5, 1000) { TextMargin = 0.25, MeanDensity = 1 } },
+        { Score = new DimLineScore(1, 0.5, 1000) { MeanDensity = 1 } },
     ];
 
     private static (int Count, DuplicateKind Kind)? FindNeighbourDuplicate(ChainFact chain, ChainFact other)
