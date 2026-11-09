@@ -2,7 +2,7 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-// Дубль грани и дубль сегмента (GLOSSARY): одно правило для склейки 11 и ledger 14.
+// Дубль грани и дубль сегмента (GLOSSARY): одно правило для склейки 12 и ledger 14.
 internal static class FaceDuplicates
 {
     internal const double AlongMm = 30;

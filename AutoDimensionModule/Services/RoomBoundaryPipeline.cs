@@ -7,7 +7,13 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(
+        ViewPlan view,
+        PlanHostSnapshot hosts,
+        DimensionAlgorithmSettings settings,
+        IReadOnlyList<DimLine> perimeterLines,
+        DimLineContext context,
+        Func<List<DimLine>, List<DimLine>, (List<DimLine> Rooms, List<DimLine> Perimeter)> selectDuplicates)
     {
         if (!settings.RoomsEnabled)
         {
@@ -21,6 +27,9 @@ internal static class RoomBoundaryPipeline
                     RoomBoundaryCollector.GetRoomsOnLevel(view), view, hosts,
                     [.. settings.GetStepsInGroup(StageGroup.Room)], [.. perimeterLines], context))
             : ([], [.. perimeterLines]);
+
+        // Stage 11 runs before the cross-plan merge, on scored lines.
+        (lines, perimeter) = selectDuplicates([.. lines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
 
         foreach (DimStepState step in settings.GetStepsInGroup(StageGroup.Plan))
         {

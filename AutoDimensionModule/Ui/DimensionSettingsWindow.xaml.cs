@@ -78,8 +78,8 @@ public partial class DimensionSettingsWindow : Window
         AddSteps(StageGroup.Preparation, PerimeterSection, settings);
         AddFixedStage(DimStep.Finish, RoomSection, settings);
         AddSteps(StageGroup.Room, RoomSection, settings);
-        AddSteps(StageGroup.Plan, PlanSection, settings);
         AddFixedStage(DimStep.DupRef, PlanSection, settings);
+        AddSteps(StageGroup.Plan, PlanSection, settings);
         AddFixedStage(DimStep.Dimensions, PlanSection, settings);
         AddFixedStage(DimStep.Planning, PlanSection, settings);
         AddFixedStage(DimStep.Creation, DimensionsSection, settings);

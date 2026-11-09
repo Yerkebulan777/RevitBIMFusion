@@ -25,7 +25,7 @@ public class DimensionStageTableTests
     public void DisplayOrderHasSeparateCornerStageAndContiguousNumbers()
     {
         StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step))];
-        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "CrossMerge", "DupRef", "Dimensions", "Planning", "Creation"];
+        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "Extend", "SmallRoom", "DupRef", "CrossMerge", "Dimensions", "Planning", "Creation"];
 
         Assert.Equal(expected, ordered.Select(static stage => stage.Step.ToString()));
         Assert.Equal(Enumerable.Range(1, 15).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step)));

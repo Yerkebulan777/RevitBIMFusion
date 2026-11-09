@@ -29,7 +29,7 @@ internal readonly record struct DimLineScore(
 
     public double Density => StepDensity;
 
-    // Stage 11 only: Area, StepDensity, TextMargin and Crowding are neither measured nor counted. The merge rescores its final lines in full.
+    // Stage 12 only: Area, StepDensity, TextMargin and Crowding are neither measured nor counted. The merge rescores its final lines in full.
     internal bool ForMerge { get; init; }
 
     public bool IsCritical => CrowdedCount > 0;
@@ -44,7 +44,7 @@ internal readonly record struct DimLineScore(
 
     public double Total => GateTotal + Collision;
 
-    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 11 Area, StepDensity, TextMargin и Crowding равны 0.
+    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 12 Area, StepDensity, TextMargin и Crowding равны 0.
     internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Length + TextMargin + Crowding;
 
     internal double Proportion { get; init; }

@@ -94,7 +94,8 @@ public static class PlanDimensionCoordinator
         PlanHostSnapshot hosts,
         PlanViewRun run,
         Dictionary<int, PreparedDimensionReferences> prepared,
-        bool filterEnabled)
+        bool filterEnabled,
+        bool report = true)
     {
         DimLine[] lines = [.. rooms, .. perimeter];
         CollectedReferences[] collected = CollectDuplicateCandidates(view, lines, cache, hosts, run);
@@ -108,7 +109,7 @@ public static class PlanDimensionCoordinator
             DimensionReferenceSelection.Decision reference = decision.References;
             List<PlanLineDimensioner.PickedFace> selected = [.. reference.Selected.Faces.Select(index => item.Faces[index].Face)];
             prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss);
-            if (decision.References.ExcludedFaces.Length > 0)
+            if (report && decision.References.ExcludedFaces.Length > 0)
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: excluded face candidates " + decision.References.ExcludedFaces.Length);
             }
@@ -119,7 +120,11 @@ public static class PlanDimensionCoordinator
             }
         }
 
-        DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, selection.Rooms, selection.Perimeter);
+        if (report)
+        {
+            DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, selection.Rooms, selection.Perimeter);
+        }
+
         return (selection.Rooms, selection.Perimeter);
     }
 
@@ -301,16 +306,22 @@ public static class PlanDimensionCoordinator
                     placementContext = new DimensionRunContext(session, run, scoring, prepared);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         "Room lines",
-                        () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, scoring));
+                        () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, scoring,
+                            (rooms, perimeter) => algorithm.LineSelectionEnabled || DimLineJournal.IsDebugEnabled(DimStep.DupRef)
+                                ? DimensionRunProfile.MeasureDuration(
+                                    DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
+                                    () => ApplyDuplicateLineFilter(view, rooms, perimeter, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled))
+                                : (rooms, perimeter)));
                     if (roomLines.Count == 0 && perimeterLines.Count == 0)
                     {
                         noLines = true;
                         return false;
                     }
 
+                    // Merged lines are new, so their references are prepared again; removal already ran before the merge.
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
-                        DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
-                        () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
+                        "Reference faces",
+                        () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, filterEnabled: false, report: false));
                     if (existingPairs is not null)
                     {
                         // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.
