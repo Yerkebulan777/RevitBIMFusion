@@ -184,6 +184,8 @@ internal sealed class LabelTrace
     internal bool LineFirst;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
     internal List<(LabelCandidate Candidate, int Blocker)>? Slots;
+    // Log only: TrySwapColumn rejects (Far = the column partner's slot above, Room = worse room).
+    internal List<(LabelCandidate Candidate, int Blocker, bool Far, bool Room)>? SwapRejected;
 
     internal int RejectedCount => ByObstacle + ByPlaced;
 

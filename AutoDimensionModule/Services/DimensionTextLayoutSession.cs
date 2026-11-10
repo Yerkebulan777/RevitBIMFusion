@@ -312,6 +312,19 @@ internal sealed class DimensionTextLayoutSession(
             }));
         }
 
+        if (trace.SwapRejected is { Count: > 0 } swapRejected)
+        {
+            rejected += "; swap rejects: " + string.Join(", ", swapRejected.ConvertAll(item =>
+            {
+                // shortcut: partner obstacles are described with this label's obstacle list.
+                string owner = item.Far ? "partner " : string.Empty;
+                string blocker = item.Room ? "room"
+                    : item.Blocker >= 0 ? "text " + FormatNumber(item.Blocker)
+                    : "obstacle " + LabelTrace.DescribeObstacles(item.Candidate.Frame, _pending[i].Obstacles.Entries) + DescribeChainLines(label.ChainId, item.Candidate);
+                return $"{owner}{DescribeSlot(item.Candidate)} {blocker}";
+            }));
+        }
+
         return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: {place}{neighbors}{swap}; rejected: obstacle {trace.ByObstacle}, text {trace.ByPlaced} (own chain {trace.ByPlaced - trace.ByOtherChain}, other chains {trace.ByOtherChain}), probes {trace.Probes}{rejected}";
     }
 

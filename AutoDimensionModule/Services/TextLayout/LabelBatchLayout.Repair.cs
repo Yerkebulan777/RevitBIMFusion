@@ -154,12 +154,20 @@ internal static partial class LabelBatchLayout
             LabelCandidate far = LabelCandidates.CreateColumnCandidate(batch.Labels[j], near, old.Row + 1);
             if (near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom || !IsCandidateFree(batch, i, near, placed))
             {
+                bool room = near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom;
+                int blocker = room || !IsObstacleClear(batch, i, near) ? -1 : FindPlacedBlocker(batch, near, placed);
+                (batch.Traces[i].SwapRejected ??= []).Add((near, blocker, false, room));
                 continue;
             }
 
             placed.Add(i, near.Envelope);
             batch.Placements[i] = near;
-            if (IsCandidateFree(batch, j, far, placed))
+            if (!IsCandidateFree(batch, j, far, placed))
+            {
+                int blocker = !IsObstacleClear(batch, j, far) ? -1 : FindPlacedBlocker(batch, far, placed);
+                (batch.Traces[i].SwapRejected ??= []).Add((far, blocker, true, false));
+            }
+            else
             {
                 placed.Add(j, far.Envelope);
                 batch.Placements[j] = far;
