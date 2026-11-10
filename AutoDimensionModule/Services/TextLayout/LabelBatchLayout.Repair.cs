@@ -185,6 +185,76 @@ internal static partial class LabelBatchLayout
         return false;
     }
 
+    // A short neighbour outside the label's stack already moved into a row toward it (e.g. 250 pushed over 45).
+    // The label takes the neighbour's slot and the neighbour moves one row up aligned over it: a column whose
+    // lower row belongs to the nearer origin, so leaders nest instead of crossing, and no side-by-side texts.
+    private static bool TrySwapNeighbor(Batch batch, int i, PlanXyIndex placed)
+    {
+        int group = batch.Roles[i].StackGroupId;
+        if ((group != 0 && batch.StackColumns.ContainsKey(group)) || !batch.ShortNeighbors.TryGetValue(i, out List<int>? neighbors))
+        {
+            return false;
+        }
+
+        LayoutLabel label = batch.Labels[i];
+        foreach (int n in neighbors)
+        {
+            int toward = batch.Labels[n].Sequence > label.Sequence ? -1 : 1;
+            if (batch.Placements[n] is not { Row: > 0 } old
+                || old.Row >= LabelLayoutConfig.MaxRows
+                || old.AlongShift * toward <= LabelLayoutConfig.GeometryTolerance
+                || HasPlacedDependents(batch, n))
+            {
+                continue;
+            }
+
+            double shift = (old.Position - label.DefaultPosition).Dot(label.Along);
+            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift + LabelLayoutConfig.GeometryTolerance)
+            {
+                continue;
+            }
+
+            LayoutLabel other = batch.Labels[n];
+            placed.Remove(n);
+            IEnumerable<LabelCandidate> nearSlots = LabelLayoutConfig.UsesHerringbone(label.CharCount)
+                ? LabelCandidates.EnumerateHerringboneCandidates(label, old, old.Row, shift)
+                : [LabelCandidates.CreateColumnCandidate(label, old, old.Row, shift)];
+            foreach (LabelCandidate near in nearSlots)
+            {
+                LabelCandidate far = LabelCandidates.CreateColumnCandidate(other, near, old.Row + 1, (near.Position - other.DefaultPosition).Dot(other.Along));
+                if (near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom || !IsCandidateFree(batch, i, near, placed))
+                {
+                    continue;
+                }
+
+                placed.Add(i, near.Envelope);
+                batch.Placements[i] = near;
+                if (IsCandidateFree(batch, n, far, placed))
+                {
+                    placed.Add(n, far.Envelope);
+                    batch.Placements[n] = far;
+                    int otherGroup = batch.Roles[n].StackGroupId;
+                    if (otherGroup != 0)
+                    {
+                        batch.StackColumns[otherGroup] = new StackColumn(far, far.Row, n);
+                    }
+
+                    RecordColumnPlacement(batch, i, near);
+                    batch.Traces[i].SwappedWith = n;
+                    batch.Traces[n].SwappedWith = i;
+                    return true;
+                }
+
+                placed.Remove(i);
+                batch.Placements[i] = null;
+            }
+
+            placed.Add(n, old.Envelope);
+        }
+
+        return false;
+    }
+
     private static IEnumerable<LabelCandidate> CanSwapNearColumn(LayoutLabel label, LabelCandidate locked) =>
         LabelLayoutConfig.UsesHerringbone(label.CharCount)
             ? LabelCandidates.EnumerateHerringboneCandidates(label, locked, locked.Row)

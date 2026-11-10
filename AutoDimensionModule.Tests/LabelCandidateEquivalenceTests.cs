@@ -28,6 +28,12 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
                 LabelCandidate candidate = candidates[i];
                 int sign = Math.Sign(candidate.AlongShift);
                 double along = candidate.Step == 0 ? 0 : sign * label.Height * (1.25 + (candidate.Step - 1) * 0.5);
+                double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
+                double endRoom = (label.Length - label.Width) / 2 - label.Height * 0.5 - (sign * defaultAlong);
+                if (role.Kind == LabelKind.Fit && candidate.Row == 0 && candidate.Step > 0 && Math.Abs(along) > endRoom + 1e-9)
+                {
+                    along = sign * endRoom; // segment-end slide slot
+                }
                 double row = candidate.Row == 0 ? 0 : candidate.Side * label.Height * (1.25 + (candidate.Row - 1) * 1.5);
                 LabelPoint position = label.DefaultPosition + label.Along * along + label.Normal * row;
                 Assert.True((candidate.Position - position).Length <= 1e-9);
@@ -100,15 +106,23 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
         }
         double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
         double maxFitShift = (label.Length - label.Width) / 2 - label.Height * 0.5;
-        for (int step = 1; step <= 5; step++)
+        foreach (int sign in new[] { -1, 1 })
         {
-            foreach (int sign in new[] { -1, 1 })
+            int last = 0;
+            for (int step = 1; step <= 5; step++)
             {
                 double shift = sign * label.Height * (1.25 + (step - 1) * 0.5);
                 if (role.Kind == LabelKind.LineShort || role.Kind == LabelKind.Fit && Math.Abs(defaultAlong + shift) <= maxFitShift + 1e-9)
                 {
+                    last = step;
                     yield return (0, step, 1, sign);
                 }
+            }
+
+            double room = maxFitShift - (sign * defaultAlong);
+            if (role.Kind == LabelKind.Fit && last == 0 && room > 1e-9)
+            {
+                yield return (0, 1, 1, sign);
             }
         }
         foreach (int side in new[] { 1, -1 })

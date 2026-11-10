@@ -4,7 +4,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelCandidates
 {
-    private readonly record struct Slot(int Row, int Step, int Sign, int Side);
+    // Along: explicit signed shift (segment-end slide of a fitting text); NaN means the step formula.
+    private readonly record struct Slot(int Row, int Step, int Sign, int Side, double Along = double.NaN);
 
     private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OffLine, int Ring, int FarAlong, int RoomTier, double Reach, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, int Row, int Step, string? CandidateKey) : IComparable<SlotScore>
     {
@@ -197,18 +198,25 @@ internal static class LabelCandidates
             double endGap = label.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
             double maxShift = ((label.Length - label.Width) * 0.5) - endGap;
             double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
+            int lastNegative = 0, lastPositive = 0;
             for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
             {
                 double shift = LabelLayoutConfig.CalculateAlongOffset(step, label.Height, label.AlongPitch);
                 if (FitsAlongSegment(defaultAlong, maxShift, -shift))
                 {
                     slots.Add(new Slot(0, step, -1, 1));
+                    lastNegative = step;
                 }
                 if (FitsAlongSegment(defaultAlong, maxShift, shift))
                 {
                     slots.Add(new Slot(0, step, 1, 1));
+                    lastPositive = step;
                 }
             }
+
+            // The first fixed step can overshoot a short segment: slide to its end before leaving the line.
+            AddSegmentEndSlot(slots, label, -1, maxShift + defaultAlong, lastNegative);
+            AddSegmentEndSlot(slots, label, 1, maxShift - defaultAlong, lastPositive);
 
             AddRaisedSlots(slots, AlongDirection.Both, 1);
             AddRaisedSlots(slots, AlongDirection.Both, -1);
@@ -233,6 +241,18 @@ internal static class LabelCandidates
 
         AddRaisedSlots(slots, AlongDirection.Both, -1);
     }
+
+    private static void AddSegmentEndSlot(List<Slot> slots, LayoutLabel label, int sign, double room, int lastStep)
+    {
+        // Only when not even the first step fits: more line slots on every Fit would reorder the whole MRV pass.
+        if (lastStep == 0 && room > LabelLayoutConfig.GeometryTolerance)
+        {
+            slots.Add(new Slot(0, 1, sign, 1, sign * room));
+        }
+    }
+
+    private static double GetSlotAlong(LayoutLabel label, Slot slot) =>
+        double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch) : slot.Along;
 
     private static void CollectEdgeSlots(List<Slot> slots, LabelRole role)
     {
@@ -296,7 +316,7 @@ internal static class LabelCandidates
 
     private static SlotScore CalculatePreference(LayoutLabel label, Slot slot, AlongDirection preferred, LabelRole role, LabelPoint position, int outOfRoom)
     {
-        double alongShift = slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch);
+        double alongShift = GetSlotAlong(label, slot);
         double rowShift = slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.Height, label.RowPitch);
         double offset = Math.Abs(rowShift);
         LabelPoint defaultOffset = label.DefaultPosition - label.Origin;
@@ -370,7 +390,7 @@ internal static class LabelCandidates
 
     private static LabelPoint CalculateSlotPosition(LayoutLabel label, Slot slot)
     {
-        double along = slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch);
+        double along = GetSlotAlong(label, slot);
         return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.Height, label.RowPitch)));
     }
 

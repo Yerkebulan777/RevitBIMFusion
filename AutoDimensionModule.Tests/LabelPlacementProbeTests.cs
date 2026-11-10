@@ -42,8 +42,18 @@ public sealed class LabelPlacementProbeTests
         var label = Label() with { Length = length, Width = width, Height = height };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
         LabelCandidate[] onLine = [.. candidates.Where(candidate => candidate.Row == 0)];
-        Assert.Equal(expectedMaxStep, onLine.Max(candidate => candidate.Step));
-        Assert.Equal(1 + (2 * expectedMaxStep), onLine.Length);
+        double Offset(int step) => step == 0 ? 0 : height * (1.25 + ((step - 1) * 0.5));
+        bool IsStep(LabelCandidate candidate) => Math.Abs(Math.Abs(candidate.AlongShift) - Offset(candidate.Step)) <= 1e-9;
+        double room = ((length - width) / 2) - (0.5 * height);
+        // Too short for the first step, but with room: one slide-to-end slot per side.
+        int ends = expectedMaxStep == 0 && room > 1e-9 ? 2 : 0;
+        Assert.Equal(expectedMaxStep, onLine.Where(IsStep).Max(candidate => candidate.Step));
+        Assert.Equal(1 + (2 * expectedMaxStep) + ends, onLine.Length);
+        Assert.All(onLine.Where(candidate => !IsStep(candidate)), candidate =>
+        {
+            Assert.Equal(room, Math.Abs(candidate.AlongShift), 9);
+            Assert.Equal(1, candidate.Step);
+        });
         Assert.All(onLine.Where(candidate => candidate.Step > 0), candidate =>
             Assert.True(Math.Abs(candidate.AlongShift) + (width / 2) + (0.5 * height) <= (length / 2) + 1e-9));
         Assert.Equal(label.DefaultPosition, Assert.Single(onLine, candidate => candidate.Step == 0).Position);

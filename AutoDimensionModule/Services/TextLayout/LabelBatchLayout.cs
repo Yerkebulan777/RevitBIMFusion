@@ -108,6 +108,8 @@ internal static partial class LabelBatchLayout
         internal readonly Dictionary<int, StackColumn> StackColumns = [];
         internal readonly Dictionary<int, int[]> EdgeAnchors = [];
         internal readonly HashSet<int> ChainEdges = [];
+        // Adjacent short labels outside one stack group (TrySwapNeighbor).
+        internal readonly Dictionary<int, List<int>> ShortNeighbors = [];
         // Статические препятствия метки не меняются за раскладку: результат проверки кешируется по экземпляру кандидата.
         internal readonly Dictionary<LabelCandidate, bool> ObstacleClear = new(SameCandidate.Instance);
         internal long ObstacleHits;
@@ -166,6 +168,18 @@ internal static partial class LabelBatchLayout
                 continue;
             }
 
+            for (int k = 1; k < sequence.Length; k++)
+            {
+                int left = sequence[k - 1], right = sequence[k];
+                int group = batch.Roles[left].StackGroupId;
+                if (!LabelClassifier.FitsOnSegment(batch.Labels[left]) && !LabelClassifier.FitsOnSegment(batch.Labels[right])
+                    && (group == 0 || group != batch.Roles[right].StackGroupId))
+                {
+                    AddShortNeighbor(batch, left, right);
+                    AddShortNeighbor(batch, right, left);
+                }
+            }
+
             batch.ChainEdges.Add(sequence[0]);
             batch.ChainEdges.Add(sequence[^1]);
             if (!LabelClassifier.FitsOnSegment(batch.Labels[sequence[1]]))
@@ -190,6 +204,16 @@ internal static partial class LabelBatchLayout
         }
 
         BuildObstacleIndexes(batch);
+    }
+
+    private static void AddShortNeighbor(Batch batch, int label, int neighbor)
+    {
+        if (!batch.ShortNeighbors.TryGetValue(label, out List<int>? neighbors))
+        {
+            batch.ShortNeighbors[label] = neighbors = [];
+        }
+
+        neighbors.Add(neighbor);
     }
 
     private static void BuildObstacleIndexes(Batch batch)
@@ -671,7 +695,7 @@ internal static partial class LabelBatchLayout
         done[i] = true;
         batch.Traces[i].Rank = batch.Processed++;
         bool followsEdge = TryPlaceMovedEdge(batch, i, out _, out LabelCandidate edge);
-        if (!followsEdge && TrySwapColumn(batch, i, placed))
+        if (!followsEdge && (TrySwapColumn(batch, i, placed) || TrySwapNeighbor(batch, i, placed)))
         {
             return;
         }
