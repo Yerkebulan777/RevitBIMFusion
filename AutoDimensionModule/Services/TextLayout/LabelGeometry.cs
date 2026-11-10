@@ -284,6 +284,39 @@ internal static class LabelGeometry
 
     internal static int CountObstacleHits(LabelQuad frame, IEnumerable<LabelQuad> obstacles) => obstacles.Count(frame.Intersects);
 
+    internal static LabelQuad CreateDimensionLineQuad(double alongMinMm, double alongMaxMm, double perpMm, double dx, double dy, double overhangMm = 0)
+    {
+        double totalHalfLengthMm = ((alongMaxMm - alongMinMm) / 2.0) + overhangMm;
+        double midAlongMm = (alongMinMm + alongMaxMm) / 2.0;
+        LabelPoint center = (new LabelPoint(dx, dy) * UnitManager.MmToFoot(midAlongMm)) + (new LabelPoint(-dy, dx) * UnitManager.MmToFoot(perpMm));
+        return new LabelQuad(center, new LabelPoint(dx, dy), UnitManager.MmToFoot(totalHalfLengthMm), UnitManager.MmToFoot(1.0));
+    }
+
+    internal static int CountDimensionLineHits(int ownChainId, LabelCandidate candidate, IReadOnlyList<ChainDimensionLine>? chainLines)
+    {
+        if (chainLines is null || chainLines.Count == 0)
+        {
+            return 0;
+        }
+
+        int hits = 0;
+        for (int i = 0; i < chainLines.Count; i++)
+        {
+            ChainDimensionLine line = chainLines[i];
+            if (line.ChainId == ownChainId && candidate.Row == 0 && candidate.Side > 0)
+            {
+                continue;
+            }
+
+            if (candidate.Frame.Intersects(line.Frame))
+            {
+                hits++;
+            }
+        }
+
+        return hits;
+    }
+
     internal static bool SegmentsIntersect(LabelPoint firstStart, LabelPoint firstEnd, LabelPoint secondStart, LabelPoint secondEnd)
     {
         if (!XyBox.FromCorners(firstStart.X, firstStart.Y, firstEnd.X, firstEnd.Y).Expand(Tolerance)
