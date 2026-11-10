@@ -293,6 +293,19 @@ internal static partial class LabelBatchLayout
         return true;
     }
 
+    private static bool IsBlockedOnlyByDimensionLines(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
+    {
+        if (IsDimensionLineClear(batch, i, candidate) || !HasNeighborGap(batch, i, candidate) || FindPlacedBlocker(batch, candidate, placed) >= 0)
+        {
+            return false;
+        }
+
+        var boxes = batch.Obstacles[i];
+        var search = new ObstacleClearSearch { Batch = batch, Boxes = boxes, Frame = candidate.Frame, Clear = true };
+        batch.Indexes[boxes].Visit(candidate.Box, ref search);
+        return search.Clear;
+    }
+
     private struct ObstacleClearSearch : PlanXyIndex.IVisitor
     {
         internal Batch Batch;
@@ -804,13 +817,52 @@ internal static partial class LabelBatchLayout
                 {
                     return;
                 }
+
+                // No free line slot and only a dimension line crosses the default: keep the default rather than leave the line.
+                if (IsBlockedOnlyByDimensionLines(batch, i, batch.Defaults[i], placed))
+                {
+                    batch.Placements[i] = batch.Defaults[i];
+                    return;
+                }
             }
 
             if (TryAcceptCandidate(batch, i, candidate, placed))
             {
+                batch.Placements[i] = TightenSegmentEnd(batch, i, candidate, placed);
                 return;
             }
         }
+    }
+
+    // A segment-end slide takes all the room; pull it back to the smallest shift that is still clear.
+    private static LabelCandidate TightenSegmentEnd(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
+    {
+        LayoutLabel label = batch.Labels[i];
+        if (batch.Roles[i].Kind != LabelKind.Fit || candidate.Row != 0 || candidate.Step != 1
+            || Math.Abs(candidate.AlongShift) >= LabelLayoutConfig.CalculateAlongOffset(1, label.Height, label.AlongPitch) - LabelLayoutConfig.GeometryTolerance)
+        {
+            return candidate;
+        }
+
+        // shortcut: bisection assumes one blocked stretch next to the default slot; a gap in the middle is not found.
+        double sign = Math.Sign(candidate.AlongShift), low = 0, high = Math.Abs(candidate.AlongShift);
+        LabelCandidate best = candidate;
+        while (high - low > LabelLayoutConfig.SegmentEndSlidePrecisionHeightFactor * label.Height)
+        {
+            double mid = (low + high) / 2;
+            LabelCandidate probe = LabelCandidates.RebaseCandidate(label, candidate, label.DefaultPosition + (label.Along * (sign * mid)));
+            if (HasNeighborGap(batch, i, probe) && IsCandidateFree(batch, i, probe, placed))
+            {
+                high = mid;
+                best = probe;
+            }
+            else
+            {
+                low = mid;
+            }
+        }
+
+        return best;
     }
 
     private static bool TryPlaceColumnWithFallback(Batch batch, int i, PlanXyIndex placed, LabelCandidate anchor, int startRow, bool preferColumn)

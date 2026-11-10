@@ -39,10 +39,11 @@ public sealed class PlanEvaluationDimensionLineCollisionTests
         var evaluation = new PlanEvaluation(chains, PrepareLabels) { CaptureLayout = true };
 
         // When Chain 2 is at axis 0 (perp = 100 mm), its dimension line crosses Chain 1's text,
-        // so Chain 1's text cannot stay at its default row 0 position.
+        // and the parallel line covers every line slot: with only a dimension line in the way the text keeps its default.
         PlanKey keyColliding = evaluation.EvaluatePlan([0, 1], [0, 0], layout: true);
         LabelCandidate placedWhenColliding = evaluation.LastLayout!.Value.Result.Placements[0]!;
-        Assert.True(placedWhenColliding.HasLeader || placedWhenColliding.Row > 0);
+        Assert.False(placedWhenColliding.HasLeader);
+        Assert.Equal(0, placedWhenColliding.Row);
 
         // When Chain 2 is at axis 1 (perp = 2000 mm), its dimension line is far away,
         // so Chain 1's text stays at default row 0 with no leader.
@@ -50,6 +51,9 @@ public sealed class PlanEvaluationDimensionLineCollisionTests
         LabelCandidate placedWhenClear = evaluation.LastLayout!.Value.Result.Placements[0]!;
         Assert.False(placedWhenClear.HasLeader);
         Assert.Equal(0, placedWhenClear.Row);
+        // The crossing must still cost the plan, so the search prefers placing chain 2 away from the text.
+        Assert.Equal(1, keyColliding.C);
+        Assert.True(keyColliding.CompareTo(keyClear) < 0, $"{keyColliding} vs {keyClear}");
     }
 
     private static ChainFact CreateFact(int id, double perp, params double[] along) =>
