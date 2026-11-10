@@ -165,6 +165,16 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
         _build.Stop();
         _layout.Start();
+        var chainLines = new ChainDimensionLine[chains.Count];
+        for (int m = 0; m < chains.Count; m++)
+        {
+            ChainFact fact = chains[m].Fact;
+            double perpMm = chains[m].AxesMm[axes[m]];
+            double overhangMm = DimensionThresholds.DimensionLineOverhangMm;
+            LabelQuad lineQuad = LabelGeometry.CreateDimensionLineQuad(fact.AlongMinMm, fact.AlongMaxMm, perpMm, fact.Dx, fact.Dy, overhangMm);
+            chainLines[m] = new ChainDimensionLine(m, lineQuad);
+        }
+
         LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.CreateDefaultCandidate)];
         LabelCandidate[] final = snapshots;
         LabelCandidate?[] placements = [];
@@ -172,7 +182,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int unresolved = 0;
         if (layout && labels.Count > 0)
         {
-            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes, abortUnresolved: abortUnresolved, cache: _candidateCache);
+            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes, abortUnresolved: abortUnresolved, cache: _candidateCache, chainLines: chainLines);
             if (result.Truncated)
             {
                 TruncatedLayouts++;
@@ -213,7 +223,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         _layout.Stop();
         LastLabels = labels.Count;
         _conflicts.Start();
-        Func<int, LabelCandidate, int> hits = (i, candidate) => CountObstacleHits(owners[i], candidate.Frame);
+        Func<int, LabelCandidate, int> hits = (i, candidate) =>
+            CountObstacleHits(owners[i], candidate.Frame) + LabelGeometry.CountDimensionLineHits(ownerIndex[i], candidate, chainLines);
         LastConflicts = LabelGeometry.BuildConflictReport(labels, snapshots, final, hits, i => owners[i].Fact.TraceId,
             i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries, traces);
         int conflicts = LastConflicts.Pairs.Length;
