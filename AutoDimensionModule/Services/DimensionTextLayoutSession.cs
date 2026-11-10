@@ -13,12 +13,14 @@ internal sealed class DimensionTextLayoutSession(
     int viewScale,
     PlanHostSnapshot hosts,
     List<TextOutline> placedTextOutlines,
-    bool logLayoutDetail)
+    bool logLayoutDetail,
+    IReadOnlyList<LabelQuad>? existingDimensionLines = null)
 {
     private Document? _document;
 
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
+    private readonly List<ChainDimensionLine> _chainLines = [];
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private TextLayoutPreparation<ElementId>? _preparation;
@@ -148,7 +150,7 @@ internal sealed class DimensionTextLayoutSession(
             }
 
             int placed = _pending.Count;
-            RegisterSegmentLabels(chain.Dimension, chain.TextAxes, layoutSegments, handles);
+            RegisterSegmentLabels(chain.Dimension, chain.TextAxes, layoutSegments, handles, chain.Landed);
             if (chain.Landed is ChainFact landed)
             {
                 calibration.RecordChainComparison(
@@ -196,7 +198,7 @@ internal sealed class DimensionTextLayoutSession(
                     : "Text layout: forecast inputs changed; recalculating.", null);
         }
         (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
-        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, chainLines: _chainLines);
         _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
         return result;
     }
@@ -219,7 +221,7 @@ internal sealed class DimensionTextLayoutSession(
             _pending.ConvertAll(static pending => pending.Label),
             snapshots,
             LabelForecast.BuildCandidates(result.Plans, snapshots),
-            (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames),
+            (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames) + LabelGeometry.CountDimensionLineHits(_pending[i].Label.ChainId, candidate, _chainLines),
             i => traces.TryGetValue(_pending[i].Dimension.Id, out int trace) ? trace : 0,
             i => i < result.Placements.Length && result.Placements[i] is not null,
             i => _pending[i].Obstacles.Entries,
@@ -378,7 +380,7 @@ internal sealed class DimensionTextLayoutSession(
         return $"Moved: {writes}; not placed: {applied.UnresolvedCount}{reasons}.";
     }
 
-    private void RegisterSegmentLabels(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
+    private void RegisterSegmentLabels(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles, ChainFact? landed)
     {
         if (layoutSegments.Count == 0)
         {
@@ -389,6 +391,29 @@ internal sealed class DimensionTextLayoutSession(
         XYZ normal = context.ShiftNormal.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.ShiftNormal.Normalize();
         LabelObstacles obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
+        if (landed is not null)
+        {
+            LabelQuad lineQuad = LabelGeometry.CreateDimensionLineQuad(
+                landed.AlongMinMm,
+                landed.AlongMaxMm,
+                landed.PerpMm,
+                landed.Dx,
+                landed.Dy,
+                DimensionThresholds.DimensionLineOverhangMm);
+            _chainLines.Add(new ChainDimensionLine(chainId, lineQuad));
+        }
+        else if (DimensionCopySourceReader.ReadPlainLine(dimension) is { } line)
+        {
+            double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
+            XYZ mid = (line.Start + line.End) * 0.5;
+            var lineQuad = new LabelQuad(
+                new LabelPoint(mid.X, mid.Y),
+                new LabelPoint(line.Direction.X, line.Direction.Y),
+                (line.Length * 0.5) + overhangFt,
+                UnitManager.MmToFoot(1.0));
+            _chainLines.Add(new ChainDimensionLine(chainId, lineQuad));
+        }
+
         var alongPoint = new LabelPoint(along.X, along.Y);
         List<LabelPoint> textPositions = layoutSegments.ConvertAll(segment => new LabelPoint(segment.TextPosition.X, segment.TextPosition.Y));
 
@@ -451,7 +476,7 @@ internal sealed class DimensionTextLayoutSession(
             return DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ actual)
                 ? new LabelPoint(actual.X, actual.Y)
                 : null;
-        }, (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames));
+        }, (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames) + LabelGeometry.CountDimensionLineHits(_pending[i].Label.ChainId, candidate, _chainLines));
     }
 
     private LabelCandidate? GetOriginalPosition(string key) => _byKey.TryGetValue(key, out PendingText? pending) ? pending.Snapshot : null;
@@ -481,6 +506,13 @@ internal sealed class DimensionTextLayoutSession(
         foreach (TextOutline outline in placedTextOutlines)
         {
             entries.Add(new LabelObstacle(outline.ToQuad(), $"saved dimension text ElementId={outline.DimensionId}"));
+        }
+        if (existingDimensionLines is not null)
+        {
+            foreach (LabelQuad line in existingDimensionLines)
+            {
+                entries.Add(new LabelObstacle(line, "сохранённая размерная линия"));
+            }
         }
         var obstacles = new LabelObstacles(entries);
         _obstacles.Add(key, obstacles);

@@ -174,11 +174,23 @@ public static class PlanDimensionCoordinator
                 }
 
                 IReadOnlyDictionary<long, string> gridNotes;
+                List<PlanWallAxes.Axis> dimensionAxes = ExistingLinearDimensionPolicy.CollectDimensionAxes(view);
+                List<LabelQuad> existingLines = [.. dimensionAxes.Select(static axis =>
+                {
+                    double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
+                    XYZ mid = axis.Start + (axis.Direction * (axis.Length * 0.5));
+                    return new LabelQuad(
+                        new LabelPoint(mid.X, mid.Y),
+                        new LabelPoint(axis.Direction.X, axis.Direction.Y),
+                        (axis.Length * 0.5) + overhangFt,
+                        UnitManager.MmToFoot(1.0));
+                })];
                 var session = new DimensionTextLayoutSession(
                     view.Scale,
                     hosts,
                     lockedOutlines,
-                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation));
+                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
+                    existingDimensionLines: existingLines);
                 DimensionRunContext placementContext;
                 List<PlanWallAxes.Axis> clearance = [];
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
@@ -197,7 +209,6 @@ public static class PlanDimensionCoordinator
                     var references = new DimensionReferenceCounter(view, geometry, hosts, run);
                     List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(
                         view, hosts.CutElevation, algorithm.IsEnabled(DimStep.Planning) ? run.CutZ : null, out clearance);
-                    List<PlanWallAxes.Axis> dimensionAxes = ExistingLinearDimensionPolicy.CollectDimensionAxes(view);
                     var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds)
                     {
                         ShiftObstacles = [.. thickWalls, .. dimensionAxes],
