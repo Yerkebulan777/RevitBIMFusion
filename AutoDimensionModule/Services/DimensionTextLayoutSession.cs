@@ -306,13 +306,25 @@ internal sealed class DimensionTextLayoutSession(
             rejected = $"; rejects{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item =>
             {
                 string blocker = item.Blocker < 0
-                    ? "obstacle " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles.Entries)
+                    ? "obstacle " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles.Entries) + DescribeChainLines(label.ChainId, item.Candidate)
                     : "text " + FormatNumber(item.Blocker);
                 return $"{DescribeSlot(item.Candidate)} {blocker}";
             }));
         }
 
         return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: {place}{neighbors}{swap}; rejected: obstacle {trace.ByObstacle}, text {trace.ByPlaced} (own chain {trace.ByPlaced - trace.ByOtherChain}, other chains {trace.ByOtherChain}), probes {trace.Probes}{rejected}";
+    }
+
+    // Mirrors LabelBatchLayout.IsDimensionLineClear so empty "obstacle" rejects name the blocking line.
+    private string DescribeChainLines(int ownChainId, LabelCandidate candidate)
+    {
+        IEnumerable<string> names = _chainLines
+            .Where(line => !(line.ChainId == ownChainId && candidate.Row == 0 && candidate.Side > 0) && candidate.Frame.Intersects(line.Frame))
+            .Select(line => "dimension line " + (_pending.FirstOrDefault(p => p.Label.ChainId == line.ChainId)?.Dimension.Id.ToString() ?? "chain " + line.ChainId)
+                + (line.ChainId == ownChainId ? " (own)" : string.Empty))
+            .Distinct();
+        string text = string.Join(" / ", names);
+        return text.Length == 0 ? string.Empty : " " + text;
     }
 
     private string FormatNumber(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
