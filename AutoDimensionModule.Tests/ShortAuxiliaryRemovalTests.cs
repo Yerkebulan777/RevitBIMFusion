@@ -2,16 +2,17 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public sealed class RowShortAuxiliaryRemovalTests
+public sealed class ShortAuxiliaryRemovalTests
 {
     private const double DummyLabelWidthFt = 0.5; // ~152.4 mm
 
     [Fact]
-    public void ExtremeGridAtStartOfChainIsPreservedEvenWithShortSegment()
+    public void ExtremeGridAtStartOfChainWithShortSegmentIsRemoved()
     {
         // Grid at 0 mm (extreme), Wall at 100 mm, Wall at 2000 mm
         var witnesses = new[]
@@ -21,17 +22,17 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(2000, 30, isGrid: false),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
-        Assert.Equal([0, 1, 2], kept);
+        Assert.Equal([1, 2], kept);
     }
 
     [Fact]
-    public void ExtremeGridAtEndOfChainIsPreservedEvenWithShortSegment()
+    public void ExtremeGridAtEndOfChainWithShortSegmentIsRemoved()
     {
         // Wall at 0 mm, Wall at 1900 mm, Grid at 2000 mm (extreme)
         var witnesses = new[]
@@ -41,13 +42,83 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(2000, 30, isGrid: true),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1], kept);
+    }
+
+    [Fact]
+    public void ExtremeGridWithLongEdgeSegmentIsPreserved()
+    {
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(1000, 20, isGrid: false),
+            Face(2000, 30, isGrid: false),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
         Assert.Equal([0, 1, 2], kept);
+    }
+
+    [Fact]
+    public void ShortGridsAtBothEndsAreRemoved()
+    {
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(100, 20, isGrid: false),
+            Face(1900, 30, isGrid: false),
+            Face(2000, 40, isGrid: true),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([1, 2], kept);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void RemovedEdgeGridTrimsLineToKeptFace(double direction)
+    {
+        // Грань оси 0 снята: начало линии уходит к 100 - 100 = 0, конец (дальше последней грани) не трогается.
+        var witnesses = new[] { Face(0, 10, isGrid: true), Face(100, 20), Face(2000, 30) };
+        var line = direction > 0
+            ? new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, [])
+            : new DimLine(XYZ.BasisX.Negate(), XYZ.BasisY.Negate(), Ft(-2500), Ft(500), 0, []);
+
+        DimLine trimmed = PlanGridRemoval.TrimToKeptWitnesses(line, XYZ.BasisX, witnesses, [1, 2]);
+
+        double startMm = direction > 0 ? UnitManager.FootToMm(trimmed.AlongMin) : -UnitManager.FootToMm(trimmed.AlongMax);
+        double endMm = direction > 0 ? UnitManager.FootToMm(trimmed.AlongMax) : -UnitManager.FootToMm(trimmed.AlongMin);
+        Assert.Equal(0, startMm, 6);
+        Assert.Equal(2500, endMm, 6);
+    }
+
+    [Fact]
+    public void InteriorRemovalKeepsLineSpan()
+    {
+        var witnesses = new[] { Face(0, 10), Face(100, 20, isGrid: true), Face(2000, 30) };
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, []);
+
+        DimLine trimmed = PlanGridRemoval.TrimToKeptWitnesses(line, XYZ.BasisX, witnesses, [0, 2]);
+
+        Assert.Equal(line.AlongMin, trimmed.AlongMin);
+        Assert.Equal(line.AlongMax, trimmed.AlongMax);
     }
 
     [Fact]
@@ -62,7 +133,7 @@ public sealed class RowShortAuxiliaryRemovalTests
         };
 
         long removedId = 0;
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -85,7 +156,7 @@ public sealed class RowShortAuxiliaryRemovalTests
         };
 
         long removedId = 0;
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -107,7 +178,7 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(3000, 30, isGrid: false),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -129,7 +200,7 @@ public sealed class RowShortAuxiliaryRemovalTests
         };
 
         var removedIds = new List<long>();
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -152,7 +223,7 @@ public sealed class RowShortAuxiliaryRemovalTests
         };
 
         long removedId = 0;
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -176,7 +247,7 @@ public sealed class RowShortAuxiliaryRemovalTests
         };
 
         var removedIds = new List<long>();
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -199,7 +270,7 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(3000, 30, weight: BoundaryWeight.Brickwork),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses, _ => DummyLabelWidthFt, new LabelPoint(1, 0), new LabelPoint(0, 1), null);
 
         Assert.Equal([0, 2, 3], kept);
@@ -215,7 +286,7 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(2000, 30, weight: BoundaryWeight.Brickwork),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -234,7 +305,7 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(2000, 30, weight: BoundaryWeight.Brickwork),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -253,7 +324,7 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(2000, 30, isGrid: false),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -271,7 +342,7 @@ public sealed class RowShortAuxiliaryRemovalTests
             Face(100, 20, isGrid: true),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -279,6 +350,8 @@ public sealed class RowShortAuxiliaryRemovalTests
 
         Assert.Equal([0, 1], kept);
     }
+
+    private static double Ft(double mm) => UnitManager.MmToFoot(mm);
 
     private static WitnessFact Face(double alongMm, long hostId, bool isGrid = false, BoundaryWeight weight = BoundaryWeight.Invisible) =>
         new(alongMm, -100, 100, hostId, isGrid ? WitnessHost.Grid : WitnessHost.Crossing) { Weight = weight };

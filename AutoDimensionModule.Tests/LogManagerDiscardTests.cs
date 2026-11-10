@@ -7,12 +7,6 @@ namespace AutoDimensionModule.Tests;
 [Collection("LogManager")]
 public class LogManagerDiscardTests
 {
-    [Theory]
-    [InlineData(LogLevel.Information)]
-    [InlineData(LogLevel.Warning)]
-    public void ShutdownAndDiscardIfCleanKeepsFile(LogLevel level) =>
-        WithTaskLog(level, LogManager.ShutdownAndDiscardIfClean, Assert.True);
-
     [Fact]
     public void ShutdownDoesNotDeleteEvenWhenClean() =>
         WithTaskLog(LogLevel.Information, LogManager.Shutdown, Assert.True);

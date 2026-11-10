@@ -1,4 +1,4 @@
-using Autodesk.Revit.DB;
+﻿using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
@@ -302,11 +302,12 @@ internal static class DimensionPlacement
         return any;
     }
 
-    internal static int RemoveRowShortAuxiliaryReferences(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    internal static int RemoveShortAuxiliaryReferences(DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines)
     {
         int totalRemoved = 0;
-        foreach (DimLine line in perimeterLines.Concat(roomLines))
+        foreach ((List<DimLine> lines, int index) in perimeterLines.Select((_, i) => (perimeterLines, i)).Concat(roomLines.Select((_, i) => (roomLines, i))))
         {
+            DimLine line = lines[index];
             if (!context.Prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? prepared)
                 || prepared.Faces.Count <= 2
                 || !prepared.Faces.Any(static face => face.Weight == BoundaryWeight.Auxiliary)
@@ -329,7 +330,7 @@ internal static class DimensionPlacement
                 witnesses[i] = DimLineMeasurement.CreateWitnessFact(face.Corners, alongXyz, normalXyz, face.HostId, face.Host) with { Weight = face.Weight };
             }
 
-            int[] keptIndices = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+            int[] keptIndices = PlanGridRemoval.FilterShortAuxiliaryIndices(
                 witnesses,
                 lengthFt =>
                 {
@@ -341,12 +342,13 @@ internal static class DimensionPlacement
                 removed =>
                 {
                     totalRemoved++;
-                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: Auxiliary borders RowShort segment");
+                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: Auxiliary borders short segment");
                 });
 
             if (keptIndices.Length != prepared.Faces.Count)
             {
                 context.Prepared[line.TraceId] = prepared with { Faces = [.. keptIndices.Select(i => prepared.Faces[i])] };
+                lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices);
             }
         }
 

@@ -190,7 +190,4 @@ public static class LogManager
     }
 
 
-    public static void ShutdownAndDiscardIfClean() => Shutdown();
-
-
 }

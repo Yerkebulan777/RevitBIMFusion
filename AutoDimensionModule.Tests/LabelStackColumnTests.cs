@@ -381,6 +381,22 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
+    public void OnlyNextColumnRowOutranksOwnInRoomSlots()
+    {
+        LayoutLabel label = Short(0, 0, 0, charCount: 3);
+        LabelCandidate locked = LabelCandidates.CreateDefaultCandidate(label) with { Row = 1, AlongShift = 2 };
+        List<LabelCandidate> column = [.. Enumerable.Range(2, 4).Select(row => LabelCandidates.CreateColumnCandidate(label, locked, row))];
+        LabelCandidate ownNear = LabelCandidates.CreateDefaultCandidate(label) with { Row = 1, CandidateKey = "own" };
+        LabelCandidate ownOutside = ownNear with { Row = 2, OutOfRoom = 1, CandidateKey = "out" };
+
+        LabelCandidate[] order = [.. LabelBatchLayout.PrioritizeInRoomCandidates(column, [ownNear, ownOutside])];
+
+        Assert.Equal([2, 1, 3, 4, 5, 2], order.Select(candidate => candidate.Row));
+        Assert.Same(ownNear, order[1]);
+        Assert.Same(ownOutside, order[^1]);
+    }
+
+    [Fact]
     public void BlockedEdgeColumnKeepsNeighborUnresolved()
     {
         LayoutLabel[] chain =

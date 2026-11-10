@@ -24,7 +24,7 @@ internal static class ReferenceLedger
 
     private readonly record struct SegmentCandidate(int Chain, int Start, int End);
 
-    private const double TrimTailMm = 100;
+    internal const double TrimTailMm = 100;
     private const double MinimumComparableOverlapMm = 30;
 
     internal static bool IsShortenedBelowMinimum(double originalLength, double retainedLength)

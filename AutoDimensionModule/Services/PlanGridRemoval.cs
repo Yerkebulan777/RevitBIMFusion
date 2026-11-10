@@ -1,4 +1,5 @@
-using System.Globalization;
+﻿using System.Globalization;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
@@ -189,7 +190,7 @@ internal static class PlanGridRemoval
         return UnitManager.FootToMm(sum);
     }
 
-    internal static int[] FilterRowShortAuxiliaryIndices(
+    internal static int[] FilterShortAuxiliaryIndices(
         IReadOnlyList<WitnessFact> witnesses,
         Func<double, double> getLabelWidthFt,
         LabelPoint alongPoint,
@@ -246,7 +247,8 @@ internal static class PlanGridRemoval
                 }
 
                 // Решает вес грани, а не элемента: грани Auxiliary одного элемента снимаются вместе,
-                // поэтому они остаются, если одна из них — край цепочки. Грани с другим весом не трогаются.
+                // поэтому они остаются, пока одна из них — край цепочки (край-ось может сняться ниже, тогда грань снимется на следующем проходе).
+                // Грани с другим весом не трогаются.
                 if (IsAuxiliaryOf(witness.HostId, order[0]) || IsAuxiliaryOf(witness.HostId, order[^1]))
                 {
                     continue;
@@ -257,11 +259,43 @@ internal static class PlanGridRemoval
                 changed = true;
                 break;
             }
+
+            // Крайняя ось у короткого крайнего сегмента снимается, цепочка заканчивается на соседней грани.
+            // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (EffectiveWeight).
+            changed = changed || TryRemoveEdgeGrid(order[0], roles[0]) || TryRemoveEdgeGrid(order[^1], roles[^1]);
         } while (changed);
 
         return [.. kept];
 
+        bool TryRemoveEdgeGrid(int edge, LabelRole role)
+        {
+            if (witnesses[edge].Host != WitnessHost.Grid || role.Kind == LabelKind.Fit)
+            {
+                return false;
+            }
+
+            onRemoved?.Invoke(witnesses[edge]);
+            kept.Remove(edge);
+            return true;
+        }
+
         bool IsAuxiliaryOf(long hostId, int index) => witnesses[index].HostId == hostId && IsAuxiliary(witnesses[index]);
+    }
+
+    // Снятая крайняя грань укорачивает линию так же, как TrimToRetainedReferences при создании, чтобы планировка видела реальную длину.
+    // shortcut: EnteredRooms не пересчитываются (нужны контуры помещений), если подсчёт по помещениям начнёт врать — пересчитать здесь.
+    internal static DimLine TrimToKeptWitnesses(DimLine line, XYZ along, IReadOnlyList<WitnessFact> witnesses, int[] kept)
+    {
+        double allMin = witnesses.Min(static witness => witness.AlongMm);
+        double allMax = witnesses.Max(static witness => witness.AlongMm);
+        double keptMin = kept.Min(i => witnesses[i].AlongMm);
+        double keptMax = kept.Max(i => witnesses[i].AlongMm);
+        double sign = line.Direction.DotProduct(along) < 0 ? -1 : 1;
+        double start = keptMin - allMin > DimensionThresholds.CornerJoinMm ? keptMin - ReferenceLedger.TrimTailMm : double.NegativeInfinity;
+        double end = allMax - keptMax > DimensionThresholds.CornerJoinMm ? keptMax + ReferenceLedger.TrimTailMm : double.PositiveInfinity;
+        double lineStart = UnitManager.MmToFoot(sign > 0 ? start : -end);
+        double lineEnd = UnitManager.MmToFoot(sign > 0 ? end : -start);
+        return line with { AlongMin = Math.Max(line.AlongMin, lineStart), AlongMax = Math.Min(line.AlongMax, lineEnd) };
     }
 
     private static bool IsAuxiliary(WitnessFact witness) => witness.EffectiveWeight == BoundaryWeight.Auxiliary;

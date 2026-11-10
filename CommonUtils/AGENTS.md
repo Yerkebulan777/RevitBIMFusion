@@ -7,4 +7,4 @@ Revit-free: логи, файлы, диагностика.
 - Файлы: `FileCleaner` — best-effort, команду не валит; `FileValidator.VerifyFileWithRetry`; `OutputFreshness`.
 - Markdown: `MarkdownTable` — строки с экранированием `\|` (экспорт DATA и отчёт `DimensionBatch`).
 - Ошибки: `ErrorFormatter` — `{path}: {category} — {reason}`.
-- Логи: `LogManager`, `AppLogger`, `LoggerFactory`; путь лога — [корень](../AGENTS.md#projects). `LogManager.MinimumLevel` — порог записи (по умолчанию `Information`: INF/WRN/ERR/FTL; опустить до `Debug`, чтобы писать DBG). `Shutdown` сохраняет лог и сбрасывает порог; `ShutdownAndDiscardIfClean` — совместимый алиас.
+- Логи: `LogManager`, `AppLogger`, `LoggerFactory`; путь лога — [корень](../AGENTS.md#projects). `LogManager.MinimumLevel` — порог записи (по умолчанию `Information`: INF/WRN/ERR/FTL; опустить до `Debug`, чтобы писать DBG). `Shutdown` сохраняет лог и сбрасывает порог.

@@ -955,9 +955,13 @@ internal static partial class LabelBatchLayout
         }
     }
 
-    private static IEnumerable<LabelCandidate> PrioritizeInRoomCandidates(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
+    internal static IEnumerable<LabelCandidate> PrioritizeInRoomCandidates(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
     {
-        foreach (LabelCandidate candidate in EnumerateColumnCandidatesByRoom(column, outside: false))
+        // Only the row right above the stack outranks own slots; a blocked column must not push the label to a far row.
+        int nextRow = column.Count == 0 ? 0 : column.Min(candidate => candidate.Row);
+        List<LabelCandidate> near = [.. column.Where(candidate => candidate.Row == nextRow)];
+        List<LabelCandidate> far = [.. column.Where(candidate => candidate.Row != nextRow)];
+        foreach (LabelCandidate candidate in EnumerateColumnCandidatesByRoom(near, outside: false))
         {
             yield return candidate;
         }
@@ -968,7 +972,7 @@ internal static partial class LabelBatchLayout
             if (!outside && candidate.OutOfRoom != 0)
             {
                 outside = true;
-                foreach (LabelCandidate stacked in EnumerateColumnCandidatesByRoom(column, outside: true))
+                foreach (LabelCandidate stacked in EnumerateRestOfColumn(near, far))
                 {
                     yield return stacked;
                 }
@@ -979,12 +983,17 @@ internal static partial class LabelBatchLayout
 
         if (!outside)
         {
-            foreach (LabelCandidate stacked in EnumerateColumnCandidatesByRoom(column, outside: true))
+            foreach (LabelCandidate stacked in EnumerateRestOfColumn(near, far))
             {
                 yield return stacked;
             }
         }
     }
+
+    private static IEnumerable<LabelCandidate> EnumerateRestOfColumn(List<LabelCandidate> near, List<LabelCandidate> far) =>
+        EnumerateColumnCandidatesByRoom(far, outside: false)
+            .Concat(EnumerateColumnCandidatesByRoom(near, outside: true))
+            .Concat(EnumerateColumnCandidatesByRoom(far, outside: true));
 
     private static IEnumerable<LabelCandidate> EnumerateColumnCandidatesByRoom(List<LabelCandidate> column, bool outside)
     {
