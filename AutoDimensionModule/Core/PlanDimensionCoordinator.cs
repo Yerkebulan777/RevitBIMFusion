@@ -179,11 +179,11 @@ public static class PlanDimensionCoordinator
                 {
                     double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
                     XYZ mid = axis.Start + (axis.Direction * (axis.Length * 0.5));
-                    return new LabelQuad(
+                    return LabelGeometry.CreateDimensionLineQuad(
                         new LabelPoint(mid.X, mid.Y),
                         new LabelPoint(axis.Direction.X, axis.Direction.Y),
-                        (axis.Length * 0.5) + overhangFt,
-                        UnitManager.MmToFoot(1.0));
+                        axis.Length * 0.5,
+                        overhangFt);
                 })];
                 var session = new DimensionTextLayoutSession(
                     view.Scale,

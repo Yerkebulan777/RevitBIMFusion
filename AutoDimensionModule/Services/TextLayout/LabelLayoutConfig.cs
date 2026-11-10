@@ -34,6 +34,8 @@ internal static class LabelLayoutConfig
 
     internal const double DenseSpacingWidthFactor = 0.5;
 
+    internal const double DimensionLineHalfThicknessMm = 1.0;
+
     internal const int DenseCharCount = 2;
 
     internal const int HerringboneMinCharCount = 3;

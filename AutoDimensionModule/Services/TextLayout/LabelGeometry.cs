@@ -289,8 +289,11 @@ internal static class LabelGeometry
         double totalHalfLengthMm = ((alongMaxMm - alongMinMm) / 2.0) + overhangMm;
         double midAlongMm = (alongMinMm + alongMaxMm) / 2.0;
         LabelPoint center = (new LabelPoint(dx, dy) * UnitManager.MmToFoot(midAlongMm)) + (new LabelPoint(-dy, dx) * UnitManager.MmToFoot(perpMm));
-        return new LabelQuad(center, new LabelPoint(dx, dy), UnitManager.MmToFoot(totalHalfLengthMm), UnitManager.MmToFoot(1.0));
+        return new LabelQuad(center, new LabelPoint(dx, dy), UnitManager.MmToFoot(totalHalfLengthMm), UnitManager.MmToFoot(LabelLayoutConfig.DimensionLineHalfThicknessMm));
     }
+
+    internal static LabelQuad CreateDimensionLineQuad(LabelPoint mid, LabelPoint direction, double halfLengthFt, double overhangFt = 0) =>
+        new(mid, direction, halfLengthFt + overhangFt, UnitManager.MmToFoot(LabelLayoutConfig.DimensionLineHalfThicknessMm));
 
     internal static int CountDimensionLineHits(int ownChainId, LabelCandidate candidate, IReadOnlyList<ChainDimensionLine>? chainLines)
     {

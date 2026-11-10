@@ -264,5 +264,22 @@ public sealed class LabelGeometryTests
         LabelCandidate row1Candidate = candidate with { Row = 1 };
         int ownRow1Hits = LabelGeometry.CountDimensionLineHits(0, row1Candidate, [ownLine]);
         Assert.Equal(1, ownRow1Hits);
+
+        LabelCandidate row0NegativeSideCandidate = candidate with { Side = -1 };
+        int ownRow0NegativeSideHits = LabelGeometry.CountDimensionLineHits(0, row0NegativeSideCandidate, [ownLine]);
+        Assert.Equal(1, ownRow0NegativeSideHits);
+    }
+
+    [Fact]
+    public void CreateDimensionLineQuadFromMidAndDirectionComputesExpectedQuad()
+    {
+        var mid = new LabelPoint(5, 10);
+        var dir = new LabelPoint(1, 0);
+        LabelQuad quad = LabelGeometry.CreateDimensionLineQuad(mid, dir, halfLengthFt: 2.0, overhangFt: 0.5);
+
+        Assert.Equal(mid, quad.Center);
+        Assert.Equal(dir, quad.Axis);
+        Assert.Equal(2.5, quad.HalfWidth);
+        Assert.Equal(UnitManager.MmToFoot(LabelLayoutConfig.DimensionLineHalfThicknessMm), quad.HalfHeight);
     }
 }

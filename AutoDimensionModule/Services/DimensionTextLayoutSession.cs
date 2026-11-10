@@ -406,11 +406,11 @@ internal sealed class DimensionTextLayoutSession(
         {
             double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
             XYZ mid = (line.Start + line.End) * 0.5;
-            var lineQuad = new LabelQuad(
+            LabelQuad lineQuad = LabelGeometry.CreateDimensionLineQuad(
                 new LabelPoint(mid.X, mid.Y),
                 new LabelPoint(line.Direction.X, line.Direction.Y),
-                (line.Length * 0.5) + overhangFt,
-                UnitManager.MmToFoot(1.0));
+                line.Length * 0.5,
+                overhangFt);
             _chainLines.Add(new ChainDimensionLine(chainId, lineQuad));
         }
 
