@@ -22,7 +22,7 @@ public class DimensionReferenceDensityTests
         return along;
     }
 
-    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.CalculateSpacingMm(Faces(segmentsMm));
+    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.MeasureSpacing(Faces(segmentsMm)).StepMm;
 
     private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
 
@@ -176,13 +176,13 @@ public class DimensionReferenceDensityTests
     [Fact]
     public void OrderOfFacesDoesNotMatter() =>
         Assert.Equal(
-            DimensionReferenceDensity.CalculateSpacingMm([0, 5000, 5100, 5200, 5300, 10000]),
-            DimensionReferenceDensity.CalculateSpacingMm([5200, 10000, 0, 5300, 5100, 5000]));
+            DimensionReferenceDensity.MeasureSpacing([0, 5000, 5100, 5200, 5300, 10000]).StepMm,
+            DimensionReferenceDensity.MeasureSpacing([5200, 10000, 0, 5300, 5100, 5000]).StepMm);
 
     [Fact]
     public void CoincidentFacesAreZeroSegments()
     {
-        Assert.Equal(0, DimensionReferenceDensity.CalculateSpacingMm([0, 0, 0, 0]));
+        Assert.Equal(0, DimensionReferenceDensity.MeasureSpacing([0, 0, 0, 0]).StepMm);
         Assert.Equal(3, CrowdedAt([0, 0, 0, 0]));
     }
 

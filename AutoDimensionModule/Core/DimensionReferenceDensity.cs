@@ -60,8 +60,6 @@ internal static class DimensionReferenceDensity
 
     internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm, DimensionThresholds.CriticalDensityStepMm);
 
-    internal static double CalculateSpacingMm(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm).StepMm;
-
     internal static string FormatMm(double stepMm)
         => double.IsPositiveInfinity(stepMm) ? "∞" : stepMm.ToString("0", CultureInfo.InvariantCulture);
 }
