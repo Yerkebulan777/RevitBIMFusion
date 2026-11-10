@@ -151,6 +151,8 @@ internal sealed record LabelApplyComponentResult(
 
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
 
+internal readonly record struct ChainDimensionLine(int ChainId, LabelQuad Frame);
+
 internal readonly record struct LabelObstacle(LabelQuad Frame, string Source);
 
 internal sealed class LabelObstacles

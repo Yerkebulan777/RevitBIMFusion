@@ -89,10 +89,11 @@ internal static partial class LabelBatchLayout
         }
     }
 
-    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, LabelRole[] roles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> indexes, CandidateCache? cache)
+    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, LabelRole[] roles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> indexes, CandidateCache? cache, IReadOnlyList<ChainDimensionLine>? chainLines = null)
     {
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
         internal readonly IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles = obstacles;
+        internal readonly IReadOnlyList<ChainDimensionLine>? ChainLines = chainLines;
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal readonly LabelRole[] Roles = roles;
@@ -131,7 +132,14 @@ internal static partial class LabelBatchLayout
         }
     }
 
-    internal static LabelLayoutResult ArrangeLabels(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null, bool reuseFreeCounts = true, int abortUnresolved = int.MaxValue, CandidateCache? cache = null)
+    internal static LabelLayoutResult ArrangeLabels(
+        IReadOnlyList<LayoutLabel> labels,
+        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles,
+        Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null,
+        bool reuseFreeCounts = true,
+        int abortUnresolved = int.MaxValue,
+        CandidateCache? cache = null,
+        IReadOnlyList<ChainDimensionLine>? chainLines = null)
     {
         if (labels.Count == 0)
         {
@@ -140,7 +148,7 @@ internal static partial class LabelBatchLayout
 
         LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
         LayoutLabel[] released = [.. labels.Select((label, i) => roles[i].IgnoresRoom ? label with { StaysInRoom = LayoutLabel.AnyPoint } : label)];
-        var batch = new Batch(released, obstacles, roles, indexes ?? [], cache);
+        var batch = new Batch(released, obstacles, roles, indexes ?? [], cache, chainLines);
         PrepareBatch(batch);
         bool truncated = ArrangeBatch(batch, reuseFreeCounts, abortUnresolved);
         return truncated
@@ -213,18 +221,52 @@ internal static partial class LabelBatchLayout
         }
 
         var boxes = batch.Obstacles[labelIndex];
+        bool clear;
         if (batch.Cache is { } cache && cache.TryGetObstacleClear(candidate, boxes, out bool cachedClear, out int cachedHits))
         {
             batch.ObstacleHits += cachedHits;
-            batch.ObstacleClear[candidate] = cachedClear;
-            return cachedClear;
+            clear = cachedClear;
+        }
+        else
+        {
+            var search = new ObstacleClearSearch { Batch = batch, Boxes = boxes, Frame = candidate.Frame, Clear = true };
+            batch.Indexes[boxes].Visit(candidate.Box, ref search);
+            clear = search.Clear;
+            batch.Cache?.SetObstacleClear(candidate, boxes, search.Clear, search.Clear ? 0 : 1);
         }
 
-        var search = new ObstacleClearSearch { Batch = batch, Boxes = boxes, Frame = candidate.Frame, Clear = true };
-        batch.Indexes[boxes].Visit(candidate.Box, ref search);
-        batch.ObstacleClear[candidate] = search.Clear;
-        batch.Cache?.SetObstacleClear(candidate, boxes, search.Clear, search.Clear ? 0 : 1);
-        return search.Clear;
+        if (clear && !IsDimensionLineClear(batch, labelIndex, candidate))
+        {
+            clear = false;
+        }
+
+        batch.ObstacleClear[candidate] = clear;
+        return clear;
+    }
+
+    private static bool IsDimensionLineClear(Batch batch, int labelIndex, LabelCandidate candidate)
+    {
+        if (batch.ChainLines is null || batch.ChainLines.Count == 0)
+        {
+            return true;
+        }
+
+        int ownChainId = batch.Labels[labelIndex].ChainId;
+        for (int i = 0; i < batch.ChainLines.Count; i++)
+        {
+            ChainDimensionLine line = batch.ChainLines[i];
+            if (line.ChainId == ownChainId && candidate.Row == 0 && candidate.Side > 0)
+            {
+                continue;
+            }
+
+            if (candidate.Frame.Intersects(line.Frame))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private struct ObstacleClearSearch : PlanXyIndex.IVisitor
