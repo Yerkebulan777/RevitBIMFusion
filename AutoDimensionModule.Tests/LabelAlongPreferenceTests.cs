@@ -152,7 +152,11 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(AlongDirection.Negative, roles[first].AlongPreference);
         Assert.Equal(expected, roles[first + 1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[first + 2].AlongPreference);
-        Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
+        // Neighbours with one direction stack even with different digit counts (189 over 50).
+        int stacked = groupInFirstHalf ? first : first + 1;
+        Assert.True(roles[stacked].StackGroupId > 0);
+        Assert.Equal(roles[stacked].StackGroupId, roles[stacked + 1].StackGroupId);
+        Assert.Equal(0, roles[groupInFirstHalf ? first + 2 : first].StackGroupId);
     }
 
     [Theory]

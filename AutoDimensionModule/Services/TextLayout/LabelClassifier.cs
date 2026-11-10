@@ -194,6 +194,7 @@ internal static class LabelClassifier
         while (group.Contains(pos)
             && pos != (step > 0 ? group.Last - 1 : group.First)
             && Math.Abs(pos - edgePos) <= LabelLayoutConfig.MaxRows
+            && HaveSameCharacterCount(labels[order[pos - step]], labels[order[pos]])
             && CanStackLabels(labels[order[pos - step]], labels[order[pos]]))
         {
             pos += step;
@@ -246,7 +247,7 @@ internal static class LabelClassifier
         HaveSameCharacterCount(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueTolerance;
 
     private static bool CanStackLabels(LayoutLabel near, LayoutLabel label) =>
-        HaveSameCharacterCount(near, label)
+        near.CharCount > 0 && label.CharCount > 0
         && (label.CharCount >= LabelLayoutConfig.DenseCharCount
             || Math.Abs((label.Origin - near.Origin).Dot(label.Along)) <= LabelLayoutConfig.DenseSpacingWidthFactor * label.Width);
 
