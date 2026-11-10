@@ -127,7 +127,7 @@ internal static class PlanGridRemoval
                 {
                     continue;
                 }
-                BoundaryWeight weight = witness.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : witness.Weight.NormalizeUnknown();
+                BoundaryWeight weight = witness.EffectiveWeight;
                 bool removable = weight.CanRemoveForTextLayout();
                 if (!removable || !IsLowerPriorityEnd(chain, witness.AlongMm, weight))
                 {
@@ -160,7 +160,7 @@ internal static class PlanGridRemoval
                 double oppositeAlong = 2 * midpoint - alongMm;
                 foreach (WitnessFact opposite in chains[chain].Fact.Witnesses)
                 {
-                    BoundaryWeight oppositeWeight = opposite.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : opposite.Weight.NormalizeUnknown();
+                    BoundaryWeight oppositeWeight = opposite.EffectiveWeight;
                     double gap = Math.Abs(opposite.AlongMm - oppositeAlong);
                     if (gap <= toleranceMm && (int)weight > (int)oppositeWeight)
                     {
@@ -189,24 +189,19 @@ internal static class PlanGridRemoval
         return UnitManager.FootToMm(sum);
     }
 
-    internal static int[] FilterRowShortGridIndices(
+    internal static int[] FilterRowShortAuxiliaryIndices(
         IReadOnlyList<WitnessFact> witnesses,
         Func<double, double> getLabelWidthFt,
         LabelPoint alongPoint,
         LabelPoint normalPoint,
-        Action<long>? onGridRemoved = null)
+        Action<WitnessFact>? onRemoved = null)
     {
-        if (witnesses.Count <= 2 || !witnesses.Any(static w => w.Host == WitnessHost.Grid))
-        {
-            return [.. Enumerable.Range(0, witnesses.Count)];
-        }
-
         var kept = new List<int>(Enumerable.Range(0, witnesses.Count));
         bool changed;
         do
         {
             changed = false;
-            if (kept.Count <= 2 || !kept.Any(i => witnesses[i].Host == WitnessHost.Grid))
+            if (kept.Count <= 2 || !kept.Any(i => IsAuxiliary(witnesses[i])))
             {
                 break;
             }
@@ -244,26 +239,32 @@ internal static class PlanGridRemoval
 
             for (int p = 1; p < order.Length - 1; p++)
             {
-                int witnessIndex = order[p];
-                if (witnesses[witnessIndex].Host != WitnessHost.Grid)
+                WitnessFact witness = witnesses[order[p]];
+                if (!IsAuxiliary(witness) || (roles[p - 1].Kind == LabelKind.Fit && roles[p].Kind == LabelKind.Fit))
                 {
                     continue;
                 }
 
-                bool leftShort = roles[p - 1].Kind != LabelKind.Fit;
-                bool rightShort = roles[p].Kind != LabelKind.Fit;
-                if (leftShort || rightShort)
+                // Решает вес грани, а не элемента: грани Auxiliary одного элемента снимаются вместе,
+                // поэтому они остаются, если одна из них — край цепочки. Грани с другим весом не трогаются.
+                if (IsAuxiliaryOf(witness.HostId, order[0]) || IsAuxiliaryOf(witness.HostId, order[^1]))
                 {
-                    onGridRemoved?.Invoke(witnesses[witnessIndex].HostId);
-                    kept.Remove(witnessIndex);
-                    changed = true;
-                    break;
+                    continue;
                 }
+
+                onRemoved?.Invoke(witness);
+                kept.RemoveAll(i => IsAuxiliaryOf(witness.HostId, i));
+                changed = true;
+                break;
             }
         } while (changed);
 
         return [.. kept];
+
+        bool IsAuxiliaryOf(long hostId, int index) => witnesses[index].HostId == hostId && IsAuxiliary(witnesses[index]);
     }
+
+    private static bool IsAuxiliary(WitnessFact witness) => witness.EffectiveWeight == BoundaryWeight.Auxiliary;
 
     private static string Format(double value) => value.ToString("0.#########", CultureInfo.InvariantCulture);
 }

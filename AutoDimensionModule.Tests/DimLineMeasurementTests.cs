@@ -51,6 +51,8 @@ public sealed class DimLineMeasurementTests
         DimLine measured = counter.MeasureAndScoreLine(line);
 
         Assert.Collection(measured.ReferenceAlongFt, value => Assert.Equal(12, value, 10), value => Assert.Equal(12.1, value, 10));
+        // Владельцы граней сортируются вместе с позициями.
+        Assert.Equal([1L, 2L], measured.ReferenceOwners.Select(static owner => owner.HostId));
         Assert.Equal(30, measured.Score!.Value.DensityStepMm);
         Assert.Equal(1, measured.Score.Value.CrowdedCount);
         Assert.Contains(measured.ReferenceFaces, face => face.HostId == 1 && Math.Abs(face.Z - 4) < 1e-10);

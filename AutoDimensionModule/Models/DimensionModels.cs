@@ -56,6 +56,9 @@ internal sealed record DimLine(
 
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
 
+    // Элемент и вес каждой грани из ReferenceAlongFt в том же порядке; пусто, если неизвестны.
+    internal IReadOnlyList<FaceDuplicates.Owner> ReferenceOwners { get; init; } = [];
+
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
     internal string? Oppose { get; init; }

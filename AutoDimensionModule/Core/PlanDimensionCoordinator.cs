@@ -286,7 +286,7 @@ public static class PlanDimensionCoordinator
                 {
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
                 }
-                DimensionPlacement.RemoveRowShortGridReferences(placementContext, perimeterLines, roomLines);
+                DimensionPlacement.RemoveRowShortAuxiliaryReferences(placementContext, perimeterLines, roomLines);
                 PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {

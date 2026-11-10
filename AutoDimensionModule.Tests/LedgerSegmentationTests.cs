@@ -49,7 +49,9 @@ public sealed class LedgerSegmentationTests
         witnesses[edge] = witnesses[edge] with { Host = WitnessHost.Crossing, HostId = 42, CrossesLine = true };
         witnesses[1] = witnesses[1] with { Host = WitnessHost.Crossing, HostId = 42 };
         first = first with { Witnesses = witnesses };
-        ChainFact[] chains = [first, Chain(1, 500, 1, end ? [800, 1000] : [0, 200]) with { IsPerimeter = true }];
+        ChainFact other = Chain(1, 500, 1, end ? [800, 1000] : [0, 200]) with { IsPerimeter = true };
+        // Та же стена 42 на второй линии.
+        ChainFact[] chains = [first, other with { Witnesses = [.. other.Witnesses.Select(witness => witness with { HostId = 42 })] }];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
         Assert.Equal(end ? [0, 1] : [1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
         Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 1).References);
@@ -59,7 +61,7 @@ public sealed class LedgerSegmentationTests
     {
         ChainFact first = Chain(0, 0, 0, 0, 1000, 2000, 3000);
         WitnessFact[] faces = [.. first.Witnesses];
-        faces[2] = faces[2] with { Host = WitnessHost.Crossing, HostId = 42, CrossesLine = true };
+        faces[2] = faces[2] with { Host = WitnessHost.Crossing, CrossesLine = true };
         first = first with { Witnesses = faces };
         ChainFact[] chains = [first, Chain(1, 500, 1, 1000, 2000, 3000)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
@@ -75,7 +77,7 @@ public sealed class LedgerSegmentationTests
         ChainFact first = Chain(0, 0, 0, 0, 1000, 2000, 3000);
         WitnessFact[] faces = [.. first.Witnesses];
         int end = reverse ? 3 : 0;
-        faces[end] = faces[end] with { Host = WitnessHost.Crossing, HostId = 42, CrossesLine = true };
+        faces[end] = faces[end] with { Host = WitnessHost.Crossing, CrossesLine = true };
         first = first with { Witnesses = faces };
         ChainFact[] chains = [first,
             Chain(1, 500, 1, reverse ? [2000, 3000] : [0, 1000]),
@@ -436,6 +438,21 @@ public sealed class LedgerSegmentationTests
         AssertCoverageAndNoDuplicates(chains, plan);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void HigherWeightEndpointsKeepSegmentWithoutQualityCompetition(int heavier)
+    {
+        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 1, 0, 1000)];
+        int lighter = 1 - heavier;
+        chains[lighter] = chains[lighter] with { Witnesses = [.. chains[lighter].Witnesses.Select(witness => witness with { Weight = BoundaryWeight.Auxiliary })] };
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score,
+            _ => throw new InvalidOperationException("Weight priority must not enter quality competition."));
+        Assert.Equal(heavier, Assert.Single(plan.Pieces).Chain);
+        Assert.Equal(0, plan.QualityEvaluations);
+        AssertCoverageAndNoDuplicates(chains, plan);
+    }
+
     [Fact]
     public void EndpointConflictComparesRawScoreLoserOutsideThePrimaryBand()
     {
@@ -607,8 +624,11 @@ public sealed class LedgerSegmentationTests
             && Math.Abs(first.First - other.First) < 30 && Math.Abs(first.Last - other.Last) < 30;
     }
 
+    // Элемент — позиция, округлённая до 100 мм: тесты сдвигают одну и ту же грань на десятки мм вокруг круглой позиции.
+    private static long SameElement(double alongMm) => (long)Math.Round(alongMm / 100);
+
     private static ChainFact Chain(int id, double perp, double center, params double[] positions) =>
-        new(id, false, 1, 0, perp, [.. positions.Select(x => new WitnessFact(x, -100, 100, (long)x, WitnessHost.Along))],
+        new(id, false, 1, 0, perp, [.. positions.Select(x => new WitnessFact(x, -100, 100, SameElement(x), WitnessHost.Along) { Weight = BoundaryWeight.Brickwork })],
             [], 3000, string.Empty, 0, Score: new DimLineScore(0.5, 0.5, 1000) { MeanDensity = center })
         { ShiftNormal = new LabelPoint(0, 1) };
 }

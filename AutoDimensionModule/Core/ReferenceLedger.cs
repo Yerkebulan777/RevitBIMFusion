@@ -100,7 +100,7 @@ internal static class ReferenceLedger
                     (LedgerOwner[] preferred, string reason) = ChooseSegmentOwner(facts, candidates);
                     stars.Add(new SegmentStar(i, owner, [.. members], facts[i].Score!.Value.Total,
                         facts[i].ShiftNormal.Y - facts[i].ShiftNormal.X, preferred.Length == 0,
-                        reason.Length > 0, reason is "segment endpoint Grid/perimeter priorities conflict" or "segment endpoint face priorities conflict", CanonicalKey(owner.Chain, owner.Edge)));
+                        reason.Length > 0, reason is WeightConflict or FaceConflict, CanonicalKey(owner.Chain, owner.Edge)));
                 }
             }
 
@@ -467,6 +467,9 @@ internal static class ReferenceLedger
         return (owners, reasons);
     }
 
+    private const string WeightConflict = "segment endpoint weight/perimeter priorities conflict";
+    private const string FaceConflict = "segment endpoint face priorities conflict";
+
     private static (LedgerOwner[] Owners, string Reason) ChooseSegmentOwner(IReadOnlyList<ChainFact> chains, List<SegmentCandidate> candidates)
     {
         if (candidates.Count < 2)
@@ -478,7 +481,7 @@ internal static class ReferenceLedger
         hard.IntersectWith(Eligible(start: false));
         if (hard.Count == 0)
         {
-            return ([], "segment endpoint Grid/perimeter priorities conflict");
+            return ([], WeightConflict);
         }
 
         if (hard.Any(index => chains[candidates[index].Chain].Score is null))
@@ -495,7 +498,7 @@ internal static class ReferenceLedger
             common.IntersectWith(Leaders(start: false, removeInterior: true, lineOnly: false));
             if (common.Count == 0)
             {
-                return ([], "segment endpoint face priorities conflict");
+                return ([], FaceConflict);
             }
 
             // Cutting the duplicate keeps endpoints for distinct neighbors; the covered two-support measurement uses the existing line rule.
@@ -509,12 +512,13 @@ internal static class ReferenceLedger
 
         return ([.. common.Select(index => new LedgerOwner(candidates[index].Chain, Math.Min(candidates[index].Start, candidates[index].End)))], string.Empty);
 
+        // Остаются концы с самым важным весом (Grid = Auxiliary), среди них — периметр.
         HashSet<int> Eligible(bool start)
         {
-            bool wall = candidates.Any(candidate => Witness(candidate, start).Host != WitnessHost.Grid);
-            bool perimeter = candidates.Any(candidate => (!wall || Witness(candidate, start).Host != WitnessHost.Grid) && chains[candidate.Chain].IsPerimeter);
-            return [.. Enumerable.Range(0, candidates.Count).Where(index => (!wall || Witness(candidates[index], start).Host != WitnessHost.Grid)
-                && (!perimeter || chains[candidates[index].Chain].IsPerimeter))];
+            BoundaryWeight best = candidates.Min(candidate => Witness(candidate, start).EffectiveWeight);
+            int[] heaviest = [.. Enumerable.Range(0, candidates.Count).Where(index => Witness(candidates[index], start).EffectiveWeight == best)];
+            bool perimeter = heaviest.Any(index => chains[candidates[index].Chain].IsPerimeter);
+            return [.. heaviest.Where(index => !perimeter || chains[candidates[index].Chain].IsPerimeter)];
         }
 
         HashSet<int> Leaders(bool start, bool removeInterior, bool lineOnly)
@@ -562,20 +566,11 @@ internal static class ReferenceLedger
     private static bool IsWitnessCovered(ChainFact chain, int witness, ChainFact other)
     {
         int index = DimensionAnalysis.FindDuplicateIndex(chain, witness, other);
-        return index >= 0 && CompareKind(chain.Witnesses[witness], other.Witnesses[index]) <= 0;
+        return index >= 0 && CompareWeight(chain.Witnesses[witness], other.Witnesses[index]) <= 0;
     }
 
-    // Grid уступает любой другой грани; остальные свойства грани входят в FaceScore.
-    private static int CompareKind(WitnessFact witness, WitnessFact other)
-    {
-        bool grid = witness.Host == WitnessHost.Grid;
-        if (grid != (other.Host == WitnessHost.Grid))
-        {
-            return grid ? -1 : 1;
-        }
-
-        return 0;
-    }
+    // Грань с меньшим номером веса важнее (Grid = Auxiliary); остальные свойства грани входят в FaceScore.
+    private static int CompareWeight(WitnessFact witness, WitnessFact other) => other.EffectiveWeight.CompareTo(witness.EffectiveWeight);
 
     internal static (double MinMm, double MaxMm)? FindRetainedExtent(ChainFact chain, bool[] keep, double minMm, double maxMm)
     {
@@ -617,7 +612,8 @@ internal static class ReferenceLedger
     }
 
     internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(
-        IReadOnlyList<long[]> ids, IReadOnlyList<string[]> faces, IReadOnlyList<DimLine> lines, IReadOnlyList<double[]>? fromStartMm = null)
+        IReadOnlyList<long[]> ids, IReadOnlyList<string[]> faces, IReadOnlyList<DimLine> lines, IReadOnlyList<double[]>? fromStartMm = null,
+        IReadOnlyList<FaceDuplicates.Owner[]>? owners = null)
     {
         HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
         HashSet<long>[] rooms = [.. lines.Select(static line => new HashSet<long>(line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id))))];
@@ -642,7 +638,7 @@ internal static class ReferenceLedger
                     continue;
                 }
 
-                foreach ((int k, int m) in FaceDuplicates.MatchFaces(faces[i], first, faces[other], OnAxisOf(i, other)))
+                foreach ((int k, int m) in FaceDuplicates.MatchFaces(faces[i], first, faces[other], OnAxisOf(i, other), owners?[i], owners?[other]))
                 {
                     hits[i].Add((k, other));
                     hits[other].Add((m, i));

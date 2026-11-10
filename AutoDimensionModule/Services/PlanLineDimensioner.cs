@@ -31,6 +31,9 @@ internal static class PlanLineDimensioner
     internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host)
     {
         internal string StableKey { get; init; } = string.Empty;
+
+        // Вес грани: важнее из веса хоста и элемента Reference (Grid = Auxiliary); задаётся при сборе граней.
+        internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
     }
 
     internal readonly record struct FaceCandidate(PickedFace Face, DimensionFacePick Pick, long RawId);
@@ -43,6 +46,9 @@ internal static class PlanLineDimensioner
         private readonly Dictionary<ElementId, Reference?> _gridReferences = [];
         private readonly Dictionary<Reference, string> _stableKeys = [];
         private readonly Dictionary<long, string> _gridNotes = [];
+        private readonly Dictionary<long, BoundaryWeight> _weights = [];
+
+        internal BoundaryWeight GetWeight(PickedFace face, View view) => BoundaryWeightResolver.ResolveFaceCached(face.HostId, face.Reference, view, _weights);
 
         internal IReadOnlyDictionary<long, string> GridNotes => _gridNotes;
         internal int WallCount => _sideFaces.Count;
@@ -130,6 +136,7 @@ internal static class PlanLineDimensioner
             _sideFaces.Clear();
             _solidFaces.Clear();
             _gridReferences.Clear();
+            _weights.Clear();
             _stableKeys.Clear();
             _options.Dispose();
         }
@@ -185,7 +192,8 @@ internal static class PlanLineDimensioner
             {
                 for (int index = before; index < faces.Count; index++)
                 {
-                    candidates.Add(new FaceCandidate(faces[index].Face, faces[index].Pick, rawId));
+                    PickedFace face = faces[index].Face with { Weight = cache.GetWeight(faces[index].Face, view) };
+                    candidates.Add(new FaceCandidate(face, faces[index].Pick with { Weight = face.Weight }, rawId));
                 }
             }
         }

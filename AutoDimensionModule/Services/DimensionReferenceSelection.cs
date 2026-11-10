@@ -12,6 +12,8 @@ internal static class DimensionReferenceSelection
     {
         internal double AlongMm { get; init; } = Pick.Along;
         internal WitnessHost Host { get; init; } = WitnessHost.Other;
+
+        internal FaceDuplicates.Owner Owner => new(Pick.HostId, Pick.Weight);
     }
 
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces)
@@ -84,6 +86,7 @@ internal static class DimensionReferenceSelection
         var originalIds = new long[inputs.Count][];
         var originalFaces = new string[inputs.Count][];
         var originalAlong = new double[inputs.Count][];
+        var originalOwners = new FaceDuplicates.Owner[inputs.Count][];
         for (int i = 0; i < inputs.Count; i++)
         {
             Input input = inputs[i];
@@ -96,6 +99,7 @@ internal static class DimensionReferenceSelection
             candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, scores[i].Total, input.Line.TraceId, input.Line)
             {
                 FaceAlongMm = [.. picked.Select(static face => face.AlongMm)],
+                FaceOwners = [.. picked.Select(static face => face.Owner)],
                 CrossingFaces = reference.CrossingFaces,
                 CornerFaces = reference.CornerFaces,
                 AlongFaces = [.. reference.Selected.Faces.Where(index => input.Faces[index].Host == WitnessHost.Along)
@@ -105,11 +109,12 @@ internal static class DimensionReferenceSelection
             Face[] original = DistinctFaces(input, reference.Original.Faces);
             originalFaces[i] = [.. original.Select(static face => face.Key)];
             originalAlong[i] = [.. original.Select(static face => face.AlongMm)];
+            originalOwners[i] = [.. original.Select(static face => face.Owner)];
         }
 
         DuplicateLineFilter.CandidateDecision[]? decisions = selectDuplicates ? DuplicateLineFilter.SelectSurvivingLines(candidates) : null;
         DimLine[] lines = [.. inputs.Select(static input => input.Line)];
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces, lines, originalAlong);
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(originalIds, originalFaces, lines, originalAlong, originalOwners);
         var result = new LineDecision[inputs.Count];
         for (int i = 0; i < inputs.Count; i++)
         {

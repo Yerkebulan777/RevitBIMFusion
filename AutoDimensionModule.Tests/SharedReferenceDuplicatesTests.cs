@@ -98,6 +98,20 @@ public class SharedReferenceDuplicatesTests
         Assert.Equal([2, 2], result.Counts);
     }
 
+    [Theory]
+    [InlineData(1, 1, 3, true)]
+    [InlineData(1, 2, 3, false)]
+    [InlineData(1, 2, 4, true)]
+    // Вес: 3 Brickwork, 4 Auxiliary. Близкие грани — дубль только у одного элемента или у двух Auxiliary.
+    public void ClosePositionsNeedSameElementOrBothAuxiliary(long firstHost, long secondHost, int weight, bool shared)
+    {
+        var result = ReferenceLedger.CountSharedDuplicates(
+            [[1], [1]], [["a"], ["b"]], [TestLine, TestLine], [[1000], [1010]],
+            [[new(firstHost, (BoundaryWeight)weight)], [new(secondHost, (BoundaryWeight)weight)]]);
+
+        Assert.Equal(shared ? [1, 1] : [0, 0], result.Counts);
+    }
+
     [Fact]
     public void PositionsMustBeOnePerFace()
     {

@@ -9,6 +9,7 @@ internal static class DuplicateLineFilter
     internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId, DimLine Line)
     {
         private readonly double[]? _faceAlongMm;
+        private readonly FaceDuplicates.Owner[]? _faceOwners;
 
         // Position of each of Faces along the line from its start, mm; empty when unknown, otherwise one per face.
         internal double[] FaceAlongMm
@@ -17,6 +18,15 @@ internal static class DuplicateLineFilter
             init => _faceAlongMm = value.Length == 0 || value.Length == Faces.Length
                 ? value
                 : throw new ArgumentException("FaceAlongMm must have one position per face.", nameof(value));
+        }
+
+        // Element and weight of each of Faces, one per face; empty when unknown.
+        internal FaceDuplicates.Owner[] FaceOwners
+        {
+            get => _faceOwners ?? [];
+            init => _faceOwners = value.Length == 0 || value.Length == Faces.Length
+                ? value
+                : throw new ArgumentException("FaceOwners must have one owner per face.", nameof(value));
         }
 
         internal string[] CrossingFaces { get; init; } = [];
@@ -43,7 +53,7 @@ internal static class DuplicateLineFilter
         // Diagnostics pair faces by key or by position (30 mm); removal below still decides by key sets, so a pair can be counted here and not removed.
         string[][] rawFaces = [.. candidates.Select(static candidate => candidate.Faces)];
         double[][] fromStartMm = [.. candidates.Select(static candidate => candidate.FaceAlongMm)];
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, rawFaces, lines, fromStartMm);
+        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, rawFaces, lines, fromStartMm, [.. candidates.Select(static candidate => candidate.FaceOwners)]);
         var removals = new Removal?[count];
         double[] scores = [.. candidates.Select(static candidate => candidate.Score)];
         int[] bands = OppositePass.GetScoreBands(scores, i =>

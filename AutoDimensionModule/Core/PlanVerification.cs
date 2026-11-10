@@ -86,7 +86,7 @@ internal static class PlanVerification
     internal static Measurements VerifyMeasurements(ChainFact[] expected, ChainFact[] actual, int unread, TraceIds? traceIds = null)
     {
         int faces = 0, segments = 0, crossings = 0;
-        double[][] positions = [.. actual.Select(static chain => chain.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static along => along).ToArray())];
+        WitnessFact[][] positions = [.. actual.Select(static chain => chain.Witnesses.OrderBy(static witness => witness.AlongMm).ToArray())];
         for (int i = 0; i < actual.Length; i++)
         {
             for (int j = 0; j < actual.Length; j++)
@@ -135,7 +135,7 @@ internal static class PlanVerification
                 int previous = -1;
                 for (int i = 0; i < supports.Length; i++)
                 {
-                    int match = FaceDuplicates.FindMatch(supports, i, accepted, static witness => witness.AlongMm);
+                    int match = FaceDuplicates.FindMatch(supports, i, accepted);
                     if (i > 0 && previous >= 0 && match >= 0 && Math.Abs(match - previous) == 1)
                     {
                         covered[i - 1] = true;

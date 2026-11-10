@@ -6,7 +6,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public sealed class RowShortGridRemovalTests
+public sealed class RowShortAuxiliaryRemovalTests
 {
     private const double DummyLabelWidthFt = 0.5; // ~152.4 mm
 
@@ -21,7 +21,7 @@ public sealed class RowShortGridRemovalTests
             Face(2000, 30, isGrid: false),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -41,7 +41,7 @@ public sealed class RowShortGridRemovalTests
             Face(2000, 30, isGrid: true),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -62,12 +62,12 @@ public sealed class RowShortGridRemovalTests
         };
 
         long removedId = 0;
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            id => removedId = id);
+            removed => removedId = removed.HostId);
 
         Assert.Equal([0, 2], kept);
         Assert.Equal(20L, removedId);
@@ -85,12 +85,12 @@ public sealed class RowShortGridRemovalTests
         };
 
         long removedId = 0;
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            id => removedId = id);
+            removed => removedId = removed.HostId);
 
         Assert.Equal([0, 2], kept);
         Assert.Equal(20L, removedId);
@@ -107,7 +107,7 @@ public sealed class RowShortGridRemovalTests
             Face(3000, 30, isGrid: false),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -129,16 +129,118 @@ public sealed class RowShortGridRemovalTests
         };
 
         var removedIds = new List<long>();
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            removedIds.Add);
+            removed => removedIds.Add(removed.HostId));
 
         Assert.Single(removedIds);
         Assert.Equal(20L, removedIds[0]);
         Assert.Equal([0, 2, 3], kept);
+    }
+
+    [Fact]
+    public void InteriorAuxiliaryFaceWithShortSegmentIsRemoved()
+    {
+        var witnesses = new[]
+        {
+            Face(0, 10, weight: BoundaryWeight.Brickwork),
+            Face(100, 20, weight: BoundaryWeight.Auxiliary),
+            Face(2000, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        long removedId = 0;
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            removed => removedId = removed.HostId);
+
+        Assert.Equal([0, 2], kept);
+        Assert.Equal(20L, removedId);
+    }
+
+    [Fact]
+    public void BothFacesOfInteriorAuxiliaryWallAreRemovedTogether()
+    {
+        // Brickwork 0, Auxiliary wall 200 mm thick at 1000..1200, Brickwork 3000
+        var witnesses = new[]
+        {
+            Face(0, 10, weight: BoundaryWeight.Brickwork),
+            Face(1000, 20, weight: BoundaryWeight.Auxiliary),
+            Face(1100, 20, weight: BoundaryWeight.Auxiliary),
+            Face(3000, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        var removedIds = new List<long>();
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            removed => removedIds.Add(removed.HostId));
+
+        Assert.Equal([0, 3], kept);
+        Assert.Equal([20L], removedIds);
+    }
+
+    [Fact]
+    public void OnlyAuxiliaryFacesOfElementAreRemoved()
+    {
+        // Один элемент 20: грань Auxiliary 1000 и грань Brickwork 1100. Снимается только грань Auxiliary.
+        var witnesses = new[]
+        {
+            Face(0, 10, weight: BoundaryWeight.Brickwork),
+            Face(1000, 20, weight: BoundaryWeight.Auxiliary),
+            Face(1100, 20, weight: BoundaryWeight.Brickwork),
+            Face(3000, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+            witnesses, _ => DummyLabelWidthFt, new LabelPoint(1, 0), new LabelPoint(0, 1), null);
+
+        Assert.Equal([0, 2, 3], kept);
+    }
+
+    [Fact]
+    public void AuxiliaryWallWithFaceAtChainEndKeepsBothFaces()
+    {
+        var witnesses = new[]
+        {
+            Face(0, 20, weight: BoundaryWeight.Auxiliary),
+            Face(100, 20, weight: BoundaryWeight.Auxiliary),
+            Face(2000, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1, 2], kept);
+    }
+
+    [Fact]
+    public void InteriorBrickworkFaceWithShortSegmentIsPreserved()
+    {
+        var witnesses = new[]
+        {
+            Face(0, 10, weight: BoundaryWeight.Auxiliary),
+            Face(100, 20, weight: BoundaryWeight.Brickwork),
+            Face(2000, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1, 2], kept);
     }
 
     [Fact]
@@ -151,7 +253,7 @@ public sealed class RowShortGridRemovalTests
             Face(2000, 30, isGrid: false),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -169,7 +271,7 @@ public sealed class RowShortGridRemovalTests
             Face(100, 20, isGrid: true),
         };
 
-        int[] kept = PlanGridRemoval.FilterRowShortGridIndices(
+        int[] kept = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
             witnesses,
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
@@ -178,6 +280,6 @@ public sealed class RowShortGridRemovalTests
         Assert.Equal([0, 1], kept);
     }
 
-    private static WitnessFact Face(double alongMm, long hostId, bool isGrid) =>
-        new(alongMm, -100, 100, hostId, isGrid ? WitnessHost.Grid : WitnessHost.Crossing);
+    private static WitnessFact Face(double alongMm, long hostId, bool isGrid = false, BoundaryWeight weight = BoundaryWeight.Invisible) =>
+        new(alongMm, -100, 100, hostId, isGrid ? WitnessHost.Grid : WitnessHost.Crossing) { Weight = weight };
 }

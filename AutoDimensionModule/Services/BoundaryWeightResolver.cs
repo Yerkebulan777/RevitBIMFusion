@@ -12,8 +12,33 @@ internal static class BoundaryWeightResolver
 
     private static readonly ElementId _roomSeparationCategoryId = new(BuiltInCategory.OST_RoomSeparationLines);
 
+    internal static BoundaryWeight ResolveCached(long id, View view, Dictionary<long, BoundaryWeight> cache)
+    {
+        if (!cache.TryGetValue(id, out BoundaryWeight weight))
+        {
+            weight = ResolveWeightWithReason(view.Document.GetElement(ElementIdHelper.Create(id)), view).Weight.NormalizeUnknown();
+            cache[id] = weight;
+        }
+
+        return weight;
+    }
+
+    // Вес грани: важнее из веса хоста и владельца reference — так RoomHole остаётся защищённым.
+    internal static BoundaryWeight ResolveFaceCached(long hostId, Reference reference, View view, Dictionary<long, BoundaryWeight> cache)
+    {
+        BoundaryWeight host = ResolveCached(hostId, view, cache);
+        BoundaryWeight owner = ResolveCached(ElementIdHelper.GetRaw(reference.ElementId), view, cache);
+        return host <= owner ? host : owner;
+    }
+
     public static (BoundaryWeight Weight, string Why) ResolveWeightWithReason(Element? element, View view)
     {
+        // Ось Grid всегда Auxiliary, даже скрытая на виде.
+        if (element is Grid)
+        {
+            return (BoundaryWeight.Auxiliary, "grid");
+        }
+
         if (element is null || !view.IsElementVisibleInView(element))
         {
             return (BoundaryWeight.Invisible, "hidden in view");

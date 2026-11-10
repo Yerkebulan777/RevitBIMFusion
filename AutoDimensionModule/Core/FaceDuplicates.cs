@@ -1,8 +1,9 @@
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-// Дубль грани и дубль сегмента (GLOSSARY): одно правило для склейки 11 и ledger 13.
+// Дубль грани и дубль сегмента (GLOSSARY): одно правило для отбора 10, склейки 11, ledger 13, счётчика D и проверки покрытия.
 internal static class FaceDuplicates
 {
     internal const double AlongMm = 30;
@@ -79,7 +80,7 @@ internal static class FaceDuplicates
         int previous = -1;
         for (int k = 0; k < a.Length; k++)
         {
-            int match = FindMatch(a, k, b, static w => w.AlongMm);
+            int match = FindMatch(a, k, b);
             if (match >= 0 && previous >= 0 && Math.Abs(match - previous) == 1)
             {
                 string first = Segment(a[k - 1], a[k]);
@@ -98,15 +99,38 @@ internal static class FaceDuplicates
         }
     }
 
-    // Ближайшая грань строго ближе AlongMm вдоль; -1, если такой нет.
-    internal static int FindNearest<T>(IReadOnlyList<T> faces, Func<T, double> alongMm, double atMm)
+    // Элемент и вес грани (Grid = Auxiliary): по ним решается, может ли пара граней быть дублем.
+    internal readonly record struct Owner(long HostId, BoundaryWeight Weight);
+
+    // Грань с позицией вдоль общей оси, мм.
+    internal readonly record struct Placed(double Mm, Owner Owner);
+
+    // Дубль — грани одного элемента или обе Auxiliary; грани разных элементов с другим весом не дубль.
+    // Неизвестный владелец (default) может быть дублем любой грани: так считаются линии без данных о гранях.
+    internal static bool CanPair(Owner first, Owner second) => first == default || second == default
+        || first.HostId == second.HostId
+        || (first.Weight == BoundaryWeight.Auxiliary && second.Weight == BoundaryWeight.Auxiliary);
+
+    private static bool CanPair(WitnessFact first, WitnessFact second) => CanPair(OwnerOf(first), OwnerOf(second));
+
+    private static bool CanPair(Placed first, Placed second) => CanPair(first.Owner, second.Owner);
+
+    private static Owner OwnerOf(WitnessFact witness) => new(witness.HostId, witness.EffectiveWeight);
+
+    internal static int FindMatch(IReadOnlyList<WitnessFact> chain, int face, IReadOnlyList<WitnessFact> other)
+        => FindMatch(chain, face, other, static witness => witness.AlongMm, CanPair);
+
+    // Ближайшая к anchor грань, которая может быть его дублем, строго ближе AlongMm вдоль; -1, если такой нет.
+    // canPair симметричен, поэтому порядок аргументов не важен.
+    private static int FindNearest<T>(IReadOnlyList<T> faces, Func<T, double> alongMm, T anchor, Func<T, T, bool> canPair)
     {
+        double atMm = alongMm(anchor);
         int found = -1;
         double nearest = AlongMm;
         for (int k = 0; k < faces.Count; k++)
         {
             double distance = Math.Abs(alongMm(faces[k]) - atMm);
-            if (distance < nearest)
+            if (distance < nearest && canPair(anchor, faces[k]))
             {
                 found = k;
                 nearest = distance;
@@ -117,20 +141,26 @@ internal static class FaceDuplicates
     }
 
     // Пара один к одному: грань соседа ближайшая к этой грани, и для неё ближайшая в цепочке — эта же грань.
-    internal static int FindMatch<T>(IReadOnlyList<T> chain, int face, IReadOnlyList<T> other, Func<T, double> alongMm)
+    private static int FindMatch<T>(IReadOnlyList<T> chain, int face, IReadOnlyList<T> other, Func<T, double> alongMm, Func<T, T, bool> canPair)
     {
-        int index = FindNearest(other, alongMm, alongMm(chain[face]));
-        return index >= 0 && FindNearest(chain, alongMm, alongMm(other[index])) == face ? index : -1;
+        int index = FindNearest(other, alongMm, chain[face], canPair);
+        return index >= 0 && FindNearest(chain, alongMm, other[index], canPair) == face ? index : -1;
     }
 
     // Keys within one line must be unique (non-empty duplicates after the first are ignored).
     // Faces of two lines that are one face: the same key first, then (when positions are known) one to one closer than AlongMm along the axis.
+    // Owners (one per face, or empty) limit position matches to faces that can be duplicates.
     internal static IEnumerable<(int First, int Second)> MatchFaces(
-        string[] firstKeys, double[] firstMm, string[] secondKeys, double[] secondMm)
+        string[] firstKeys, double[] firstMm, string[] secondKeys, double[] secondMm, Owner[]? firstOwners = null, Owner[]? secondOwners = null)
     {
         if ((firstMm.Length != 0 && firstMm.Length != firstKeys.Length) || (secondMm.Length != 0 && secondMm.Length != secondKeys.Length))
         {
             throw new ArgumentException("Positions must be empty or have one per face.");
+        }
+
+        if (firstOwners is { Length: > 0 } && firstOwners.Length != firstKeys.Length || secondOwners is { Length: > 0 } && secondOwners.Length != secondKeys.Length)
+        {
+            throw new ArgumentException("Owners must be empty or have one per face.");
         }
 
         int[] match = [.. Enumerable.Repeat(-1, firstKeys.Length)];
@@ -147,11 +177,11 @@ internal static class FaceDuplicates
             // Only faces left after the exact-key matches compete by position.
             int[] free = [.. Enumerable.Range(0, firstKeys.Length).Where(k => match[k] < 0 && IsFirstOccurrence(firstKeys, k))];
             int[] available = [.. Enumerable.Range(0, secondKeys.Length).Where(m => secondKeys[m].Length > 0 && !match.Contains(m))];
-            double[] freeMm = [.. free.Select(k => firstMm[k])];
-            double[] availableMm = [.. available.Select(m => secondMm[m])];
+            Placed[] freeMm = [.. free.Select(k => new Placed(firstMm[k], firstOwners is { Length: > 0 } ? firstOwners[k] : default))];
+            Placed[] availableMm = [.. available.Select(m => new Placed(secondMm[m], secondOwners is { Length: > 0 } ? secondOwners[m] : default))];
             for (int f = 0; f < free.Length; f++)
             {
-                int near = FindMatch(freeMm, f, availableMm, static along => along);
+                int near = FindMatch(freeMm, f, availableMm, static face => face.Mm, CanPair);
                 if (near >= 0)
                 {
                     match[free[f]] = available[near];
@@ -172,14 +202,20 @@ internal static class FaceDuplicates
         => keys[index].Length > 0 && Array.IndexOf(keys, keys[index]) == index;
 
     // Позиции вдоль общей оси, отсортированы. Сегмент — соседние грани одной линии, оба конца которых — дубли соседних граней другой.
-    internal static (int Faces, int Segments) Count(IReadOnlyList<double> leftMm, IReadOnlyList<double> rightMm)
+    internal static (int Faces, int Segments) Count(IReadOnlyList<WitnessFact> left, IReadOnlyList<WitnessFact> right)
+        => Count(left, right, static witness => witness.AlongMm, CanPair);
+
+    internal static (int Faces, int Segments) Count(IReadOnlyList<Placed> left, IReadOnlyList<Placed> right)
+        => Count(left, right, static face => face.Mm, CanPair);
+
+    private static (int Faces, int Segments) Count<T>(IReadOnlyList<T> left, IReadOnlyList<T> right, Func<T, double> alongMm, Func<T, T, bool> canPair)
     {
         int faces = 0;
         int segments = 0;
         int previous = -1;
-        for (int k = 0; k < leftMm.Count; k++)
+        for (int k = 0; k < left.Count; k++)
         {
-            int match = FindMatch(leftMm, k, rightMm, static along => along);
+            int match = FindMatch(left, k, right, alongMm, canPair);
             if (match < 0)
             {
                 previous = -1;
@@ -199,15 +235,15 @@ internal static class FaceDuplicates
     }
 
     // Доля дублей граней и сегментов от меньшей линии: 1 — меньшая линия целиком повторяет соседа.
-    internal static double Share(IReadOnlyList<double> leftMm, IReadOnlyList<double> rightMm)
+    internal static double Share(IReadOnlyList<Placed> left, IReadOnlyList<Placed> right)
     {
-        int fewer = Math.Min(leftMm.Count, rightMm.Count);
+        int fewer = Math.Min(left.Count, right.Count);
         if (fewer == 0)
         {
             return 0;
         }
 
-        (int faces, int segments) = Count(leftMm, rightMm);
+        (int faces, int segments) = Count(left, right);
         return (double)(faces + segments) / (2 * fewer - 1);
     }
 }

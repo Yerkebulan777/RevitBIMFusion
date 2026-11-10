@@ -19,6 +19,9 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
     internal bool CrossesLine { get; init; }
     internal bool IsCorner { get; init; }
     internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
+
+    // Ось Grid считается весом Auxiliary.
+    internal BoundaryWeight EffectiveWeight => Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : Weight.NormalizeUnknown();
 }
 
 internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved);
@@ -124,7 +127,7 @@ internal static class DimensionAnalysis
     }
 
     internal static int FindDuplicateIndex(ChainFact chain, int witness, ChainFact other)
-        => FaceDuplicates.FindMatch(chain.Witnesses, witness, other.Witnesses, static found => found.AlongMm);
+        => FaceDuplicates.FindMatch(chain.Witnesses, witness, other.Witnesses);
 
     private static WitnessFact? FindWitnessAt(ChainFact chain, double alongMm)
     {

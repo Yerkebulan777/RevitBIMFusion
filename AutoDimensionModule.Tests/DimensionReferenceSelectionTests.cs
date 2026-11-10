@@ -148,7 +148,7 @@ public sealed class DimensionReferenceSelectionTests
         [
             new(line, [1, 2], [Candidate("f", 1, 0), Candidate("u", 2, 1000)]),
             suppressedByNearFace
-                ? new(line, [1, 3, 4], [Candidate("f", 1, 0, true), Candidate("p", 3, 10, thickness: 50), Candidate("q", 4, 1000)])
+                ? new(line, [1, 3, 4], [Candidate("f", 1, 0, true), Candidate("p", 3, 10, weight: BoundaryWeight.Brickwork), Candidate("q", 4, 1000)])
                 : new(line, [3, 4], [Candidate("f", 1, 0, true), Candidate("p", 3, 1000), Candidate("q", 4, 2000)]),
         ];
 
@@ -378,7 +378,7 @@ public sealed class DimensionReferenceSelectionTests
         };
         var miss = new Dictionary<long, string> { [1] = "noface", [4] = "thin", [99] = "gone" };
         var input = new DimensionReferenceSelection.Input(line, [1, 2, 3, 4],
-            [Candidate("a", 1, 0), Candidate("near", 2, 10, thickness: 200), Candidate("b", 3, 1000)]) { Miss = miss };
+            [Candidate("a", 1, 0), Candidate("near", 2, 10), Candidate("b", 3, 1000)]) { Miss = miss };
 
         var result = Assert.Single(DimensionReferenceSelection.SelectLinesAndReferences([input], 1, false).Lines);
 
@@ -433,8 +433,8 @@ public sealed class DimensionReferenceSelectionTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
-            [Candidate("start", 1, 0), Candidate("wall", 2, 1000, true, 200, WitnessHost.Crossing),
-             Candidate("near", 3, 1010, false, 50), Candidate("end", 4, 2000)])];
+            [Candidate("start", 1, 0), Candidate("wall", 2, 1000, true, WitnessHost.Crossing),
+             Candidate("near", 3, 1010), Candidate("end", 4, 2000)])];
         var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
         Assert.Contains(1, decision.Selected.Faces);
     }
@@ -444,8 +444,8 @@ public sealed class DimensionReferenceSelectionTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
-            [Candidate("start", 1, 0), Candidate("wall", 2, 1000, true, 200, WitnessHost.Along),
-             Candidate("near", 3, 1010, false, 50), Candidate("end", 4, 2000)])];
+            [Candidate("start", 1, 0), Candidate("wall", 2, 1000, true, WitnessHost.Along),
+             Candidate("near", 3, 1010, weight: BoundaryWeight.Brickwork), Candidate("end", 4, 2000)])];
         var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
         Assert.DoesNotContain(1, decision.Selected.Faces);
         Assert.Contains(2, decision.Selected.Faces);
@@ -456,17 +456,17 @@ public sealed class DimensionReferenceSelectionTests
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
-            [Candidate("start", 1, 0), Candidate("a", 2, 1000, true, 200, WitnessHost.Crossing),
-             Candidate("b", 3, 1000, true, 100, WitnessHost.Crossing), Candidate("end", 4, 2000)])];
+            [Candidate("start", 1, 0), Candidate("a", 2, 1000, true, host: WitnessHost.Crossing),
+             Candidate("b", 3, 1000, true, host: WitnessHost.Crossing, weight: BoundaryWeight.Brickwork), Candidate("end", 4, 2000)])];
 
         var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
 
         Assert.Equal(["start", "b", "end"], decision.Selected.Faces.Select(index => inputs[0].Faces[index].Key));
     }
 
-    private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, double thickness = 100, WitnessHost host = WitnessHost.Other)
+    private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, WitnessHost host = WitnessHost.Other, BoundaryWeight weight = BoundaryWeight.Auxiliary)
     {
-        var pick = new DimensionFacePick(thickness, 1000, along, id);
+        var pick = new DimensionFacePick(100, 1000, along, id, Weight: weight);
         return new DimensionReferenceSelection.Face(key, id, pick, crosses) { Host = host };
     }
 

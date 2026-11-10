@@ -22,7 +22,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
         IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
         faces ??= PlanLineDimensioner.CollectReferences(view, geometry, bound, cache);
-        DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(static face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host))];
+        DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host, face.Weight))];
         int collisions = hosts.CountCollisions(geometry.GetEndPoint(0), geometry.GetEndPoint(1), bound);
         return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions, forMerge);
     }

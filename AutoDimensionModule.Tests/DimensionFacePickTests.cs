@@ -1,3 +1,4 @@
+using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Xunit;
 
@@ -6,20 +7,49 @@ namespace AutoDimensionModule.Tests;
 public class DimensionFacePickTests
 {
     [Fact]
-    public void CloseFaceOfThickerHostIsNear()
+    public void CloseFaceWithSameWeightKeepsLongerFace()
     {
         DimensionFacePick[] faces =
         [
-            new(Thickness: 100, FaceLength: 1000, Along: 0, HostId: 1),
-            new(Thickness: 200, FaceLength: 1000, Along: 10, HostId: 2),
+            new(Thickness: 100, FaceLength: 800, Along: 0, HostId: 1),
+            new(Thickness: 100, FaceLength: 1000, Along: 10, HostId: 2),
         ];
         var dropped = new string?[faces.Length];
 
         IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, dropped);
 
+        Assert.Equal([1], kept);
+        Assert.Equal("near", dropped[0]);
+        Assert.Null(dropped[1]);
+    }
+
+    [Fact]
+    public void CloseFaceWithHigherWeightBeatsLongerAuxiliaryAndGrid()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 0, FaceLength: 50000, Along: 0, HostId: 1, IsGrid: true, Weight: BoundaryWeight.Auxiliary),
+            new(Thickness: 100, FaceLength: 5000, Along: 10, HostId: 2, Weight: BoundaryWeight.Auxiliary),
+            new(Thickness: 100, FaceLength: 400, Along: 20, HostId: 3, Weight: BoundaryWeight.Brickwork),
+        ];
+
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30);
+
+        Assert.Equal([2], kept);
+    }
+
+    [Fact]
+    public void GridCountsAsAuxiliaryAndLongerFaceWins()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 0, FaceLength: 50000, Along: 0, HostId: 1, IsGrid: true, Weight: BoundaryWeight.Auxiliary),
+            new(Thickness: 100, FaceLength: 5000, Along: 10, HostId: 2, Weight: BoundaryWeight.Auxiliary),
+        ];
+
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, maxGap: 30);
+
         Assert.Equal([0], kept);
-        Assert.Null(dropped[0]);
-        Assert.Equal("near", dropped[1]);
     }
 
     [Theory]
@@ -46,8 +76,8 @@ public class DimensionFacePickTests
     {
         DimensionFacePick[] faces =
         [
-            new(Thickness: 200, FaceLength: 1000, Along: 0, HostId: 1),
-            new(Thickness: 100, FaceLength: 1000, Along: 10, HostId: 2),
+            new(Thickness: 100, FaceLength: 1000, Along: 0, HostId: 1, Weight: BoundaryWeight.Auxiliary),
+            new(Thickness: 100, FaceLength: 1000, Along: 10, HostId: 2, Weight: BoundaryWeight.Insulation),
         ];
         var dropped = new string?[faces.Length];
 

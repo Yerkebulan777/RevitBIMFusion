@@ -289,7 +289,7 @@ internal static class DimensionPlacement
         bool any = false;
         foreach (PlanLineDimensioner.PickedFace face in faces.Where(static face => face.Host != WitnessHost.Grid))
         {
-            BoundaryWeight weight = GetHostWeight(face.HostId, view, hostWeights);
+            BoundaryWeight weight = BoundaryWeightResolver.ResolveCached(face.HostId, view, hostWeights);
 
             if (weight != BoundaryWeight.Auxiliary)
             {
@@ -302,19 +302,15 @@ internal static class DimensionPlacement
         return any;
     }
 
-    internal static int RemoveRowShortGridReferences(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    internal static int RemoveRowShortAuxiliaryReferences(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
     {
         int totalRemoved = 0;
         foreach (DimLine line in perimeterLines.Concat(roomLines))
         {
             if (!context.Prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? prepared)
                 || prepared.Faces.Count <= 2
-                || !prepared.Faces.Any(static face => face.Host == WitnessHost.Grid))
-            {
-                continue;
-            }
-
-            if (context.Run.CreateLine(line) is not Line geometry)
+                || !prepared.Faces.Any(static face => face.Weight == BoundaryWeight.Auxiliary)
+                || context.Run.CreateLine(line) is not Line geometry)
             {
                 continue;
             }
@@ -329,10 +325,11 @@ internal static class DimensionPlacement
             var witnesses = new WitnessFact[prepared.Faces.Count];
             for (int i = 0; i < prepared.Faces.Count; i++)
             {
-                witnesses[i] = DimLineMeasurement.CreateWitnessFact(prepared.Faces[i].Corners, alongXyz, normalXyz, prepared.Faces[i].HostId, prepared.Faces[i].Host);
+                PlanLineDimensioner.PickedFace face = prepared.Faces[i];
+                witnesses[i] = DimLineMeasurement.CreateWitnessFact(face.Corners, alongXyz, normalXyz, face.HostId, face.Host) with { Weight = face.Weight };
             }
 
-            int[] keptIndices = PlanGridRemoval.FilterRowShortGridIndices(
+            int[] keptIndices = PlanGridRemoval.FilterRowShortAuxiliaryIndices(
                 witnesses,
                 lengthFt =>
                 {
@@ -341,10 +338,10 @@ internal static class DimensionPlacement
                 },
                 alongPoint,
                 normalPoint,
-                gridId =>
+                removed =>
                 {
                     totalRemoved++;
-                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} grid {gridId} removed: borders RowShort segment");
+                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: Auxiliary borders RowShort segment");
                 });
 
             if (keptIndices.Length != prepared.Faces.Count)
@@ -354,17 +351,6 @@ internal static class DimensionPlacement
         }
 
         return totalRemoved;
-    }
-
-    private static BoundaryWeight GetHostWeight(long hostId, View view, Dictionary<long, BoundaryWeight> weights)
-    {
-        if (!weights.TryGetValue(hostId, out BoundaryWeight weight))
-        {
-            weight = BoundaryWeightResolver.ResolveWeightWithReason(view.Document.GetElement(ElementIdHelper.Create(hostId)), view).Weight;
-            weight = weight.NormalizeUnknown();
-            weights[hostId] = weight;
-        }
-        return weight;
     }
 
     private static (PlanKey? Key, int Layouts) EvaluateSegmentQuality(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> original, ChainFact[] facts, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
@@ -420,12 +406,16 @@ internal static class DimensionPlacement
         PlanLineDimensioner.PickedFace[] faces = [.. references.Select(index => request.References.Faces[index])];
         HashSet<long> hosts = [.. faces.SelectMany(static face => new[] { face.HostId, ElementIdHelper.GetRaw(face.Reference.ElementId) })];
         HashSet<string> keys = [.. faces.Select(static face => face.StableKey)];
+        double[] alongFt = [.. faces.Select(face => VectorHelper.CalculateCentroid(face.Corners).DotProduct(source.Direction))];
+        FaceDuplicates.Owner[] owners = [.. faces.Select(static face => new FaceDuplicates.Owner(face.HostId, face.Weight))];
+        Array.Sort(alongFt, owners);
         return source.KeepBoundaryIds(hosts.Contains) with
         {
             DimensionElementIds = [.. source.DimensionElementIds.Where(hosts.Contains)],
             CrossingFaceReferences = [.. source.CrossingFaceReferences.Where(keys.Contains)],
             CornerFaceReferences = [.. source.CornerFaceReferences.Where(keys.Contains)],
-            ReferenceAlongFt = [.. faces.Select(face => VectorHelper.CalculateCentroid(face.Corners).DotProduct(source.Direction)).OrderBy(static along => along)],
+            ReferenceAlongFt = alongFt,
+            ReferenceOwners = owners,
             ReferenceFaces = [],
             ReferenceFaceCount = faces.Count(static face => face.Host != WitnessHost.Grid),
             DuplicateFaces = 0,
@@ -605,8 +595,6 @@ internal static class DimensionPlacement
     internal static ChainFact CreateChainFact(DimensionRunContext context, DimensionPlacementRequest request, int index)
     {
         DimensionTextLayoutSession textLayout = context.TextLayout;
-        View view = context.Scoring.View;
-        var weights = new Dictionary<long, BoundaryWeight>();
         XYZ direction = request.Line.Direction;
         XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
         XYZ normal = XYZ.BasisZ.CrossProduct(along);
@@ -614,17 +602,12 @@ internal static class DimensionPlacement
         {
             WitnessFact fact = DimLineMeasurement.CreateWitnessFact(face.Corners, along, normal, face.HostId, face.Host);
             string key = face.StableKey;
-            BoundaryWeight hostWeight = GetHostWeight(face.HostId, view, weights);
-            long referenceHost = ElementIdHelper.GetRaw(face.Reference.ElementId);
-            BoundaryWeight referenceWeight = GetHostWeight(referenceHost, view, weights);
-            // Reference ownership keeps RoomHole protected; merge-weight exceptions do not apply.
-            BoundaryWeight weight = (int)hostWeight <= (int)referenceWeight ? hostWeight : referenceWeight;
             return fact with
             {
                 ReferenceKey = key,
                 CrossesLine = request.Source.CrossingFaceReferences.Contains(key),
                 IsCorner = request.Source.CornerFaceReferences.Contains(key),
-                Weight = face.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : weight,
+                Weight = face.Weight,
             };
         })];
         LabelMetrics typeMetrics = textLayout.Metrics.GetForType(request.Type);

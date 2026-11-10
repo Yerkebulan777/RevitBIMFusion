@@ -192,7 +192,7 @@ public sealed class PlanEvaluationTests
         ChainFact second = Fact(2, 100, 0, 1000);
         ChainFact third = Fact(3, 5000, 0, 1000) with
         {
-            Witnesses = [new WitnessFact(0, -100, 100, 20, WitnessHost.Other), new WitnessFact(1000, -100, 100, 21, WitnessHost.Other)],
+            Witnesses = [new WitnessFact(0, -100, 100, 20, WitnessHost.Other) { Weight = BoundaryWeight.Auxiliary }, new WitnessFact(1000, -100, 100, 21, WitnessHost.Other) { Weight = BoundaryWeight.Auxiliary }],
         };
         ChainFact fourth = Fact(4, 10000, 3000, 4000);
         var evaluation = new PlanEvaluation([Prepared(first, [0]), Prepared(second, [100]),
@@ -253,7 +253,7 @@ public sealed class PlanEvaluationTests
         Assert.True(FaceDuplicates.HasNewSegments([a], [ambiguous, a], ids));
     }
     private static readonly LabelMetrics Glyph = LabelLayoutConfig.CreateMetrics(0.01, 1);
-    private static ChainFact Fact(int id, double perp, params double[] along) => new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing))], [], 3000, "", 0, TraceId: id);
+    private static ChainFact Fact(int id, double perp, params double[] along) => new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing) { Weight = BoundaryWeight.Auxiliary })], [], 3000, "", 0, TraceId: id);
     private static PlanEvaluation.Chain Prepared(ChainFact fact, double[] axes, LabelObstacles? obstacles = null)
     {
         obstacles ??= new LabelObstacles([]);

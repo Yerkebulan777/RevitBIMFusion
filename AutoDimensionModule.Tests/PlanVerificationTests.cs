@@ -93,7 +93,7 @@ public sealed class PlanVerificationTests
         {
             DimensionId = 2,
             PerpMm = 500,
-            Witnesses = [baseline.Witnesses[0], new WitnessFact(980, 0, 0, 3, WitnessHost.Crossing)],
+            Witnesses = [baseline.Witnesses[0], new WitnessFact(980, 0, 0, 2, WitnessHost.Crossing)],
         };
         var forecast = new PlanVerification.Forecast(new PlanKey(0, 0, 1, 0), 1, [baseline], ConflictReport.Empty);
 
@@ -129,7 +129,7 @@ public sealed class PlanVerificationTests
         ChainFact replacement = baseline with
         {
             PerpMm = distance,
-            Witnesses = [baseline.Witnesses[0], new WitnessFact(1000 - shift, 0, 0, 3, WitnessHost.Crossing)],
+            Witnesses = [baseline.Witnesses[0], new WitnessFact(1000 - shift, 0, 0, 2, WitnessHost.Crossing)],
         };
 
         PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([baseline], [replacement], 0);

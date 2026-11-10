@@ -451,7 +451,7 @@ internal static class RoomLineMerger
                 + " mm of the shorter) Shift(opposing=" + left.HasOpposingShift(right) + ") Collinearity(along gap "
                 + UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap)) + " mm) WallBetween(" + wallBetween.Describe() + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ") Center(distance " + centerDistanceMm + " mm)",
             WallBetween = wallBetween.Score,
-            Duplicates = DimPairScore.DuplicatesShare(ReferenceAlongMm(left, left), ReferenceAlongMm(right, left)),
+            Duplicates = DimPairScore.DuplicatesShare(ReferencePlaced(left, left), ReferencePlaced(right, left)),
             Center = DimPairScore.CenterShare(centerDistanceMm),
         };
         return (basePair, facesShare);
@@ -471,19 +471,22 @@ internal static class RoomLineMerger
         => "#" + left.TraceId + " [" + DimLineSnapshots.FormatRoomIds(left) + "] vs #" + right.TraceId + " [" + DimLineSnapshots.FormatRoomIds(right) + "], shared=" + SharesRoom(left, right);
 
     // Позиции граней line вдоль оси frame, мм, по возрастанию; проекция та же, что у DimLine.ProjectInto.
-    private static double[] ReferenceAlongMm(DimLine line, DimLine frame)
+    // Линия без владельцев граней даёт default: её грани сравниваются только по расстоянию (FaceDuplicates.CanPair).
+    private static FaceDuplicates.Placed[] ReferencePlaced(DimLine line, DimLine frame)
     {
-        var along = new double[line.ReferenceAlongFt.Count];
-        for (int k = 0; k < along.Length; k++)
+        bool owned = line.ReferenceOwners.Count == line.ReferenceAlongFt.Count;
+        var placed = new FaceDuplicates.Placed[line.ReferenceAlongFt.Count];
+        for (int k = 0; k < placed.Length; k++)
         {
             double feet = line.ReferenceAlongFt[k];
-            along[k] = UnitManager.FootToMm(ReferenceEquals(line, frame)
+            double mm = UnitManager.FootToMm(ReferenceEquals(line, frame)
                 ? feet
                 : SegmentMergePredicate.ProjectInto(frame.Direction, frame.ShiftNormal, line.Direction, line.ShiftNormal, feet, feet, line.PerpOffset).AlongMin);
+            placed[k] = new(mm, owned ? line.ReferenceOwners[k] : default);
         }
 
-        Array.Sort(along);
-        return along;
+        Array.Sort(placed, static (a, b) => a.Mm.CompareTo(b.Mm));
+        return placed;
     }
 
     internal readonly record struct JoinOption(int Head, int Partner, int MinTraceId, int MaxTraceId, DimLine Line, string Kind, DimPairScore Pair, string? Oppose = null)

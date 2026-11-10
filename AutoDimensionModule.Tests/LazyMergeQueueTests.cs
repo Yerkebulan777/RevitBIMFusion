@@ -232,7 +232,7 @@ public sealed class LazyMergeQueueTests
             double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.StepDensity, line.MeanDensity, line.Collision, line.Length, line.Proportion, DimPairScore.CenterShare(distance),
                 DimPairScore.CollinearityShare(distance), DimPairScore.OverlapShare(distance, 1000),
                 DimPairScore.RoomsShare(true, true, false), DimPairScore.ShiftShare(false), DimPairScore.CommonShare(0.5, 0.8),
-                DimPairScore.DuplicatesShare([0, 1000], [distance, distance + 1000])];
+                DimPairScore.DuplicatesShare(FaceDuplicatesTests.At(0, 1000), FaceDuplicatesTests.At(distance, distance + 1000))];
             Assert.All(coefficients, coefficient => Assert.InRange(coefficient, -1, 1));
             Assert.InRange(line.Crowding, -1, 1);
         }
