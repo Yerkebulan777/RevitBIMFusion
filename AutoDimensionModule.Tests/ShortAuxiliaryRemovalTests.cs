@@ -351,6 +351,23 @@ public sealed class ShortAuxiliaryRemovalTests
         Assert.Equal([0, 1], kept);
     }
 
+    [Fact]
+    public void MultipleLinesTrimmedInListDoesNotThrowInvalidOperationException()
+    {
+        var witnesses = new[] { Face(0, 10, isGrid: true), Face(100, 20), Face(2000, 30) };
+        var line1 = new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, []);
+        var line2 = new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, []);
+        var lines = new List<DimLine> { line1, line2 };
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            lines[i] = PlanGridRemoval.TrimToKeptWitnesses(lines[i], XYZ.BasisX, witnesses, [1, 2]);
+        }
+
+        Assert.Equal(0, UnitManager.FootToMm(lines[0].AlongMin), 6);
+        Assert.Equal(0, UnitManager.FootToMm(lines[1].AlongMin), 6);
+    }
+
     private static double Ft(double mm) => UnitManager.MmToFoot(mm);
 
     private static WitnessFact Face(double alongMm, long hostId, bool isGrid = false, BoundaryWeight weight = BoundaryWeight.Invisible) =>

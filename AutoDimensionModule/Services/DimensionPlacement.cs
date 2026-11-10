@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
@@ -305,54 +305,59 @@ internal static class DimensionPlacement
     internal static int RemoveShortAuxiliaryReferences(DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines)
     {
         int totalRemoved = 0;
-        foreach ((List<DimLine> lines, int index) in perimeterLines.Select((_, i) => (perimeterLines, i)).Concat(roomLines.Select((_, i) => (roomLines, i))))
+        ProcessLines(perimeterLines);
+        ProcessLines(roomLines);
+        return totalRemoved;
+
+        void ProcessLines(List<DimLine> lines)
         {
-            DimLine line = lines[index];
-            if (!context.Prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? prepared)
-                || prepared.Faces.Count <= 2
-                || !prepared.Faces.Any(static face => face.Weight == BoundaryWeight.Auxiliary)
-                || context.Run.CreateLine(line) is not Line geometry)
+            for (int index = 0; index < lines.Count; index++)
             {
-                continue;
-            }
-
-            DimensionType dimType = context.Run.GetDimensionType(geometry.Direction);
-            LabelMetrics glyph = context.TextLayout.Metrics.GetForType(dimType);
-            XYZ alongXyz = VectorHelper.CanonicalPlanAxis(new XYZ(geometry.Direction.X, geometry.Direction.Y, 0));
-            XYZ normalXyz = XYZ.BasisZ.CrossProduct(alongXyz);
-            var alongPoint = new LabelPoint(alongXyz.X, alongXyz.Y);
-            var normalPoint = new LabelPoint(normalXyz.X, normalXyz.Y);
-
-            var witnesses = new WitnessFact[prepared.Faces.Count];
-            for (int i = 0; i < prepared.Faces.Count; i++)
-            {
-                PlanLineDimensioner.PickedFace face = prepared.Faces[i];
-                witnesses[i] = DimLineMeasurement.CreateWitnessFact(face.Corners, alongXyz, normalXyz, face.HostId, face.Host) with { Weight = face.Weight };
-            }
-
-            int[] keptIndices = PlanGridRemoval.FilterShortAuxiliaryIndices(
-                witnesses,
-                lengthFt =>
+                DimLine line = lines[index];
+                if (!context.Prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? prepared)
+                    || prepared.Faces.Count <= 2
+                    || !prepared.Faces.Any(static face => face.Weight == BoundaryWeight.Auxiliary)
+                    || context.Run.CreateLine(line) is not Line geometry)
                 {
-                    int chars = Math.Max(1, ((long)Math.Round(UnitManager.FootToMm(lengthFt))).ToString(CultureInfo.InvariantCulture).Length);
-                    return glyph.WithVisibleTextWidth(new VisibleText(chars, Overridden: false)).Width;
-                },
-                alongPoint,
-                normalPoint,
-                removed =>
-                {
-                    totalRemoved++;
-                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: Auxiliary borders short segment");
-                });
+                    continue;
+                }
 
-            if (keptIndices.Length != prepared.Faces.Count)
-            {
-                context.Prepared[line.TraceId] = prepared with { Faces = [.. keptIndices.Select(i => prepared.Faces[i])] };
-                lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices);
+                DimensionType dimType = context.Run.GetDimensionType(geometry.Direction);
+                LabelMetrics glyph = context.TextLayout.Metrics.GetForType(dimType);
+                XYZ alongXyz = VectorHelper.CanonicalPlanAxis(new XYZ(geometry.Direction.X, geometry.Direction.Y, 0));
+                XYZ normalXyz = XYZ.BasisZ.CrossProduct(alongXyz);
+                var alongPoint = new LabelPoint(alongXyz.X, alongXyz.Y);
+                var normalPoint = new LabelPoint(normalXyz.X, normalXyz.Y);
+
+                var witnesses = new WitnessFact[prepared.Faces.Count];
+                for (int i = 0; i < prepared.Faces.Count; i++)
+                {
+                    PlanLineDimensioner.PickedFace face = prepared.Faces[i];
+                    witnesses[i] = DimLineMeasurement.CreateWitnessFact(face.Corners, alongXyz, normalXyz, face.HostId, face.Host) with { Weight = face.Weight };
+                }
+
+                int[] keptIndices = PlanGridRemoval.FilterShortAuxiliaryIndices(
+                    witnesses,
+                    lengthFt =>
+                    {
+                        int chars = Math.Max(1, ((long)Math.Round(UnitManager.FootToMm(lengthFt))).ToString(CultureInfo.InvariantCulture).Length);
+                        return glyph.WithVisibleTextWidth(new VisibleText(chars, Overridden: false)).Width;
+                    },
+                    alongPoint,
+                    normalPoint,
+                    removed =>
+                    {
+                        totalRemoved++;
+                        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: Auxiliary borders short segment");
+                    });
+
+                if (keptIndices.Length != prepared.Faces.Count)
+                {
+                    context.Prepared[line.TraceId] = prepared with { Faces = [.. keptIndices.Select(i => prepared.Faces[i])] };
+                    lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices);
+                }
             }
         }
-
-        return totalRemoved;
     }
 
     private static (PlanKey? Key, int Layouts) EvaluateSegmentQuality(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> original, ChainFact[] facts, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
