@@ -276,7 +276,7 @@ internal static class PlanWallAxes
     internal const int MeanGapCapMm = 10_000;
 
     internal static int MeasureMeanAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => MeasureWallDepthMm(line, walls, toFace: false);
+        => MeasureWallDepthMm(line, walls);
 
     internal static bool HasPlacementClearance(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
     {
@@ -351,7 +351,7 @@ internal static class PlanWallAxes
         return u1 != u2;
     }
 
-    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool toFace)
+    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
     {
         if (line.Length <= 0)
         {
@@ -386,9 +386,8 @@ internal static class PlanWallAxes
 
             if (finish > start)
             {
-                double halfWidth = toFace ? wall.HalfWidth : 0;
-                double startDepth = v1 + slope * (start - u1) - halfWidth;
-                double endDepth = v1 + slope * (finish - u1) - halfWidth;
+                double startDepth = v1 + slope * (start - u1);
+                double endDepth = v1 + slope * (finish - u1);
                 boundary.Add(new(start, finish, startDepth, endDepth));
             }
         }
@@ -399,9 +398,6 @@ internal static class PlanWallAxes
         double depth = result.Depth;
         return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
     }
-
-    internal static int MeasureFaceGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => MeasureWallDepthMm(line, walls, toFace: true);
 
     internal static AxisHit? FindNearestAxisAlongRay(
         RoomLineCornerJoin.AxisSpan line,

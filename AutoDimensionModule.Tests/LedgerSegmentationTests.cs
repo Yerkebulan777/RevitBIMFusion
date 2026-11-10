@@ -544,6 +544,26 @@ public sealed class LedgerSegmentationTests
         AssertCoverageAndNoDuplicates(chains, plan);
     }
 
+    [Theory]
+    [InlineData(true, false, 1)]
+    [InlineData(false, true, 1)]
+    [InlineData(false, false, 2)]
+    public void DuplicateSegmentsCompeteOnlyWhenChainsShareRoomOrHost(bool sharedRoom, bool sharedHost, int expectedPieces)
+    {
+        ChainFact first = Chain(0, 0, 0, 0, 1000) with { RoomIds = [1], ReferenceElementIds = [10] };
+        ChainFact second = Chain(1, 500, 1, 0, 1000) with
+        {
+            RoomIds = [sharedRoom ? 1 : 2],
+            ReferenceElementIds = [sharedHost ? 10 : 20],
+        };
+        ChainFact[] chains = [first, second];
+
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
+
+        Assert.Equal(expectedPieces, plan.Pieces.Length);
+        Assert.Equal(2 - expectedPieces, plan.RemovedSegments);
+    }
+
     private static ReferenceLedger.SegmentPlan BuildSegments(ChainFact[] chains, Func<int, int[], IReadOnlyList<ReferenceLedger.LedgerPiece>, DimLineScore?> score, Func<IReadOnlyList<ReferenceLedger.LedgerPiece>, PlanKey?>? evaluate = null) =>
         ReferenceLedger.BuildSegments(chains, pieces => ScorePieces(chains, pieces, score), evaluate ?? (_ => new PlanKey(0, 0, 0, 0)));
 

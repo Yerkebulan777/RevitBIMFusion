@@ -81,69 +81,22 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void FaceGapMmLooksOnlyAlongShiftNormal()
+    public void AxisGapIgnoresWallThickness()
     {
-        int gapMm = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5), HorizontalWall(-4, halfWidth: 0.5)]);
+        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Line(), [HorizontalWall(2, halfWidth: 0.5), HorizontalWall(-4, halfWidth: 0.5)]);
 
-        Assert.Equal(457, gapMm);
+        Assert.Equal(610, gapMm);
     }
 
     [Theory]
-    [InlineData(6, 1829)]
-    [InlineData(30, 9144)]
-    public void FaceGapMmAveragesDepthAtProbes(double farWallFt, int expectedMean)
-    {
-        PlanWallAxes.Axis pier = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
-
-        int gapMm = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(farWallFt), pier]);
-
-        Assert.Equal(expectedMean, gapMm);
-    }
-
-    [Fact]
-    public void FaceGapMmTreatsUnhitPartsAsOpen()
-    {
-        PlanWallAxes.Axis pier = new(new XYZ(2.8, 1.5, 0), new XYZ(1, 0, 0), 1, 0.5);
-
-        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureFaceGapMm(Line(), [pier]));
-    }
-
-    [Theory]
-    [InlineData(2, 305)]
+    [InlineData(2, 457)]
     [InlineData(6, int.MaxValue)]
-    public void FaceGapMmSamplesShortLinesAtPieceCenters(double lengthFt, int expected)
+    public void AxisGapSamplesShortLinesAtPieceCenters(double lengthFt, int expected)
     {
         PlanWallAxes.Axis pier = new(new XYZ(lengthFt / 2 - 0.1, 1.5, 0), new XYZ(1, 0, 0), 0.2, 0.5);
 
-        Assert.Equal(expected, PlanWallAxes.MeasureFaceGapMm(Line(alongMax: lengthFt), [pier]));
+        Assert.Equal(expected, PlanWallAxes.MeasureMeanAxisGapMm(Line(alongMax: lengthFt), [pier]));
     }
-
-    [Fact]
-    public void FaceGapMmIgnoresBumpsBetweenProbes()
-    {
-        PlanWallAxes.Axis bump = new(new XYZ(2.8, 1, 0), new XYZ(1, 0, 0), 1, 0);
-
-        int clean = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(6)]);
-        int bumpy = PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(6), bump]);
-
-        Assert.Equal(1829, clean);
-        Assert.Equal(clean, bumpy);
-    }
-
-    [Fact]
-    public void FaceGapMmIsMaxWhenNoWallAheadAtAnyDistance()
-    {
-        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureFaceGapMm(Line(), []));
-        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(-2)]));
-    }
-
-    [Fact]
-    public void FaceGapMmCapsFarWallAtMaxFaceGap()
-        => Assert.Equal(10000, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(40), HorizontalWall(-40)]));
-
-    [Fact]
-    public void FaceGapMmMeasuresToWallFace()
-        => Assert.Equal(610, PlanWallAxes.MeasureFaceGapMm(Line(), [HorizontalWall(2)]));
 
     [Fact]
     public void OwnParallelWallHoldsNewAxisWithinTheLimit()
