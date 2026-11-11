@@ -45,12 +45,6 @@ internal static class ReferenceLedger
             || new HashSet<long>(first.RoomIds).Overlaps(second.RoomIds);
     }
 
-    private static bool HasComparableOverlap(DimLine first, DimLine second)
-    {
-        (double alongMin, double alongMax, _) = second.ProjectInto(first);
-        return Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin) > UnitManager.MmToFoot(MinimumComparableOverlapMm);
-    }
-
     internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
         => [.. line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)).Distinct()];
 
@@ -611,57 +605,4 @@ internal static class ReferenceLedger
         return labels;
     }
 
-    internal static (int[] Counts, int[][] Partners) CountSharedDuplicates(
-        IReadOnlyList<long[]> ids, IReadOnlyList<string[]> faces, IReadOnlyList<DimLine> lines, IReadOnlyList<double[]>? fromStartMm = null,
-        IReadOnlyList<FaceDuplicates.Owner[]>? owners = null)
-    {
-        HashSet<long>[] sets = [.. ids.Select(static row => new HashSet<long>(row))];
-        HashSet<long>[] rooms = [.. lines.Select(static line => new HashSet<long>(line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id))))];
-        var hits = new List<(int Face, int Partner)>[faces.Count];
-        for (int i = 0; i < hits.Length; i++)
-        {
-            hits[i] = [];
-        }
-
-        for (int i = 0; i < faces.Count; i++)
-        {
-            if (faces[i].Length == 0)
-            {
-                continue;
-            }
-
-            double[] first = fromStartMm is null ? [] : fromStartMm[i];
-            for (int other = i + 1; other < faces.Count; other++)
-            {
-                if (faces[other].Length == 0 || !SharesUsableReferences(i, other))
-                {
-                    continue;
-                }
-
-                foreach ((int k, int m) in FaceDuplicates.MatchFaces(faces[i], first, faces[other], OnAxisOf(i, other), owners?[i], owners?[other]))
-                {
-                    hits[i].Add((k, other));
-                    hits[other].Add((m, i));
-                }
-            }
-        }
-
-        return (
-            [.. hits.Select(static line => line.Select(static hit => hit.Face).Distinct().Count())],
-            [.. hits.Select(static line => line.OrderBy(static hit => hit.Face).ThenBy(static hit => hit.Partner).Select(static hit => hit.Partner).Distinct().ToArray())]);
-
-        // Positions of a line's faces along the direction of another line.
-        double[] OnAxisOf(int axisLine, int line)
-            => fromStartMm is null ? [] : lines[line].ProjectFacePositionsMm(fromStartMm[line], lines[axisLine].Direction);
-
-        // Each pair is asked once, so nothing is cached.
-        bool SharesUsableReferences(int i, int other)
-        {
-            // Two hole-edge lines of one opening need not name the same host or room: neighbouring and overlapping is enough.
-            bool bothRoomHoles = lines[i].Weight == BoundaryWeight.RoomHole && lines[other].Weight == BoundaryWeight.RoomHole;
-            return (bothRoomHoles || sets[i].Overlaps(sets[other]) || rooms[i].Overlaps(rooms[other]))
-                && DimensionAnalysis.AreNeighboringChains(lines[i], lines[other])
-                && HasComparableOverlap(lines[i], lines[other]);
-        }
-    }
 }

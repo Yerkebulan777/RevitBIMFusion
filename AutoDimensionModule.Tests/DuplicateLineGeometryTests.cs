@@ -10,7 +10,7 @@ public sealed class DuplicateLineGeometryTests
 {
     [Theory]
     [InlineData(299, 0, false)]
-    [InlineData(300, 0, false)]
+    [InlineData(300, 0, true)]
     [InlineData(301, 0, true)]
     [InlineData(500, 15, true)]
     [InlineData(500, -15, true)]
@@ -23,6 +23,23 @@ public sealed class DuplicateLineGeometryTests
         Assert.Equal(expected, result[0].Partners.Length == 1);
         Assert.Equal(expected, result[0].Removal is not null);
         Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLinesWithThreeHundredMillimetresOverlapCanBeRemoved()
+    {
+        var first = Line(1, 1, 300, 0, [0, 200]);
+        var second = Line(2, 2, 300, 1400, [0, 200, 250]);
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[0].Removal);
+    }
+
+    [Fact]
+    public void OverlapSettingRequiresAtLeastThreeHundredMillimetres()
+    {
+        ThresholdInfo info = DimensionSettingsCatalog.Items.Single(item => item.Name == nameof(DimensionThresholds.DuplicateLineMinOverlapMm));
+        Assert.False(info.TryParse("299", out _));
+        Assert.True(info.TryParse("300", out _));
     }
 
     [Fact]

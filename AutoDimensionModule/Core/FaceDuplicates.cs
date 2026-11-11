@@ -145,60 +145,6 @@ internal static class FaceDuplicates
         return index >= 0 && FindNearest(chain, alongMm, other[index], canPair) == face ? index : -1;
     }
 
-    // Keys within one line must be unique (non-empty duplicates after the first are ignored).
-    // Faces of two lines that are one face: the same key first, then (when positions are known) one to one closer than FaceMatchMm along the axis.
-    // Owners (one per face, or empty) limit position matches to faces that can be duplicates.
-    internal static IEnumerable<(int First, int Second)> MatchFaces(
-        string[] firstKeys, double[] firstMm, string[] secondKeys, double[] secondMm, Owner[]? firstOwners = null, Owner[]? secondOwners = null)
-    {
-        if ((firstMm.Length != 0 && firstMm.Length != firstKeys.Length) || (secondMm.Length != 0 && secondMm.Length != secondKeys.Length))
-        {
-            throw new ArgumentException("Positions must be empty or have one per face.");
-        }
-
-        if (firstOwners is { Length: > 0 } && firstOwners.Length != firstKeys.Length || secondOwners is { Length: > 0 } && secondOwners.Length != secondKeys.Length)
-        {
-            throw new ArgumentException("Owners must be empty or have one per face.");
-        }
-
-        int[] match = [.. Enumerable.Repeat(-1, firstKeys.Length)];
-        for (int k = 0; k < firstKeys.Length; k++)
-        {
-            if (IsFirstOccurrence(firstKeys, k))
-            {
-                match[k] = Array.IndexOf(secondKeys, firstKeys[k]);
-            }
-        }
-
-        if (firstMm.Length != 0 && secondMm.Length != 0)
-        {
-            // Only faces left after the exact-key matches compete by position.
-            int[] free = [.. Enumerable.Range(0, firstKeys.Length).Where(k => match[k] < 0 && IsFirstOccurrence(firstKeys, k))];
-            int[] available = [.. Enumerable.Range(0, secondKeys.Length).Where(m => secondKeys[m].Length > 0 && !match.Contains(m))];
-            Placed[] freeMm = [.. free.Select(k => new Placed(firstMm[k], firstOwners is { Length: > 0 } ? firstOwners[k] : default))];
-            Placed[] availableMm = [.. available.Select(m => new Placed(secondMm[m], secondOwners is { Length: > 0 } ? secondOwners[m] : default))];
-            for (int f = 0; f < free.Length; f++)
-            {
-                int near = FindMatch(freeMm, f, availableMm, static face => face.Mm, CanPair);
-                if (near >= 0)
-                {
-                    match[free[f]] = available[near];
-                }
-            }
-        }
-
-        for (int k = 0; k < match.Length; k++)
-        {
-            if (match[k] >= 0)
-            {
-                yield return (k, match[k]);
-            }
-        }
-    }
-
-    private static bool IsFirstOccurrence(string[] keys, int index)
-        => keys[index].Length > 0 && Array.IndexOf(keys, keys[index]) == index;
-
     // Позиции вдоль общей оси, отсортированы. Сегмент — соседние грани одной линии, оба конца которых — дубли соседних граней другой.
     internal static (int Faces, int Segments) Count(IReadOnlyList<WitnessFact> left, IReadOnlyList<WitnessFact> right)
         => Count(left, right, static witness => witness.AlongMm, CanPair);

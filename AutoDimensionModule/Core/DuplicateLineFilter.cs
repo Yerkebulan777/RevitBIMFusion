@@ -135,7 +135,7 @@ internal static class DuplicateLineFilter
         }
 
         double overlap = Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin);
-        return overlap > UnitManager.MmToFoot(DimensionThresholds.DuplicateLineMinOverlapMm)
+        return overlap >= UnitManager.MmToFoot(Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm))
             && Math.Abs(first.PerpOffset - perp) <= UnitManager.MmToFoot(DimensionAnalysis.AdjacentPerpMm);
     }
 
@@ -242,7 +242,7 @@ internal static class DuplicateLineFilter
 
         var projected = second.Line.ProjectInto(first.Line);
         double overlap = Math.Min(first.Line.AlongMax, projected.AlongMax) - Math.Max(first.Line.AlongMin, projected.AlongMin);
-        return overlap > UnitManager.MmToFoot(DimensionThresholds.DuplicateLineMinOverlapMm);
+        return overlap >= UnitManager.MmToFoot(Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm));
     }
 
     internal static (int[] Counts, int[][] Partners) CountGeometricDuplicates(IReadOnlyList<Candidate> candidates)

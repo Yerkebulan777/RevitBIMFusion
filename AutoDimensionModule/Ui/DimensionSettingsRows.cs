@@ -221,7 +221,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         if (Default <= Info.Min)
         {
             double span = Info.Max - Info.Min;
-            double minLimit = span / 5;
+            double minLimit = double.IsPositiveInfinity(span) ? Math.Max(1, Math.Abs(Default)) / 3 : span / 5;
             double minRounding = GetSliderRounding(minLimit);
             double minIntervals = minLimit / minRounding;
             double minWholeIntervals = Math.Max(1, Math.Floor(minIntervals));

@@ -69,31 +69,6 @@ public class FaceDuplicatesTests
         Assert.Equal((faces, 0), FaceDuplicates.Count([left], [right]));
     }
 
-    [Theory]
-    [InlineData(3, 3, 0)]
-    [InlineData(4, 4, 1)]
-    [InlineData(3, 4, 0)]
-    public void PositionMatchOfDifferentElementsNeedsBothAuxiliary(int firstWeight, int secondWeight, int matches)
-    {
-        FaceDuplicates.Owner[] first = [new(1, (BoundaryWeight)firstWeight)];
-        FaceDuplicates.Owner[] second = [new(2, (BoundaryWeight)secondWeight)];
-
-        Assert.Equal(matches, FaceDuplicates.MatchFaces(["a"], [1000], ["b"], [1010], first, second).Count());
-    }
-
-    [Fact]
-    public void PositionMatchOfSameElementIgnoresWeight()
-        => Assert.Single(FaceDuplicates.MatchFaces(["a"], [1000], ["b"], [1010], [new(7, BoundaryWeight.Brickwork)], [new(7, BoundaryWeight.Brickwork)]));
-
-    [Fact]
-    public void UnknownOwnerPairsWithAnyFace()
-        => Assert.Single(FaceDuplicates.MatchFaces(["a"], [1000], ["b"], [1010], [new(1, BoundaryWeight.Brickwork)], []));
-
-    [Fact]
-    public void OwnersMustBeOnePerFace()
-        => Assert.Throws<ArgumentException>(() => FaceDuplicates.MatchFaces(
-            ["a", "b"], [1000, 2000], ["c"], [1010], [new(1, BoundaryWeight.Brickwork)], [new(1, BoundaryWeight.Brickwork)]).Count());
-
     [Fact]
     public void LineDuplicatesShareSkipsDifferentBrickworkElements()
     {
