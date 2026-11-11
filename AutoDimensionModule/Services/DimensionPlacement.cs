@@ -102,7 +102,7 @@ internal static class DimensionPlacement
             // С одной ссылкой размер в Revit не отправляется — ось не запрошена и не отвергнута.
             if (references.Count >= 2)
             {
-                UpdateGridStatistics(chainReferences.Faces, keep, accepted, grids);
+                UpdateGridStatistics(chainReferences.Faces, keep, new GridStatistics(accepted, grids));
             }
 
             if (made is Dimension dimension)
@@ -668,19 +668,17 @@ internal static class DimensionPlacement
         return source with { AlongMin = start, AlongMax = end };
     }
 
-    private static void UpdateGridStatistics(
-        IReadOnlyList<PlanLineDimensioner.PickedFace> faces,
-        bool[] keep,
-        HashSet<ElementId> accepted,
-        SortedDictionary<long, (int Requested, int Accepted)> grids)
+    private readonly record struct GridStatistics(HashSet<ElementId> Accepted, SortedDictionary<long, (int Requested, int Accepted)> Grids);
+
+    private static void UpdateGridStatistics(IReadOnlyList<PlanLineDimensioner.PickedFace> faces, bool[] keep, GridStatistics stats)
     {
         for (int k = 0; k < keep.Length; k++)
         {
             if (keep[k] && faces[k].Host == WitnessHost.Grid)
             {
                 long grid = faces[k].HostId;
-                (int requested, int taken) = grids.TryGetValue(grid, out var count) ? count : (0, 0);
-                grids[grid] = (requested + 1, taken + (accepted.Contains(faces[k].Reference.ElementId) ? 1 : 0));
+                (int requested, int taken) = stats.Grids.TryGetValue(grid, out var count) ? count : (0, 0);
+                stats.Grids[grid] = (requested + 1, taken + (stats.Accepted.Contains(faces[k].Reference.ElementId) ? 1 : 0));
             }
         }
     }

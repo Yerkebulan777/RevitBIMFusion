@@ -326,32 +326,55 @@ internal static partial class LabelBatchLayout
         }
     }
 
+    private sealed class ArrangementContext
+    {
+        internal required int[] Order { get; init; }
+        internal required bool[] Done { get; init; }
+        internal required bool[] Competing { get; init; }
+        internal required PlanXyIndex Placed { get; init; }
+        internal required PlanXyIndex FreeCountIndex { get; init; }
+        internal required int[] FreeCounts { get; init; }
+        internal required LabelCandidate?[] Previous { get; init; }
+        internal required List<int>[] Dependents { get; init; }
+        internal required ILookup<int, int> StackGroups { get; init; }
+        internal required int[] Visited { get; init; }
+        internal int VisitStamp;
+        internal bool ReuseFreeCounts;
+    }
+
     private static bool ArrangeBatch(Batch batch, bool reuseFreeCounts, int abortUnresolved)
     {
         int[] order = SortLabelsForPlacement(batch);
-        var placed = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
-        var done = new bool[order.Length];
+        double cellSize = LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height);
         var (competing, _, _) = FindCompetingLabels(batch);
-        var freeCountIndex = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
-        List<int>[] freeCountDependents = FindFreeCountDependents(batch);
-        ILookup<int, int> stackGroups = Enumerable.Range(0, batch.Labels.Count)
-            .Where(i => batch.Roles[i].StackGroupId != 0).ToLookup(i => batch.Roles[i].StackGroupId);
-        int[] freeCounts = [.. Enumerable.Repeat(-1, order.Length)];
-        var previous = new LabelCandidate?[order.Length];
-        var visited = new int[order.Length];
-        int visitStamp = 0;
+        var ctx = new ArrangementContext
+        {
+            Order = order,
+            Done = new bool[order.Length],
+            Competing = competing,
+            Placed = new PlanXyIndex(cellSize),
+            FreeCountIndex = new PlanXyIndex(cellSize),
+            FreeCounts = [.. Enumerable.Repeat(-1, order.Length)],
+            Previous = new LabelCandidate?[order.Length],
+            Dependents = FindFreeCountDependents(batch),
+            StackGroups = Enumerable.Range(0, batch.Labels.Count)
+                .Where(i => batch.Roles[i].StackGroupId != 0).ToLookup(i => batch.Roles[i].StackGroupId),
+            Visited = new int[order.Length],
+            ReuseFreeCounts = reuseFreeCounts,
+        };
+
         while (batch.Processed < order.Length)
         {
-            int first = SelectNextLabelToPlace(batch, order, done, competing, reuseFreeCounts, freeCounts, placed, freeCountIndex);
+            int first = SelectNextLabelToPlace(batch, ctx);
 
-            PlaceNextLabel(batch, first, placed, done);
+            PlaceNextLabel(batch, first, ctx.Placed, ctx.Done);
             if (abortUnresolved != int.MaxValue)
             {
-                CountPermanent(batch, first, done);
+                CountPermanent(batch, first, ctx.Done);
                 int partner = batch.Roles[first].GroupPartnerIndex;
                 if (partner >= 0)
                 {
-                    CountPermanent(batch, partner, done);
+                    CountPermanent(batch, partner, ctx.Done);
                 }
 
                 // U — первый критерий PlanKey; окончательно неразмещаемых уже не станет меньше, чем у лучшего плана.
@@ -361,8 +384,8 @@ internal static partial class LabelBatchLayout
                 }
             }
 
-            freeCountIndex.Remove(first);
-            UpdateFreeCountsAfterPlacement(batch, first, previous, placed, freeCountIndex, freeCounts, freeCountDependents, stackGroups, reuseFreeCounts, visited, ref visitStamp);
+            ctx.FreeCountIndex.Remove(first);
+            UpdateFreeCountsAfterPlacement(batch, first, ctx);
         }
 
         return false;
@@ -421,110 +444,91 @@ internal static partial class LabelBatchLayout
         return order;
     }
 
-    private static int SelectNextLabelToPlace(
-        Batch batch,
-        int[] order,
-        bool[] done,
-        bool[] competing,
-        bool reuseFreeCounts,
-        int[] freeCounts,
-        PlanXyIndex placed,
-        PlanXyIndex freeCountIndex)
+    private static int SelectNextLabelToPlace(Batch batch, ArrangementContext ctx)
     {
         int first = -1, fewest = int.MaxValue;
-        foreach (int i in order)
+        foreach (int i in ctx.Order)
         {
-            if (done[i] || !AnchorsReady(batch, i, done))
+            if (ctx.Done[i] || !AnchorsReady(batch, i, ctx.Done))
             {
                 continue;
             }
 
-            if (!competing[i])
+            if (!ctx.Competing[i])
             {
                 return i;
             }
 
-            if (!reuseFreeCounts || freeCounts[i] < 0)
+            if (!ctx.ReuseFreeCounts || ctx.FreeCounts[i] < 0)
             {
-                CountFreeCandidates(batch, i, placed, freeCountIndex, freeCounts);
+                CountFreeCandidates(batch, i, ctx.Placed, ctx.FreeCountIndex, ctx.FreeCounts);
             }
 
-            if (freeCounts[i] < fewest)
+            if (ctx.FreeCounts[i] < fewest)
             {
                 first = i;
-                fewest = freeCounts[i];
+                fewest = ctx.FreeCounts[i];
             }
         }
 
         // A two-short chain has mutual edge anchors; its first anchor follows the original total order.
-        return first >= 0 ? first : Array.Find(order, i => !done[i]);
+        return first >= 0 ? first : Array.Find(ctx.Order, i => !ctx.Done[i]);
     }
 
-    private static void UpdateFreeCountsAfterPlacement(
-        Batch batch,
-        int first,
-        LabelCandidate?[] previous,
-        PlanXyIndex placed,
-        PlanXyIndex freeCountIndex,
-        int[] freeCounts,
-        List<int>[] freeCountDependents,
-        ILookup<int, int> stackGroups,
-        bool reuseFreeCounts,
-        int[] visited,
-        ref int visitStamp)
+    private static void UpdateFreeCountsAfterPlacement(Batch batch, int first, ArrangementContext ctx)
     {
-        for (int i = 0; i < previous.Length; i++)
+        for (int i = 0; i < ctx.Previous.Length; i++)
         {
-            if (ReferenceEquals(previous[i], batch.Placements[i]) && i != first)
+            if (ReferenceEquals(ctx.Previous[i], batch.Placements[i]) && i != first)
             {
                 continue;
             }
 
             // Removal can free a candidate just as insertion can block it; unresolved labels occupy their default.
-            LabelCandidate oldPlacement = previous[i] ?? batch.Defaults[i];
+            LabelCandidate oldPlacement = ctx.Previous[i] ?? batch.Defaults[i];
             LabelCandidate newPlacement = batch.Placements[i] ?? batch.Defaults[i];
-            if (reuseFreeCounts)
+            if (ctx.ReuseFreeCounts)
             {
-                if (++visitStamp == int.MaxValue)
+                if (++ctx.VisitStamp == int.MaxValue)
                 {
-                    Array.Clear(visited, 0, visited.Length);
-                    visitStamp = 1;
+                    Array.Clear(ctx.Visited, 0, ctx.Visited.Length);
+                    ctx.VisitStamp = 1;
                 }
 
                 var update = new FreeCountUpdate
                 {
                     Batch = batch,
-                    FreeCounts = freeCounts,
+                    FreeCounts = ctx.FreeCounts,
                     OldPlacement = oldPlacement,
                     NewPlacement = newPlacement,
-                    Placed = placed,
-                    Visited = visited,
-                    Stamp = visitStamp,
+                    Placed = ctx.Placed,
+                    Visited = ctx.Visited,
+                    Stamp = ctx.VisitStamp,
                 };
-                freeCountIndex.Visit(oldPlacement.Envelope, ref update);
-                freeCountIndex.Visit(newPlacement.Envelope, ref update);
+                ctx.FreeCountIndex.Visit(oldPlacement.Envelope, ref update);
+                ctx.FreeCountIndex.Visit(newPlacement.Envelope, ref update);
             }
             else
             {
-                freeCountIndex.Visit(oldPlacement.Envelope, neighbor => freeCounts[neighbor] = -1);
-                freeCountIndex.Visit(newPlacement.Envelope, neighbor => freeCounts[neighbor] = -1);
+                ctx.FreeCountIndex.Visit(oldPlacement.Envelope, neighbor => ctx.FreeCounts[neighbor] = -1);
+                ctx.FreeCountIndex.Visit(newPlacement.Envelope, neighbor => ctx.FreeCounts[neighbor] = -1);
             }
 
-            foreach (int dependent in freeCountDependents[i])
+            foreach (int dependent in ctx.Dependents[i])
             {
-                freeCounts[dependent] = -1;
+                ctx.FreeCounts[dependent] = -1;
             }
 
             int group = batch.Roles[i].StackGroupId;
             if (group != 0)
             {
-                foreach (int dependent in stackGroups[group])
+                foreach (int dependent in ctx.StackGroups[group])
                 {
-                    freeCounts[dependent] = -1;
+                    ctx.FreeCounts[dependent] = -1;
                 }
             }
 
-            previous[i] = batch.Placements[i];
+            ctx.Previous[i] = batch.Placements[i];
         }
     }
 
