@@ -229,7 +229,7 @@ internal sealed record DimLine(
             ? DimLineScore.CalculateForMerge(ScoreGapMm, alongMm.Count, lengthMm)
             : DimLineScore.Calculate(
                 ScoreGapMm,
-                scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
+                [.. scored.Select(static room => room.IsoperimetricAreaFtSq)],
                 DimensionReferenceDensity.MeasureSpacing(alongMm),
                 alongMm.Count,
                 lengthMm);

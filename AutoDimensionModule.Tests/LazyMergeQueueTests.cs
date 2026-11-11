@@ -222,7 +222,7 @@ public sealed class LazyMergeQueueTests
     {
         foreach (double distance in new[] { -1000d, 0, 50, 150, 500, 1000, 1500, 3000, 10000, 1000000 })
         {
-            DimLineScore line = DimLineScore.Calculate((int)distance, Math.Abs(distance), DimensionReferenceDensity.MeasureSpacing([0, Math.Abs(distance)]), 2, Math.Abs(distance)) with
+            DimLineScore line = DimLineScore.Calculate((int)distance, [Math.Abs(distance)], DimensionReferenceDensity.MeasureSpacing([0, Math.Abs(distance)]), 2, Math.Abs(distance)) with
             {
                 OwnWall = DimLineScore.OwnWallShare(Math.Abs(distance)),
                 CollisionCount = (int)Math.Abs(distance),

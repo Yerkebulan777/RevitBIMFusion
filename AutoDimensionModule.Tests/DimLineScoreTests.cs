@@ -14,7 +14,7 @@ public class DimLineScoreTests
     private static double SquareIsoFtSq(double areaM2) => Math.PI / 4 * areaM2 / UnitManager.FootSqToMeterSq(1);
 
     private static DimLineScore Of(int wallGapMm = 500, double? isoFtSq = null, int collisions = 0)
-        => DimLineScore.Calculate(wallGapMm, isoFtSq, DimensionReferenceDensity.MeasureSpacing([])) with { CollisionCount = collisions };
+        => DimLineScore.Calculate(wallGapMm, isoFtSq is double iso ? [iso] : null, DimensionReferenceDensity.MeasureSpacing([])) with { CollisionCount = collisions };
 
     private static IEnumerable<double> Row(double startMm, double stepMm, int count)
         => Enumerable.Range(0, count).Select(i => startMm + (i * stepMm));
@@ -36,14 +36,21 @@ public class DimLineScoreTests
         Assert.Equal(expected, Of(wallGapMm).Gap, 9);
 
     [Fact]
-    public void AreaRampsBetweenSquaresAndIsHalfWithoutRooms()
+    public void AreaRampsBetweenSquaresAndIsNeutralWithoutRooms()
     {
         Assert.Equal(0, Of().Area);
-        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(2.5)).Area, 9);
-        Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(25)).Area, 9);
-        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(0)).Area, 9);
-        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(13.75)).Area, 9);
-        Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(100)).Area, 9);
+        Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(1.5)).Area, 9);
+        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(15)).Area, 9);
+        Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(0)).Area, 9);
+        Assert.Equal(0, Of(isoFtSq: SquareIsoFtSq(8.25)).Area, 9);
+        Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(100)).Area, 9);
+    }
+
+    [Fact]
+    public void AreaAveragesPerRoomSharesNotAreas()
+    {
+        DimLineScore score = DimLineScore.Calculate(500, [SquareIsoFtSq(1), SquareIsoFtSq(30)], DimensionReferenceDensity.MeasureSpacing([]));
+        Assert.Equal(0, score.Area, 9);
     }
 
     [Fact]

@@ -10,15 +10,18 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class CoefficientContractTests
 {
+    // 8.25 m², the Area midpoint between the 1.5 and 15 m² squares.
+    private const double MidAreaSquareFeet = 88.80226093785521;
+
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(26.909776041774304, 1)]
-    [InlineData(148.00376822975866, 0)]
-    [InlineData(269.097760417743, -1)]
-    [InlineData(1076.391041670972, -1)]
+    [InlineData(0, -1)]
+    [InlineData(16.145865625064584, -1)]
+    [InlineData(MidAreaSquareFeet, 0)]
+    [InlineData(161.45865625064582, 1)]
+    [InlineData(1076.391041670972, 1)]
     public void AreaUsesPhysicalSquareFeetRatherThanItsOwnConversionForExpectedValues(double squareFeet, double expected)
     {
-        DimLineScore score = DimLineScore.Calculate(500, Math.PI / 4 * squareFeet, new(double.PositiveInfinity, 0));
+        DimLineScore score = DimLineScore.Calculate(500, [Math.PI / 4 * squareFeet], new(double.PositiveInfinity, 0));
         Assert.Equal(expected, score.Area, 9);
     }
 
@@ -86,7 +89,7 @@ public sealed class CoefficientContractTests
     {
         double gapFt = gapMm / 304.8;
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0,
-            [new(new ElementId(1), 148.00376822975866 * Math.PI / 4, new XYZ(0, 5500 / 304.8, 0))]);
+            [new(new ElementId(1), MidAreaSquareFeet * Math.PI / 4, new XYZ(0, 5500 / 304.8, 0))]);
         PlanWallAxes.Axis wall = new(new XYZ(-1, Math.Max(gapFt, 0.001 / 304.8), 0), XYZ.BasisX, 12, 100 / 304.8);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 5 }, [], [wall], new TraceIds());
 

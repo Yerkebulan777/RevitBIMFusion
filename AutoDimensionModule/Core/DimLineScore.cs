@@ -15,8 +15,8 @@ internal readonly record struct DimLineScore(
     private const double BestGapMm = 3000;
     private const double BestMeanDensity = 0.5;
     private const double WorstMeanDensity = 5.0;
-    private const double MinSquareM2 = 2.5;
-    private const double MaxSquareM2 = 25;
+    private const double MinSquareM2 = 1.5;
+    private const double MaxSquareM2 = 15;
     internal const double Neutral = 0;
     internal const int WorstCollisions = 10;
     private const double ShortLineMm = 1000;
@@ -96,13 +96,13 @@ internal readonly record struct DimLineScore(
 
     internal static DimLineScore Calculate(
         int wallGapMm,
-        double? isoFtSq,
+        IReadOnlyCollection<double>? roomIsoFtSq,
         DimensionReferenceDensity.Profile density,
         int faceCount = 0,
         double lengthMm = 0)
         => new(
             GapShare(wallGapMm),
-            isoFtSq is double iso ? CalculateAreaShare(iso) : Neutral,
+            roomIsoFtSq is { Count: > 0 } ? roomIsoFtSq.Average(CalculateAreaShare) : Neutral,
             density.StepMm,
             CrowdedCount: density.CrowdedCount)
         {
@@ -117,7 +117,7 @@ internal readonly record struct DimLineScore(
         };
 
     private static double CalculateAreaShare(double isoFtSq)
-        => 1 - 2 * NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2);
+        => 2 * NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2) - 1;
 
     internal static double NormalizeRange(double value, double zeroAt, double oneAt)
         => Math.Max(0, Math.Min(1, (value - zeroAt) / (oneAt - zeroAt)));
