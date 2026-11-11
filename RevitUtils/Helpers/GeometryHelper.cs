@@ -318,8 +318,8 @@ public static class GeometryHelper
             foreach (double stepDistanceMm in stepMm)
             {
                 double step = UnitManager.MmToFoot(stepDistanceMm);
-                bool plusInRoom = IsInRoom(room, samplePoint + (normal * step));
-                bool minusInRoom = IsInRoom(room, samplePoint - (normal * step));
+                bool plusInRoom = IsPointInRoom(room, samplePoint + (normal * step));
+                bool minusInRoom = IsPointInRoom(room, samplePoint - (normal * step));
 
                 if (plusInRoom != minusInRoom)
                 {
@@ -423,9 +423,6 @@ public static class GeometryHelper
 
         return points;
     }
-
-
-    private static bool IsInRoom(Room room, XYZ point) => IsPointInRoom(room, point);
 
 
     public static bool IsPointInRoom(Room room, XYZ point)

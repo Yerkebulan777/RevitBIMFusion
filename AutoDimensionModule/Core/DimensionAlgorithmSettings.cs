@@ -39,9 +39,7 @@ internal sealed class DimensionAlgorithmSettings
         .Cast<DimStep>()
         .ToDictionary(static step => step, static _ => false);
 
-    public bool AnyDebugEnabled => IsAnyDebugEnabled(DebugEnabled.Values);
-
-    internal static bool IsAnyDebugEnabled(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
+    public bool AnyDebugEnabled => DebugEnabled.Values.Any(static enabled => enabled);
 
     public bool PerimeterEnabled { get; set; } = true;
 

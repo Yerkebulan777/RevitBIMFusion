@@ -53,23 +53,21 @@ internal static class DimensionCopyGeometry
         || (Math.Abs(line.Direction.X) <= DimensionCopyTolerances.SemanticEpsilon
             && line.Direction.Y < -DimensionCopyTolerances.SemanticEpsilon);
 
-    internal static double Cross(XYZ left, XYZ right) => PlanarMath.CrossZ(left, right);
-
     /// <summary>
     /// Координата пересечения оси с линией размера. <paramref name="bounded"/> = false — ось бесконечна:
     /// Grid — датум, размер к нему строится и за концами его 3D-линии (концы в видах разных уровней разные).
     /// </summary>
     internal static double? CrossingAlong(CopyLinePlan line, XYZ axisStart, XYZ axisDirection, double axisLength, bool bounded = true)
     {
-        double denominator = Cross(line.Direction, axisDirection);
+        double denominator = PlanarMath.CrossZ(line.Direction, axisDirection);
         if (Math.Abs(denominator) < DimensionCopyTolerances.SemanticEpsilon)
         {
             return null;
         }
 
         XYZ delta = axisStart - line.Start;
-        double along = Cross(delta, axisDirection) / denominator;
-        double axisPosition = Cross(delta, line.Direction) / denominator;
+        double along = PlanarMath.CrossZ(delta, axisDirection) / denominator;
+        double axisPosition = PlanarMath.CrossZ(delta, line.Direction) / denominator;
         return !bounded
             || (axisPosition >= -DimensionCopyTolerances.SemanticEpsilon
                 && axisPosition <= axisLength + DimensionCopyTolerances.SemanticEpsilon)
@@ -217,7 +215,7 @@ internal static class DimensionCopyGeometry
     }
 
     private static bool IsParallel(XYZ left, XYZ right, DimensionCopyTolerances tolerances)
-        => Math.Abs(Cross(left, right)) <= tolerances.AngleSin;
+        => Math.Abs(PlanarMath.CrossZ(left, right)) <= tolerances.AngleSin;
 
     /// <summary>
     /// Линия по протяжённости кусков вдоль <paramref name="frame"/>: каждый кусок — координата центра и полудлина.
@@ -343,8 +341,8 @@ internal static class DimensionCopyGeometry
             return false;
         }
 
-        double startOffset = Math.Abs(Cross(target.Start - source.Start, source.Direction));
-        double endOffset = Math.Abs(Cross(target.End - source.Start, source.Direction));
+        double startOffset = Math.Abs(PlanarMath.CrossZ(target.Start - source.Start, source.Direction));
+        double endOffset = Math.Abs(PlanarMath.CrossZ(target.End - source.Start, source.Direction));
         if (startOffset > tolerances.PositionFt || endOffset > tolerances.PositionFt)
         {
             return false;
