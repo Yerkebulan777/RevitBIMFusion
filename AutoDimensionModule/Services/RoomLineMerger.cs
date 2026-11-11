@@ -135,7 +135,11 @@ internal static class RoomLineMerger
             var nearby = new List<int>();
             XyBox crossingBounds = RoomLineCornerJoin.CreatePaddedBounds(candidate.Cached.Join.Line!.Span, 0);
             CollectNearbyCandidates(index, crossingBounds, k => k != candidate.Head && k != candidate.Partner, nearby);
-            DimLine[] neighbours = [.. nearby.Select(k => lines[k])];
+            var neighbours = new DimLine[nearby.Count];
+            for (int k = 0; k < nearby.Count; k++)
+            {
+                neighbours[k] = lines[nearby[k]];
+            }
             (Join join, DimPairScore pair) = EvaluateMerge(candidate, lines, context, faces, neighbours, counts);
             if (join.Line is DimLine joined)
             {
