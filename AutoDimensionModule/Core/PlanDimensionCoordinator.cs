@@ -107,10 +107,9 @@ public static class PlanDimensionCoordinator
         }
 
         Document doc = view.Document;
-        PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
+        using PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
             "Plan geometry",
             () => PlanHostSnapshot.CaptureVisibleHosts(view, run.CutZ));
-        using PlanHostSnapshot snapshot = hosts;
         IList<Element> collected = algorithm.PerimeterEnabled
             ? DimensionRunProfile.MeasureDuration("View elements", () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories))
             : [];

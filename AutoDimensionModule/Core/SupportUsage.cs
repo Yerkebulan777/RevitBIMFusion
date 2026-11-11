@@ -10,8 +10,15 @@ internal sealed class SupportUsage
 
     internal void Add(DimLine line)
     {
-        foreach (long host in line.ReferenceFaces.Select(static face => face.HostId).Distinct())
+        var seen = new HashSet<long>();
+        for (int i = 0; i < line.ReferenceFaces.Count; i++)
         {
+            long host = line.ReferenceFaces[i].HostId;
+            if (!seen.Add(host))
+            {
+                continue;
+            }
+
             if (!_directions.TryGetValue(host, out List<XYZ>? directions))
             {
                 directions = [];
@@ -24,21 +31,43 @@ internal sealed class SupportUsage
 
     internal void Remove(DimLine line)
     {
-        foreach (long host in line.ReferenceFaces.Select(static face => face.HostId).Distinct())
+        var seen = new HashSet<long>();
+        for (int i = 0; i < line.ReferenceFaces.Count; i++)
         {
-            List<XYZ> directions = _directions[host];
-            directions.Remove(line.Direction);
-            if (directions.Count == 0)
+            long host = line.ReferenceFaces[i].HostId;
+            if (!seen.Add(host))
             {
-                _directions.Remove(host);
+                continue;
+            }
+
+            if (_directions.TryGetValue(host, out List<XYZ>? directions))
+            {
+                directions.Remove(line.Direction);
+                if (directions.Count == 0)
+                {
+                    _directions.Remove(host);
+                }
             }
         }
     }
 
     internal (double Value, string Details) MeasureSharedSupports(DimLine left, DimLine right)
     {
-        IEnumerable<long> shared = left.ReferenceFaces.Select(static face => face.HostId)
-            .Intersect(right.ReferenceFaces.Select(static face => face.HostId)).OrderBy(static id => id);
+        var leftHosts = new HashSet<long>();
+        for (int i = 0; i < left.ReferenceFaces.Count; i++)
+        {
+            leftHosts.Add(left.ReferenceFaces[i].HostId);
+        }
+
+        var shared = new SortedSet<long>();
+        for (int i = 0; i < right.ReferenceFaces.Count; i++)
+        {
+            long host = right.ReferenceFaces[i].HostId;
+            if (leftHosts.Contains(host))
+            {
+                shared.Add(host);
+            }
+        }
         long evidence = 0;
         var supports = new List<string>();
         foreach (long host in shared)

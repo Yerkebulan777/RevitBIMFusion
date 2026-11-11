@@ -15,10 +15,36 @@ internal sealed class RoomOutline
     {
         Room = room;
         _outer = outer;
-        _minX = outer.Min(static point => point.X);
-        _maxX = outer.Max(static point => point.X);
-        _minY = outer.Min(static point => point.Y);
-        _maxY = outer.Max(static point => point.Y);
+        double minX = double.MaxValue, maxX = double.MinValue;
+        double minY = double.MaxValue, maxY = double.MinValue;
+        for (int i = 0; i < outer.Count; i++)
+        {
+            XYZ p = outer[i];
+            if (p.X < minX)
+            {
+                minX = p.X;
+            }
+
+            if (p.X > maxX)
+            {
+                maxX = p.X;
+            }
+
+            if (p.Y < minY)
+            {
+                minY = p.Y;
+            }
+
+            if (p.Y > maxY)
+            {
+                maxY = p.Y;
+            }
+        }
+
+        _minX = minX;
+        _maxX = maxX;
+        _minY = minY;
+        _maxY = maxY;
     }
 
     internal RoomRef Room { get; }
