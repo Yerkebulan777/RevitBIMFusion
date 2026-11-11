@@ -165,7 +165,7 @@ public sealed class SampledWallDepthTests
     [Fact]
     public void NeighborDimensionChangesTheActualRoomOffset()
     {
-        RoomRef room = new(new ElementId(1), 250, XYZ.Zero);
+        RoomRef room = new(new ElementId(1), 250);
         DimLine source = Line(3000) with { TraceId = 1, Rooms = [room] };
         DimLine other = source with { TraceId = 2, PerpOffset = UnitManager.MmToFoot(1000) };
         PlanWallAxes.Axis[] walls = [Wall(0, 3000, 6000)];

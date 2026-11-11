@@ -118,7 +118,7 @@ public class GridBoundaryWeightTests
     }
 
     private static DimLine RoomLine(BoundaryWeight weight) =>
-        new(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [new RoomRef(new ElementId(1), 100, XYZ.Zero)])
+        new(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [new RoomRef(new ElementId(1), 100)])
         {
             Weight = weight,
             HostId = 7,

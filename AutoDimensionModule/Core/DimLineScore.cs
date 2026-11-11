@@ -27,8 +27,6 @@ internal readonly record struct DimLineScore(
 
     public double StepDensity => ForMerge ? 0 : IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
 
-    public double Density => StepDensity;
-
     // Stage 12 only: Area, StepDensity and Crowding are neither measured nor counted. The merge rescores its final lines in full.
     internal bool ForMerge { get; init; }
 

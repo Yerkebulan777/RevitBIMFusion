@@ -428,7 +428,6 @@ internal static class DimensionPlacement
             ReferenceAlongFt = alongFt,
             ReferenceOwners = owners,
             ReferenceFaces = [],
-            ReferenceFaceCount = faces.Count(static face => face.Host != WitnessHost.Grid),
             DuplicateFaces = 0,
             DuplicateWith = [],
         };
@@ -444,7 +443,7 @@ internal static class DimensionPlacement
     {
         DimLine axis = context.Scoring.WithWallAxisGap(source);
         DimLine measured = context.Scoring.References.MeasureAndScoreLine(axis, faces);
-        return context.Scoring.CompleteMeasuredScore(measured) with { ReferenceFaceCount = measured.ReferenceFaces.Count };
+        return context.Scoring.CompleteMeasuredScore(measured);
     }
 
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeFinalCollinear(DimensionRunContext context, List<DimLine> roomLines, List<DimLine> perimeterLines, ChainFact[] required, IReadOnlyList<PlanWallAxes.Axis> clearance)

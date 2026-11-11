@@ -179,8 +179,8 @@ public sealed class DuplicateLineFilterTests
     [Fact]
     public void SimilarSharedRoomSupersetRemovesSubsetWithoutCommonElement()
     {
-        DuplicateLineFilter.Candidate subset = new([1], ["a", "aa"], 1, 1, TestLine with { Rooms = [new RoomRef(new ElementId(10), 0, XYZ.Zero)] });
-        DuplicateLineFilter.Candidate superset = new([2], ["a", "aa", "b", "bb"], 2, 2, TestLine with { EnteredRooms = [new RoomRef(new ElementId(10), 0, XYZ.Zero)] });
+        DuplicateLineFilter.Candidate subset = new([1], ["a", "aa"], 1, 1, TestLine with { Rooms = [new RoomRef(new ElementId(10), 0)] });
+        DuplicateLineFilter.Candidate superset = new([2], ["a", "aa", "b", "bb"], 2, 2, TestLine with { EnteredRooms = [new RoomRef(new ElementId(10), 0)] });
 
         var result = Select([subset, superset]);
 
@@ -499,8 +499,8 @@ public sealed class DuplicateLineFilterTests
     [Fact]
     public void SimilarAcceptsSharedEnteredRoomWithoutCommonId()
     {
-        DuplicateLineFilter.Candidate first = new([1], ["a", "b"], 1, 1, TestLine with { Rooms = [new RoomRef(new ElementId(10), 0, XYZ.Zero)] });
-        DuplicateLineFilter.Candidate second = new([2], ["a", "b"], 1, 2, TestLine with { EnteredRooms = [new RoomRef(new ElementId(10), 0, XYZ.Zero)] });
+        DuplicateLineFilter.Candidate first = new([1], ["a", "b"], 1, 1, TestLine with { Rooms = [new RoomRef(new ElementId(10), 0)] });
+        DuplicateLineFilter.Candidate second = new([2], ["a", "b"], 1, 2, TestLine with { EnteredRooms = [new RoomRef(new ElementId(10), 0)] });
 
         Assert.True(Similar(first, second));
     }

@@ -558,7 +558,7 @@ public class RoomLineReachTests
 
     private static DimLine ReachLine(RoomRef own, double perp = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 10, perp, [own]);
 
-    private static RoomRef Room(int id) => new(new ElementId(id), 10, XYZ.Zero);
+    private static RoomRef Room(int id) => new(new ElementId(id), 10);
 
     private static RoomOutline Box(RoomRef room, double x0, double x1, double y0 = -5, double y1 = 5) =>
         new(room, [new XYZ(x0, y0, 0), new XYZ(x1, y0, 0), new XYZ(x1, y1, 0), new XYZ(x0, y1, 0)]);

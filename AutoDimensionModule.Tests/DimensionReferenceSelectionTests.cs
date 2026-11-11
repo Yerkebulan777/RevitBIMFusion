@@ -135,7 +135,6 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(1000, decisions[0].Line.Score!.Value.DensityStepMm);
         Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
-        Assert.All(decisions, decision => Assert.Equal(2, decision.Line.ReferenceFaceCount));
         Assert.All(decisions, decision => Assert.Equal(0, decision.Line.DuplicateFaces));
         Assert.Empty(decisions[0].Line.DuplicateWith);
     }
@@ -209,7 +208,6 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Null(result[1].Removal);
         Assert.All(result, decision =>
         {
-            Assert.Equal(2, decision.Line.ReferenceFaceCount);
             Assert.Equal(2, decision.Line.DuplicateFaces);
             Assert.Equal(3, decision.References.Selected.Faces.Count);
         });
@@ -233,7 +231,6 @@ public sealed class DimensionReferenceSelectionTests
         Assert.All(result, decision =>
         {
             Assert.Null(decision.Removal);
-            Assert.Equal(0, decision.Line.ReferenceFaceCount);
             Assert.Equal(0, decision.Line.DuplicateFaces);
             Assert.Empty(decision.Line.DuplicateWith);
             Assert.Single(decision.References.Selected.Faces);
@@ -261,7 +258,6 @@ public sealed class DimensionReferenceSelectionTests
         var result = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
 
         Assert.Null(result[0].Removal);
-        Assert.Equal(extraIsGrid ? 2 : 3, result[1].Line.ReferenceFaceCount);
         Assert.Null(result[1].Removal);
         Assert.Null(result[2].Removal);
     }
@@ -292,7 +288,6 @@ public sealed class DimensionReferenceSelectionTests
         {
             Assert.Equal([0, 1], item.References.Selected.Faces);
             Assert.Equal(2, item.Line.DuplicateFaces);
-            Assert.Equal(2, item.Line.ReferenceFaceCount);
         });
         Assert.NotNull(batch.Lines[0].Removal);
         Assert.Equal([10], batch.Lines[0].Line.DuplicateWith);

@@ -87,7 +87,7 @@ public class DimLineScoreTests
     {
         DimLineScore score = double.IsPositiveInfinity(densityStepMm) ? Of() : OfFaces(Row(0, 3 * densityStepMm, 4));
         Assert.Equal(densityStepMm, score.DensityStepMm);
-        Assert.Equal(expected, score.Density, 9);
+        Assert.Equal(expected, score.StepDensity, 9);
         Assert.Equal(densityStepMm < 50 ? 3 : 0, score.CrowdedCount);
     }
 
@@ -96,7 +96,7 @@ public class DimLineScoreTests
     {
         DimLineScore score = OfFaces(Row(6000, 100, 4).Prepend(0).Append(12000));
         Assert.Equal(3, score.CrowdedCount);
-        Assert.Equal(-1, score.Density, 9);
+        Assert.Equal(-1, score.StepDensity, 9);
     }
 
     [Fact]
@@ -104,8 +104,8 @@ public class DimLineScoreTests
     {
         DimLineScore alone = OfFaces(Row(0, 300, 4));
         DimLineScore tails = OfFaces(Row(0, 300, 4).Prepend(-5000).Append(5900));
-        Assert.Equal(1, alone.Density, 9);
-        Assert.Equal(alone.Density, tails.Density, 9);
+        Assert.Equal(1, alone.StepDensity, 9);
+        Assert.Equal(alone.StepDensity, tails.StepDensity, 9);
     }
 
     [Theory]
@@ -264,8 +264,8 @@ public class DimLineScoreTests
     [Fact]
     public void WithScoreAveragesOwnedAndEnteredRooms()
     {
-        RoomRef small = new(new ElementId(1), 10, XYZ.Zero);
-        RoomRef big = new(new ElementId(2), 1000, new XYZ(0, 20, 0));
+        RoomRef small = new(new ElementId(1), 10);
+        RoomRef big = new(new ElementId(2), 1000);
         DimLine owned = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [small]);
         DimLine entered = owned with { EnteredRooms = [big] };
         DimLine both = owned with { Rooms = [small, big] };

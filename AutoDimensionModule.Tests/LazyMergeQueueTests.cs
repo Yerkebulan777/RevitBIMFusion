@@ -104,9 +104,9 @@ public sealed class LazyMergeQueueTests
     public void ProvedLoserSkipsHeavyWorkUntilTheNextMutation()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
-        DimLine a = MergeAxisScoreTests.Line(1, 0, length: 10000) with { Rooms = [new(new ElementId(100), 1, XYZ.Zero)] };
+        DimLine a = MergeAxisScoreTests.Line(1, 0, length: 10000) with { Rooms = [new(new ElementId(100), 1)] };
         DimLine b = a with { TraceId = 2, OwnBoundaryElementIds = [new ElementId(2)] };
-        DimLine c = MergeAxisScoreTests.Line(3, 0, length: 1000) with { AlongMin = 100, AlongMax = 100 + MergeAxisScoreTests.Mm(1000), Rooms = [new(new ElementId(200), 10000, XYZ.Zero)] };
+        DimLine c = MergeAxisScoreTests.Line(3, 0, length: 1000) with { AlongMin = 100, AlongMax = 100 + MergeAxisScoreTests.Mm(1000), Rooms = [new(new ElementId(200), 10000)] };
         DimLine d = c with { TraceId = 4, OwnBoundaryElementIds = [new ElementId(4)] };
         int measurements = 0;
         var references = new DimensionReferenceCounter

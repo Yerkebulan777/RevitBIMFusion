@@ -62,7 +62,7 @@ public sealed class MergeAxisScoreTests
         => new(1, value);
 
     internal static DimLine Line(int id, double offset, int sign = 1, double length = 900)
-        => new(XYZ.BasisX, new XYZ(0, sign, 0), 0, Mm(length), Mm(offset), [new(new ElementId(100), 100, XYZ.Zero)])
+        => new(XYZ.BasisX, new XYZ(0, sign, 0), 0, Mm(length), Mm(offset), [new(new ElementId(100), 100)])
         {
             TraceId = id,
             Weight = BoundaryWeight.Brickwork,

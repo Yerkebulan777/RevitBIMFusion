@@ -125,7 +125,6 @@ internal static class DimensionReferenceSelection
             DimLine marked = input.Line with
             {
                 Score = scores[i],
-                ReferenceFaceCount = originalFaces[i].Length,
                 DuplicateFaces = diagnostics.Counts[i],
                 DuplicateWith = [.. diagnostics.Partners[i].Select(index => inputs[index].Line.TraceId).OrderBy(static id => id)],
                 CrossingFaceReferences = references[i].CrossingFaces,

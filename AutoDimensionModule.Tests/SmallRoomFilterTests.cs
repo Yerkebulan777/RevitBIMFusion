@@ -335,7 +335,7 @@ public sealed class SmallRoomFilterTests
             Mm(along0),
             Mm(along1),
             Mm(yMm * normalY),
-            [new RoomRef(new ElementId(Room), isoFtSq, new XYZ(Mm(2000), Mm(500), 0))])
+            [new RoomRef(new ElementId(Room), isoFtSq)])
         {
             Weight = weight,
             TraceId = trace,

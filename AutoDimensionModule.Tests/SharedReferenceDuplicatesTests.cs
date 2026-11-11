@@ -9,7 +9,7 @@ public class SharedReferenceDuplicatesTests
 {
     private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
-    private static RoomRef Room(long id) => new(new ElementId(id), 0, XYZ.Zero);
+    private static RoomRef Room(long id) => new(new ElementId(id), 0);
 
     [Fact]
     public void Stage13RoomIdsMergeOwnedAndEnteredRooms()
@@ -20,22 +20,4 @@ public class SharedReferenceDuplicatesTests
 
         Assert.Equal([10L, 20L], roomIds);
     }
-
-    [Theory]
-    [InlineData(0, 0, false)]
-    [InlineData(0, 2, false)]
-    [InlineData(1, 2, false)]
-    [InlineData(2, 2, true)]
-    [InlineData(3, 2, false)]
-    public void FullyDuplicatedRequiresNonemptyAndEntireFaceSet(int duplicateCount, int faceCount, bool expected)
-    {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
-        {
-            DuplicateFaces = duplicateCount,
-            ReferenceFaceCount = faceCount,
-        };
-
-        Assert.Equal(expected, line.AllFacesDuplicated);
-    }
-
 }

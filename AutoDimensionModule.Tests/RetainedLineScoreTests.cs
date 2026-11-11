@@ -27,7 +27,7 @@ public sealed class RetainedLineScoreTests
         DimLine completed = context.CompleteMeasuredScore(measured);
         Assert.Equal(2, completed.ReferenceAlongFt.Count);
         Assert.Equal(3, completed.Score!.Value.CollisionCount);
-        Assert.Equal(measured.Score!.Value.Density, completed.Score.Value.Density);
+        Assert.Equal(measured.Score!.Value.StepDensity, completed.Score.Value.StepDensity);
     }
 
     [Fact]

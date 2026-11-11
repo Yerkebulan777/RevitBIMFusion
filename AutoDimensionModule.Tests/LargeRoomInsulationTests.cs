@@ -34,7 +34,7 @@ public sealed class LargeRoomInsulationTests
         Assert.Equal(expected.OwnWall, cleaned.Score!.Value.OwnWall);
         Assert.Equal(expected.Area, cleaned.Score!.Value.Area);
         Assert.Equal(expected.MeanDensity, cleaned.Score!.Value.MeanDensity);
-        Assert.Equal(expected.Density, cleaned.Score!.Value.Density);
+        Assert.Equal(expected.StepDensity, cleaned.Score!.Value.StepDensity);
         Assert.Equal(expected.Collision, cleaned.Score!.Value.Collision);
         Assert.Equal([3L, 4L], cleaned.DimensionElementIds);
         Assert.Equal(line.Span, cleaned.Span);
@@ -259,7 +259,7 @@ public sealed class LargeRoomInsulationTests
     private static DimLine RoomLine(double areaM2)
     {
         double areaFtSq = areaM2 / UnitManager.FootSqToMeterSq(1);
-        return new DimLine(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 10, 2, [new RoomRef(new ElementId(10), areaFtSq, XYZ.Zero)])
+        return new DimLine(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 10, 2, [new RoomRef(new ElementId(10), areaFtSq)])
         {
             Weight = BoundaryWeight.Insulation,
             HostId = 1,

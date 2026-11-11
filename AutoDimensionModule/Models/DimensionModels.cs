@@ -11,8 +11,6 @@ internal readonly record struct FaceKey(long HostId, double X, double Y, double 
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq)
 {
     public double ShapeComplexity { get; init; }
-
-    public RoomRef(ElementId id, double isoperimetricAreaFtSq, XYZ _) : this(id, isoperimetricAreaFtSq) { }
 }
 
 internal sealed record DimLine(
@@ -43,14 +41,10 @@ internal sealed record DimLine(
 
     internal int DuplicateFaces { get; init; }
 
-    internal int ReferenceFaceCount { get; init; }
-
     internal IReadOnlyList<int> DuplicateWith { get; init; } = [];
 
     internal IReadOnlyList<string> CrossingFaceReferences { get; init; } = [];
     internal IReadOnlyList<string> CornerFaceReferences { get; init; } = [];
-
-    internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
 
     internal DimLineScore? Score { get; init; }
 

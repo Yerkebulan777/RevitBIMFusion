@@ -137,7 +137,7 @@ public sealed class RoomMergePairTests
             Mm(along0),
             Mm(along1),
             Mm(yMm),
-            [new RoomRef(new ElementId(Room), 20, new XYZ(Mm(1000), Mm(500), 0))])
+            [new RoomRef(new ElementId(Room), 20)])
         {
             Weight = BoundaryWeight.Brickwork,
             TraceId = trace,

@@ -54,7 +54,7 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     [InlineData(1501, -1, 2)]
     public void SharedRoomBonusPrecedesOpposedNormalReduction(double offsetMm, int normal, int count)
     {
-        RoomRef room = new(new ElementId(101), 100, XYZ.Zero);
+        RoomRef room = new(new ElementId(101), 100);
         Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [room] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [room] }).Count);
     }
 
@@ -105,7 +105,7 @@ public sealed class WeightedCollinearMergeTests : IDisposable
 
     private static DimLine Line(int id, BoundaryWeight weight, double offsetMm = 0, int normal = 1) => new(new XYZ(1, 0, 0), new XYZ(0, normal, 0), UnitManager.MmToFoot((id - 1) * 1000), UnitManager.MmToFoot(id * 1000), UnitManager.MmToFoot(offsetMm * normal), [])
     {
-        Rooms = [new(new ElementId(100 + id), 100, XYZ.Zero)],
+        Rooms = [new(new ElementId(100 + id), 100)],
         TraceId = id,
         Weight = weight,
         OwnBoundaryElementIds = [new ElementId(id)],

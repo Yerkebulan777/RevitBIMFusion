@@ -134,7 +134,7 @@ public sealed class LedgerSegmentationTests
             double[] positions = [.. references.Select(index => chains[chain].Witnesses[index].AlongMm)];
             double meanDensity = chain == 0 && references.Length == 2 ? 1 : chains[chain].Score!.Value.MeanDensity;
             DimLineScore score = DimLineScore.Calculate(3000, null, DimensionReferenceDensity.MeasureSpacing(positions)) with { MeanDensity = meanDensity };
-            recalculated.Add((chain, references, score.Density));
+            recalculated.Add((chain, references, score.StepDensity));
             contexts.Add([.. currentPieces.Select(piece => piece.Chain)]);
             return score;
         });

@@ -44,7 +44,7 @@ public sealed class FinishChordMergeTests
             Mm(along0),
             Mm(along1),
             Mm(yMm),
-            [new RoomRef(new ElementId(10), 20, new XYZ(Mm(1000), Mm(500), 0))])
+            [new RoomRef(new ElementId(10), 20)])
         {
             Weight = weight,
             TraceId = trace,

@@ -89,7 +89,7 @@ public sealed class CoefficientContractTests
     {
         double gapFt = gapMm / 304.8;
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0,
-            [new(new ElementId(1), MidAreaSquareFeet * Math.PI / 4, new XYZ(0, 5500 / 304.8, 0))]);
+            [new(new ElementId(1), MidAreaSquareFeet * Math.PI / 4)]);
         PlanWallAxes.Axis wall = new(new XYZ(-1, Math.Max(gapFt, 0.001 / 304.8), 0), XYZ.BasisX, 12, 100 / 304.8);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 5 }, [], [wall], new TraceIds());
 
@@ -98,7 +98,6 @@ public sealed class CoefficientContractTests
         Assert.Equal(expectedGap, score.Gap, 9);
         Assert.Equal(0, score.Area, 9);
         Assert.Equal(1, score.MeanDensity, 9);
-        Assert.Equal(1, score.Density);
         Assert.Equal(1, score.StepDensity);
         Assert.Equal(0, score.Collision);
         Assert.Equal(-4904d / 9000, score.Length, 9);
