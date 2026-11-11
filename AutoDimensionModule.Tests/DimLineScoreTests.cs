@@ -94,6 +94,33 @@ public class DimLineScoreTests
         }
     }
 
+    [Fact]
+    public void MeanDensityGracefullyHandlesInvalidAndEdgeCaseThresholds()
+    {
+        double originalBest = DimensionThresholds.MeanDensityBestFacesPerMeter;
+        double originalWorst = DimensionThresholds.MeanDensityWorstFacesPerMeter;
+        try
+        {
+            DimensionThresholds.MeanDensityBestFacesPerMeter = 5.0;
+            DimensionThresholds.MeanDensityWorstFacesPerMeter = 2.0;
+            double score = DimLineScore.MeanDensityShare(5, 1000);
+            Assert.False(double.IsNaN(score));
+            Assert.False(double.IsInfinity(score));
+
+            DimensionThresholds.MeanDensityBestFacesPerMeter = -1.0;
+            DimensionThresholds.MeanDensityWorstFacesPerMeter = 5.0;
+            Assert.Equal(1, DimLineScore.MeanDensityShare(0, 1000));
+
+            Assert.Equal(1, DimLineScore.MeanDensityShare(5, 0));
+            Assert.Equal(1, DimLineScore.MeanDensityShare(5, -100));
+        }
+        finally
+        {
+            DimensionThresholds.MeanDensityBestFacesPerMeter = originalBest;
+            DimensionThresholds.MeanDensityWorstFacesPerMeter = originalWorst;
+        }
+    }
+
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
     [InlineData(400, 1)]
