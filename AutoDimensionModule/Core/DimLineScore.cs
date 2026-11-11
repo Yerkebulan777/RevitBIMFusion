@@ -13,7 +13,6 @@ internal readonly record struct DimLineScore(
 {
     private const double MinGapMm = 300;
     private const double BestGapMm = 3000;
-    private const double BestMeanDensity = 0.5;
     private const double MinSquareM2 = 1.5;
     private const double MaxSquareM2 = 15;
     internal const double Neutral = 0;
@@ -73,8 +72,9 @@ internal readonly record struct DimLineScore(
         }
 
         double facesPerMeter = (double)faceCount / (lengthMm / 1000.0);
-        double worst = Math.Max(DimensionThresholds.MeanDensityWorstFacesPerMeter, BestMeanDensity + 0.1);
-        return 1 - 2 * NormalizeRange(facesPerMeter, BestMeanDensity, worst);
+        double best = Math.Max(0, DimensionThresholds.MeanDensityBestFacesPerMeter);
+        double worst = Math.Max(DimensionThresholds.MeanDensityWorstFacesPerMeter, best + 0.1);
+        return 1 - 2 * NormalizeRange(facesPerMeter, best, worst);
     }
 
     internal static double ProportionShare(double forwardGap, double backwardGap)
