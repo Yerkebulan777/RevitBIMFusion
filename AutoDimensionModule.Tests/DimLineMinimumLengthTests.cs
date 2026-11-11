@@ -19,7 +19,8 @@ public sealed class DimLineMinimumLengthTests
     public void MinimumUsesWholeMillimetersAndIncludesExactThreshold(int weight, bool cardinal)
     {
         var boundaryWeight = (BoundaryWeight)weight;
-        double minimumMm = boundaryWeight.GetMinLengthMm(cardinal);
+        double minimumMm = boundaryWeight.GetMinLengthMm();
+        Assert.Equal(minimumMm, boundaryWeight.GetMinLengthMm(cardinal));
         XYZ direction = cardinal ? XYZ.BasisX : new XYZ(1, 1, 0).Normalize();
         XYZ normal = XYZ.BasisZ.CrossProduct(direction);
         var line = new DimLine(direction, normal, 0, 0, 0, []) { Weight = boundaryWeight };

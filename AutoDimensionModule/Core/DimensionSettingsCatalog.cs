@@ -95,7 +95,7 @@ internal static class DimensionSettingsCatalog
         new(DimStep.Finish, "Границы помещений", StageGroup.Fixed,
             "Для каждого помещения отдельно, по его контуру: чистовая граница и привязка ElementId. Периметр и другие помещения в проход не входят. Галочка видимости управляет слоем этапа."),
         new(DimStep.Weight, "Отсев по весу", StageGroup.Room,
-            "Для каждого помещения отдельно, по его линиям. Короче порога своего веса снимается, равная остаётся. Диагональ — вдвое длиннее. Invisible — всегда. Периметр и линии других помещений в список не попадают."),
+            "Для каждого помещения отдельно, по его линиям. Короче порога своего веса снимается, равная остаётся. Invisible — всегда. Периметр и линии других помещений в список не попадают."),
         new(DimStep.Offset, "Сдвиг внутрь помещения", StageGroup.Room,
             "Для каждого помещения отдельно, внутрь по его линиям: база по стороне и одна ступень, если площадь и зазор до стены оба выше порога. Сложная форма получает дополнительную поправку при площади выше 1-й ступени и зазоре не меньше её порога. Короче порога линия — сдвиг меньше на поправку. Периметр и линии других помещений шаг не читает."),
         new(DimStep.RoomMerge, "Склейка линий помещения", StageGroup.Room,
@@ -202,10 +202,10 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.RoomInteriorStepMm), "Шаг поиска точки внутри", Mm, [DimStep.Finish], "Шаг, с которым ищется точка внутри помещения.") { Min = 1 },
         new(nameof(DimensionThresholds.RoomPolygonProbeMm), "Отступ тестовой точки", Mm, [DimStep.Finish], "Смещение тестовой точки от границы помещения."),
 
-        new(nameof(DimensionThresholds.InsulationMinLengthMm), "Ось: Insulation", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
-        new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Ось: RoomHole", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
-        new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
-        new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "±X / ±Y. Короче порога снимается, равная остаётся. Диагональ — вдвое длиннее."),
+        new(nameof(DimensionThresholds.InsulationMinLengthMm), "Ось: Insulation", Mm, [DimStep.Weight], "Короче порога снимается, равная остаётся."),
+        new(nameof(DimensionThresholds.RoomHoleMinLengthMm), "Ось: RoomHole", Mm, [DimStep.Weight], "Короче порога снимается, равная остаётся."),
+        new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Ось: Brickwork", Mm, [DimStep.Weight], "Короче порога снимается, равная остаётся."),
+        new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Ось: Auxiliary", Mm, [DimStep.Weight], "Короче порога снимается, равная остаётся."),
 
         new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг внутрь помещения: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты."),
         new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг внутрь помещения: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты."),

@@ -70,7 +70,7 @@ internal sealed record DimLine(
     public XYZ CenterPoint => (Direction * ((AlongMin + AlongMax) / 2.0)) + (ShiftNormal * PerpOffset);
 
     internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible
-        && UnitManager.FootToWholeMm(Length) >= Weight.GetMinLengthMm(DimLineLogText.IsCardinal(Direction));
+        && UnitManager.FootToWholeMm(Length) >= Weight.GetMinLengthMm();
 
     internal bool IsPerimeter => Rooms.Count == 0;
 

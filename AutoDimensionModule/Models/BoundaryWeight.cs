@@ -23,15 +23,18 @@ internal static class BoundaryWeightExtensions
     internal static bool CanRemoveForTextLayout(this BoundaryWeight weight)
         => weight is not (BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork);
 
-    public static double GetMinLengthMm(this BoundaryWeight weight, bool cardinal)
-        => (weight switch
+    public static double GetMinLengthMm(this BoundaryWeight weight)
+        => weight switch
         {
             BoundaryWeight.Insulation => DimensionThresholds.InsulationMinLengthMm,
             BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMinLengthMm,
             BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMinLengthMm,
             BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMinLengthMm,
             _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, null),
-        }) * (cardinal ? 1 : 2);
+        };
+
+    public static double GetMinLengthMm(this BoundaryWeight weight, bool cardinal)
+        => weight.GetMinLengthMm();
 
     public static double GetMergeGapMm(BoundaryWeight left, BoundaryWeight right) => (GetMergeToleranceMm(left) + GetMergeToleranceMm(right)) / 2.0;
 
