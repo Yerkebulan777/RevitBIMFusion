@@ -45,7 +45,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
         => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
             && UnitManager.WholeMmWithin(Frame.PerpOffset, ItemPerpOffset, perpMaxMm);
 
-    public bool HaveSameShiftWithinGap(double perpMaxMm) => AreParallelWithinGap(perpMaxMm) && Frame.ShiftNormal.DotProduct(Item.ShiftNormal) > 0;
+    public bool HaveSameShiftWithinGap(double perpMaxMm) => AreParallelWithinGap(perpMaxMm) && !Item.HasOpposingShift(Frame);
 
     public double GetGapLimitForShift(double sameShiftMm) => Item.HasOpposingShift(Frame) ? sameShiftMm / 2.0 : sameShiftMm;
 
@@ -129,7 +129,7 @@ internal static class RoomMergePair
     }
 
     internal static double SmallRoomScore(DimLine line)
-        => line.Score!.Value.Total + DimLine.ShiftDirectionScore(line.ShiftNormal.X, line.ShiftNormal.Y);
+        => line.Score!.Value.Total + line.ShiftScore;
 
     internal static RoomLineCornerJoin.AxisSpan GetPreferredInsideAxis(MergeFrame pair)
         => pair.Item.HasOpposingShift(pair.Frame)

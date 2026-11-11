@@ -25,7 +25,7 @@ internal static class DimensionPlan
         PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm)
         {
             Score = chain.Line.Score?.Total ?? 0,
-            ShiftPriority = DimLine.ShiftDirectionScore(chain.Line.ShiftNormal.X, chain.Line.ShiftNormal.Y),
+            ShiftPriority = chain.Line.ShiftScore,
         })];
         int budget = DimensionThresholds.PlanMaxSimulations;
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
@@ -255,30 +255,43 @@ internal static class DimensionPlan
         int baseHits = CountAxisObstacleHits(chain, p0);
         ElementId? baseRoom = line.IsPerimeter ? null : preparation.FindRoomAt(GetAxisMidpoint(fact, p0));
         bool baseInRooms = baseRoom is not null && line.Rooms.Any(room => room.Id == baseRoom);
-        double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(line.ShiftNormal.X, line.ShiftNormal.Y) + chain.Prepared.RowPitchMm / 2;
         PlanWallAxes.Axis[]? filteredObstacles = null;
         DimLine[]? filteredLines = null;
-        int? initialDepthMm = null;
-        return PlanAxisPositions.BuildAxes(p0, chain.Prepared.Sign, DimensionThresholds.PlanAxisRows, Allowed);
-
-        bool Allowed(double shiftMm)
+        double[] forward = BuildSide(line, chain.Prepared.Sign, "+");
+        if (!line.NoShift)
         {
-            if (GetAxisRejectionReason(shiftMm) is not string why)
-            {
-                return true;
-            }
-            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis +{FormatNumber(shiftMm)} mm: {why}");
-            return false;
+            return forward;
         }
 
-        string? GetAxisRejectionReason(double shiftMm)
+        // Без нормали сдвига линия двигается в обе стороны; обратная сторона проверяется как развёрнутая линия.
+        DimLine reversed = line with { ShiftNormal = line.ShiftNormal.Negate(), PerpOffset = -line.PerpOffset };
+        return [.. forward, .. BuildSide(reversed, -chain.Prepared.Sign, "-").Skip(1)];
+
+        double[] BuildSide(DimLine probe, double sign, string mark)
+        {
+            double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(probe.ShiftNormal.X, probe.ShiftNormal.Y) + chain.Prepared.RowPitchMm / 2;
+            int? initialDepthMm = null;
+            return PlanAxisPositions.BuildAxes(p0, sign, DimensionThresholds.PlanAxisRows, Allowed);
+
+            bool Allowed(double shiftMm)
+            {
+                if (GetAxisRejectionReason(probe, sign, frontMinMm, ref initialDepthMm, shiftMm) is not string why)
+                {
+                    return true;
+                }
+                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis {mark}{FormatNumber(shiftMm)} mm: {why}");
+                return false;
+            }
+        }
+
+        string? GetAxisRejectionReason(DimLine probe, double sign, double frontMinMm, ref int? initialDepthMm, double shiftMm)
         {
             if (!PlanAxisPositions.IsAllowedShift(shiftMm))
             {
                 return "shift - outside forward 250 mm steps";
             }
 
-            double p = p0 + (chain.Prepared.Sign * shiftMm);
+            double p = p0 + (sign * shiftMm);
             foreach (WitnessFact witness in fact.Witnesses)
             {
                 if (GetWitnessSide(witness, p) != GetWitnessSide(witness, p0))
@@ -297,26 +310,26 @@ internal static class DimensionPlan
                 return $"body - obstacles {hits} > {baseHits}";
             }
 
-            filteredObstacles ??= [.. chain.Obstacles.Where(wall => PlanEvaluation.IsRelevantObstacle(line, wall))];
-            filteredLines ??= [.. chain.DimensionLines.Where(other => !ReferenceEquals(line, other) && (line.TraceId <= 0 || line.TraceId != other.TraceId) && PlanEvaluation.IsRelevantObstacle(line, new PlanWallAxes.Axis(RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin), other.Direction, other.Length, 0)))];
-            int startDepthMm = initialDepthMm ??= PlanWallAxes.MeasureShiftDepthMm(line, filteredObstacles, filteredLines);
+            filteredObstacles ??= [.. chain.Obstacles.Where(wall => PlanEvaluation.IsRelevantObstacle(probe, wall))];
+            filteredLines ??= [.. chain.DimensionLines.Where(other => !ReferenceEquals(probe, other) && (probe.TraceId <= 0 || probe.TraceId != other.TraceId) && PlanEvaluation.IsRelevantObstacle(probe, new PlanWallAxes.Axis(RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin), other.Direction, other.Length, 0)))];
+            int startDepthMm = initialDepthMm ??= PlanWallAxes.MeasureShiftDepthMm(probe, filteredObstacles, filteredLines);
             if (startDepthMm != int.MaxValue && shiftMm >= startDepthMm)
             {
                 return "obstacle - shift crosses mean depth";
             }
 
-            int depthMm = PlanWallAxes.MeasureShiftDepthMm(line, filteredObstacles, filteredLines, shiftMm);
+            int depthMm = PlanWallAxes.MeasureShiftDepthMm(probe, filteredObstacles, filteredLines, shiftMm);
             if (depthMm != int.MaxValue && depthMm < frontMinMm)
             {
                 return $"obstacle - gap {FormatNumber(depthMm)} mm, need {FormatNumber(frontMinMm)} mm";
             }
 
-            if (line.IsPerimeter && !PlanWallAxes.AreAllWallAxesWithinLimit(line.WallAxes ?? [], line.PerpOffset + UnitManager.MmToFoot(shiftMm)))
+            if (probe.IsPerimeter && !PlanWallAxes.AreAllWallAxesWithinLimit(probe.WallAxes ?? [], probe.PerpOffset + UnitManager.MmToFoot(shiftMm)))
             {
                 return "wall - beyond perimeter wall axes";
             }
 
-            return baseInRooms && preparation.FindRoomAt(GetAxisMidpoint(fact, p)) is var room && !line.Rooms.Any(r => r.Id == room) ? "room" : null;
+            return baseInRooms && preparation.FindRoomAt(GetAxisMidpoint(fact, p)) is var room && !probe.Rooms.Any(r => r.Id == room) ? "room" : null;
         }
     }
 

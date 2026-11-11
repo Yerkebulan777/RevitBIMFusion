@@ -505,17 +505,9 @@ internal static class RoomLineMerger
             return null;
         }
 
-        XYZ normal = tied[0].Line.ShiftNormal;
-        foreach (JoinOption option in tied)
-        {
-            if (DimLine.CompareShiftDirection(option.Line.ShiftNormal, normal) < 0)
-            {
-                normal = option.Line.ShiftNormal;
-            }
-        }
-
+        int normal = tied.Max(static option => option.Line.ShiftScore);
         return tied
-            .Where(option => DimLine.CompareShiftDirection(option.Line.ShiftNormal, normal) == 0)
+            .Where(option => option.Line.ShiftScore == normal)
             .OrderBy(static option => option.Line.PerpOffset)
             .ThenBy(static option => option.Line.AlongMin)
             .ThenBy(static option => option.Line.AlongMax)
@@ -822,7 +814,7 @@ internal static class RoomLineMerger
             adopted.Remove(ElementIdHelper.GetRaw(id));
         }
 
-        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, DimLine.UnionRooms(frame, item))
+        var merged = new DimLine(direction, shiftNormal, alongMin, alongMax, perp, DimLine.UnionRooms(frame, item))
         {
             Weight = weightSource.Weight,
             HostId = weightSource.HostId,
@@ -837,6 +829,8 @@ internal static class RoomLineMerger
             CornerFaceReferences = [.. frame.CornerFaceReferences.Union(item.CornerFaceReferences)],
             Oppose = oppose ?? (frame.Oppose ?? item.Oppose),
         };
+        // Со сдвинутой линией результат получает нормаль, выбранную счётом; без сдвига остаётся только пара NoShift.
+        return frame.NoShift && item.NoShift ? merged.WithoutShift() : merged;
     }
 
     private static List<Line> UnionDistinctChords(IReadOnlyList<Line> left, IReadOnlyList<Line> right)

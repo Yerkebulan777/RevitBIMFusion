@@ -49,6 +49,7 @@ internal static class PlanAxisPositions
             {
                 XYZ point = line.Direction * along + line.ShiftNormal * line.PerpOffset;
                 double shiftMm = (UnitManager.FootToMm(point.DotProduct(normal)) - fact.PerpMm) * sign;
+                shiftMm = fact.NoShift ? Math.Abs(shiftMm) : shiftMm;
                 if (!IsAllowedShift(shiftMm))
                 {
                     return false;

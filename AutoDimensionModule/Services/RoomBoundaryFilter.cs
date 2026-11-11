@@ -59,7 +59,7 @@ internal static class RoomBoundaryFilter
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
             smallRoom: true)
-            .Select(context.PrepareAndScoreLine)];
+            .Select(line => context.PrepareAndScoreLine(line.PerpendicularOnly ? line.WithoutShift() : line))];
     }
 
     private static DimLine RemoveInsulationBoundaries(DimLine line, View view)

@@ -392,7 +392,7 @@ internal static class DimLineJournal
         Element lineStyle)
     {
         XYZ shiftNormal = line.ShiftNormal;
-        if (shiftNormal.IsZeroLength())
+        if (line.NoShift || shiftNormal.IsZeroLength())
         {
             return;
         }
@@ -412,6 +412,7 @@ internal static class DimLineJournal
             text += change.StartsWith(" ", StringComparison.Ordinal) ? change : " " + change;
         }
 
-        return text + " " + DimLineLogText.FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
+        return text + " " + DimLineLogText.FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset)
+            + (line.NoShift ? " shift=none" : string.Empty);
     }
 }

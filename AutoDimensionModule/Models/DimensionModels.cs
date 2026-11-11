@@ -82,6 +82,11 @@ internal sealed record DimLine(
 
     internal bool PerpendicularOnly { get; init; }
 
+    // Нормаль без направления сдвига: вектор остаётся осью координат линии, но не задаёт сторону.
+    internal bool NoShift { get; init; }
+
+    internal int ShiftScore => NoShift ? 0 : ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y);
+
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
@@ -132,7 +137,13 @@ internal sealed record DimLine(
         => [.. fromStartMm.Select(mm => UnitManager.FootToMm(
             ((Direction * (AlongMin + UnitManager.MmToFoot(mm))) + (ShiftNormal * PerpOffset)).DotProduct(axis)))];
 
-    internal bool HasOpposingShift(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
+    internal bool HasOpposingShift(DimLine other) => !NoShift && !other.NoShift && ShiftNormal.DotProduct(other.ShiftNormal) < 0;
+
+    // Ось координат разворачивается вверх/влево (геометрия та же), чтобы текст и журнал были детерминированы.
+    internal DimLine WithoutShift()
+        => ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y) < 0
+            ? this with { ShiftNormal = ShiftNormal.Negate(), PerpOffset = -PerpOffset, NoShift = true }
+            : this with { NoShift = true };
 
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
@@ -250,7 +261,7 @@ internal sealed record DimLine(
         => DistinctRooms(left.EnteredRooms.Concat(right.EnteredRooms));
 
     internal static int CompareShiftDirection(DimLine line, DimLine sibling)
-        => CompareShiftDirection(line.ShiftNormal, sibling.ShiftNormal);
+        => sibling.ShiftScore.CompareTo(line.ShiftScore);
 
     internal static int CompareShiftDirection(XYZ line, XYZ sibling)
     {

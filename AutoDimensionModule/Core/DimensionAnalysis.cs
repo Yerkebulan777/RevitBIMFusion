@@ -44,6 +44,10 @@ internal sealed record ChainFact(
 
     internal LabelPoint ShiftNormal { get; init; }
 
+    internal bool NoShift { get; init; }
+
+    internal int ShiftScore => NoShift ? 0 : DimLine.ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y);
+
     internal int RoomCount { get; init; } = IsPerimeter ? 0 : 1;
 
     internal IReadOnlyList<long> ReferenceElementIds { get; init; } = [];

@@ -29,8 +29,12 @@ public sealed class SmallRoomFilterTests
 
         DimLine winner = Assert.Single(kept);
         Assert.Equal(LoserTrace, winner.TraceId);
-        Assert.Equal(-Mm(1000), winner.PerpOffset, 1e-9);
-        Assert.Equal(-1, winner.ShiftNormal.Y, 1e-9);
+        // Линия только с перпендикулярными Id теряет сторону сдвига: ось та же, нормаль развёрнута вверх/влево.
+        Assert.True(winner.NoShift);
+        Assert.Equal(Mm(1000), winner.PerpOffset, 1e-9);
+        Assert.Equal(1, winner.ShiftNormal.Y, 1e-9);
+        Assert.Equal(0, winner.ShiftScore);
+        Assert.False(winner.HasOpposingShift(winner with { NoShift = false, ShiftNormal = winner.ShiftNormal.Negate() }));
         Assert.NotNull(winner.Score);
         Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
         Assert.Contains(PerpHost, Ids(winner));
@@ -47,6 +51,7 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(LoserTrace, kept.TraceId);
         Assert.Equal(-Mm(1000), kept.PerpOffset, 1e-9);
         Assert.False(kept.PerpendicularOnly);
+        Assert.False(kept.NoShift);
         Assert.Contains(WinnerHost, Ids(kept));
         Assert.Contains(LoserHost, Ids(kept));
         Assert.Contains(PerpHost, Ids(kept));
