@@ -54,6 +54,15 @@ public sealed class MergeAxisWallTests
     }
 
     [Theory]
+    [InlineData(-250, 500)]
+    [InlineData(-251, 0)]
+    public void OpposingNormalsRejectAxisBeyondHalfOwnWallMaximum(int ownWall, int expected)
+    {
+        List<DimLine> options = RoomLineMerger.ScoreMergeOptions(Line(1, 0), Line(2, -1000, -1), Context(new DimensionReferenceCounter(), own: [Wall(ownWall, 1)]));
+        Assert.Equal(expected, options.Max(Position));
+    }
+
+    [Theory]
     [InlineData(50, 1)]
     [InlineData(51, 2)]
     public void FiftyMillimetreExceptionSkipsOwnWallRuleOnlyWithinBoundary(int gap, int count)

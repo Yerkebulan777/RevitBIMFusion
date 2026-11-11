@@ -79,6 +79,85 @@ public sealed class DuplicateLineGeometryTests
         Assert.All(result, item => Assert.Empty(item.Partners));
     }
 
+    [Fact]
+    public void SimilarLineWithTransferredFaceBeyondLimitIsNotRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceCenters = [new XYZ(0, 0, 0), new XYZ(UnitManager.MmToFoot(500), 0, 0), new XYZ(UnitManager.MmToFoot(1000), 0, 0)]
+        };
+        double offsetFt = UnitManager.MmToFoot(2900);
+        var second = Line(2, 1, 2000, 2900, [0, 500, 1500]) with
+        {
+            FaceCenters = [new XYZ(0, offsetFt, 0), new XYZ(UnitManager.MmToFoot(500), offsetFt, 0), new XYZ(UnitManager.MmToFoot(1500), offsetFt, 0)]
+        };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineWithTransferredFaceWithinLimitIsRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceCenters = [new XYZ(0, 0, 0), new XYZ(UnitManager.MmToFoot(500), 0, 0), new XYZ(UnitManager.MmToFoot(1000), 0, 0)]
+        };
+        double offsetFt = UnitManager.MmToFoot(1100);
+        var second = Line(2, 1, 2000, 1100, [0, 500, 1500]) with
+        {
+            FaceCenters = [new XYZ(0, offsetFt, 0), new XYZ(UnitManager.MmToFoot(500), offsetFt, 0), new XYZ(UnitManager.MmToFoot(1500), offsetFt, 0)]
+        };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Fact]
+    public void SameFacesCandidateBeyondLimitIsRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500]);
+        var second = Line(2, 1, 2000, 2500, [0, 500]) with
+        {
+            Faces = first.Faces,
+            FaceAlongMm = first.FaceAlongMm
+        };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[1].Removal);
+        Assert.True(result[1].Removal!.Value.SameFaces);
+    }
+
+    [Fact]
+    public void SimilarLineWithTransferredFaceAtExactLimitIsRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceCenters = [new XYZ(0, 0, 0), new XYZ(UnitManager.MmToFoot(500), 0, 0), new XYZ(UnitManager.MmToFoot(1000), 0, 0)]
+        };
+        double offsetFt = UnitManager.MmToFoot(1500);
+        var second = Line(2, 1, 2000, 1500, [0, 500, 1500]) with
+        {
+            FaceCenters = [new XYZ(0, offsetFt, 0), new XYZ(UnitManager.MmToFoot(500), offsetFt, 0), new XYZ(UnitManager.MmToFoot(1500), offsetFt, 0)]
+        };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineWithAlongFaceBeyondLimitIsRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceCenters = [new XYZ(0, 0, 0), new XYZ(UnitManager.MmToFoot(500), 0, 0), new XYZ(UnitManager.MmToFoot(1000), 0, 0)]
+        };
+        double offsetFt = UnitManager.MmToFoot(2900);
+        var second = Line(2, 1, 2000, 2900, [0, 500, 1500]) with
+        {
+            AlongFaces = ["2:2"],
+            FaceCenters = [new XYZ(0, offsetFt, 0), new XYZ(UnitManager.MmToFoot(500), offsetFt, 0), new XYZ(UnitManager.MmToFoot(1500), offsetFt, 0)]
+        };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[1].Removal);
+    }
+
     private static DuplicateLineFilter.Candidate Line(int trace, double score, double length, double offset, double[] faces)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(length), UnitManager.MmToFoot(offset), []) { Weight = BoundaryWeight.RoomHole };

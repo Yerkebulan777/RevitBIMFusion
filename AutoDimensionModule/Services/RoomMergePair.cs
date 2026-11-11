@@ -80,7 +80,7 @@ internal static class RoomMergePair
 {
     internal const double CollinearSameLineMm = 50;
 
-    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis>? walls = null)
     {
         double lower = Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
         double upper = Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
@@ -88,27 +88,6 @@ internal static class RoomMergePair
         foreach (double offset in new[] { upper, pair.MidPerpOffset, lower })
         {
             if (!seen.Any(value => Math.Abs(value - offset) < SegmentMergePredicate.AlmostEqualTolerance))
-            {
-                seen.Add(offset);
-                yield return offset;
-            }
-        }
-
-        RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
-        int front = PlanWallAxes.MeasureMeanAxisGapMm(middle, walls);
-        int back = PlanWallAxes.MeasureMeanAxisGapMm(middle.Reversed, walls);
-        if (front == int.MaxValue || back == int.MaxValue || front <= 0 || back <= 0)
-        {
-            yield break;
-        }
-
-        double golden = (1 + Math.Sqrt(5)) / 2;
-        double wallLower = pair.MidPerpOffset - UnitManager.MmToFoot(back);
-        double depth = UnitManager.MmToFoot((double)front + back);
-        foreach (double fraction in new[] { 1 / (1 + golden), golden / (1 + golden) })
-        {
-            double offset = wallLower + depth * fraction;
-            if (offset >= lower && offset <= upper && !seen.Any(value => Math.Abs(value - offset) < SegmentMergePredicate.AlmostEqualTolerance))
             {
                 seen.Add(offset);
                 yield return offset;
@@ -249,14 +228,15 @@ internal static class RoomMergePair
         return (null, why);
     }
 
-    internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
+    internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own, bool shiftOpposes = true)
         => GetPairWallDistanceRejection(
             pair.Frame.BoundaryRawIds.SelectMany(id => own[id]),
             pair.Item.BoundaryRawIds.SelectMany(id => own[id]),
             pair.Frame.ShiftNormal,
             newPerp,
             pair.Frame.TraceId,
-            pair.Item.TraceId);
+            pair.Item.TraceId,
+            shiftOpposes && pair.Item.HasOpposingShift(pair.Frame));
 
     internal static string? GetPairWallDistanceRejection(
         IEnumerable<PlanWallAxes.Axis> frameWalls,
@@ -264,9 +244,10 @@ internal static class RoomMergePair
         XYZ shiftNormal,
         double newPerp,
         int frameTraceId,
-        int itemTraceId)
+        int itemTraceId,
+        bool shiftOpposes = false)
     {
-        double limitMm = DimensionThresholds.OwnWallMaxMm;
+        double limitMm = shiftOpposes ? DimensionThresholds.OwnWallMaxMm / 2.0 : DimensionThresholds.OwnWallMaxMm;
         return GetWallDistanceRejection(frameWalls, shiftNormal, newPerp, limitMm, frameTraceId)
             ?? GetWallDistanceRejection(itemWalls, shiftNormal, newPerp, limitMm, itemTraceId);
     }

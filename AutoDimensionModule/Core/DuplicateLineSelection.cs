@@ -111,6 +111,7 @@ internal static class DuplicateLineSelection
                 faces[index] = new DimensionReferenceSelection.Face(key, face.RawId, face.Pick, crosses)
                 {
                     AlongMm = UnitManager.FootToMm((center - segment!.GetEndPoint(0)).DotProduct(segment.Direction)),
+                    Center = center,
                     Host = face.Face.Host,
                 };
             }

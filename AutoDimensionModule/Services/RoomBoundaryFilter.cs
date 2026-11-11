@@ -196,7 +196,7 @@ internal static class RoomBoundaryFilter
     private static string? GetRetainedAxisRejectionReason(MergeFrame pair, DimLine loser, ILookup<long, PlanWallAxes.Axis> own)
     {
         double keptPerp = ReferenceEquals(loser, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
-        return RoomMergePair.GetOwnWallRejectionReason(pair, keptPerp, own);
+        return RoomMergePair.GetOwnWallRejectionReason(pair, keptPerp, own, shiftOpposes: false);
     }
 
     private static DimLine AbsorbLineData(DimLine won, DimLine lost)

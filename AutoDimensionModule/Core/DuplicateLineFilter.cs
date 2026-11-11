@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
@@ -9,6 +10,7 @@ internal static class DuplicateLineFilter
     internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId, DimLine Line)
     {
         private readonly double[]? _faceAlongMm;
+        private readonly XYZ[]? _faceCenters;
 
         // Position of each of Faces along the line from its start, mm; empty when unknown, otherwise one per face.
         internal double[] FaceAlongMm
@@ -17,6 +19,15 @@ internal static class DuplicateLineFilter
             init => _faceAlongMm = value.Length == 0 || value.Length == Faces.Length
                 ? value
                 : throw new ArgumentException("FaceAlongMm must have one position per face.", nameof(value));
+        }
+
+        // Physical 3D center of each of Faces; empty when unknown, otherwise one per face.
+        internal XYZ[] FaceCenters
+        {
+            get => _faceCenters ?? [];
+            init => _faceCenters = value.Length == 0 || value.Length == Faces.Length
+                ? value
+                : throw new ArgumentException("FaceCenters must have one position per face.", nameof(value));
         }
 
         internal string[] CrossingFaces { get; init; } = [];
@@ -73,7 +84,8 @@ internal static class DuplicateLineFilter
                 {
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
-                else if (priority < 0 && (same || AreSimilarCandidates(candidates[winner], candidates[partner])))
+                else if (priority < 0 && (same || (AreSimilarCandidates(candidates[winner], candidates[partner])
+                    && CanAdoptTransferredFaces(candidates[winner], candidates[partner]))))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
                     heldFaces[winner] = AdoptFaces(heldFaces[winner], heldFaces[partner]);
@@ -215,16 +227,53 @@ internal static class DuplicateLineFilter
         return covered.Count == faces[index].Faces.Length ? supporters.ToArray() : [];
     }
 
+    internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser)
+    {
+        HashSet<int> matched = [.. MatchProjectedFaces(winner, loser).Select(static pair => pair.Second)];
+        double maxDistanceFt = UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm);
+        for (int i = 0; i < loser.Faces.Length; i++)
+        {
+            if (loser.Faces[i].Length == 0 || matched.Contains(i) || loser.AlongFaces.Contains(loser.Faces[i]))
+            {
+                continue;
+            }
+
+            double distanceFt = MeasureFacePerpDistance(winner.Line, loser, i);
+            if (distanceFt > maxDistanceFt + 1e-9)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static double MeasureFacePerpDistance(DimLine winnerLine, Candidate loser, int faceIndex)
+    {
+        if (loser.FaceCenters.Length > faceIndex)
+        {
+            double facePerp = loser.FaceCenters[faceIndex].DotProduct(winnerLine.ShiftNormal);
+            return Math.Abs(facePerp - winnerLine.PerpOffset);
+        }
+
+        (_, _, double loserPerp) = loser.Line.ProjectInto(winnerLine);
+        return Math.Abs(winnerLine.PerpOffset - loserPerp);
+    }
+
     private static Candidate AdoptFaces(Candidate winner, Candidate loser)
     {
         HashSet<int> matched = [.. MatchProjectedFaces(winner, loser).Select(static pair => pair.Second)];
         int[] taken = [.. Enumerable.Range(0, loser.Faces.Length).Where(i => !matched.Contains(i) && !loser.AlongFaces.Contains(loser.Faces[i]))];
         double[] projected = loser.Line.ProjectFacePositionsMm(loser.FaceAlongMm, winner.Line.Direction);
         double start = UnitManager.FootToMm(winner.Line.AlongMin);
+        XYZ[] adoptedCenters = winner.FaceCenters.Length == winner.Faces.Length && loser.FaceCenters.Length == loser.Faces.Length
+            ? [.. winner.FaceCenters, .. taken.Select(i => loser.FaceCenters[i])]
+            : [];
         return winner with
         {
             Faces = [.. winner.Faces, .. taken.Select(i => loser.Faces[i])],
             FaceAlongMm = [.. winner.FaceAlongMm, .. taken.Select(i => projected[i] - start)],
+            FaceCenters = adoptedCenters,
         };
     }
 

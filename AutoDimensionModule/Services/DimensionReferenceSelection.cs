@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Core;
 using RevitUtils.Helpers;
@@ -11,8 +12,8 @@ internal static class DimensionReferenceSelection
     internal readonly record struct Face(string Key, long RawId, DimensionFacePick Pick, bool CrossesLine)
     {
         internal double AlongMm { get; init; } = Pick.Along;
+        internal XYZ Center { get; init; } = XYZ.Zero;
         internal WitnessHost Host { get; init; } = WitnessHost.Other;
-
     }
 
     internal sealed record Input(DimLine Line, IReadOnlyList<long> BoundIds, Face[] Faces)
@@ -97,6 +98,7 @@ internal static class DimensionReferenceSelection
             candidates[i] = new DuplicateLineFilter.Candidate([.. reference.Selected.Ids], faces, scores[i].Total, input.Line.TraceId, input.Line)
             {
                 FaceAlongMm = [.. picked.Select(static face => face.AlongMm)],
+                FaceCenters = [.. picked.Select(static face => face.Center)],
                 CrossingFaces = reference.CrossingFaces,
                 CornerFaces = reference.CornerFaces,
                 AlongFaces = [.. reference.Selected.Faces.Where(index => input.Faces[index].Host == WitnessHost.Along)

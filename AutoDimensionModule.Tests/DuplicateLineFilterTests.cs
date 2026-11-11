@@ -9,6 +9,14 @@ public sealed class DuplicateLineFilterTests
 {
     private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
+    [Fact]
+    public void CandidateRetainsFaceCenters()
+    {
+        XYZ[] centers = [new XYZ(10, 20, 0), new XYZ(10, 25, 0)];
+        var candidate = Line(1, 1, "a", "b") with { FaceCenters = centers };
+        Assert.Equal(centers, candidate.FaceCenters);
+    }
+
     [Theory]
     [InlineData(2, 1, true)]
     [InlineData(1.0000000001, 1, false)]
