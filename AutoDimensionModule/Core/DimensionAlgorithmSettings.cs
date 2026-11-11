@@ -170,33 +170,28 @@ internal sealed class DimensionAlgorithmSettings
                 continue;
             }
 
-            if (name == nameof(DimensionThresholds.MergeMaxPerpMm))
-            {
-                hasExplicitMergeMaxPerp = true;
-            }
-
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
                 settings.Values[name] = value;
+                if (name == nameof(DimensionThresholds.MergeMaxPerpMm))
+                {
+                    hasExplicitMergeMaxPerp = true;
+                }
             }
             else if (name is "AuxiliaryMergePerpMm" or "BrickworkMergePerpMm" or "RoomHoleMergePerpMm" or "InsulationMergePerpMm")
             {
-                string normalized = text.Trim().Replace(',', '.');
-                if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double legacyVal))
+                if (_infos.TryGetValue(nameof(DimensionThresholds.MergeMaxPerpMm), out ThresholdInfo? mergeInfo)
+                    && mergeInfo.TryLoad(text, out double legacyVal))
                 {
-                    legacyMergeMaxPerp = Math.Max(legacyMergeMaxPerp ?? 0, legacyVal);
+                    legacyMergeMaxPerp = legacyMergeMaxPerp is double prev ? Math.Max(prev, legacyVal) : legacyVal;
                 }
             }
         }
 
-        if (!hasExplicitMergeMaxPerp && legacyMergeMaxPerp is not null)
+        if (!hasExplicitMergeMaxPerp && legacyMergeMaxPerp is double migrated)
         {
-            if (_infos.TryGetValue(nameof(DimensionThresholds.MergeMaxPerpMm), out ThresholdInfo? mergeInfo)
-                && mergeInfo.IsValidValue(legacyMergeMaxPerp.Value))
-            {
-                settings.Values[nameof(DimensionThresholds.MergeMaxPerpMm)] = legacyMergeMaxPerp.Value;
-            }
+            settings.Values[nameof(DimensionThresholds.MergeMaxPerpMm)] = migrated;
         }
 
         List<DimStepState>? steps = ReadSteps(root.Element("Steps"));

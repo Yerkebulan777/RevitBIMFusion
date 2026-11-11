@@ -266,21 +266,23 @@ internal static class DuplicateLineFilter
         if (wallAxes is not null && loser.FaceHostIds.Length > faceIndex)
         {
             long hostId = loser.FaceHostIds[faceIndex];
-            if (hostId != 0)
+            if (hostId != 0 && wallAxes.Contains(hostId))
             {
-                PlanWallAxes.Axis[] walls = [.. wallAxes[hostId]];
-                if (walls.Length > 0)
+                double minGap = double.MaxValue;
+                bool found = false;
+                foreach (PlanWallAxes.Axis wall in wallAxes[hostId])
                 {
-                    double minGap = double.MaxValue;
-                    foreach (PlanWallAxes.Axis wall in walls)
+                    double gap = PlanWallAxes.CalculateWallGap(wall, winnerLine.ShiftNormal, winnerLine.PerpOffset);
+                    if (gap < minGap)
                     {
-                        double gap = PlanWallAxes.CalculateWallGap(wall, winnerLine.ShiftNormal, winnerLine.PerpOffset);
-                        if (gap < minGap)
-                        {
-                            minGap = gap;
-                        }
+                        minGap = gap;
                     }
 
+                    found = true;
+                }
+
+                if (found)
+                {
                     return minGap;
                 }
             }

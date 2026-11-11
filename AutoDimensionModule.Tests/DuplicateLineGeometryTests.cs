@@ -235,6 +235,55 @@ public sealed class DuplicateLineGeometryTests
         Assert.NotNull(result[1].Removal);
     }
 
+    [Theory]
+    [InlineData(1500, true)]
+    [InlineData(1501, false)]
+    public void SimilarLineWithNonCrossingPerpendicularWallRespectsOwnWallLimit(double startYMm, bool expectedRemoved)
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 1000, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99],
+        };
+        PlanWallAxes.Axis wall99 = new(
+            new XYZ(UnitManager.MmToFoot(1500), UnitManager.MmToFoot(startYMm), 0),
+            new XYZ(0, 1, 0),
+            UnitManager.MmToFoot(1000),
+            0,
+            99);
+        var wallLookup = new[] { wall99 }.ToLookup(static w => w.HostId);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], wallLookup);
+        Assert.Equal(expectedRemoved, result[1].Removal is not null);
+    }
+
+    [Fact]
+    public void SimilarLineWithMixedHostsFallsBackToFaceCenterWhenWallAxisMissing()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 1000, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 77],
+            FaceCenters =
+            [
+                new XYZ(0, 0, 0),
+                new XYZ(UnitManager.MmToFoot(500), 0, 0),
+                new XYZ(UnitManager.MmToFoot(1500), UnitManager.MmToFoot(2000), 0),
+            ],
+        };
+        PlanWallAxes.Axis wall10 = new(new XYZ(0, 0, 0), XYZ.BasisX, UnitManager.MmToFoot(2000), 0, 10);
+        var wallLookup = new[] { wall10 }.ToLookup(static w => w.HostId);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], wallLookup);
+        Assert.Null(result[1].Removal);
+    }
+
     private static DuplicateLineFilter.Candidate Line(int trace, double score, double length, double offset, double[] faces)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(length), UnitManager.MmToFoot(offset), []) { Weight = BoundaryWeight.RoomHole };

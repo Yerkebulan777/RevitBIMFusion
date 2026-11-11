@@ -23,12 +23,13 @@ internal static class DuplicateLineSelection
         PlanViewRun run,
         Dictionary<int, PreparedDimensionReferences> prepared,
         bool filterEnabled,
-        IReadOnlyList<PlanWallAxes.Axis> gapWalls)
+        IReadOnlyList<PlanWallAxes.Axis> gapWalls,
+        ILookup<long, PlanWallAxes.Axis>? ownWalls = null)
     {
         // Stage 09 sets Crowding only in rooms with a pair pass; every line must compete on the same terms here.
         List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapWalls);
         DimensionReferenceSelection.Batch selection = Evaluate(
-            view, [.. scored.Take(rooms.Count)], [.. scored.Skip(rooms.Count)], cache, hosts, run, prepared, filterEnabled, gapWalls);
+            view, [.. scored.Take(rooms.Count)], [.. scored.Skip(rooms.Count)], cache, hosts, run, prepared, filterEnabled, ownWalls);
         DimLine[] lines = [.. selection.Lines.Select(static item => item.Line)];
         for (int i = 0; i < lines.Length; i++)
         {
@@ -71,13 +72,12 @@ internal static class DuplicateLineSelection
         PlanViewRun run,
         Dictionary<int, PreparedDimensionReferences> prepared,
         bool filterEnabled,
-        IReadOnlyList<PlanWallAxes.Axis>? gapWalls = null,
+        ILookup<long, PlanWallAxes.Axis>? ownWalls = null,
         bool selectDuplicates = true)
     {
         CollectedReferences[] collected = CollectCandidates(view, [.. rooms, .. perimeter], cache, hosts, run);
         DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
-        ILookup<long, PlanWallAxes.Axis>? wallAxes = gapWalls?.Where(static w => w.HostId != 0).ToLookup(static w => w.HostId);
-        DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.SelectLinesAndReferences(inputs, rooms.Count, filterEnabled, selectDuplicates, wallAxes);
+        DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.SelectLinesAndReferences(inputs, rooms.Count, filterEnabled, selectDuplicates, ownWalls);
         for (int i = 0; i < selection.Lines.Length; i++)
         {
             DimensionReferenceSelection.LineDecision decision = selection.Lines[i];

@@ -51,10 +51,13 @@ public sealed class FinishProbePieceCountTests
     }
 
     [Fact]
-    public void PieceCountHandlesNanAndInfinitySafely()
+    public void PieceCountHandlesNanInfinityAndNonPositiveMinCountSafely()
     {
         Assert.Equal(3, DimensionThresholds.CalculateProbePieceCount(double.NaN, 1000, 3));
         Assert.Equal(3, DimensionThresholds.CalculateProbePieceCount(1000, double.NaN, 3));
+        Assert.Equal(3, DimensionThresholds.CalculateProbePieceCount(double.PositiveInfinity, double.PositiveInfinity, 3));
         Assert.Equal(int.MaxValue, DimensionThresholds.CalculateProbePieceCount(double.PositiveInfinity, 1000, 3));
+        Assert.Equal(1, DimensionThresholds.CalculateProbePieceCount(500, 1000, 0));
+        Assert.Equal(1, DimensionThresholds.CalculateProbePieceCount(500, 1000, -5));
     }
 }

@@ -278,6 +278,35 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(3500, reloaded.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
     }
+
+    [Fact]
+    public void LegacyWeightMergeThresholdsIgnoreInvalidNegativeAndNonFiniteValues()
+    {
+        string negativeOnly = Path.Combine(_temp.Create(), "legacy-negative.xml");
+        File.WriteAllText(negativeOnly, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="BrickworkMergePerpMm" Value="-100"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        Assert.Equal(3000, DimensionAlgorithmSettings.Load(negativeOnly).Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
+
+        string mixedValidAndInvalid = Path.Combine(_temp.Create(), "legacy-mixed-invalid.xml");
+        File.WriteAllText(mixedValidAndInvalid, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="MergeMaxPerpMm" Value="not-a-number"/>
+                <Threshold Name="BrickworkMergePerpMm" Value="4000"/>
+                <Threshold Name="AuxiliaryMergePerpMm" Value="NaN"/>
+                <Threshold Name="InsulationMergePerpMm" Value="Infinity"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        Assert.Equal(4000, DimensionAlgorithmSettings.Load(mixedValidAndInvalid).Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
+    }
     [Fact]
     public void LegacyCapValuesClampToNewMaximumInsteadOfResettingToDefault()
     {

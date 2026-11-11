@@ -47,6 +47,11 @@ internal static class DimensionThresholds
         }
 
         double ratio = lengthMm / stepMm;
+        if (double.IsNaN(ratio))
+        {
+            return minimum;
+        }
+
         if (double.IsInfinity(ratio) || ratio >= int.MaxValue)
         {
             return int.MaxValue;

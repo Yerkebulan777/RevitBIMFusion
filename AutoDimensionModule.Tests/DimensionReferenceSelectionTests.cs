@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -477,6 +478,37 @@ public sealed class DimensionReferenceSelectionTests
         var result = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
         Assert.NotNull(result[0].Removal);
         Assert.Null(result[1].Removal);
+    }
+
+    [Theory]
+    [InlineData(1200, true)]
+    [InlineData(2000, false)]
+    public void SelectLinesAndReferencesUsesWallAxesForTransferredHostDistance(double wallYMm, bool expectedRemoved)
+    {
+        var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var winner = loser with { TraceId = 10, Score = new DimLineScore(1, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, 2000)]),
+            new(winner, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+        PlanWallAxes.Axis wall3 = new(
+            new XYZ(0, UnitManager.MmToFoot(wallYMm), 0),
+            XYZ.BasisX,
+            UnitManager.MmToFoot(3000),
+            0,
+            3);
+        ILookup<long, PlanWallAxes.Axis> wallAxes = new[] { wall3 }.ToLookup(static w => w.HostId);
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(
+            inputs, roomCount: 2, filterEnabled: true, selectDuplicates: true, wallAxes);
+
+        Assert.Equal(expectedRemoved, batch.Lines[0].Removal is not null);
+        Assert.Equal(expectedRemoved, batch.Lines[1].Line.Adopted.ContainsKey(3));
     }
 
     private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, WitnessHost host = WitnessHost.Other, BoundaryWeight weight = BoundaryWeight.Auxiliary)

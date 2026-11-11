@@ -92,11 +92,25 @@ public class PlanWallAxesTests
     [Theory]
     [InlineData(2, 6819)]
     [InlineData(6, 6819)]
+    [InlineData(12, int.MaxValue)]
     public void AxisGapSamplesShortLinesAtPieceCenters(double lengthFt, int expected)
     {
         PlanWallAxes.Axis pier = new(new XYZ(lengthFt / 2 - 0.1, 1.5, 0), new XYZ(1, 0, 0), 0.2, 0.5);
 
         Assert.Equal(expected, PlanWallAxes.MeasureMeanAxisGapMm(Line(alongMax: lengthFt), [pier]));
+    }
+
+    [Fact]
+    public void AxisGapCatchesOffCenterPierOnShortLine()
+    {
+        double lengthFt = UnitManager.MmToFoot(500);
+        PlanWallAxes.Axis edgePier = new(
+            new XYZ(UnitManager.MmToFoot(350), UnitManager.MmToFoot(500), 0),
+            new XYZ(1, 0, 0),
+            UnitManager.MmToFoot(150),
+            0.5);
+
+        Assert.Equal(6833, PlanWallAxes.MeasureMeanAxisGapMm(Line(alongMax: lengthFt), [edgePier]));
     }
 
     [Fact]

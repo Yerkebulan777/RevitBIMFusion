@@ -227,7 +227,17 @@ public static class PlanDimensionCoordinator
                     {
                         (List<DimLine> Rooms, List<DimLine> Perimeter) selected = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
-                            () => DuplicateLineSelection.Select(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled, scoring.GapObstacles));
+                            () => DuplicateLineSelection.Select(
+                                view,
+                                roomLines,
+                                perimeterLines,
+                                geometry,
+                                hosts,
+                                run,
+                                prepared,
+                                algorithm.LineSelectionEnabled,
+                                scoring.GapObstacles,
+                                scoring.Own));
 
                         // Debug alone only records the stage; it must not change the run's scores.
                         if (algorithm.LineSelectionEnabled)
