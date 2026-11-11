@@ -27,7 +27,7 @@ internal static class RoomBoundaryPipeline
         return (Score(lines, context), Score(perimeter, context));
     }
 
-    /// <summary>Plan stages after duplicate selection (CrossMerge, then Extend on room lines), then Id attachment; returns scored lines.</summary>
+    /// <summary>Plan stages after duplicate selection (Extend on room lines, then CrossMerge), then Id attachment; returns scored lines.</summary>
     public static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeAcrossPlan(
         PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, List<DimLine> lines, List<DimLine> perimeter, DimLineContext context)
     {
@@ -42,9 +42,9 @@ internal static class RoomBoundaryPipeline
                 DimensionSettingsCatalog.GetStage(step.Step).Title,
                 () => step.Step switch
                 {
-                    DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.MergeAcrossRooms([.. lines, .. perimeter], context)),
                     DimStep.Extend => (RoomLineWallExtender.ExtendLinesToWallsAndGrids(
                         lines, RoomHoleTargetCollector.CollectGridAxes(context.View, hosts.CutElevation), context), perimeter),
+                    DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.MergeAcrossRooms([.. lines, .. perimeter], context)),
                     _ => throw new ArgumentOutOfRangeException(nameof(settings), step, "Шаг не из группы плана."),
                 });
             lines = [.. lines.Select(context.ResolveBoundarySources)];

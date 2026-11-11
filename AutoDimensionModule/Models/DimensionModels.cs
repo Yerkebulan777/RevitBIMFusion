@@ -254,8 +254,13 @@ internal sealed record DimLine(
 
     internal static int CompareShiftDirection(XYZ line, XYZ sibling)
     {
-        double difference = (sibling.Y - sibling.X) - (line.Y - line.X);
-        return Math.Abs(difference) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(difference);
+        return ShiftDirectionScore(sibling.X, sibling.Y).CompareTo(ShiftDirectionScore(line.X, line.Y));
+    }
+
+    internal static int ShiftDirectionScore(double x, double y)
+    {
+        double value = y - x;
+        return Math.Abs(value) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(value);
     }
 
     private static List<RoomRef> DistinctRooms(IEnumerable<RoomRef> rooms)

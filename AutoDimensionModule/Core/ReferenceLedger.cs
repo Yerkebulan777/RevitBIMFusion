@@ -93,7 +93,7 @@ internal static class ReferenceLedger
                     }
                     (LedgerOwner[] preferred, string reason) = ChooseSegmentOwner(facts, candidates);
                     stars.Add(new SegmentStar(i, owner, [.. members], facts[i].Score!.Value.Total,
-                        facts[i].ShiftNormal.Y - facts[i].ShiftNormal.X, preferred.Length == 0,
+                        DimLine.ShiftDirectionScore(facts[i].ShiftNormal.X, facts[i].ShiftNormal.Y), preferred.Length == 0,
                         reason.Length > 0, reason is WeightConflict or FaceConflict, CanonicalKey(owner.Chain, owner.Edge)));
                 }
             }
@@ -520,9 +520,8 @@ internal static class ReferenceLedger
             double best = hard.Max(index => Value(candidates[index], start, removeInterior, lineOnly));
             int[] tied = [.. hard.Where(index => Value(candidates[index], start, removeInterior, lineOnly) == best
                 || best - Value(candidates[index], start, removeInterior, lineOnly) < DimensionThresholds.DimLineScoreTieShare)];
-            double normal = tied.Max(index => chains[candidates[index].Chain].ShiftNormal.Y - chains[candidates[index].Chain].ShiftNormal.X);
-            return [.. tied.Where(index => Math.Abs(chains[candidates[index].Chain].ShiftNormal.Y - chains[candidates[index].Chain].ShiftNormal.X - normal)
-                < GeometryUtils.SegmentMergePredicate.AlmostEqualTolerance)];
+            int normal = tied.Max(index => DimLine.ShiftDirectionScore(chains[candidates[index].Chain].ShiftNormal.X, chains[candidates[index].Chain].ShiftNormal.Y));
+            return [.. tied.Where(index => DimLine.ShiftDirectionScore(chains[candidates[index].Chain].ShiftNormal.X, chains[candidates[index].Chain].ShiftNormal.Y) == normal)];
         }
 
         double Value(SegmentCandidate candidate, bool start, bool removeInterior, bool lineOnly)

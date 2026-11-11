@@ -119,7 +119,7 @@ internal static class RoomBoundaryFilter
                 ? ToPerpendicularOnly(AbsorbAtLoserAxis(facts[winner].Line, facts[loser].Line))
                 : context.PrepareAndScoreLine(AbsorbAtLoserAxis(facts[winner].Line, facts[loser].Line)),
             drop,
-            i => facts[i].Line.Score!.Value.Total,
+            i => RoomMergePair.SmallRoomScore(facts[i].Line),
             CanTake);
         if (!stripParallel)
         {
@@ -132,9 +132,12 @@ internal static class RoomBoundaryFilter
         {
             DimLine won = facts[winner].Line;
             DimLine lost = facts[loser].Line;
-            DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, DimLineScore.FormatComparison(
-                won.TraceId, lost.TraceId, "small-room", won.Score!.Value, lost.Score!.Value,
-                UnitManager.FootToWholeMm(won.Length), UnitManager.FootToWholeMm(lost.Length)));
+            DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + won.TraceId + ">#" + lost.TraceId
+                + " small-room adjusted=" + DimLineScore.FormatValue(RoomMergePair.SmallRoomScore(won))
+                + "/" + DimLineScore.FormatValue(RoomMergePair.SmallRoomScore(lost))
+                + " " + won.Score + " / " + lost.Score
+                + " len " + DimLineScore.FormatValue(UnitManager.FootToWholeMm(won.Length))
+                + "/" + DimLineScore.FormatValue(UnitManager.FootToWholeMm(lost.Length)));
             return CanRetainAxis(won, lost, context.Own);
         }
 

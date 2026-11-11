@@ -22,6 +22,7 @@ internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0
 internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm)
 {
     internal double Score { get; init; }
+    internal int ShiftPriority { get; init; }
 }
 
 internal readonly record struct PlanScreen(PlanKey Key, bool ExactGeometry);
@@ -333,7 +334,9 @@ internal static class PlanSearch
         double worst = moved.Min(move => chains[move.Chains[0]].Score);
         var worstMoves = moved.Where(move => chains[move.Chains[0]].Score == worst
             || chains[move.Chains[0]].Score - worst < DimensionThresholds.DimLineScoreTieShare).ToArray();
-        return worstMoves.Length == 1 ? worstMoves[0].Move : null;
+        int lowestPriority = worstMoves.Min(move => chains[move.Chains[0]].ShiftPriority);
+        var candidates = worstMoves.Where(move => chains[move.Chains[0]].ShiftPriority == lowestPriority).ToArray();
+        return candidates.Length == 1 ? candidates[0].Move : null;
     }
 
     private static IEnumerable<int[]> EnumerateMoves(

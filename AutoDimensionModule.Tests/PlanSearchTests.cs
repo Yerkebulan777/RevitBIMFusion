@@ -351,6 +351,23 @@ public class PlanSearchTests
         Assert.Equal([0, 0], result.Choice);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EqualMovesKeepPreferredDirectionInPlace(bool reverse)
+    {
+        PlanChain[] original = [Chain(1, 0, 100) with { Score = 5, ShiftPriority = 1 }, Chain(2, 0, 100) with { Score = 5, ShiftPriority = -1 }];
+        PlanChain[] chains = reverse ? [.. original.AsEnumerable().Reverse()] : original;
+        PlanResult result = Run(chains, choice => new PlanKey(0, choice.Any(axis => axis != 0) ? 0 : 1, 2, 0, M: 1));
+        Assert.Equal([2], chains.Where((_, i) => result.Choice[i] != 0).Select(chain => chain.TraceId));
+    }
+    [Fact]
+    public void DifferentScoresTakePriorityOverDirection()
+    {
+        PlanChain[] chains = [Chain(1, 0, 100) with { Score = 1, ShiftPriority = 1 }, Chain(2, 0, 100) with { Score = 5, ShiftPriority = -1 }];
+        PlanResult result = Run(chains, choice => new PlanKey(0, choice.Any(axis => axis != 0) ? 0 : 1, 2, 0, M: 1));
+        Assert.Equal([1], chains.Where((_, i) => result.Choice[i] != 0).Select(chain => chain.TraceId));
+    }
     [Fact]
     public void SameLineAlternativesWithEqualKeyAndShiftHaveNoGeneratedOrderWinner()
     {

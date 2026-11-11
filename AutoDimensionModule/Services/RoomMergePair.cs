@@ -118,7 +118,8 @@ internal static class RoomMergePair
 
     internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
     {
-        int byScore = DimLineScore.Compare(sibling.Score!.Value, line.Score!.Value);
+        double difference = SmallRoomScore(sibling) - SmallRoomScore(line);
+        int byScore = Math.Abs(difference) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(difference);
         if (byScore != 0)
         {
             return byScore;
@@ -126,6 +127,9 @@ internal static class RoomMergePair
 
         return DimLine.CompareShiftDirection(line, sibling);
     }
+
+    internal static double SmallRoomScore(DimLine line)
+        => line.Score!.Value.Total + DimLine.ShiftDirectionScore(line.ShiftNormal.X, line.ShiftNormal.Y);
 
     internal static RoomLineCornerJoin.AxisSpan GetPreferredInsideAxis(MergeFrame pair)
         => pair.Item.HasOpposingShift(pair.Frame)

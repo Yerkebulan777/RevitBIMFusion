@@ -22,7 +22,11 @@ internal static class DimensionPlan
         (roomLines, perimeterLines, List<Chain> chains, PlanGridRemoval.Result grids, PlanEvaluation simulator, PlanKey viewBefore, int gridLayouts) =
             RemoveReferences(context, document, perimeterLines, roomLines);
         int[] all = [.. Enumerable.Range(0, chains.Count)];
-        PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm) { Score = chain.Line.Score?.Total ?? 0 })];
+        PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm)
+        {
+            Score = chain.Line.Score?.Total ?? 0,
+            ShiftPriority = DimLine.ShiftDirectionScore(chain.Line.ShiftNormal.X, chain.Line.ShiftNormal.Y),
+        })];
         int budget = DimensionThresholds.PlanMaxSimulations;
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
         // The full view is one interacting component until leader/repair reach proves smaller independent groups.
