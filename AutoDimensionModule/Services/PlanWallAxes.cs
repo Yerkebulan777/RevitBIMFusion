@@ -22,13 +22,25 @@ internal static class PlanWallAxes
     {
         foreach (Axis wall in ownWalls)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction))
+            double gap;
+            if (SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction))
+            {
+                gap = Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal));
+            }
+            else if (SegmentMergePredicate.AreParallel(shiftNormal, wall.Direction))
+            {
+                double p1 = wall.Start.DotProduct(shiftNormal);
+                double p2 = p1 + wall.Direction.DotProduct(shiftNormal) * wall.Length;
+                double min = Math.Min(p1, p2);
+                double max = Math.Max(p1, p2);
+                gap = newPerp < min ? min - newPerp : newPerp > max ? newPerp - max : 0;
+            }
+            else
             {
                 continue;
             }
 
-            double gap = Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal));
-            if (!IsWithinWallAxisLimit(gap, limitMm))
+            if (gap > 0 && !IsWithinWallAxisLimit(gap, limitMm))
             {
                 return (wall, gap);
             }

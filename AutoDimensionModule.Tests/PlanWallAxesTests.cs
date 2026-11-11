@@ -121,11 +121,12 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void PerpendicularOwnWallDoesNotHold()
+    public void PerpendicularOwnWallHoldsWhenBeyondLimit()
     {
         PlanWallAxes.Axis end = VerticalAxis(x: 1000);
 
-        Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([end], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
+        Assert.NotNull(PlanWallAxes.FindOwnWallBeyondLimit([end], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
+        Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([end], Line().ShiftNormal, 0, DimensionThresholds.OwnWallMaxMm));
         Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([], Line().ShiftNormal, 500, DimensionThresholds.OwnWallMaxMm));
     }
 
@@ -468,6 +469,40 @@ public class PlanWallAxesTests
     [InlineData(3000, -1)]
     public void WallBetweenShareIsLinearInCoveredLength(double wallLengthMm, double expected) =>
         Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]), 9);
+
+    [Fact]
+    public void FindOwnWallBeyondLimitPerpendicularWallCrossingHasZeroGap()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(5, 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(4000), 0, 101);
+        var hit = PlanWallAxes.FindOwnWallBeyondLimit([wall], new XYZ(0, 1, 0), UnitManager.MmToFoot(2000), 1500);
+        Assert.Null(hit);
+    }
+
+    [Fact]
+    public void FindOwnWallBeyondLimitPerpendicularWallWithinLimitReturnsNull()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(5, 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(2000), 0, 102);
+        var hit = PlanWallAxes.FindOwnWallBeyondLimit([wall], new XYZ(0, 1, 0), UnitManager.MmToFoot(3000), 1500);
+        Assert.Null(hit);
+    }
+
+    [Fact]
+    public void FindOwnWallBeyondLimitPerpendicularWallBeyondLimitReturnsWallAndGap()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(5, 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(2000), 0, 103);
+        var hit = PlanWallAxes.FindOwnWallBeyondLimit([wall], new XYZ(0, 1, 0), UnitManager.MmToFoot(4000), 1500);
+        Assert.NotNull(hit);
+        Assert.Equal(103L, hit.Value.Wall.HostId);
+        Assert.Equal(2000, UnitManager.FootToWholeMm(hit.Value.Gap));
+    }
+
+    [Fact]
+    public void FindOwnWallBeyondLimitDiagonalWallIsIgnored()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, 0, 0), new XYZ(1, 1, 0).Normalize(), UnitManager.MmToFoot(5000), 0, 104);
+        var hit = PlanWallAxes.FindOwnWallBeyondLimit([wall], new XYZ(0, 1, 0), UnitManager.MmToFoot(4000), 1500);
+        Assert.Null(hit);
+    }
 
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
         Line(UnitManager.MmToFoot(alongMinMm), UnitManager.MmToFoot(alongMaxMm), UnitManager.MmToFoot(perpMm));

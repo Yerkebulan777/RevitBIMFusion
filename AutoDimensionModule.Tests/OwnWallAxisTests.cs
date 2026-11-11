@@ -53,11 +53,13 @@ public sealed class OwnWallAxisTests
     }
 
     [Fact]
-    public void NoParallelOwnWallDoesNotBlock()
+    public void PerpendicularOwnWallBlocksWhenBeyondLimit()
     {
         PlanWallAxes.Axis end = new(new XYZ(0, 0, 0), new XYZ(0, 1, 0), 10, 0, HostId: 8);
 
-        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([end], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
+        Assert.Equal("wall-axis #1 8 " + Gap(UnitManager.MmToFoot(149352)) + ">1500",
+            RoomMergePair.GetPairWallDistanceRejection([end], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([end], [], North, newPerp: 5, frameTraceId: 1, itemTraceId: 2));
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
     }
 
