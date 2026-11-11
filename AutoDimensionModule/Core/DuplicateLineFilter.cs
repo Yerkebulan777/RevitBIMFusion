@@ -27,7 +27,7 @@ internal static class DuplicateLineFilter
             get => _faceCenters ?? [];
             init => _faceCenters = value.Length == 0 || value.Length == Faces.Length
                 ? value
-                : throw new ArgumentException("FaceCenters must have one position per face.", nameof(value));
+                : throw new ArgumentException("FaceCenters must have one center per face.", nameof(value));
         }
 
         internal string[] CrossingFaces { get; init; } = [];

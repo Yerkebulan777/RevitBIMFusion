@@ -25,9 +25,9 @@
 В `PlanWallAxes.FindOwnWallBeyondLimit`:
 
 - Для каждой стены `wall` из `ownWalls`:
-  - Если стена параллельна цепочке (`ArePerpendicular(shiftNormal, wall.Direction)`):
+  - Если стена параллельна цепочке (`SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction)`):
     `gap = Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal))`
-  - Если стена перпендикулярна цепочке:
+  - Иначе если стена перпендикулярна цепочке (`SegmentMergePredicate.AreParallel(shiftNormal, wall.Direction)`):
     Проекции концов оси стены на `shiftNormal`:
     `p1 = wall.Start.DotProduct(shiftNormal)`
     `p2 = wall.End.DotProduct(shiftNormal)`
@@ -35,4 +35,6 @@
     Если `newPerp < min`: `gap = min - newPerp`
     Иначе если `newPerp > max`: `gap = newPerp - max`
     Иначе (`min <= newPerp <= max`, размер пересекает диапазон стены): `gap = 0`
+  - Иначе (наклонная/диагональная стена):
+    `continue;` (пропускается, так как не имеет выделенного ортогонального выноса).
   - Если `gap > 0` и `!IsWithinWallAxisLimit(gap, limitMm)`: возвращаем `(wall, gap)`.
