@@ -24,7 +24,7 @@
 2. **Stage numbering accuracy:** Insulation cleaning and chords merging are strictly stage 09 (`SmallRoom`), not stage 10 (`DuplicateLineFilter`).
 3. **Stage 10 wall distance check:** Document `CanAdoptTransferredFaces` condition (transferred unique face wall distance $\le 1500$ mm to winner axis) accurately in `AutoDimension-Rooms.md`.
 4. **Scoring depth direction:** Document that `ScoreGapMm`, `Proportion`, and `Crowding` are measured along `ShiftNormal` (and averaged with 10 000 mm penalty for open sides only when `NoShift`), with columns included in score gap probes.
-5. **Hyperlink and cross-reference integrity:** All relative links (`[Rooms](AutoDimension-Rooms.md#...)`, `[Architecture](Docs/Architecture.md)`, etc.) remain valid.
+5. **Hyperlink and cross-reference integrity:** All relative links (such as `Rooms`, `Architecture`, etc.) remain valid.
 
 ---
 
@@ -59,9 +59,9 @@
 
 - [ ] **Step 6: Commit changes**
       `bash
-    git add Docs/AutoDimension-Model.md Docs/AutoDimension-Merging.md
-    git commit -m "docs(autodim): synchronize scoring, thresholds, and stage 09/12 merge rules"
-    `
+  git add Docs/AutoDimension-Model.md Docs/AutoDimension-Merging.md
+  git commit -m "docs(autodim): synchronize scoring, thresholds, and stage 09/12 merge rules"
+  `
 
 ---
 
@@ -89,9 +89,9 @@
 
 - [ ] **Step 5: Commit changes**
       `bash
-    git add Docs/AutoDimension-Rooms.md Docs/AutoDimension-Planning.md
-    git commit -m "docs(autodim): document duplicate line wall distance and streamline room pipeline"
-    `
+  git add Docs/AutoDimension-Rooms.md Docs/AutoDimension-Planning.md
+  git commit -m "docs(autodim): document duplicate line wall distance and streamline room pipeline"
+  `
 
 ---
 
@@ -121,9 +121,9 @@
 
 - [ ] **Step 5: Commit changes**
       `bash
-    git add Docs/AutoDimension.md Docs/AutoDimension-Proposals.md Docs/AutoDimension-Improvement.md Docs/AutoDimension-Perimeter.md Docs/AutoDimension-TextLayout.md
-    git commit -m "docs(autodim): update overview, proposals, improvement, and text layout docs"
-    `
+  git add Docs/AutoDimension.md Docs/AutoDimension-Proposals.md Docs/AutoDimension-Improvement.md Docs/AutoDimension-Perimeter.md Docs/AutoDimension-TextLayout.md
+  git commit -m "docs(autodim): update overview, proposals, improvement, and text layout docs"
+  `
 
 ---
 
@@ -153,9 +153,9 @@
 
 - [ ] **Step 5: Commit changes**
       `bash
-    git add Docs/Architecture.md Docs/BimPluginContract.md Docs/Export.md Docs/ElementInfo.md GLOSSARY.md
-    git commit -m "docs(infra): synchronize architecture, contracts, export, and glossary"
-    `
+  git add Docs/Architecture.md Docs/BimPluginContract.md Docs/Export.md Docs/ElementInfo.md GLOSSARY.md
+  git commit -m "docs(infra): synchronize architecture, contracts, export, and glossary"
+  `
 
 ---
 
@@ -190,9 +190,9 @@
 
 - [ ] **Step 5: Commit changes**
       `bash
-    git add AGENTS.md */AGENTS.md
-    git commit -m "docs(agents): synchronize root and modular agent guidelines"
-    `
+  git add AGENTS.md */AGENTS.md
+  git commit -m "docs(agents): synchronize root and modular agent guidelines"
+  `
 
 ---
 
