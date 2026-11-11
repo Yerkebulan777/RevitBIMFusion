@@ -376,6 +376,11 @@ internal static class PlanSearch
             return bestMove;
         }
 
+        return SelectWinnerAcrossChains(chains, moved);
+    }
+
+    private static Move? SelectWinnerAcrossChains(IReadOnlyList<PlanChain> chains, (Move Move, int Chain)[] moved)
+    {
         double worst = double.MaxValue;
         for (int i = 0; i < moved.Length; i++)
         {

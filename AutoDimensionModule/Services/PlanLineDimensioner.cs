@@ -293,7 +293,7 @@ internal static class PlanLineDimensioner
             return accepted;
         }
 
-        var without = new List<Reference>(references.Count - 1);
+        var without = new List<Reference>(Math.Max(0, references.Count - 1));
         for (int drop = 0; drop < references.Count; drop++)
         {
             without.Clear();
