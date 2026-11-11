@@ -293,9 +293,18 @@ internal static class PlanLineDimensioner
             return accepted;
         }
 
+        var without = new List<Reference>(references.Count - 1);
         for (int drop = 0; drop < references.Count; drop++)
         {
-            List<Reference> without = [.. references.Where((_, index) => index != drop)];
+            without.Clear();
+            for (int i = 0; i < references.Count; i++)
+            {
+                if (i != drop)
+                {
+                    without.Add(references[i]);
+                }
+            }
+
             if (TryCreateInSubTransaction(view, dimensionLine, without, type, failureLogger: null) is Dimension kept)
             {
                 return kept;

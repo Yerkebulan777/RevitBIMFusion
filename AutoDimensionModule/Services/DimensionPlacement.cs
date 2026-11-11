@@ -53,13 +53,22 @@ internal static class DimensionPlacement
         var rejectedReferences = new List<string>();
         var grids = new SortedDictionary<long, (int Requested, int Accepted)>();
         (int Tried, int Helped) gridRetries = (0, 0);
-        foreach (int index in Enumerable.Range(0, requests.Count))
+        for (int index = 0; index < requests.Count; index++)
         {
             DimensionPlacementRequest request = requests[index];
             PreparedDimensionReferences chainReferences = request.References;
-            bool[] keep = [.. chainReferences.Faces.Select(static _ => true)];
+            var keep = new bool[chainReferences.Faces.Count];
+            for (int k = 0; k < keep.Length; k++)
+            {
+                keep[k] = true;
+            }
             bool referencesChanged = false;
-            List<Reference> references = [.. chainReferences.Faces.Where((_, k) => keep[k]).Select(static face => face.Reference)];
+            var references = new List<Reference>(chainReferences.Faces.Count);
+            for (int k = 0; k < chainReferences.Faces.Count; k++)
+            {
+                references.Add(chainReferences.Faces[k].Reference);
+            }
+
             string miss = DescribeMissingReferences(chainReferences, keep);
             DimLine? source = TrimToRetainedReferences(request.Source, facts[index], keep);
             if (source is null)
@@ -91,14 +100,9 @@ internal static class DimensionPlacement
             complete &= references.Count < 2 || made is not null;
             HashSet<ElementId> accepted = made is null ? [] : [.. made.References.Cast<Reference>().Select(static reference => reference.ElementId)];
             // С одной ссылкой размер в Revit не отправляется — ось не запрошена и не отвергнута.
-            for (int k = 0; k < keep.Length && references.Count >= 2; k++)
+            if (references.Count >= 2)
             {
-                if (keep[k] && chainReferences.Faces[k].Host == WitnessHost.Grid)
-                {
-                    long grid = chainReferences.Faces[k].HostId;
-                    (int requested, int taken) = grids.TryGetValue(grid, out var count) ? count : (0, 0);
-                    grids[grid] = (requested + 1, taken + (accepted.Contains(chainReferences.Faces[k].Reference.ElementId) ? 1 : 0));
-                }
+                UpdateGridStatistics(chainReferences.Faces, keep, accepted, grids);
             }
 
             if (made is Dimension dimension)
@@ -662,6 +666,23 @@ internal static class DimensionPlacement
         double start = newMin == oldMin ? source.AlongMin : UnitManager.MmToFoot(newMin);
         double end = newMax == oldMax ? source.AlongMax : UnitManager.MmToFoot(newMax);
         return source with { AlongMin = start, AlongMax = end };
+    }
+
+    private static void UpdateGridStatistics(
+        IReadOnlyList<PlanLineDimensioner.PickedFace> faces,
+        bool[] keep,
+        HashSet<ElementId> accepted,
+        SortedDictionary<long, (int Requested, int Accepted)> grids)
+    {
+        for (int k = 0; k < keep.Length; k++)
+        {
+            if (keep[k] && faces[k].Host == WitnessHost.Grid)
+            {
+                long grid = faces[k].HostId;
+                (int requested, int taken) = grids.TryGetValue(grid, out var count) ? count : (0, 0);
+                grids[grid] = (requested + 1, taken + (accepted.Contains(faces[k].Reference.ElementId) ? 1 : 0));
+            }
+        }
     }
 
     private static string FormatWitnesses(ChainFact fact, Func<int, bool> pick, Func<int, string>? suffix = null) =>
