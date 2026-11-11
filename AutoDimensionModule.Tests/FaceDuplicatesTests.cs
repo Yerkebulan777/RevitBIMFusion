@@ -1,4 +1,4 @@
-﻿using AutoDimensionModule.Core;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Xunit;
 
@@ -10,20 +10,20 @@ public class FaceDuplicatesTests
     internal static FaceDuplicates.Placed[] At(params double[] mm) => [.. mm.Select(static x => new FaceDuplicates.Placed(x, default))];
 
     [Theory]
-    [InlineData(29, 1)]
-    [InlineData(30, 0)]
-    public void FaceCloserThanThirtyMillimetresIsDuplicate(double shiftMm, int faces)
+    [InlineData(14, 1)]
+    [InlineData(15, 0)]
+    public void FaceCloserThanFifteenMillimetresIsDuplicate(double shiftMm, int faces)
         => Assert.Equal((faces, 0), FaceDuplicates.Count(At(1000), At(1000 + shiftMm)));
 
     [Fact]
     public void TwoFacesDoNotBothMatchOneNeighbourFace()
-        => Assert.Equal((1, 0), FaceDuplicates.Count(At(1000, 1040), At(1020)));
+        => Assert.Equal((1, 0), FaceDuplicates.Count(At(1000, 1020), At(1010)));
 
     [Fact]
     public void SegmentNeedsAdjacentDuplicatesOnBothLines()
     {
         // 1000–2000 повторён соседом; 2000–3000 — нет: у соседа между ними грань 2500.
-        Assert.Equal((3, 1), FaceDuplicates.Count(At(1000, 2000, 3000), At(1010, 1990, 2500, 3020)));
+        Assert.Equal((3, 1), FaceDuplicates.Count(At(1000, 2000, 3000), At(1010, 1990, 2500, 3010)));
     }
 
     [Fact]

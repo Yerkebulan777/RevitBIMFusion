@@ -1,0 +1,70 @@
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using RevitUtils.Helpers;
+using Xunit;
+
+namespace AutoDimensionModule.Tests;
+
+public sealed class DuplicateLineGeometryTests
+{
+    [Theory]
+    [InlineData(299, 0, false)]
+    [InlineData(300, 0, false)]
+    [InlineData(301, 0, true)]
+    [InlineData(500, 15, true)]
+    [InlineData(500, -15, true)]
+    [InlineData(500, 15.01, false)]
+    public void GeometryControlsPartnersAndWinner(double overlap, double delta, bool expected)
+    {
+        var first = Line(1, 1, overlap, 0, [0, 500]);
+        var second = Line(2, 2, overlap, 1400, [delta, 500 + delta]);
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.Equal(expected, result[0].Partners.Length == 1);
+        Assert.Equal(expected, result[0].Removal is not null);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void OneFaceCannotMatchTwoFaces()
+    {
+        var first = Line(1, 1, 500, 0, [0, 10]);
+        var second = Line(2, 2, 500, 1400, [5, 500]);
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.All(result, item => Assert.Empty(item.Partners));
+    }
+
+    [Fact]
+    public void OppositeDirectionProjectsIntoCommonAxis()
+    {
+        var first = Line(1, 1, 500, 0, [0, 500]);
+        var second = Line(2, 2, 500, -1400, [0, 500]);
+        second = second with { Line = second.Line with { Direction = XYZ.BasisX.Negate(), ShiftNormal = XYZ.BasisY.Negate(), AlongMin = -UnitManager.MmToFoot(500), AlongMax = 0 } };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[0].Removal);
+    }
+
+    [Fact]
+    public void SameReferencesDoNotOverrideGeometricDistance()
+    {
+        var first = Line(1, 1, 1000, 0, [0, 500]);
+        var second = Line(2, 2, 1000, 1400, [100, 600]) with { Faces = first.Faces };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.All(result, item => Assert.Empty(item.Partners));
+    }
+
+    [Fact]
+    public void MissingPositionsCannotProduceAPair()
+    {
+        var first = Line(1, 1, 500, 0, [0, 500]);
+        var second = Line(2, 2, 500, 1400, [0, 500]) with { FaceAlongMm = [] };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.All(result, item => Assert.Empty(item.Partners));
+    }
+
+    private static DuplicateLineFilter.Candidate Line(int trace, double score, double length, double offset, double[] faces)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(length), UnitManager.MmToFoot(offset), []) { Weight = BoundaryWeight.RoomHole };
+        return new([trace], [.. faces.Select((_, i) => trace + ":" + i)], score, trace, line) { FaceAlongMm = faces };
+    }
+}

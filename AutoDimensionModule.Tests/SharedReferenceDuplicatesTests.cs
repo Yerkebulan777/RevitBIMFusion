@@ -51,9 +51,9 @@ public class SharedReferenceDuplicatesTests
     }
 
     [Theory]
-    [InlineData(29.9, true)]
-    [InlineData(30, false)]
-    public void FacesWithDifferentKeysShareWhenCloserThanThirtyMillimetresAlong(double offsetMm, bool shared)
+    [InlineData(14.9, true)]
+    [InlineData(15, false)]
+    public void FacesWithDifferentKeysShareWhenCloserThanFifteenMillimetresAlong(double offsetMm, bool shared)
     {
         var result = ReferenceLedger.CountSharedDuplicates(
             [[1], [1]], [["a"], ["b"]], [TestLine, TestLine], [[1000], [1000 + offsetMm]]);

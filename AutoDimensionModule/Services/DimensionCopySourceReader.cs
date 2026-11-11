@@ -53,7 +53,7 @@ internal static class DimensionCopySourceReader
             out List<CopyWitness> witnesses,
             out List<CopyHostAxis> hosts,
             out string detail,
-            substitution: new WallSubstitution(tolerances.PositionFt));
+            substitution: new WallSubstitution(tolerances.FaceFt));
         if (status != DimensionCopyStatus.Ready)
         {
             return Skipped(dimensionId, dimension.UniqueId, typeId, detail, ReadPlainLine(dimension));

@@ -133,7 +133,7 @@ internal static class DimensionAnalysis
     {
         foreach (WitnessFact witness in chain.Witnesses)
         {
-            if (Math.Abs(witness.AlongMm - alongMm) <= DimensionThresholds.CornerJoinMm)
+            if (Math.Abs(witness.AlongMm - alongMm) <= DimensionThresholds.FaceMatchMm)
             {
                 return witness;
             }

@@ -30,6 +30,8 @@ internal static class DimensionThresholds
     public static double InsulationLayersByWidthMaxMm { get; set; } = 100.0;
     public static double BrickworkByWidthMaxMm { get; set; } = 300.0;
 
+    public const double FaceMatchMm = 15.0;
+
     public const double CornerJoinMm = 30.0;
     public static double ElementSearchMm { get; set; } = 150.0;
     public static double RoomSquareMm { get; set; } = 100.0;
@@ -138,6 +140,8 @@ internal static class DimensionThresholds
         Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
     public static double DimLineScoreTieShare { get; set; } = 0.05;
+    public static double DuplicateLineMinOverlapMm { get; set; } = 300;
+
     public static double SimilarLineLengthMm { get; set; } = 500;
     public static double SimilarLineEndMm { get; set; } = 500;
     public static double SimilarLineSharedShare { get; set; } = 0.5;
@@ -171,7 +175,6 @@ internal static class DimensionThresholds
     public static double CrossesToleranceMm { get; set; } = 60.0;
     public static double TextLineMinNeighborLengthMm { get; set; } = 3000.0;
     public static double TextStackMaxAlongShiftMm { get; set; } = 1500.0;
-    public static double NearbyParallelFaceMm { get; set; } = 30.0;
     public static double OwnWallMaxMm { get; set; } = 1500.0;
 
     public static double ParallelWallAxisMaxMm { get; set; } = 3000.0;

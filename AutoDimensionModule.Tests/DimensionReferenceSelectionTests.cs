@@ -13,7 +13,9 @@ public sealed class DimensionReferenceSelectionTests
     [InlineData(-3000, 0, true)]
     [InlineData(3001, 0, false)]
     [InlineData(-3001, 0, false)]
-    [InlineData(0, 3969, true)]
+    [InlineData(0, 3699, true)]
+    [InlineData(0, 3700, false)]
+    [InlineData(0, 3969, false)]
     [InlineData(0, 3996, false)]
     [InlineData(0, 3997, false)]
     [InlineData(0, 4000, false)]
@@ -45,9 +47,9 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Theory]
-    [InlineData(3000, true)]
-    [InlineData(3001, false)]
-    public void CrossingMetadataNeverStripsAnotherLinesFaces(double gapMm, bool excluded)
+    [InlineData(3000)]
+    [InlineData(3001)]
+    public void CrossingMetadataNeverStripsAnotherLinesFaces(double gapMm)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
@@ -65,7 +67,7 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Empty(decisions[0].References.ExcludedFaces);
         Assert.Equal(2, decisions[0].References.Selected.Faces.Count);
-        Assert.Equal(excluded ? 1 : 0, decisions[0].Line.DuplicateFaces);
+        Assert.Equal(0, decisions[0].Line.DuplicateFaces);
     }
 
     [Fact]
@@ -134,8 +136,8 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
         Assert.All(decisions, decision => Assert.Equal(2, decision.Line.ReferenceFaceCount));
-        Assert.All(decisions, decision => Assert.Equal(1, decision.Line.DuplicateFaces));
-        Assert.Equal([2], decisions[0].Line.DuplicateWith);
+        Assert.All(decisions, decision => Assert.Equal(0, decision.Line.DuplicateFaces));
+        Assert.Empty(decisions[0].Line.DuplicateWith);
     }
 
     [Theory]
@@ -258,7 +260,7 @@ public sealed class DimensionReferenceSelectionTests
 
         var result = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
 
-        Assert.NotNull(result[0].Removal);
+        Assert.Null(result[0].Removal);
         Assert.Equal(extraIsGrid ? 2 : 3, result[1].Line.ReferenceFaceCount);
         Assert.Null(result[1].Removal);
         Assert.Null(result[2].Removal);
@@ -462,6 +464,24 @@ public sealed class DimensionReferenceSelectionTests
         var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
 
         Assert.Equal(["start", "b", "end"], decision.Selected.Faces.Select(index => inputs[0].Faces[index].Key));
+    }
+
+    [Fact]
+    public void GeometricDuplicatesIgnoreDifferentOwnersAndWeights()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            Weight = BoundaryWeight.RoomHole, Score = new DimLineScore(0, 0, 1000), TraceId = 1,
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(line, [1, 2], [Candidate("a", 1, 0, weight: BoundaryWeight.Brickwork), Candidate("b", 2, 500, weight: BoundaryWeight.Insulation)]),
+            new(line with { TraceId = 2, Score = new DimLineScore(1, 0, 1000) }, [3, 4],
+                [Candidate("c", 3, 0, weight: BoundaryWeight.Insulation), Candidate("d", 4, 500, weight: BoundaryWeight.Brickwork)]),
+        ];
+        var result = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
+        Assert.NotNull(result[0].Removal);
+        Assert.Null(result[1].Removal);
     }
 
     private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, WitnessHost host = WitnessHost.Other, BoundaryWeight weight = BoundaryWeight.Auxiliary)

@@ -53,13 +53,10 @@ public static class CategoryHelper
         {
             var category = Category.GetCategory(doc, catId);
 
-            if (category is not null && category.CategoryType == CategoryType.Model)
+            if (category is not null && category.CategoryType == CategoryType.Model && category.CanAddSubcategory)
             {
-                if (category.CanAddSubcategory && category.IsVisibleInUI)
-                {
-                    _ = builder.AppendLine($"✅ Model category: {category.Name}");
-                    categoryIds.Add(catId);
-                }
+                _ = builder.AppendLine($"✅ Model category: {category.Name}");
+                categoryIds.Add(catId);
             }
         }
 

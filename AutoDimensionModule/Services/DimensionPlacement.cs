@@ -42,7 +42,7 @@ internal static class DimensionPlacement
     {
         DimensionTextLayoutSession textLayout = context.TextLayout;
         PlanViewRun run = context.Run;
-        DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (NearbyParallelFaceMm), ends=both ends, ledger=given to another chain");
+        DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (FaceMatchMm), ends=both ends, ledger=given to another chain");
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = PrepareRequestsAndFacts(context, perimeterLines, roomLines);
         ChainFact[] expected = [.. facts.Select((fact, i) => fact with { TraceId = requests[i].Source.TraceId }).Where(static fact => fact.Witnesses.Count >= 2)];
 
@@ -499,9 +499,9 @@ internal static class DimensionPlacement
 
                         var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(joined.Direction), new(joined.Direction, joined.ShiftNormal), joined, references);
                         ChainFact fact = CreateChainFact(context, request, 0);
-                        if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.NearbyParallelFaceMm))
+                        if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FaceMatchMm))
                         {
-                            Reject("faces closer than NearbyParallelFaceMm");
+                            Reject("faces closer than FaceMatchMm");
                             continue;
                         }
 

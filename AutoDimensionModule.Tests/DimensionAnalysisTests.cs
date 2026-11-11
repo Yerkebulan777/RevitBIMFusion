@@ -69,8 +69,8 @@ public class DimensionAnalysisTests
     [Fact]
     public void NearbyWitnessIsMatchedOnlyToTheClosestFace()
     {
-        ChainFact first = Horizontal(0, -500, Labels(1, 500), Jamb(0), Jamb(1000), Jamb(1045), Jamb(2000));
-        ChainFact second = Horizontal(1, 500, Labels(1, 500), Jamb(-500), Jamb(1020), Jamb(3000));
+        ChainFact first = Horizontal(0, -500, Labels(1, 500), Jamb(0), Jamb(1000), Jamb(1025), Jamb(2000));
+        ChainFact second = Horizontal(1, 500, Labels(1, 500), Jamb(-500), Jamb(1010), Jamb(3000));
 
         Assert.Equal(1, DimensionAnalysis.FindDuplicateIndex(first, 1, second));
         Assert.Equal(-1, DimensionAnalysis.FindDuplicateIndex(first, 2, second));
@@ -95,6 +95,17 @@ public class DimensionAnalysisTests
 
         Assert.Equal(0, CountWitnessCrossings(chains, 0));
         Assert.Equal(1, CountWitnessCrossings(chains, 1));
+    }
+
+    [Theory]
+    [InlineData(15, 0)]
+    [InlineData(16, 1)]
+    [InlineData(20, 1)]
+    public void CrossingLookupUsesTheSharedFaceTolerance(double shift, int expected)
+    {
+        ChainFact chain = Horizontal(1, -750, Labels(1, 500), Jamb(0), Jamb(1000), Jamb(4000));
+        ChainFact other = Horizontal(2, -500, Labels(1, 500), Witness(1000 + shift, -3000, -1000, 4, WitnessHost.Crossing));
+        Assert.Equal(expected, DimensionAnalysis.CountWitnessCrossings(chain, other, parallel: true));
     }
 
     private static ChainFact[] OpeningPair() =>

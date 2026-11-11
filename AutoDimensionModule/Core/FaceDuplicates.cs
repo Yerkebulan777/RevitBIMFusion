@@ -3,11 +3,9 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-// Дубль грани и дубль сегмента (GLOSSARY): одно правило для отбора 10, склейки 11, ledger 13, счётчика D и проверки покрытия.
+// Дубль грани и дубль сегмента (GLOSSARY): правило склейки 11, ledger 13 и счётчика D; геометрический отбор 10 — DuplicateLineFilter.
 internal static class FaceDuplicates
 {
-    internal const double AlongMm = 30;
-
     internal readonly record struct Duplicate(bool Horizontal, int Left, int Right, string LeftSegment, string RightSegment);
 
     internal static bool HasNewSegments(IReadOnlyList<ChainFact> baseline, IReadOnlyList<ChainFact> candidate, TraceIds? traceIds = null)
@@ -120,13 +118,13 @@ internal static class FaceDuplicates
     internal static int FindMatch(IReadOnlyList<WitnessFact> chain, int face, IReadOnlyList<WitnessFact> other)
         => FindMatch(chain, face, other, static witness => witness.AlongMm, CanPair);
 
-    // Ближайшая к anchor грань, которая может быть его дублем, строго ближе AlongMm вдоль; -1, если такой нет.
+    // Ближайшая к anchor грань, которая может быть его дублем, строго ближе FaceMatchMm вдоль; -1, если такой нет.
     // canPair симметричен, поэтому порядок аргументов не важен.
     private static int FindNearest<T>(IReadOnlyList<T> faces, Func<T, double> alongMm, T anchor, Func<T, T, bool> canPair)
     {
         double atMm = alongMm(anchor);
         int found = -1;
-        double nearest = AlongMm;
+        double nearest = DimensionThresholds.FaceMatchMm - 1e-9;
         for (int k = 0; k < faces.Count; k++)
         {
             double distance = Math.Abs(alongMm(faces[k]) - atMm);
@@ -148,7 +146,7 @@ internal static class FaceDuplicates
     }
 
     // Keys within one line must be unique (non-empty duplicates after the first are ignored).
-    // Faces of two lines that are one face: the same key first, then (when positions are known) one to one closer than AlongMm along the axis.
+    // Faces of two lines that are one face: the same key first, then (when positions are known) one to one closer than FaceMatchMm along the axis.
     // Owners (one per face, or empty) limit position matches to faces that can be duplicates.
     internal static IEnumerable<(int First, int Second)> MatchFaces(
         string[] firstKeys, double[] firstMm, string[] secondKeys, double[] secondMm, Owner[]? firstOwners = null, Owner[]? secondOwners = null)

@@ -74,8 +74,8 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
     {
         outsideCut = 0;
         XYZ center = DimensionCopyGeometry.FaceCenter(line, witness);
-        XYZ across = line.Normal * (witness.HalfSpan + tolerances.PositionFt);
-        XYZ along = line.Direction * tolerances.PositionFt;
+        XYZ across = line.Normal * (witness.HalfSpan + tolerances.FaceFt);
+        XYZ along = line.Direction * tolerances.FaceFt;
         XYZ low = center - across - along;
         XYZ high = center + across + along;
         XYZ lowHigh = center - across + along;

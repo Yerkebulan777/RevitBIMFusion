@@ -76,7 +76,7 @@ internal static class DimensionCopyFaceMatcher
         }
 
         double delta = Math.Abs(along - witness.Along);
-        if (delta > tolerances.PositionFt)
+        if (delta > tolerances.FaceFt)
         {
             detail = "grid " + host.HostId + " moved by " + UnitManager.FootToMm(delta) + " mm";
             return DimensionCopyStatus.FaceNotFound;
@@ -120,14 +120,14 @@ internal static class DimensionCopyFaceMatcher
         if (chosen < 0)
         {
             double nearest = plans.Min(plan => DimensionCopyGeometry.PlaneDelta(witness, plan));
-            if (nearest > tolerances.PositionFt)
+            if (nearest > tolerances.FaceFt)
             {
                 detail = "wall " + witness.HostId + ": plane shifted, nearest parallel face "
-                    + FormatMm(nearest) + " mm off (tolerance " + FormatMm(tolerances.PositionFt) + " mm)" + cut;
+                    + FormatMm(nearest) + " mm off (tolerance " + FormatMm(tolerances.FaceFt) + " mm)" + cut;
             }
             else
             {
-                double gap = -plans.Where(plan => DimensionCopyGeometry.PlaneDelta(witness, plan) <= tolerances.PositionFt)
+                double gap = -plans.Where(plan => DimensionCopyGeometry.PlaneDelta(witness, plan) <= tolerances.FaceFt)
                     .Max(plan => DimensionCopyGeometry.Overlap(witness, plan));
                 detail = "wall " + witness.HostId + ": plane matches but no overlap across the line, gap "
                     + FormatMm(gap) + " mm" + cut;

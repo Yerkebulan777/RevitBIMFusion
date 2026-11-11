@@ -114,9 +114,9 @@ public sealed class LedgerSegmentationTests
     [InlineData(1, 2, 0)]
     [InlineData(2, 0, 1)]
     [InlineData(2, 1, 0)]
-    public void RemovedMiddleWitnessCannotRemoveFortyMillimetreNeighbor(int a, int b, int c)
+    public void RemovedMiddleWitnessCannotRemoveTwentyMillimetreNeighbor(int a, int b, int c)
     {
-        ChainFact[] source = [Chain(0, 0, 1, 0, 1000), Chain(1, 500, 0.5, 20, 1000), Chain(2, 1000, 0, 40, 1000)];
+        ChainFact[] source = [Chain(0, 0, 1, 0, 1000), Chain(1, 500, 0.5, 10, 1000), Chain(2, 1000, 0, 20, 1000)];
         ChainFact[] chains = [source[a], source[b], source[c]];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score);
         Assert.Equal([0L, 2L], plan.Pieces.Select(piece => chains[piece.Chain].DimensionId).Order());
@@ -335,7 +335,7 @@ public sealed class LedgerSegmentationTests
     [InlineData(4)]
     public void CloseSupportChainsStartFromOriginalEdgesAndNeverLoseLockedRepresentatives(int count)
     {
-        ChainFact[] chains = [.. Enumerable.Range(0, count).Select(index => Chain(index, index * 500, 0, index * 20, 1000 + index * 20))];
+        ChainFact[] chains = [.. Enumerable.Range(0, count).Select(index => Chain(index, index * 500, 0, index * 10, 1000 + index * 10))];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains, (chain, _, _) => chains[chain].Score,
             pieces => new PlanKey(pieces.Any(piece => piece.Chain == 1) && pieces.All(piece => piece.Chain != 0 && piece.Chain != 2) ? 0 : 1, 0, 0, 0));
         Assert.Equal(count == 3 ? [1] : [1, 3], plan.Pieces.Select(piece => piece.Chain).Order());
@@ -346,8 +346,8 @@ public sealed class LedgerSegmentationTests
     [Theory]
     [InlineData(0, 3000, 1)]
     [InlineData(0, 3000.0001, 2)]
-    [InlineData(29.999, 500, 1)]
-    [InlineData(30, 500, 2)]
+    [InlineData(14.999, 500, 1)]
+    [InlineData(15, 500, 2)]
     public void DirectRepresentativesRespectStrictSupportAndInclusiveNeighborLimits(double shift, double perp, int retained)
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 1000), Chain(1, perp, 0, shift, 1000 + shift)];
@@ -621,7 +621,7 @@ public sealed class LedgerSegmentationTests
         }
         bool Matches((int Chain, double First, double Last) first, (int Chain, double First, double Last) other) =>
             Math.Abs(chains[first.Chain].PerpMm - chains[other.Chain].PerpMm) <= 3000
-            && Math.Abs(first.First - other.First) < 30 && Math.Abs(first.Last - other.Last) < 30;
+            && Math.Abs(first.First - other.First) < DimensionThresholds.FaceMatchMm && Math.Abs(first.Last - other.Last) < DimensionThresholds.FaceMatchMm;
     }
 
     // Элемент — позиция, округлённая до 100 мм: тесты сдвигают одну и ту же грань на десятки мм вокруг круглой позиции.

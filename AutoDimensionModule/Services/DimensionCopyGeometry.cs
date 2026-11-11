@@ -94,18 +94,18 @@ internal static class DimensionCopyGeometry
         {
             CopyFacePlan face = faces[index];
             double delta = PlaneDelta(witness, face);
-            if (delta > tolerances.PositionFt)
+            if (delta > tolerances.FaceFt)
             {
                 continue;
             }
 
             double overlap = Overlap(witness, face);
-            if (overlap < -tolerances.PositionFt)
+            if (overlap < -tolerances.FaceFt)
             {
                 continue;
             }
 
-            // При допуске в сотни мм в окно попадают и противоположная грань стены, и соседняя стена:
+            // В окно допуска могут попасть и противоположная грань стены, и соседняя стена:
             // сначала настоящее перекрытие, затем ближайшая плоскость, а длинное перекрытие — только при равенстве.
             bool overlaps = overlap > 0;
             bool bestOverlaps = bestOverlap > 0;

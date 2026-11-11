@@ -93,7 +93,7 @@ public sealed class PlanVerificationTests
         {
             DimensionId = 2,
             PerpMm = 500,
-            Witnesses = [baseline.Witnesses[0], new WitnessFact(980, 0, 0, 2, WitnessHost.Crossing)],
+            Witnesses = [baseline.Witnesses[0], new WitnessFact(990, 0, 0, 2, WitnessHost.Crossing)],
         };
         var forecast = new PlanVerification.Forecast(new PlanKey(0, 0, 1, 0), 1, [baseline], ConflictReport.Empty);
 
@@ -120,9 +120,9 @@ public sealed class PlanVerificationTests
     }
 
     [Theory]
-    [InlineData(29.9, 3000, false)]
-    [InlineData(30, 3000, true)]
-    [InlineData(20, 3000.1, true)]
+    [InlineData(14.9, 3000, false)]
+    [InlineData(15, 3000, true)]
+    [InlineData(10, 3000.1, true)]
     public void RepresentativeRequiresAdjacentMatchingEndsWithinNeighbourLimits(double shift, double distance, bool lost)
     {
         ChainFact baseline = Chain(1, 2);

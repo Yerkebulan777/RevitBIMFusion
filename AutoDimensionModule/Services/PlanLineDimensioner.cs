@@ -152,7 +152,7 @@ internal static class PlanLineDimensioner
         List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
         IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
         string?[]? dropped = miss is null ? null : new string?[candidates.Count];
-        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FaceMatchMm, dropped);
         if (miss is not null)
         {
             DimensionReferenceSelection.UpdateMissing(candidates, kept, dropped, miss, static candidate => candidate.RawId);
