@@ -95,7 +95,7 @@ internal sealed class DimLineContext(
 
     private ILookup<long, PlanWallAxes.Axis>? _byId;
     private readonly PairTextPacking _packing = new();
-    private readonly Dictionary<SpanKey, int> _axisGapCache = [];
+    private readonly Dictionary<(SpanKey Span, bool Score), int> _axisGapCache = [];
 
     internal View View { get; } = view;
 
@@ -109,6 +109,9 @@ internal sealed class DimLineContext(
 
     internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = gapWalls;
 
+    /// <summary>Thick walls plus column faces: obstacles for the score Gap, Proportion and Crowding; columns never count for axes or shifts.</summary>
+    internal IReadOnlyList<PlanWallAxes.Axis> GapObstacles { get; init; } = gapWalls;
+
     internal List<RoomOutline> RoomOutlines { get; } = [];
 
     internal ILookup<long, PlanWallAxes.Axis> Own { get; } = wallAxes
@@ -119,12 +122,15 @@ internal sealed class DimLineContext(
         .Concat(GapWalls)
         .ToLookup(static wall => wall.HostId);
 
-    internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span)
+    internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span) => MeasureCachedGapMm(span, score: true);
+
+    // Score-only obstacles (cross walls, columns) never reach WallAxisGapMm: it orders creation and the front gap.
+    private int MeasureCachedGapMm(RoomLineCornerJoin.AxisSpan span, bool score)
     {
-        var key = new SpanKey(span.Direction.X, span.Direction.Y, span.ShiftNormal.X, span.ShiftNormal.Y, span.AlongMin, span.AlongMax, span.PerpOffset);
+        var key = (new SpanKey(span.Direction.X, span.Direction.Y, span.ShiftNormal.X, span.ShiftNormal.Y, span.AlongMin, span.AlongMax, span.PerpOffset), score);
         if (!_axisGapCache.TryGetValue(key, out int gapMm))
         {
-            gapMm = PlanWallAxes.MeasureMeanAxisGapMm(span, GapWalls);
+            gapMm = score ? PlanWallAxes.MeasureScoreGapMm(span, GapObstacles) : PlanWallAxes.MeasureMeanAxisGapMm(span, GapWalls);
             _axisGapCache.Add(key, gapMm);
         }
 
@@ -136,10 +142,16 @@ internal sealed class DimLineContext(
         int gapMm = MeasureGapMm(line.Span);
         return line with
         {
-            WallAxisGapMm = gapMm,
-            ScoreGapMm = gapMm,
+            WallAxisGapMm = MeasureCachedGapMm(line.Span, score: false),
+            ScoreGapMm = line.NoShift ? MeanOfBothSides(gapMm, MeasureGapMm(line.Span.Reversed)) : gapMm,
         };
     }
+
+    // A line without a shift can take its text to either side, so Gap is the mean depth of both; an open side counts as the cap.
+    private static int MeanOfBothSides(int forwardMm, int backwardMm)
+        => forwardMm == int.MaxValue && backwardMm == int.MaxValue
+            ? int.MaxValue
+            : (int)Math.Round((Math.Min(forwardMm, PlanWallAxes.MeanGapCapMm) + Math.Min(backwardMm, PlanWallAxes.MeanGapCapMm)) / 2.0, MidpointRounding.AwayFromZero);
 
     internal DimLine PrepareAndScoreLine(DimLine line)
         => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));

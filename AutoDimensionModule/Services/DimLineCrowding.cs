@@ -14,7 +14,8 @@ internal static class DimLineCrowding
     // A parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
     private const double SameAxisPerpMm = 150;
 
-    internal readonly record struct PreparedLine(DimLine Line, LabelPoint[] Centers, double[]?[] WallFactors);
+    // Text grows toward the shift normal, so only that side crowds it; a line without a shift averages both sides, like Gap.
+    internal readonly record struct PreparedLine(DimLine Line, LabelPoint[] Probes, int[] Sides, double[]?[][] WallFactorsBySide);
 
     internal static double ReachFt => UnitManager.MmToFoot(MaxDistanceMm);
 
@@ -41,9 +42,9 @@ internal static class DimLineCrowding
 
     internal static PreparedLine Prepare(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        LabelPoint[] centers = BuildTextCenters(line);
-        double[]?[] wallFactors = BuildWallFactors(line, centers, walls);
-        return new(line, centers, wallFactors);
+        LabelPoint[] probes = BuildProbes(line);
+        int[] sides = line.NoShift ? [1, -1] : [1];
+        return new(line, probes, sides, BuildWallFactors(line, probes, walls, sides));
     }
 
     internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines)
@@ -92,32 +93,54 @@ internal static class DimLineCrowding
     internal static double Measure(PreparedLine prepared, IReadOnlyList<DimLine> lines)
     {
         DimLine line = prepared.Line;
-        var obstacles = new List<(LabelPoint Start, LabelPoint End)>();
+        var candidates = new List<(LabelPoint Start, LabelPoint End)>();
         for (int i = 0; i < lines.Count; i++)
         {
             DimLine other = lines[i];
             if (other.TraceId != line.TraceId && IsObstacle(line, other))
             {
-                obstacles.Add((PointAt(other, other.AlongMin), PointAt(other, other.AlongMax)));
+                candidates.Add((PointAt(other, other.AlongMin), PointAt(other, other.AlongMax)));
             }
         }
 
-        double reach = ReachFt;
-        double worst = 0;
-        for (int c = 0; c < prepared.Centers.Length; c++)
+        double sum = 0;
+        var obstacles = new List<(LabelPoint Start, LabelPoint End)>(candidates.Count);
+        for (int s = 0; s < prepared.Sides.Length; s++)
         {
-            LabelPoint center = prepared.Centers[c];
+            obstacles.Clear();
+            foreach ((LabelPoint start, LabelPoint end) in candidates)
+            {
+                LabelPoint clippedStart = start, clippedEnd = end;
+                if (TryClipToSide(line, prepared.Sides[s], ref clippedStart, ref clippedEnd))
+                {
+                    obstacles.Add((clippedStart, clippedEnd));
+                }
+            }
+
+            sum += MeasureSide(prepared.Probes, obstacles, prepared.WallFactorsBySide[s]);
+        }
+
+        return sum / prepared.Sides.Length;
+    }
+
+    private static double MeasureSide(LabelPoint[] probes, List<(LabelPoint Start, LabelPoint End)> obstacles, double[]?[] sideWallFactors)
+    {
+        double reach = ReachFt;
+        double sum = 0;
+        for (int c = 0; c < probes.Length; c++)
+        {
+            LabelPoint probe = probes[c];
             double open = 1;
             for (int i = 0; i < obstacles.Count; i++)
             {
                 (LabelPoint start, LabelPoint end) = obstacles[i];
-                if (IsNear(center, start, end, reach))
+                if (IsNear(probe, start, end, reach))
                 {
-                    open *= 1 - Weight(Distance(center, start, end));
+                    open *= 1 - Weight(Distance(probe, start, end));
                 }
             }
 
-            double[]? wallFactors = prepared.WallFactors[c];
+            double[]? wallFactors = sideWallFactors[c];
             if (wallFactors is not null)
             {
                 for (int i = 0; i < wallFactors.Length; i++)
@@ -126,22 +149,16 @@ internal static class DimLineCrowding
                 }
             }
 
-            // One obstacle at or inside MinDistanceMm already gives the maximum.
-            if (open <= 0)
-            {
-                return -1;
-            }
-
-            worst = Math.Max(worst, 1 - open);
+            sum += (2 * Math.Max(0, open)) - 1;
         }
 
-        return 1 - (2 * worst);
+        return sum / probes.Length;
     }
 
-    private static double[]?[] BuildWallFactors(DimLine line, LabelPoint[] centers, IReadOnlyList<PlanWallAxes.Axis> walls)
+    private static double[]?[][] BuildWallFactors(DimLine line, LabelPoint[] probes, IReadOnlyList<PlanWallAxes.Axis> walls, int[] sides)
     {
-        var factors = new double[]?[centers.Length];
-        if (walls.Count == 0 || centers.Length == 0)
+        double[]?[][] factors = [.. sides.Select(_ => new double[]?[probes.Length])];
+        if (walls.Count == 0 || probes.Length == 0)
         {
             return factors;
         }
@@ -149,13 +166,13 @@ internal static class DimLineCrowding
         double reach = ReachFt;
         double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
         double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
-        for (int i = 0; i < centers.Length; i++)
+        for (int i = 0; i < probes.Length; i++)
         {
-            LabelPoint center = centers[i];
-            minX = Math.Min(minX, center.X);
-            maxX = Math.Max(maxX, center.X);
-            minY = Math.Min(minY, center.Y);
-            maxY = Math.Max(maxY, center.Y);
+            LabelPoint probe = probes[i];
+            minX = Math.Min(minX, probe.X);
+            maxX = Math.Max(maxX, probe.X);
+            minY = Math.Min(minY, probe.Y);
+            maxY = Math.Max(maxY, probe.Y);
         }
 
         minX -= reach;
@@ -163,7 +180,7 @@ internal static class DimLineCrowding
         minY -= reach;
         maxY += reach;
         HashSet<long>? own = null;
-        List<(LabelPoint Start, LabelPoint End)>? nearbyWalls = null;
+        List<(LabelPoint Start, LabelPoint End, long HostId)>? nearbyWalls = null;
         for (int i = 0; i < walls.Count; i++)
         {
             PlanWallAxes.Axis wall = walls[i];
@@ -176,13 +193,14 @@ internal static class DimLineCrowding
             }
 
             own ??= line.BoundaryRawIds;
-            if (own.Contains(wall.HostId))
+            if (own.Contains(wall.HostId) && !IsOwnCrossObstacle(line, wall, start, end))
             {
                 continue;
             }
 
+            // Host 0 is an anonymous axis: it gets a key of its own and never merges with another.
             nearbyWalls ??= [];
-            nearbyWalls.Add((start, end));
+            nearbyWalls.Add((start, end, wall.HostId == 0 ? ~(long)i : wall.HostId));
         }
 
         if (nearbyWalls is null)
@@ -190,21 +208,36 @@ internal static class DimLineCrowding
             return factors;
         }
 
-        var buffer = new List<double>();
-        for (int c = 0; c < centers.Length; c++)
+        var sideWalls = new List<(LabelPoint Start, LabelPoint End, long Key)>(nearbyWalls.Count);
+        var nearestByKey = new Dictionary<long, double>();
+        for (int s = 0; s < sides.Length; s++)
         {
-            LabelPoint center = centers[c];
-            buffer.Clear();
-            for (int i = 0; i < nearbyWalls.Count; i++)
+            sideWalls.Clear();
+            foreach ((LabelPoint start, LabelPoint end, long key) in nearbyWalls)
             {
-                (LabelPoint start, LabelPoint end) = nearbyWalls[i];
-                if (IsNear(center, start, end, reach))
+                LabelPoint clippedStart = start, clippedEnd = end;
+                if (TryClipToSide(line, sides[s], ref clippedStart, ref clippedEnd))
                 {
-                    buffer.Add(1 - Weight(Distance(center, start, end)));
+                    sideWalls.Add((clippedStart, clippedEnd, key));
                 }
             }
 
-            factors[c] = buffer.Count == 0 ? null : [.. buffer];
+            for (int c = 0; c < probes.Length; c++)
+            {
+                LabelPoint probe = probes[c];
+                nearestByKey.Clear();
+                foreach ((LabelPoint start, LabelPoint end, long key) in sideWalls)
+                {
+                    if (IsNear(probe, start, end, reach))
+                    {
+                        // One element is one obstacle: the four faces of a column count once, by the nearest.
+                        double distance = Distance(probe, start, end);
+                        nearestByKey[key] = nearestByKey.TryGetValue(key, out double known) ? Math.Min(known, distance) : distance;
+                    }
+                }
+
+                factors[s][c] = nearestByKey.Count == 0 ? null : [.. nearestByKey.Values.Select(static distance => 1 - Weight(distance))];
+            }
         }
 
         return factors;
@@ -224,25 +257,57 @@ internal static class DimLineCrowding
             || Math.Abs(perp - line.PerpOffset) > UnitManager.MmToFoot(SameAxisPerpMm);
     }
 
+    // An own parallel wall or column face is the line's host; an own cross wall crowds like a crossing line unless it only meets the line's end.
+    private static bool IsOwnCrossObstacle(DimLine line, PlanWallAxes.Axis wall, LabelPoint start, LabelPoint end)
+    {
+        if (VectorHelper.IsParallel(line.Direction, wall.Direction))
+        {
+            return false;
+        }
+
+        double along0 = (start.X * line.Direction.X) + (start.Y * line.Direction.Y);
+        double along1 = (end.X * line.Direction.X) + (end.Y * line.Direction.Y);
+        double tolerance = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+        return Math.Max(along0, along1) > line.AlongMin + tolerance && Math.Min(along0, along1) < line.AlongMax - tolerance;
+    }
+
+    // Keeps the part of an obstacle on the given side of the line (+1 along the shift normal, −1 against it).
+    private static bool TryClipToSide(DimLine line, int side, ref LabelPoint start, ref LabelPoint end)
+    {
+        double v0 = side * ((start.X * line.ShiftNormal.X) + (start.Y * line.ShiftNormal.Y) - line.PerpOffset);
+        double v1 = side * ((end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - line.PerpOffset);
+        if (Math.Max(v0, v1) <= 1e-9)
+        {
+            return false;
+        }
+
+        if (v0 < 0)
+        {
+            start += (end - start) * (v0 / (v0 - v1));
+        }
+        else if (v1 < 0)
+        {
+            end += (start - end) * (v1 / (v1 - v0));
+        }
+
+        return true;
+    }
+
     private static bool IsNear(LabelPoint point, LabelPoint start, LabelPoint end, double pad)
         => point.X >= Math.Min(start.X, end.X) - pad && point.X <= Math.Max(start.X, end.X) + pad
             && point.Y >= Math.Min(start.Y, end.Y) - pad && point.Y <= Math.Max(start.Y, end.Y) + pad;
 
-    private static LabelPoint[] BuildTextCenters(DimLine line)
+    // The same probes as the mean depth: the middle of each equal piece of about AlongProbeStepMm.
+    private static LabelPoint[] BuildProbes(DimLine line)
     {
-        IReadOnlyList<double> references = line.ReferenceAlongFt;
-        if (references.Count >= 2)
+        int count = DimensionThresholds.CalculateProbePieceCount(line.AlongMax - line.AlongMin, UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm));
+        var probes = new LabelPoint[count];
+        for (int i = 0; i < count; i++)
         {
-            var centers = new LabelPoint[references.Count - 1];
-            for (int i = 1; i < references.Count; i++)
-            {
-                centers[i - 1] = PointAt(line, (references[i - 1] + references[i]) / 2);
-            }
-
-            return centers;
+            probes[i] = PointAt(line, MeanDepthProfile.ProbeAlong(line.AlongMin, line.AlongMax, count, i));
         }
 
-        return [PointAt(line, (line.AlongMin + line.AlongMax) / 2)];
+        return probes;
     }
 
     private static LabelPoint PointAt(DimLine line, double along)

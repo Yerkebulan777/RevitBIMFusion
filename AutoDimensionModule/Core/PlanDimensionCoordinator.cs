@@ -211,6 +211,7 @@ public static class PlanDimensionCoordinator
                     var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds)
                     {
                         ShiftObstacles = [.. thickWalls, .. dimensionAxes],
+                        GapObstacles = [.. thickWalls, .. RoomHoleTargetCollector.CollectColumnEdges(view, run.CutZ)],
                     };
                     placementContext = new DimensionRunContext(session, run, scoring, prepared);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
@@ -226,7 +227,7 @@ public static class PlanDimensionCoordinator
                     {
                         (List<DimLine> Rooms, List<DimLine> Perimeter) selected = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
-                            () => DuplicateLineSelection.Select(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled, scoring.GapWalls));
+                            () => DuplicateLineSelection.Select(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled, scoring.GapObstacles));
 
                         // Debug alone only records the stage; it must not change the run's scores.
                         if (algorithm.LineSelectionEnabled)

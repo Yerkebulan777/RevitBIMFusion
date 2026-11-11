@@ -53,8 +53,8 @@ internal static class DimensionPlan
             }
         }
 
-        List<DimLine> selectedRooms = ApplyAxisShifts(roomLines, moved, context.Scoring.GapWalls);
-        List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring.GapWalls);
+        List<DimLine> selectedRooms = ApplyAxisShifts(roomLines, moved, context.Scoring);
+        List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring);
         Dictionary<int, DimLine> selectedLines = selectedPerimeter.Concat(selectedRooms).ToDictionary(static line => line.TraceId);
         PlanEvaluation.Chain[] depthBaseline = [.. chains.Select((chain, i) => chain.Prepared with
         {
@@ -114,7 +114,7 @@ internal static class DimensionPlan
                 context.Prepared[source.TraceId] = requests[i].References with { Faces = [.. removal.References[i].Select(k => requests[i].References.Faces[k])] };
             }
             DimLine[] remaining = [.. removal.Chains.Select(static chain => chain.Source!)];
-            Dictionary<int, DimLine> retained = DimLineCrowding.RecalculateCrowdingAndCrossings(remaining, context.Scoring.GapWalls).ToDictionary(static line => line.TraceId);
+            Dictionary<int, DimLine> retained = DimLineCrowding.RecalculateCrowdingAndCrossings(remaining, context.Scoring.GapObstacles).ToDictionary(static line => line.TraceId);
             roomLines = [.. roomLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
             perimeterLines = [.. perimeterLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
             int[] all = [.. Enumerable.Range(0, chains.Count)];
@@ -239,12 +239,12 @@ internal static class DimensionPlan
         }
     }
 
-    private static List<DimLine> ApplyAxisShifts(List<DimLine> lines, Dictionary<int, double> moved, IReadOnlyList<PlanWallAxes.Axis> walls) =>
+    private static List<DimLine> ApplyAxisShifts(List<DimLine> lines, Dictionary<int, double> moved, DimLineContext scoring) =>
         [.. lines.Select(line => moved.TryGetValue(line.TraceId, out double shiftMm)
-            ? (line with
+            ? scoring.WithWallAxisGap(line with
             {
                 PerpOffset = line.PerpOffset + UnitManager.MmToFoot(shiftMm),
-            }).WithWallAxisGap(walls)
+            })
             : line)];
 
     private static double[] BuildCandidateAxes(TextLayoutPreparation<ElementId> preparation, Chain chain)

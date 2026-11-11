@@ -156,16 +156,6 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
-    {
-        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Span, walls);
-        return this with
-        {
-            WallAxisGapMm = gapMm,
-            ScoreGapMm = gapMm,
-        };
-    }
-
     internal DimLine KeepBoundaryIds(Func<long, bool> keep)
     {
         ElementId[] ownKept = [.. OwnBoundaryElementIds.Where(id => keep(ElementIdHelper.GetRaw(id)))];

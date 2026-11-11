@@ -279,7 +279,7 @@ internal static class DimensionPlacement
                 }
 
                 ReferenceLedger.LedgerPiece piece = pieces[i];
-                sources[i] = measurements.CompleteCrowding(piece.Chain, piece.References, completed, neighbours, context.Scoring.GapWalls);
+                sources[i] = measurements.CompleteCrowding(piece.Chain, piece.References, completed, neighbours, context.Scoring.GapObstacles);
                 crowding++;
             }
 
@@ -437,7 +437,7 @@ internal static class DimensionPlacement
     private static DimLine ScoreRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces, IReadOnlyList<DimLine> neighbours)
     {
         DimLine completed = CompleteRetainedSource(context, source, faces);
-        return DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapWalls);
+        return DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapObstacles);
     }
 
     private static DimLine CompleteRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces)

@@ -49,6 +49,34 @@ internal static class RoomHoleTargetCollector
         return walls;
     }
 
+    // shortcut: faces of the world-aligned view box, so a rotated column counts by its bounding square; use real faces if rotated columns matter.
+    public static List<PlanWallAxes.Axis> CollectColumnEdges(View view, double cutZ)
+    {
+        var edges = new List<PlanWallAxes.Axis>();
+        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_Columns]))
+        {
+            if (element.get_BoundingBox(view) is not BoundingBoxXYZ box)
+            {
+                continue;
+            }
+
+            double dx = box.Max.X - box.Min.X;
+            double dy = box.Max.Y - box.Min.Y;
+            if (dx <= 0 || dy <= 0)
+            {
+                continue;
+            }
+
+            long id = ElementIdHelper.GetRaw(element.Id);
+            edges.Add(new(new XYZ(box.Min.X, box.Min.Y, cutZ), XYZ.BasisX, dx, 0, id));
+            edges.Add(new(new XYZ(box.Min.X, box.Max.Y, cutZ), XYZ.BasisX, dx, 0, id));
+            edges.Add(new(new XYZ(box.Min.X, box.Min.Y, cutZ), XYZ.BasisY, dy, 0, id));
+            edges.Add(new(new XYZ(box.Max.X, box.Min.Y, cutZ), XYZ.BasisY, dy, 0, id));
+        }
+
+        return edges;
+    }
+
     internal static bool TryCreate(Line axis, double halfWidth, double cutZ, long hostId, out PlanWallAxes.Axis target)
     {
         XYZ start = axis.GetEndPoint(0);

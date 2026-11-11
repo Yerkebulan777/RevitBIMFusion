@@ -11,6 +11,9 @@ internal static class MeanDepthProfile
 
     internal readonly record struct Result(double Depth, int Obstacle);
 
+    // Probe in the middle of each equal piece; Crowding samples the same points.
+    internal static double ProbeAlong(double min, double max, int count, int index) => min + (index + 0.5) * (max - min) / count;
+
     internal static Result MeasureMeanDepth(IReadOnlyList<Span> boundary, double min, double max, double limit, double probeStep)
     {
         if (max <= min || boundary.Count == 0)
@@ -24,7 +27,7 @@ internal static class MeanDepthProfile
         int obstacle = -1;
         for (int index = 0; index < count; index++)
         {
-            double along = min + (index + 0.5) * (max - min) / count;
+            double along = ProbeAlong(min, max, count, index);
             double depth = double.PositiveInfinity;
             for (int wallIndex = 0; wallIndex < boundary.Count; wallIndex++)
             {

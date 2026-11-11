@@ -93,7 +93,7 @@ internal static class RoomLineMerger
         return
         [
             // Later stages need the full score, including the coefficients the merge did not count.
-            .. DimLineCrowding.RecalculateCrowdingAndCrossings([.. lines.Select(context.RecalculateScore)], context.GapWalls),
+            .. DimLineCrowding.RecalculateCrowdingAndCrossings([.. lines.Select(context.RecalculateScore)], context.GapObstacles),
             .. invisible.Select(context.WithWallAxisGap),
         ];
     }

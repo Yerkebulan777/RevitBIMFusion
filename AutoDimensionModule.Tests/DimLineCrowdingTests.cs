@@ -26,7 +26,7 @@ public sealed class DimLineCrowdingTests
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine crossing = Line(2, along0Mm: -1000, along1Mm: 4000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -2000);
 
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, crossing], []), 9);
+        Assert.Equal(0.2, DimLineCrowding.Measure(line, [line, crossing], []), 9);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class DimLineCrowdingTests
         DimLine offAxis = Line(4, along0Mm: 1000, along1Mm: 3000, perpMm: 200);
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, overlap, endToEnd], []));
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, offAxis], []), 9);
+        Assert.Equal(-0.7691872, DimLineCrowding.Measure(line, [line, offAxis], []), 6);
     }
 
     [Fact]
@@ -83,7 +83,61 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis other = Wall(hostId: OtherHost, yMm: -400, halfWidthMm: 0);
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own]));
-        Assert.Equal(-0.76, DimLineCrowding.Measure(line, [line], [other]), 9);
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line], [other]));
+        Assert.Equal(0.12, DimLineCrowding.Measure(line with { NoShift = true }, [line], [other]), 9);
+    }
+
+    [Fact]
+    public void ShiftedLineSeesOnlyItsShiftSideAndNoShiftAveragesBoth()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        DimLine behind = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: -300);
+        DimLine ahead = Line(3, along0Mm: 0, along1Mm: 4000, perpMm: 300);
+        DimLine crossing = Line(4, along0Mm: -1000, along1Mm: 1000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -2000);
+
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line, behind], []));
+        Assert.Equal(-0.92, DimLineCrowding.Measure(line, [line, ahead], []), 9);
+        Assert.Equal(0.04, DimLineCrowding.Measure(line with { NoShift = true }, [line, behind], []), 9);
+        Assert.Equal(-0.92, DimLineCrowding.Measure(line with { NoShift = true }, [line, behind, ahead], []), 9);
+        Assert.Equal(0.2, DimLineCrowding.Measure(line, [line, crossing], []), 9);
+    }
+
+    [Theory]
+    [InlineData(1600, 0.1)]
+    [InlineData(0, 1)]
+    [InlineData(4000, 1)]
+    public void OwnCrossWallCrowdsInsideTheLineButNotAtItsCorner(double xMm, double expected)
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis cross = new(new XYZ(Mm(xMm), Mm(-200), 0), XYZ.BasisY, Mm(2200), Mm(100), OwnHost);
+
+        Assert.Equal(expected, DimLineCrowding.Measure(line, [line], [cross]), 9);
+    }
+
+    [Fact]
+    public void ColumnFacesCountOnceByTheNearestFace()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        PlanWallAxes.Axis[] column =
+        [
+            new(new XYZ(Mm(1800), Mm(800), 0), XYZ.BasisX, Mm(400), 0, OtherHost),
+            new(new XYZ(Mm(1800), Mm(1200), 0), XYZ.BasisX, Mm(400), 0, OtherHost),
+            new(new XYZ(Mm(1800), Mm(800), 0), XYZ.BasisY, Mm(400), 0, OtherHost),
+            new(new XYZ(Mm(2200), Mm(800), 0), XYZ.BasisY, Mm(400), 0, OtherHost),
+        ];
+
+        Assert.Equal(0.48352, DimLineCrowding.Measure(line, [line], column), 9);
+        Assert.Equal(0.48352, DimLineCrowding.Measure(line, [line], [column[0]]), 9);
+    }
+
+    [Fact]
+    public void OwnWallAHairOffParallelIsStillTheHost()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        double angle = 0.01 * Math.PI / 180;
+        PlanWallAxes.Axis own = new(new XYZ(0, Mm(400), 0), new XYZ(Math.Cos(angle), Math.Sin(angle), 0), Mm(4000), Mm(100), OwnHost);
+
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own]));
     }
 
     [Fact]

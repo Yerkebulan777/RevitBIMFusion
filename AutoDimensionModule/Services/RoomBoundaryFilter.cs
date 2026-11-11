@@ -106,7 +106,7 @@ internal static class RoomBoundaryFilter
         bool stripParallel)
     {
         LineFacts[] facts = [.. DimLineCrowding
-            .RecalculateCrowdingAndCrossings([.. lines.Select(context.PrepareAndScoreLine)], context.GapWalls)
+            .RecalculateCrowdingAndCrossings([.. lines.Select(context.PrepareAndScoreLine)], context.GapObstacles)
             .Select(static line => new LineFacts(line))];
         var drop = new bool[facts.Length];
         IReadOnlyList<int> GetOtherLineIndices(int lineIndex) => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)];
