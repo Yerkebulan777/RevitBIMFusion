@@ -36,17 +36,6 @@ internal static class BoundaryWeightExtensions
     public static double GetMinLengthMm(this BoundaryWeight weight, bool cardinal)
         => weight.GetMinLengthMm();
 
-    public static double GetMergeGapMm(BoundaryWeight left, BoundaryWeight right) => (GetMergeToleranceMm(left) + GetMergeToleranceMm(right)) / 2.0;
-
-    private static double GetMergeToleranceMm(BoundaryWeight weight) => weight switch
-    {
-        BoundaryWeight.Insulation => DimensionThresholds.InsulationMergePerpMm,
-        BoundaryWeight.RoomHole => DimensionThresholds.RoomHoleMergePerpMm,
-        BoundaryWeight.Brickwork => DimensionThresholds.BrickworkMergePerpMm,
-        BoundaryWeight.Auxiliary => DimensionThresholds.AuxiliaryMergePerpMm,
-        _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, "Невидимая линия в склейку не входит."),
-    };
-
     public static BoundaryWeight ChooseHigherPriority(this BoundaryWeight left, BoundaryWeight right)
         => left == BoundaryWeight.RoomHole && right != BoundaryWeight.Invisible ? right
             : right == BoundaryWeight.RoomHole && left != BoundaryWeight.Invisible ? left

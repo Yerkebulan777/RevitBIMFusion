@@ -12,7 +12,7 @@ public sealed class WeightedCollinearMergeTests : IDisposable
 {
     private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
     private readonly double _savedPair = DimensionThresholds.MergePairMinScore;
-    private readonly double _savedInsulation = DimensionThresholds.InsulationMergePerpMm;
+    private readonly double _savedMergeMaxPerp = DimensionThresholds.MergeMaxPerpMm;
 
     public WeightedCollinearMergeTests()
     {
@@ -24,27 +24,27 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     {
         DimensionThresholds.MergeLineMinScore = _savedLine;
         DimensionThresholds.MergePairMinScore = _savedPair;
-        DimensionThresholds.InsulationMergePerpMm = _savedInsulation;
+        DimensionThresholds.MergeMaxPerpMm = _savedMergeMaxPerp;
     }
 
     [Theory]
-    [InlineData((int)BoundaryWeight.Insulation, 1500, 1, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, 1501, 1, 2)]
-    [InlineData((int)BoundaryWeight.Insulation, 750, -1, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, 751, -1, 2)]
-    [InlineData((int)BoundaryWeight.RoomHole, 2000, 1, 1)]
-    [InlineData((int)BoundaryWeight.RoomHole, 2001, 1, 2)]
-    [InlineData((int)BoundaryWeight.RoomHole, 1000, -1, 1)]
-    [InlineData((int)BoundaryWeight.RoomHole, 1001, -1, 2)]
-    [InlineData((int)BoundaryWeight.Brickwork, 2500, 1, 1)]
-    [InlineData((int)BoundaryWeight.Brickwork, 2501, 1, 2)]
-    [InlineData((int)BoundaryWeight.Brickwork, 1250, -1, 1)]
-    [InlineData((int)BoundaryWeight.Brickwork, 1251, -1, 2)]
+    [InlineData((int)BoundaryWeight.Insulation, 3000, 1, 1)]
+    [InlineData((int)BoundaryWeight.Insulation, 3001, 1, 2)]
+    [InlineData((int)BoundaryWeight.Insulation, 1500, -1, 1)]
+    [InlineData((int)BoundaryWeight.Insulation, 1501, -1, 2)]
+    [InlineData((int)BoundaryWeight.RoomHole, 3000, 1, 1)]
+    [InlineData((int)BoundaryWeight.RoomHole, 3001, 1, 2)]
+    [InlineData((int)BoundaryWeight.RoomHole, 1500, -1, 1)]
+    [InlineData((int)BoundaryWeight.RoomHole, 1501, -1, 2)]
+    [InlineData((int)BoundaryWeight.Brickwork, 3000, 1, 1)]
+    [InlineData((int)BoundaryWeight.Brickwork, 3001, 1, 2)]
+    [InlineData((int)BoundaryWeight.Brickwork, 1500, -1, 1)]
+    [InlineData((int)BoundaryWeight.Brickwork, 1501, -1, 2)]
     [InlineData((int)BoundaryWeight.Auxiliary, 3000, 1, 1)]
     [InlineData((int)BoundaryWeight.Auxiliary, 3001, 1, 2)]
     [InlineData((int)BoundaryWeight.Auxiliary, 1500, -1, 1)]
     [InlineData((int)BoundaryWeight.Auxiliary, 1501, -1, 2)]
-    public void CommonLimitUsesWeightAndHalvesForOpposedNormals(int weightValue, double offsetMm, int normal, int count)
+    public void CommonLimitHalvesForOpposedNormalsRegardlessOfWeight(int weightValue, double offsetMm, int normal, int count)
         => Assert.Equal(count, Merge(Line(1, (BoundaryWeight)weightValue), Line(2, (BoundaryWeight)weightValue, offsetMm, normal)).Count);
 
     [Theory]
@@ -52,16 +52,16 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     [InlineData(3001, 1, 2)]
     [InlineData(1500, -1, 1)]
     [InlineData(1501, -1, 2)]
-    public void SharedRoomBonusPrecedesOpposedNormalReduction(double offsetMm, int normal, int count)
+    public void SharedRoomDoesNotAlterUnifiedMergeLimit(double offsetMm, int normal, int count)
     {
         RoomRef room = new(new ElementId(101), 100);
         Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [room] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [room] }).Count);
     }
 
     [Theory]
-    [InlineData(2000, 1)]
-    [InlineData(2001, 2)]
-    public void MixedWeightUsesAverageCommonLimit(double offsetMm, int count)
+    [InlineData(3000, 1)]
+    [InlineData(3001, 2)]
+    public void MixedWeightUsesUnifiedCommonLimit(double offsetMm, int count)
         => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Insulation), Line(2, BoundaryWeight.Brickwork, offsetMm)).Count);
 
     [Theory]
@@ -69,7 +69,7 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     [InlineData(1, 2)]
     public void ZeroCommonLimitOnlyMergesOnSameAxis(double offsetMm, int count)
     {
-        DimensionThresholds.InsulationMergePerpMm = 0;
+        DimensionThresholds.MergeMaxPerpMm = 0;
         Assert.Equal(count, Merge(Line(1, BoundaryWeight.Insulation), Line(2, BoundaryWeight.Insulation, offsetMm)).Count);
     }
 
@@ -78,23 +78,16 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     [InlineData(3001, 1, 2)]
     [InlineData(1500, -1, 1)]
     [InlineData(1501, -1, 2)]
-    public void BothLinesWithoutRoomsGetSameBonusAsSharedRoom(double offsetMm, int normal, int count)
+    public void LinesWithoutRoomsUseSameUnifiedLimit(double offsetMm, int normal, int count)
         => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [] }).Count);
 
-    [Theory]
-    [InlineData(2500, 1, 1)]
-    [InlineData(2501, 1, 2)]
-    [InlineData(1250, -1, 1)]
-    [InlineData(1251, -1, 2)]
-    public void OnlyOneLineWithoutRoomsGetsNoBonus(double offsetMm, int normal, int count)
-        => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal)).Count);
     [Theory]
     [InlineData(30, 2)]
     [InlineData(31, 2)]
     [InlineData(40, 2)]
     public void FiftyMmWallExceptionDoesNotSkipScoreMinimum(double offsetMm, int count)
     {
-        DimensionThresholds.InsulationMergePerpMm = 60;
+        DimensionThresholds.MergeMaxPerpMm = 60;
         DimensionThresholds.MergeLineMinScore = 100;
         PlanWallAxes.Axis wall = new(new XYZ(0, UnitManager.MmToFoot(90), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, 99);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());

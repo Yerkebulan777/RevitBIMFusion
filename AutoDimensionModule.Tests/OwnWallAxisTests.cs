@@ -40,16 +40,16 @@ public sealed class OwnWallAxisTests
     }
 
     [Fact]
-    public void OpposingNormalsHalveTheOwnWallLimit()
+    public void OpposingNormalsKeepUniformOwnWallLimit()
     {
-        double halfLimit = DimensionThresholds.OwnWallMaxMm / 2.0;
+        double limit = DimensionThresholds.OwnWallMaxMm;
         PlanWallAxes.Axis wall = Wall(0, hostId: 4);
-        double atHalf = UnitManager.MmToFoot(halfLimit);
-        double beyondHalf = UnitManager.MmToFoot(halfLimit + 1);
+        double atLimit = UnitManager.MmToFoot(limit);
+        double beyondLimit = UnitManager.MmToFoot(limit + 1);
 
-        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([wall], [], North, atHalf, frameTraceId: 3, itemTraceId: 4, shiftOpposes: true));
-        Assert.Equal("wall-axis #3 4 " + Gap(beyondHalf) + ">" + Mm(halfLimit),
-            RoomMergePair.GetPairWallDistanceRejection([wall], [], North, beyondHalf, frameTraceId: 3, itemTraceId: 4, shiftOpposes: true));
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([wall], [], North, atLimit, frameTraceId: 3, itemTraceId: 4));
+        Assert.Equal("wall-axis #3 4 " + Gap(beyondLimit) + ">" + Mm(limit),
+            RoomMergePair.GetPairWallDistanceRejection([wall], [], North, beyondLimit, frameTraceId: 3, itemTraceId: 4));
     }
 
     [Fact]

@@ -18,28 +18,30 @@ internal static class PlanWallAxes
     internal static bool AreAllWallAxesWithinLimit(IReadOnlyList<double> axes, double newPerp)
         => axes.All(axis => IsWithinWallAxisLimit(Math.Abs(newPerp - axis)));
 
+    internal static double CalculateWallGap(Axis wall, XYZ shiftNormal, double perpOffset)
+    {
+        if (SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction))
+        {
+            return Math.Abs(perpOffset - wall.Start.DotProduct(shiftNormal));
+        }
+
+        if (SegmentMergePredicate.AreParallel(shiftNormal, wall.Direction))
+        {
+            double p1 = wall.Start.DotProduct(shiftNormal);
+            double p2 = p1 + wall.Direction.DotProduct(shiftNormal) * wall.Length;
+            double min = Math.Min(p1, p2);
+            double max = Math.Max(p1, p2);
+            return perpOffset < min ? min - perpOffset : perpOffset > max ? perpOffset - max : 0;
+        }
+
+        return 0;
+    }
+
     internal static (Axis Wall, double Gap)? FindOwnWallBeyondLimit(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
     {
         foreach (Axis wall in ownWalls)
         {
-            double gap;
-            if (SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction))
-            {
-                gap = Math.Abs(newPerp - wall.Start.DotProduct(shiftNormal));
-            }
-            else if (SegmentMergePredicate.AreParallel(shiftNormal, wall.Direction))
-            {
-                double p1 = wall.Start.DotProduct(shiftNormal);
-                double p2 = p1 + wall.Direction.DotProduct(shiftNormal) * wall.Length;
-                double min = Math.Min(p1, p2);
-                double max = Math.Max(p1, p2);
-                gap = newPerp < min ? min - newPerp : newPerp > max ? newPerp - max : 0;
-            }
-            else
-            {
-                continue;
-            }
-
+            double gap = CalculateWallGap(wall, shiftNormal, newPerp);
             if (gap > 0 && !IsWithinWallAxisLimit(gap, limitMm))
             {
                 return (wall, gap);

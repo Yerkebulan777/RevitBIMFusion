@@ -53,7 +53,7 @@ public sealed class DimLineCrowdingTests
         DimLine inside = Line(5, along0Mm: 0, along1Mm: 2000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -800);
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, corner, beyondEnd, parallelAhead], []));
-        Assert.Equal(-0.92, DimLineCrowding.Measure(line, [line, inside], []), 9);
+        Assert.Equal(-0.768889067, DimLineCrowding.Measure(line, [line, inside], []), 9);
     }
 
     [Fact]

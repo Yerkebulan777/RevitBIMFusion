@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -155,6 +156,82 @@ public sealed class DuplicateLineGeometryTests
             FaceCenters = [new XYZ(0, offsetFt, 0), new XYZ(UnitManager.MmToFoot(500), offsetFt, 0), new XYZ(UnitManager.MmToFoot(1500), offsetFt, 0)]
         };
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineWithWallAxisBeyondLimitIsNotRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 1000, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99], // 99 is transferred
+        };
+        // Wall for host 99 is at Y = 2000 mm (gap 2000 mm > 1500 mm from winner at Y = 0)
+        PlanWallAxes.Axis wall99 = new(new XYZ(0, UnitManager.MmToFoot(2000), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, 99);
+        var wallLookup = new[] { wall99 }.ToLookup(static w => w.HostId);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], wallLookup);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineWithWallAxisWithinLimitIsRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 1000, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99], // 99 is transferred
+        };
+        // Wall for host 99 is at Y = 1200 mm (gap 1200 mm <= 1500 mm from winner at Y = 0)
+        PlanWallAxes.Axis wall99 = new(new XYZ(0, UnitManager.MmToFoot(1200), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, 99);
+        var wallLookup = new[] { wall99 }.ToLookup(static w => w.HostId);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], wallLookup);
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineWithDiagonalWallAxisDoesNotBlockFaceAdoption()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 1000, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99],
+            FaceCenters = [new XYZ(0, 0, 0), new XYZ(UnitManager.MmToFoot(500), 0, 0), new XYZ(UnitManager.MmToFoot(1500), UnitManager.MmToFoot(3000), 0)],
+        };
+        PlanWallAxes.Axis wall99 = new(new XYZ(0, 0, 0), new XYZ(1, 1, 0).Normalize(), UnitManager.MmToFoot(5000), 0, 99);
+        var wallLookup = new[] { wall99 }.ToLookup(static w => w.HostId);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], wallLookup);
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineWithPerpendicularCrossingWallAxisIsRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 1000, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99], // 99 is transferred
+        };
+        // Perpendicular wall from Y = -1000 to Y = +1000 mm crosses winner at Y = 0 (CalculateWallGap = 0)
+        PlanWallAxes.Axis wall99 = new(new XYZ(UnitManager.MmToFoot(1500), UnitManager.MmToFoot(-1000), 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(2000), 0, 99);
+        var wallLookup = new[] { wall99 }.ToLookup(static w => w.HostId);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], wallLookup);
         Assert.NotNull(result[1].Removal);
     }
 

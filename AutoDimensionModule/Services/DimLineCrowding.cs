@@ -300,7 +300,10 @@ internal static class DimLineCrowding
     // The same probes as the mean depth: the middle of each equal piece of about AlongProbeStepMm.
     private static LabelPoint[] BuildProbes(DimLine line)
     {
-        int count = DimensionThresholds.CalculateProbePieceCount(line.AlongMax - line.AlongMin, UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm));
+        int count = DimensionThresholds.CalculateProbePieceCount(
+            line.AlongMax - line.AlongMin,
+            UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm),
+            DimensionThresholds.MinAlongDepthProbeCount);
         var probes = new LabelPoint[count];
         for (int i = 0; i < count; i++)
         {

@@ -6,6 +6,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
+[Collection("DimLineJournal")]
 public class PlanWallAxesTests
 {
     private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
@@ -62,14 +63,14 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void AxisGapMmOnShortLineAveragesBothProbes()
+    public void AxisGapMmOnShortLineAveragesProbes()
     {
         PlanWallAxes.Axis atMiddle = new(new XYZ(-1, 6, 0), new XYZ(1, 0, 0), 5, 0);
         PlanWallAxes.Axis atStep = new(new XYZ(4.5, 2, 0), new XYZ(1, 0, 0), 2, 0);
 
         int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Line(alongMax: 6), [atMiddle, atStep]);
 
-        Assert.Equal(1219, gapMm);
+        Assert.Equal(1422, gapMm);
     }
 
     [Fact]
@@ -89,8 +90,8 @@ public class PlanWallAxesTests
     }
 
     [Theory]
-    [InlineData(2, 457)]
-    [InlineData(6, int.MaxValue)]
+    [InlineData(2, 6819)]
+    [InlineData(6, 6819)]
     public void AxisGapSamplesShortLinesAtPieceCenters(double lengthFt, int expected)
     {
         PlanWallAxes.Axis pier = new(new XYZ(lengthFt / 2 - 0.1, 1.5, 0), new XYZ(1, 0, 0), 0.2, 0.5);
@@ -502,6 +503,40 @@ public class PlanWallAxesTests
         var wall = new PlanWallAxes.Axis(new XYZ(0, 0, 0), new XYZ(1, 1, 0).Normalize(), UnitManager.MmToFoot(5000), 0, 104);
         var hit = PlanWallAxes.FindOwnWallBeyondLimit([wall], new XYZ(0, 1, 0), UnitManager.MmToFoot(4000), 1500);
         Assert.Null(hit);
+    }
+
+    [Theory]
+    [InlineData(1000, 500, 500)]
+    [InlineData(1000, 2000, 1000)]
+    public void CalculateWallGapParallelWallMeasuresPerpDistance(double wallPerpMm, double linePerpMm, double expectedMm)
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, UnitManager.MmToFoot(wallPerpMm), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, 1);
+        double gap = PlanWallAxes.CalculateWallGap(wall, new XYZ(0, 1, 0), UnitManager.MmToFoot(linePerpMm));
+        Assert.Equal(expectedMm, UnitManager.FootToWholeMm(gap));
+    }
+
+    [Theory]
+    [InlineData(1000, 4000, 2500, 0)]    // line cuts across wall (min=1000, max=4000, perp=2500) -> 0
+    [InlineData(1000, 4000, 1000, 0)]    // line at start end -> 0
+    [InlineData(1000, 4000, 4000, 0)]    // line at finish end -> 0
+    [InlineData(1000, 4000, 5000, 1000)] // line beyond max (5000 - 4000) -> 1000
+    [InlineData(1000, 4000, 300, 700)]   // line before min (1000 - 300) -> 700
+    public void CalculateWallGapPerpendicularWallMeasuresToNearestEndOrZeroIfCrossing(
+        double startYMm, double endYMm, double lineYMm, double expectedGapMm)
+    {
+        double lengthMm = Math.Abs(endYMm - startYMm);
+        XYZ dir = endYMm >= startYMm ? new XYZ(0, 1, 0) : new XYZ(0, -1, 0);
+        var wall = new PlanWallAxes.Axis(new XYZ(0, UnitManager.MmToFoot(startYMm), 0), dir, UnitManager.MmToFoot(lengthMm), 0, 2);
+        double gap = PlanWallAxes.CalculateWallGap(wall, new XYZ(0, 1, 0), UnitManager.MmToFoot(lineYMm));
+        Assert.Equal(expectedGapMm, UnitManager.FootToWholeMm(gap));
+    }
+
+    [Fact]
+    public void CalculateWallGapDiagonalWallReturnsZero()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, 0, 0), new XYZ(1, 1, 0).Normalize(), UnitManager.MmToFoot(5000), 0, 3);
+        double gap = PlanWallAxes.CalculateWallGap(wall, new XYZ(0, 1, 0), UnitManager.MmToFoot(4000));
+        Assert.Equal(0, gap);
     }
 
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>

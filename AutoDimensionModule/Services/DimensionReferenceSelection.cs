@@ -29,9 +29,14 @@ internal static class DimensionReferenceSelection
     internal sealed record LineDecision(DimLine Line, Decision References, DuplicateLineFilter.Removal? Removal, Dictionary<long, string> Miss);
     internal sealed record Batch(LineDecision[] Lines, List<DimLine> Rooms, List<DimLine> Perimeter);
 
-    internal static Batch SelectLinesAndReferences(IReadOnlyList<Input> inputs, int roomCount, bool filterEnabled, bool selectDuplicates = true)
+    internal static Batch SelectLinesAndReferences(
+        IReadOnlyList<Input> inputs,
+        int roomCount,
+        bool filterEnabled,
+        bool selectDuplicates = true,
+        ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
-        LineDecision[] lines = EvaluateLineCandidates(inputs, selectDuplicates);
+        LineDecision[] lines = EvaluateLineCandidates(inputs, selectDuplicates, wallAxes);
         if (filterEnabled)
         {
             GiveLoserFacesToWinners(inputs, lines);
@@ -78,7 +83,10 @@ internal static class DimensionReferenceSelection
         => [.. indices.Select(index => input.Faces[index]).Where(static face => !face.Pick.IsGrid).GroupBy(static face => face.Key).Select(static group => group.First())];
 
     /// <param name="selectDuplicates">False skips the removal decision (references and diagnostics are still computed).</param>
-    internal static LineDecision[] EvaluateLineCandidates(IReadOnlyList<Input> inputs, bool selectDuplicates = true)
+    internal static LineDecision[] EvaluateLineCandidates(
+        IReadOnlyList<Input> inputs,
+        bool selectDuplicates = true,
+        ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
         Decision[] references = PrepareReferenceDecisions(inputs);
         var candidates = new DuplicateLineFilter.Candidate[inputs.Count];
@@ -99,6 +107,8 @@ internal static class DimensionReferenceSelection
             {
                 FaceAlongMm = [.. picked.Select(static face => face.AlongMm)],
                 FaceCenters = [.. picked.Select(static face => face.Center)],
+                FaceHostIds = [.. picked.Select(static face => face.RawId)],
+                WallAxes = wallAxes,
                 CrossingFaces = reference.CrossingFaces,
                 CornerFaces = reference.CornerFaces,
                 AlongFaces = [.. reference.Selected.Faces.Where(index => input.Faces[index].Host == WitnessHost.Along)
@@ -110,7 +120,7 @@ internal static class DimensionReferenceSelection
             originalAlong[i] = [.. original.Select(static face => face.AlongMm)];
         }
 
-        DuplicateLineFilter.CandidateDecision[]? decisions = selectDuplicates ? DuplicateLineFilter.SelectSurvivingLines(candidates) : null;
+        DuplicateLineFilter.CandidateDecision[]? decisions = selectDuplicates ? DuplicateLineFilter.SelectSurvivingLines(candidates, wallAxes) : null;
         DimLine[] lines = [.. inputs.Select(static input => input.Line)];
         var diagnostics = DuplicateLineFilter.CountGeometricDuplicates([.. Enumerable.Range(0, inputs.Count).Select(i =>
             new DuplicateLineFilter.Candidate(originalIds[i], originalFaces[i], scores[i].Total, lines[i].TraceId, lines[i]) { FaceAlongMm = originalAlong[i] })]);

@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -11,6 +12,7 @@ internal static class DuplicateLineFilter
     {
         private readonly double[]? _faceAlongMm;
         private readonly XYZ[]? _faceCenters;
+        private readonly long[]? _faceHostIds;
 
         // Position of each of Faces along the line from its start, mm; empty when unknown, otherwise one per face.
         internal double[] FaceAlongMm
@@ -30,6 +32,17 @@ internal static class DuplicateLineFilter
                 : throw new ArgumentException("FaceCenters must have one center per face.", nameof(value));
         }
 
+        // Host element Id of each of Faces; empty when unknown, otherwise one per face.
+        internal long[] FaceHostIds
+        {
+            get => _faceHostIds ?? [];
+            init => _faceHostIds = value.Length == 0 || value.Length == Faces.Length
+                ? value
+                : throw new ArgumentException("FaceHostIds must have one host ID per face.", nameof(value));
+        }
+
+        internal ILookup<long, PlanWallAxes.Axis>? WallAxes { get; init; }
+
         internal string[] CrossingFaces { get; init; } = [];
         internal string[] CornerFaces { get; init; } = [];
 
@@ -44,7 +57,7 @@ internal static class DuplicateLineFilter
 
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
 
-    internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates)
+    internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
         int count = candidates.Count;
         HashSet<string>[] faceSets = [.. candidates.Select(static candidate => CollectUsableFaceKeys(candidate.Faces))];
@@ -85,7 +98,7 @@ internal static class DuplicateLineFilter
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
                 else if (priority < 0 && (same || (AreSimilarCandidates(candidates[winner], candidates[partner])
-                    && CanAdoptTransferredFaces(candidates[winner], candidates[partner]))))
+                    && CanAdoptTransferredFaces(candidates[winner], candidates[partner], wallAxes))))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
                     heldFaces[winner] = AdoptFaces(heldFaces[winner], heldFaces[partner]);
@@ -227,10 +240,10 @@ internal static class DuplicateLineFilter
         return covered.Count == faces[index].Faces.Length ? supporters.ToArray() : [];
     }
 
-    internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser)
+    internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
+        wallAxes ??= winner.WallAxes ?? loser.WallAxes;
         HashSet<int> matched = [.. MatchProjectedFaces(winner, loser).Select(static pair => pair.Second)];
-        double maxDistanceFt = UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm);
         for (int i = 0; i < loser.Faces.Length; i++)
         {
             if (loser.Faces[i].Length == 0 || matched.Contains(i) || loser.AlongFaces.Contains(loser.Faces[i]))
@@ -238,8 +251,8 @@ internal static class DuplicateLineFilter
                 continue;
             }
 
-            double distanceFt = MeasureFacePerpDistance(winner.Line, loser, i);
-            if (distanceFt > maxDistanceFt + 1e-9)
+            double distanceFt = MeasureFaceDistance(winner.Line, loser, i, wallAxes);
+            if (!PlanWallAxes.IsWithinWallAxisLimit(distanceFt, DimensionThresholds.OwnWallMaxMm))
             {
                 return false;
             }
@@ -248,8 +261,31 @@ internal static class DuplicateLineFilter
         return true;
     }
 
-    private static double MeasureFacePerpDistance(DimLine winnerLine, Candidate loser, int faceIndex)
+    private static double MeasureFaceDistance(DimLine winnerLine, Candidate loser, int faceIndex, ILookup<long, PlanWallAxes.Axis>? wallAxes)
     {
+        if (wallAxes is not null && loser.FaceHostIds.Length > faceIndex)
+        {
+            long hostId = loser.FaceHostIds[faceIndex];
+            if (hostId != 0)
+            {
+                PlanWallAxes.Axis[] walls = [.. wallAxes[hostId]];
+                if (walls.Length > 0)
+                {
+                    double minGap = double.MaxValue;
+                    foreach (PlanWallAxes.Axis wall in walls)
+                    {
+                        double gap = PlanWallAxes.CalculateWallGap(wall, winnerLine.ShiftNormal, winnerLine.PerpOffset);
+                        if (gap < minGap)
+                        {
+                            minGap = gap;
+                        }
+                    }
+
+                    return minGap;
+                }
+            }
+        }
+
         if (loser.FaceCenters.Length > faceIndex)
         {
             double facePerp = loser.FaceCenters[faceIndex].DotProduct(winnerLine.ShiftNormal);
@@ -269,11 +305,15 @@ internal static class DuplicateLineFilter
         XYZ[] adoptedCenters = winner.FaceCenters.Length == winner.Faces.Length && loser.FaceCenters.Length == loser.Faces.Length
             ? [.. winner.FaceCenters, .. taken.Select(i => loser.FaceCenters[i])]
             : [];
+        long[] adoptedHostIds = winner.FaceHostIds.Length == winner.Faces.Length && loser.FaceHostIds.Length == loser.Faces.Length
+            ? [.. winner.FaceHostIds, .. taken.Select(i => loser.FaceHostIds[i])]
+            : [];
         return winner with
         {
             Faces = [.. winner.Faces, .. taken.Select(i => loser.Faces[i])],
             FaceAlongMm = [.. winner.FaceAlongMm, .. taken.Select(i => projected[i] - start)],
             FaceCenters = adoptedCenters,
+            FaceHostIds = adoptedHostIds,
         };
     }
 

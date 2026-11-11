@@ -28,4 +28,31 @@ public sealed class MeanDepthProfileTests
         Assert.Equal(new(double.PositiveInfinity, -1), MeanDepthProfile.MeasureMeanDepth([span], 0, 0, 5, 1));
         Assert.Equal(1, MeanDepthProfile.MeasureMeanDepth([span], 4, 6, 5, 1).Depth, 9);
     }
+
+    [Theory]
+    [InlineData(0, 150, 99, 150, (150 + 3000 + 3000) / 3.0)] // Obstacle on left edge
+    [InlineData(175, 325, 55, 100, (3000 + 100 + 3000) / 3.0)] // Obstacle at center midpoint
+    [InlineData(350, 500, 42, 200, (3000 + 3000 + 200) / 3.0)] // Obstacle on right edge
+    public void ShortLineWithOffCenterObstacleCatchesObstacleViaAdaptiveProbes(
+        double obsMin, double obsMax, int obstacleId, double obsDepth, double expectedDepth)
+    {
+        // 500 mm line with probeStep = 1000 mm.
+        // With a single midpoint probe (t=0.5, 250 mm), edge obstacles would be missed completely,
+        // resulting in Depth = PositiveInfinity and Obstacle = -1.
+        // With MinAlongDepthProbeCount = 3, probes are placed at ~83.3, 250, 416.7 mm,
+        // reliably detecting obstacles near edges and center.
+        MeanDepthProfile.Span obstacle = new(obsMin, obsMax, obsDepth, obsDepth, obstacleId);
+
+        var result = MeanDepthProfile.MeasureMeanDepth([obstacle], 0, 500, 3000, 1000);
+
+        Assert.Equal(obstacleId, result.Obstacle);
+        Assert.Equal(expectedDepth, result.Depth, 9);
+    }
+
+    [Fact]
+    public void ProbeAlongSafeWhenCountIsNonPositive()
+    {
+        Assert.Equal(5, MeanDepthProfile.ProbeAlong(0, 10, 0, 0));
+        Assert.Equal(5, MeanDepthProfile.ProbeAlong(0, 10, -3, 0));
+    }
 }

@@ -228,15 +228,14 @@ internal static class RoomMergePair
         return (null, why);
     }
 
-    internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own, bool shiftOpposes = true)
+    internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => GetPairWallDistanceRejection(
             pair.Frame.BoundaryRawIds.SelectMany(id => own[id]),
             pair.Item.BoundaryRawIds.SelectMany(id => own[id]),
             pair.Frame.ShiftNormal,
             newPerp,
             pair.Frame.TraceId,
-            pair.Item.TraceId,
-            shiftOpposes && pair.Item.HasOpposingShift(pair.Frame));
+            pair.Item.TraceId);
 
     internal static string? GetPairWallDistanceRejection(
         IEnumerable<PlanWallAxes.Axis> frameWalls,
@@ -244,10 +243,9 @@ internal static class RoomMergePair
         XYZ shiftNormal,
         double newPerp,
         int frameTraceId,
-        int itemTraceId,
-        bool shiftOpposes = false)
+        int itemTraceId)
     {
-        double limitMm = shiftOpposes ? DimensionThresholds.OwnWallMaxMm / 2.0 : DimensionThresholds.OwnWallMaxMm;
+        double limitMm = DimensionThresholds.OwnWallMaxMm;
         return GetWallDistanceRejection(frameWalls, shiftNormal, newPerp, limitMm, frameTraceId)
             ?? GetWallDistanceRejection(itemWalls, shiftNormal, newPerp, limitMm, itemTraceId);
     }

@@ -68,8 +68,8 @@ public sealed class SampledWallDepthTests
         => Assert.Equal(expected, PlanWallAxes.MeasureMeanAxisGapMm(Line(2000).Span, [Wall(0, 2000, depthMm)]));
 
     [Theory]
-    [InlineData(false, 0.847213595)]
-    [InlineData(true, -0.847213595)]
+    [InlineData(false, 0.941062434)]
+    [InlineData(true, -1.0)]
     public void ProportionUsesMeanDepthFromAllProbes(bool reverse, double expected)
     {
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [],

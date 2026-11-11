@@ -159,6 +159,8 @@ internal sealed class DimensionAlgorithmSettings
             return settings;
         }
 
+        double? legacyMergeMaxPerp = null;
+        bool hasExplicitMergeMaxPerp = false;
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
@@ -168,10 +170,32 @@ internal sealed class DimensionAlgorithmSettings
                 continue;
             }
 
+            if (name == nameof(DimensionThresholds.MergeMaxPerpMm))
+            {
+                hasExplicitMergeMaxPerp = true;
+            }
+
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
                 settings.Values[name] = value;
+            }
+            else if (name is "AuxiliaryMergePerpMm" or "BrickworkMergePerpMm" or "RoomHoleMergePerpMm" or "InsulationMergePerpMm")
+            {
+                string normalized = text.Trim().Replace(',', '.');
+                if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double legacyVal))
+                {
+                    legacyMergeMaxPerp = Math.Max(legacyMergeMaxPerp ?? 0, legacyVal);
+                }
+            }
+        }
+
+        if (!hasExplicitMergeMaxPerp && legacyMergeMaxPerp is not null)
+        {
+            if (_infos.TryGetValue(nameof(DimensionThresholds.MergeMaxPerpMm), out ThresholdInfo? mergeInfo)
+                && mergeInfo.IsValidValue(legacyMergeMaxPerp.Value))
+            {
+                settings.Values[nameof(DimensionThresholds.MergeMaxPerpMm)] = legacyMergeMaxPerp.Value;
             }
         }
 

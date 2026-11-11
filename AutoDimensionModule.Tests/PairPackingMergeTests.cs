@@ -134,7 +134,7 @@ public class PairPackingMergeTests
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("prop=1 + len="));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(openHalf ? "prop=0.46 + len=" : "prop=0.69 + len="));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 

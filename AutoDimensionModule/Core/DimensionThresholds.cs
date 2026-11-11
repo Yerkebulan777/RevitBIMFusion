@@ -33,18 +33,27 @@ internal static class DimensionThresholds
     public const double FaceMatchMm = 15.0;
 
     public const double CornerJoinMm = 30.0;
+    public const int MinAlongDepthProbeCount = 3;
     public static double ElementSearchMm { get; set; } = 150.0;
     public static double RoomSquareMm { get; set; } = 100.0;
     public static double PerimeterSquareMm { get; set; } = 300.0;
 
-    internal static int CalculateProbePieceCount(double lengthMm, double stepMm)
+    internal static int CalculateProbePieceCount(double lengthMm, double stepMm, int minCount = 1)
     {
-        if (stepMm <= 0 || lengthMm <= stepMm)
+        int minimum = Math.Max(1, minCount);
+        if (double.IsNaN(lengthMm) || double.IsNaN(stepMm) || lengthMm <= 0 || stepMm <= 0)
         {
-            return 1;
+            return minimum;
         }
 
-        return (int)Math.Round(lengthMm / stepMm, MidpointRounding.AwayFromZero);
+        double ratio = lengthMm / stepMm;
+        if (double.IsInfinity(ratio) || ratio >= int.MaxValue)
+        {
+            return int.MaxValue;
+        }
+
+        int count = (int)Math.Round(ratio, MidpointRounding.AwayFromZero);
+        return Math.Max(minimum, count);
     }
 
     public static double IfcLoopGapMm { get; set; } = 500.0;
@@ -127,17 +136,9 @@ internal static class DimensionThresholds
     public static double ReachToWallMaxMm { get; set; } = 1500.0;
     public static double ReachPastWallMm { get; set; } = 150.0;
 
-    public static double InsulationMergePerpMm { get; set; } = 1500.0;
-    public static double RoomHoleMergePerpMm { get; set; } = 2000.0;
-    public static double BrickworkMergePerpMm { get; set; } = 2500.0;
-    public static double AuxiliaryMergePerpMm { get; set; } = 3000.0;
-    public static double SameRoomMergePerpExtraMm { get; set; } = 500.0;
+    public static double MergeMaxPerpMm { get; set; } = 3000.0;
     public static double MergeWallAxisMinMm { get; set; } = 500.0;
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
-
-    public static double MaxMergePerpMm => Math.Max(
-        Math.Max(InsulationMergePerpMm, RoomHoleMergePerpMm),
-        Math.Max(BrickworkMergePerpMm, AuxiliaryMergePerpMm)) + SameRoomMergePerpExtraMm;
 
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     public const double MinimumDuplicateLineOverlapMm = 300;

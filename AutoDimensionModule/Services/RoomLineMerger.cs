@@ -11,7 +11,7 @@ internal static class RoomLineMerger
 {
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
-        DimensionThresholds.MaxMergePerpMm) + 1);
+        DimensionThresholds.MergeMaxPerpMm) + 1);
 
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
@@ -642,15 +642,7 @@ internal static class RoomLineMerger
 
 
     private static double MergePerpLimit(MergeFrame pair)
-    {
-        double perpMm = BoundaryWeightExtensions.GetMergeGapMm(pair.Frame.Weight, pair.Item.Weight);
-        if (SharesRoom(pair.Frame, pair.Item) || (pair.Frame.Rooms.Count == 0 && pair.Item.Rooms.Count == 0))
-        {
-            perpMm += DimensionThresholds.SameRoomMergePerpExtraMm;
-        }
-
-        return pair.GetGapLimitForShift(perpMm);
-    }
+        => pair.GetGapLimitForShift(DimensionThresholds.MergeMaxPerpMm);
 
     private static string? GetGapRejectionReason(MergeFrame pair, double perpMm)
     {

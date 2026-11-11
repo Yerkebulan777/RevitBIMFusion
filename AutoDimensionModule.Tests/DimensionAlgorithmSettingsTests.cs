@@ -188,7 +188,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Steps.Single(state => state.Step == DimStep.CrossMerge).Enabled);
         Assert.False(loaded.Values.ContainsKey("CollinearMergePerpMm"));
         Assert.False(loaded.Values.ContainsKey("CollinearMergeSameShiftPerpMm"));
-        Assert.Equal(4000, loaded.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
+        Assert.Equal(4000, loaded.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
         Assert.False(loaded.DebugEnabled[DimStep.CrossMerge]);
         Assert.False(loaded.Shown[DimStep.CrossMerge]);
         Assert.True(loaded.TrySave(path));
@@ -213,7 +213,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(0, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
         Assert.False(migrated.Values.ContainsKey("MergeMinScore"));
         Assert.False(migrated.Values.ContainsKey("MergeResultMinScore"));
-        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
+        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
         migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)] = 4;
         Assert.True(migrated.TrySave(path));
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
@@ -239,7 +239,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(0, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
-        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.BrickworkMergePerpMm)]);
+        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
         Assert.Equal("Custom H", migrated.HorizontalTypeName);
         Assert.Equal("Custom V", migrated.VerticalTypeName);
         Assert.True(migrated.TrySave(path));
@@ -247,6 +247,36 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 4.5;
         Assert.True(migrated.TrySave(path));
         Assert.Equal(4.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+    }
+
+    [Fact]
+    public void LegacyWeightMergeThresholdsMigrateToMergeMaxPerpMm()
+    {
+        string path = Path.Combine(_temp.Create(), "legacy-merge-weights.xml");
+        File.WriteAllText(path, """
+            <AutoDimensionAlgorithm>
+              <Thresholds>
+                <Threshold Name="InsulationMergePerpMm" Value="1500"/>
+                <Threshold Name="RoomHoleMergePerpMm" Value="2000"/>
+                <Threshold Name="BrickworkMergePerpMm" Value="2500"/>
+                <Threshold Name="AuxiliaryMergePerpMm" Value="3500"/>
+              </Thresholds>
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(3500, loaded.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
+        Assert.False(loaded.Values.ContainsKey("InsulationMergePerpMm"));
+        Assert.False(loaded.Values.ContainsKey("RoomHoleMergePerpMm"));
+        Assert.False(loaded.Values.ContainsKey("BrickworkMergePerpMm"));
+        Assert.False(loaded.Values.ContainsKey("AuxiliaryMergePerpMm"));
+
+        Assert.True(loaded.TrySave(path));
+        string saved = File.ReadAllText(path);
+        Assert.Contains("MergeMaxPerpMm", saved);
+        Assert.DoesNotContain("AuxiliaryMergePerpMm", saved);
+        DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
+        Assert.Equal(3500, reloaded.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
     }
     [Fact]
     public void LegacyCapValuesClampToNewMaximumInsteadOfResettingToDefault()
