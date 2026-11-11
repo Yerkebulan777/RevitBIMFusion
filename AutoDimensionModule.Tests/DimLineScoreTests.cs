@@ -64,14 +64,30 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void MeanDensityRampsFromHalfFaceToFiveFacesPerMeter()
+    public void MeanDensityRampsFromHalfFaceToWorstFacesPerMeter()
     {
         Assert.Equal(1, DimLineScore.MeanDensityShare(1, 2000));
         Assert.Equal(1, DimLineScore.MeanDensityShare(0, 5000));
         Assert.Equal(1, DimLineScore.MeanDensityShare(1, 5000));
-        Assert.Equal(-1, DimLineScore.MeanDensityShare(5, 1000));
         Assert.Equal(-1, DimLineScore.MeanDensityShare(10, 1000));
-        Assert.Equal(0, DimLineScore.MeanDensityShare(11, 4000), 9);
+        Assert.Equal(-1, DimLineScore.MeanDensityShare(15, 1000));
+        Assert.Equal(0, DimLineScore.MeanDensityShare(21, 4000), 9);
+    }
+
+    [Fact]
+    public void MeanDensityRampsAccordingToCustomThreshold()
+    {
+        double original = DimensionThresholds.MeanDensityWorstFacesPerMeter;
+        try
+        {
+            DimensionThresholds.MeanDensityWorstFacesPerMeter = 5.0;
+            Assert.Equal(-1, DimLineScore.MeanDensityShare(5, 1000));
+            Assert.Equal(0, DimLineScore.MeanDensityShare(11, 4000), 9);
+        }
+        finally
+        {
+            DimensionThresholds.MeanDensityWorstFacesPerMeter = original;
+        }
     }
 
     [Theory]
