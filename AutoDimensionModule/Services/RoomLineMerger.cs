@@ -575,7 +575,16 @@ internal static class RoomLineMerger
             }
         }
 
-        return [.. lines.Where((_, i) => alive[i])];
+        var active = new List<DimLine>(lines.Count);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (alive[i])
+            {
+                active.Add(lines[i]);
+            }
+        }
+
+        return active;
 
         DimLine? FindMergePartner(PlanXyIndex index, int idx, int last, out int other)
         {

@@ -46,7 +46,20 @@ internal static class ReferenceLedger
     }
 
     internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
-        => [.. line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)).Distinct()];
+    {
+        var ids = new HashSet<long>();
+        for (int i = 0; i < line.Rooms.Count; i++)
+        {
+            ids.Add(ElementIdHelper.GetRaw(line.Rooms[i].Id));
+        }
+
+        for (int i = 0; i < line.EnteredRooms.Count; i++)
+        {
+            ids.Add(ElementIdHelper.GetRaw(line.EnteredRooms[i].Id));
+        }
+
+        return [.. ids];
+    }
 
     internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null, Action<string>? log = null, Func<LedgerPiece, bool>? isDiscarded = null)
     {
@@ -289,7 +302,19 @@ internal static class ReferenceLedger
                 string.Join(";", order[chain].Select(Support)));
         }
 
-        static bool SplitsChain(LedgerPiece[] trial) => trial.GroupBy(static piece => piece.Chain).Any(static group => group.Count() > 1);
+        static bool SplitsChain(LedgerPiece[] trial)
+        {
+            var seen = new HashSet<int>();
+            for (int i = 0; i < trial.Length; i++)
+            {
+                if (!seen.Add(trial[i].Chain))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // Удаление не должно убирать внутреннюю грань пересекающей стены; крайнюю грань куска убрать можно.
         bool DropsInteriorCrossingFace(LedgerPiece[] current, SegmentBatch contender, LedgerPiece[] trial)

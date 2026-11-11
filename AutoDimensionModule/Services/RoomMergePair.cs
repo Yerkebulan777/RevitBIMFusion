@@ -282,17 +282,20 @@ internal static class RoomMergePair
     {
         double? farthest = null;
         bool anyPerpendicular = false;
-        foreach (PlanWallAxes.Axis wall in line.BoundaryRawIds.SelectMany(id => own[id]))
+        foreach (long id in line.BoundaryRawIds)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+            foreach (PlanWallAxes.Axis wall in own[id])
             {
-                // Not parallel to the line: counts only if truly perpendicular (a diagonal wall is neither).
-                anyPerpendicular |= SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction);
-                continue;
-            }
+                if (!SegmentMergePredicate.ArePerpendicular(line.ShiftNormal, wall.Direction))
+                {
+                    // Not parallel to the line: counts only if truly perpendicular (a diagonal wall is neither).
+                    anyPerpendicular |= SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction);
+                    continue;
+                }
 
-            double gap = Math.Abs(line.PerpOffset - wall.Start.DotProduct(line.ShiftNormal));
-            farthest = Math.Max(farthest ?? 0, gap);
+                double gap = Math.Abs(line.PerpOffset - wall.Start.DotProduct(line.ShiftNormal));
+                farthest = Math.Max(farthest ?? 0, gap);
+            }
         }
 
         if (farthest is double distance)
