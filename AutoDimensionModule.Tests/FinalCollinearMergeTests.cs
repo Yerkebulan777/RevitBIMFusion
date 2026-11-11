@@ -27,6 +27,21 @@ public sealed class FinalCollinearMergeTests
     }
 
     [Fact]
+    public void NoShiftFrameDoesNotFlipTheShiftedParentSide()
+    {
+        DimLine frameLine = MergeAxisScoreTests.Line(1, 0, length: 3000) with { NoShift = true };
+        DimLine shifted = MergeAxisScoreTests.Line(2, 0, -1, length: 2000) with
+        {
+            AlongMin = MergeAxisScoreTests.Mm(3100),
+            AlongMax = MergeAxisScoreTests.Mm(5100),
+        };
+        MergeFrame frame = MergeFrame.Create(frameLine, shifted);
+        DimLine joined = RoomLineMerger.BuildFinalCollinearLine(frameLine, shifted, frame.CreateSpanAtOffset(frame.Frame.PerpOffset), [])!;
+        Assert.False(joined.NoShift);
+        Assert.True(joined.ShiftNormal.Y < 0);
+    }
+
+    [Fact]
     public void PerpendicularPartitionDoesNotBecomeAWallBetweenCollinearParents()
     {
         DimLine left = MergeAxisScoreTests.Line(1, 0, length: 2000);

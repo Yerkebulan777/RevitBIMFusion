@@ -331,6 +331,13 @@ internal static class PlanSearch
             return null;
         }
 
+        // Mirrored axes of one NoShift chain tie on |shift|; the up/left side is enumerated first.
+        if (moved.All(move => move.Chains[0] == moved[0].Chains[0]))
+        {
+            int chain = moved[0].Chains[0];
+            return moved.OrderBy(move => move.Move.Choice[chain]).First().Move;
+        }
+
         double worst = moved.Min(move => chains[move.Chains[0]].Score);
         var worstMoves = moved.Where(move => chains[move.Chains[0]].Score == worst
             || chains[move.Chains[0]].Score - worst < DimensionThresholds.DimLineScoreTieShare).ToArray();

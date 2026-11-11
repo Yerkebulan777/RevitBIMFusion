@@ -369,11 +369,11 @@ public class PlanSearchTests
         Assert.Equal([1], chains.Where((_, i) => result.Choice[i] != 0).Select(chain => chain.TraceId));
     }
     [Fact]
-    public void SameLineAlternativesWithEqualKeyAndShiftHaveNoGeneratedOrderWinner()
+    public void MirroredAxesOfOneLineTakeTheForwardSide()
     {
         PlanResult result = Run([Chain(1, 0, 100, -100)],
             choice => new PlanKey(0, choice[0] == 0 ? 1 : 0, 2, 0, M: choice[0] == 0 ? 0 : 1));
-        Assert.Equal([0], result.Choice);
+        Assert.Equal([1], result.Choice);
     }
 
     [Fact]

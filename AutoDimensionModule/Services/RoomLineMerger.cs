@@ -43,6 +43,13 @@ internal static class RoomLineMerger
             return null;
         }
 
+        // A NoShift parent must not impose its canonical side on the shifted parent.
+        DimLine? shifted = pair.Frame.NoShift == pair.Item.NoShift ? null : pair.Frame.NoShift ? pair.Item : pair.Frame;
+        if (shifted is not null && axis.ShiftNormal.DotProduct(shifted.ShiftNormal) < 0)
+        {
+            axis = axis.Reversed;
+        }
+
         return WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
     }
 
