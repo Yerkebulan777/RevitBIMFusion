@@ -316,7 +316,7 @@ Id углов видны уже в снимке 05 и передаются сл�
 | Поперёк  | Допуск по направлению нормалей: ≤ 3000 мм при сонаправленных, ≤ 1500 мм при встречных (`MergeMaxPerpMm`)                                                                                      | `perp`                   |
 | Вдоль    | Перекрытие, стык или зазор ≤ 1000 мм (`CollinearGapMm`)                                                                                                                                       | `along`                  |
 | Стены    | Общий [стеновой шлюз](AutoDimension-Merging.md#не-ближе-стены-вдоль-линии): свои стены (`PlanWallAxes.CalculateWallGap`, 1500 мм) → прижим, ось родителя или сдвиг; `WallBetween` от +1 до −1 | `wall-axis`, `near-wall` |
-| Счёт     | `DimPairScore.Total` ≥ `MergePairMinScore` (0), затем `DimLineScore` (gap own prop len meanDens) ≥ `MergeLineMinScore` (0)                                                                    | pair-score, line-score   |
+| Счёт     | `DimPairScore.Total` ≥ `MergePairMinScore` (1), затем `DimLineScore` (gap own prop len meanDens) ≥ `MergeLineMinScore` (1)                                                                    | pair-score, line-score   |
 
 Ровно порог проходит; пороги не компенсируют друг друга. Дешёвые границы и полный расчёт — в [склейках](AutoDimension-Merging.md); коэффициенты — в [модели](AutoDimension-Model.md#счёт-dimlinescore).
 
