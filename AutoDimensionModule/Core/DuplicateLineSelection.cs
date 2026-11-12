@@ -28,6 +28,7 @@ internal static class DuplicateLineSelection
     {
         // Refresh Crowding and LineCrossings against the combined set entering stage 10.
         List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapWalls);
+        LogInput(scored, rooms.Count, filterEnabled);
         DimensionReferenceSelection.Batch selection = Evaluate(
             view, [.. scored.Take(rooms.Count)], [.. scored.Skip(rooms.Count)], cache, hosts, run, prepared, filterEnabled, ownWalls);
         DimLine[] lines = [.. selection.Lines.Select(static item => item.Line)];
@@ -39,11 +40,10 @@ internal static class DuplicateLineSelection
                 DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: excluded face candidates " + decision.References.ExcludedFaces.Length);
             }
 
-            if (filterEnabled && decision.Removal is DuplicateLineFilter.Removal removal)
-            {
-                LogRemoval(lines, i, removal);
-            }
+            LogDecision(lines, i, decision, filterEnabled);
         }
+
+        LogUnpairedHoles(lines);
 
         DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, selection.Rooms, selection.Perimeter);
         return (selection.Rooms, selection.Perimeter);
@@ -125,23 +125,83 @@ internal static class DuplicateLineSelection
         return collected;
     }
 
-    private static void LogRemoval(DimLine[] lines, int index, DuplicateLineFilter.Removal removal)
+    // Input of stage 10: lines that were not listed here were removed before stage 10 and never reached its selection.
+    private static void LogInput(IReadOnlyList<DimLine> input, int roomCount, bool filterEnabled)
     {
-        if (!DimLineJournal.IsDebugEnabled(DimStep.DupRef))
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
         {
             return;
         }
 
-        string reason = removal.Similar ? "similar line, winner takes its faces"
-            : removal.SameFaces ? "same faces, lower total score" : "fewer faces covered by parts of several lines";
-        string total = DimLineScore.FormatValue(lines[index].Score!.Value.Total);
-        string covering = string.Join("; ", removal.CoveringLines.Select(DescribeCoveringLine));
-        DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[index].TraceId + " remove: " + reason + " L=" + total + "; " + covering);
+        string ids = string.Join(" ", input.Select(static line => "#" + line.TraceId));
+        DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
+            "input rooms " + roomCount + ", perimeter " + (input.Count - roomCount) + ", filter " + (filterEnabled ? "on" : "off") + ": " + ids);
+    }
 
-        string DescribeCoveringLine(int other)
+    // Parallel RoomHole lines within the neighbour distance that did not become partners: short overlap, or the faces differ.
+    private static void LogUnpairedHoles(DimLine[] lines)
+    {
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
         {
-            string score = DimLineScore.FormatValue(lines[other].Score!.Value.Total);
-            return "#" + lines[other].TraceId + " L=" + score;
+            return;
         }
+
+        double minOverlapMm = Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            for (int j = i + 1; j < lines.Length; j++)
+            {
+                DimLine first = lines[i];
+                DimLine second = lines[j];
+                if (first.Weight != BoundaryWeight.RoomHole || second.Weight != BoundaryWeight.RoomHole
+                    || first.DuplicateWith.Contains(second.TraceId) || !SegmentMergePredicate.AreParallel(first.Direction, second.Direction))
+                {
+                    continue;
+                }
+
+                var projected = second.ProjectInto(first);
+                double perpMm = UnitManager.FootToMm(Math.Abs(first.PerpOffset - projected.PerpOffset));
+                double overlapMm = UnitManager.FootToMm(Math.Min(first.AlongMax, projected.AlongMax) - Math.Max(first.AlongMin, projected.AlongMin));
+                if (perpMm > DimensionAnalysis.AdjacentPerpMm || overlapMm <= 0)
+                {
+                    continue;
+                }
+
+                string reason = overlapMm < minOverlapMm ? "overlap " + Math.Round(overlapMm, 1) + "<" + minOverlapMm : "no matching faces";
+                DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
+                    "#" + first.TraceId + " #" + second.TraceId + " holes not paired: perp " + Math.Round(perpMm) + ", " + reason);
+            }
+        }
+    }
+
+    // One row per line, so a line can be followed through stage 10: kept or removed, with the reason and its winners.
+    private static void LogDecision(DimLine[] lines, int index, DimensionReferenceSelection.LineDecision decision, bool filterEnabled)
+    {
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
+        {
+            return;
+        }
+
+        DimLine line = lines[index];
+        bool removed = filterEnabled && decision.Removal is not null;
+        // Kept lines are logged only when something needs a look: duplicates, unmatched faces, or any RoomHole line (shows its partners).
+        bool hole = line.Weight == BoundaryWeight.RoomHole;
+        if (!removed && !hole && line.DuplicateFaces == 0 && decision.Miss.Count == 0)
+        {
+            return;
+        }
+
+        string state = removed
+            ? "removed " + (decision.Removal!.Value.Similar ? "similar" : decision.Removal.Value.SameFaces ? "same faces" : "covered")
+            : "kept";
+        string total = "L=" + DimLineScore.FormatValue(line.Score!.Value.Total);
+        string miss = decision.Miss.Count == 0 ? string.Empty : " miss " + string.Join("; ", decision.Miss.Values.Distinct());
+        string winners = removed
+            ? " by " + string.Join(" ", decision.Removal!.Value.CoveringLines.Select(other => "#" + lines[other].TraceId))
+            : string.Empty;
+        // Partners are lines that passed the pair check and share a face; none means no neighbour/face match, so no duplicate decision.
+        string partners = removed || !hole ? string.Empty
+            : line.DuplicateWith.Count == 0 ? " no partners" : " partners " + string.Join(" ", line.DuplicateWith.Select(static id => "#" + id));
+        DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + line.TraceId + " " + state + " " + total + miss + winners + partners);
     }
 }
