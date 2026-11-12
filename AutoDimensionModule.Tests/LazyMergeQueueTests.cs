@@ -153,7 +153,7 @@ public sealed class LazyMergeQueueTests
     [Fact]
     public void OnlyParentAxesAndMidpointAreEvaluatedWithoutGoldenRatioPosition()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
         PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
         PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0, length: 4000), MergeAxisScoreTests.Line(2, 2000, length: 4000)];

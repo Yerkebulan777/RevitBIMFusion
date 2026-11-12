@@ -84,7 +84,7 @@ public sealed class WallBetweenScoreTests
     [InlineData(false, false, true)]
     public void PenaltyUsesBothParentsInOneBasis(bool reverse, bool opposing, bool vertical)
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(maxPerp: 3000);
         DimLine first = Line(1, 0, length: 1500);
         DimLine second = Line(2, 1000, length: 4000) with { AlongMin = Mm(500) };
         if (opposing)

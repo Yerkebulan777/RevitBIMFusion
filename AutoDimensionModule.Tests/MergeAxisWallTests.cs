@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -72,7 +72,7 @@ public sealed class MergeAxisWallTests
     [InlineData(-1001, 2)]
     public void OpposingNormalsUseUniformOwnWallMaximum(int ownWall, int expectedCount)
     {
-        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
         DimLineMeasurement.Face[] denseFaces =
         [
             .. Enumerable.Range(0, 10).Select(i => new DimLineMeasurement.Face([new XYZ(Mm(i * 100), 0, 0)], 100 + i, WitnessHost.Crossing)),

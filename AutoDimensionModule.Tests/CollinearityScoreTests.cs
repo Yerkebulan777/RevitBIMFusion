@@ -46,7 +46,7 @@ public sealed class CollinearityScoreTests
     [InlineData(2000, 0, false, -1)]
     public void MergeCollinearityDependsOnlyOnTransverseGapNotAlongGap(double secondY, double alongShiftMm, bool opposing, double expected)
     {
-        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
         DimLineJournal.Lines.Clear();
         DimLine first = Line(1, 0, length: 900);
         DimLine second = Line(2, opposing ? -secondY : secondY, sign: opposing ? -1 : 1, length: 900) with

@@ -188,7 +188,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(loaded.Steps.Single(state => state.Step == DimStep.CrossMerge).Enabled);
         Assert.False(loaded.Values.ContainsKey("CollinearMergePerpMm"));
         Assert.False(loaded.Values.ContainsKey("CollinearMergeSameShiftPerpMm"));
-        Assert.Equal(4000, loaded.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
+        Assert.Equal(1500, loaded.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
         Assert.False(loaded.DebugEnabled[DimStep.CrossMerge]);
         Assert.False(loaded.Shown[DimStep.CrossMerge]);
         Assert.True(loaded.TrySave(path));
@@ -213,7 +213,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(1, migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
         Assert.False(migrated.Values.ContainsKey("MergeMinScore"));
         Assert.False(migrated.Values.ContainsKey("MergeResultMinScore"));
-        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
+        Assert.Equal(1500, migrated.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
         migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)] = 2.5;
         Assert.True(migrated.TrySave(path));
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
@@ -239,7 +239,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
         DimensionAlgorithmSettings migrated = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(1, migrated.Values[nameof(DimensionThresholds.MergePairMinScore)]);
-        Assert.Equal(4000, migrated.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
+        Assert.Equal(1500, migrated.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
         Assert.Equal("Custom H", migrated.HorizontalTypeName);
         Assert.Equal("Custom V", migrated.VerticalTypeName);
         Assert.True(migrated.TrySave(path));
@@ -254,7 +254,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "legacy-merge-weights.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm>
+            <AutoDimensionAlgorithm MergeThresholdVersion="1">
               <Thresholds>
                 <Threshold Name="InsulationMergePerpMm" Value="1500"/>
                 <Threshold Name="RoomHoleMergePerpMm" Value="2000"/>
@@ -284,18 +284,18 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string negativeOnly = Path.Combine(_temp.Create(), "legacy-negative.xml");
         File.WriteAllText(negativeOnly, """
-            <AutoDimensionAlgorithm>
+            <AutoDimensionAlgorithm MergeThresholdVersion="1">
               <Thresholds>
                 <Threshold Name="BrickworkMergePerpMm" Value="-100"/>
               </Thresholds>
             </AutoDimensionAlgorithm>
             """);
 
-        Assert.Equal(3000, DimensionAlgorithmSettings.Load(negativeOnly).Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
+        Assert.Equal(1500, DimensionAlgorithmSettings.Load(negativeOnly).Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
 
         string mixedValidAndInvalid = Path.Combine(_temp.Create(), "legacy-mixed-invalid.xml");
         File.WriteAllText(mixedValidAndInvalid, """
-            <AutoDimensionAlgorithm>
+            <AutoDimensionAlgorithm MergeThresholdVersion="1">
               <Thresholds>
                 <Threshold Name="MergeMaxPerpMm" Value="not-a-number"/>
                 <Threshold Name="BrickworkMergePerpMm" Value="4000"/>

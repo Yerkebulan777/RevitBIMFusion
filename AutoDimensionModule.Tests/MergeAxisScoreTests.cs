@@ -16,7 +16,7 @@ public sealed class MergeAxisScoreTests
     [InlineData(100, -1)]
     public void MergedLinePreservesOwnBoundaryElementIdsAcrossSides(double gap, int sign)
     {
-        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
         DimLine first = Line(7009805, 0, sign);
         DimLine second = Line(7009807, gap, sign) with { AlongMin = Mm(1000), AlongMax = Mm(2000) };
 

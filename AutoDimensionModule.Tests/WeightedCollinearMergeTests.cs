@@ -28,30 +28,30 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     }
 
     [Theory]
-    [InlineData((int)BoundaryWeight.Insulation, 3000, 1, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, 3001, 1, 2)]
-    [InlineData((int)BoundaryWeight.Insulation, 1500, -1, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, 1501, -1, 2)]
-    [InlineData((int)BoundaryWeight.RoomHole, 3000, 1, 1)]
-    [InlineData((int)BoundaryWeight.RoomHole, 3001, 1, 2)]
-    [InlineData((int)BoundaryWeight.RoomHole, 1500, -1, 1)]
-    [InlineData((int)BoundaryWeight.RoomHole, 1501, -1, 2)]
-    [InlineData((int)BoundaryWeight.Brickwork, 3000, 1, 1)]
-    [InlineData((int)BoundaryWeight.Brickwork, 3001, 1, 2)]
-    [InlineData((int)BoundaryWeight.Brickwork, 1500, -1, 1)]
-    [InlineData((int)BoundaryWeight.Brickwork, 1501, -1, 2)]
-    [InlineData((int)BoundaryWeight.Auxiliary, 3000, 1, 1)]
-    [InlineData((int)BoundaryWeight.Auxiliary, 3001, 1, 2)]
-    [InlineData((int)BoundaryWeight.Auxiliary, 1500, -1, 1)]
-    [InlineData((int)BoundaryWeight.Auxiliary, 1501, -1, 2)]
+    [InlineData((int)BoundaryWeight.Insulation, 1500, 1, 1)]
+    [InlineData((int)BoundaryWeight.Insulation, 1501, 1, 2)]
+    [InlineData((int)BoundaryWeight.Insulation, 750, -1, 1)]
+    [InlineData((int)BoundaryWeight.Insulation, 751, -1, 2)]
+    [InlineData((int)BoundaryWeight.RoomHole, 1500, 1, 1)]
+    [InlineData((int)BoundaryWeight.RoomHole, 1501, 1, 2)]
+    [InlineData((int)BoundaryWeight.RoomHole, 750, -1, 1)]
+    [InlineData((int)BoundaryWeight.RoomHole, 751, -1, 2)]
+    [InlineData((int)BoundaryWeight.Brickwork, 1500, 1, 1)]
+    [InlineData((int)BoundaryWeight.Brickwork, 1501, 1, 2)]
+    [InlineData((int)BoundaryWeight.Brickwork, 750, -1, 1)]
+    [InlineData((int)BoundaryWeight.Brickwork, 751, -1, 2)]
+    [InlineData((int)BoundaryWeight.Auxiliary, 1500, 1, 1)]
+    [InlineData((int)BoundaryWeight.Auxiliary, 1501, 1, 2)]
+    [InlineData((int)BoundaryWeight.Auxiliary, 750, -1, 1)]
+    [InlineData((int)BoundaryWeight.Auxiliary, 751, -1, 2)]
     public void CommonLimitHalvesForOpposedNormalsRegardlessOfWeight(int weightValue, double offsetMm, int normal, int count)
         => Assert.Equal(count, Merge(Line(1, (BoundaryWeight)weightValue), Line(2, (BoundaryWeight)weightValue, offsetMm, normal)).Count);
 
     [Theory]
-    [InlineData(3000, 1, 1)]
-    [InlineData(3001, 1, 2)]
-    [InlineData(1500, -1, 1)]
-    [InlineData(1501, -1, 2)]
+    [InlineData(1500, 1, 1)]
+    [InlineData(1501, 1, 2)]
+    [InlineData(750, -1, 1)]
+    [InlineData(751, -1, 2)]
     public void SharedRoomDoesNotAlterUnifiedMergeLimit(double offsetMm, int normal, int count)
     {
         RoomRef room = new(new ElementId(101), 100);
@@ -59,8 +59,8 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(3000, 1)]
-    [InlineData(3001, 2)]
+    [InlineData(1500, 1)]
+    [InlineData(1501, 2)]
     public void MixedWeightUsesUnifiedCommonLimit(double offsetMm, int count)
         => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Insulation), Line(2, BoundaryWeight.Brickwork, offsetMm)).Count);
 
@@ -74,12 +74,23 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(3000, 1, 1)]
-    [InlineData(3001, 1, 2)]
-    [InlineData(1500, -1, 1)]
-    [InlineData(1501, -1, 2)]
+    [InlineData(1500, 1, 1)]
+    [InlineData(1501, 1, 2)]
+    [InlineData(750, -1, 1)]
+    [InlineData(751, -1, 2)]
     public void LinesWithoutRoomsUseSameUnifiedLimit(double offsetMm, int normal, int count)
         => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [] }).Count);
+
+    [Theory]
+    [InlineData(true, false, 1500, 1)]
+    [InlineData(true, false, 1501, 2)]
+    [InlineData(false, true, 1500, 1)]
+    [InlineData(false, true, 1501, 2)]
+    [InlineData(true, true, 1500, 1)]
+    [InlineData(true, true, 1501, 2)]
+    public void MissingNormalUsesFullLimit(bool firstNoShift, bool secondNoShift, double offsetMm, int count)
+        => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { NoShift = firstNoShift },
+            Line(2, BoundaryWeight.Brickwork, offsetMm, -1) with { NoShift = secondNoShift }).Count);
 
     [Theory]
     [InlineData(30, 2)]

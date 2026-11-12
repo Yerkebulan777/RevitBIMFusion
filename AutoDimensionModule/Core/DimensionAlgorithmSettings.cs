@@ -20,6 +20,8 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string ScoreVersion = "1";
 
+    private const string MergeThresholdVersion = "1";
+
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)
         .ToDictionary(static property => property.Name, StringComparer.Ordinal);
@@ -164,6 +166,11 @@ internal sealed class DimensionAlgorithmSettings
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
+            if ((string?)root.Attribute(nameof(MergeThresholdVersion)) != MergeThresholdVersion
+                && name is nameof(DimensionThresholds.MergeMaxPerpMm) or "AuxiliaryMergePerpMm" or "BrickworkMergePerpMm" or "RoomHoleMergePerpMm" or "InsulationMergePerpMm")
+            {
+                continue;
+            }
             if ((name == nameof(DimensionThresholds.MergePairMinScore) || name == nameof(DimensionThresholds.MergeLineMinScore))
                 && (string?)root.Attribute(nameof(ScoreVersion)) != ScoreVersion)
             {
@@ -234,7 +241,7 @@ internal sealed class DimensionAlgorithmSettings
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
             double value = Values[info.Name];
-            if (value != _defaults[info.Name])
+            if (value != _defaults[info.Name] || info.Name == nameof(DimensionThresholds.MergeMaxPerpMm))
             {
                 thresholds.Add(new XElement("Threshold", new XAttribute("Name", info.Name), new XAttribute("Value", ThresholdInfo.Format(value))));
             }
@@ -260,7 +267,8 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
-        var root = new XElement(RootName, new XAttribute(nameof(ScoreVersion), ScoreVersion));
+        var root = new XElement(RootName, new XAttribute(nameof(ScoreVersion), ScoreVersion),
+            new XAttribute(nameof(MergeThresholdVersion), MergeThresholdVersion));
         if (!PerimeterEnabled || !RoomsEnabled || !DimensionsEnabled)
         {
             root.Add(new XElement("Groups", new XAttribute("Perimeter", PerimeterEnabled),
