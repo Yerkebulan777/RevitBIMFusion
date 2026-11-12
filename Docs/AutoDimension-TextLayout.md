@@ -175,7 +175,7 @@ H — полная высота эталонной рамки с запасам�
 
 ## Отладка
 
-- **15 «Создание размеров и раскладка текста»:** фактические рамки и журнал `Text <i> <seg> mm wide <w> mm <chars> chars <role>: <slot>; rejected: obstacle <n>, text <n> (own chain <n>, other chains <n>), probes <n>`, первые восемь отказов; у сдвинутого на линии `Fit` — `moved along` и `neighbors`. Для препятствия — `wall`, `column` или `saved dimension text ElementId=<id>` (для текста — Id цепочки). Несколько источников разделяются `/`, участки одного элемента не дублируются.
+- **15 «Создание размеров и раскладка текста»:** фактические рамки и краткий журнал только для неразмещённых подписей: `Text <i> <seg> mm wide <w> mm <chars> chars <role>: no space (obstacle <n>, text <n> [own <n>, other <n>], probes <n>)`. Удачно размещённые подписи и подробные списки отклонений не выводятся.
 - Итог секции `## Text layout (N)` — строка `Moved: N; not placed: M (rejects: obstacle, own chain, other chains).` — суммы по неразмещённым подписям; причина в Warning — преобладающая (`TextBlocked` «мешают другие подписи» или `ObstacleBlocked`): при отладке 15 или Warning/Error. `Partial` — Warning, сбой применения — Error независимо от отладки.
 
 [Общие настройки отладки и видимости](AutoDimension.md#видимость-слоёв) действуют и для 15.

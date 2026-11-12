@@ -161,8 +161,11 @@ internal sealed class DimLineContext(
     {
         DimLine measured = References.MeasureAndScoreLine(WithWallAxisGap(ResolveBoundarySources(line)), forMerge: true);
         double? ownWall = RoomMergePair.FindFarthestOwnWallGap(measured, Own);
-        DimLine owned = measured with { OwnWall = ownWall };
-        return owned with { Score = CalculatePositionScore(measured.Score!.Value with { OwnWall = ownWall }, owned) };
+        return measured with
+        {
+            OwnWall = ownWall,
+            Score = CalculatePositionScore(measured.Score!.Value with { OwnWall = ownWall }, measured),
+        };
     }
 
     internal DimLineScore CalculateMergeScoreUpperBound(DimLine line)
@@ -193,11 +196,7 @@ internal sealed class DimLineContext(
         DimLineScore baseScore = CalculatePositionScore(line.Score!.Value, line);
         PairTextPacking.Result text = References.EvaluateTextPacking(line, _packing);
 
-        DimLineScore score = baseScore with
-        {
-
-            DensityRows = text.DensityRows,
-        };
+        DimLineScore score = baseScore with { DensityRows = text.DensityRows };
         return line with { Score = score };
     }
 

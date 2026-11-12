@@ -319,6 +319,17 @@ public sealed class SampledWallDepthTests
         Assert.Equal(noShift ? 5500 : 1000, Scoring([Wall(0, 3000, 1000)]).WithWallAxisGap(line).ScoreGapMm);
     }
 
+    [Fact]
+    public void GapIgnoresCollinearOnAxisWallWithinTolerance()
+    {
+        DimLine line = Line(3000);
+        PlanWallAxes.Axis onAxisPositiveNoise = new(new XYZ(0, 1e-12, 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0);
+        PlanWallAxes.Axis backWall = Wall(0, 3000, 4000);
+
+        Assert.Equal(4000, Scoring([onAxisPositiveNoise, backWall]).MeasureGapMm(line.Span));
+        Assert.Equal(int.MaxValue, Scoring([onAxisPositiveNoise]).MeasureGapMm(line.Span));
+    }
+
     private static DimLineContext Scoring(PlanWallAxes.Axis[] walls) => new(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
 
     private static DimLine Line(double lengthMm) => new(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(lengthMm), 0, []);

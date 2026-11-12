@@ -62,6 +62,61 @@ internal static class RoomBoundaryFilter
             .Select(line => context.PrepareAndScoreLine(line.PerpendicularOnly ? line.WithoutShift() : line))];
     }
 
+    /// <summary>Scores all room and perimeter lines together (including cross-plan crowding) and logs compact coefficients.</summary>
+    internal static (List<List<DimLine>> Rooms, List<DimLine> Perimeter) ScoreAllLines(
+        IReadOnlyList<List<DimLine>> roomLines,
+        IReadOnlyList<DimLine> perimeter,
+        DimLineContext context,
+        bool logToSmallRoom)
+    {
+        var combined = new List<DimLine>(roomLines.Sum(static list => list.Count) + perimeter.Count);
+        foreach (List<DimLine> lines in roomLines)
+        {
+            foreach (DimLine line in lines)
+            {
+                combined.Add(context.PrepareAndScoreLine(line));
+            }
+        }
+
+        foreach (DimLine line in perimeter)
+        {
+            combined.Add(context.PrepareAndScoreLine(line));
+        }
+
+        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings(combined, context.GapObstacles);
+        if (logToSmallRoom)
+        {
+            foreach (DimLine line in scored)
+            {
+                if (line.TraceId != 0 && line.Score is DimLineScore score)
+                {
+                    DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + " L=" + score.ToCompactString());
+                }
+            }
+        }
+
+        var scoredRooms = new List<List<DimLine>>(roomLines.Count);
+        int offset = 0;
+        for (int i = 0; i < roomLines.Count; i++)
+        {
+            int count = roomLines[i].Count;
+            scoredRooms.Add(scored.GetRange(offset, count));
+            offset += count;
+        }
+
+        return (scoredRooms, scored.GetRange(offset, perimeter.Count));
+    }
+
+    /// <summary>Refreshes crowding and crossing counts across all surviving room and perimeter lines.</summary>
+    internal static (List<DimLine> Rooms, List<DimLine> Perimeter) RefreshCrossPlanCrowding(
+        IReadOnlyList<DimLine> rooms,
+        IReadOnlyList<DimLine> perimeter,
+        IReadOnlyList<PlanWallAxes.Axis> gapObstacles)
+    {
+        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapObstacles);
+        return (scored.GetRange(0, rooms.Count), scored.GetRange(rooms.Count, perimeter.Count));
+    }
+
     private static DimLine RemoveInsulationBoundaries(DimLine line, View view)
     {
         var removed = new HashSet<long>();
@@ -105,9 +160,10 @@ internal static class RoomBoundaryFilter
         DimLineContext context,
         bool stripParallel)
     {
-        LineFacts[] facts = [.. DimLineCrowding
-            .RecalculateCrowdingAndCrossings([.. lines.Select(context.PrepareAndScoreLine)], context.GapObstacles)
-            .Select(static line => new LineFacts(line))];
+        IReadOnlyList<DimLine> scored = lines.All(static line => line.Score is not null)
+            ? lines
+            : DimLineCrowding.RecalculateCrowdingAndCrossings([.. lines.Select(context.PrepareAndScoreLine)], context.GapObstacles);
+        LineFacts[] facts = [.. scored.Select(static line => new LineFacts(line))];
         var drop = new bool[facts.Length];
         IReadOnlyList<int> GetOtherLineIndices(int lineIndex) => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)];
         OppositePass.ResolveOpposingPairs(
@@ -135,7 +191,7 @@ internal static class RoomBoundaryFilter
             DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + won.TraceId + ">#" + lost.TraceId
                 + " small-room adjusted=" + DimLineScore.FormatValue(RoomMergePair.SmallRoomScore(won))
                 + "/" + DimLineScore.FormatValue(RoomMergePair.SmallRoomScore(lost))
-                + " " + won.Score + " / " + lost.Score
+                + " " + won.Score?.ToCompactString() + " / " + lost.Score?.ToCompactString()
                 + " len " + DimLineScore.FormatValue(UnitManager.FootToWholeMm(won.Length))
                 + "/" + DimLineScore.FormatValue(UnitManager.FootToWholeMm(lost.Length)));
             return CanRetainAxis(won, lost, context.Own);

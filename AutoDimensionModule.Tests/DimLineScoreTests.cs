@@ -368,4 +368,24 @@ public class DimLineScoreTests
         Assert.Equal(
             "#3=#8 winner tie Δ0 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base, Base, 3000, 3000));
+
+    [Fact]
+    public void CompactStringShowsShortFactorsWithoutRowsOrInfiniteDensityStep()
+    {
+        DimLineScore score = new DimLineScore(0.5, 0.25, double.PositiveInfinity, Crowding: -0.5)
+        {
+            OwnWall = 0.75,
+            MeanDensity = 0.5,
+            Proportion = 0.25,
+            Length = -0.5,
+            DensityRows = 2,
+        };
+        Assert.Equal("3.25 (g=0.5 o=0.75 a=0.25 sd=1 md=0.5 cl=1 p=0.25 l=-0.5 cr=-0.5)", score.ToCompactString());
+
+        DimLineScore critical = score with { DensityStepMm = 20, CrowdedCount = 2, LineCrossings = 1 };
+        Assert.Equal("1.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=0.8 p=0.25 l=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
+
+        DimLineScore merge = DimLineScore.CalculateForMerge(3000, 0, 1000) with { Length = -1 };
+        Assert.Equal("2 (g=1 o=0 md=1 cl=1 p=0 l=-1)", merge.ToCompactString());
+    }
 }

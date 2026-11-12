@@ -11,22 +11,19 @@ namespace AutoDimensionModule.Tests;
 public sealed class MergeAxisScoreTests
 {
     [Theory]
-    [InlineData(100, 0, 1)]
-    [InlineData(100, 0.5, 1)]
-    [InlineData(100, 1, 1)]
-    [InlineData(1560, 0, 1)]
-    [InlineData(1560, 0.5, 1)]
-    [InlineData(1560, 1, 1)]
-    [InlineData(100, 0, -1)]
-    [InlineData(100, 0.5, -1)]
-    [InlineData(100, 1, -1)]
-    public void OffersEveryPositionWithBothNormals(double gap, double fraction, int sign)
+    [InlineData(100, 1)]
+    [InlineData(1560, 1)]
+    [InlineData(100, -1)]
+    public void MergedLinePreservesOwnBoundaryElementIdsAcrossSides(double gap, int sign)
     {
-        double target = gap * fraction;
-        List<DimLine> options = RoomLineMerger.ScoreMergeOptions(Line(7009805, 0, sign), Line(7009807, gap, sign), Context(new DimensionReferenceCounter()));
-        Assert.Contains(options, line => Math.Abs(Position(line)) == target && line.ShiftNormal.Y > 0);
-        Assert.Contains(options, line => Math.Abs(Position(line)) == target && line.ShiftNormal.Y < 0);
-        Assert.All(options, line => Assert.Equal([7009805L, 7009807L], line.OwnBoundaryElementIds.Select(id => id.Value).Order()));
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        DimLine first = Line(7009805, 0, sign);
+        DimLine second = Line(7009807, gap, sign) with { AlongMin = Mm(1000), AlongMax = Mm(2000) };
+
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter())));
+
+        Assert.Equal([7009805L, 7009807L], merged.OwnBoundaryElementIds.Select(id => id.Value).Order());
+        Assert.Equal(sign, merged.ShiftNormal.Y, 9);
     }
 
     [Theory]
@@ -40,7 +37,7 @@ public sealed class MergeAxisScoreTests
             PackingResult = line => F(line, Position(line) == 0 ? nearMargin : -nearMargin),
         };
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(references)));
-        Assert.Equal(0, Position(merged));
+        Assert.Equal(50, Position(merged));
     }
 
     [Fact]
@@ -53,7 +50,7 @@ public sealed class MergeAxisScoreTests
             new(new XYZ(0, Mm(-4500), 0), XYZ.BasisX, Mm(900), 0),
             new(new XYZ(0, Mm(3000), 0), XYZ.BasisX, Mm(900), 0),
         ];
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 0)], Context(references, walls)));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, sign: 1), Line(2, 0, sign: -1)], Context(references, walls)));
         Assert.Equal(-1, merged.ShiftNormal.Y, 9);
         Assert.Equal(0.8472135955, merged.Score!.Value.Proportion, 8);
     }

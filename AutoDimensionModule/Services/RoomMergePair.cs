@@ -80,7 +80,7 @@ internal static class RoomMergePair
 {
     internal const double CollinearSameLineMm = 50;
 
-    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis>? walls = null)
+    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair)
     {
         double lower = Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
         double upper = Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
@@ -309,7 +309,7 @@ internal static class RoomMergePair
     private static int ChooseOpposingShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
-        return PlanWallAxes.MeasureMeanAxisGapMm(middle.Reversed, walls) > PlanWallAxes.MeasureMeanAxisGapMm(middle, walls) ? -1 : 1;
+        return PlanWallAxes.MeasureScoreGapMm(middle.Reversed, walls) > PlanWallAxes.MeasureScoreGapMm(middle, walls) ? -1 : 1;
     }
 
     private static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)

@@ -161,19 +161,16 @@ public sealed class LazyMergeQueueTests
         foreach (DimLine[] order in new[] { lines, lines.AsEnumerable().Reverse().ToArray() })
         {
             DimLine result = Assert.Single(RoomLineMerger.MergeAcrossRooms(order, MergeAxisScoreTests.Context(references, walls)));
-            Assert.Equal(0, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
-            Assert.True(result.Score!.Value.Proportion > 0.5);
+            Assert.Equal(1000, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
         }
     }
 
     [Fact]
     public void EnumeratePlanAxisOffsetsReturnsOnlyParentsAndMidpoint()
     {
-        PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
-        PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];
         MergeFrame pair = MergeFrame.Create(MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 2000));
 
-        double[] offsetsMm = [.. RoomMergePair.EnumeratePlanAxisOffsets(pair, walls)
+        double[] offsetsMm = [.. RoomMergePair.EnumeratePlanAxisOffsets(pair)
             .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm)];
 
         Assert.Equal([2000.0, 1000.0, 0.0], offsetsMm);

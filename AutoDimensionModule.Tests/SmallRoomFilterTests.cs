@@ -299,6 +299,65 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(2, kept.Count);
     }
 
+    [Fact]
+    public void ScoreAllLinesScoresBigSmallAndPerimeterTogetherAndLogsCompactly()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine big = Line(101, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [LoserHost], BigIsoFtSq);
+        DimLine small = Line(102, yMm: 500, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [WinnerHost], SmallIsoFtSq);
+        DimLine perimeter = new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), Mm(0), Mm(4000), Mm(1000), [])
+        {
+            Weight = BoundaryWeight.Insulation,
+            TraceId = 103,
+            OwnBoundaryElementIds = [new ElementId(PerpHost)],
+        };
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
+
+        (List<List<DimLine>> rooms, List<DimLine> scoredPerimeter) =
+            RoomBoundaryFilter.ScoreAllLines([[big], [small]], [perimeter], context, logToSmallRoom: true);
+
+        DimLine scoredBig = Assert.Single(rooms[0]);
+        DimLine scoredSmall = Assert.Single(rooms[1]);
+        DimLine scoredPerim = Assert.Single(scoredPerimeter);
+        Assert.NotNull(scoredBig.Score);
+        Assert.NotNull(scoredSmall.Score);
+        Assert.NotNull(scoredPerim.Score);
+        // Line 101 sees 102 and 103 on its +Y side; line 103 has nothing above it, so its Crowding is higher.
+        Assert.True(scoredBig.Score.Value.Crowding < scoredPerim.Score.Value.Crowding);
+        Assert.Equal(3, DimLineJournal.Lines.Count);
+        Assert.All(DimLineJournal.Lines, static entry =>
+        {
+            Assert.Contains(" L=", entry, StringComparison.Ordinal);
+            Assert.Contains("g=", entry, StringComparison.Ordinal);
+            Assert.DoesNotContain("not in total", entry, StringComparison.Ordinal);
+            Assert.DoesNotContain("densityStep", entry, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void RefreshCrossPlanCrowdingUpdatesPerimeterAfterSmallRoomRemoval()
+    {
+        DimLine obstacle = Line(101, yMm: 500, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Brickwork, [LoserHost], SmallIsoFtSq);
+        DimLine perimeter = new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), Mm(0), Mm(4000), Mm(0), [])
+        {
+            Weight = BoundaryWeight.Insulation,
+            TraceId = 102,
+            OwnBoundaryElementIds = [new ElementId(PerpHost)],
+        };
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
+
+        (List<List<DimLine>> rooms, List<DimLine> scoredPerimeter) =
+            RoomBoundaryFilter.ScoreAllLines([[obstacle]], [perimeter], context, logToSmallRoom: false);
+        double crowdingWithObstacle = Assert.Single(scoredPerimeter).Score!.Value.Crowding;
+
+        (List<DimLine> refreshedRooms, List<DimLine> refreshedPerimeter) =
+            RoomBoundaryFilter.RefreshCrossPlanCrowding([], scoredPerimeter, context.GapObstacles);
+
+        Assert.Empty(refreshedRooms);
+        double crowdingWithoutObstacle = Assert.Single(refreshedPerimeter).Score!.Value.Crowding;
+        Assert.True(crowdingWithoutObstacle > crowdingWithObstacle);
+    }
+
     private static List<DimLine> SmallRoom(params DimLine[] lines)
         => RoomBoundaryFilter.FilterSmallRoomLines(
             lines, new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], [], new TraceIds()));

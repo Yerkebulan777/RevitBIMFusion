@@ -311,7 +311,7 @@ internal static class DimensionPlan
             }
 
             filteredObstacles ??= [.. chain.Obstacles.Where(wall => PlanEvaluation.IsRelevantObstacle(probe, wall))];
-            filteredLines ??= [.. chain.DimensionLines.Where(other => !ReferenceEquals(probe, other) && (probe.TraceId <= 0 || probe.TraceId != other.TraceId) && PlanEvaluation.IsRelevantObstacle(probe, new PlanWallAxes.Axis(RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin), other.Direction, other.Length, 0)))];
+            filteredLines ??= [.. chain.DimensionLines.Where(other => !ReferenceEquals(probe, other) && (probe.TraceId <= 0 || probe.TraceId != other.TraceId) && PlanEvaluation.IsRelevantObstacle(probe, PlanWallAxes.ToAxis(other)))];
             int startDepthMm = initialDepthMm ??= PlanWallAxes.MeasureShiftDepthMm(probe, filteredObstacles, filteredLines);
             if (startDepthMm != int.MaxValue && shiftMm >= startDepthMm)
             {

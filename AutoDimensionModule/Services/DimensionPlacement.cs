@@ -472,7 +472,7 @@ internal static class DimensionPlacement
                         .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value);
                     var references = new PreparedDimensionReferences(faces, miss);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
-                    foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, context.Scoring.GapWalls))
+                    foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
                     {
                         if (RoomLineMerger.BuildFinalCollinearLine(lines[i], lines[j], frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls) is not DimLine joined)
                         {

@@ -256,7 +256,11 @@ internal sealed class DimensionTextLayoutSession(
         string body = "## Text layout (" + _pending.Count + ")\n" + message;
         if (logLayoutDetail && LogManager.IsEnabled(LogLevel.Debug))
         {
-            body += "\n" + string.Join("\n", DescribeLayoutDecisions(result));
+            string[] unplaced = [.. DescribeLayoutDecisions(result)];
+            if (unplaced.Length > 0)
+            {
+                body += "\n" + string.Join("\n", unplaced);
+            }
         }
 
         LogManager.ResolveLogger().Write(
@@ -276,103 +280,22 @@ internal sealed class DimensionTextLayoutSession(
         }
 
         LabelCandidate?[] placements = result.Placements;
-        return Enumerable.Range(0, Math.Min(_pending.Count, traces.Count))
-            .OrderBy(i => placements[i] is null ? 0 : 1)
-            .Select(i => DescribeTrace(i, placements[i], traces[i], placements));
+        int count = Math.Min(Math.Min(_pending.Count, traces.Count), placements.Length);
+        return Enumerable.Range(0, count)
+            .Where(i => placements[i] is null)
+            .Select(i => DescribeUnplacedTrace(i, traces[i]));
     }
 
-    private string DescribeTrace(int i, LabelCandidate? chosen, LabelTrace trace, LabelCandidate?[] placements)
+    private string DescribeUnplacedTrace(int i, LabelTrace trace)
     {
         LayoutLabel label = _pending[i].Label;
         double segMm = UnitManager.FootToMm(label.Length);
         double widthMm = UnitManager.FootToMm(label.Width);
         string role = $"{trace.Role.Kind} along={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" stack={trace.Role.StackGroupId}" : string.Empty);
-        bool fitAlong = LabelClassifier.FitsOnSegment(label)
-            && chosen is not null
-            && chosen.Row == 0
-            && Math.Abs(chosen.AlongShift) > LabelLayoutConfig.GeometryTolerance;
-        string place = chosen is null
-            ? "no space, default position"
-            : DescribeSlot(chosen) + (fitAlong ? " moved along" : string.Empty);
-        string neighbors = fitAlong ? DescribeNeighbors(i, placements) : string.Empty;
-        string swap = trace.SwappedWith < 0 ? string.Empty : $"; swapped with {FormatNumber(trace.SwappedWith)}";
-        string rejected = string.Empty;
-        if (trace.Rejected.Count > 0)
-        {
-            string shown = trace.RejectedCount > trace.Rejected.Count
-                ? $" ({trace.Rejected.Count}/{trace.RejectedCount})"
-                : string.Empty;
-            PendingText pending = _pending[i];
-            rejected = $"; rejects{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item =>
-            {
-                string blocker = item.Blocker < 0
-                    ? "obstacle " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles.Entries) + DescribeChainLines(label.ChainId, item.Candidate)
-                    : "text " + FormatNumber(item.Blocker);
-                return $"{DescribeSlot(item.Candidate)} {blocker}";
-            }));
-        }
-
-        if (trace.SwapRejected is { Count: > 0 } swapRejected)
-        {
-            rejected += "; swap rejects: " + string.Join(", ", swapRejected.ConvertAll(item =>
-            {
-                // shortcut: partner obstacles are described with this label's obstacle list.
-                string owner = item.Far ? "partner " : string.Empty;
-                string blocker = item.Room ? "room"
-                    : item.Blocker >= 0 ? "text " + FormatNumber(item.Blocker)
-                    : "obstacle " + LabelTrace.DescribeObstacles(item.Candidate.Frame, _pending[i].Obstacles.Entries) + DescribeChainLines(label.ChainId, item.Candidate);
-                return $"{owner}{DescribeSlot(item.Candidate)} {blocker}";
-            }));
-        }
-
-        return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: {place}{neighbors}{swap}; rejected: obstacle {trace.ByObstacle}, text {trace.ByPlaced} (own chain {trace.ByPlaced - trace.ByOtherChain}, other chains {trace.ByOtherChain}), probes {trace.Probes}{rejected}";
-    }
-
-    // Mirrors LabelBatchLayout.IsDimensionLineClear so empty "obstacle" rejects name the blocking line.
-    private string DescribeChainLines(int ownChainId, LabelCandidate candidate)
-    {
-        IEnumerable<string> names = _chainLines
-            .Where(line => !(line.ChainId == ownChainId && candidate.Row == 0 && candidate.Side > 0) && candidate.Frame.Intersects(line.Frame))
-            .Select(line => "dimension line " + (_pending.FirstOrDefault(p => p.Label.ChainId == line.ChainId)?.Dimension.Id.ToString() ?? "chain " + line.ChainId)
-                + (line.ChainId == ownChainId ? " (own)" : string.Empty))
-            .Distinct();
-        string text = string.Join(" / ", names);
-        return text.Length == 0 ? string.Empty : " " + text;
+        return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: no space (obstacle {trace.ByObstacle}, text {trace.ByPlaced} [own {trace.ByPlaced - trace.ByOtherChain}, other {trace.ByOtherChain}], probes {trace.Probes})";
     }
 
     private string FormatNumber(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
-
-    private static string DescribeAlongShift(LabelCandidate candidate) =>
-        $"shift {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0} mm";
-
-    private static string DescribeSlot(LabelCandidate candidate) =>
-        $"row{candidate.Row} step{candidate.Step} {(candidate.Side > 0 ? "own" : "reverse")} {DescribeAlongShift(candidate)}{(candidate.OutOfRoom != 0 ? " outside room" : string.Empty)}";
-
-    private string DescribeNeighbors(int i, LabelCandidate?[] placements)
-    {
-        PendingText me = _pending[i];
-        int seq = me.Label.Sequence;
-        var parts = new List<string>(2);
-        for (int j = 0; j < _pending.Count; j++)
-        {
-            if (j == i || _pending[j].Dimension.Id != me.Dimension.Id)
-            {
-                continue;
-            }
-
-            int neighbor = _pending[j].Label.Sequence;
-            if (neighbor != seq - 1 && neighbor != seq + 1)
-            {
-                continue;
-            }
-
-            LabelCandidate? slot = j < placements.Length ? placements[j] : null;
-            string shift = slot is null ? "no space" : DescribeAlongShift(slot);
-            parts.Add($"[{neighbor}] {UnitManager.FootToMm(_pending[j].Label.Length):0} mm {shift}");
-        }
-
-        return parts.Count == 0 ? string.Empty : "; neighbors: " + string.Join(", ", parts);
-    }
 
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult applied)
     {

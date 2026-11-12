@@ -293,8 +293,14 @@ internal static class PlanWallAxes
         => MeasureWallDepthMm(line, walls, crossWalls: false);
 
     // Score Gap and Proportion: non-parallel walls at any angle also count, by their axis and near end face.
-    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
-        => MeasureWallDepthMm(line, obstacles, crossWalls: true);
+    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles, IEnumerable<Axis>? extraObstacles = null)
+        => MeasureWallDepthMm(line, obstacles, crossWalls: true, extraObstacles);
+
+    internal static Axis ToAxis(DimLine line)
+        => new(RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMin), line.Direction, line.Length, 0);
+
+    internal static bool HasObstacleAhead(RoomLineCornerJoin.AxisSpan line, Axis obstacle, bool crossWalls)
+        => TryAppendDepthSegments(line, obstacle, crossWalls, boundary: null);
 
     internal static bool HasPlacementClearance(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
     {
@@ -344,13 +350,16 @@ internal static class PlanWallAxes
             span = span.Reversed;
         }
 
-        return MeasureMeanAxisGapMm(span, [.. ShiftObstacles(line, walls, dimensionLines)]);
+        return MeasureWallDepthMm(span, walls, crossWalls: false, DimensionLineAxes(line, dimensionLines));
     }
 
     private static IEnumerable<Axis> ShiftObstacles(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines) =>
-        walls.Concat(dimensionLines
+        walls.Concat(DimensionLineAxes(line, dimensionLines));
+
+    private static IEnumerable<Axis> DimensionLineAxes(DimLine line, IReadOnlyList<DimLine> dimensionLines) =>
+        dimensionLines
             .Where(other => !ReferenceEquals(line, other) && (line.TraceId <= 0 || line.TraceId != other.TraceId))
-            .Select(other => new Axis(RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin), other.Direction, other.Length, 0)));
+            .Select(ToAxis);
 
     private static bool TryProjectAxis(RoomLineCornerJoin.AxisSpan line, Axis wall, out (double U1, double U2, double V1, double V2) projection)
     {
@@ -369,7 +378,7 @@ internal static class PlanWallAxes
         return Math.Abs(u1 - u2) > 1e-9;
     }
 
-    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls, bool crossWalls)
+    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)
     {
         if (line.Length <= 0)
         {
@@ -379,21 +388,14 @@ internal static class PlanWallAxes
         List<MeanDepthProfile.Span> boundary = [];
         foreach (Axis wall in walls)
         {
-            bool parallel = VectorHelper.IsParallel(line.Direction, wall.Direction);
-            if (!parallel && !crossWalls)
-            {
-                continue;
-            }
+            TryAppendDepthSegments(line, wall, crossWalls, boundary);
+        }
 
-            XYZ end = wall.Start + wall.Direction * wall.Length;
-            AddDepthSegment(line, wall.Start, end, boundary);
-
-            // Any angle: the axis plus the near end face (its thickness); the far face hides behind the wall body.
-            if (!parallel && wall.HalfWidth > 0)
+        if (extraObstacles is not null)
+        {
+            foreach (Axis obstacle in extraObstacles)
             {
-                XYZ near = wall.Start.DotProduct(line.ShiftNormal) <= end.DotProduct(line.ShiftNormal) ? wall.Start : end;
-                XYZ side = new XYZ(-wall.Direction.Y, wall.Direction.X, 0) * wall.HalfWidth;
-                AddDepthSegment(line, near - side, near + side, boundary);
+                TryAppendDepthSegments(line, obstacle, crossWalls, boundary);
             }
         }
 
@@ -404,18 +406,59 @@ internal static class PlanWallAxes
         return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
     }
 
-    // Keeps only the part in front of the line (v > 0), so a wall that reaches the line rises from zero depth there.
-    private static void AddDepthSegment(RoomLineCornerJoin.AxisSpan line, XYZ a, XYZ b, List<MeanDepthProfile.Span> boundary)
+    // При boundary != null добавляет отрезки глубины; при boundary == null только проверяет наличие препятствия впереди.
+    private static bool TryAppendDepthSegments(RoomLineCornerJoin.AxisSpan line, Axis wall, bool crossWalls, List<MeanDepthProfile.Span>? boundary)
     {
+        bool parallel = VectorHelper.IsParallel(line.Direction, wall.Direction);
+        if (!parallel && !crossWalls)
+        {
+            return false;
+        }
+
+        XYZ end = wall.Start + wall.Direction * wall.Length;
+        if (TryClipDepthSegment(line, wall.Start, end, out MeanDepthProfile.Span axisSpan))
+        {
+            if (boundary is null)
+            {
+                return true;
+            }
+
+            boundary.Add(axisSpan);
+        }
+
+        // Any angle: the axis plus the near end face (its thickness); the far face hides behind the wall body.
+        if (!parallel && wall.HalfWidth > 0)
+        {
+            XYZ near = wall.Start.DotProduct(line.ShiftNormal) <= end.DotProduct(line.ShiftNormal) ? wall.Start : end;
+            XYZ side = new XYZ(-wall.Direction.Y, wall.Direction.X, 0) * wall.HalfWidth;
+            if (TryClipDepthSegment(line, near - side, near + side, out MeanDepthProfile.Span endSpan))
+            {
+                if (boundary is null)
+                {
+                    return true;
+                }
+
+                boundary.Add(endSpan);
+            }
+        }
+
+        return false;
+    }
+
+    // Keeps only the part in front of the line (v > ParallelEpsilon), so a wall that reaches the line rises from zero depth there.
+
+    private static bool TryClipDepthSegment(RoomLineCornerJoin.AxisSpan line, XYZ a, XYZ b, out MeanDepthProfile.Span span)
+    {
+        span = default;
         if (!TryProjectSegment(line, a, b, out var projection))
         {
-            return;
+            return false;
         }
 
         (double u1, double u2, double v1, double v2) = projection;
-        if (Math.Max(v1, v2) <= 0)
+        if (Math.Max(v1, v2) <= ParallelEpsilon)
         {
-            return;
+            return false;
         }
 
         double start = Math.Max(line.AlongMin, u1);
@@ -430,10 +473,13 @@ internal static class PlanWallAxes
             finish = Math.Min(finish, u1 - v1 / slope);
         }
 
-        if (finish > start)
+        if (finish - start <= ParallelEpsilon)
         {
-            boundary.Add(new(start, finish, v1 + slope * (start - u1), v1 + slope * (finish - u1)));
+            return false;
         }
+
+        span = new(start, finish, v1 + slope * (start - u1), v1 + slope * (finish - u1));
+        return true;
     }
 
     internal static AxisHit? FindNearestAxisAlongRay(

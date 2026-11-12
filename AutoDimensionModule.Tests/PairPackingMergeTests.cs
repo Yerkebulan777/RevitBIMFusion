@@ -97,14 +97,14 @@ public class PairPackingMergeTests
     [InlineData(false, 1, 2000, 1000, 0, "0")]
     public void MergeProportionUsesPositionBetweenWalls(bool vertical, int side, double lengthMm, double forwardMm, double backwardMm, string expected)
     {
-        using var pairMin = new PairMinScoreScope(lineMin: -100);
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         XYZ direction = vertical ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0);
         XYZ normal = vertical ? new XYZ(side, 0, 0) : new XYZ(0, side, 0);
         PlanWallAxes.Axis Wall(double offsetMm) => new(direction * -10 + normal * UnitManager.MmToFoot(offsetMm), direction, 100, 0);
         PlanWallAxes.Axis[] walls = backwardMm > 0 ? [Wall(forwardMm), Wall(-backwardMm)] : [Wall(forwardMm)];
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
         DimLine first = Line(1, 0, lengthMm / 2) with { Direction = direction, ShiftNormal = normal };
-        DimLine second = Line(2, lengthMm / 2, lengthMm) with { Direction = direction, ShiftNormal = normal };
+        DimLine second = Line(2, lengthMm / 2, lengthMm) with { Direction = direction, ShiftNormal = normal.Negate() };
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
@@ -119,7 +119,7 @@ public class PairPackingMergeTests
     [InlineData(false, 1, true)]
     public void MergeProportionUsesMeanDepthOverWholeLine(bool vertical, int side, bool openHalf)
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         XYZ direction = vertical ? XYZ.BasisY : XYZ.BasisX;
         XYZ normal = vertical ? new XYZ(side, 0, 0) : new XYZ(0, side, 0);
         PlanWallAxes.Axis Wall(double fromMm, double toMm, double depthMm) => new(
@@ -130,7 +130,7 @@ public class PairPackingMergeTests
             : [Wall(0, 1000, 500), Wall(1000, 2000, 1500), Wall(0, 2000, -1618)];
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
         DimLine first = Line(1, 0, 1000) with { Direction = direction, ShiftNormal = normal };
-        DimLine second = Line(2, 1000, 2000) with { Direction = direction, ShiftNormal = normal };
+        DimLine second = Line(2, 1000, 2000) with { Direction = direction, ShiftNormal = normal.Negate() };
 
         DimLineJournal.Lines.Clear();
         Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));

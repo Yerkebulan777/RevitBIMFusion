@@ -39,22 +39,41 @@ public sealed class CollinearityScoreTests
     [InlineData(150, 500, true, 1)]
     [InlineData(825, 0, false, 0)]
     [InlineData(825, 500, false, 0)]
+    [InlineData(-825, 0, false, 0)]
     [InlineData(825, 0, true, 0)]
     [InlineData(1500, -500, false, -1)]
-    public void MergeCollinearityDependsOnlyOnTransverseGapNotAlongGap(double perpGapMm, double alongShiftMm, bool opposing, double expected)
+    [InlineData(1500, 0, true, -1)]
+    [InlineData(2000, 0, false, -1)]
+    public void MergeCollinearityDependsOnlyOnTransverseGapNotAlongGap(double secondY, double alongShiftMm, bool opposing, double expected)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLineJournal.Lines.Clear();
         DimLine first = Line(1, 0, length: 900);
-        DimLine second = Line(2, perpGapMm, sign: opposing ? -1 : 1, length: 900) with
+        DimLine second = Line(2, opposing ? -secondY : secondY, sign: opposing ? -1 : 1, length: 900) with
         {
             AlongMin = Mm(900 + alongShiftMm),
             AlongMax = Mm(1800 + alongShiftMm),
-            PerpOffset = Mm(opposing ? -perpGapMm : perpGapMm),
         };
 
         Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter())));
         Assert.True(LogsCollinearity(expected), string.Join("\n", DimLineJournal.Lines));
+    }
+
+    [Fact]
+    public void MergeRejectionInputsLogTransverseGapWithoutAlongGap()
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: 8.5);
+        DimLineJournal.Lines.Clear();
+        DimLine first = Line(1, 0, length: 900);
+        DimLine second = Line(2, 825, length: 900) with
+        {
+            AlongMin = Mm(1400),
+            AlongMax = Mm(2300),
+        };
+
+        Assert.Equal(2, RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter())).Count);
+        Assert.Contains(DimLineJournal.Lines, text =>
+            text.Contains("pair-score") && text.Contains("Collinearity(perp 825 mm)") && !text.Contains("along gap"));
     }
 
     private static bool LogsCollinearity(double expected) => DimLineJournal.Lines.Any(text =>

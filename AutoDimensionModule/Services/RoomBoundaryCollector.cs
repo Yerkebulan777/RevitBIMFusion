@@ -15,13 +15,11 @@ internal static class RoomBoundaryCollector
         ViewPlan view,
         RoomBoundaryElementProbe.Probe probe,
         double cutElevation,
-        DimStepState[] steps,
         DimLineContext context)
     {
         public readonly ViewPlan View = view;
         public readonly RoomBoundaryElementProbe.Probe Probe = probe;
         public readonly double CutElevation = cutElevation;
-        public readonly DimStepState[] Steps = steps;
         public readonly DimLineContext Context = context;
         public readonly List<DimLine> Chords = new(100);
         public readonly List<DimLine> Finish = new(100);
@@ -58,7 +56,7 @@ internal static class RoomBoundaryCollector
             StoreFreeBoundaryFaces = true,
         };
         var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.RoomSquareMm),
-            hosts.CutElevation, [], context);
+            hosts.CutElevation, context);
         foreach (Room room in GetRoomsOnLevel(view))
         {
             _ = PrepareRoomBoundary(state, room, options);
@@ -83,32 +81,46 @@ internal static class RoomBoundaryCollector
             view,
             new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.RoomSquareMm),
             hosts.CutElevation,
-            steps,
             context);
-        foreach (DimStepState step in steps)
+        DimStepState[] preSmallSteps = [.. steps.Where(static step => step.Enabled && step.Step != DimStep.SmallRoom)];
+        foreach (DimStepState step in preSmallSteps)
         {
             state.ByStep[step.Step] = new List<DimLine>(100);
         }
 
+        bool smallRoomEnabled = steps.Any(static step => step.Enabled && step.Step == DimStep.SmallRoom);
+
         List<RoomShape> shapes = [.. rooms.Select(room => PrepareRoomBoundary(state, room, boundaryOptions))];
+        var preSmallRoom = new List<List<DimLine>>(shapes.Count);
         foreach (RoomShape shape in shapes)
         {
-            CollectOneRoom(state, shape);
+            preSmallRoom.Add(CollectRoomBeforeSmallRoom(state, shape, preSmallSteps));
         }
 
         DimLineJournal.LogStageMessage(DimLineStyles.Finish, $"rooms: {shapes.Count}, bounds: {state.Finish.Count}");
         DimLineJournal.CaptureSnapshot(DimLineStyles.Finish, state.Finish);
-        foreach (DimStepState step in steps)
+        foreach (DimStepState step in preSmallSteps)
         {
-            if (!step.Enabled)
-            {
-                continue;
-            }
-
             DimLineJournal.CaptureSnapshot(DimLineStyles.GetLayerName(step.Step), state.ByStep[step.Step], perimeter);
         }
 
-        return (state.Result, perimeter);
+        (List<List<DimLine>> scoredRooms, List<DimLine> scoredPerimeter) =
+            RoomBoundaryFilter.ScoreAllLines(preSmallRoom, perimeter, context, logToSmallRoom: smallRoomEnabled);
+        if (!smallRoomEnabled)
+        {
+            return ([.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);
+        }
+
+        foreach (List<DimLine> roomLines in scoredRooms)
+        {
+            List<DimLine> filtered = RoomBoundaryFilter.FilterSmallRoomLines(roomLines, context);
+            state.Result.AddRange(filtered);
+        }
+
+        (List<DimLine> finalRooms, List<DimLine> finalPerimeter) =
+            RoomBoundaryFilter.RefreshCrossPlanCrowding(state.Result, scoredPerimeter, context.GapObstacles);
+        DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, finalRooms, finalPerimeter);
+        return (finalRooms, finalPerimeter);
     }
 
     private static List<DimLine> ApplyRoomStage(DimStep step, List<DimLine> lines, CollectState state)
@@ -128,33 +140,25 @@ internal static class RoomBoundaryCollector
                     DimensionThresholds.ContourCollinearPerpMm);
             case DimStep.Offset:
                 return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.ShiftObstacles);
-            case DimStep.SmallRoom:
-                return RoomBoundaryFilter.FilterSmallRoomLines(lines, state.Context);
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты.");
         }
     }
 
-    private static void CollectOneRoom(CollectState state, RoomShape shape)
+    private static List<DimLine> CollectRoomBeforeSmallRoom(CollectState state, RoomShape shape, DimStepState[] preSmallSteps)
     {
         state.Chords.Clear();
         CollectRoomChords(state, shape);
 
         List<DimLine> lines = RoomBoundaryFilter.MergeFinishChords(state.Chords, state.Context);
         state.Finish.AddRange(lines);
-        foreach (DimStepState step in state.Steps)
+        foreach (DimStepState step in preSmallSteps)
         {
-            if (!step.Enabled)
-            {
-                continue;
-            }
-
             lines = ApplyRoomStage(step.Step, lines, state);
-
             state.ByStep[step.Step].AddRange(lines);
         }
 
-        state.Result.AddRange(lines);
+        return lines;
     }
 
     private readonly record struct RoomShape(Room Room, RoomRef Ref, List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)> Loops, int OuterIndex);

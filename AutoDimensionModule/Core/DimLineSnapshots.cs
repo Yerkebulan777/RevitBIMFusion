@@ -152,7 +152,7 @@ internal sealed class DimLineSnapshots
 
         if (line.Score is DimLineScore score)
         {
-            text += " score=" + score;
+            text += " score=" + score.ToCompactString();
         }
 
         if (line.Oppose is { Length: > 0 } oppose)

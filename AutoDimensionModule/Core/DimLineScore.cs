@@ -130,6 +130,20 @@ internal readonly record struct DimLineScore(
         => FormatValue(Total) + " (" + FormatFactors() + (ForMerge ? "" : "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm))
             + (IsCritical ? " crowded " + CrowdedCount : "") + (LineCrossings > 0 ? " crossLines " + LineCrossings : "") + ")";
 
+    /// <summary>Compact single-line score breakdown without non-scored rows or density step.</summary>
+    internal string ToCompactString()
+    {
+        string factors = ForMerge
+            ? "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " md=" + FormatValue(MeanDensity)
+                + " cl=" + FormatValue(Collision) + " p=" + FormatValue(Proportion) + " l=" + FormatValue(Length)
+            : "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " a=" + FormatValue(Area)
+                + " sd=" + FormatValue(StepDensity) + " md=" + FormatValue(MeanDensity) + " cl=" + FormatValue(Collision)
+                + " p=" + FormatValue(Proportion) + " l=" + FormatValue(Length) + " cr=" + FormatValue(Crowding);
+        string extras = (IsCritical ? " crowded=" + CrowdedCount : string.Empty)
+            + (LineCrossings > 0 ? " cross=" + LineCrossings : string.Empty);
+        return FormatValue(Total) + " (" + factors + extras + ")";
+    }
+
     internal string FormatFactors()
         => ForMerge
             ? "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + meanDens=" + FormatValue(MeanDensity) + " + clash=" + FormatValue(Collision)

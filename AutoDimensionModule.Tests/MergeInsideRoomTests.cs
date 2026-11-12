@@ -219,7 +219,7 @@ public sealed class MergeInsideRoomTests
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
 
         DimLine line = Assert.Single(merged);
-        Assert.Equal(160d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
+        Assert.Equal(210d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
     [Fact]
@@ -267,12 +267,17 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void PairWithLineInBandMergesOnItsAxis()
     {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis capWall = new(new XYZ(0, Mm(1000), 0), new XYZ(1, 0, 0), Mm(3000), 0, 2);
 
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall with { HostId = nearWall.HostId + 1000 }], new TraceIds());
-        Assert.Contains(RoomLineMerger.ScoreMergeOptions(first, second, context), line => UnitManager.FootToWholeMm(line.PerpOffset) == 400);
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall with { HostId = nearWall.HostId + 1000 }, capWall with { HostId = 1002 }], new TraceIds());
+        DimLineJournal.Lines.Clear();
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
+        Assert.True(UnitManager.FootToWholeMm(merged.PerpOffset * merged.ShiftNormal.Y) is 280 or 400);
+        Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains(" shift "));
     }
 
     [Fact]

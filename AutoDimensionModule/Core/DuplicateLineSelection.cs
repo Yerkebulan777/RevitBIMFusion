@@ -26,7 +26,7 @@ internal static class DuplicateLineSelection
         IReadOnlyList<PlanWallAxes.Axis> gapWalls,
         ILookup<long, PlanWallAxes.Axis>? ownWalls = null)
     {
-        // Stage 09 sets Crowding only in rooms with a pair pass; every line must compete on the same terms here.
+        // Refresh Crowding and LineCrossings against the combined set entering stage 10.
         List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapWalls);
         DimensionReferenceSelection.Batch selection = Evaluate(
             view, [.. scored.Take(rooms.Count)], [.. scored.Skip(rooms.Count)], cache, hosts, run, prepared, filterEnabled, ownWalls);
