@@ -61,7 +61,7 @@ internal static class LabelClassifier
                 groupLast = groupFirst + 1;
                 if (FitsOnSegment(labels[order[groupFirst]]))
                 {
-                    roles[order[groupFirst]] = new LabelRole(LabelKind.Fit, AlongDirection.None);
+                    roles[order[groupFirst]] = new LabelRole(LabelKind.Fit, AlongDirection.None, GetDirectionTowardCenter(new Span(chainFirst, chainLast), groupFirst));
                     continue;
                 }
 
@@ -107,7 +107,7 @@ internal static class LabelClassifier
                 double after = labels[order[pos + 1]].Length;
                 if (LabelLayoutConfig.IsLineNeighbor(Math.Max(before, after)))
                 {
-                    AlongDirection toward = before == after ? GetDirectionAwayFromCenter(chain, pos)
+                    AlongDirection toward = before == after ? GetLoneDirection(chain, pos)
                         : before > after ? AlongDirection.Negative : AlongDirection.Positive;
                     AlongDirection preferred = ChoosePlacementDirection(labels, order, pos, chain, group, edge, edgeColumn);
                     roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, preferred) { LineDirections = toward };
@@ -161,16 +161,7 @@ internal static class LabelClassifier
             return half != AlongDirection.None ? half : ChooseMiddleLabelDirection(labels, order, pos, chain, edge);
         }
 
-        if (labels[order[pos]].HasRoomAlong)
-        {
-            return labels[order[pos]].RoomAlong;
-        }
-
-        if (labels[order[pos]].Roomless)
-        {
-            return GetDirectionAwayFromCenter(chain, pos);
-        }
-
+        // Lone short: toward the longer neighbour, equal neighbours toward the line centre; the room does not decide the side.
         return ChooseIsolatedLabelDirection(labels, order, pos, chain);
     }
 
@@ -209,7 +200,7 @@ internal static class LabelClassifier
         double after = labels[order[pos + 1]].Length;
         if (Math.Abs(before - after) <= LabelLayoutConfig.GeometryTolerance)
         {
-            return GetDirectionAwayFromCenter(chain, pos);
+            return GetLoneDirection(chain, pos);
         }
 
         return before > after ? AlongDirection.Negative : AlongDirection.Positive;
@@ -240,6 +231,21 @@ internal static class LabelClassifier
 
     private static AlongDirection GetDirectionAwayFromCenter(Span chain, int pos) =>
         chain.GetDirectionFromCenter(pos) == AlongDirection.Negative ? AlongDirection.Negative : AlongDirection.Positive;
+
+    // Row members start away from the row centre; every other label starts toward the line centre (exact centre: positive).
+    private static AlongDirection GetLoneDirection(Span chain, int pos)
+    {
+        AlongDirection toward = GetDirectionTowardCenter(chain, pos);
+        return toward != AlongDirection.None ? toward : AlongDirection.Positive;
+    }
+
+    private static AlongDirection GetDirectionTowardCenter(Span chain, int pos) =>
+        chain.GetDirectionFromCenter(pos) switch
+        {
+            AlongDirection.Negative => AlongDirection.Positive,
+            AlongDirection.Positive => AlongDirection.Negative,
+            _ => AlongDirection.None,
+        };
 
     private static bool HaveSameCharacterCount(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
 

@@ -109,7 +109,7 @@ public sealed class LabelAlongPreferenceTests
     }
 
     [Fact]
-    public void LoneShortBetweenEqualLongLeavesTheChainCenter()
+    public void LoneShortBetweenEqualLongHeadsTowardTheLineCenter()
     {
         LayoutLabel[] chain =
         [
@@ -119,7 +119,7 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 20, 10),
         ];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        var expectedRole = new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Negative) { LineDirections = AlongDirection.Negative };
+        var expectedRole = new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Positive) { LineDirections = AlongDirection.Positive };
         Assert.Equal(expectedRole, roles[1]);
     }
 

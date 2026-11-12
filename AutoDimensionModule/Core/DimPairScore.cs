@@ -6,8 +6,8 @@ internal readonly record struct DimPairScore(
     double Rooms,
     double Shift)
 {
-    private const double CollinearityBestAlongGapMm = 100;
-    private const double CollinearityMaxAlongGapMm = 1500;
+    private const double CollinearityBestPerpGapMm = 150;
+    private const double CollinearityMaxPerpGapMm = 1500;
     private const double BestCenterMm = 1000;
     private const double MaxCenterMm = 10000;
 
@@ -59,8 +59,8 @@ internal readonly record struct DimPairScore(
         return 2 * ((double)shared / fewer) - 1;
     }
 
-    internal static double CollinearityShare(double alongGapMm)
-        => 1 - 2 * DimLineScore.NormalizeRange(alongGapMm, CollinearityBestAlongGapMm, CollinearityMaxAlongGapMm);
+    internal static double CollinearityShare(double perpGapMm)
+        => 1 - 2 * DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestPerpGapMm, CollinearityMaxPerpGapMm);
 
     internal static DimPairScore Calculate(double rooms, double shift)
         => new(rooms, shift);
@@ -74,7 +74,8 @@ internal readonly record struct DimPairScore(
     internal static double DuplicatesShare(IReadOnlyList<FaceDuplicates.Placed> left, IReadOnlyList<FaceDuplicates.Placed> right)
         => left.Count == 0 || right.Count == 0 ? 0 : (2 * FaceDuplicates.Share(left, right)) - 1;
 
-    internal static double ShiftShare(bool opposes) => !opposes ? 1 : -1;
+    internal static double ShiftShare(BoundaryWeight leftWeight, BoundaryWeight rightWeight, bool opposes)
+        => leftWeight != rightWeight ? 0 : opposes ? -1 : 1;
 
     internal static double OverlapShare(double overlap, double shortLength)
         => shortLength <= 0 ? -1 : 2 * DimLineScore.NormalizeRange(overlap, 0, shortLength) - 1;

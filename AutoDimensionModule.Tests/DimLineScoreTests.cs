@@ -210,10 +210,16 @@ public class DimLineScoreTests
     private static DimPairScore Pair(double collinearity = 0) => new DimPairScore(0, 0) with { Collinearity = collinearity };
 
     [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, -1)]
-    public void ShiftShareIsOneForSameDirectionAndZeroForOpposed(bool opposes, double expected) =>
-        Assert.Equal(expected, DimPairScore.ShiftShare(opposes));
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, false, 1)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, true, -1)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Insulation, false, 1)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Insulation, true, -1)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Insulation, false, 0)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Insulation, true, 0)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Auxiliary, false, 0)]
+    [InlineData((int)BoundaryWeight.Auxiliary, (int)BoundaryWeight.RoomHole, true, 0)]
+    public void ShiftShareScoresSameWeightByDirectionAndDifferentWeightsZero(int leftWeight, int rightWeight, bool opposes, double expected) =>
+        Assert.Equal(expected, DimPairScore.ShiftShare((BoundaryWeight)leftWeight, (BoundaryWeight)rightWeight, opposes));
 
     [Theory]
     [InlineData(3000, 3000, 0)]

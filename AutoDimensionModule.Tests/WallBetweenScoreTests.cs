@@ -37,7 +37,7 @@ public sealed class WallBetweenScoreTests
         double saved = DimensionThresholds.MergePairMinScore;
         try
         {
-            DimensionThresholds.MergePairMinScore = 7.5;
+            DimensionThresholds.MergePairMinScore = 6.25;
             DimLineJournal.Lines.Clear();
             PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
             var references = new DimensionReferenceCounter

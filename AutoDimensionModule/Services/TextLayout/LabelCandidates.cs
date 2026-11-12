@@ -16,7 +16,8 @@ internal static class LabelCandidates
                 isLineFallback ? 1 : isPrimaryLine ? -1 : 0,
                 directionFirst ? againstPreferred : 0,
                 row > 0 ? 1 : 0,
-                (int)reach,
+                // Raised slots: preferred direction first, then row by row (steps and sides compete inside a row).
+                row > 0 ? (againstPreferred * 1000) + row : (int)reach,
                 step >= LabelLayoutConfig.MaxAlongSteps ? 1 : 0,
                 directionOverRoom ? (againstPreferred * 2) + outOfRoom : outOfRoom,
                 reach,
@@ -44,10 +45,10 @@ internal static class LabelCandidates
             order = order != 0 ? order : Ring.CompareTo(other.Ring);
             order = order != 0 ? order : FarAlong.CompareTo(other.FarAlong);
             order = order != 0 ? order : RoomTier.CompareTo(other.RoomTier);
+            order = order != 0 ? order : AgainstPreferred.CompareTo(other.AgainstPreferred);
             order = order != 0 ? order : Reach.CompareTo(other.Reach);
             order = order != 0 ? order : OppositeSide.CompareTo(other.OppositeSide);
             order = order != 0 ? order : LineStep.CompareTo(other.LineStep);
-            order = order != 0 ? order : AgainstPreferred.CompareTo(other.AgainstPreferred);
             order = order != 0 ? order : Distance.CompareTo(other.Distance);
             order = order != 0 ? order : LeaderLength.CompareTo(other.LeaderLength);
             return order != 0 ? order : Math.Abs(AlongShift).CompareTo(Math.Abs(other.AlongShift));

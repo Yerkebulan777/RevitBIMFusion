@@ -6,6 +6,33 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelSlotSidePreferenceTests
 {
     [Fact]
+    public void ColumnGoesBeforeOwnRaisedSlotsOnlyInShiftDirection()
+    {
+        LayoutLabel label = RowShortLabel();
+        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
+        List<LabelCandidate> own = [.. LabelCandidates.BuildCandidates(label, role)];
+        LabelCandidate locked = own.First(c => c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
+        LabelCandidate toward = LabelCandidates.CreateColumnCandidate(label, locked, 2);
+        LabelCandidate against = LabelCandidates.CreateColumnCandidate(label, locked with { AlongShift = -locked.AlongShift }, 2);
+
+        List<LabelCandidate> order = [.. LabelBatchLayout.PrioritizeInRoomCandidates([against, toward], own, AlongDirection.Positive)];
+
+        Assert.Equal(toward, order[0]);
+        Assert.True(order.IndexOf(against) > order.IndexOf(locked));
+    }
+
+    [Fact]
+    public void PreferredDirectionRowsComeBeforeReverseDirectionAndNextRow()
+    {
+        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(RowShortLabel(), role);
+        int Index(int row, bool preferred) => slots.ToList().FindIndex(c => c.Row == row && c.Step == 1 && c.Side > 0 && (c.AlongShift > 0) == preferred);
+
+        Assert.True(Index(1, preferred: true) < Index(2, preferred: true));
+        Assert.True(Index(3, preferred: true) < Index(1, preferred: false));
+    }
+
+    [Fact]
     public void NearOppositeSideBeatsFarOwnSide()
     {
         LayoutLabel label = RowShortLabel();
@@ -82,7 +109,8 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.Equal(1, preferredOutside.OutOfRoom);
         Assert.Equal(0, otherInside.OutOfRoom);
         Assert.Equal(preferredOutside.Reach, otherInside.Reach);
-        Assert.Equal(segmentCenterOutsideRoom, LabelCandidates.ComparePreference(preferredOutside, otherInside) < 0);
+        // The shift direction always outranks the room: the reverse across shift comes last.
+        Assert.True(LabelCandidates.ComparePreference(preferredOutside, otherInside) < 0);
     }
 
     [Theory]

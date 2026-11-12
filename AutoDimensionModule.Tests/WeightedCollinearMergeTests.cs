@@ -93,6 +93,46 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());
         Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, BoundaryWeight.Insulation), Line(2, BoundaryWeight.Insulation, offsetMm)], context).Count);
     }
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, false, false, "Shift=1")]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, false, false, "Shift=-1")]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, false, true, "Shift=1")]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, true, false, "Shift=1")]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, false, false, "Shift=0")]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, false, false, "Shift=0")]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Insulation, -1, false, false, "Shift=0")]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, false, true, "Shift=0")]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, true, false, "Shift=0")]
+    public void MixedWeightPairGetsZeroShiftScoreRegardlessOfNormalDirection(int leftWeight, int rightWeight, int secondNormal, bool firstNoShift, bool secondNoShift, string expectedShift)
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine first = Line(1, (BoundaryWeight)leftWeight) with { NoShift = firstNoShift };
+        DimLine second = Line(2, (BoundaryWeight)rightWeight, normal: secondNormal) with { NoShift = secondNoShift };
+
+        Assert.Single(Merge(first, second));
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + " + expectedShift + " + "));
+    }
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, 3.0, 1)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, 3.0, 2)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, 2.0, 2)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, 2.0, 1)]
+    public void MixedWeightZeroShiftAffectsPairScoreThreshold(int leftWeight, int rightWeight, int secondNormal, double pairMinScore, int expectedCount)
+    {
+        DimensionThresholds.MergePairMinScore = pairMinScore;
+        DimLineJournal.Lines.Clear();
+        DimLine first = Line(1, (BoundaryWeight)leftWeight);
+        DimLine second = Line(2, (BoundaryWeight)rightWeight, normal: secondNormal);
+
+        Assert.Equal(expectedCount, Merge(first, second).Count);
+        if (expectedCount == 2 && leftWeight != rightWeight)
+        {
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + Shift=0 + ") && text.Contains("weights=Insulation/Brickwork"));
+        }
+    }
+
     private static List<DimLine> Merge(DimLine first, DimLine second)
         => RoomLineMerger.MergeAcrossRooms([first, second], new(new View(), new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) }, [], [], new TraceIds()));
 

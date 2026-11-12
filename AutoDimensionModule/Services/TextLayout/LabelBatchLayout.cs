@@ -1061,27 +1061,34 @@ internal static partial class LabelBatchLayout
         IEnumerable<LabelCandidate> own = batch.Candidates[i] ?? LabelCandidates.EnumerateCandidates(label, batch.Roles[i], cache ? batch.Created[i] : null);
         IEnumerable<LabelCandidate> candidates = LabelClassifier.FitsOnSegment(label)
             ? own
-            : PrioritizeInRoomCandidates(EnumerateColumnCandidates(batch, i), own);
+            : PrioritizeInRoomCandidates(EnumerateColumnCandidates(batch, i), own, batch.Roles[i].AlongPreference);
         foreach (LabelCandidate candidate in candidates)
         {
             yield return candidate;
         }
     }
 
-    internal static IEnumerable<LabelCandidate> PrioritizeInRoomCandidates(List<LabelCandidate> column, IEnumerable<LabelCandidate> own)
+    internal static IEnumerable<LabelCandidate> PrioritizeInRoomCandidates(List<LabelCandidate> column, IEnumerable<LabelCandidate> own, AlongDirection preferred = AlongDirection.None)
     {
         // Only the row right above the stack outranks own slots; a blocked column must not push the label to a far row.
+        // It goes before the first own across shift (line slots stay first) and only in the direction of the shift.
         int nextRow = column.Count == 0 ? 0 : column.Min(candidate => candidate.Row);
-        List<LabelCandidate> near = [.. column.Where(candidate => candidate.Row == nextRow)];
-        List<LabelCandidate> far = [.. column.Where(candidate => candidate.Row != nextRow)];
-        foreach (LabelCandidate candidate in EnumerateColumnCandidatesByRoom(near, outside: false))
-        {
-            yield return candidate;
-        }
-
+        bool IsNear(LabelCandidate candidate) => candidate.Row == nextRow && IsInShiftDirection(candidate, preferred);
+        List<LabelCandidate> near = [.. column.Where(IsNear)];
+        List<LabelCandidate> far = [.. column.Where(candidate => !IsNear(candidate))];
+        bool leadDone = false;
         bool outside = false;
         foreach (LabelCandidate candidate in own)
         {
+            if (!leadDone && (candidate.Row > 0 || candidate.OutOfRoom != 0))
+            {
+                leadDone = true;
+                foreach (LabelCandidate lead in EnumerateColumnCandidatesByRoom(near, outside: false))
+                {
+                    yield return lead;
+                }
+            }
+
             if (!outside && candidate.OutOfRoom != 0)
             {
                 outside = true;
@@ -1094,6 +1101,14 @@ internal static partial class LabelBatchLayout
             yield return candidate;
         }
 
+        if (!leadDone)
+        {
+            foreach (LabelCandidate lead in EnumerateColumnCandidatesByRoom(near, outside: false))
+            {
+                yield return lead;
+            }
+        }
+
         if (!outside)
         {
             foreach (LabelCandidate stacked in EnumerateRestOfColumn(near, far))
@@ -1102,6 +1117,11 @@ internal static partial class LabelBatchLayout
             }
         }
     }
+
+    private static bool IsInShiftDirection(LabelCandidate candidate, AlongDirection preferred) =>
+        preferred is not (AlongDirection.Negative or AlongDirection.Positive)
+        || Math.Abs(candidate.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+        || (candidate.AlongShift < 0) == (preferred == AlongDirection.Negative);
 
     private static IEnumerable<LabelCandidate> EnumerateRestOfColumn(List<LabelCandidate> near, List<LabelCandidate> far) =>
         EnumerateColumnCandidatesByRoom(far, outside: false)
