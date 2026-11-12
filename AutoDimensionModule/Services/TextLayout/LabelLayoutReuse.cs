@@ -8,6 +8,17 @@ internal static class LabelLayoutReuse
 
     internal sealed record Actual(IReadOnlyList<LayoutLabel> Labels, IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles, int CreatedChains, Func<(ChainFact[] Chains, int Unread)> ReadMeasurements, Func<IEnumerable<int?>> ReadLabelTraceIds);
 
+    internal static (LabelLayoutResult Layout, bool Reused, bool? InputsMatch) Resolve(Forecast? forecast, Actual actual, Func<bool?, LabelLayoutResult> solve)
+    {
+        if (forecast is not null)
+        {
+            (LabelLayoutResult? layout, bool inputsMatch) = TryReuseForecast(forecast, actual);
+            return layout is not null ? (layout, true, inputsMatch) : (solve(inputsMatch), false, inputsMatch);
+        }
+
+        return (solve(null), false, null);
+    }
+
     internal static (LabelLayoutResult? Layout, bool InputsMatch) TryReuseForecast(Forecast forecast, Actual actual)
     {
         LabelLayoutResult? reused = TryReuse(forecast.Labels, forecast.Obstacles, forecast.Result, actual.Labels, actual.Obstacles);

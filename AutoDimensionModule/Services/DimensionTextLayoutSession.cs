@@ -182,25 +182,28 @@ internal sealed class DimensionTextLayoutSession(
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
-        if (_forecast?.Layout is { } forecast)
+        var actual = new LabelLayoutReuse.Actual(labels, obstacles, _created.Count, ReadAcceptedMeasurements, ReadLabelTraceIds);
+        var resolved = LabelLayoutReuse.Resolve(_forecast?.Layout, actual, inputsMatch =>
         {
-            var actual = new LabelLayoutReuse.Actual(labels, obstacles, _created.Count, ReadAcceptedMeasurements, ReadLabelTraceIds);
-            var attempt = LabelLayoutReuse.TryReuseForecast(forecast, actual);
-            if (attempt.Layout is { } reused)
+            if (inputsMatch is bool matches)
             {
-                _solveCost = "reused forecast";
-                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), "Text layout: reused verified forecast.", null);
-                return reused;
+                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession),
+                    matches ? "Text layout: forecast references changed; recalculating."
+                        : "Text layout: forecast inputs changed; recalculating.", null);
             }
 
-            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession),
-                attempt.InputsMatch ? "Text layout: forecast references changed; recalculating."
-                    : "Text layout: forecast inputs changed; recalculating.", null);
+            (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
+            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, chainLines: _chainLines);
+            _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
+            return result;
+        });
+        if (resolved.Reused)
+        {
+            _solveCost = "reused forecast";
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), "Text layout: reused verified forecast.", null);
         }
-        (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
-        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, chainLines: _chainLines);
-        _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
-        return result;
+
+        return resolved.Layout;
     }
 
     private IEnumerable<int?> ReadLabelTraceIds()

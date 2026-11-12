@@ -229,8 +229,7 @@ internal static class DimensionPlacement
         }
 
         // Audit stays on plan.Pieces: deliberate drops must not roll the view back.
-        ChainFact[] retained = [.. plan.Pieces.Select(piece => facts[piece.Chain] with { Witnesses = [.. piece.References.Select(index => facts[piece.Chain].Witnesses[index])] })];
-        PlanVerification.Measurements audit = PlanVerification.VerifyMeasurements(facts, retained, unread: 0);
+        (ChainFact[] retained, PlanVerification.Measurements audit) = plan.Audit(facts);
         int requiredBefore = PlanCoverage.CollectMeasuredPairs(facts).Count;
         int requiredAfter = PlanCoverage.CollectMeasuredPairs(retained).Count;
         string message = $"Segments: removed {plan.RemovedSegments}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, dropped short {droppedShort}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";

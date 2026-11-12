@@ -16,6 +16,15 @@ internal static class ReferenceLedger
     internal sealed record SegmentPlan(LedgerPiece[] Pieces, (int Chain, int Other, string Reason)[] Issues, int RemovedSegments)
     {
         internal int QualityEvaluations { get; init; }
+
+        internal (ChainFact[] Retained, PlanVerification.Measurements Measurements) Audit(ChainFact[] original)
+        {
+            ChainFact[] retained = [.. Pieces.Select(piece => original[piece.Chain] with
+            {
+                Witnesses = [.. piece.References.Select(index => original[piece.Chain].Witnesses[index])],
+            })];
+            return (retained, PlanVerification.VerifyMeasurements(original, retained, unread: 0));
+        }
     }
 
     private sealed record SegmentStar(int Piece, (int Chain, int Edge) Owner, (int Chain, int Edge)[] Members, double Score, double Normal, bool Preferred, bool Disputed, bool Conflicting, string Key);
