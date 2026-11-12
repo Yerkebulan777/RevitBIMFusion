@@ -14,7 +14,9 @@ public sealed class DimensionReferenceSelectionTests
     [InlineData(-3000, 0, true)]
     [InlineData(3001, 0, false)]
     [InlineData(-3001, 0, false)]
-    [InlineData(0, 3699, true)]
+    [InlineData(0, 3499, true)]
+    [InlineData(0, 3500, false)]
+    [InlineData(0, 3699, false)]
     [InlineData(0, 3700, false)]
     [InlineData(0, 3969, false)]
     [InlineData(0, 3996, false)]
@@ -68,7 +70,8 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Empty(decisions[0].References.ExcludedFaces);
         Assert.Equal(2, decisions[0].References.Selected.Faces.Count);
-        Assert.Equal(0, decisions[0].Line.DuplicateFaces);
+        // Neighbouring lines (3000 mm) share one host face: a host duplicate; beyond that they are not neighbours.
+        Assert.Equal(gapMm == 3000 ? 1 : 0, decisions[0].Line.DuplicateFaces);
     }
 
     [Fact]
@@ -136,8 +139,9 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(1000, decisions[0].Line.Score!.Value.DensityStepMm);
         Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
-        Assert.All(decisions, decision => Assert.Equal(0, decision.Line.DuplicateFaces));
-        Assert.Empty(decisions[0].Line.DuplicateWith);
+        // The shared face is the same host at the same position: one host duplicate is enough for the diagnostics.
+        Assert.All(decisions, decision => Assert.Equal(1, decision.Line.DuplicateFaces));
+        Assert.Equal([2], decisions[0].Line.DuplicateWith);
     }
 
     [Theory]
@@ -248,12 +252,14 @@ public sealed class DimensionReferenceSelectionTests
             TraceId = 1,
             Score = new DimLineScore(0, 0, 0, 0, 0),
         };
-        var extra = Candidate("extra", 2, 3000) with { Pick = new DimensionFacePick(100, 1000, 3000, 2, IsGrid: extraIsGrid) };
+        // Hosts differ between lines, so only geometric duplicates count (one is never enough).
+        var extra2 = Candidate("extra", 2, 3000) with { Pick = new DimensionFacePick(100, 1000, 3000, 2, IsGrid: extraIsGrid) };
+        var extra3 = Candidate("extra", 3, 3000) with { Pick = new DimensionFacePick(100, 1000, 3000, 3, IsGrid: extraIsGrid) };
         DimensionReferenceSelection.Input[] inputs =
         [
             new(line, [1], [Candidate("a", 1, 0), Candidate("b", 1, 1000)]),
-            new(line with { TraceId = 2 }, [1, 2], [Candidate("a", 1, 0), Candidate("x", 1, 2000), extra]),
-            new(line with { TraceId = 3 }, [1, 2], [Candidate("b", 1, 1000), Candidate("y", 1, 4000), extra]),
+            new(line with { TraceId = 2 }, [11, 2], [Candidate("a", 11, 0), Candidate("x", 11, 2000), extra2]),
+            new(line with { TraceId = 3 }, [12, 3], [Candidate("b", 12, 1000), Candidate("y", 12, 4000), extra3]),
         ];
 
         var result = DimensionReferenceSelection.EvaluateLineCandidates(inputs);
@@ -316,6 +322,31 @@ public sealed class DimensionReferenceSelectionTests
         Assert.True(batch.Lines[0].Removal!.Value.Similar);
         Assert.Equal(filterEnabled, batch.Lines[1].Line.Adopted.ContainsKey(3));
         Assert.Equal(filterEnabled ? new[] { 10 } : [20, 10], batch.Rooms.Select(line => line.TraceId));
+    }
+
+    [Theory]
+    [InlineData(1900, 1915)]
+    [InlineData(1590, 1600)]
+    public void WinnerIsStretchedOnlyToCoverTakenFaceBeyondItsEnd(double faceMm, double expectedEndMm)
+    {
+        var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, RevitUtils.Helpers.UnitManager.MmToFoot(2000), 0, [])
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var winner = loser with { TraceId = 10, AlongMax = RevitUtils.Helpers.UnitManager.MmToFoot(1600), Score = new DimLineScore(1, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, faceMm, host: WitnessHost.Crossing)]),
+            new(winner, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 2, filterEnabled: true);
+
+        Assert.NotNull(batch.Lines[0].Removal);
+        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(3));
+        Assert.Equal(expectedEndMm, RevitUtils.Helpers.UnitManager.FootToMm(batch.Lines[1].Line.AlongMax), 3);
+        Assert.Equal(0, batch.Lines[1].Line.AlongMin);
     }
 
     [Theory]

@@ -6,13 +6,13 @@ namespace AutoDimensionModule.Tests;
 
 public class FaceDuplicatesTests
 {
-    // Грани одного элемента: дубль решает только расстояние.
+    // Геометрический дубль: решает только расстояние вдоль оси.
     internal static FaceDuplicates.Placed[] At(params double[] mm) => [.. mm.Select(static x => new FaceDuplicates.Placed(x, default))];
 
     [Theory]
-    [InlineData(14, 1)]
-    [InlineData(15, 0)]
-    public void FaceCloserThanFifteenMillimetresIsDuplicate(double shiftMm, int faces)
+    [InlineData(50, 1)]
+    [InlineData(50.01, 0)]
+    public void FaceWithinFiftyMillimetresIsDuplicate(double shiftMm, int faces)
         => Assert.Equal((faces, 0), FaceDuplicates.Count(At(1000), At(1000 + shiftMm)));
 
     [Fact]
@@ -58,15 +58,27 @@ public class FaceDuplicatesTests
     [InlineData(1, 3, 2, 3, false, 0)]
     [InlineData(1, 4, 2, 4, false, 1)]
     [InlineData(1, 4, 2, 5, true, 1)]
-    [InlineData(1, 3, 2, 4, false, 0)]
-    [InlineData(1, 3, 2, 5, true, 0)]
-    // Вес: 3 Brickwork, 4 Auxiliary, 5 Invisible; ось Grid считается Auxiliary.
-    public void DuplicateNeedsSameElementOrBothAuxiliary(long leftHost, int leftWeight, long rightHost, int rightWeight, bool rightIsGrid, int faces)
+    [InlineData(1, 3, 2, 4, false, 1)]
+    [InlineData(1, 3, 2, 5, true, 1)]
+    [InlineData(1, 2, 1, 3, false, 1)]
+    // Вес: 2 RoomHole, 3 Brickwork, 4 Auxiliary, 5 Invisible; ось Grid считается Auxiliary.
+    // Одинаковый вес выше Auxiliary сравнивается по Id хоста; разный вес, Auxiliary (и Grid) — геометрически.
+    public void StrongHostIsComparedByIdAndAuxiliaryGeometrically(long leftHost, int leftWeight, long rightHost, int rightWeight, bool rightIsGrid, int faces)
     {
         WitnessFact left = new(1000, -100, 100, leftHost, WitnessHost.Crossing) { Weight = (BoundaryWeight)leftWeight };
         WitnessFact right = new(1010, -100, 100, rightHost, rightIsGrid ? WitnessHost.Grid : WitnessHost.Crossing) { Weight = (BoundaryWeight)rightWeight };
 
         Assert.Equal((faces, 0), FaceDuplicates.Count([left], [right]));
+    }
+
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(30.01, 0)]
+    public void SameStrongHostIsDuplicateWithinThirtyMillimetres(double shiftMm, int faces)
+    {
+        FaceDuplicates.Placed[] left = [new(1000, new(1, BoundaryWeight.Brickwork))];
+        FaceDuplicates.Placed[] right = [new(1000 + shiftMm, new(1, BoundaryWeight.Brickwork))];
+        Assert.Equal((faces, 0), FaceDuplicates.Count(left, right));
     }
 
     [Fact]

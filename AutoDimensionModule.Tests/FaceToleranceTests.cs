@@ -9,10 +9,10 @@ namespace AutoDimensionModule.Tests;
 public sealed class FaceToleranceTests
 {
     [Theory]
-    [InlineData(14, 1)]
-    [InlineData(15, 0)]
-    [InlineData(16, 0)]
-    public void DuplicateFacesUseFifteenMillimetres(double distance, int expected)
+    [InlineData(49, 1)]
+    [InlineData(50, 1)]
+    [InlineData(51, 0)]
+    public void DuplicateFacesUseFiftyMillimetres(double distance, int expected)
     {
         FaceDuplicates.Placed[] first = [new(0, default)];
         FaceDuplicates.Placed[] second = [new(distance, default)];

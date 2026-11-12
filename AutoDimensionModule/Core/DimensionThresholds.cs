@@ -32,6 +32,11 @@ internal static class DimensionThresholds
 
     public const double FaceMatchMm = 15.0;
 
+    // Duplicate lines: faces of two lines are a geometric duplicate within FaceGeometryMm (position only, any Id)
+    // and a host duplicate within FaceHostMm (same wall host Id).
+    public const double FaceGeometryMm = 50.0;
+    public const double FaceHostMm = 30.0;
+
     public const double CornerJoinMm = 30.0;
     public const int MinAlongDepthProbeCount = 3;
     public static double ElementSearchMm { get; set; } = 150.0;
@@ -146,7 +151,7 @@ internal static class DimensionThresholds
     public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
 
     public static double DimLineScoreTieShare { get; set; } = 0.05;
-    public const double MinimumDuplicateLineOverlapMm = 300;
+    public const double MinimumDuplicateLineOverlapMm = 500;
     public static double DuplicateLineMinOverlapMm { get; set; } = MinimumDuplicateLineOverlapMm;
 
     public static double SimilarLineLengthMm { get; set; } = 500;

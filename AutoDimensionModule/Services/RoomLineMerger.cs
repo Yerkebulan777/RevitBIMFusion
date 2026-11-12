@@ -865,7 +865,7 @@ internal static class RoomLineMerger
         => "#" + left.TraceId + " [" + DimLineSnapshots.FormatRoomIds(left) + "] vs #" + right.TraceId + " [" + DimLineSnapshots.FormatRoomIds(right) + "], shared=" + SharesRoom(left, right);
 
     // Позиции граней line вдоль оси frame, мм, по возрастанию; проекция та же, что у DimLine.ProjectInto.
-    // Линия без владельцев граней даёт default: её грани сравниваются только по расстоянию (FaceDuplicates.CanPair).
+    // Линия без владельцев граней даёт default: её грани сравниваются только по расстоянию (FaceDuplicateRule.IsDuplicate).
     private static FaceDuplicates.Placed[] ReferencePlaced(DimLine line, DimLine frame)
     {
         bool owned = line.ReferenceOwners.Count == line.ReferenceAlongFt.Count;

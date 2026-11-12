@@ -10,16 +10,16 @@ namespace AutoDimensionModule.Tests;
 public sealed class DuplicateLineGeometryTests
 {
     [Theory]
-    [InlineData(299, 0, false)]
-    [InlineData(300, 0, true)]
-    [InlineData(301, 0, true)]
-    [InlineData(500, 15, true)]
-    [InlineData(500, -15, true)]
-    [InlineData(500, 15.01, false)]
+    [InlineData(499, 0, false)]
+    [InlineData(500, 0, true)]
+    [InlineData(501, 0, true)]
+    [InlineData(500, 50, true)]
+    [InlineData(500, -50, true)]
+    [InlineData(500, 50.01, false)]
     public void GeometryControlsPartnersAndWinner(double overlap, double delta, bool expected)
     {
-        var first = Line(1, 1, overlap, 0, [0, 500]);
-        var second = Line(2, 2, overlap, 1400, [delta, 500 + delta]);
+        var first = Line(1, 1, overlap, 0, [0, 500], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, overlap, 1400, [delta, 500 + delta], BoundaryWeight.Brickwork);
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
         Assert.Equal(expected, result[0].Partners.Length == 1);
         Assert.Equal(expected, result[0].Removal is not null);
@@ -27,27 +27,27 @@ public sealed class DuplicateLineGeometryTests
     }
 
     [Fact]
-    public void SimilarLinesWithThreeHundredMillimetresOverlapCanBeRemoved()
+    public void SimilarLinesWithFiveHundredMillimetresOverlapCanBeRemoved()
     {
-        var first = Line(1, 1, 300, 0, [0, 200]);
-        var second = Line(2, 2, 300, 1400, [0, 200, 250]);
+        var first = Line(1, 1, 500, 0, [0, 200]);
+        var second = Line(2, 2, 500, 1400, [0, 200, 250]);
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
         Assert.NotNull(result[0].Removal);
     }
 
     [Fact]
-    public void OverlapSettingRequiresAtLeastThreeHundredMillimetres()
+    public void OverlapSettingRequiresAtLeastFiveHundredMillimetres()
     {
         ThresholdInfo info = DimensionSettingsCatalog.Items.Single(item => item.Name == nameof(DimensionThresholds.DuplicateLineMinOverlapMm));
-        Assert.False(info.TryParse("299", out _));
-        Assert.True(info.TryParse("300", out _));
+        Assert.False(info.TryParse("499", out _));
+        Assert.True(info.TryParse("500", out _));
     }
 
     [Fact]
     public void OneFaceCannotMatchTwoFaces()
     {
-        var first = Line(1, 1, 500, 0, [0, 10]);
-        var second = Line(2, 2, 500, 1400, [5, 500]);
+        var first = Line(1, 1, 500, 0, [0, 10], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, 500, 1400, [5, 500], BoundaryWeight.Brickwork);
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
         Assert.All(result, item => Assert.Empty(item.Partners));
     }
@@ -65,10 +65,34 @@ public sealed class DuplicateLineGeometryTests
     [Fact]
     public void SameReferencesDoNotOverrideGeometricDistance()
     {
-        var first = Line(1, 1, 1000, 0, [0, 500]);
-        var second = Line(2, 2, 1000, 1400, [100, 600]) with { Faces = first.Faces };
+        var first = Line(1, 1, 1000, 0, [0, 500], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, 1000, 1400, [100, 600], BoundaryWeight.Brickwork) with { Faces = first.Faces };
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
         Assert.All(result, item => Assert.Empty(item.Partners));
+    }
+
+    [Theory]
+    [InlineData(30, 7, true)]
+    [InlineData(30.01, 7, false)]
+    [InlineData(0, 8, false)]
+    public void OneFaceOfTheSameHostWithinThirtyMillimetresIsEnough(double secondFace, long secondHost, bool expected)
+    {
+        var first = Line(1, 1, 1000, 0, [0, 500]) with { FaceHostIds = [7, 5] };
+        var second = Line(2, 2, 1400, 1100, [secondFace, 1300]) with { FaceHostIds = [secondHost, 6] };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.Equal(expected, result[0].Removal is not null);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void HostDuplicatesAreMatchedBeforeGeometricOnes()
+    {
+        // Geometry alone would pair 0 with 10 (hosts 7 and 8) and leave the host-8 face at 20 unpaired.
+        var first = Line(1, 1, 1000, 0, [0, 20]) with { FaceHostIds = [7, 8] };
+        var second = Line(2, 2, 1400, 1100, [10, 1300]) with { FaceHostIds = [8, 6] };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[0].Removal);
+        Assert.Null(result[1].Removal);
     }
 
     [Fact]
@@ -284,9 +308,10 @@ public sealed class DuplicateLineGeometryTests
         Assert.Null(result[1].Removal);
     }
 
-    private static DuplicateLineFilter.Candidate Line(int trace, double score, double length, double offset, double[] faces)
+    private static DuplicateLineFilter.Candidate Line(int trace, double score, double length, double offset, double[] faces, BoundaryWeight weight = BoundaryWeight.RoomHole)
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(length), UnitManager.MmToFoot(offset), []) { Weight = BoundaryWeight.RoomHole };
-        return new([trace], [.. faces.Select((_, i) => trace + ":" + i)], score, trace, line) { FaceAlongMm = faces };
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(length), UnitManager.MmToFoot(offset), []) { Weight = weight };
+        // Non-RoomHole lines are related only through a shared element, so the face rule is tested without the RoomHole twin rule.
+        return new(weight == BoundaryWeight.RoomHole ? [trace] : [trace, 100], [.. faces.Select((_, i) => trace + ":" + i)], score, trace, line) { FaceAlongMm = faces };
     }
 }

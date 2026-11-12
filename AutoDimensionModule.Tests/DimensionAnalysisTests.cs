@@ -9,11 +9,11 @@ public class DimensionAnalysisTests
     private const long CommonWall = 10;
 
     [Fact]
-    public void DistantChainsOrFacesThirtyMillimetresAlongAreNotDuplicates()
+    public void DistantChainsOrFacesSixtyMillimetresAlongAreNotDuplicates()
     {
         ChainFact near = Horizontal(1, -500, Labels(1, 500), Jamb(1000), Jamb(2000));
         ChainFact far = Horizontal(2, 9500, Labels(1, 500), Jamb(1000), Jamb(2000));
-        ChainFact otherWall = Horizontal(3, 500, Labels(1, 500), Witness(1030, -100, 100, 99, WitnessHost.Along), Witness(2030, -100, 100, 99, WitnessHost.Along));
+        ChainFact otherWall = Horizontal(3, 500, Labels(1, 500), Witness(1060, -100, 100, 99, WitnessHost.Along), Witness(2060, -100, 100, 99, WitnessHost.Along));
 
         ChainFact[] chains = [near, far, otherWall];
 

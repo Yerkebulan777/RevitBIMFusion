@@ -57,7 +57,7 @@ internal static class DimensionReferenceSelection
 
     // Faces are collected again from the line's Ids after plan stages 11–12, so the winner takes the hosts of the faces it lacks.
     // A wall along the line is not taken: it would count as the winner's own wall.
-    // shortcut: a taken face beyond the winner's span (ends differ by up to 500 mm) is lost with the loser, re-check on the winner's segment if measurements go missing.
+    // A taken face beyond the winner's span (ends differ by up to 500 mm) would be lost, so the winner is stretched to cover it.
     private static void GiveLoserFacesToWinners(IReadOnlyList<Input> inputs, LineDecision[] lines)
     {
         for (int loser = 0; loser < lines.Length; loser++)
@@ -69,13 +69,38 @@ internal static class DimensionReferenceSelection
 
             int winner = removal.CoveringLines[0];
             HashSet<string> held = [.. SelectedFaces(winner).Select(static face => face.Key)];
-            DimLine taken = lines[winner].Line.WithAdopted(
-                SelectedFaces(loser).Where(face => face.Host != WitnessHost.Along && !held.Contains(face.Key)).Select(static face => ElementIdHelper.Create(face.RawId)),
-                "dup");
-            lines[winner] = lines[winner] with { Line = taken };
+            // A face at the position of a winner's face (geometric twin, any Id) is a duplicate, not a new face: it is not taken,
+            // the same as CanAdoptTransferredFaces does not measure it.
+            double[] heldMm = lines[winner].Line.ProjectFacePositionsMm([.. SelectedFaces(winner).Select(static face => face.AlongMm)], lines[winner].Line.Direction);
+            Face[] candidates = [.. SelectedFaces(loser).Where(face => face.Host != WitnessHost.Along && !held.Contains(face.Key))];
+            double[] candidateMm = lines[loser].Line.ProjectFacePositionsMm([.. candidates.Select(static face => face.AlongMm)], lines[winner].Line.Direction);
+            Face[] takenFaces = [.. candidates.Where((_, index) => !heldMm.Any(mm => FaceDuplicateRule.IsGeometric(mm - candidateMm[index])))];
+            DimLine stretched = lines[winner].Line.WithAdopted(takenFaces.Select(static face => ElementIdHelper.Create(face.RawId)), "dup");
+            double[] takenAlongMm = lines[loser].Line.ProjectFacePositionsMm([.. takenFaces.Select(static face => face.AlongMm)], stretched.Direction);
+            lines[winner] = lines[winner] with { Line = StretchToCover(stretched, takenAlongMm) };
         }
 
         IEnumerable<Face> SelectedFaces(int line) => lines[line].References.Selected.Faces.Select(index => inputs[line].Faces[index]);
+    }
+
+    // Positions are absolute along the line's axis. A face inside the span needs no stretch; the margin makes the segment cross the face plane.
+    private static DimLine StretchToCover(DimLine line, IEnumerable<double> alongMm)
+    {
+        double margin = UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm);
+        foreach (double mm in alongMm)
+        {
+            double along = UnitManager.MmToFoot(mm);
+            if (along < line.AlongMin)
+            {
+                line = line with { AlongMin = along - margin };
+            }
+            else if (along > line.AlongMax)
+            {
+                line = line with { AlongMax = along + margin };
+            }
+        }
+
+        return line;
     }
 
     // Grid is not a shared face here; one entry per key keeps keys and positions parallel.
@@ -94,6 +119,7 @@ internal static class DimensionReferenceSelection
         var originalIds = new long[inputs.Count][];
         var originalFaces = new string[inputs.Count][];
         var originalAlong = new double[inputs.Count][];
+        var originalHostIds = new long[inputs.Count][];
         for (int i = 0; i < inputs.Count; i++)
         {
             Input input = inputs[i];
@@ -118,12 +144,13 @@ internal static class DimensionReferenceSelection
             Face[] original = DistinctFaces(input, reference.Original.Faces);
             originalFaces[i] = [.. original.Select(static face => face.Key)];
             originalAlong[i] = [.. original.Select(static face => face.AlongMm)];
+            originalHostIds[i] = [.. original.Select(static face => face.RawId)];
         }
 
         DuplicateLineFilter.CandidateDecision[]? decisions = selectDuplicates ? DuplicateLineFilter.SelectSurvivingLines(candidates, wallAxes) : null;
         DimLine[] lines = [.. inputs.Select(static input => input.Line)];
         var diagnostics = DuplicateLineFilter.CountGeometricDuplicates([.. Enumerable.Range(0, inputs.Count).Select(i =>
-            new DuplicateLineFilter.Candidate(originalIds[i], originalFaces[i], scores[i].Total, lines[i].TraceId, lines[i]) { FaceAlongMm = originalAlong[i] })]);
+            new DuplicateLineFilter.Candidate(originalIds[i], originalFaces[i], scores[i].Total, lines[i].TraceId, lines[i]) { FaceAlongMm = originalAlong[i], FaceHostIds = originalHostIds[i] })]);
         var result = new LineDecision[inputs.Count];
         for (int i = 0; i < inputs.Count; i++)
         {

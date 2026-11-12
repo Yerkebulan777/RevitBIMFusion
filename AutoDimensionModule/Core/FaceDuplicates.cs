@@ -97,40 +97,34 @@ internal static class FaceDuplicates
         }
     }
 
-    // Элемент и вес грани (Grid = Auxiliary): по ним решается, может ли пара граней быть дублем.
+    // Элемент и вес грани (Grid = Auxiliary).
     internal readonly record struct Owner(long HostId, BoundaryWeight Weight);
 
     // Грань с позицией вдоль общей оси, мм.
     internal readonly record struct Placed(double Mm, Owner Owner);
 
-    // Дубль — грани одного элемента или обе Auxiliary; грани разных элементов с другим весом не дубль.
-    // Неизвестный владелец (default) может быть дублем любой грани: так считаются линии без данных о гранях.
-    internal static bool CanPair(Owner first, Owner second) => first == default || second == default
-        || first.HostId == second.HostId
-        || (first.Weight == BoundaryWeight.Auxiliary && second.Weight == BoundaryWeight.Auxiliary);
-
-    private static bool CanPair(WitnessFact first, WitnessFact second) => CanPair(OwnerOf(first), OwnerOf(second));
-
-    private static bool CanPair(Placed first, Placed second) => CanPair(first.Owner, second.Owner);
-
-    private static Owner OwnerOf(WitnessFact witness) => new(witness.HostId, witness.EffectiveWeight);
+    private static Placed PlaceOf(WitnessFact witness) => new(witness.AlongMm, new Owner(witness.HostId, witness.EffectiveWeight));
 
     internal static int FindMatch(IReadOnlyList<WitnessFact> chain, int face, IReadOnlyList<WitnessFact> other)
-        => FindMatch(chain, face, other, static witness => witness.AlongMm, CanPair);
+        => FindMatch(chain, face, other, PlaceOf);
 
-    // Ближайшая к anchor грань, которая может быть его дублем, строго ближе FaceMatchMm вдоль; -1, если такой нет.
-    // canPair симметричен, поэтому порядок аргументов не важен.
-    private static int FindNearest<T>(IReadOnlyList<T> faces, Func<T, double> alongMm, T anchor, Func<T, T, bool> canPair)
+    // Дубль anchor по FaceDuplicateRule.IsDuplicate (хост ±30 мм или геометрия ±50 мм в зависимости от веса); -1, если такого нет.
+    // Из подходящих выбирается хост с высшим приоритетом веса (меньшее значение BoundaryWeight), при равенстве — ближайший.
+    private static int FindNearest<T>(IReadOnlyList<T> faces, Func<T, Placed> place, T anchor)
     {
-        double atMm = alongMm(anchor);
+        Placed at = place(anchor);
         int found = -1;
-        double nearest = DimensionThresholds.FaceMatchMm - 1e-9;
+        BoundaryWeight best = BoundaryWeight.Invisible;
+        double nearest = double.PositiveInfinity;
         for (int k = 0; k < faces.Count; k++)
         {
-            double distance = Math.Abs(alongMm(faces[k]) - atMm);
-            if (distance < nearest && canPair(anchor, faces[k]))
+            Placed face = place(faces[k]);
+            double distance = Math.Abs(face.Mm - at.Mm);
+            bool better = found < 0 || face.Owner.Weight < best || (face.Owner.Weight == best && distance < nearest);
+            if (better && FaceDuplicateRule.IsDuplicate(at.Owner, face.Owner, distance))
             {
                 found = k;
+                best = face.Owner.Weight;
                 nearest = distance;
             }
         }
@@ -139,27 +133,27 @@ internal static class FaceDuplicates
     }
 
     // Пара один к одному: грань соседа ближайшая к этой грани, и для неё ближайшая в цепочке — эта же грань.
-    private static int FindMatch<T>(IReadOnlyList<T> chain, int face, IReadOnlyList<T> other, Func<T, double> alongMm, Func<T, T, bool> canPair)
+    private static int FindMatch<T>(IReadOnlyList<T> chain, int face, IReadOnlyList<T> other, Func<T, Placed> place)
     {
-        int index = FindNearest(other, alongMm, chain[face], canPair);
-        return index >= 0 && FindNearest(chain, alongMm, other[index], canPair) == face ? index : -1;
+        int index = FindNearest(other, place, chain[face]);
+        return index >= 0 && FindNearest(chain, place, other[index]) == face ? index : -1;
     }
 
     // Позиции вдоль общей оси, отсортированы. Сегмент — соседние грани одной линии, оба конца которых — дубли соседних граней другой.
     internal static (int Faces, int Segments) Count(IReadOnlyList<WitnessFact> left, IReadOnlyList<WitnessFact> right)
-        => Count(left, right, static witness => witness.AlongMm, CanPair);
+        => Count(left, right, PlaceOf);
 
     internal static (int Faces, int Segments) Count(IReadOnlyList<Placed> left, IReadOnlyList<Placed> right)
-        => Count(left, right, static face => face.Mm, CanPair);
+        => Count(left, right, static face => face);
 
-    private static (int Faces, int Segments) Count<T>(IReadOnlyList<T> left, IReadOnlyList<T> right, Func<T, double> alongMm, Func<T, T, bool> canPair)
+    private static (int Faces, int Segments) Count<T>(IReadOnlyList<T> left, IReadOnlyList<T> right, Func<T, Placed> place)
     {
         int faces = 0;
         int segments = 0;
         int previous = -1;
         for (int k = 0; k < left.Count; k++)
         {
-            int match = FindMatch(left, k, right, alongMm, canPair);
+            int match = FindMatch(left, k, right, place);
             if (match < 0)
             {
                 previous = -1;

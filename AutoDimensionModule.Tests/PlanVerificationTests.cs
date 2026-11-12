@@ -120,8 +120,9 @@ public sealed class PlanVerificationTests
     }
 
     [Theory]
-    [InlineData(14.9, 3000, false)]
-    [InlineData(15, 3000, true)]
+    [InlineData(49.9, 3000, false)]
+    [InlineData(50, 3000, false)]
+    [InlineData(50.1, 3000, true)]
     [InlineData(10, 3000.1, true)]
     public void RepresentativeRequiresAdjacentMatchingEndsWithinNeighbourLimits(double shift, double distance, bool lost)
     {
