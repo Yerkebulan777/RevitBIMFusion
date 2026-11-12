@@ -72,7 +72,7 @@ internal static class DimensionAnalysis
 {
     internal const double AdjacentPerpMm = 3000;
 
-    private const double ParallelSin = 0.00175;
+    internal const double ParallelSin = 0.00175;
 
     internal static int[] PlacementOrder(IReadOnlyList<ChainFact> chains)
         => [.. Enumerable.Range(0, chains.Count).OrderBy(i => chains[i].Score?.Total ?? 0)];

@@ -8,6 +8,8 @@ namespace AutoDimensionModule.Core;
 
 internal static class DuplicateLineFilter
 {
+    internal const double MmEpsilon = 1e-6;
+
     internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId, DimLine Line)
     {
         private readonly double[]? _faceAlongMm;
@@ -56,6 +58,8 @@ internal static class DuplicateLineFilter
     }
 
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
+
+    internal static double MinOverlapMm => Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm);
 
     internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
@@ -119,6 +123,61 @@ internal static class DuplicateLineFilter
             && HasSimilarGeometry(first.Line, second.Line);
     }
 
+    internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
+    {
+        wallAxes ??= winner.WallAxes ?? loser.WallAxes;
+        HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
+        for (int i = 0; i < loser.Faces.Length; i++)
+        {
+            if (loser.Faces[i].Length == 0 || matched.Contains(i) || loser.AlongFaces.Contains(loser.Faces[i]))
+            {
+                continue;
+            }
+
+            double distanceFt = MeasureFaceDistance(winner.Line, loser, i, wallAxes);
+            if (!PlanWallAxes.IsWithinWallAxisLimit(distanceFt, DimensionThresholds.OwnWallMaxMm))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Exactly 500 mm in feet loses an ulp in the subtraction, so the threshold is compared in mm with a tiny tolerance.
+    internal static bool HasMinimumOverlap(double overlapFt) => UnitManager.FootToMm(overlapFt) >= MinOverlapMm - MmEpsilon;
+
+    internal static (int[] Counts, int[][] Partners) CountGeometricDuplicates(IReadOnlyList<Candidate> candidates)
+    {
+        var hits = Enumerable.Range(0, candidates.Count).Select(static _ => new HashSet<int>()).ToArray();
+        var partners = Enumerable.Range(0, candidates.Count).Select(static _ => new List<int>()).ToArray();
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            for (int j = i + 1; j < candidates.Count; j++)
+            {
+                if (!IsCandidatePair(candidates[i], candidates[j]))
+                {
+                    continue;
+                }
+
+                var matches = MatchFaces(candidates[i], candidates[j]);
+                if (matches.Length == 0)
+                {
+                    continue;
+                }
+
+                foreach (var pair in matches)
+                {
+                    hits[i].Add(pair.First);
+                    hits[j].Add(pair.Second);
+                }
+                partners[i].Add(j);
+                partners[j].Add(i);
+            }
+        }
+        return ([.. hits.Select(static set => set.Count)], [.. partners.Select(static list => list.ToArray())]);
+    }
+
     // Lines are related by a shared Id, a shared room, or both being RoomHole.
     private static bool AreRelated(Candidate first, Candidate second)
         => new HashSet<long>(first.Ids).Overlaps(second.Ids) || SharesRoom(first.Line, second.Line)
@@ -139,20 +198,21 @@ internal static class DuplicateLineFilter
         }
 
         (double alongMin, double alongMax, double perp) = second.ProjectInto(first);
-        if (Math.Abs((first.AlongMax - first.AlongMin) - (alongMax - alongMin)) > UnitManager.MmToFoot(DimensionThresholds.SimilarLineLengthMm))
+        if (UnitManager.FootToMm(Math.Abs((first.AlongMax - first.AlongMin) - (alongMax - alongMin))) > DimensionThresholds.SimilarLineLengthMm + MmEpsilon)
         {
             return false;
         }
 
-        double endTolerance = UnitManager.MmToFoot(DimensionThresholds.SimilarLineEndMm);
-        if (Math.Abs(first.AlongMin - alongMin) > endTolerance || Math.Abs(first.AlongMax - alongMax) > endTolerance)
+        double endLimitMm = DimensionThresholds.SimilarLineEndMm + MmEpsilon;
+        if (UnitManager.FootToMm(Math.Abs(first.AlongMin - alongMin)) > endLimitMm
+            || UnitManager.FootToMm(Math.Abs(first.AlongMax - alongMax)) > endLimitMm)
         {
             return false;
         }
 
         double overlap = Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin);
-        return overlap >= UnitManager.MmToFoot(Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm))
-            && Math.Abs(first.PerpOffset - perp) <= UnitManager.MmToFoot(DimensionAnalysis.AdjacentPerpMm);
+        return HasMinimumOverlap(overlap)
+            && UnitManager.FootToMm(Math.Abs(first.PerpOffset - perp)) <= DimensionAnalysis.AdjacentPerpMm + MmEpsilon;
     }
 
     private static void RemoveCoveredLines(
@@ -231,27 +291,6 @@ internal static class DuplicateLineFilter
         return covered.Count == faces[index].Faces.Length ? supporters.ToArray() : [];
     }
 
-    internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
-    {
-        wallAxes ??= winner.WallAxes ?? loser.WallAxes;
-        HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
-        for (int i = 0; i < loser.Faces.Length; i++)
-        {
-            if (loser.Faces[i].Length == 0 || matched.Contains(i) || loser.AlongFaces.Contains(loser.Faces[i]))
-            {
-                continue;
-            }
-
-            double distanceFt = MeasureFaceDistance(winner.Line, loser, i, wallAxes);
-            if (!PlanWallAxes.IsWithinWallAxisLimit(distanceFt, DimensionThresholds.OwnWallMaxMm))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private static double MeasureFaceDistance(DimLine winnerLine, Candidate loser, int faceIndex, ILookup<long, PlanWallAxes.Axis>? wallAxes)
     {
         if (wallAxes is not null && loser.FaceHostIds.Length > faceIndex)
@@ -322,38 +361,7 @@ internal static class DuplicateLineFilter
 
         var projected = second.Line.ProjectInto(first.Line);
         double overlap = Math.Min(first.Line.AlongMax, projected.AlongMax) - Math.Max(first.Line.AlongMin, projected.AlongMin);
-        return overlap >= UnitManager.MmToFoot(Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm));
-    }
-
-    internal static (int[] Counts, int[][] Partners) CountGeometricDuplicates(IReadOnlyList<Candidate> candidates)
-    {
-        var hits = Enumerable.Range(0, candidates.Count).Select(static _ => new HashSet<int>()).ToArray();
-        var partners = Enumerable.Range(0, candidates.Count).Select(static _ => new List<int>()).ToArray();
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            for (int j = i + 1; j < candidates.Count; j++)
-            {
-                if (!IsCandidatePair(candidates[i], candidates[j]))
-                {
-                    continue;
-                }
-
-                var matches = MatchFaces(candidates[i], candidates[j]);
-                if (matches.Length == 0)
-                {
-                    continue;
-                }
-
-                foreach (var pair in matches)
-                {
-                    hits[i].Add(pair.First);
-                    hits[j].Add(pair.Second);
-                }
-                partners[i].Add(j);
-                partners[j].Add(i);
-            }
-        }
-        return ([.. hits.Select(static set => set.Count)], [.. partners.Select(static list => list.ToArray())]);
+        return HasMinimumOverlap(overlap);
     }
 
     // One-to-one matches in two passes: first host duplicates (same wall host Id within FaceHostMm),
