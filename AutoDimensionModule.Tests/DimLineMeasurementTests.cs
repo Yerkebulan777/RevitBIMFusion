@@ -86,7 +86,8 @@ public sealed class DimLineMeasurementTests
         Assert.Contains(new FaceKey(42, 12, 8, 4), measured.ReferenceFaces);
         Assert.Contains(new FaceKey(42, 12.5, 7, 4), measured.ReferenceFaces);
         Assert.DoesNotContain(measured.ReferenceFaces, face => face.HostId == 99);
-        Assert.Equal(0, measured.Score!.Value.DensityStepMm);
+        // Four zero dimensions are under 30 mm and ignored; the two of 152 mm form the short row: 304 / 2.
+        Assert.Equal(152, measured.Score!.Value.DensityStepMm, 9);
     }
 
     [Fact]

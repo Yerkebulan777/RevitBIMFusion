@@ -113,7 +113,8 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Null(decisions[0].Removal);
         Assert.Equal([0], decisions[1].Removal!.Value.CoveringLines);
-        Assert.All(decisions, decision => Assert.Equal(1000, decision.Line.Score!.Value.DensityStepMm));
+        // One 1000 mm dimension is not short, so it forms no row and the step is infinite.
+        Assert.All(decisions, decision => Assert.True(double.IsPositiveInfinity(decision.Line.Score!.Value.DensityStepMm)));
         Assert.All(decisions, decision => Assert.Equal(0, decision.Line.Score!.Value.CrowdedCount));
         Assert.Equal(4, decisions[0].Line.Score!.Value.CollisionCount);
         Assert.Equal(5, decisions[1].Line.Score!.Value.CollisionCount);
@@ -137,7 +138,7 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Equal([0, 1], decisions[0].References.Selected.Faces);
         Assert.Empty(decisions[0].References.ExcludedFaces);
-        Assert.Equal(1000, decisions[0].Line.Score!.Value.DensityStepMm);
+        Assert.True(double.IsPositiveInfinity(decisions[0].Line.Score!.Value.DensityStepMm));
         Assert.Equal(["shared"], decisions[1].References.CrossingFaces);
         Assert.All(decisions, decision => Assert.Null(decision.Removal));
         // The shared face is the same host at the same position: one host duplicate is enough for the diagnostics.

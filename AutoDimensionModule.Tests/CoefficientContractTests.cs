@@ -10,6 +10,9 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class CoefficientContractTests
 {
+    // The StepDensity midpoint of the ramp (275 mm): a fixture step that scores 0 and does not disturb other totals.
+    internal const double NeutralStepMm = (DimLineScore.WorstStepMm + DimLineScore.BestStepMm) / 2;
+
     // 8.25 m², the Area midpoint between the 1.5 and 15 m² squares.
     private const double MidAreaSquareFeet = 88.80226093785521;
 
@@ -35,7 +38,7 @@ public sealed class CoefficientContractTests
     [InlineData("Crowding")]
     public void EachLineCoefficientContributesExactlyOnce(string factor)
     {
-        var zero = new DimLineScore(0, 0, 0, CollisionCount: 5);
+        var zero = new DimLineScore(0, 0, NeutralStepMm, CollisionCount: 5);
         DimLineScore score = factor switch
         {
             "Gap" => zero with { Gap = 1 },

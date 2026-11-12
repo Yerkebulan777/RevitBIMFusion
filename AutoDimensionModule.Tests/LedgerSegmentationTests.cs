@@ -143,8 +143,8 @@ public sealed class LedgerSegmentationTests
         Assert.Equal(2, plan.RemovedSegments);
         Assert.Contains(contexts, context => context.Order().SequenceEqual([0, 1]));
         Assert.Contains(contexts, context => context.Order().SequenceEqual([0, 1, 2]));
-        Assert.Contains(recalculated, entry => entry.Chain == 0 && entry.References.SequenceEqual([0, 1, 2]) && entry.Density == 0);
-        Assert.Contains(recalculated, entry => entry.Chain == 0 && entry.References.SequenceEqual([1, 2]) && entry.Density == 1);
+        Assert.Contains(recalculated, entry => entry.Chain == 0 && entry.References.SequenceEqual([0, 1, 2]) && Math.Abs(entry.Density + 7.0 / 9) < 1e-9);
+        Assert.Contains(recalculated, entry => entry.Chain == 0 && entry.References.SequenceEqual([1, 2]) && Math.Abs(entry.Density + 7.0 / 9) < 1e-9);
     }
 
     [Fact]

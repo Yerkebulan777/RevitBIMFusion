@@ -13,6 +13,9 @@ internal readonly record struct DimLineScore(
 {
     private const double MinGapMm = 300;
     private const double BestGapMm = 3000;
+    // Independent of CriticalDensityStepMm (crowded count, log only); equal to its default by choice.
+    internal const double WorstStepMm = 50;
+    internal const double BestStepMm = DimensionReferenceDensity.ShortDimensionMaxMm;
     private const double MinSquareM2 = 1.5;
     private const double MaxSquareM2 = 15;
     internal const double Neutral = 0;
@@ -23,7 +26,7 @@ internal readonly record struct DimLineScore(
     private static readonly double GoldenPosition = 1 / GoldenRatio;
     private static readonly double GoldenPositionDelta = GoldenPosition - 0.5;
 
-    public double StepDensity => ForMerge ? 0 : IsCritical ? -1 : DensityStepMm < 2 * DimensionThresholds.CriticalDensityStepMm ? 0 : 1;
+    public double StepDensity => ForMerge ? 0 : 2 * NormalizeRange(DensityStepMm, WorstStepMm, BestStepMm) - 1;
 
     // Stage 12 only: Area, StepDensity and Crowding are neither measured nor counted. The merge rescores its final lines in full.
     internal bool ForMerge { get; init; }

@@ -123,19 +123,16 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
-    [InlineData(400, 1)]
-    [InlineData(150, 1)]
-    [InlineData(100, 1)]
-    [InlineData(99, 0)]
-    [InlineData(50, 0)]
+    [InlineData(600, 1)]
+    [InlineData(500, 1)]
+    [InlineData(275, 0)]
+    [InlineData(100, -7.0 / 9)]
+    [InlineData(50, -1)]
     [InlineData(49, -1)]
     [InlineData(10, -1)]
-    public void DensityIsMinusOneWhenCriticalZeroBelowDoubleStep(double densityStepMm, double expected)
+    public void DensityRampsFromMinusOneAt50ToOneAt500(double densityStepMm, double expected)
     {
-        DimLineScore score = double.IsPositiveInfinity(densityStepMm) ? Of() : OfFaces(Row(0, 3 * densityStepMm, 4));
-        Assert.Equal(densityStepMm, score.DensityStepMm);
-        Assert.Equal(expected, score.StepDensity, 9);
-        Assert.Equal(densityStepMm < 50 ? 3 : 0, score.CrowdedCount);
+        Assert.Equal(expected, new DimLineScore(0, 0, densityStepMm).StepDensity, 9);
     }
 
     [Fact]
@@ -143,7 +140,8 @@ public class DimLineScoreTests
     {
         DimLineScore score = OfFaces(Row(6000, 100, 4).Prepend(0).Append(12000));
         Assert.Equal(3, score.CrowdedCount);
-        Assert.Equal(-1, score.StepDensity, 9);
+        Assert.Equal(100, score.DensityStepMm, 9);
+        Assert.Equal(-7.0 / 9, score.StepDensity, 9);
     }
 
     [Fact]
@@ -151,7 +149,7 @@ public class DimLineScoreTests
     {
         DimLineScore alone = OfFaces(Row(0, 300, 4));
         DimLineScore tails = OfFaces(Row(0, 300, 4).Prepend(-5000).Append(5900));
-        Assert.Equal(1, alone.StepDensity, 9);
+        Assert.Equal(1.0 / 9, alone.StepDensity, 9);
         Assert.Equal(alone.StepDensity, tails.StepDensity, 9);
     }
 
@@ -200,7 +198,7 @@ public class DimLineScoreTests
     public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        DimLineScore score = new DimLineScore(gap, 0, 0, CollisionCount: 5) with { Length = length };
+        DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) with { Length = length };
         DimPairScore pairScore = Pair(collinearity: pair);
         // line-score дописывает факторы пары; pair-score печатает их сам.
         string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " (clash not counted) pair " + pairScore.FormatFactors();
