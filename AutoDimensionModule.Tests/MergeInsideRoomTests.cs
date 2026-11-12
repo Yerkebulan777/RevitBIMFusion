@@ -295,14 +295,17 @@ public sealed class MergeInsideRoomTests
     }
 
     [Fact]
-    public void BandLineFacingWallBlocksShift()
+    public void BandLineFacingWallAllowsShift()
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
 
-        Assert.False(RoomMergePair.TryShiftAwayFromWall(
-            MergeFrame.Create(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
+        RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
+            MergeFrame.Create(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn(), shiftSide: 1).Axis;
+
+        Assert.True(shifted.HasValue);
+        Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset));
     }
 
     [Fact]
@@ -329,10 +332,10 @@ public sealed class MergeInsideRoomTests
     private static ILookup<long, PlanWallAxes.Axis> NoOwn() => Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
 
     [Theory]
-    [InlineData(-100, 2)]
-    [InlineData(-199, 2)]
-    [InlineData(-200, 1)]
-    public void NearWallShiftNeedsFiveHundredFromFacingParallelWall(int otherWallMm, int expectedCount)
+    [InlineData(1, 2)]
+    [InlineData(599, 2)]
+    [InlineData(600, 1)]
+    public void NearWallShiftNeedsThreeHundredFromFacingParallelWall(int otherWallMm, int expectedCount)
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);

@@ -11,7 +11,9 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal sealed record Chain(ChainFact Fact, LabelMetrics Metrics, LabelPoint Normal, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
         internal DimLine? Source { get; init; }
+        internal Func<DimLine, DimLine>? Rescore { get; init; }
         internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = [];
+        internal IReadOnlyList<PlanWallAxes.Axis> ScoreObstacles { get; init; } = [];
 
         internal double CalculateShiftRows(int axis) => Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm;
 
@@ -25,7 +27,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     }
 
     private sealed record CachedView(PlanKey Key, int Labels, string[] Blocked, (int Chain, int Blocker)[] BlockedPairs, PlanFocus Focus, ConflictReport Conflicts,
-        (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout);
+        (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout, int[] ChainRanks);
     private sealed record ChainDepthState(
         int ChainIndex,
         DimLine Source,
@@ -38,6 +40,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private const int CachedViewCount = 2;
 
     private readonly Dictionary<(int Chain, int Axis), List<LayoutLabel>> _labels = [];
+    private readonly Dictionary<(int Chain, int Axis), DimLineCrowding.PreparedLine> _scoredLines = [];
     // Входы сессии неизменны; ключ включает оси всего вида, а не только текущего куска.
     private readonly Dictionary<string, CachedView> _views = [];
     private readonly Dictionary<string, PlanKey> _geometry = [];
@@ -81,6 +84,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal bool CaptureLayout { get; init; }
 
     internal (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? LastLayout { get; private set; }
+
+    internal int[] LastChainRanks { get; private set; } = [];
 
     internal ChainFact[] R0Chains => _r0.Chains;
 
@@ -152,11 +157,15 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         var owners = new List<Chain>();
         var ownerIndex = new List<int>();
         double shift = geometry.M;
-        for (int m = 0; m < chains.Count; m++)
+        int[] order = layout ? DimensionAnalysis.PlacementOrder(GetPlacementFacts(axes)) : [.. Enumerable.Range(0, chains.Count)];
+        var chainRanks = new int[chains.Count];
+        for (int rank = 0; rank < order.Length; rank++)
         {
+            int m = order[rank];
+            chainRanks[m] = rank;
             foreach (LayoutLabel label in GetLabelsAtAxis(m, axes[m]))
             {
-                labels.Add(label with { Id = labels.Count, ChainId = m });
+                labels.Add(label with { Id = labels.Count, ChainId = rank });
                 obstacles.Add(chains[m].Obstacles.Frames);
                 owners.Add(chains[m]);
                 ownerIndex.Add(m);
@@ -172,7 +181,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             double perpMm = chains[m].AxesMm[axes[m]];
             double overhangMm = DimensionThresholds.DimensionLineOverhangMm;
             LabelQuad lineQuad = LabelGeometry.CreateDimensionLineQuad(fact.AlongMinMm, fact.AlongMaxMm, perpMm, fact.Dx, fact.Dy, overhangMm);
-            chainLines[m] = new ChainDimensionLine(m, lineQuad);
+            chainLines[m] = new ChainDimensionLine(chainRanks[m], lineQuad);
         }
 
         LabelCandidate[] snapshots = [.. labels.Select(LabelCandidates.CreateDefaultCandidate)];
@@ -197,6 +206,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             if (CaptureLayout)
             {
                 LastLayout = ([.. labels], [.. obstacles], [.. owners.Select(static owner => owner.Fact.TraceId)], result);
+                LastChainRanks = chainRanks;
             }
             final = LabelForecast.BuildCandidates(result.Plans, snapshots);
             placements = result.Placements;
@@ -217,6 +227,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             if (layout)
             {
                 LastLayout = null;
+                LastChainRanks = [];
             }
         }
 
@@ -224,7 +235,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         LastLabels = labels.Count;
         _conflicts.Start();
         Func<int, LabelCandidate, int> hits = (i, candidate) =>
-            CountObstacleHits(owners[i], candidate.Frame) + LabelGeometry.CountDimensionLineHits(ownerIndex[i], candidate, chainLines);
+            CountObstacleHits(owners[i], candidate.Frame) + LabelGeometry.CountDimensionLineHits(labels[i].ChainId, candidate, chainLines);
         LastConflicts = LabelGeometry.BuildConflictReport(labels, snapshots, final, hits, i => owners[i].Fact.TraceId,
             i => i < placements.Length && placements[i] is not null, i => owners[i].Obstacles.Entries, traces);
         int conflicts = LastConflicts.Pairs.Length;
@@ -240,6 +251,51 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return key;
     }
 
+    private ChainFact[] GetPlacementFacts(int[] axes)
+    {
+        ChainFact[] facts = [.. chains.Select(static chain => chain.Fact)];
+        if (!chains.Any(static chain => chain.Rescore is not null))
+        {
+            return facts;
+        }
+
+        var positioned = new DimLine?[chains.Count];
+        for (int i = 0; i < chains.Count; i++)
+        {
+            Chain chain = chains[i];
+            if (chain.Source is not DimLine source)
+            {
+                continue;
+            }
+
+            var key = (i, axes[i]);
+            if (chain.Rescore is null)
+            {
+                positioned[i] = source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(chain.CalculateShiftMm(axes[i])) };
+                continue;
+            }
+            if (!_scoredLines.TryGetValue(key, out DimLineCrowding.PreparedLine scored))
+            {
+                DimLine line = source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(chain.CalculateShiftMm(axes[i])) };
+                DimLine rescored = chain.Rescore(line);
+                scored = DimLineCrowding.Prepare(rescored, chain.ScoreObstacles);
+                _scoredLines.Add(key, scored);
+            }
+            positioned[i] = scored.Line;
+        }
+
+        DimLine[] neighbours = [.. positioned.OfType<DimLine>()];
+        for (int i = 0; i < chains.Count; i++)
+        {
+            if (chains[i].Rescore is not null && positioned[i] is not null)
+            {
+                DimLine updated = DimLineCrowding.RecalculateCrowdingAndCrossings(_scoredLines[(i, axes[i])], neighbours);
+                facts[i] = facts[i] with { Score = updated.Score };
+            }
+        }
+        return facts;
+    }
+
     private PlanKey? TryReuseLayout(string id)
     {
         if (!_views.TryGetValue(id, out CachedView? cached))
@@ -253,6 +309,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         LastFocus = cached.Focus;
         LastConflicts = cached.Conflicts;
         LastLayout = cached.Layout;
+        LastChainRanks = cached.ChainRanks;
         LayoutCacheHits++;
         return cached.Key;
     }
@@ -264,7 +321,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             _ = _views.Remove(_viewOrder.Dequeue());
         }
 
-        _views.Add(id, new CachedView(key, LastLabels, LastBlocked, LastBlockedPairs, LastFocus, LastConflicts, LastLayout));
+        _views.Add(id, new CachedView(key, LastLabels, LastBlocked, LastBlockedPairs, LastFocus, LastConflicts, LastLayout, LastChainRanks));
         _viewOrder.Enqueue(id);
     }
 

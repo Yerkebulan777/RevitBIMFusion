@@ -13,6 +13,8 @@ namespace AutoDimensionModule.Core
 {
     internal static class DimLineStyles
     {
+        internal const string DupRef = "10 DIM LineSelection";
+
         internal const string Extend = "11 DIM Extend";
 
         internal const string CrossMerge = "12 DIM CrossMerge";

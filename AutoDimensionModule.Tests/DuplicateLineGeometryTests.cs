@@ -49,7 +49,7 @@ public sealed class DuplicateLineGeometryTests
         var first = Line(1, 1, 500, 0, [0, 10], BoundaryWeight.Brickwork);
         var second = Line(2, 2, 500, 1400, [5, 500], BoundaryWeight.Brickwork);
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
-        Assert.All(result, item => Assert.Empty(item.Partners));
+        Assert.All(result, item => Assert.Equal(1, item.DuplicateCount));
     }
 
     [Fact]
@@ -73,9 +73,10 @@ public sealed class DuplicateLineGeometryTests
 
     [Theory]
     [InlineData(30, 7, true)]
-    [InlineData(30.01, 7, false)]
-    [InlineData(0, 8, false)]
-    public void OneFaceOfTheSameHostWithinThirtyMillimetresIsEnough(double secondFace, long secondHost, bool expected)
+    [InlineData(50, 8, true)]
+    [InlineData(50.01, 8, false)]
+    [InlineData(0, 8, true)]
+    public void OneGeometricFaceWithinFiftyMillimetresIsEnough(double secondFace, long secondHost, bool expected)
     {
         var first = Line(1, 1, 1000, 0, [0, 500]) with { FaceHostIds = [7, 5] };
         var second = Line(2, 2, 1400, 1100, [secondFace, 1300]) with { FaceHostIds = [secondHost, 6] };

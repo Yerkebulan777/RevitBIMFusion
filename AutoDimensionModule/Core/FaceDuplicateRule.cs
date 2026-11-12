@@ -15,8 +15,7 @@ internal static class FaceDuplicateRule
             ? IsSameHost(first.HostId, second.HostId, distanceMm)
             : IsGeometric(distanceMm);
 
-    // Host duplicate: the same wall host Id (0 = unknown) at a tighter position; one such face is enough for two lines to be duplicates,
-    // geometric duplicates need two.
+    // Host duplicate: the same wall host Id (0 = unknown) at a tighter position; one matching face is enough for two lines to be duplicates under either rule.
     internal static bool IsSameHost(long firstHostId, long secondHostId, double distanceMm)
         => firstHostId != 0 && firstHostId == secondHostId && Math.Abs(distanceMm) <= DimensionThresholds.FaceHostMm + 1e-9;
 }

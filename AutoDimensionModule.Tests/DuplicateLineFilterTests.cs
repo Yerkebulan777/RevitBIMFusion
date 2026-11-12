@@ -40,8 +40,8 @@ public sealed class DuplicateLineFilterTests
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "aa", "b", "bb"), Line(2, 1, "a", "aa", "x", "xx", "y", "yy"),
-             Line(3, 1, "b", "bb", "u", "uu", "v", "vv") with { Line = TestLine with { PerpOffset = gap } }];
+            [Line(1, 100, "a", "aa", "b", "bb"), At(2, 1, Shifted(-2, 10), "a", "aa", "x", "xx", "y", "yy"),
+             At(3, 1, Shifted(-2, 10) with { PerpOffset = gap }, "b", "bb", "u", "uu", "v", "vv")];
 
         var result = Select(candidates);
 
@@ -297,7 +297,7 @@ public sealed class DuplicateLineFilterTests
     public void PermutationsPreserveDecisionsByTraceId()
     {
         DuplicateLineFilter.Candidate[] original =
-            [Line(3, 1, "b", "bb", "z", "zz", "t", "tt"), Line(1, 100, "a", "aa", "b", "bb"), Line(2, 1, "a", "aa", "x", "xx", "y", "yy")];
+            [At(3, 1, Shifted(-2, 10), "b", "bb", "z", "zz", "t", "tt"), Line(1, 100, "a", "aa", "b", "bb"), At(2, 1, Shifted(-2, 10), "a", "aa", "x", "xx", "y", "yy")];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)
         {
@@ -318,16 +318,31 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void PartialSharedFacesStayForBothLinesAtStage12()
+    public void OneSharedFaceAllowsSimilarLineRemoval()
     {
         DuplicateLineFilter.Candidate[] candidates =
             [Line(1, 100, "a", "b", "d"), Line(2, 1, "a", "c", "e") with { CrossingFaces = ["a"] }];
         var result = Select(candidates);
-        Assert.All(result, decision => Assert.Null(decision.Removal));
+        Assert.Null(result[0].Removal);
+        Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).Similar);
         Assert.Equal(["a", "b", "d"], candidates[0].Faces);
         Assert.Equal(["a", "c", "e"], candidates[1].Faces);
         Assert.Equal(3, result[0].ReferenceFaceCount);
-        Assert.Equal(0, result[0].DuplicateCount);
+        Assert.Equal(1, result[0].DuplicateCount);
+    }
+
+    [Fact]
+    public void OneSharedFacePerPairKeepsTheSameWinnerInEveryOrder()
+    {
+        DuplicateLineFilter.Candidate[] original =
+            [Line(1, 100, "a", "b"), Line(2, 1, "a", "x", "y"), Line(3, 1, "b", "z", "t")];
+        int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        foreach (int[] permutation in permutations)
+        {
+            DuplicateLineFilter.Candidate[] candidates = [.. permutation.Select(i => original[i])];
+            var decisions = Select(candidates);
+            Assert.Equal([1], candidates.Where((_, i) => decisions[i].Removal is null).Select(candidate => candidate.TraceId));
+        }
     }
 
     [Fact]
@@ -340,8 +355,7 @@ public sealed class DuplicateLineFilterTests
              Line(4, 1, "b") with { CrossingFaces = ["b"] },
              Line(5, 200, "a", "b")];
         var result = Select(candidates);
-        Assert.All(result.Take(2), decision => Assert.NotNull(decision.Removal));
-        Assert.All(result.Skip(2), decision => Assert.Null(decision.Removal));
+        Assert.All(result.Take(4), decision => Assert.NotNull(decision.Removal));
         Assert.Null(result[4].Removal);
         Assert.Equal(["a", "b"], candidates[0].CrossingFaces);
     }
@@ -375,7 +389,7 @@ public sealed class DuplicateLineFilterTests
     public void CoverageUsesOtherRemainingSupportersRegardlessOfFaceCount(bool smaller)
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "aa", "b", "bb"), Line(2, 1, "a", "aa", "x", "xx", "y", "yy"),
+            [Line(1, 100, "a", "aa", "b", "bb"), At(2, 1, Shifted(-2, 10), "a", "aa", "x", "xx", "y", "yy"),
              smaller ? Line(3, 1, "b", "bb") : At(3, 1, Shifted(2, 12), "b", "bb", "z", "zz")];
 
         var result = Select(candidates);
@@ -389,8 +403,8 @@ public sealed class DuplicateLineFilterTests
     public void PartialCoverageByLargerLinesKeepsUniqueFace()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "b", "unique"), Line(2, 1, "a", "x", "y", "z"),
-             Line(3, 1, "b", "u", "v", "w")];
+            [Line(1, 100, "a", "b", "unique"), At(2, 1, Shifted(-2, 10), "a", "x", "y", "z"),
+             At(3, 1, Shifted(-2, 10), "b", "u", "v", "w")];
 
         var result = Select(candidates);
 
@@ -433,33 +447,14 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Theory]
-    [InlineData(100, 98, 49, false)]
-    [InlineData(100, 98, 50, true)]
-    [InlineData(100, 98, 51, true)]
-    [InlineData(98, 100, 49, false)]
-    [InlineData(98, 100, 50, true)]
-    public void SimilarSharedFaceShareBoundary(int firstCount, int secondCount, int shared, bool expected)
+    [InlineData(100, 98, 0, false)]
+    [InlineData(100, 98, 1, true)]
+    [InlineData(98, 100, 1, true)]
+    public void SimilarRequiresOneSharedFaceRegardlessOfShare(int firstCount, int secondCount, int shared, bool expected)
     {
         DuplicateLineFilter.Candidate first = new([1], Generated("a", firstCount, shared), 1, 1, TestLine);
         DuplicateLineFilter.Candidate second = new([1], Generated("b", secondCount, shared), 1, 2, TestLine);
         Assert.Equal(expected, Similar(first, second));
-    }
-
-    [Fact]
-    public void SimilarShareBoundaryHoldsForNonHalfShare()
-    {
-        double saved = DimensionThresholds.SimilarLineSharedShare;
-        try
-        {
-            DimensionThresholds.SimilarLineSharedShare = 0.28;
-            DuplicateLineFilter.Candidate first = new([1], Generated("a", 25, 7), 1, 1, TestLine);
-            DuplicateLineFilter.Candidate second = new([1], Generated("b", 25, 7), 1, 2, TestLine);
-            Assert.True(Similar(first, second));
-        }
-        finally
-        {
-            DimensionThresholds.SimilarLineSharedShare = saved;
-        }
     }
 
     [Fact]
@@ -582,11 +577,11 @@ public sealed class DuplicateLineFilterTests
         DuplicateLineFilter.Candidate[] candidates =
         [
             Line(1, 100, "a", "aa", "b", "bb"),
-            Line(2, 1, "a", "aa", "x", "xx", "y", "yy"),
-            Line(3, 1, "b", "bb", "u", "uu", "v", "vv"),
+            At(2, 1, Shifted(-2, 10), "a", "aa", "x", "xx", "y", "yy"),
+            At(3, 1, Shifted(-2, 10), "b", "bb", "u", "uu", "v", "vv"),
             new([2], ["c", "cc", "d", "dd"], 100, 4, TestLine),
-            new([2], ["c", "cc", "p", "pp", "q", "qq"], 1, 5, TestLine),
-            new([2], ["d", "dd", "r", "rr", "s", "ss"], 1, 6, TestLine),
+            new([2], ["c", "cc", "p", "pp", "q", "qq"], 1, 5, Shifted(-2, 10)),
+            new([2], ["d", "dd", "r", "rr", "s", "ss"], 1, 6, Shifted(-2, 10)),
         ];
         var decisions = Select(candidates);
         Assert.NotNull(decisions[0].Removal);

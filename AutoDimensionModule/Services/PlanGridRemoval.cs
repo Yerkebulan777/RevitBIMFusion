@@ -114,8 +114,10 @@ internal static class PlanGridRemoval
         }
         LabelCandidate[] defaults = [.. layout.Labels.Select(LabelCandidates.CreateDefaultCandidate)];
         LabelCandidate[] placed = LabelForecast.BuildCandidates(layout.Result.Plans, defaults);
+        int[] ranks = evaluation.LastChainRanks;
         for (int chain = 0; chain < chains.Length; chain++)
         {
+            int chainRank = chain < ranks.Length ? ranks[chain] : chain;
             ChainFact fact = chains[chain].Fact;
             IEnumerable<WitnessFact> ordered = fact.Witnesses.OrderBy(static witness => witness.AlongMm);
             IEnumerable<string> supports = ordered.Select(static witness => Format(witness.AlongMm) + ":" + witness.ReferenceKey);
@@ -130,7 +132,7 @@ internal static class PlanGridRemoval
                 }
                 BoundaryWeight weight = witness.EffectiveWeight;
                 bool removable = weight.CanRemoveForTextLayout();
-                if (!removable || !IsLowerPriorityEnd(chain, witness.AlongMm, weight))
+                if (!removable || !IsLowerPriorityEnd(chain, chainRank, witness.AlongMm, weight))
                 {
                     continue;
                 }
@@ -140,13 +142,13 @@ internal static class PlanGridRemoval
         }
         return [.. candidates.OrderByDescending(static candidate => candidate.Weight).ThenBy(static candidate => candidate.Key, StringComparer.Ordinal)];
 
-        bool IsLowerPriorityEnd(int chain, double alongMm, BoundaryWeight weight)
+        bool IsLowerPriorityEnd(int chain, int chainRank, double alongMm, BoundaryWeight weight)
         {
             for (int i = 0; i < layout.Labels.Length; i++)
             {
                 LayoutLabel label = layout.Labels[i];
                 double across = Math.Abs((placed[i].Position - label.DefaultPosition).Dot(label.Along.Perp));
-                if (label.ChainId != chain || across <= LabelLayoutConfig.GeometryTolerance)
+                if (label.ChainId != chainRank || across <= LabelLayoutConfig.GeometryTolerance)
                 {
                     continue;
                 }

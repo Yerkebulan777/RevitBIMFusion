@@ -111,8 +111,8 @@ public sealed class MergeAxisWallTests
 
     [Theory]
     [InlineData(0, 1)]
-    [InlineData(800, 1)]
-    [InlineData(600, 2)]
+    [InlineData(600, 1)]
+    [InlineData(599, 2)]
     public void ShiftAfterThreeWallFailuresIsRechecked(int otherWall, int count)
     {
         PlanWallAxes.Axis[] walls = otherWall == 0 ? [Wall(0, 100)] : [Wall(0, 100), Wall(otherWall, 101)];
@@ -124,6 +124,19 @@ public sealed class MergeAxisWallTests
         {
             Assert.Equal(300, UnitManager.FootToWholeMm(result.Axis!.Value.PerpOffset));
         }
+    }
+
+    [Theory]
+    [InlineData(150, true)]
+    [InlineData(-299, false)]
+    [InlineData(-300, true)]
+    public void CloserPriorSameSideGapStillRequiresFullLimitOnWallCrossing(int targetMm, bool allowed)
+    {
+        PlanWallAxes.Axis[] walls = [Wall(0, 100)];
+        MergeFrame pair = MergeFrame.Create(Line(1, 150), Line(2, 250) with { AlongMin = Mm(1000), AlongMax = Mm(2000) });
+        string? reason = RoomMergePair.GetPlanAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(targetMm)), walls,
+            Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId));
+        Assert.Equal(allowed, reason is null);
     }
 
     [Theory]

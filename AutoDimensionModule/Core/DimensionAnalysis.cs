@@ -74,6 +74,9 @@ internal static class DimensionAnalysis
 
     private const double ParallelSin = 0.00175;
 
+    internal static int[] PlacementOrder(IReadOnlyList<ChainFact> chains)
+        => [.. Enumerable.Range(0, chains.Count).OrderBy(i => chains[i].Score?.Total ?? 0)];
+
     internal static bool AreNeighboringChains(ChainFact chain, ChainFact other)
         => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
             && IsParallel(chain, other)

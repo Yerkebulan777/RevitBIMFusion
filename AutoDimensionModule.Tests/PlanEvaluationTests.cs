@@ -11,6 +11,58 @@ namespace AutoDimensionModule.Tests;
 public sealed class PlanEvaluationTests
 {
     [Fact]
+    public void EvaluationUsesScoreOrderWithoutChangingChainIndices()
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        ChainFact high = Fact(1, 0, 0, 1000) with { Score = new DimLineScore(1, 0, double.PositiveInfinity) };
+        ChainFact low = Fact(2, 100, 0, 1000) with { Score = new DimLineScore(-1, 0, double.PositiveInfinity) };
+        var evaluation = new PlanEvaluation([Prepared(high, [0]), Prepared(low, [100])], preparation.Forecast) { CaptureLayout = true };
+
+        PlanKey original = evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        var reordered = new PlanEvaluation([Prepared(low, [100]), Prepared(high, [0])], preparation.Forecast) { CaptureLayout = true };
+        PlanKey expected = reordered.EvaluatePlan([0, 1], [0, 0], true);
+
+        Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
+        Assert.Equal(expected, original);
+    }
+    [Fact]
+    public void EvaluationReordersWhenMovedLineScoreChanges()
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        ChainFact high = Fact(1, 0, 0, 1000) with { Score = new DimLineScore(1, 0, double.PositiveInfinity) };
+        ChainFact low = Fact(2, 10000, 0, 1000) with { Score = new DimLineScore(0, 0, double.PositiveInfinity) };
+        var first = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { TraceId = 1, Score = high.Score };
+        var second = first with { TraceId = 2, PerpOffset = UnitManager.MmToFoot(10000), Score = low.Score };
+        var evaluation = new PlanEvaluation([
+            Prepared(high, [0, 5000]) with { Source = first, Rescore = line => line with { Score = new DimLineScore(line.PerpOffset > 0 ? -1 : 1, 0, double.PositiveInfinity) } },
+            Prepared(low, [10000]) with { Source = second, Rescore = line => line },
+        ], preparation.Forecast) { CaptureLayout = true };
+
+        evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
+        evaluation.EvaluatePlan([0, 1], [1, 0], true);
+        Assert.Equal(new[] { 1, 2 }, evaluation.LastLayout!.Value.TraceIds);
+    }
+    [Fact]
+    public void MovingNeighborUpdatesStationaryLineScoreAndOrder()
+    {
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+        var score = new DimLineScore(0, 0, double.PositiveInfinity);
+        ChainFact moving = Fact(1, 3000, 0, 1000) with { Score = score };
+        ChainFact stationary = Fact(2, 0, 0, 1000) with { Score = score };
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { TraceId = 2, Score = score };
+        var neighbour = line with { TraceId = 1, PerpOffset = UnitManager.MmToFoot(3000) };
+        var evaluation = new PlanEvaluation([
+            Prepared(moving, [3000, 300]) with { Source = neighbour, Rescore = source => source },
+            Prepared(stationary, [0]) with { Source = line, Rescore = source => source },
+        ], preparation.Forecast) { CaptureLayout = true };
+
+        evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        Assert.Equal(new[] { 1, 2 }, evaluation.LastLayout!.Value.TraceIds);
+        evaluation.EvaluatePlan([0, 1], [1, 0], true);
+        Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
+    }
+    [Fact]
     public void CachedViewRestoresItsOwnCapturedLayout()
     {
         var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);

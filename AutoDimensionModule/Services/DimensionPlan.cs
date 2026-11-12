@@ -55,6 +55,7 @@ internal static class DimensionPlan
 
         List<DimLine> selectedRooms = ApplyAxisShifts(roomLines, moved, context.Scoring);
         List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring);
+        DimensionPlacement.RefreshPlacementScores(context, selectedPerimeter, selectedRooms);
         Dictionary<int, DimLine> selectedLines = selectedPerimeter.Concat(selectedRooms).ToDictionary(static line => line.TraceId);
         PlanEvaluation.Chain[] depthBaseline = [.. chains.Select((chain, i) => chain.Prepared with
         {
@@ -65,6 +66,7 @@ internal static class DimensionPlan
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
         WarnNewNeighbourFaces(context, selectedPerimeter, selectedRooms, original);
         (List<DimLine> mergedRooms, List<DimLine> mergedPerimeter) = DimensionPlacement.MergeFinalCollinear(context, selectedRooms, selectedPerimeter, original, clearance);
+        DimensionPlacement.RefreshPlacementScores(context, mergedPerimeter, mergedRooms);
         var final = ForecastFixed(document, context, mergedPerimeter, mergedRooms, depthBaseline);
         int finalLayouts = final.FullLayouts;
         PlanKey selectedKey = moved.Count == 0 ? viewBefore : result.Key;
@@ -175,7 +177,9 @@ internal static class DimensionPlan
             var data = new PlanEvaluation.Chain(fact, glyph, normal, rowPitchMm, sign == 0 ? 1 : sign, [fact.PerpMm], obstacles, index)
             {
                 Source = request.Source,
+                Rescore = line => DimensionPlacement.CompleteRetainedSource(context, line, request.References.Faces),
                 ShiftObstacles = context.Scoring.ShiftObstacles,
+                ScoreObstacles = context.Scoring.GapObstacles,
             };
             var chain = new Chain(request.Source, data, context.Scoring.ShiftObstacles, dimensionLines);
             chains.Add(candidates ? chain with { Prepared = data with { AxesMm = BuildCandidateAxes(preparation, chain) } } : chain);
@@ -195,6 +199,8 @@ internal static class DimensionPlan
     private static (PlanKey Key, int Labels, ConflictReport Conflicts, ChainFact[] Facts, int FullLayouts, (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout) ForecastFixed(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, IReadOnlyList<PlanEvaluation.Chain> depthBaseline)
     {
         List<Chain> chains = PrepareChains(context, perimeterLines, roomLines, candidates: false);
+        int[] order = DimensionAnalysis.PlacementOrder([.. chains.Select(static chain => chain.Prepared.Fact)]);
+        chains = [.. order.Select(index => chains[index])];
         var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), context.TextLayout.GetPreparation(document).Forecast, depthBaseline, context.Scoring.TraceIds) { CaptureLayout = true };
         int[] all = [.. Enumerable.Range(0, chains.Count)];
         PlanKey key = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);

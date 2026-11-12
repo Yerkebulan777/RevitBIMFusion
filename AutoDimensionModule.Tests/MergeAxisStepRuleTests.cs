@@ -404,12 +404,22 @@ public sealed class MergeAxisStepRuleTests
             Context(references, [nearWall])));
         Assert.Equal(300, Position(shifted));
 
-        // When one line is in shift band (300, 500), mid (+150) and parent (+400) both cross wall y=0 -> near-wall rejected;
-        // Step 5 must NOT bypass TryEvaluateWallShiftFallback's IsGapInShiftBand block.
-        List<DimLine> bandRejected = RoomLineMerger.MergeAcrossRooms(
+        // With a unified 300 mm threshold, Line 3 (y=400, bestParent) passes directly even though Line 4 (y=-100) crosses wall y=0.
+        DimLine bandMerged = Assert.Single(RoomLineMerger.MergeAcrossRooms(
             [Line(3, 400, length: 2000), Line(4, -100, length: 900) with { AlongMin = Mm(2000), AlongMax = Mm(2900) }],
-            Context(new DimensionReferenceCounter(), [nearWall]));
-        Assert.Equal(2, bandRejected.Count);
+            Context(new DimensionReferenceCounter(), [nearWall])));
+        Assert.Equal(400, Position(bandMerged));
+
+        // Opposing lines at y=-50 (bestParent) and y=400 (in old 300..500 band) across wall y=0:
+        // mid=175 and parent=-50 both fail < 300, so wall fallback shifts to 300 mm from wall y=0.
+        var opposingRefs = new DimensionReferenceCounter
+        {
+            Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == -400 ? denseFaces : [],
+        };
+        DimLine fallbackMerged = Assert.Single(RoomLineMerger.MergeAcrossRooms(
+            [Line(5, -50, length: 2000), Line(6, -400, sign: -1, length: 900) with { AlongMin = Mm(2000), AlongMax = Mm(2900) }],
+            Context(opposingRefs, [nearWall])));
+        Assert.Equal(300, Math.Abs(Position(fallbackMerged)));
     }
 
     [Theory]

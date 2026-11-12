@@ -64,8 +64,7 @@ internal static class PlanWallAxes
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
         IReadOnlyList<Axis> walls,
-        double limitMm,
-        double hardMinMm = 0)
+        double limitMm)
     {
         bool frameMoved = HasAxisMoved(axis, frame);
         bool itemMoved = HasAxisMoved(axis, item);
@@ -75,8 +74,6 @@ internal static class PlanWallAxes
         }
 
         int limitBound = (int)Math.Round(limitMm, MidpointRounding.AwayFromZero);
-        int hardBound = (int)Math.Round(hardMinMm, MidpointRounding.AwayFromZero);
-        int reachBound = Math.Max(limitBound, hardBound);
         ParallelWallBlock? blocking = null;
         foreach (Axis wall in walls)
         {
@@ -88,16 +85,16 @@ internal static class PlanWallAxes
             double wallPerp = wall.Start.DotProduct(axis.ShiftNormal);
             double gap = Math.Abs(wallPerp - axis.PerpOffset);
             int gapMm = (int)UnitManager.FootToWholeMm(gap);
-            if (gapMm >= reachBound || (blocking is not null && gap >= blocking.Value.Gap))
+            if (gapMm >= limitBound || (blocking is not null && gap >= blocking.Value.Gap))
             {
                 continue;
             }
 
             (double wallMin, double wallMax) = ProjectWallAlongLine(axis, wall);
-            int boundMm = CalculatePairWallLimitMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, reachBound);
+            int boundMm = CalculatePairWallLimitMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, limitBound);
             if (boundMm == 0 && OverlapsAnyLine(frame, item, wallMin, wallMax))
             {
-                boundMm = hardBound;
+                boundMm = limitBound;
             }
 
             if (gapMm < boundMm)

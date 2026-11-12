@@ -147,8 +147,7 @@ internal static class DimensionThresholds
     public static double ReachPastWallMm { get; set; } = 150.0;
 
     public static double MergeMaxPerpMm { get; set; } = 1500.0;
-    public static double MergeWallAxisMinMm { get; set; } = 500.0;
-    public static double MergeWallAxisHardMinMm { get; set; } = 300.0;
+    public static double MergeWallAxisMinMm { get; set; } = 300.0;
 
     public static double DimLineScoreTieShare { get; set; } = 0.05;
     public const double MinimumDuplicateLineOverlapMm = 500;
@@ -156,7 +155,6 @@ internal static class DimensionThresholds
 
     public static double SimilarLineLengthMm { get; set; } = 500;
     public static double SimilarLineEndMm { get; set; } = 500;
-    public static double SimilarLineSharedShare { get; set; } = 0.5;
 
 
 

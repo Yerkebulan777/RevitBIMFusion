@@ -114,21 +114,8 @@ internal static class DuplicateLineFilter
 
     internal static bool AreSimilarCandidates(Candidate first, Candidate second)
     {
-        HashSet<string> firstFaces = CollectUsableFaceKeys(first.Faces);
-        HashSet<string> secondFaces = CollectUsableFaceKeys(second.Faces);
-        if (firstFaces.Count == 0 || secondFaces.Count == 0
-            || !AreRelated(first, second))
-        {
-            return false;
-        }
-
-        int shared = MatchFaces(first, second, out int hostMatches).Length;
-        double share = DimensionThresholds.SimilarLineSharedShare;
-        // A host duplicate is enough on its own; otherwise two matched faces and the shared share are needed.
-        // Деление, а не умножение: граница ровно 7 из 25 при доле 0,28 иначе промахивается на округлении.
-        return (hostMatches > 0
-                || (shared >= 2 && (double)shared / firstFaces.Count >= share && (double)shared / secondFaces.Count >= share))
-            && IsCandidatePair(first, second)
+        return IsCandidatePair(first, second)
+            && MatchFaces(first, second).Length > 0
             && HasSimilarGeometry(first.Line, second.Line);
     }
 
@@ -351,8 +338,8 @@ internal static class DuplicateLineFilter
                     continue;
                 }
 
-                var matches = MatchFaces(candidates[i], candidates[j], out int hostMatches);
-                if (matches.Length < 2 && hostMatches == 0)
+                var matches = MatchFaces(candidates[i], candidates[j]);
+                if (matches.Length == 0)
                 {
                     continue;
                 }
@@ -369,13 +356,10 @@ internal static class DuplicateLineFilter
         return ([.. hits.Select(static set => set.Count)], [.. partners.Select(static list => list.ToArray())]);
     }
 
-    private static (int First, int Second)[] MatchFaces(Candidate first, Candidate second) => MatchFaces(first, second, out _);
-
-    // One-to-one matches in two passes: first host duplicates (same wall host Id within FaceHostMm, counted in hostMatches),
+    // One-to-one matches in two passes: first host duplicates (same wall host Id within FaceHostMm),
     // then geometric duplicates of the faces left over (position only within FaceGeometryMm, reference keys and weights ignored).
-    private static (int First, int Second)[] MatchFaces(Candidate first, Candidate second, out int hostMatches)
+    private static (int First, int Second)[] MatchFaces(Candidate first, Candidate second)
     {
-        hostMatches = 0;
         if (first.FaceAlongMm.Length == 0 || second.FaceAlongMm.Length == 0)
         {
             return [];
@@ -412,7 +396,6 @@ internal static class DuplicateLineFilter
                 }
             }
 
-            hostMatches = matches.Count;
             left = [.. left.Where(i => !usedFirst[i])];
             right = [.. right.Where(j => !usedSecond[j])];
         }

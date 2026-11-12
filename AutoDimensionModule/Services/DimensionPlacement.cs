@@ -53,7 +53,7 @@ internal static class DimensionPlacement
         var rejectedReferences = new List<string>();
         var grids = new SortedDictionary<long, (int Requested, int Accepted)>();
         (int Tried, int Helped) gridRetries = (0, 0);
-        for (int index = 0; index < requests.Count; index++)
+        foreach (int index in DimensionAnalysis.PlacementOrder(facts))
         {
             DimensionPlacementRequest request = requests[index];
             PreparedDimensionReferences chainReferences = request.References;
@@ -363,6 +363,26 @@ internal static class DimensionPlacement
         }
     }
 
+    internal static void RefreshPlacementScores(DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines)
+    {
+        List<DimLine> lines = [.. perimeterLines, .. roomLines];
+        for (int i = 0; i < lines.Count; i++)
+        {
+            DimLine line = lines[i];
+            lines[i] = CompleteRetainedSource(context, line, context.Prepared[line.TraceId].Faces);
+        }
+
+        lines = DimLineCrowding.RecalculateCrowdingAndCrossings(lines, context.Scoring.GapObstacles);
+        for (int i = 0; i < perimeterLines.Count; i++)
+        {
+            perimeterLines[i] = lines[i];
+        }
+        for (int i = 0; i < roomLines.Count; i++)
+        {
+            roomLines[i] = lines[perimeterLines.Count + i];
+        }
+    }
+
     private static (PlanKey? Key, int Layouts) EvaluateSegmentQuality(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> original, ChainFact[] facts, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
     {
         var requests = new List<DimensionPlacementRequest>(pieces.Count);
@@ -438,7 +458,7 @@ internal static class DimensionPlacement
         return DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapObstacles);
     }
 
-    private static DimLine CompleteRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces)
+    internal static DimLine CompleteRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces)
     {
         DimLine axis = context.Scoring.WithWallAxisGap(source);
         DimLine measured = context.Scoring.References.MeasureAndScoreLine(axis, faces);

@@ -243,7 +243,7 @@ public class PlanWallAxesTests
     public void ExistingGapBelowFloorCanBePreservedButNotReduced(int target, bool blocked)
     {
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, target), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300);
+            Span(0, 5000, target), Span(0, 3000, 600), Span(3000, 5000, 100), [LongParallelWall(0)], 300);
         Assert.Equal(blocked, block is not null);
     }
 
@@ -255,9 +255,9 @@ public class PlanWallAxesTests
     {
         PlanWallAxes.Axis wall = LongParallelWall(0) with { HalfWidth = UnitManager.MmToFoot(halfWidthMm) };
         Assert.Null(PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 350), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500, 300));
+            Span(0, 5000, 350), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500));
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 250), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500, 300);
+            Span(0, 5000, 250), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500);
         Assert.Equal(250, UnitManager.FootToWholeMm(block!.Value.Gap));
         Assert.Equal(350, block.Value.BoundMm);
     }
@@ -266,39 +266,39 @@ public class PlanWallAxesTests
     public void HardFloorAllowsExactlyTheFloor()
     {
         Assert.Null(PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 300), Span(0, 3000, 600), Span(3000, 5000, 300), [LongParallelWall(0)], 500, 300));
+            Span(0, 5000, 300), Span(0, 3000, 600), Span(3000, 5000, 300), [LongParallelWall(0)], 300));
     }
 
     [Fact]
     public void HardFloorIgnoresWallWithoutOverlap()
     {
         Assert.Null(PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [Wall(100000, 2000, 0)], 500, 300));
+            Span(0, 5000, 100), Span(0, 3000, 600), Span(3000, 5000, 100), [Wall(100000, 2000, 0)], 300));
     }
 
     [Fact]
     public void MovingAwayBelowFloorIsAllowed()
     {
         Assert.Null(PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 150), Span(0, 3000, 100), Span(3000, 5000, 150), [LongParallelWall(0)], 500, 300));
+            Span(0, 5000, 150), Span(0, 3000, 100), Span(3000, 5000, 150), [LongParallelWall(0)], 300));
     }
 
     [Fact]
-    public void FloorAboveLimitRaisesTheBoundAndTheCrossingBound()
+    public void LimitSetsBothApproachAndCrossingBound()
     {
         Assert.Null(PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 600), [ParallelWall(0)], 500, 700));
+            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 600), [ParallelWall(0)], 700));
         Assert.Equal(700, PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 800), [ParallelWall(0)], 500, 700)?.BoundMm);
+            Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 800), [ParallelWall(0)], 700)?.BoundMm);
         Assert.Equal(700, PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 3000, -600), Span(0, 3000, 200), Span(0, 3000, -600), [ParallelWall(0)], 500, 700)?.BoundMm);
+            Span(0, 3000, -600), Span(0, 3000, 200), Span(0, 3000, -600), [ParallelWall(0)], 700)?.BoundMm);
     }
 
     [Fact]
     public void HardFloorIsNotCheckedWhenNothingMoves()
     {
         Assert.Null(PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 100), Span(0, 3000, 100), Span(3000, 5000, 100), [LongParallelWall(0)], 500, 300));
+            Span(0, 5000, 100), Span(0, 3000, 100), Span(3000, 5000, 100), [LongParallelWall(0)], 300));
     }
 
     [Fact]

@@ -943,4 +943,25 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(3, boxed);
         Assert.IsType<double>(DimensionAlgorithmSettings.ConvertThresholdValue(typeof(double), 2.6));
     }
+
+    [Fact]
+    public void LoadResetsLegacyMergeWallAxisMinMmWithoutWallAxisVersion()
+    {
+        string legacyPath = Path.Combine(_temp.Create(), "legacy-wall-axis.xml");
+        File.WriteAllText(legacyPath, """
+            <AutoDimensionAlgorithm ScoreVersion="1" MergeThresholdVersion="1">
+              <Threshold Name="MergeWallAxisMinMm" Value="500" />
+              <Threshold Name="MergeWallAxisHardMinMm" Value="300" />
+            </AutoDimensionAlgorithm>
+            """);
+
+        DimensionAlgorithmSettings legacy = DimensionAlgorithmSettings.Load(legacyPath);
+        Assert.Equal(300.0, legacy.Values[nameof(DimensionThresholds.MergeWallAxisMinMm)]);
+
+        legacy.Values[nameof(DimensionThresholds.MergeWallAxisMinMm)] = 350.0;
+        string currentPath = Path.Combine(_temp.Create(), "current-wall-axis.xml");
+        Assert.True(legacy.TrySave(currentPath));
+        DimensionAlgorithmSettings current = DimensionAlgorithmSettings.Load(currentPath);
+        Assert.Equal(350.0, current.Values[nameof(DimensionThresholds.MergeWallAxisMinMm)]);
+    }
 }
