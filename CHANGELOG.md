@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **AutoDIM stage 09**: for rooms above the pair threshold (`SmallRoomWinnerKeepIdsMaxAreaM2`, default 7 m²) the stage only logs `skip-pairs <m2> m2`; stripping insulation Ids and weight recalculation were removed. [Rooms](Docs/AutoDimension-Rooms.md#09-пары-малого-помещения).
 - **AutoDIM дотягивание концов (этап 12)**: перенесён из группы шагов помещения в группу плана после «Склейки по всему плану» (этап 11). Этапы перенумерованы: 09 Пары малого помещения, 10 Отбор дублей линий, 11 Склейка по всему плану, 12 Дотягивание концов. Дотягивание получило отдельный флажок выполнения в Settings и сохранение в XML (`<Step Name="Extend" Enabled="false"/>`).
 - **AutoDIM `Gap` score**: scaled from −1 (≤ 300 mm) to +1 (≥ 3000 mm or no wall ahead), with linear interpolation.
 - **AutoDIM `Center` score**: moved from single line score to `DimPairScore` as 2D Euclidean distance between line midpoints (+1 at ≤ 1000 mm, −1 at ≥ 10000 mm). Room centroid calculation removed from `RoomRef`.

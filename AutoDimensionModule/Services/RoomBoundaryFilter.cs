@@ -37,10 +37,7 @@ internal static class RoomBoundaryFilter
                 DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "skip-pairs " + skipM2 + " m2");
             }
 
-            return [.. lines
-                .Select(line => line.IsPerimeter || line.Weight != BoundaryWeight.Insulation
-                    ? line
-                    : context.PrepareAndScoreLine(RemoveInsulationBoundaries(line, context.View)))];
+            return [.. lines];
         }
 
         bool stripParallel = maxM2 <= DimensionThresholds.SmallRoomWinnerMaxAreaM2;
@@ -115,44 +112,6 @@ internal static class RoomBoundaryFilter
     {
         List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapObstacles);
         return (scored.GetRange(0, rooms.Count), scored.GetRange(rooms.Count, perimeter.Count));
-    }
-
-    private static DimLine RemoveInsulationBoundaries(DimLine line, View view)
-    {
-        var removed = new HashSet<long>();
-        BoundaryWeightSelection? selection = null;
-        foreach (ElementId id in line.BoundaryElementIds)
-        {
-            long raw = ElementIdHelper.GetRaw(id);
-            Element? element = view.Document.GetElement(id);
-            if (element is Grid)
-            {
-                continue;
-            }
-
-            (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWeightWithReason(element, view);
-            if (weight == BoundaryWeight.Insulation)
-            {
-                removed.Add(raw);
-                continue;
-            }
-
-            var candidate = new BoundaryWeightSelection(weight, raw, reason);
-            selection = BoundaryWeightSelection.ChoosePreferredBoundary(selection, candidate, line.HostId);
-        }
-
-        BoundaryWeightSelection selected = selection ?? new(BoundaryWeight.Invisible, 0, string.Empty);
-        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + " insulation "
-            + string.Join(",", removed.OrderBy(static id => id)) + " weight=" + selected.Weight);
-        return line with
-        {
-            OwnBoundaryElementIds = [.. line.OwnBoundaryElementIds.Where(id => !removed.Contains(ElementIdHelper.GetRaw(id)))],
-            Adopted = line.Adopted.Where(pair => !removed.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value),
-            DimensionElementIds = [.. line.DimensionElementIds.Where(id => !removed.Contains(id))],
-            Weight = selected.Weight,
-            HostId = selected.HostId,
-            WeightWhy = selected.Why,
-        };
     }
 
     private static List<DimLine> DropSmallPairs(

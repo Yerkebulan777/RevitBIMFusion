@@ -130,6 +130,18 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
+    public void BigRoomLeavesInsulationLineUntouched()
+    {
+        DimLineJournal.Lines.Clear();
+        DimLine line = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], BigIsoFtSq);
+
+        DimLine kept = Assert.Single(SmallRoom(line));
+
+        Assert.Same(line, kept);
+        Assert.Equal(BoundaryWeight.Insulation, kept.Weight);
+    }
+
+    [Fact]
     public void SameShiftLineWhoseTextFacesTheOtherLoses()
     {
         // Equal OwnWall (both carry PerpHost); only the line at 1000 mm sees the other line on its shift side, so its Crowding is worse.
