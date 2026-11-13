@@ -31,7 +31,7 @@ public sealed class OwnWallScoreTests
         };
         PlanWallAxes.Axis[] walls =
         [
-            new(XYZ.Zero, XYZ.BasisX, 10, Mm(200), 1),
+            new(new XYZ(0, Mm(600), 0), XYZ.BasisX, 10, Mm(200), 1),
             new(new XYZ(0, Mm(1950), 0), new XYZ(-1, 0, 0), 10, 0, 3),
             new(new XYZ(0, Mm(10000), 0), XYZ.BasisY, 10, 0, 2),
             new(new XYZ(0, Mm(10000), 0), XYZ.BasisX, 10, 0, 4),
@@ -96,5 +96,25 @@ public sealed class OwnWallScoreTests
             DimensionThresholds.PairOwnWallPenaltyGapMm = oldPenalty;
         }
     }
+
+    [Theory]
+    [InlineData(0, 1650, 0)]    // -300 mm and +1350 mm across line at y=300 -> wall-to-wall 1650 mm -> 0
+    [InlineData(0, 300, 1)]     // -300 mm and on-axis 0 mm -> distance 300 mm -> +1
+    [InlineData(600, 1650, 0.222222222)] // +300 mm and +1350 mm on same side -> max 1350 mm -> 0.222222222
+    public void WallsOnOppositeSidesMeasureWallToWallSpan(double firstWallMm, double secondWallMm, double expectedScore)
+    {
+        DimLine line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, Mm(300), [])
+        {
+            OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)],
+        };
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(0, Mm(firstWallMm), 0), XYZ.BasisX, 10, 0, 1),
+            new(new XYZ(0, Mm(secondWallMm), 0), XYZ.BasisX, 10, 0, 2),
+        ];
+
+        Assert.Equal(expectedScore, RoomMergePair.FindFarthestOwnWallGap(line, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
+    }
+
     private static double Mm(double mm) => UnitManager.MmToFoot(mm);
 }

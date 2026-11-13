@@ -277,7 +277,7 @@ public sealed class SmallRoomFilterTests
     public void SmallRoomKeepsIdsWhenNoLineCoversWithinLimit()
     {
         DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
-        DimLine short_ = Other(LoserTrace, yMm: 2000, along1: 3000, SmallIsoFtSq);
+        DimLine short_ = Other(LoserTrace, yMm: 2000, along1: 2999, SmallIsoFtSq);
         DimLine far = Other(33, yMm: 2501, along1: 4000, SmallIsoFtSq);
 
         (List<List<DimLine>> rooms, _) = HandOff([[donor], [short_, far]], []);
@@ -433,6 +433,44 @@ public sealed class SmallRoomFilterTests
         (List<List<DimLine>> rooms, _) = RoomIdHandOff.Apply([[donor], [Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq)]], [], context);
 
         Assert.Same(donor, rooms[0][0]);
+    }
+
+    [Theory]
+    [InlineData(-800, false)]
+    [InlineData(-700, true)]
+    public void HandOffBlocksOppositeSideWallWhenWallToWallSpanExceedsLimit(double receiverWallMm, bool expectedHanded)
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 800, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine receiver = Other(LoserTrace, yMm: 0, along1: 4000, SmallIsoFtSq, hosts: [LoserHost]);
+        var context = new DimLineContext(
+            new View(),
+            new DimensionReferenceCounter(),
+            [Wall(800, WinnerHost), Wall(receiverWallMm, LoserHost), PerpWall(2000, PerpHost, 0)],
+            [],
+            new TraceIds());
+
+        (List<List<DimLine>> rooms, _) = RoomIdHandOff.Apply([[donor], [receiver]], [], context);
+
+        Assert.Equal(expectedHanded, Ids(rooms[1][0]).Contains(WinnerHost));
+        Assert.Equal(!expectedHanded, Ids(rooms[0][0]).Contains(WinnerHost));
+    }
+
+    [Fact]
+    public void HandOffAllowsWallOnSameSideWhenReceiverSpanIsAlreadyWide()
+    {
+        const long SecondReceiverHost = 6;
+        DimLine donor = Line(WinnerTrace, yMm: 500, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine receiver = Other(LoserTrace, yMm: 0, along1: 4000, SmallIsoFtSq, hosts: [LoserHost, SecondReceiverHost]);
+        var context = new DimLineContext(
+            new View(),
+            new DimensionReferenceCounter(),
+            [Wall(500, WinnerHost), Wall(-1000, LoserHost), Wall(700, SecondReceiverHost), PerpWall(2000, PerpHost, 0)],
+            [],
+            new TraceIds());
+
+        (List<List<DimLine>> rooms, _) = RoomIdHandOff.Apply([[donor], [receiver]], [], context);
+
+        Assert.Contains(WinnerHost, Ids(rooms[1][0]));
     }
 
     [Fact]

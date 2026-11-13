@@ -19,36 +19,100 @@ internal static class PlanWallAxes
         => axes.All(axis => IsWithinWallAxisLimit(Math.Abs(newPerp - axis)));
 
     internal static double CalculateWallGap(Axis wall, XYZ shiftNormal, double perpOffset)
+        => Math.Abs(CalculateSignedWallGap(wall, shiftNormal, perpOffset));
+
+    internal static double CalculateSignedWallGap(Axis wall, XYZ shiftNormal, double perpOffset)
     {
         if (SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction))
         {
-            return Math.Abs(perpOffset - wall.Start.DotProduct(shiftNormal));
+            return wall.Start.DotProduct(shiftNormal) - perpOffset;
         }
 
         if (SegmentMergePredicate.AreParallel(shiftNormal, wall.Direction))
         {
             double p1 = wall.Start.DotProduct(shiftNormal);
-            double p2 = p1 + wall.Direction.DotProduct(shiftNormal) * wall.Length;
+            double p2 = p1 + (wall.Direction.DotProduct(shiftNormal) * wall.Length);
             double min = Math.Min(p1, p2);
             double max = Math.Max(p1, p2);
-            return perpOffset < min ? min - perpOffset : perpOffset > max ? perpOffset - max : 0;
+            return perpOffset < min ? min - perpOffset : perpOffset > max ? max - perpOffset : 0;
         }
 
         return 0;
     }
 
+    internal readonly record struct WallDistanceSummary(
+        (Axis Wall, double Gap)? BeyondLimit,
+        double MaxPos,
+        Axis PosWall,
+        double MaxNeg,
+        Axis NegWall);
+
     internal static (Axis Wall, double Gap)? FindOwnWallBeyondLimit(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
+        => InspectWallDistance(ownWalls, shiftNormal, newPerp, limitMm).BeyondLimit;
+
+    internal static WallDistanceSummary InspectWallDistance(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
     {
+        double maxPos = 0;
+        double maxNeg = 0;
+        Axis posWall = default;
+        Axis negWall = default;
         foreach (Axis wall in ownWalls)
         {
-            double gap = CalculateWallGap(wall, shiftNormal, newPerp);
+            double signedGap = CalculateSignedWallGap(wall, shiftNormal, newPerp);
+            double gap = Math.Abs(signedGap);
             if (gap > 0 && !IsWithinWallAxisLimit(gap, limitMm))
             {
-                return (wall, gap);
+                return new WallDistanceSummary((wall, gap), maxPos, posWall, maxNeg, negWall);
+            }
+
+            if (signedGap > ParallelEpsilon && signedGap > maxPos)
+            {
+                maxPos = signedGap;
+                posWall = wall;
+            }
+            else if (-signedGap > ParallelEpsilon && -signedGap > maxNeg)
+            {
+                maxNeg = -signedGap;
+                negWall = wall;
             }
         }
 
-        return null;
+        double span = OppositeSpan(maxPos, maxNeg);
+        (Axis Wall, double Gap)? spanViolation = span > 0 && !IsWithinWallAxisLimit(span, limitMm)
+            ? (maxPos >= maxNeg ? posWall : negWall, span)
+            : null;
+        return new WallDistanceSummary(spanViolation, maxPos, posWall, maxNeg, negWall);
+    }
+
+    // Wall-to-wall span across the axis; 0 while all walls lie on one side.
+    internal static double OppositeSpan(IEnumerable<Axis> walls, XYZ shiftNormal, double perpOffset)
+    {
+        double maxPos = 0;
+        double maxNeg = 0;
+        foreach (Axis wall in walls)
+        {
+            UpdateSideExtremes(CalculateSignedWallGap(wall, shiftNormal, perpOffset), ref maxPos, ref maxNeg);
+        }
+
+        return OppositeSpan(maxPos, maxNeg);
+    }
+
+    internal static double OppositeSpan(double maxPos, double maxNeg) => maxPos > 0 && maxNeg > 0 ? maxPos + maxNeg : 0;
+
+    // Rejects only a span the added walls themselves widened past the limit; an already wide span is not blamed on them.
+    internal static bool WidensSpanBeyondLimit(double spanBefore, double spanAfter, double limitMm)
+        => spanAfter > spanBefore && !IsWithinWallAxisLimit(spanAfter, limitMm);
+
+    internal static void UpdateSideExtremes(double signedGap, ref double maxPos, ref double maxNeg)
+    {
+        if (signedGap > ParallelEpsilon && signedGap > maxPos)
+        {
+            maxPos = signedGap;
+        }
+        else if (-signedGap > ParallelEpsilon && -signedGap > maxNeg)
+        {
+            maxNeg = -signedGap;
+        }
     }
 
     internal static bool IsWithinWallAxisLimit(double perpDistance, double limitMm) =>

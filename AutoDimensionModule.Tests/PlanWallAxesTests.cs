@@ -553,6 +553,40 @@ public class PlanWallAxesTests
         Assert.Equal(0, gap);
     }
 
+    [Theory]
+    [InlineData(1000, 500, 500)]
+    [InlineData(-1000, 500, -1500)]
+    [InlineData(500, 500, 0)]
+    public void CalculateSignedWallGapParallelWallPreservesSign(double wallPerpMm, double linePerpMm, double expectedSignedMm)
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, UnitManager.MmToFoot(wallPerpMm), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, 1);
+        double signedGap = PlanWallAxes.CalculateSignedWallGap(wall, new XYZ(0, 1, 0), UnitManager.MmToFoot(linePerpMm));
+        Assert.Equal(expectedSignedMm, Math.Round(UnitManager.FootToMm(signedGap), 6));
+    }
+
+    [Theory]
+    [InlineData(-800, 800, true, 1600)]
+    [InlineData(-750, 750, false, 0)]
+    [InlineData(800, 1400, false, 0)]
+    public void FindOwnWallBeyondLimitChecksOppositeSideSpanAsWallToWall(
+        double firstWallMm, double secondWallMm, bool expectedRejected, double expectedGapMm)
+    {
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(firstWallMm), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, 1),
+            new(new XYZ(0, UnitManager.MmToFoot(secondWallMm), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(3000), 0, 2),
+        ];
+
+        (PlanWallAxes.Axis Wall, double Gap)? found = PlanWallAxes.FindOwnWallBeyondLimit(
+            walls, new XYZ(0, 1, 0), 0, DimensionThresholds.OwnWallMaxMm);
+
+        Assert.Equal(expectedRejected, found.HasValue);
+        if (found is { Gap: double gap })
+        {
+            Assert.Equal(expectedGapMm, UnitManager.FootToWholeMm(gap));
+        }
+    }
+
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
         Line(UnitManager.MmToFoot(alongMinMm), UnitManager.MmToFoot(alongMaxMm), UnitManager.MmToFoot(perpMm));
 

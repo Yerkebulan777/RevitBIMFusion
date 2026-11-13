@@ -544,6 +544,47 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal(expectedRemoved, batch.Lines[1].Line.Adopted.ContainsKey(3));
     }
 
+    [Theory]
+    [InlineData(-800, 800, false, false)]
+    [InlineData(-800, 800, true, false)]
+    [InlineData(-700, 800, false, true)]
+    [InlineData(-700, 800, true, true)]
+    [InlineData(800, 1200, true, true)]
+    public void SelectLinesAndReferencesBlocksAdoptionWhenWinnerOwnWallAndLoserFaceSpanBeyondLimit(
+        double winnerWallYMm, double loserWallYMm, bool winnerWallHasAlongFace, bool expectedRemoved)
+    {
+        var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var winner = loser with
+        {
+            TraceId = 10,
+            Score = new DimLineScore(1, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(4)],
+        };
+        DimensionReferenceSelection.Face[] winnerFaces = winnerWallHasAlongFace
+            ? [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("along", 4, 1500, host: WitnessHost.Along)]
+            : [Candidate("a", 1, 0), Candidate("b", 2, 1000)];
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, 2000)]),
+            new(winner, [.. winnerFaces.Select(static f => f.RawId)], winnerFaces),
+        ];
+        PlanWallAxes.Axis[] axes =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(winnerWallYMm), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 4),
+            new(new XYZ(0, UnitManager.MmToFoot(loserWallYMm), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 3),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(
+            inputs, roomCount: 2, filterEnabled: true, selectDuplicates: true, axes.ToLookup(static w => w.HostId));
+
+        Assert.Equal(expectedRemoved, batch.Lines[0].Removal is not null);
+        Assert.Equal(expectedRemoved, batch.Lines[1].Line.Adopted.ContainsKey(3));
+    }
+
     private static DimensionReferenceSelection.Face Candidate(string key, long id, double along, bool crosses = false, WitnessHost host = WitnessHost.Other, BoundaryWeight weight = BoundaryWeight.Auxiliary)
     {
         var pick = new DimensionFacePick(100, 1000, along, id, Weight: weight);

@@ -203,6 +203,47 @@ public sealed class DuplicateLineGeometryTests
         Assert.Null(result[1].Removal);
     }
 
+    [Theory]
+    [InlineData(-800, 800, false)]
+    [InlineData(-700, 800, true)]
+    [InlineData(800, 1200, true)]
+    public void SimilarLineBlocksAdoptionWhenWinnerAndLoserWallsSpanBeyondLimitAcrossAxis(
+        double winnerWallMm, double loserWallMm, bool expectedRemoved)
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 800, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99],
+        };
+        PlanWallAxes.Axis[] axes =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(winnerWallMm), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12),
+            new(new XYZ(0, UnitManager.MmToFoot(loserWallMm), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99),
+        ];
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], axes.ToLookup(static w => w.HostId));
+        Assert.Equal(expectedRemoved, result[1].Removal is not null);
+    }
+
+    [Fact]
+    public void SimilarLineAddingNoWiderSpanIsRemovedEvenWhenWinnerAlreadySpansBeyondLimit()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with { FaceHostIds = [10, 11, 12] };
+        var second = Line(2, 1, 2000, 800, [0, 500, 1500]) with { FaceHostIds = [10, 11, 99] };
+        PlanWallAxes.Axis[] axes =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(1000), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 10),
+            new(new XYZ(0, UnitManager.MmToFoot(-700), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12),
+            new(new XYZ(0, UnitManager.MmToFoot(500), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99),
+        ];
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], axes.ToLookup(static w => w.HostId));
+        Assert.NotNull(result[1].Removal);
+    }
+
     [Fact]
     public void SimilarLineWithWallAxisWithinLimitIsRemoved()
     {

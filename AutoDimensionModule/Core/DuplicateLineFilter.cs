@@ -102,7 +102,7 @@ internal static class DuplicateLineFilter
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
                 else if (priority < 0 && (same || (AreSimilarCandidates(candidates[winner], candidates[partner])
-                    && CanAdoptTransferredFaces(candidates[winner], candidates[partner], wallAxes))))
+                    && CanAdoptTransferredFaces(heldFaces[winner], candidates[partner], wallAxes))))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
                     heldFaces[winner] = AdoptFaces(heldFaces[winner], heldFaces[partner]);
@@ -126,6 +126,33 @@ internal static class DuplicateLineFilter
     internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
         wallAxes ??= winner.WallAxes ?? loser.WallAxes;
+        double maxPos = 0;
+        double maxNeg = 0;
+        for (int i = 0; i < winner.Faces.Length; i++)
+        {
+            if (winner.Faces[i].Length == 0)
+            {
+                continue;
+            }
+
+            PlanWallAxes.UpdateSideExtremes(MeasureSignedFaceOffset(winner.Line, winner, i, wallAxes), ref maxPos, ref maxNeg);
+        }
+
+        if (wallAxes is not null)
+        {
+            foreach (long hostId in winner.Ids.Concat(winner.Line.BoundaryRawIds))
+            {
+                foreach (PlanWallAxes.Axis wall in wallAxes[hostId])
+                {
+                    PlanWallAxes.UpdateSideExtremes(
+                        PlanWallAxes.CalculateSignedWallGap(wall, winner.Line.ShiftNormal, winner.Line.PerpOffset),
+                        ref maxPos,
+                        ref maxNeg);
+                }
+            }
+        }
+
+        double spanBefore = PlanWallAxes.OppositeSpan(maxPos, maxNeg);
         HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
         for (int i = 0; i < loser.Faces.Length; i++)
         {
@@ -134,14 +161,16 @@ internal static class DuplicateLineFilter
                 continue;
             }
 
-            double distanceFt = MeasureFaceDistance(winner.Line, loser, i, wallAxes);
-            if (!PlanWallAxes.IsWithinWallAxisLimit(distanceFt, DimensionThresholds.OwnWallMaxMm))
+            double signedOffset = MeasureSignedFaceOffset(winner.Line, loser, i, wallAxes);
+            if (!PlanWallAxes.IsWithinWallAxisLimit(Math.Abs(signedOffset), DimensionThresholds.OwnWallMaxMm))
             {
                 return false;
             }
+
+            PlanWallAxes.UpdateSideExtremes(signedOffset, ref maxPos, ref maxNeg);
         }
 
-        return true;
+        return !PlanWallAxes.WidensSpanBeyondLimit(spanBefore, PlanWallAxes.OppositeSpan(maxPos, maxNeg), DimensionThresholds.OwnWallMaxMm);
     }
 
     // Exactly 500 mm in feet loses an ulp in the subtraction, so the threshold is compared in mm with a tiny tolerance.
@@ -291,41 +320,42 @@ internal static class DuplicateLineFilter
         return covered.Count == faces[index].Faces.Length ? supporters.ToArray() : [];
     }
 
-    private static double MeasureFaceDistance(DimLine winnerLine, Candidate loser, int faceIndex, ILookup<long, PlanWallAxes.Axis>? wallAxes)
+    private static double MeasureSignedFaceOffset(DimLine winnerLine, Candidate source, int faceIndex, ILookup<long, PlanWallAxes.Axis>? wallAxes)
     {
-        if (wallAxes is not null && loser.FaceHostIds.Length > faceIndex)
+        if (wallAxes is not null && source.FaceHostIds.Length > faceIndex)
         {
-            long hostId = loser.FaceHostIds[faceIndex];
+            long hostId = source.FaceHostIds[faceIndex];
             if (hostId != 0 && wallAxes.Contains(hostId))
             {
+                double bestSigned = 0;
                 double minGap = double.MaxValue;
                 bool found = false;
                 foreach (PlanWallAxes.Axis wall in wallAxes[hostId])
                 {
-                    double gap = PlanWallAxes.CalculateWallGap(wall, winnerLine.ShiftNormal, winnerLine.PerpOffset);
-                    if (gap < minGap)
+                    double signedGap = PlanWallAxes.CalculateSignedWallGap(wall, winnerLine.ShiftNormal, winnerLine.PerpOffset);
+                    double gap = Math.Abs(signedGap);
+                    if (!found || gap < minGap)
                     {
                         minGap = gap;
+                        bestSigned = signedGap;
+                        found = true;
                     }
-
-                    found = true;
                 }
 
                 if (found)
                 {
-                    return minGap;
+                    return bestSigned;
                 }
             }
         }
 
-        if (loser.FaceCenters.Length > faceIndex)
+        if (source.FaceCenters.Length > faceIndex)
         {
-            double facePerp = loser.FaceCenters[faceIndex].DotProduct(winnerLine.ShiftNormal);
-            return Math.Abs(facePerp - winnerLine.PerpOffset);
+            return source.FaceCenters[faceIndex].DotProduct(winnerLine.ShiftNormal) - winnerLine.PerpOffset;
         }
 
-        (_, _, double loserPerp) = loser.Line.ProjectInto(winnerLine);
-        return Math.Abs(winnerLine.PerpOffset - loserPerp);
+        (_, _, double sourcePerp) = source.Line.ProjectInto(winnerLine);
+        return sourcePerp - winnerLine.PerpOffset;
     }
 
     private static Candidate AdoptFaces(Candidate winner, Candidate loser)
@@ -340,8 +370,12 @@ internal static class DuplicateLineFilter
         long[] adoptedHostIds = winner.FaceHostIds.Length == winner.Faces.Length && loser.FaceHostIds.Length == loser.Faces.Length
             ? [.. winner.FaceHostIds, .. taken.Select(i => loser.FaceHostIds[i])]
             : [];
+        long[] adoptedIds = loser.FaceHostIds.Length == loser.Faces.Length
+            ? [.. winner.Ids.Concat(taken.Select(i => loser.FaceHostIds[i]).Where(static id => id != 0)).Distinct()]
+            : winner.Ids;
         return winner with
         {
+            Ids = adoptedIds,
             Faces = [.. winner.Faces, .. taken.Select(i => loser.Faces[i])],
             FaceAlongMm = [.. winner.FaceAlongMm, .. taken.Select(i => projected[i] - start)],
             FaceCenters = adoptedCenters,

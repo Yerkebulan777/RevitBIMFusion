@@ -62,7 +62,8 @@ internal static class RoomIdHandOff
                 var picks = new List<(Slot Target, long Raw)>();
                 foreach (long raw in ids)
                 {
-                    (Slot? target, string why) = FindTarget(line, small ? smallRoomSlots : perimeterSlots, slot, donated, context.Own[raw]);
+                    (Slot? target, string why) = FindTarget(
+                        line, small ? smallRoomSlots : perimeterSlots, slot, donated, context.Own, context.Own[raw], picks);
                     if (target is { } found)
                     {
                         picks.Add((found, raw));
@@ -110,10 +111,12 @@ internal static class RoomIdHandOff
     }
 
     // ProjectInto expresses the candidate in the line's frame, so |perp - PerpOffset| is the true gap even for mirrored normals.
-    // The receiver must also keep the handed wall within OwnWallMaxMm of its axis, measured as in the pair pass and stage 10;
+    // The receiver must also keep the handed wall (including across opposite sides of its axis) within OwnWallMaxMm;
     // among suitable lines the one closest to the wall wins (ties: closest to the line, then lower TraceId).
     private static (Slot? Target, string Why) FindTarget(
-        DimLine line, Slot[] candidates, Slot self, HashSet<Slot> donated, IEnumerable<PlanWallAxes.Axis> wall)
+        DimLine line, Slot[] candidates, Slot self, HashSet<Slot> donated,
+        ILookup<long, PlanWallAxes.Axis> own, IEnumerable<PlanWallAxes.Axis> wall,
+        IReadOnlyList<(Slot Target, long Raw)> picks)
     {
         Slot? best = null;
         (double Wall, double Line, long Trace) bestKey = default;
@@ -140,18 +143,27 @@ internal static class RoomIdHandOff
             {
                 tooFar++;
             }
-            else if (PlanWallAxes.FindOwnWallBeyondLimit(wall, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null)
-            {
-                wallTooFar++;
-            }
             else
             {
-                double wallMm = UnitManager.FootToWholeMm(wall.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
-                (double, double, long) key = (wallMm, gapMm, other.TraceId);
-                if (best is null || key.CompareTo(bestKey) < 0)
+                PlanWallAxes.Axis[] receiverWalls = [.. other.BoundaryRawIds
+                    .Concat(picks.Where(pick => pick.Target.Equals(candidate)).Select(static pick => pick.Raw))
+                    .SelectMany(id => own[id])];
+                double spanBefore = PlanWallAxes.OppositeSpan(receiverWalls, other.ShiftNormal, other.PerpOffset);
+                double spanAfter = PlanWallAxes.OppositeSpan(receiverWalls.Concat(wall), other.ShiftNormal, other.PerpOffset);
+                if (PlanWallAxes.FindOwnWallBeyondLimit(wall, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null
+                    || PlanWallAxes.WidensSpanBeyondLimit(spanBefore, spanAfter, DimensionThresholds.OwnWallMaxMm))
                 {
-                    best = candidate;
-                    bestKey = key;
+                    wallTooFar++;
+                }
+                else
+                {
+                    double wallMm = UnitManager.FootToWholeMm(wall.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
+                    (double, double, long) key = (wallMm, gapMm, other.TraceId);
+                    if (best is null || key.CompareTo(bestKey) < 0)
+                    {
+                        best = candidate;
+                        bestKey = key;
+                    }
                 }
             }
         }
