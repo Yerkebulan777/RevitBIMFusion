@@ -259,7 +259,7 @@ internal sealed class DimensionTextLayoutSession(
         string body = "## Text layout (" + _pending.Count + ")\n" + message;
         if (logLayoutDetail && LogManager.IsEnabled(LogLevel.Debug))
         {
-            string[] unplaced = [.. DescribeLayoutDecisions(result)];
+            string[] unplaced = [.. DescribeLayoutDecisions(result), .. DescribeChosenSlots(result)];
             if (unplaced.Length > 0)
             {
                 body += "\n" + string.Join("\n", unplaced);
@@ -273,6 +273,22 @@ internal sealed class DimensionTextLayoutSession(
             body,
             null);
         return applied;
+    }
+
+    // Id live here, not in static LabelApply: one line per label that was moved off its default spot.
+    private IEnumerable<string> DescribeChosenSlots(LabelLayoutResult result)
+    {
+        LabelCandidate?[] placements = result.Placements;
+        for (int i = 0; i < Math.Min(_pending.Count, placements.Length); i++)
+        {
+            if (placements[i] is not { } c || (c.Position - _pending[i].Snapshot.Position).Length <= LabelLayoutConfig.ApplyTolerance)
+            {
+                continue;
+            }
+
+            double moveMm = UnitManager.FootToMm((c.Position - _pending[i].Snapshot.Position).Length);
+            yield return $"Slot {FormatNumber(i)} \"{_pending[i].Label.CharCount} chars\": row {c.Row} step {c.Step} side {c.Side} along {UnitManager.FootToMm(c.AlongShift):0} mm, moved {moveMm:0} mm, leader {c.HasLeader}, out of room {c.OutOfRoom}, reach {c.Reach:0.##}";
+        }
     }
 
     private IEnumerable<string> DescribeLayoutDecisions(LabelLayoutResult result)
