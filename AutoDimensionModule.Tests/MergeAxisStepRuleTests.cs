@@ -283,16 +283,16 @@ public sealed class MergeAxisStepRuleTests
     public void Step5ShiftsFromStrongerBaselineAxisWhenMidpointBeatsParent()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
-        // Line 1 (y=0) is bestParent (Line 2 at y=800 has dense faces). Midpoint is y=400.
-        // OwnWall at y=900 makes midpoint y=400 (500 mm away) beat parent y=0 (900 mm away), both < 5.
-        // Step 5 (+500 mm) must shift from stronger midpoint y=400 to y=900, rather than from parent y=0 to y=500.
+        // Line 1 (y=0) is bestParent (Line 2 at y=1000 has dense faces). Midpoint is y=500.
+        // OwnWall at y=1100 makes midpoint y=500 (600 mm away) beat parent y=0 (1100 mm away), both < 5.
+        // Step 5 (+500 mm) must shift from stronger midpoint y=500 to y=1000, rather than from parent y=0 to y=500.
         DimLineMeasurement.Face[] denseFaces =
         [
             .. Enumerable.Range(0, 5).Select(i => new DimLineMeasurement.Face([new XYZ(Mm(i * 150), 0, 0)], 100 + i, WitnessHost.Crossing)),
         ];
-        PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(900), 0), XYZ.BasisX, Mm(5000), 0, 1);
+        PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(1100), 0), XYZ.BasisX, Mm(5000), 0, 1);
         DimLine bestParent = Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
-        DimLine worseParent = Line(2, 800, length: 900) with
+        DimLine worseParent = Line(2, 1000, length: 900) with
         {
             Rooms = [],
             AlongMin = Mm(1800),
@@ -303,12 +303,12 @@ public sealed class MergeAxisStepRuleTests
         };
         var context = Context(new DimensionReferenceCounter
         {
-            Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 800 ? denseFaces : [],
+            Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 1000 ? denseFaces : [],
         }, [], [ownWall]);
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], context));
 
-        Assert.Equal(900, Position(merged));
+        Assert.Equal(1000, Position(merged));
     }
 
     [Fact]

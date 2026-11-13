@@ -59,8 +59,12 @@ internal readonly record struct DimPairScore(
         return 2 * ((double)shared / fewer) - 1;
     }
 
+    // Парабола: 1 при BestPerpGap (там почти плоско), -1 при MaxPerpGap (там спад круче всего), между ними t², а не линейно.
     internal static double CollinearityShare(double perpGapMm)
-        => 1 - 2 * DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestPerpGapMm, CollinearityMaxPerpGapMm);
+    {
+        double t = DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestPerpGapMm, CollinearityMaxPerpGapMm);
+        return 1 - 2 * t * t;
+    }
 
     internal static DimPairScore Calculate(double rooms, double shift)
         => new(rooms, shift);
