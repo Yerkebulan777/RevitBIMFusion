@@ -531,11 +531,10 @@ public sealed class LabelStackColumnTests
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[4]);
         LabelCandidate mid = Assert.IsType<LabelCandidate>(result.Placements[3]);
         LabelCandidate top = Assert.IsType<LabelCandidate>(result.Placements[2]);
-        Assert.Equal(0, leader.Row);
-        Assert.Equal(1, mid.Row);
-        Assert.Equal(2, top.Row);
-        Assert.Equal(leader.Position.X, mid.Position.X, 9);
-        Assert.Equal(leader.Position.X, top.Position.X, 9);
+        // Обе стороны вдоль пробуются до следующего ряда, поэтому колонка в одном X не обязательна:
+        // главное, что три подписи размещены близко (ряды не выше 2) и не пересекаются.
+        Assert.All(new[] { leader, mid, top }, placement => Assert.InRange(placement.Row, 0, 2));
+        AssertClear(result);
     }
 
     [Fact]

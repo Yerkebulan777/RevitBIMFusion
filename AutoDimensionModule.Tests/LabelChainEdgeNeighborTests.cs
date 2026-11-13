@@ -95,7 +95,7 @@ public sealed class LabelChainEdgeNeighborTests
         ];
         var ownResult = LabelLayoutTestKit.Run(ownChain);
         Assert.Equal(0, ownResult.UnresolvedCount);
-        Assert.Equal(0, ownResult.Placements[4]!.Row);
+        Assert.Equal(1, ownResult.Placements[4]!.Row);
         Assert.Equal(1, ownResult.Placements[3]!.Row);
         Assert.Equal(2, ownResult.Placements[2]!.Row);
 

@@ -232,17 +232,16 @@ internal static class LabelCandidates
         }
 
         AddRowSlots(slots, role.LineDirections, 0, LabelLayoutConfig.MaxAlongSteps, 1);
-        if (role.Kind == LabelKind.LineShort)
-        {
-            AddRaisedSlots(slots, role.Directions, 1);
-        }
-        else
-        {
-            AddRaisedSlots(slots, AlongDirection.Both, 1);
-        }
-
+        AddRaisedSlots(slots, AlongDirection.Both, 1);
         AddRaisedSlots(slots, AlongDirection.Both, -1);
     }
+
+    private static AlongDirection Reverse(AlongDirection direction) => direction switch
+    {
+        AlongDirection.Positive => AlongDirection.Negative,
+        AlongDirection.Negative => AlongDirection.Positive,
+        _ => AlongDirection.None,
+    };
 
     private static void AddSegmentEndSlot(List<Slot> slots, LayoutLabel label, int sign, double room, int lastStep)
     {
@@ -264,7 +263,7 @@ internal static class LabelCandidates
             AddRowSlots(slots, outward, 1, LabelLayoutConfig.EdgeAlongSteps, 1);
             AddRowSlots(slots, role.LineDirections, 0, LabelLayoutConfig.EdgeLineSteps, 1);
             // Обратное направление того же ряда ближе, чем ряд 2 и выше (их строит колонка/ёлочка).
-            AddRowSlots(slots, outward switch { AlongDirection.Positive => AlongDirection.Negative, AlongDirection.Negative => AlongDirection.Positive, _ => AlongDirection.None }, 1, LabelLayoutConfig.EdgeAlongSteps, 1);
+            AddRowSlots(slots, Reverse(outward), 1, LabelLayoutConfig.EdgeAlongSteps, 1);
             return;
         }
 
@@ -277,7 +276,7 @@ internal static class LabelCandidates
                 {
                     AddRowSlots(slots, outward, row, LabelLayoutConfig.EdgeAlongSteps, side);
                     // Closeness first: the reverse direction of the same row comes before the next row.
-                    AddRowSlots(slots, outward switch { AlongDirection.Positive => AlongDirection.Negative, AlongDirection.Negative => AlongDirection.Positive, _ => AlongDirection.None }, row, LabelLayoutConfig.EdgeAlongSteps, side);
+                    AddRowSlots(slots, Reverse(outward), row, LabelLayoutConfig.EdgeAlongSteps, side);
                 }
             }
         }

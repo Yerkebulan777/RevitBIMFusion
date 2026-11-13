@@ -67,7 +67,6 @@ public sealed class LabelRoomStayTests
         ];
         LabelLayoutResult unconstrained = Run([.. chain.Select(label => label with { StaysInRoom = LayoutLabel.AnyPoint })]);
         Assert.True(unconstrained.Placements[2]!.Row > unconstrained.Placements[3]!.Row);
-        Assert.Equal(unconstrained.Placements[2]!.Side, unconstrained.Placements[3]!.Side);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
