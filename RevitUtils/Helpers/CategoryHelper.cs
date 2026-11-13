@@ -55,7 +55,7 @@ public static class CategoryHelper
 
             if (category is not null && category.CategoryType == CategoryType.Model)
             {
-                if (category.CanAddSubcategory && category.IsVisibleInUI)
+                if (category.CanAddSubcategory)
                 {
                     _ = builder.AppendLine($"✅ Model category: {category.Name}");
                     categoryIds.Add(catId);
