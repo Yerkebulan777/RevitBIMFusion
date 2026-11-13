@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
@@ -8,7 +9,8 @@ internal readonly record struct DimensionFacePick(
     double Along,
     long HostId = 0,
     bool IsGrid = false,
-    BoundaryWeight Weight = BoundaryWeight.Auxiliary)
+    BoundaryWeight Weight = BoundaryWeight.Auxiliary,
+    double LineDistance = double.MaxValue)
 {
     internal static IReadOnlyList<int> SelectUsableFaces(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null, bool[]? protectedFaces = null)
     {
@@ -45,8 +47,9 @@ internal readonly record struct DimensionFacePick(
             DimensionFacePick second = faces[order[i + 1]];
             double gap = second.Along - first.Along;
             bool sameHost = first.HostId != 0 && first.HostId == second.HostId;
+            // Выемка в толщине одной стены и торцы считаются по FaceMatchMm, а не по maxGap.
             bool close = gap <= maxGap
-                || (sameHost && gap + maxGap < Math.Max(first.Thickness, second.Thickness));
+                || (sameHost && gap + DimensionThresholds.FaceMatchMm < Math.Max(first.Thickness, second.Thickness));
             if (!close)
             {
                 i++;
@@ -62,7 +65,7 @@ internal readonly record struct DimensionFacePick(
                 continue;
             }
 
-            if (!firstProtected && !secondProtected && sameHost && IsEndFace(first, maxGap) && IsEndFace(second, maxGap))
+            if (!firstProtected && !secondProtected && sameHost && IsEndFace(first) && IsEndFace(second))
             {
                 MarkRejectedFace(i, "ends");
                 MarkRejectedFace(i + 1, "ends");
@@ -98,10 +101,24 @@ internal readonly record struct DimensionFacePick(
         }
     }
 
-    private static bool IsEndFace(DimensionFacePick face, double maxGap) =>
-        face.FaceLength <= face.Thickness + maxGap;
+    private static bool IsEndFace(DimensionFacePick face) =>
+        face.FaceLength <= face.Thickness + DimensionThresholds.FaceMatchMm;
 
-    // Сначала вес (меньше — важнее; ось Grid = Auxiliary), затем длиннее грань.
-    private static bool HasHigherPriority(DimensionFacePick left, DimensionFacePick right) =>
-        left.Weight != right.Weight ? left.Weight < right.Weight : left.FaceLength >= right.FaceLength;
+    // Грань весом выше Auxiliary побеждает (ось — Auxiliary); из двух таких — та, чья стена ближе к линии размера; затем вес; затем длиннее грань.
+    private static bool HasHigherPriority(DimensionFacePick left, DimensionFacePick right)
+    {
+        bool leftMain = left.Weight < BoundaryWeight.Auxiliary;
+        bool rightMain = right.Weight < BoundaryWeight.Auxiliary;
+        if (leftMain != rightMain)
+        {
+            return leftMain;
+        }
+
+        if (leftMain && left.LineDistance != right.LineDistance)
+        {
+            return left.LineDistance < right.LineDistance;
+        }
+
+        return left.Weight != right.Weight ? left.Weight < right.Weight : left.FaceLength >= right.FaceLength;
+    }
 }

@@ -226,7 +226,7 @@ internal static class DimensionReferenceSelection
                 double maxAlong = picks.Length == 0 ? 0 : picks.Max(static pick => pick.Along);
                 bool[] protectedFaces = [.. indices.Select(index => input.Faces[index].CrossesLine && input.Faces[index].Host == WitnessHost.Crossing
                     && input.Faces[index].Pick.Along > minAlong && input.Faces[index].Pick.Along < maxAlong)];
-                IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FaceMatchMm, rejected, protectedFaces: protectedFaces);
+                IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FacePickMm, rejected, protectedFaces: protectedFaces);
                 for (int k = 0; k < indices.Length; k++)
                 {
                     reasons[indices[k]] = rejected[k];
