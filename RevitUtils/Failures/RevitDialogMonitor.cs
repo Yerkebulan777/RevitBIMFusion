@@ -351,6 +351,14 @@ public sealed class RevitDialogMonitor : IDisposable
                 windowClass);
         }
 
+        if (state.DialogEvent?.Message is { } message && !string.IsNullOrWhiteSpace(message))
+        {
+            _logger.LogWarning(
+                "Queued Revit event (window association unverified): DialogHwnd={DialogHwnd}, Message={Message}",
+                FormatHandle(window),
+                message);
+        }
+
         state.BodyLogged = true;
     }
 

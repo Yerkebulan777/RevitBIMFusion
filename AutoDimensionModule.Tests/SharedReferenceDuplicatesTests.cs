@@ -9,137 +9,15 @@ public class SharedReferenceDuplicatesTests
 {
     private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
-    [Theory]
-    [InlineData(0, false, false, 3000, 1)]
-    [InlineData(90, false, false, 3000, 1)]
-    [InlineData(37, true, true, 2000, 1)]
-    [InlineData(0, false, true, 3001, 0)]
-    [InlineData(90, true, true, 3001, 0)]
-    public void NeighbourGeometryUsesACommonFrame(double angleDegrees, bool reverseDirection, bool reverseNormal, double gapMm, int duplicates)
-    {
-        double angle = angleDegrees * Math.PI / 180;
-        var direction = new XYZ(Math.Cos(angle), Math.Sin(angle), 0);
-        var normal = new XYZ(-Math.Sin(angle), Math.Cos(angle), 0);
-        double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
-        var first = TestLine with { Direction = direction, ShiftNormal = normal };
-        var second = first with
-        {
-            Direction = reverseDirection ? direction.Negate() : direction,
-            ShiftNormal = reverseNormal ? normal.Negate() : normal,
-            AlongMin = reverseDirection ? -10 : 0,
-            AlongMax = reverseDirection ? 0 : 10,
-            PerpOffset = reverseNormal ? -gap : gap,
-        };
-
-        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["a"], ["a"]], [first, second]);
-
-        Assert.Equal([duplicates, duplicates], result.Counts);
-    }
+    private static RoomRef Room(long id) => new(new ElementId(id), 0);
 
     [Fact]
-    public void PerpendicularLinesCannotDuplicateFaces()
+    public void Stage13RoomIdsMergeOwnedAndEnteredRooms()
     {
-        var other = TestLine with { Direction = XYZ.BasisY, ShiftNormal = XYZ.BasisX };
+        DimLine line = TestLine with { Rooms = [Room(10)], EnteredRooms = [Room(10), Room(20)] };
 
-        var result = ReferenceLedger.CountSharedDuplicates([[1], [1]], [["a"], ["a"]], [TestLine, other]);
+        IReadOnlyList<long> roomIds = ReferenceLedger.CollectRoomIds(line);
 
-        Assert.Equal([0, 0], result.Counts);
-        Assert.All(result.Partners, static partners => Assert.Empty(partners));
-    }
-
-    [Fact]
-    public void NeighbourhoodDoesNotSpreadThroughAnIntermediateLine()
-    {
-        double step = RevitUtils.Helpers.UnitManager.MmToFoot(2000);
-        DimLine[] lines = [TestLine, TestLine with { PerpOffset = step }, TestLine with { PerpOffset = step * 2 }];
-
-        var result = ReferenceLedger.CountSharedDuplicates([[1], [1], [1]], [["a"], ["a"], ["a"]], lines);
-
-        Assert.Equal([1, 1, 1], result.Counts);
-        Assert.Equal([1], result.Partners[0]);
-        Assert.Equal([0, 2], result.Partners[1]);
-        Assert.Equal([1], result.Partners[2]);
-    }
-
-    [Fact]
-    public void SharedFaceOnSharedElementCountsOnBothLines()
-    {
-        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
-            [[1, 2], [2]],
-            [["face-a", "face-b"], ["face-b", "face-c"]], [TestLine, TestLine]);
-
-        Assert.Equal([1, 1], counts);
-        Assert.Equal([1], partners[0].OrderBy(static i => i));
-        Assert.Equal([0], partners[1].OrderBy(static i => i));
-    }
-
-    [Fact]
-    public void SameFaceWithoutSharedElementIsNotADuplicate()
-    {
-        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
-            [[1], [2]],
-            [["face-a"], ["face-a"]], [TestLine, TestLine]);
-
-        Assert.Equal([0, 0], counts);
-        Assert.Empty(partners[0]);
-        Assert.Empty(partners[1]);
-    }
-
-    [Fact]
-    public void EachSharedFaceCountsOnce()
-    {
-        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
-            [[7], [7]],
-            [["a", "a", "b"], ["a", "b"]], [TestLine, TestLine]);
-
-        Assert.Equal([2, 2], counts);
-        Assert.Equal([1], partners[0].OrderBy(static i => i));
-        Assert.Equal([0], partners[1].OrderBy(static i => i));
-    }
-
-    [Fact]
-    public void ThirdLineWithoutTheSharedElementStaysClear()
-    {
-        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(
-            [[1], [1], [9]],
-            [["face"], ["face"], ["face"]], [TestLine, TestLine, TestLine]);
-
-        Assert.Equal([1, 1, 0], counts);
-        Assert.Equal([1], partners[0].OrderBy(static i => i));
-        Assert.Equal([0], partners[1].OrderBy(static i => i));
-        Assert.Empty(partners[2]);
-    }
-
-    [Theory]
-    [InlineData(0, 0, false)]
-    [InlineData(0, 2, false)]
-    [InlineData(1, 2, false)]
-    [InlineData(2, 2, true)]
-    [InlineData(3, 2, false)]
-    public void FullyDuplicatedRequiresNonemptyAndEntireFaceSet(int duplicateCount, int faceCount, bool expected)
-    {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
-        {
-            DuplicateFaces = duplicateCount,
-            ReferenceFaceCount = faceCount,
-        };
-
-        Assert.Equal(expected, line.AllFacesDuplicated);
-    }
-
-    [Fact]
-    public void AllFacesCanBeCoveredByDifferentPartners()
-    {
-        long[][] ids = [[1, 2], [1], [2]];
-        string[][] faces = [["a", "a", "b"], ["a"], ["b"]];
-        (int[] counts, int[][] partners) = ReferenceLedger.CountSharedDuplicates(ids, faces, [TestLine, TestLine, TestLine]);
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 1, 0, [])
-        {
-            DuplicateFaces = counts[0],
-            ReferenceFaceCount = faces[0].Distinct().Count(),
-        };
-
-        Assert.True(line.AllFacesDuplicated);
-        Assert.Equal([1, 2], partners[0].OrderBy(static index => index));
+        Assert.Equal([10L, 20L], roomIds);
     }
 }

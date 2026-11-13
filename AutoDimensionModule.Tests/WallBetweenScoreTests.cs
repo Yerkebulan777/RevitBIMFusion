@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
@@ -37,7 +37,7 @@ public sealed class WallBetweenScoreTests
         double saved = DimensionThresholds.MergePairMinScore;
         try
         {
-            DimensionThresholds.MergePairMinScore = 6;
+            DimensionThresholds.MergePairMinScore = 6.25;
             DimLineJournal.Lines.Clear();
             PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
             var references = new DimensionReferenceCounter
@@ -63,17 +63,17 @@ public sealed class WallBetweenScoreTests
     [Fact]
     public void PenaltyEntersTotalOnceAndIsExplainedInOneLegend()
     {
-        DimPairScore score = new(1, 1, 1) { WallBetween = -1 };
-        Assert.Equal(2, score.Total, 9);
+        DimPairScore score = new(1, 1) { WallBetween = -1 };
+        Assert.Equal(1, score.Total, 9);
         Assert.Contains(" + WallBetween=-1", score.FormatFactors());
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
         string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Factors"));
-        foreach (string label in new[] { "g=", "o=", "a=", "c=", "d=", "k=", "Rooms=", "Proportion=", "Unique=", "Overlap=", "Shift=", "Length=", "Proximity=", "DensityRows=", "TextMargin=", "Collinearity=", "Common=", "faces=", "WallBetween=" })
+        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "mass=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
         {
             Assert.Contains(label, legend);
         }
-        Assert.Contains("not in total", legend);
+        Assert.Contains("area, stepDens, crowd not counted", legend);
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public sealed class WallBetweenScoreTests
     [InlineData(false, false, true)]
     public void PenaltyUsesBothParentsInOneBasis(bool reverse, bool opposing, bool vertical)
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(maxPerp: 3000);
         DimLine first = Line(1, 0, length: 1500);
         DimLine second = Line(2, 1000, length: 4000) with { AlongMin = Mm(500) };
         if (opposing)

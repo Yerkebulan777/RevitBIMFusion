@@ -1,4 +1,5 @@
-using System.Globalization;
+﻿using System.Globalization;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
@@ -113,8 +114,10 @@ internal static class PlanGridRemoval
         }
         LabelCandidate[] defaults = [.. layout.Labels.Select(LabelCandidates.CreateDefaultCandidate)];
         LabelCandidate[] placed = LabelForecast.BuildCandidates(layout.Result.Plans, defaults);
+        int[] ranks = evaluation.LastChainRanks;
         for (int chain = 0; chain < chains.Length; chain++)
         {
+            int chainRank = chain < ranks.Length ? ranks[chain] : chain;
             ChainFact fact = chains[chain].Fact;
             IEnumerable<WitnessFact> ordered = fact.Witnesses.OrderBy(static witness => witness.AlongMm);
             IEnumerable<string> supports = ordered.Select(static witness => Format(witness.AlongMm) + ":" + witness.ReferenceKey);
@@ -127,9 +130,9 @@ internal static class PlanGridRemoval
                 {
                     continue;
                 }
-                BoundaryWeight weight = witness.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : witness.Weight.NormalizeUnknown();
+                BoundaryWeight weight = witness.EffectiveWeight;
                 bool removable = weight.CanRemoveForTextLayout();
-                if (!removable || !IsLowerPriorityEnd(chain, witness.AlongMm, weight))
+                if (!removable || !IsLowerPriorityEnd(chain, chainRank, witness.AlongMm, weight))
                 {
                     continue;
                 }
@@ -139,13 +142,13 @@ internal static class PlanGridRemoval
         }
         return [.. candidates.OrderByDescending(static candidate => candidate.Weight).ThenBy(static candidate => candidate.Key, StringComparer.Ordinal)];
 
-        bool IsLowerPriorityEnd(int chain, double alongMm, BoundaryWeight weight)
+        bool IsLowerPriorityEnd(int chain, int chainRank, double alongMm, BoundaryWeight weight)
         {
             for (int i = 0; i < layout.Labels.Length; i++)
             {
                 LayoutLabel label = layout.Labels[i];
                 double across = Math.Abs((placed[i].Position - label.DefaultPosition).Dot(label.Along.Perp));
-                if (label.ChainId != chain || across <= LabelLayoutConfig.GeometryTolerance)
+                if (label.ChainId != chainRank || across <= LabelLayoutConfig.GeometryTolerance)
                 {
                     continue;
                 }
@@ -160,7 +163,7 @@ internal static class PlanGridRemoval
                 double oppositeAlong = 2 * midpoint - alongMm;
                 foreach (WitnessFact opposite in chains[chain].Fact.Witnesses)
                 {
-                    BoundaryWeight oppositeWeight = opposite.Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : opposite.Weight.NormalizeUnknown();
+                    BoundaryWeight oppositeWeight = opposite.EffectiveWeight;
                     double gap = Math.Abs(opposite.AlongMm - oppositeAlong);
                     if (gap <= toleranceMm && (int)weight > (int)oppositeWeight)
                     {
@@ -188,6 +191,116 @@ internal static class PlanGridRemoval
         }
         return UnitManager.FootToMm(sum);
     }
+
+    internal static int[] FilterShortAuxiliaryIndices(
+        IReadOnlyList<WitnessFact> witnesses,
+        Func<double, double> getLabelWidthFt,
+        LabelPoint alongPoint,
+        LabelPoint normalPoint,
+        Action<WitnessFact>? onRemoved = null)
+    {
+        var kept = new List<int>(Enumerable.Range(0, witnesses.Count));
+        bool changed;
+        do
+        {
+            changed = false;
+            if (kept.Count <= 2 || !kept.Any(i => IsAuxiliary(witnesses[i])))
+            {
+                break;
+            }
+
+            int[] order = [.. kept.OrderBy(i => witnesses[i].AlongMm)];
+
+            var labels = new List<LayoutLabel>(order.Length - 1);
+            for (int s = 0; s < order.Length - 1; s++)
+            {
+                double startMm = witnesses[order[s]].AlongMm;
+                double endMm = witnesses[order[s + 1]].AlongMm;
+                double lengthMm = Math.Max(0, endMm - startMm);
+                double lengthFt = UnitManager.MmToFoot(lengthMm);
+                double midMm = (startMm + endMm) * 0.5;
+                LabelPoint origin = alongPoint * UnitManager.MmToFoot(midMm);
+                int chars = Math.Max(1, ((long)Math.Round(lengthMm)).ToString(CultureInfo.InvariantCulture).Length);
+                double widthFt = getLabelWidthFt(lengthFt);
+                labels.Add(new LayoutLabel(
+                    Id: s,
+                    ChainId: 0,
+                    Sequence: s,
+                    Length: lengthFt,
+                    Origin: origin,
+                    DefaultPosition: origin,
+                    Along: alongPoint,
+                    Normal: normalPoint,
+                    Width: widthFt,
+                    Height: widthFt * 0.5,
+                    BottomPad: 0,
+                    ChainKey: string.Empty,
+                    CharCount: chars));
+            }
+
+            LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
+
+            for (int p = 1; p < order.Length - 1; p++)
+            {
+                WitnessFact witness = witnesses[order[p]];
+                if (!IsAuxiliary(witness) || (roles[p - 1].Kind == LabelKind.Fit && roles[p].Kind == LabelKind.Fit))
+                {
+                    continue;
+                }
+
+                // Решает вес грани, а не элемента: грани Auxiliary одного элемента снимаются вместе,
+                // поэтому они остаются, пока одна из них — край цепочки (край-ось может сняться ниже, тогда грань снимется на следующем проходе).
+                // Грани с другим весом не трогаются.
+                if (IsAuxiliaryOf(witness.HostId, order[0]) || IsAuxiliaryOf(witness.HostId, order[^1]))
+                {
+                    continue;
+                }
+
+                onRemoved?.Invoke(witness);
+                kept.RemoveAll(i => IsAuxiliaryOf(witness.HostId, i));
+                changed = true;
+                break;
+            }
+
+            // Крайняя ось у короткого крайнего сегмента снимается, цепочка заканчивается на соседней грани.
+            // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (EffectiveWeight).
+            changed = changed || TryRemoveEdgeGrid(order[0], roles[0]) || TryRemoveEdgeGrid(order[^1], roles[^1]);
+        } while (changed);
+
+        return [.. kept];
+
+        bool TryRemoveEdgeGrid(int edge, LabelRole role)
+        {
+            if (witnesses[edge].Host != WitnessHost.Grid || role.Kind == LabelKind.Fit)
+            {
+                return false;
+            }
+
+            onRemoved?.Invoke(witnesses[edge]);
+            kept.Remove(edge);
+            return true;
+        }
+
+        bool IsAuxiliaryOf(long hostId, int index) => witnesses[index].HostId == hostId && IsAuxiliary(witnesses[index]);
+    }
+
+    // Снятая крайняя грань укорачивает линию так же, как TrimToRetainedReferences при создании, чтобы планировка видела реальную длину.
+    // shortcut: EnteredRooms не пересчитываются (нужны контуры помещений), если подсчёт по помещениям начнёт врать — пересчитать здесь.
+    internal static DimLine TrimToKeptWitnesses(DimLine line, XYZ along, IReadOnlyList<WitnessFact> witnesses, int[] kept)
+    {
+        double allMin = witnesses.Min(static witness => witness.AlongMm);
+        double allMax = witnesses.Max(static witness => witness.AlongMm);
+        double keptMin = kept.Min(i => witnesses[i].AlongMm);
+        double keptMax = kept.Max(i => witnesses[i].AlongMm);
+        double sign = line.Direction.DotProduct(along) < 0 ? -1 : 1;
+        double start = keptMin - allMin > DimensionThresholds.CornerJoinMm ? keptMin - ReferenceLedger.TrimTailMm : double.NegativeInfinity;
+        double end = allMax - keptMax > DimensionThresholds.CornerJoinMm ? keptMax + ReferenceLedger.TrimTailMm : double.PositiveInfinity;
+        double lineStart = UnitManager.MmToFoot(sign > 0 ? start : -end);
+        double lineEnd = UnitManager.MmToFoot(sign > 0 ? end : -start);
+        return line with { AlongMin = Math.Max(line.AlongMin, lineStart), AlongMax = Math.Min(line.AlongMax, lineEnd) };
+    }
+
+    private static bool IsAuxiliary(WitnessFact witness) => witness.EffectiveWeight == BoundaryWeight.Auxiliary;
 
     private static string Format(double value) => value.ToString("0.#########", CultureInfo.InvariantCulture);
 }

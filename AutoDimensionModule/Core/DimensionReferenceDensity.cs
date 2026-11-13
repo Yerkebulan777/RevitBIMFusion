@@ -6,6 +6,10 @@ internal static class DimensionReferenceDensity
 {
     internal const int MaxDimensionsInRow = 7;
 
+    internal const double ShortDimensionMaxMm = 500;
+
+    internal const double MinDimensionMm = 30;
+
     internal readonly record struct Profile(double StepMm, int CrowdedCount);
 
     internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm, double criticalStepMm)
@@ -24,7 +28,29 @@ internal static class DimensionReferenceDensity
             sizes[i] = Math.Round(sorted[i + 1] - sorted[i], MidpointRounding.AwayFromZero);
         }
 
+        // Step = total length of a row of short dimensions / n; a row is consecutive dimensions up to ShortDimensionMaxMm, the worst row wins.
+        // Dimensions under MinDimensionMm are never placed, so they are skipped: neither counted nor breaking the row.
         double step = double.PositiveInfinity;
+        double rowTotal = 0;
+        int rowCount = 0;
+        foreach (double size in sizes.Append(double.PositiveInfinity))
+        {
+            if (size > ShortDimensionMaxMm)
+            {
+                if (rowCount > 0)
+                {
+                    step = Math.Min(step, rowTotal / rowCount);
+                    rowTotal = 0;
+                    rowCount = 0;
+                }
+            }
+            else if (size >= MinDimensionMm)
+            {
+                rowTotal += size;
+                rowCount++;
+            }
+        }
+
         var crowded = new bool[segments];
         int crowdedCount = 0;
         for (int start = 0; start < segments; start++)
@@ -36,7 +62,6 @@ internal static class DimensionReferenceDensity
                 total += sizes[end];
                 int count = end - start + 1;
                 double rowStep = total / (count * count);
-                step = Math.Min(step, rowStep);
                 if (rowStep < criticalStepMm)
                 {
                     denseTo = end;
@@ -59,8 +84,6 @@ internal static class DimensionReferenceDensity
     }
 
     internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm, DimensionThresholds.CriticalDensityStepMm);
-
-    internal static double CalculateSpacingMm(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm).StepMm;
 
     internal static string FormatMm(double stepMm)
         => double.IsPositiveInfinity(stepMm) ? "∞" : stepMm.ToString("0", CultureInfo.InvariantCulture);

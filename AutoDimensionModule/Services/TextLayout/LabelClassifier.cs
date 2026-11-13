@@ -61,7 +61,7 @@ internal static class LabelClassifier
                 groupLast = groupFirst + 1;
                 if (FitsOnSegment(labels[order[groupFirst]]))
                 {
-                    roles[order[groupFirst]] = new LabelRole(LabelKind.Fit, AlongDirection.None);
+                    roles[order[groupFirst]] = new LabelRole(LabelKind.Fit, AlongDirection.None, GetDirectionTowardCenter(new Span(chainFirst, chainLast), groupFirst));
                     continue;
                 }
 
@@ -107,7 +107,7 @@ internal static class LabelClassifier
                 double after = labels[order[pos + 1]].Length;
                 if (LabelLayoutConfig.IsLineNeighbor(Math.Max(before, after)))
                 {
-                    AlongDirection toward = before == after ? GetDirectionAwayFromCenter(chain, pos)
+                    AlongDirection toward = before == after ? GetLoneDirection(chain, pos)
                         : before > after ? AlongDirection.Negative : AlongDirection.Positive;
                     AlongDirection preferred = ChoosePlacementDirection(labels, order, pos, chain, group, edge, edgeColumn);
                     roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, preferred) { LineDirections = toward };
@@ -161,16 +161,7 @@ internal static class LabelClassifier
             return half != AlongDirection.None ? half : ChooseMiddleLabelDirection(labels, order, pos, chain, edge);
         }
 
-        if (labels[order[pos]].HasRoomAlong)
-        {
-            return labels[order[pos]].RoomAlong;
-        }
-
-        if (labels[order[pos]].Roomless)
-        {
-            return GetDirectionAwayFromCenter(chain, pos);
-        }
-
+        // Lone short: toward the longer neighbour, equal neighbours toward the line centre; the room does not decide the side.
         return ChooseIsolatedLabelDirection(labels, order, pos, chain);
     }
 
@@ -194,6 +185,7 @@ internal static class LabelClassifier
         while (group.Contains(pos)
             && pos != (step > 0 ? group.Last - 1 : group.First)
             && Math.Abs(pos - edgePos) <= LabelLayoutConfig.MaxRows
+            && HaveSameCharacterCount(labels[order[pos - step]], labels[order[pos]])
             && CanStackLabels(labels[order[pos - step]], labels[order[pos]]))
         {
             pos += step;
@@ -208,7 +200,7 @@ internal static class LabelClassifier
         double after = labels[order[pos + 1]].Length;
         if (Math.Abs(before - after) <= LabelLayoutConfig.GeometryTolerance)
         {
-            return GetDirectionAwayFromCenter(chain, pos);
+            return GetLoneDirection(chain, pos);
         }
 
         return before > after ? AlongDirection.Negative : AlongDirection.Positive;
@@ -240,13 +232,28 @@ internal static class LabelClassifier
     private static AlongDirection GetDirectionAwayFromCenter(Span chain, int pos) =>
         chain.GetDirectionFromCenter(pos) == AlongDirection.Negative ? AlongDirection.Negative : AlongDirection.Positive;
 
+    // Row members start away from the row centre; every other label starts toward the line centre (exact centre: positive).
+    private static AlongDirection GetLoneDirection(Span chain, int pos)
+    {
+        AlongDirection toward = GetDirectionTowardCenter(chain, pos);
+        return toward != AlongDirection.None ? toward : AlongDirection.Positive;
+    }
+
+    private static AlongDirection GetDirectionTowardCenter(Span chain, int pos) =>
+        chain.GetDirectionFromCenter(pos) switch
+        {
+            AlongDirection.Negative => AlongDirection.Positive,
+            AlongDirection.Positive => AlongDirection.Negative,
+            _ => AlongDirection.None,
+        };
+
     private static bool HaveSameCharacterCount(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
 
     private static bool HaveSameValue(LayoutLabel left, LayoutLabel right) =>
         HaveSameCharacterCount(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueTolerance;
 
     private static bool CanStackLabels(LayoutLabel near, LayoutLabel label) =>
-        HaveSameCharacterCount(near, label)
+        near.CharCount > 0 && label.CharCount > 0
         && (label.CharCount >= LabelLayoutConfig.DenseCharCount
             || Math.Abs((label.Origin - near.Origin).Dot(label.Along)) <= LabelLayoutConfig.DenseSpacingWidthFactor * label.Width);
 

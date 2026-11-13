@@ -125,7 +125,7 @@ public sealed class CornerBoundaryIdsTests
     {
         DimLine first = Line(1, XYZ.Zero, Corner);
         DimLine parallel = Line(2, Corner, Corner * 2);
-        DimLine distant = Angled(3, 90, Corner + new XYZ(0, Mm(10), 0));
+        DimLine distant = Angled(3, 90, Corner + new XYZ(0, Mm(40), 0));
 
         List<DimLine> result = RoomLineCornerJoin.AttachIds([first, parallel, distant], 0, (_, _) => throw new InvalidOperationException("Not a corner"));
 
@@ -147,7 +147,7 @@ public sealed class CornerBoundaryIdsTests
             {
                 Assert.StartsWith("05 DIM CornerJoin ", row);
                 Assert.Contains("corner-probe point=", row);
-                Assert.Contains("square=100mm hits=1,2,99", row);
+                Assert.Contains("square=150mm hits=1,2,99", row);
             });
         }
         finally

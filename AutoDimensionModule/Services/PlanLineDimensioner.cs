@@ -31,6 +31,9 @@ internal static class PlanLineDimensioner
     internal readonly record struct PickedFace(Reference Reference, XYZ[] Corners, long HostId, WitnessHost Host)
     {
         internal string StableKey { get; init; } = string.Empty;
+
+        // Вес грани: важнее из веса хоста и элемента Reference (Grid = Auxiliary); задаётся при сборе граней.
+        internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
     }
 
     internal readonly record struct FaceCandidate(PickedFace Face, DimensionFacePick Pick, long RawId);
@@ -43,8 +46,14 @@ internal static class PlanLineDimensioner
         private readonly Dictionary<ElementId, Reference?> _gridReferences = [];
         private readonly Dictionary<Reference, string> _stableKeys = [];
         private readonly Dictionary<long, string> _gridNotes = [];
+        private readonly Dictionary<long, BoundaryWeight> _weights = [];
+
+        internal BoundaryWeight GetWeight(PickedFace face, View view) => BoundaryWeightResolver.ResolveFaceCached(face.HostId, face.Reference, view, _weights);
 
         internal IReadOnlyDictionary<long, string> GridNotes => _gridNotes;
+        internal int WallCount => _sideFaces.Count;
+        internal int SideFaceCount => _sideFaces.Values.Sum(static f => f.Count);
+        internal int SolidFaceCount => _solidFaces.Values.Sum(static f => f.Count);
 
         internal double CutZ { get; } = cutZ;
 
@@ -127,6 +136,7 @@ internal static class PlanLineDimensioner
             _sideFaces.Clear();
             _solidFaces.Clear();
             _gridReferences.Clear();
+            _weights.Clear();
             _stableKeys.Clear();
             _options.Dispose();
         }
@@ -142,7 +152,7 @@ internal static class PlanLineDimensioner
         List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
         IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
         string?[]? dropped = miss is null ? null : new string?[candidates.Count];
-        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.NearbyParallelFaceMm, dropped);
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FaceMatchMm, dropped);
         if (miss is not null)
         {
             DimensionReferenceSelection.UpdateMissing(candidates, kept, dropped, miss, static candidate => candidate.RawId);
@@ -182,7 +192,8 @@ internal static class PlanLineDimensioner
             {
                 for (int index = before; index < faces.Count; index++)
                 {
-                    candidates.Add(new FaceCandidate(faces[index].Face, faces[index].Pick, rawId));
+                    PickedFace face = faces[index].Face with { Weight = cache.GetWeight(faces[index].Face, view) };
+                    candidates.Add(new FaceCandidate(face, faces[index].Pick with { Weight = face.Weight }, rawId));
                 }
             }
         }
@@ -282,9 +293,18 @@ internal static class PlanLineDimensioner
             return accepted;
         }
 
+        var without = new List<Reference>(Math.Max(0, references.Count - 1));
         for (int drop = 0; drop < references.Count; drop++)
         {
-            List<Reference> without = [.. references.Where((_, index) => index != drop)];
+            without.Clear();
+            for (int i = 0; i < references.Count; i++)
+            {
+                if (i != drop)
+                {
+                    without.Add(references[i]);
+                }
+            }
+
             if (TryCreateInSubTransaction(view, dimensionLine, without, type, failureLogger: null) is Dimension kept)
             {
                 return kept;

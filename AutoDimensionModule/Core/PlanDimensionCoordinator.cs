@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
@@ -86,103 +86,6 @@ public static class PlanDimensionCoordinator
         return horizontal is not null && vertical is not null ? (horizontal, vertical) : null;
     }
 
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter) ApplyDuplicateLineFilter(
-        View view,
-        List<DimLine> rooms,
-        List<DimLine> perimeter,
-        PlanLineDimensioner.GeometryCache cache,
-        PlanHostSnapshot hosts,
-        PlanViewRun run,
-        Dictionary<int, PreparedDimensionReferences> prepared,
-        bool filterEnabled)
-    {
-        DimLine[] lines = [.. rooms, .. perimeter];
-        CollectedReferences[] collected = CollectDuplicateCandidates(view, lines, cache, hosts, run);
-        DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
-        DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.SelectLinesAndReferences(inputs, rooms.Count, filterEnabled);
-        lines = [.. selection.Lines.Select(static item => item.Line)];
-        for (int i = 0; i < lines.Length; i++)
-        {
-            DimensionReferenceSelection.LineDecision decision = selection.Lines[i];
-            CollectedReferences item = collected[i];
-            DimensionReferenceSelection.Decision reference = decision.References;
-            List<PlanLineDimensioner.PickedFace> selected = [.. reference.Selected.Faces.Select(index => item.Faces[index].Face)];
-            prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss, reference.Selected.UsesParallelFallback);
-            if (decision.References.ExcludedFaces.Length > 0)
-            {
-                DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: excluded face candidates " + decision.References.ExcludedFaces.Length);
-            }
-
-            if (filterEnabled && decision.Removal is DuplicateLineFilter.Removal removal)
-            {
-                LogDuplicateRemoval(lines, i, removal);
-            }
-        }
-
-        DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, selection.Rooms, selection.Perimeter);
-        return (selection.Rooms, selection.Perimeter);
-    }
-
-    private sealed record CollectedReferences(
-        DimensionReferenceSelection.Input Input,
-        List<PlanLineDimensioner.FaceCandidate> Faces);
-
-    private static CollectedReferences[] CollectDuplicateCandidates(
-        View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
-    {
-        var collected = new CollectedReferences[lines.Length];
-        for (int i = 0; i < lines.Length; i++)
-        {
-            DimLine line = lines[i];
-            IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
-            long[] ids = line.PerpendicularOnly ? [.. bound.Union(line.StrippedIds)] : [.. bound];
-            using Line? segment = run.CreateLine(line);
-            var miss = new Dictionary<long, string>();
-            List<PlanLineDimensioner.FaceCandidate> all = segment is null
-                ? []
-                : PlanLineDimensioner.CollectCandidates(view, segment, ids, cache, miss);
-            HashSet<long> crossingIds = segment is null ? [] : hosts.CollectCrossingHostIds(segment);
-            var faces = new DimensionReferenceSelection.Face[all.Count];
-            for (int index = 0; index < all.Count; index++)
-            {
-                PlanLineDimensioner.FaceCandidate face = all[index];
-                string key = cache.GetStableReferenceKey(face.Face.Reference, view.Document);
-                all[index] = face with { Face = face.Face with { StableKey = key } };
-                bool crosses = crossingIds.Contains(face.Face.HostId);
-                XYZ center = VectorHelper.CalculateCentroid(face.Face.Corners);
-                faces[index] = new DimensionReferenceSelection.Face(key, face.RawId, face.Pick, crosses)
-                {
-                    AlongMm = UnitManager.FootToMm((center - segment!.GetEndPoint(0)).DotProduct(segment.Direction)),
-                    Host = face.Face.Host,
-                };
-            }
-            var input = new DimensionReferenceSelection.Input(line, bound, faces) { Miss = miss };
-            collected[i] = new CollectedReferences(input, all);
-        }
-
-        return collected;
-    }
-
-    private static void LogDuplicateRemoval(DimLine[] lines, int index, DuplicateLineFilter.Removal removal)
-    {
-        if (!DimLineJournal.IsDebugEnabled(DimStep.DupRef))
-        {
-            return;
-        }
-
-        string reason = removal.Similar ? "similar line, winner has all faces"
-            : removal.SameFaces ? "same faces, lower total score" : "fewer faces covered by parts of several lines";
-        string total = DimLineScore.FormatValue(lines[index].Score!.Value.Total);
-        string covering = string.Join("; ", removal.CoveringLines.Select(DescribeCoveringLine));
-        DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[index].TraceId + " remove: " + reason + " L=" + total + "; " + covering);
-
-        string DescribeCoveringLine(int other)
-        {
-            string score = DimLineScore.FormatValue(lines[other].Score!.Value.Total);
-            return "#" + lines[other].TraceId + " L=" + score;
-        }
-    }
-
     private static DimensionResult RunDimensioningPipeline(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run,
         bool? replaceForeignDimensions)
     {
@@ -204,15 +107,15 @@ public static class PlanDimensionCoordinator
         }
 
         Document doc = view.Document;
-        PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
+        using PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
             "Plan geometry",
             () => PlanHostSnapshot.CaptureVisibleHosts(view, run.CutZ));
-        using PlanHostSnapshot snapshot = hosts;
         IList<Element> collected = algorithm.PerimeterEnabled
             ? DimensionRunProfile.MeasureDuration("View elements", () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories))
             : [];
         List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
         var traceIds = new TraceIds();
+        DimLineJournal.SetTraceIds(traceIds);
         List<DimLine> perimeterLines = algorithm.PerimeterEnabled
             ? DimensionRunProfile.MeasureDuration("Perimeter", () => BuildPerimeter(view, collected, hosts, thickWalls, traceIds).ToList())
             : [];
@@ -270,11 +173,23 @@ public static class PlanDimensionCoordinator
                 }
 
                 IReadOnlyDictionary<long, string> gridNotes;
+                List<PlanWallAxes.Axis> dimensionAxes = ExistingLinearDimensionPolicy.CollectDimensionAxes(view);
+                List<LabelQuad> existingLines = [.. dimensionAxes.Select(static axis =>
+                {
+                    double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
+                    XYZ mid = axis.Start + (axis.Direction * (axis.Length * 0.5));
+                    return LabelGeometry.CreateDimensionLineQuad(
+                        new LabelPoint(mid.X, mid.Y),
+                        new LabelPoint(axis.Direction.X, axis.Direction.Y),
+                        axis.Length * 0.5,
+                        overhangFt);
+                })];
                 var session = new DimensionTextLayoutSession(
                     view.Scale,
                     hosts,
                     lockedOutlines,
-                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation));
+                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
+                    existingDimensionLines: existingLines);
                 DimensionRunContext placementContext;
                 List<PlanWallAxes.Axis> clearance = [];
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
@@ -285,6 +200,7 @@ public static class PlanDimensionCoordinator
                         if (step.Enabled && algorithm.PerimeterEnabled)
                         {
                             DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(step.Step).Title, () => geometry.LoadWalls(doc, hosts));
+                            DimLineJournal.LogStageMessage(DimLineStyles.Faces, $"cached {geometry.WallCount} walls ({geometry.SideFaceCount} side faces, {geometry.SolidFaceCount} solid faces)");
                             DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, perimeterLines);
                         }
                     }
@@ -292,24 +208,55 @@ public static class PlanDimensionCoordinator
                     var references = new DimensionReferenceCounter(view, geometry, hosts, run);
                     List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(
                         view, hosts.CutElevation, algorithm.IsEnabled(DimStep.Planning) ? run.CutZ : null, out clearance);
-                    List<PlanWallAxes.Axis> dimensionAxes = ExistingLinearDimensionPolicy.CollectDimensionAxes(view);
                     var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds)
                     {
                         ShiftObstacles = [.. thickWalls, .. dimensionAxes],
+                        GapObstacles = [.. thickWalls, .. RoomHoleTargetCollector.CollectColumnEdges(view, run.CutZ)],
                     };
                     placementContext = new DimensionRunContext(session, run, scoring, prepared);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         "Room lines",
-                        () => RoomBoundaryPipeline.BuildDimensionLines(view, hosts, algorithm, perimeterLines, scoring));
+                        () => RoomBoundaryPipeline.BuildBoundaryLines(view, hosts, algorithm, perimeterLines, scoring));
                     if (roomLines.Count == 0 && perimeterLines.Count == 0)
                     {
                         noLines = true;
                         return false;
                     }
 
+                    if (algorithm.LineSelectionEnabled || DimLineJournal.IsDebugEnabled(DimStep.DupRef))
+                    {
+                        (List<DimLine> Rooms, List<DimLine> Perimeter) selected = DimensionRunProfile.MeasureDuration(
+                            DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
+                            () => DuplicateLineSelection.Select(
+                                view,
+                                roomLines,
+                                perimeterLines,
+                                geometry,
+                                hosts,
+                                run,
+                                prepared,
+                                algorithm.LineSelectionEnabled,
+                                scoring.GapObstacles,
+                                scoring.Own));
+
+                        // Debug alone only records the stage; it must not change the run's scores.
+                        if (algorithm.LineSelectionEnabled)
+                        {
+                            (roomLines, perimeterLines) = selected;
+                        }
+                    }
+
+                    (roomLines, perimeterLines) = RoomBoundaryPipeline.MergeAcrossPlan(hosts, algorithm, roomLines, perimeterLines, scoring);
+                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    {
+                        noLines = true;
+                        return false;
+                    }
+
+                    // Merged lines are new, so their references are prepared again; removal already ran in stage 10.
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
-                        DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
-                        () => ApplyDuplicateLineFilter(view, roomLines, perimeterLines, geometry, hosts, run, prepared, algorithm.LineSelectionEnabled));
+                        "Reference faces",
+                        () => DuplicateLineSelection.PrepareReferences(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
                     if (existingPairs is not null)
                     {
                         // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.
@@ -348,6 +295,11 @@ public static class PlanDimensionCoordinator
                 if (algorithm.IsEnabled(DimStep.Dimensions))
                 {
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
+                }
+                DimensionPlacement.RemoveShortAuxiliaryReferences(placementContext, perimeterLines, roomLines);
+                if (algorithm.IsEnabled(DimStep.Planning) || algorithm.DimensionsEnabled)
+                {
+                    DimensionPlacement.RefreshPlacementScores(placementContext, perimeterLines, roomLines);
                 }
                 PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
@@ -520,7 +472,7 @@ public static class PlanDimensionCoordinator
                 }
 
                 PlanKey baseline = planForecast?.Key ?? new PlanKey(solved.UnresolvedCount, factConflicts.Pairs.Length, required, measurements.X,
-                    D: FaceDuplicates.Collect(expectedMeasurements).Count == 0 ? 1 : -1);
+                    D: FaceDuplicates.CountFaces(expectedMeasurements) == 0 ? 1 : -1);
                 var appliedFact = new PlanVerification.Applied(confirmedU, confirmedC, unreadText, false);
                 var completion = PlanVerification.CompleteRun(creationCheck, baseline, appliedFact, measurements,
                     new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting));
@@ -647,6 +599,7 @@ public static class PlanDimensionCoordinator
                 ? known with { PerpOffset = next }
                 : known;
         })];
+        DimLineJournal.LogStageMessage(DimLineStyles.Perim, $"perimeter offset: +{DimensionThresholds.PerimeterOffsetMm:0} mm");
         DimLineJournal.CaptureSnapshot(DimLineStyles.Perim, rooms: null, offset);
         return offset;
     }

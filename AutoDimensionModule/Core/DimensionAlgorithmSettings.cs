@@ -13,13 +13,16 @@ internal sealed class DimensionAlgorithmSettings
     internal static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         "RevitBIMFusion",
+        "Settings",
         "AutoDimensionAlgorithm.xml");
 
     private const string RootName = "AutoDimensionAlgorithm";
 
-    private const string PairScoreVersion = "5";
+    private const string ScoreVersion = "1";
 
-    private const string LineScoreVersion = "8";
+    private const string MergeThresholdVersion = "1";
+
+    private const string WallAxisVersion = "1";
 
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -40,9 +43,7 @@ internal sealed class DimensionAlgorithmSettings
         .Cast<DimStep>()
         .ToDictionary(static step => step, static _ => false);
 
-    public bool AnyDebugEnabled => IsAnyDebugEnabled(DebugEnabled.Values);
-
-    internal static bool IsAnyDebugEnabled(IEnumerable<bool> stageFlags) => stageFlags.Any(static enabled => enabled);
+    public bool AnyDebugEnabled => DebugEnabled.Values.Any(static enabled => enabled);
 
     public bool PerimeterEnabled { get; set; } = true;
 
@@ -80,7 +81,7 @@ internal sealed class DimensionAlgorithmSettings
     {
         switch (step)
         {
-            case DimStep.CrossMerge:
+            case DimStep.CrossMerge or DimStep.Extend:
                 Steps = Steps.Select(state => state.Step == step ? state with { Enabled = enabled } : state).ToList().AsReadOnly();
                 break;
             case DimStep.DupRef:
@@ -162,17 +163,23 @@ internal sealed class DimensionAlgorithmSettings
             return settings;
         }
 
+        double? legacyMergeMaxPerp = null;
+        bool hasExplicitMergeMaxPerp = false;
         foreach (XElement element in root.Element("Thresholds")?.Elements("Threshold") ?? [])
         {
             string name = (string?)element.Attribute("Name") ?? string.Empty;
-            if (name == nameof(DimensionThresholds.MergePairMinScore)
-                && (string?)root.Attribute(nameof(PairScoreVersion)) != PairScoreVersion)
+            if ((string?)root.Attribute(nameof(MergeThresholdVersion)) != MergeThresholdVersion
+                && name is nameof(DimensionThresholds.MergeMaxPerpMm) or "AuxiliaryMergePerpMm" or "BrickworkMergePerpMm" or "RoomHoleMergePerpMm" or "InsulationMergePerpMm")
             {
                 continue;
             }
-
-            if (name == nameof(DimensionThresholds.MergeLineMinScore)
-                && (string?)root.Attribute(nameof(LineScoreVersion)) != LineScoreVersion)
+            if ((name == nameof(DimensionThresholds.MergePairMinScore) || name == nameof(DimensionThresholds.MergeLineMinScore))
+                && (string?)root.Attribute(nameof(ScoreVersion)) != ScoreVersion)
+            {
+                continue;
+            }
+            if (name == nameof(DimensionThresholds.MergeWallAxisMinMm)
+                && (string?)root.Attribute(nameof(WallAxisVersion)) != WallAxisVersion)
             {
                 continue;
             }
@@ -181,7 +188,24 @@ internal sealed class DimensionAlgorithmSettings
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
             {
                 settings.Values[name] = value;
+                if (name == nameof(DimensionThresholds.MergeMaxPerpMm))
+                {
+                    hasExplicitMergeMaxPerp = true;
+                }
             }
+            else if (name is "AuxiliaryMergePerpMm" or "BrickworkMergePerpMm" or "RoomHoleMergePerpMm" or "InsulationMergePerpMm")
+            {
+                if (_infos.TryGetValue(nameof(DimensionThresholds.MergeMaxPerpMm), out ThresholdInfo? mergeInfo)
+                    && mergeInfo.TryLoad(text, out double legacyVal))
+                {
+                    legacyMergeMaxPerp = legacyMergeMaxPerp is double prev ? Math.Max(prev, legacyVal) : legacyVal;
+                }
+            }
+        }
+
+        if (!hasExplicitMergeMaxPerp && legacyMergeMaxPerp is double migrated)
+        {
+            settings.Values[nameof(DimensionThresholds.MergeMaxPerpMm)] = migrated;
         }
 
         List<DimStepState>? steps = ReadSteps(root.Element("Steps"));
@@ -224,7 +248,7 @@ internal sealed class DimensionAlgorithmSettings
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
             double value = Values[info.Name];
-            if (value != _defaults[info.Name])
+            if (value != _defaults[info.Name] || info.Name == nameof(DimensionThresholds.MergeMaxPerpMm))
             {
                 thresholds.Add(new XElement("Threshold", new XAttribute("Name", info.Name), new XAttribute("Value", ThresholdInfo.Format(value))));
             }
@@ -250,7 +274,9 @@ internal sealed class DimensionAlgorithmSettings
             }
         }
 
-        var root = new XElement(RootName, new XAttribute(nameof(PairScoreVersion), PairScoreVersion), new XAttribute(nameof(LineScoreVersion), LineScoreVersion));
+        var root = new XElement(RootName, new XAttribute(nameof(ScoreVersion), ScoreVersion),
+            new XAttribute(nameof(MergeThresholdVersion), MergeThresholdVersion),
+            new XAttribute(nameof(WallAxisVersion), WallAxisVersion));
         if (!PerimeterEnabled || !RoomsEnabled || !DimensionsEnabled)
         {
             root.Add(new XElement("Groups", new XAttribute("Perimeter", PerimeterEnabled),

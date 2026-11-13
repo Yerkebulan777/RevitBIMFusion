@@ -558,7 +558,7 @@ public class RoomLineReachTests
 
     private static DimLine ReachLine(RoomRef own, double perp = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 10, perp, [own]);
 
-    private static RoomRef Room(int id) => new(new ElementId(id), 10, XYZ.Zero);
+    private static RoomRef Room(int id) => new(new ElementId(id), 10);
 
     private static RoomOutline Box(RoomRef room, double x0, double x1, double y0 = -5, double y1 = 5) =>
         new(room, [new XYZ(x0, y0, 0), new XYZ(x1, y0, 0), new XYZ(x1, y1, 0), new XYZ(x0, y1, 0)]);
@@ -591,6 +591,28 @@ public class RoomLineReachTests
 
         Assert.Empty(result.EnteredRooms);
         Assert.Empty(entered);
+    }
+
+    [Fact]
+    public void TailOutsideRoomsContributesToAreaOnlyWhileRetained()
+    {
+        RoomRef own = Room(1);
+        DimLine line = ReachLine(own);
+        (DimLine result, _) = RoomLineReach.WithEnteredRooms(
+            line, line with { AlongMax = 14 }, [Box(own, -1, 11), Box(Room(2), 13, 20)]);
+
+        Assert.Equal(0, result.WithScore([], 0).Score!.Value.Area, 9);
+        Assert.Equal(-1, (result with { AlongMax = 10 }).WithScore([], 0).Score!.Value.Area, 9);
+    }
+
+    [Fact]
+    public void TailInsideOwnRoomDoesNotAddRoomlessArea()
+    {
+        RoomRef own = Room(1);
+        DimLine line = ReachLine(own);
+        (DimLine result, _) = RoomLineReach.WithEnteredRooms(line, line with { AlongMax = 14 }, [Box(own, -1, 20)]);
+
+        Assert.Equal(-1, result.WithScore([], 0).Score!.Value.Area, 9);
     }
 
     [Fact]

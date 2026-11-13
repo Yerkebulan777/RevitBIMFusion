@@ -4,7 +4,8 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelCandidates
 {
-    private readonly record struct Slot(int Row, int Step, int Sign, int Side);
+    // Along: explicit signed shift (segment-end slide of a fitting text); NaN means the step formula.
+    private readonly record struct Slot(int Row, int Step, int Sign, int Side, double Along = double.NaN);
 
     private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OffLine, int Ring, int FarAlong, int RoomTier, double Reach, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, int Row, int Step, string? CandidateKey) : IComparable<SlotScore>
     {
@@ -15,7 +16,9 @@ internal static class LabelCandidates
                 isLineFallback ? 1 : isPrimaryLine ? -1 : 0,
                 directionFirst ? againstPreferred : 0,
                 row > 0 ? 1 : 0,
-                (int)reach,
+                // Raised slots: own side rows 1-3, then the opposite side rows 1-3, then rows 4+ (own side first);
+                // inside a tier row by row, each row preferred direction first and then the opposite one.
+                row > 0 ? ((((row > LabelLayoutConfig.MaxStandaloneRows ? 2 : 0) + (side < 0 ? 1 : 0)) * 100) + (row * 2) + againstPreferred) : (int)reach,
                 step >= LabelLayoutConfig.MaxAlongSteps ? 1 : 0,
                 directionOverRoom ? (againstPreferred * 2) + outOfRoom : outOfRoom,
                 reach,
@@ -43,10 +46,10 @@ internal static class LabelCandidates
             order = order != 0 ? order : Ring.CompareTo(other.Ring);
             order = order != 0 ? order : FarAlong.CompareTo(other.FarAlong);
             order = order != 0 ? order : RoomTier.CompareTo(other.RoomTier);
+            order = order != 0 ? order : AgainstPreferred.CompareTo(other.AgainstPreferred);
             order = order != 0 ? order : Reach.CompareTo(other.Reach);
             order = order != 0 ? order : OppositeSide.CompareTo(other.OppositeSide);
             order = order != 0 ? order : LineStep.CompareTo(other.LineStep);
-            order = order != 0 ? order : AgainstPreferred.CompareTo(other.AgainstPreferred);
             order = order != 0 ? order : Distance.CompareTo(other.Distance);
             order = order != 0 ? order : LeaderLength.CompareTo(other.LeaderLength);
             return order != 0 ? order : Math.Abs(AlongShift).CompareTo(Math.Abs(other.AlongShift));
@@ -163,13 +166,14 @@ internal static class LabelCandidates
             GetOutOfRoomPenalty(label, position));
     }
 
-    internal static IEnumerable<LabelCandidate> EnumerateHerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row)
+    internal static IEnumerable<LabelCandidate> EnumerateHerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
     {
-        yield return CreateColumnCandidate(label, locked, row);
+        double shift = alongShift ?? locked.AlongShift;
+        yield return CreateColumnCandidate(label, locked, row, shift);
 
         double pitch = label.AlongPitch;
-        double positive = locked.AlongShift + pitch;
-        double negative = locked.AlongShift - pitch;
+        double positive = shift + pitch;
+        double negative = shift - pitch;
         bool preferPositive = CalculateAlongFromOrigin(label, positive) <= CalculateAlongFromOrigin(label, negative);
         yield return CreateColumnCandidate(label, locked, row, preferPositive ? positive : negative);
         yield return CreateColumnCandidate(label, locked, row, preferPositive ? negative : positive);
@@ -196,18 +200,25 @@ internal static class LabelCandidates
             double endGap = label.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
             double maxShift = ((label.Length - label.Width) * 0.5) - endGap;
             double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
+            int lastNegative = 0, lastPositive = 0;
             for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
             {
-                double shift = LabelLayoutConfig.CalculateAlongOffset(step, label.Height, label.AlongPitch);
+                double shift = LabelLayoutConfig.CalculateAlongOffset(step, label.Width, label.AlongPitch);
                 if (FitsAlongSegment(defaultAlong, maxShift, -shift))
                 {
                     slots.Add(new Slot(0, step, -1, 1));
+                    lastNegative = step;
                 }
                 if (FitsAlongSegment(defaultAlong, maxShift, shift))
                 {
                     slots.Add(new Slot(0, step, 1, 1));
+                    lastPositive = step;
                 }
             }
+
+            // The first fixed step can overshoot a short segment: slide to its end before leaving the line.
+            AddSegmentEndSlot(slots, label, -1, maxShift + defaultAlong, lastNegative);
+            AddSegmentEndSlot(slots, label, 1, maxShift - defaultAlong, lastPositive);
 
             AddRaisedSlots(slots, AlongDirection.Both, 1);
             AddRaisedSlots(slots, AlongDirection.Both, -1);
@@ -221,17 +232,28 @@ internal static class LabelCandidates
         }
 
         AddRowSlots(slots, role.LineDirections, 0, LabelLayoutConfig.MaxAlongSteps, 1);
-        if (role.Kind == LabelKind.LineShort)
-        {
-            AddRaisedSlots(slots, role.Directions, 1);
-        }
-        else
-        {
-            AddRaisedSlots(slots, AlongDirection.Both, 1);
-        }
-
+        AddRaisedSlots(slots, AlongDirection.Both, 1);
         AddRaisedSlots(slots, AlongDirection.Both, -1);
     }
+
+    private static AlongDirection Reverse(AlongDirection direction) => direction switch
+    {
+        AlongDirection.Positive => AlongDirection.Negative,
+        AlongDirection.Negative => AlongDirection.Positive,
+        _ => AlongDirection.None,
+    };
+
+    private static void AddSegmentEndSlot(List<Slot> slots, LayoutLabel label, int sign, double room, int lastStep)
+    {
+        // Only when not even the first step fits: more line slots on every Fit would reorder the whole MRV pass.
+        if (lastStep == 0 && room > LabelLayoutConfig.GeometryTolerance)
+        {
+            slots.Add(new Slot(0, 1, sign, 1, sign * room));
+        }
+    }
+
+    private static double GetSlotAlong(LayoutLabel label, Slot slot) =>
+        double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Width, label.AlongPitch) : slot.Along;
 
     private static void CollectEdgeSlots(List<Slot> slots, LabelRole role)
     {
@@ -240,6 +262,8 @@ internal static class LabelCandidates
         {
             AddRowSlots(slots, outward, 1, LabelLayoutConfig.EdgeAlongSteps, 1);
             AddRowSlots(slots, role.LineDirections, 0, LabelLayoutConfig.EdgeLineSteps, 1);
+            // Обратное направление того же ряда ближе, чем ряд 2 и выше (их строит колонка/ёлочка).
+            AddRowSlots(slots, Reverse(outward), 1, LabelLayoutConfig.EdgeAlongSteps, 1);
             return;
         }
 
@@ -251,6 +275,8 @@ internal static class LabelCandidates
                 for (int row = first; row <= last; row++)
                 {
                     AddRowSlots(slots, outward, row, LabelLayoutConfig.EdgeAlongSteps, side);
+                    // Closeness first: the reverse direction of the same row comes before the next row.
+                    AddRowSlots(slots, Reverse(outward), row, LabelLayoutConfig.EdgeAlongSteps, side);
                 }
             }
         }
@@ -258,7 +284,7 @@ internal static class LabelCandidates
 
     private static void AddRaisedSlots(List<Slot> slots, AlongDirection directions, int side)
     {
-        for (int row = 1; row <= LabelLayoutConfig.MaxRows; row++)
+        for (int row = 1; row <= LabelLayoutConfig.MaxStandaloneRows; row++)
         {
             AddRowSlots(slots, directions, row, LabelLayoutConfig.MaxAlongSteps, side);
         }
@@ -295,18 +321,21 @@ internal static class LabelCandidates
 
     private static SlotScore CalculatePreference(LayoutLabel label, Slot slot, AlongDirection preferred, LabelRole role, LabelPoint position, int outOfRoom)
     {
-        double alongShift = slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch);
+        double alongShift = GetSlotAlong(label, slot);
         double rowShift = slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.Height, label.RowPitch);
         double offset = Math.Abs(rowShift);
         LabelPoint defaultOffset = label.DefaultPosition - label.Origin;
         var fromOrigin = new LabelPoint(RoundPreference(defaultOffset.X), RoundPreference(defaultOffset.Y))
             + (label.Along * alongShift) + (label.Normal * rowShift);
         bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
+        // Ранжирование слотов идёт по шкале 1.25·H, не по W: иначе широкие подписи раньше уходят в ряды.
+        double rankAlong = double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateRowOffset(slot.Step, label.Height, label.AlongPitch) : slot.Along;
+        double rankFromOrigin = (new LabelPoint(RoundPreference(defaultOffset.X), RoundPreference(defaultOffset.Y)) + (label.Along * rankAlong)).Dot(label.Along);
         return SlotScore.Create(
             slot.Side,
             slot.Row,
             slot.Step,
-            CalculateReachFromOrigin(label, fromOrigin.Dot(label.Along), slot.Row),
+            CalculateReachFromOrigin(label, rankFromOrigin, slot.Row),
             GetDirectionPenalty(slot.Sign, preferred),
             outOfRoom,
             LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch),
@@ -369,7 +398,7 @@ internal static class LabelCandidates
 
     private static LabelPoint CalculateSlotPosition(LayoutLabel label, Slot slot)
     {
-        double along = slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch);
+        double along = GetSlotAlong(label, slot);
         return label.DefaultPosition + (label.Along * along) + (label.Normal * (slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.Height, label.RowPitch)));
     }
 

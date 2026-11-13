@@ -1,78 +1,70 @@
 # Style Guide
 
-## Primary coding rule
+## Priorities
 
-**Clear → simple → efficient.** This outranks other style choices when deciding _how_ to write code. Do not sacrifice correctness.
+Apply in order. A higher rule wins on conflict. The order only settles conflicts; it does not make any rule optional.
 
-1. **Clear** — the solution is obvious at a glance; names and conditions speak for themselves.
-2. **Simple** — few branches, helpers, and abstractions.
-3. **Efficient** — prefer one pass and local decisions (index / neighbors); do not micro-optimize away clarity.
-4. **Best practice** — prefer established programming practices and recommended optimal algorithms when implementing mechanics (stdlib, proven patterns, domain APIs); invent a custom scheme only when those do not fit.
+1. **Clear** — the solution is obvious at a glance. Names and conditions explain themselves.
+2. **Simple** — few branches, helpers and abstractions.
+3. **Stable** — correct and predictable on all supported targets (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one. Test projects are the exception: `net8.0` only ([AGENTS.md → Tests](AGENTS.md#tests)).
+4. **Efficient** — one pass, local decisions, no unnecessary allocations. Optimize proven hot paths only.
 
-### One pass with conditions beats several passes
+Never trade correctness for a shorter algorithm. Use established practices first: the standard library, proven patterns and domain APIs. Invent a custom scheme only when they do not fit.
 
-When the same outcome can be expressed either as several scans (“find a range → classify → fill”) or as **one loop with `if` / `else if` / `else`**, choose the single pass.
+### One pass beats several passes
 
-- Prefer **local predicates** on the current item and its neighbors (`idx`, `count`, prev/next) over building an intermediate group, then walking it again.
-- Prefer **deciding the result as you go** over collecting indices/flags in pass 1 and applying them in pass 2 or 3.
-- Extra passes are justified only when a single pass would be harder to read, wrong, or clearly more expensive — not by default.
+When one loop with `if` / `else if` / `else` can produce the result, use one loop. Prefer:
 
-A clear single pass beats a clever multi-pass “group then paint” design. Split methods only when the steps are truly distinct.
+- local predicates on the current item and its neighbours (`idx`, `count`, previous and next items);
+- deciding the result as you go, not collecting flags in pass 1 and applying them in passes 2 and 3.
+
+Use an extra pass only when one pass would be harder to read, wrong, or clearly more expensive.
 
 ```csharp
-// ✓ — one pass, decide from idx and neighbors
+// ✓ one pass, decided from idx and neighbours
 if (length > width) kind = Long;
 else if (idx == 0 && (count == 1 || next.Length > width)) kind = Terminal;
 else if (idx == end && prev.Length > width) kind = Terminal;
 else kind = Row;
 
-// ✗ — find group end, XOR chain edges, third loop to fill kinds
+// ✗ find group end, XOR chain edges, third loop to fill kinds
 ```
 
-## Programming Priorities
+Split a method only when its steps are truly distinct.
 
-Apply in order; higher wins on conflict:
+## Core rules
 
-1. **Clarity & simplicity** — [Primary coding rule](#primary-coding-rule): clear, simple, efficient structure.
-2. **Stability** — correctness + predictable behavior on all supported frameworks (`net47`, `net48`, `net8.0-windows`) and Revit versions. Working on all targets beats elegant on one. Test projects are the exception — single `net8.0` TFM, never multi-targeted (see [`AGENTS.md` → Tests](AGENTS.md#tests)).
-3. **Performance** — efficient algorithms, no unnecessary allocations — only after 1 and 2 satisfied. Optimize proven hot paths only.
-
-Tie-breaker only — not license to neglect any. Never trade correctness for a shorter algorithm.
-
-## Core Rule
-
-- **Prefer inline code over indirection.** Options/config `record` used from exactly one call site with values that never vary → inline as `private static readonly` (or `private const` for primitives with no branch depending on them) fields at point of use instead. Extract to a type only when a value is actually configured externally (DI, UI, caller) or varies across call sites. Named locals that unpack a nested call are not indirection — see [Explaining variables](#explaining-variables).
-
-Use APIs available on all targets, or guard target-specific APIs with conditional compilation.
+- **Inline over indirection.** An options or config `record` used at exactly one call site, with values that never vary, becomes `private static readonly` fields at the point of use (or `private const` for primitives that no branch depends on). Extract a type only when a value is set from outside (UI, caller) or varies across call sites. Named locals that unpack a nested call are not indirection (see [Explaining variables](#explaining-variables)).
+- **Guard target-specific framework APIs** with `#if` (for example `NET5_0_OR_GREATER`), or use APIs that exist on all targets. Never guard C# syntax: PolySharp provides it on net4x ([AGENTS.md → PolySharp](AGENTS.md#polysharp)).
 
 ## Naming
 
-Follows [Microsoft's naming guidelines](https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/naming-guidelines); gaps filled by the [.NET runtime coding style (CodeFX)](https://github.com/dotnet/runtime/blob/master/docs/coding-guidelines/coding-style.md).
+Follow [Microsoft's naming guidelines](https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/naming-guidelines). For gaps, use the [.NET runtime coding style](https://github.com/dotnet/runtime/blob/master/docs/coding-guidelines/coding-style.md).
 
-- Types, methods, properties: `PascalCase`. Private fields: `_camelCase`. Locals/parameters: `camelCase`. Constants: `PascalCase` (NOT `ALL_CAPS`). Interfaces: `I` prefix.
-- Identifiers descriptive and self-evident. Clarity over brevity. Exceptions: loop counters (`i`, `j`, `k`) and industry-standard abbreviations (`ctx`, `cfg`, `app`, `msg`, `path`, `id`, `dto`, `db`).
-- NEVER non-standard abbreviations: `prcs`, `expt`, `hndlr`, `mgr2`, `svc2`.
-- No repeating class name in member names: `OrderService._service` → wrong; `OrderService._repo` → correct.
-- Name needs a comment to be understood → rename it instead.
+- Types, methods and properties: `PascalCase`. Private fields: `_camelCase`. Locals and parameters: `camelCase`. Constants: `PascalCase`, not `ALL_CAPS`. Interfaces: `I` prefix.
+- Names are descriptive and self-evident. Clarity beats brevity. Exceptions: loop counters (`i`, `j`, `k`) and standard abbreviations (`ctx`, `cfg`, `app`, `msg`, `path`, `id`, `dto`, `db`).
+- Never use non-standard abbreviations such as `prcs`, `expt`, `hndlr`, `mgr2` or `svc2`.
+- Do not repeat the class name in member names. `OrderService._repo` is correct; `OrderService._service` is not.
+- If a name needs a comment to be understood, rename it.
 
-## Declarations & Modern C#
+## Declarations & modern C#
 
-- **File-scoped namespaces** (`namespace MyApp;`) — reduces nesting.
-- `var` when type obvious from RHS; explicit type otherwise.
-- Prefer `string`/`int`/`bool` over `String`/`Int32`/`Boolean`.
-- `readonly` on fields that never change after construction; `sealed` on classes not designed for inheritance.
-- `record` for immutable DTOs and value objects. Standard `class` for EF Core entities or mutable state.
-- C# 8+ **`using` declarations** (`using var stream = ...;`) over nested `using` blocks.
+- Use file-scoped namespaces (`namespace MyApp;`).
+- Use `var` when the type is obvious from the right-hand side. Write the explicit type otherwise.
+- Use `string`, `int` and `bool`, not `String`, `Int32` and `Boolean`.
+- Mark fields `readonly` when they never change after construction. Mark classes `sealed` when they are not designed for inheritance.
+- Use `record` for immutable DTOs and value objects. Use a plain `class` for EF Core entities or mutable state.
+- Use `using` declarations (`using var stream = ...;`) instead of nested `using` blocks.
 
 ## Constructors
 
-PREFER **primary constructor** for classes that only store injected dependencies. Use `_camelCase` directly in the signature to treat as captured private fields:
+Prefer a primary constructor for a class that only stores its dependencies. Use `_camelCase` in the signature, so the parameters become captured private fields:
 
 ```csharp
-// ✓ — primary constructor with captured private fields
+// ✓ primary constructor with captured private fields
 public sealed class OrderService(ILogger<OrderService> _logger, IOrderRepository _repo) : IOrderService
 
-// ✗ — use primary constructor instead
+// ✗ use a primary constructor instead
 public sealed class OrderService
 {
     private readonly ILogger<OrderService> _logger;
@@ -86,62 +78,23 @@ public sealed class OrderService
 }
 ```
 
-Traditional constructor only when the body contains logic beyond field assignment.
+Use a traditional constructor only when its body does more than assign fields.
 
-## Async & Concurrency
+## Async & concurrency
 
-- Suffix methods returning `Task`/`ValueTask` with `Async` (except `Main` or top-level statements).
-- **NEVER `async void`.** Exceptions thrown inside it can't be `await`-ed and escape to `SynchronizationContext`, crashing the process. Only exception: UI event handlers with an explicit `try/catch` inside.
-- Prefer `ValueTask` over `Task` in hot paths where the result often completes synchronously.
-- `ConfigureAwait(false)` in library/background code — avoids `SynchronizationContext` overhead.
+- Suffix methods that return `Task` or `ValueTask` with `Async`. Exceptions: `Main` and top-level statements.
+- **Never `async void`.** Its exceptions cannot be awaited. They escape to the `SynchronizationContext` and crash the process. The only exception is a UI event handler with an explicit `try/catch` inside.
+- Prefer `ValueTask` on hot paths where the result often completes synchronously.
+- Use `ConfigureAwait(false)` in library and background code.
 
-## Method Design
+## Method design
 
-- Max ~30 lines per method; above ~80 lines is a strong split signal.
-- Single responsibility — method name describes exactly what it does.
-- **No overloads for optional behaviour** — one signature with the full parameter set. Use default values (`bool includeLog = false`) instead of overloads differing only by which parameters are exposed. Overloads only when parameter types genuinely differ (e.g. `string` vs `Stream`).
-
-### Wrapper methods
-
-Wrapper method = body is a single forward to another method, with no added logic (no transformation, validation, logging, exception translation, or orchestration). Inline at the call site.
+- Aim for about 30 lines per method. Above about 80 lines, split it.
+- Do not write overloads for optional behaviour. Use one signature with default values (`bool includeLog = false`). Overload only when parameter types genuinely differ, for example `string` and `Stream`.
+- Use guard clauses: return early instead of nesting.
 
 ```csharp
-// ✗ — pure forward, no value
-public CommandContext CreateContext(ExternalCommandData data) => CommandContext.Create(data);
-
-// ✓ — inlined at the (single) call site
-var context = CommandContext.Create(commandData);
-```
-
-Same anti-pattern in any of these forms: expression-bodied (`=> _inner.X()`), block-bodied (`{ return _inner.X(args); }`), a computed property that just forwards a DTO field, a static property exposing a private static field unchanged, or an extension method whose `this` receiver is discarded (`_`) — a static call dressed as an extension:
-
-```csharp
-// ✗ — discarded receiver, smells like extension but is a static call
-public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
-    where THandler : class, ICommandHandler
-    => HandlerRegistry.Resolve<THandler>();
-
-// ✓ — static call at the (single) call site
-var handler = HandlerRegistry.Resolve<THandler>();
-```
-
-#### Exceptions — when a wrapper is acceptable
-
-Only when satisfying one external contract.
-
-- **Interface contract** — method exists because an external interface (`ILogger<T>`, `IExternalCommand`, …) requires it. Collapse the wrapper only if the interface is also collapsed.
-- **DI seam** — thin adapter from a concrete class to an interface registered in the composition root. Mark `internal sealed` if the seam is private; collapse when the seam is removed.
-- **Cross-version stability** — a `RevitUtils` helper that only wraps Nice3point.RevitExtensions. A helper the auto-dimension algorithm calls is edited in place together with its callers (`RevitUtils/AGENTS.md`). Any other RevitUtils rename still needs `[Obsolete]` + a forwarding shim.
-- **`override` базового виртуального метода** — `ToString()`, `Equals(object)`, `Dispose()`, `GetHashCode()`. Это контракт `System.Object`/`IDisposable`, не wrapper — не рефакторить «чтобы убрать обёртку».
-- **Template-метод в абстрактном базовом классе** — не-`virtual` реализация в `abstract`-базе, использующая `abstract`-свойство наследника. Если наследник переопределяет такой метод, логика специфична — переносите её в наследника, а сам метод помечайте `abstract`.
-
-None of these applies → the wrapper is a violation — inline the call.
-
-- **No dead parameters** — every parameter MUST be used in the method body. Accepted-but-dropped parameters are forbidden — remove or wire through.
-- **Guard clauses first:** early return over nested `if`:
-
-```csharp
-// ✓ — guard clause
+// ✓ guard clauses
 public Result Process(Order order)
 {
     if (order is null) return Result.Fail("order is null");
@@ -150,7 +103,7 @@ public Result Process(Order order)
     // main logic here
 }
 
-// ✗ — deeply nested
+// ✗ deeply nested
 public Result Process(Order order)
 {
     if (order is not null)
@@ -163,13 +116,41 @@ public Result Process(Order order)
 }
 ```
 
-## Method Parameters
+- No dead parameters. Every parameter must be used. Remove it or pass it through.
 
-Applies to method signatures and primary constructors.
+### Wrapper methods
+
+A wrapper is a method whose body only forwards to another method, with no transformation, validation, logging, exception translation or orchestration. Inline it at the call site. This includes:
+
+- expression-bodied (`=> _inner.X()`) and block-bodied forwarders;
+- a computed property that only forwards a DTO field;
+- a static property that exposes a private static field unchanged;
+- an extension method that discards its receiver (`this T _`). It is really a static call.
+
+```csharp
+// ✗ discarded receiver: looks like an extension but is a static call
+public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
+    where THandler : class, ICommandHandler
+    => HandlerRegistry.Resolve<THandler>();
+
+// ✓ static call at the single call site
+var handler = HandlerRegistry.Resolve<THandler>();
+```
+
+A wrapper is acceptable only when it satisfies one external contract:
+
+- **Interface contract.** An interface (`ILogger<T>`, `IExternalCommand`, ...) requires the method. Remove the wrapper only if the interface goes too.
+- **Cross-version stability.** A `RevitUtils` helper that only wraps Nice3point.RevitExtensions. A helper that the AutoDIM algorithm calls is edited in place, together with its callers ([RevitUtils/AGENTS.md](RevitUtils/AGENTS.md)). Any other `RevitUtils` rename needs `[Obsolete]` and a forwarding shim.
+- **Base-class overrides.** `ToString()`, `Equals(object)`, `Dispose()` and `GetHashCode()` are `System.Object` and `IDisposable` contracts, not wrappers. Do not refactor them just to remove the "wrapper".
+- **Template method.** A non-virtual method in an abstract base class that calls an abstract property of the subclass. If a subclass overrides such a method, its logic is subclass-specific. Move that logic to the subclass and mark the base method `abstract`.
+
+If none of these applies, the wrapper is a violation. Inline the call.
+
+## Method parameters
 
 ### Signature layout
 
-List all parameters on **one line**. Never break a parameter list across lines.
+Put all parameters on **one line**. Never wrap a parameter list.
 
 ```csharp
 void Export(string path, bool overwrite, Encoding encoding) { } // ✓
@@ -180,25 +161,25 @@ void Export(                                                    // ✗
     Encoding encoding) { }
 ```
 
-Count limits below keep signatures short so wrapping isn't needed.
+The count limits below keep signatures short, so wrapping is not needed.
 
-### Count limits & parameter objects
+### Count limits and parameter objects
 
-Apply in order:
+Apply these rules in order:
 
-1. **>5 parameters** → extract into a `record` DTO (or options class). Hard cap.
-2. **>3 parameters** and any is a **dictionary** (`Dictionary<,>`, `IReadOnlyDictionary<,>`, `IDictionary<,>`) or a **long tuple** (3+ elements, or longer than ~80 chars on one line) → extract into a `record` DTO, even when total count ≤5.
-3. **Otherwise** → up to 5 simple parameters inline on one line.
+1. More than 5 parameters: extract a `record` (or an options class). This is a hard limit.
+2. More than 3 parameters, and any of them is a dictionary (`Dictionary<,>`, `IReadOnlyDictionary<,>`, `IDictionary<,>`) or a long tuple (3+ elements, or longer than about 80 characters on one line): extract a `record`, even when the total is 5 or fewer.
+3. Otherwise: up to 5 simple parameters inline, on one line.
 
 ```csharp
-// ✗ — 6 parameters
+// ✗ 6 parameters
 void Process(string path, bool color, int dpi, bool overwrite, string format, bool addBookmarks) { }
 
 // ✓
 void Process(string path, ExportOptions options) { }
 public record ExportOptions(bool Color, int Dpi, bool Overwrite, string Format, bool AddBookmarks);
 
-// ✗ — 4 parameters, two heavy (dictionary + 4-tuple element type)
+// ✗ 4 parameters, two of them heavy (dictionary and a 4-tuple element type)
 void Merge(IReadOnlyDictionary<ElementId, string> labels, IReadOnlyList<(RoomOffsetLine Line, double Offset, bool IsOuter, string Tag)> lines, double tolerance, ViewPlan view) { }
 
 // ✓
@@ -206,19 +187,19 @@ void Merge(MergeContext context) { }
 public record MergeContext(IReadOnlyDictionary<ElementId, string> Labels, IReadOnlyList<RoomOffsetLine> Lines, double Tolerance, ViewPlan View);
 ```
 
-Prefer `record` for parameter objects (see [Declarations & Modern C#](#declarations--modern-c)).
+Prefer `record` for parameter objects.
 
 ### DTO instead of sidecar tuples
 
-When a DTO already has a property for auxiliary data, **set it on the DTO** — don't pass the same data in a parallel tuple or extra parameter.
+When a DTO already has a property for auxiliary data, set that property. Do not pass the same data in a parallel tuple or an extra parameter.
 
 ```csharp
-// ✗ — TempFilePath exists on SheetModel but is duplicated in a tuple
+// ✗ TempFilePath exists on SheetModel but is duplicated in a tuple
 List<(SheetModel Sheet, string TempFilePath)> printed = [];
 printed.Add((sheet, tempFile));
 // PdfMerger: IReadOnlyList<(SheetModel Sheet, string TempFilePath)>
 
-// ✓ — populate DTO in place; pass the DTO only
+// ✓ populate the DTO in place; pass the DTO only
 List<SheetModel> printed = [];
 sheet.TempFilePath = tempFile;
 printed.Add(sheet);
@@ -227,15 +208,14 @@ printed.Add(sheet);
 
 ### Argument naming
 
-When an argument's value isn't self-evident at the call site, apply one of:
+When an argument's meaning is not obvious at the call site:
 
-- Literal reused identically across multiple call sites → extract a named constant.
-- Consider replacing `bool` arguments with an `enum` — clarifies what the values mean.
-- Nested calls or a non-trivial expression as an argument → a named local ([Explaining variables](#explaining-variables)).
-- Several configuration parameters → group into a class/struct and pass one instance. Benefits: named at the call site, fewer arguments, new parameters don't touch every call site.
+- A literal used the same way at several call sites becomes a named constant.
+- Consider an `enum` instead of a `bool` argument.
+- A nested call or a non-trivial expression becomes a named local ([Explaining variables](#explaining-variables)).
 
 ```csharp
-// ✗ — what are these arguments?
+// ✗ what are these arguments?
 DecimalNumber product = CalculateProduct(values, 7, false, null);
 
 // ✓
@@ -245,22 +225,20 @@ DecimalNumber product = CalculateProduct(values, options, completionDelegate: nu
 
 ### Explaining variables
 
-Do not pass a complex expression as a method argument, constructor argument, or `return` value. Name it first, then use the name. The name states _what_ the value is; the next line states _what happens to it_.
+Do not pass a complex expression as a method argument, constructor argument or `return` value. Name it first, then use the name. The name says _what_ the value is. The next line says _what happens to it_. Extract to a local:
 
-Extract to a local:
+- any calculation (vectors, offsets, coordinates, arithmetic);
+- a ternary;
+- a long method chain.
 
-- any calculation — vectors, offsets, coordinates, arithmetic
-- a ternary
-- a long method chain
-
-Structure every call site: prepare data in named locals, then call (or return).
+Prepare the data in named locals, then call or return.
 
 ```csharp
-// ✗ — calculation inlined into the call / return
+// ✗ calculation inlined into the call or return
 func(a + b);
 return start - (direction * overhang);
 
-// ✓ — named local, then use
+// ✓ named local, then use
 XYZ targetPosition = a + b;
 func(targetPosition);
 
@@ -269,50 +247,47 @@ XYZ extendedEnd = end + (direction * overhang);
 return (extendedStart, extendedEnd);
 ```
 
-Nested calls ("matryoshka") have the same problem: it is unclear where one call's arguments end and the next begin.
+Nested calls have the same problem: it is unclear where one call's arguments end and the next begin.
 
 ```csharp
-// ✗ — nested calls; inner and outer arguments blend together
+// ✗ nested calls; inner and outer arguments blend together
 var result = Process(Normalize(Load(path, encoding), options), filter);
 
-// ✓ — each step named; readable left to right
+// ✓ each step named; readable left to right
 var raw = Load(path, encoding);
 var normalized = Normalize(raw, options);
 var result = Process(normalized, filter);
 ```
 
-Keep nested only a trivial accessor (`list.Count`, `item.Id`) when the outer call stays obvious in one glance. A constructor is fine when every argument is already a named local or a trivial accessor — not when an argument is itself a calculation.
+Keep a nested call only for a trivial accessor (`list.Count`, `item.Id`) when the outer call is obvious at a glance. A constructor call is fine when every argument is already a named local or a trivial accessor. A named local is not a wrapper method ([Wrapper methods](#wrapper-methods)).
 
-This is a local at the call site — not a wrapper method (see [Wrapper methods](#wrapper-methods)).
+## Iterators, lambdas & tuples
 
-## Iterators, Lambdas & Tuples
+- A deferred `IEnumerable<T>` (`yield return`) is cheaper when consumers may stop early. Do not enumerate the same deferred sequence twice. Each enumeration runs it again.
+- A lambda that is not obvious at a glance (more than one statement, ignoring declarations) or that is used in more than one place becomes a named method.
+- Use named tuples for multi-value returns. Prefer a `record` or a named class for anything beyond a trivial pair ([DTO instead of sidecar tuples](#dto-instead-of-sidecar-tuples)).
 
-- An iterator (deferred `IEnumerable<T>`, `yield return`) is more efficient when results are consumed lazily — e.g. not all are needed, or consumption can stop early. Materializing immediately via `.ToList()` is less efficient than populating the target collection directly. Avoid enumerating the same iterator more than once — each enumeration re-runs the deferred logic.
-- A lambda body that isn't obvious at a glance (more than one statement, ignoring declarations) or reused in more than one place should be a named method instead.
-- Prefer named tuples over unnamed ones for multi-value returns — but prefer a `record` or named class over either, especially beyond a trivial pair (see [DTO instead of sidecar tuples](#dto-instead-of-sidecar-tuples)).
+## Null safety & exceptions
 
-## Null Safety & Exceptions
-
-- Nullable reference types enabled globally in `Directory.Build.props` — DO NOT add `#nullable enable` to individual files.
-- NEVER null guards for DI-injected parameters (guaranteed non-null by `GetRequiredService`) or for values the compiler/nullable-analysis already tracks as non-null — redundant checks create noise.
-- `ArgumentNullException.ThrowIfNull(param)` at public API boundaries instead of manual `if` checks.
-- Null checks ONLY at system boundaries: user input, deserialized JSON, external API responses.
-- `out` parameters allowed only on `TryGet`-style methods (`bool success = int.TryParse(value, out var number)`).
-- Ternary is fine when assigned to a named local. Do not nest a ternary in an argument, constructor, or `return` — see [Explaining variables](#explaining-variables).
-- Nullable types: null-conditional operator (`width = element?.Width;`), null-coalescing operators (`name = text ?? "UserName";`, `name ??= "UserName";`).
+- Nullable reference types are enabled globally in `Directory.Build.props`. Do not add `#nullable enable` to individual files.
+- Do not null-check values that the compiler already tracks as non-null, or constructor parameters that the composition root always supplies. Redundant checks are noise.
+- Use `ArgumentNullException.ThrowIfNull(param)` at public API boundaries instead of manual `if` checks.
+- Null checks belong only at system boundaries: user input, deserialized JSON and external API responses.
+- Use `out` parameters only on `TryGet`-style methods (`bool success = int.TryParse(value, out var number)`).
+- For nullable values, use the null-conditional operator (`width = element?.Width;`) and the null-coalescing operators (`name = text ?? "UserName";`, `name ??= "UserName";`).
 
 ## Logging
 
-- `Microsoft.Extensions.Logging.ILogger<T>` via constructor injection.
-- Log only at meaningful boundaries: entry/exit of significant operations, error paths, external I/O, observable state changes.
-- Important details from a loop are fine — accumulate with `StringBuilder` (or `string.Join`), then **one** `Log*` after the loop. Do NOT call `Log*` on every iteration.
-- NEVER string interpolation — use named structured placeholders:
+- Get loggers from `CommonUtils.Logging`: `LoggerFactory.CreateLogger(nameof(MyClass))`, stored in a `private static readonly ILogger _logger` field. Logger calls use the `Microsoft.Extensions.Logging` API.
+- Log only at meaningful boundaries: entry and exit of significant operations, error paths, external I/O, and observable state changes.
+- Collect details from a loop in a `StringBuilder` (or with `string.Join`), then write **one** log call after the loop. Never log on every iteration.
+- Use named placeholders. Never use string interpolation.
 
 ```csharp
 _logger.LogInformation("Processed {Count} orders in {ElapsedMs} ms", count, elapsed); // ✓
 _logger.LogInformation($"Processed {count} orders");                                    // ✗
 
-// ✓ loop details → StringBuilder → one log
+// ✓ loop details collected in a StringBuilder, then one log
 var sb = new StringBuilder();
 foreach (var sheet in sheets)
 {
@@ -321,17 +296,17 @@ foreach (var sheet in sheets)
 _logger.LogInformation("Sheets: {SheetList}", sb.ToString());
 ```
 
-- Levels: `LogDebug` — trace data, internal state. `LogInformation` — observable progress, successful operations that matter to operators. `LogWarning` — recoverable issues, degraded mode. `LogError` — failures requiring attention; always include the exception when available.
-- One log per operation at the highest relevant level — do NOT duplicate the same event up the call stack.
-- **Log text is plain, concise English** — what happened, why, ids and counts. Runtime logs are read by support, not shown in the UI, so they stay English while UI strings, dialogs and reports stay Russian. Units: `mm`, `m2`, `ms`; separators/arrows: `->`, `x`, `<=`, `>=`. No verbose duplicated Russian diagnostics in log paths.
+- Levels: `LogDebug` for trace data and internal state. `LogInformation` for observable progress and successful operations that matter to operators. `LogWarning` for recoverable problems and degraded mode. `LogError` for failures that need attention. Include the exception when there is one.
+- Write one log per operation, at the highest relevant level. Do not repeat the same event up the call stack.
+- Log text is short plain English: what happened, why, and the ids and counts involved. Support reads these logs, not the UI, so they stay in English. UI strings, dialogs and reports stay in Russian. Use the units `mm`, `m2` and `ms`. Use `->`, `x`, `<=` and `>=` as separators. Do not write long duplicated Russian diagnostics in log paths.
 
-## Error Handling
+## Error handling
 
-- **Setup code must throw, not catch.** `try/catch` is for operation code (I/O, network, third-party calls whose failure is expected and recoverable) — NOT setup code (anything configuring application, dependencies, or environment: printer drivers, registry, `PrintManager.Apply`, WinSpool, mutex acquire, file logger init, DI composition, config loading). A failed setup call means the system is misconfigured; let the exception propagate so the stack trace points at the root cause. A swallowed setup exception turns a 5-second fix into hours of guessing.
-- Convert failures into `ExportResult.Failure(...)` only at the user-facing orchestration boundary, never inside the setup call itself.
-- At most one `try/catch` per method unless there's a strong reason.
-- Catch a specific type (`IOException`, `InvalidOperationException`, `AbandonedMutexException`, …) — bare `catch (Exception)` without a type filter is a violation. Need to catch almost everything → `when (ex is not OutOfMemoryException and not StackOverflowException)`.
-- Empty `catch { }` FORBIDDEN — every `catch` either logs with context, rethrows (`throw;` to preserve the stack trace, or `throw new …(…)` to wrap with a human message), or returns a meaningful fallback:
+- **Setup code throws. It does not catch.** `try/catch` is for operations whose failure is expected and recoverable, such as I/O, network and third-party calls. Setup code configures the application, its dependencies or its environment. Examples: printer drivers, the registry, `PrintManager.Apply`, WinSpool, mutex acquisition, file logger initialization, composition in `AppServices`, and configuration loading. If setup fails, the system is misconfigured. Let the exception propagate so the stack trace points at the root cause. A swallowed setup exception turns a five-second fix into hours of guessing.
+- Convert failures into `ExportResult.Failure(...)` only at the user-facing orchestration boundary, never inside a setup call.
+- Use at most one `try/catch` per method, unless there is a strong reason.
+- Catch a specific type (`IOException`, `InvalidOperationException`, `AbandonedMutexException`, ...). A bare `catch (Exception)` without a filter is a violation. To catch almost everything, use `when (ex is not OutOfMemoryException and not StackOverflowException)`.
+- An empty `catch { }` is forbidden. Every `catch` must log with context, rethrow (`throw;` keeps the stack trace; `throw new ...(...)` wraps the error with a clear message), or return a meaningful fallback.
 
 ```csharp
 // ✓
@@ -345,71 +320,73 @@ catch (IOException ex)
 catch { }
 ```
 
-- Log messages inside `try` stay brief — operation name and key parameters only (`"SetupPrintSetting failed for {Format} on {Printer}"`). Stack trace, `InnerException`, environment parameters go in `errorDetails` for debugging, not in every `try`.
-- No `Debug.Fail`/`Debug.WriteLine` in production code except under `#if DEBUG`.
+- Keep log messages inside `try` short: the operation name and key parameters only, for example `"SetupPrintSetting failed for {Format} on {Printer}"`. Put stack traces, `InnerException` and environment details into `errorDetails` for debugging, not into every `try`.
+- Do not silently skip sheets or elements. Log enough context to find what was skipped.
+- No `Debug.Fail` or `Debug.WriteLine` in production code, except inside `#if DEBUG`.
 
-## Resource Management
+## Resource management
 
-- **Все `IDisposable` оборачиваются в `using` или `using var`.** Без исключений: подключения к БД (`SqlConnection`, `DbContext`, `OracleConnection`), транзакции (`DbTransaction`, `SqlTransaction`, любой `ITransaction`), потоки (`Stream`, `StreamReader`, `StreamWriter`, `BinaryReader`, `BinaryWriter`), HTTP (`HttpClient`, `HttpResponseMessage`), любой Revit API-объект с `IDisposable` (`Transaction`, `SubTransaction`, `FailureHandlingOptions`, …). Единственное исключение — объекты, чей жизненный цикл управляется DI-контейнером.
-- **`new HttpClient()` в коде приложения запрещён.** Используйте `IHttpClientFactory` или singleton-инстанс — иначе socket exhaustion под нагрузкой.
-- **Mutex/Semaphore сбрасываются через `try/finally` или `using`.** `Mutex.ReleaseMutex()`/`Semaphore.Release()` всегда в `finally`.
-- **Парные операции (Open/Close, Acquire/Release) атомарны относительно исключений.** Первая операция выбросила исключение → не выполнять парную «очистку» вручную.
+- Wrap every `IDisposable` in `using` or `using var`, with no exceptions. This includes database connections, transactions, streams, `HttpClient` and `HttpResponseMessage`, and Revit API objects that implement `IDisposable` (`Transaction`, `SubTransaction`, `FailureHandlingOptions`, ...).- Never write `new HttpClient()` in application code. Use one shared instance. Otherwise sockets run out under load.
+- Release a mutex or semaphore in a `finally` block or with `using`. `ReleaseMutex()` and `Release()` always run in `finally`.
+- Paired operations (Open/Close, Acquire/Release) are atomic with respect to exceptions. If the first operation throws, do not run its paired cleanup by hand.
 
-## LINQ & Collections
+## LINQ & collections
 
-- Method syntax only — no query syntax (`from x in y where ...`).
-- Prefer `IEnumerable<T>` over `List<T>` when immediate materialization isn't needed. No `.ToList()` without reason.
-- Prefer `.Any()` over `.Count > 0` for general `IEnumerable<T>`; `.Count > 0` only when the type is statically known to be `ICollection<T>`/`List<T>` in hot paths.
+- Use method syntax only. Do not use query syntax (`from x in y where ...`).
+- Prefer `IEnumerable<T>` when results are consumed lazily. Do not call `.ToList()` without a reason. Materialize directly into the target collection instead.
+- Prefer `.Any()` over `.Count > 0`. Use `.Count > 0` only when the type is statically `ICollection<T>` or `List<T>` on a hot path.
 - Prefer `.FirstOrDefault(predicate)` over `.Where(predicate).FirstOrDefault()`.
-- NEVER LINQ inside tight loops or hot paths — materialize once outside the loop.
-- Max 3 chained operators before extracting to a named variable or method.
-- `StringBuilder` for string concatenation in loops — `s += x` allocates a new string every iteration (quadratic complexity); use `StringBuilder` or `string.Join`.
+- Never use LINQ inside tight loops or hot paths. Materialize once, outside the loop.
+- Use at most three chained operators. Beyond that, extract a named variable or method.
+- Use `StringBuilder` or `string.Join` to build strings in loops. `s += x` allocates a new string on every iteration.
 
 ## Performance
 
-- No temporary object allocation in tight loops over large collections.
-- Cache expensive computations within a single operation scope.
-- `Span<T>`/`Memory<T>` for temporary calculations over arrays and strings where applicable.
-- Profile before optimizing — no blind optimization.
-- **Reuse a result already held — never re-derive via a second call.** A variable already holds a method's output → pass that variable onward; don't call the same factory/getter again later in the same flow.
+- Do not allocate temporary objects inside tight loops over large collections.
+- Cache expensive results within one operation scope.
+- Use `Span<T>` or `Memory<T>` for temporary work on arrays and strings where it applies.
+- Profile before you optimize. No blind optimization.
+- **Reuse a result you already hold.** If a variable holds the output of a call, pass the variable on. Do not call the same factory or getter again in the same flow.
 
 ```csharp
-// ✗ — GetBaseDirectory(path) walks the directory tree twice
+// ✗ GetBaseDirectory(path) walks the directory tree twice
 string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string _, out _);
 _ = DirectoryLocator.GetBaseDirectory(path, out string sectionName, out _);
 BaseDirectory = baseDirectory,
 IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
 
-// ✓ — sectionName computed once, reused
+// ✓ sectionName computed once and reused
 string baseDirectory = DirectoryLocator.GetBaseDirectory(path, out string sectionName, out _);
 BaseDirectory = baseDirectory,
 IsColorEnabled = DirectoryLocator.IsColorSection(sectionName),
 ```
 
-## Code Quality
+## Code quality
 
-- **DRY** — one source of truth. Two identical fragments can stay (KISS); three or more → extract into a shared method/class. Signs of violation: same `if`/`switch`/validation in 2+ places; constants or format mappings living both in code and config; two methods in different classes differing only by name.
-- **YAGNI** — minimal solution for the current task: no unused flags, parameters, DI registrations, or packages; no dead code — remove unused classes/methods/registrations immediately.
-- **Prefer explicit over implicit:** explicit DI registration over auto-scanning; explicit parameters over broad configuration surfaces; direct calls over unnecessary abstraction chains.
-- **Single Responsibility** — each class and method has one job.
-- **Dependency Inversion** — dependencies via constructor injection, never `new` or statics.
-- **Wrapper-класс, который только делегирует вызовы без добавления логики** — то же нарушение, что и [wrapper methods](#wrapper-methods): те же исключения.
+- **DRY.** Keep one source of truth. Two identical fragments may stay (KISS). Three or more move into a shared method or class. Signs of a violation: the same `if`, `switch` or validation in two or more places; constants or format mappings in both code and config; two methods in different classes that differ only by name.
+- **YAGNI.** Build the minimal solution for the current task. No unused flags, parameters or packages. Delete dead code and unused members right away.
+- **Explicit over implicit.** Use explicit parameters instead of broad configuration surfaces. Use direct calls instead of unnecessary abstraction chains.
+- **Single responsibility.** Each class and method has one job. The method name says exactly what the method does.
+- **Dependency inversion.** Pass dependencies through constructors or parameters. Do not create them with `new` inside a class, and do not reach for statics. Loggers are the accepted exception ([Logging](#logging)). Composition happens in `AppServices`; there is no DI container.
+- A wrapper class that only forwards calls is the same violation as a [wrapper method](#wrapper-methods), with the same exceptions.
+- Before you commit, check that the change adds no code that can be removed, no unneeded complexity, no slowdown on large models, and no new dependency.
 
-## File & Type Organization
+## File & type organization
 
-- One public type per file; filename matches the type name.
-- Prefer a flat folder structure wherever possible.
-- Member order, top to bottom: nested types/events → fields (`const`/`static readonly` first, then instance) → constructors/destructors → properties → methods. Within each group, order by accessibility (`public` → `internal` → `protected` → `private`); group interface implementations together.
-- No `#region` blocks — a chunk cohesive enough to wrap in one usually belongs in its own class instead.
-- Implicit usings enabled globally — do NOT duplicate standard `using` directives.
+- One public type per file. The file name matches the type name.
+- Prefer a flat folder structure.
+- Member order, top to bottom: nested types and events, then fields (`const` and `static readonly` first, then instance fields), then constructors and finalizers, then properties, then methods. Within each group, sort by accessibility (`public`, `internal`, `protected`, `private`). Group interface implementations together.
+- Do not use `#region` blocks. A region big enough to need one usually belongs in its own class.
+- Implicit usings are enabled. Do not repeat standard `using` directives. Put project-wide namespaces in `GlobalUsings.cs`.
 
 ## Revit API
 
-Rules specific to Revit add-in development.
+Rules specific to the Revit add-in.
 
-- NEVER `async/await` inside `Execute` methods — Revit commands run on the UI thread.
-- NEVER `get_Geometry(new Options())` on every element — cache or pre-filter.
-- NEVER unfiltered `FilteredElementCollector` — always apply `OfClass`/`OfCategory`/`WherePasses` before materializing:
+- Never use `async` / `await` inside `Execute`. Revit commands run on the UI thread.
+- Never call `Thread.Sleep()` or `SpinWait` on the UI thread. Do not run loops for 5 seconds or more without progress logs.
+- Never call `get_Geometry(new Options())` on every element. Cache the result or pre-filter the elements.
+- Never use an unfiltered `FilteredElementCollector`. Apply `OfClass`, `OfCategory` or `WherePasses` before you materialize the result.
 
 ```csharp
 // ✓
@@ -422,7 +399,7 @@ var sheets = doc.CollectElements()
 new FilteredElementCollector(doc).Cast<Element>()...
 ```
 
-- One `Transaction` per coherent document change — NOT per element:
+- Use one `Transaction` per coherent document change, not one per element.
 
 ```csharp
 // ✓
@@ -441,17 +418,17 @@ foreach (var element in elements)
 }
 ```
 
-- `[Transaction(TransactionMode)]` + `[Regeneration(RegenerationOption)]` on dispatched commands (Revit requires these via reflection).
-- Access Revit context via `CommandContext` (`Document`, `UiDocument`, `ActiveView`, `Selection`) — no static `Context.UiApplication`.
-- Cache expensive Revit data (geometry, parameters, levels) within a single command execution.
-- Use `Nice3point.RevitExtensions` helpers — never duplicate Revit API patterns manually.
-- No `doc.Delete()` without backup or explicit user confirmation.
-- `element.FindParameter(name)` not `LookupParameter`. `id.ToElement<T>(doc)` not `doc.GetElement(id) as T`.
-- **Use `ExternalEvent`** to safely execute transactions and modify the Revit document from background threads, modal dialogs, or external UI.
-- **Vector/geometry code: prefer native Revit API methods over hand-rolled math.** Use `XYZ.CrossProduct`, `XYZ.DotProduct`, `XYZ.AngleTo`, `XYZ.Normalize`, `Line.Project`, `Curve.Intersect`, `Transform`, `BoundingBoxXYZ`, etc. instead of reimplementing the same computation — the API versions are already correct for Revit's coordinate system and tolerances.
-- **Prefer `BuiltInParameter` over parameter-name lookup for native Revit parameters** — `element.get_Parameter(BuiltInParameter.X)`/`FindParameter(BuiltInParameter.X)`, not `FindParameter("displayed name")`. A name lookup resolves against Revit's current UI language, so identical code can silently return a different result (or `null`) between an ENG and RUS session — invisible in normal testing, surfaces only when someone runs Revit in a different UI language. Reserve string-name lookup for shared/project parameters with no `BuiltInParameter` equivalent.
+- Do not commit a transaction before the main operation finishes if a later failure would leave stray edits.
+- Put `[Transaction(TransactionMode)]` and `[Regeneration(RegenerationOption)]` on dispatched commands. Revit reads them by reflection.
+- Pass the Revit context (`Document`, `UiDocument`, `ActiveView`, `Selection`) in explicitly. Do not use a static `Context.UiApplication`.
+- Cache expensive Revit data (geometry, parameters, levels) for the length of one command. See [Performance](#performance).
+- Use the `Nice3point.RevitExtensions` helpers. Never copy a Revit API pattern by hand.
+- Use native Revit API methods instead of hand-written math: `XYZ.CrossProduct`, `XYZ.DotProduct`, `XYZ.AngleTo`, `XYZ.Normalize`, `Line.Project`, `Curve.Intersect`, `Transform`, `BoundingBoxXYZ`, and so on. They already match Revit's coordinate system and tolerances.
+- Use `ExternalEvent` to run transactions and change the document from background threads, modal dialogs or external UI.
+- Never call `doc.Delete()` without a backup or explicit user confirmation.
+- Use `element.FindParameter(name)`, not `LookupParameter`. Use `id.ToElement<T>(doc)`, not `doc.GetElement(id) as T`.
+- For native Revit parameters, use `BuiltInParameter`, not a name lookup. A name lookup depends on the Revit UI language, so the same code can return a different result or `null` under ENG and RUS. Use a string name only for shared or project parameters that have no `BuiltInParameter`. Debug runs use the RUS UI ([AGENTS.md → Build](AGENTS.md#build)).
 
-## Tooling & Organization
+## Tooling
 
-- Enforce rules via `.editorconfig` and Roslyn Analyzers (e.g., `SonarAnalyzer.CSharp`, `Meziantou.Analyzer`) — the IDE catches violations automatically.
-- Use `GlobalUsings.cs` for project-wide common namespaces — keeps individual files clean.
+- Enforce rules with `.editorconfig` and Roslyn analyzers. The IDE then flags violations automatically.

@@ -8,11 +8,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineReach
 {
-    internal static List<long> CollectReachHosts(DimLine line, IReadOnlyList<PlanWallAxes.Axis> wallAxes)
-        => CanExtend(line)
-            ? ExtendToTargets(line, new ReachTargets([], wallAxes), Limits.FromThresholds()).Hosts
-            : [];
-
     internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyList<RoomOutline> outlines)
     {
         if (line.Rooms.Count == 0 || outlines.Count == 0)
@@ -21,22 +16,39 @@ internal static class RoomLineReach
         }
 
         List<RoomRef> entered = [];
+        List<RoomLineCornerJoin.AxisSpan> roomless = [];
         foreach (double along in EnumerateExtensionMidpoints(line, moved))
         {
             XYZ point = RoomLineCornerJoin.GetPointAt(moved.Span, along);
+            bool inRoom = false;
             foreach (RoomOutline outline in outlines)
             {
+                if (!outline.Contains(point))
+                {
+                    continue;
+                }
+
+                inRoom = true;
                 RoomRef room = outline.Room;
                 if (line.Rooms.All(own => own.Id != room.Id)
-                    && entered.All(known => known.Id != room.Id)
-                    && outline.Contains(point))
+                    && entered.All(known => known.Id != room.Id))
                 {
                     entered.Add(room);
                 }
             }
+
+            if (!inRoom)
+            {
+                // shortcut: classify the whole tail by its midpoint; use contour intersections for partial-room tails.
+                double min = along < line.AlongMin ? moved.AlongMin : line.AlongMax;
+                double max = along < line.AlongMin ? line.AlongMin : moved.AlongMax;
+                roomless.Add(moved.Span with { AlongMin = min, AlongMax = max });
+            }
         }
 
-        return entered.Count == 0 ? (moved, []) : (moved with { EnteredRooms = [.. line.EnteredRooms, .. entered] }, entered);
+        return entered.Count == 0 && roomless.Count == 0
+            ? (moved, [])
+            : (moved with { EnteredRooms = [.. line.EnteredRooms, .. entered], RoomlessSpans = [.. line.RetainedRoomlessSpans(), .. roomless] }, entered);
     }
 
     private static IEnumerable<double> EnumerateExtensionMidpoints(DimLine line, DimLine moved)

@@ -13,12 +13,14 @@ internal sealed class DimensionTextLayoutSession(
     int viewScale,
     PlanHostSnapshot hosts,
     List<TextOutline> placedTextOutlines,
-    bool logLayoutDetail)
+    bool logLayoutDetail,
+    IReadOnlyList<LabelQuad>? existingDimensionLines = null)
 {
     private Document? _document;
 
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
+    private readonly List<ChainDimensionLine> _chainLines = [];
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private TextLayoutPreparation<ElementId>? _preparation;
@@ -37,8 +39,6 @@ internal sealed class DimensionTextLayoutSession(
     internal void ClearForecast() => _forecast = null;
 
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
-
-    private readonly record struct ConfirmedLabel(LabelCandidate Placement, bool Applied, double MismatchMm, bool Unread);
 
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes TextAxes, ChainFact? Landed);
     private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot, ElementId? Home)
@@ -150,7 +150,7 @@ internal sealed class DimensionTextLayoutSession(
             }
 
             int placed = _pending.Count;
-            RegisterSegmentLabels(chain.Dimension, chain.TextAxes, layoutSegments, handles);
+            RegisterSegmentLabels(chain.Dimension, chain.TextAxes, layoutSegments, handles, chain.Landed);
             if (chain.Landed is ChainFact landed)
             {
                 calibration.RecordChainComparison(
@@ -182,25 +182,28 @@ internal sealed class DimensionTextLayoutSession(
 
         IReadOnlyList<LayoutLabel> labels = _pending.ConvertAll(item => item.Label);
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles = _pending.ConvertAll(item => item.Obstacles.Frames);
-        if (_forecast?.Layout is { } forecast)
+        var actual = new LabelLayoutReuse.Actual(labels, obstacles, _created.Count, ReadAcceptedMeasurements, ReadLabelTraceIds);
+        var resolved = LabelLayoutReuse.Resolve(_forecast?.Layout, actual, inputsMatch =>
         {
-            var actual = new LabelLayoutReuse.Actual(labels, obstacles, _created.Count, ReadAcceptedMeasurements, ReadLabelTraceIds);
-            var attempt = LabelLayoutReuse.TryReuseForecast(forecast, actual);
-            if (attempt.Layout is { } reused)
+            if (inputsMatch is bool matches)
             {
-                _solveCost = "reused forecast";
-                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), "Text layout: reused verified forecast.", null);
-                return reused;
+                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession),
+                    matches ? "Text layout: forecast references changed; recalculating."
+                        : "Text layout: forecast inputs changed; recalculating.", null);
             }
 
-            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession),
-                attempt.InputsMatch ? "Text layout: forecast references changed; recalculating."
-                    : "Text layout: forecast inputs changed; recalculating.", null);
+            (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
+            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, chainLines: _chainLines);
+            _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
+            return result;
+        });
+        if (resolved.Reused)
+        {
+            _solveCost = "reused forecast";
+            LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), "Text layout: reused verified forecast.", null);
         }
-        (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
-        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
-        _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
-        return result;
+
+        return resolved.Layout;
     }
 
     private IEnumerable<int?> ReadLabelTraceIds()
@@ -221,7 +224,7 @@ internal sealed class DimensionTextLayoutSession(
             _pending.ConvertAll(static pending => pending.Label),
             snapshots,
             LabelForecast.BuildCandidates(result.Plans, snapshots),
-            (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames),
+            (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames) + LabelGeometry.CountDimensionLineHits(_pending[i].Label.ChainId, candidate, _chainLines),
             i => traces.TryGetValue(_pending[i].Dimension.Id, out int trace) ? trace : 0,
             i => i < result.Placements.Length && result.Placements[i] is not null,
             i => _pending[i].Obstacles.Entries,
@@ -236,6 +239,7 @@ internal sealed class DimensionTextLayoutSession(
         }
 
         LabelViewApplyResult applied = LabelApply.ApplyPlannedPositions(result.Plans, GetOriginalPosition, TryWriteTextPosition);
+        ResetUnplacedTexts(applied);
 
         LogLevel level = applied.Succeeded
             ? LogLevel.Information
@@ -256,7 +260,11 @@ internal sealed class DimensionTextLayoutSession(
         string body = "## Text layout (" + _pending.Count + ")\n" + message;
         if (logLayoutDetail && LogManager.IsEnabled(LogLevel.Debug))
         {
-            body += "\n" + string.Join("\n", DescribeLayoutDecisions(result));
+            string[] unplaced = [.. DescribeLayoutDecisions(result), .. DescribeChosenSlots(result)];
+            if (unplaced.Length > 0)
+            {
+                body += "\n" + string.Join("\n", unplaced);
+            }
         }
 
         LogManager.ResolveLogger().Write(
@@ -268,6 +276,25 @@ internal sealed class DimensionTextLayoutSession(
         return applied;
     }
 
+    // Id live here, not in static LabelApply: one line per label that was moved off its default spot.
+    private IEnumerable<string> DescribeChosenSlots(LabelLayoutResult result)
+    {
+        LabelCandidate?[] placements = result.Placements;
+        for (int i = 0; i < Math.Min(_pending.Count, placements.Length); i++)
+        {
+            if (placements[i] is not { } c || (c.Position - _pending[i].Snapshot.Position).Length <= LabelLayoutConfig.ApplyTolerance)
+            {
+                continue;
+            }
+
+            double moveMm = UnitManager.FootToMm((c.Position - _pending[i].Snapshot.Position).Length);
+            yield return $"Slot {FormatNumber(i)} \"{_pending[i].Label.CharCount} chars\": row {c.Row} step {c.Step} side {c.Side} along {UnitManager.FootToMm(c.AlongShift):0} mm, moved {moveMm:0} mm, leader {c.HasLeader}, out of room {c.OutOfRoom}, reach {c.Reach:0.##}"
+                + (c.Row > 1 && result.Traces is { } traces && i < traces.Count && traces[i].Slots is { } slots
+                    ? $"; rejected (row/step/side/along: blocker): {string.Join(", ", slots.Select(r => $"{r.Candidate.Row}/{r.Candidate.Step}/{(r.Candidate.Side > 0 ? '+' : '-')}/{(r.Candidate.AlongShift > 0 ? '+' : r.Candidate.AlongShift < 0 ? '-' : '0')}: {(r.Blocker < 0 ? "obstacle" : FormatNumber(r.Blocker))}").Distinct())}"
+                    : string.Empty);
+        }
+    }
+
     private IEnumerable<string> DescribeLayoutDecisions(LabelLayoutResult result)
     {
         if (result.Traces is not { } traces)
@@ -276,78 +303,22 @@ internal sealed class DimensionTextLayoutSession(
         }
 
         LabelCandidate?[] placements = result.Placements;
-        return Enumerable.Range(0, Math.Min(_pending.Count, traces.Count))
-            .OrderBy(i => placements[i] is null ? 0 : 1)
-            .Select(i => DescribeTrace(i, placements[i], traces[i], placements));
+        int count = Math.Min(Math.Min(_pending.Count, traces.Count), placements.Length);
+        return Enumerable.Range(0, count)
+            .Where(i => placements[i] is null)
+            .Select(i => DescribeUnplacedTrace(i, traces[i]));
     }
 
-    private string DescribeTrace(int i, LabelCandidate? chosen, LabelTrace trace, LabelCandidate?[] placements)
+    private string DescribeUnplacedTrace(int i, LabelTrace trace)
     {
         LayoutLabel label = _pending[i].Label;
         double segMm = UnitManager.FootToMm(label.Length);
         double widthMm = UnitManager.FootToMm(label.Width);
         string role = $"{trace.Role.Kind} along={trace.Role.AlongPreference}" + (trace.Role.StackGroupId > 0 ? $" stack={trace.Role.StackGroupId}" : string.Empty);
-        bool fitAlong = LabelClassifier.FitsOnSegment(label)
-            && chosen is not null
-            && chosen.Row == 0
-            && Math.Abs(chosen.AlongShift) > LabelLayoutConfig.GeometryTolerance;
-        string place = chosen is null
-            ? "no space, default position"
-            : DescribeSlot(chosen) + (fitAlong ? " moved along" : string.Empty);
-        string neighbors = fitAlong ? DescribeNeighbors(i, placements) : string.Empty;
-        string swap = trace.SwappedWith < 0 ? string.Empty : $"; swapped with {FormatNumber(trace.SwappedWith)}";
-        string rejected = string.Empty;
-        if (trace.Rejected.Count > 0)
-        {
-            string shown = trace.RejectedCount > trace.Rejected.Count
-                ? $" ({trace.Rejected.Count}/{trace.RejectedCount})"
-                : string.Empty;
-            PendingText pending = _pending[i];
-            rejected = $"; rejects{shown}: " + string.Join(", ", trace.Rejected.ConvertAll(item =>
-            {
-                string blocker = item.Blocker < 0
-                    ? "obstacle " + LabelTrace.DescribeObstacles(item.Candidate.Frame, pending.Obstacles.Entries)
-                    : "text " + FormatNumber(item.Blocker);
-                return $"{DescribeSlot(item.Candidate)} {blocker}";
-            }));
-        }
-
-        return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: {place}{neighbors}{swap}; rejected: obstacle {trace.ByObstacle}, text {trace.ByPlaced} (own chain {trace.ByPlaced - trace.ByOtherChain}, other chains {trace.ByOtherChain}){rejected}";
+        return $"Text {FormatNumber(i)} {segMm:0} mm wide {widthMm:0} mm {label.CharCount} chars {role}: no space (obstacle {trace.ByObstacle}, text {trace.ByPlaced} [own {trace.ByPlaced - trace.ByOtherChain}, other {trace.ByOtherChain}], probes {trace.Probes})";
     }
 
     private string FormatNumber(int pendingIndex) => $"{_pending[pendingIndex].Dimension.Id}[{_pending[pendingIndex].Label.Sequence}]";
-
-    private static string DescribeAlongShift(LabelCandidate candidate) =>
-        $"shift {UnitManager.FootToMm(candidate.AlongShift):+0;-0;0} mm";
-
-    private static string DescribeSlot(LabelCandidate candidate) =>
-        $"row{candidate.Row} step{candidate.Step} {(candidate.Side > 0 ? "own" : "reverse")} {DescribeAlongShift(candidate)}{(candidate.OutOfRoom != 0 ? " outside room" : string.Empty)}";
-
-    private string DescribeNeighbors(int i, LabelCandidate?[] placements)
-    {
-        PendingText me = _pending[i];
-        int seq = me.Label.Sequence;
-        var parts = new List<string>(2);
-        for (int j = 0; j < _pending.Count; j++)
-        {
-            if (j == i || _pending[j].Dimension.Id != me.Dimension.Id)
-            {
-                continue;
-            }
-
-            int neighbor = _pending[j].Label.Sequence;
-            if (neighbor != seq - 1 && neighbor != seq + 1)
-            {
-                continue;
-            }
-
-            LabelCandidate? slot = j < placements.Length ? placements[j] : null;
-            string shift = slot is null ? "no space" : DescribeAlongShift(slot);
-            parts.Add($"[{neighbor}] {UnitManager.FootToMm(_pending[j].Label.Length):0} mm {shift}");
-        }
-
-        return parts.Count == 0 ? string.Empty : "; neighbors: " + string.Join(", ", parts);
-    }
 
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult applied)
     {
@@ -380,7 +351,7 @@ internal sealed class DimensionTextLayoutSession(
         return $"Moved: {writes}; not placed: {applied.UnresolvedCount}{reasons}.";
     }
 
-    private void RegisterSegmentLabels(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles)
+    private void RegisterSegmentLabels(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles, ChainFact? landed)
     {
         if (layoutSegments.Count == 0)
         {
@@ -391,6 +362,29 @@ internal sealed class DimensionTextLayoutSession(
         XYZ normal = context.ShiftNormal.IsZeroLength() ? XYZ.BasisZ.CrossProduct(along) : context.ShiftNormal.Normalize();
         LabelObstacles obstacles = CollectObstacles(along);
         int chainId = _pending.Count == 0 ? 0 : _pending[^1].Label.ChainId + 1;
+        if (landed is not null)
+        {
+            LabelQuad lineQuad = LabelGeometry.CreateDimensionLineQuad(
+                landed.AlongMinMm,
+                landed.AlongMaxMm,
+                landed.PerpMm,
+                landed.Dx,
+                landed.Dy,
+                DimensionThresholds.DimensionLineOverhangMm);
+            _chainLines.Add(new ChainDimensionLine(chainId, lineQuad));
+        }
+        else if (DimensionCopySourceReader.ReadPlainLine(dimension) is { } line)
+        {
+            double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
+            XYZ mid = (line.Start + line.End) * 0.5;
+            LabelQuad lineQuad = LabelGeometry.CreateDimensionLineQuad(
+                new LabelPoint(mid.X, mid.Y),
+                new LabelPoint(line.Direction.X, line.Direction.Y),
+                line.Length * 0.5,
+                overhangFt);
+            _chainLines.Add(new ChainDimensionLine(chainId, lineQuad));
+        }
+
         var alongPoint = new LabelPoint(along.X, along.Y);
         List<LabelPoint> textPositions = layoutSegments.ConvertAll(segment => new LabelPoint(segment.TextPosition.X, segment.TextPosition.Y));
 
@@ -446,49 +440,34 @@ internal sealed class DimensionTextLayoutSession(
 
     internal (int U, int C, int Unread) MeasureAppliedLayout(LabelLayoutResult result, LabelViewApplyResult applied)
     {
-        ConfirmedLabel[] labels = ReadAppliedLabels(result, applied);
-        int conflicts = LabelGeometry.CountConflicts(
-            [.. labels.Select(static label => label.Placement)],
-            (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames));
-        int unresolved = labels.Count(static label => !label.Applied || label.MismatchMm > 0 || label.Unread);
-        return (unresolved, conflicts, labels.Count(static label => label.Unread));
-    }
-
-    private ConfirmedLabel[] ReadAppliedLabels(LabelLayoutResult result, LabelViewApplyResult applied)
-    {
-        var appliedKeys = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < result.Plans.Count && i < applied.Components.Count; i++)
-        {
-            if (!applied.AbortTransaction && applied.Components[i].Status == LabelApplyStatus.AppliedValidated)
-            {
-                appliedKeys.UnionWith(result.Plans[i].TextKeys);
-            }
-        }
-
-        var labels = new ConfirmedLabel[_pending.Count];
-        for (int i = 0; i < _pending.Count; i++)
+        List<LabelCandidate> snapshots = _pending.ConvertAll(static pending => pending.Snapshot);
+        return LabelApply.MeasureAppliedLayout(snapshots, result, applied, i =>
         {
             PendingText pending = _pending[i];
-            LabelCandidate? chosen = i < result.Placements.Length ? result.Placements[i] : null;
-            ConfirmedLabel actual = ReadAppliedPosition(pending, chosen ?? pending.Snapshot);
-            labels[i] = actual with { Applied = appliedKeys.Contains(pending.Snapshot.TextKey) && chosen is not null };
-        }
-
-        return labels;
+            return DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ actual)
+                ? new LabelPoint(actual.X, actual.Y)
+                : null;
+        }, (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames) + LabelGeometry.CountDimensionLineHits(_pending[i].Label.ChainId, candidate, _chainLines));
     }
 
-    private static ConfirmedLabel ReadAppliedPosition(PendingText pending, LabelCandidate chosen)
+    // Priority 5 (last): a text with no free slot goes back to Revit's standard position.
+    private void ResetUnplacedTexts(LabelViewApplyResult applied)
     {
-        if (!DimensionTextPositions.TryRead(pending.Dimension, pending.Segment, out XYZ actual))
+        foreach (LabelApplyComponentResult component in applied.Components)
         {
-            return new ConfirmedLabel(chosen, true, 0, true);
-        }
+            if (component.Status != LabelApplyStatus.NotApplied)
+            {
+                continue;
+            }
 
-        var read = new LabelPoint(actual.X, actual.Y);
-        double distance = (read - chosen.Position).Length;
-        return distance <= LabelLayoutConfig.ApplyTolerance
-            ? new ConfirmedLabel(chosen, true, 0, false)
-            : new ConfirmedLabel(LabelForecast.WithActualPosition(chosen, read), true, UnitManager.FootToMm(distance), false);
+            foreach (string key in component.UnresolvedTextKeys)
+            {
+                if (_byKey.TryGetValue(key, out PendingText? pending))
+                {
+                    TextShiftHelper.TryResetTextPosition(pending.Dimension, pending.Segment);
+                }
+            }
+        }
     }
 
     private LabelCandidate? GetOriginalPosition(string key) => _byKey.TryGetValue(key, out PendingText? pending) ? pending.Snapshot : null;
@@ -518,6 +497,13 @@ internal sealed class DimensionTextLayoutSession(
         foreach (TextOutline outline in placedTextOutlines)
         {
             entries.Add(new LabelObstacle(outline.ToQuad(), $"saved dimension text ElementId={outline.DimensionId}"));
+        }
+        if (existingDimensionLines is not null)
+        {
+            foreach (LabelQuad line in existingDimensionLines)
+            {
+                entries.Add(new LabelObstacle(line, "сохранённая размерная линия"));
+            }
         }
         var obstacles = new LabelObstacles(entries);
         _obstacles.Add(key, obstacles);

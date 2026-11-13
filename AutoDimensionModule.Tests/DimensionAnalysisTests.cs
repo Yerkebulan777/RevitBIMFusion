@@ -1,4 +1,4 @@
-﻿using AutoDimensionModule.Core;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using Xunit;
 
@@ -9,33 +9,11 @@ public class DimensionAnalysisTests
     private const long CommonWall = 10;
 
     [Fact]
-    public void OpeningAcrossCommonWallIsYieldedByLowerLineScore()
-    {
-        ChainFact[] chains = OpeningPair();
-
-        Assert.Equal((2, DuplicateKind.Opening), FindNeighbourDuplicate(chains[0], chains[1]));
-        Assert.True(Yields(chains, 0, 1));
-        Assert.False(Yields(chains, 1, 0));
-    }
-
-    [Fact]
-    public void RoomChainYieldsFacadeOpeningToPerimeterEvenWhenSparser()
-    {
-        ChainFact room = Horizontal(1, 500, Labels(1, 100), Jamb(1000), Jamb(2000), Witness(3000, 100, 3000, 3, WitnessHost.Crossing));
-        ChainFact perimeter = Horizontal(2, -1500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { IsPerimeter = true, RoomCount = 0, Weight = BoundaryWeight.Insulation };
-
-        ChainFact[] chains = [room, perimeter];
-
-        Assert.True(Yields(chains, 0, 1));
-        Assert.False(Yields(chains, 1, 0));
-    }
-
-    [Fact]
-    public void DistantChainsOrFacesThirtyMillimetresAlongAreNotDuplicates()
+    public void DistantChainsOrFacesSixtyMillimetresAlongAreNotDuplicates()
     {
         ChainFact near = Horizontal(1, -500, Labels(1, 500), Jamb(1000), Jamb(2000));
         ChainFact far = Horizontal(2, 9500, Labels(1, 500), Jamb(1000), Jamb(2000));
-        ChainFact otherWall = Horizontal(3, 500, Labels(1, 500), Witness(1030, -100, 100, 99, WitnessHost.Along), Witness(2030, -100, 100, 99, WitnessHost.Along));
+        ChainFact otherWall = Horizontal(3, 500, Labels(1, 500), Witness(1060, -100, 100, 99, WitnessHost.Along), Witness(2060, -100, 100, 99, WitnessHost.Along));
 
         ChainFact[] chains = [near, far, otherWall];
 
@@ -50,27 +28,6 @@ public class DimensionAnalysisTests
 
         Assert.False(DimensionAnalysis.AreNeighboringChains(first, second));
         Assert.Equal((2, DuplicateKind.Opening), DimensionAnalysis.FindDuplicateWitnesses(first, second));
-    }
-
-    [Fact]
-    public void HigherLineScoreKeepsCommonOpeningWhateverRoomArea()
-    {
-        ChainFact large = Horizontal(1, -500, Labels(4, 900), Jamb(0), Jamb(1000), Jamb(2000), Jamb(4000)) with { RoomAreaM2 = 30 };
-        ChainFact small = Horizontal(2, 500, Labels(2, 900), Witness(500, 100, 3000, 5, WitnessHost.Crossing), Jamb(1000), Jamb(2000), Witness(4000, 100, 3000, 4, WitnessHost.Crossing)) with { RoomAreaM2 = 10 };
-
-        small = small with { Score = small.Score!.Value with { TextMargin = 0.25 } };
-        ChainFact[] chains = [large, small];
-
-        Assert.True(Yields(chains, 0, 1));
-        Assert.False(Yields(chains, 1, 0));
-    }
-
-    [Fact]
-    public void AssignedInsulationFaceIsReportedAsAwaitingOwnerRatherThanProtected()
-    {
-        ChainFact[] chains = OpeningPair();
-        chains[0] = chains[0] with { Weight = BoundaryWeight.Insulation, RoomCount = 0 };
-        Assert.True(Yields(chains, 0, 1));
     }
 
     [Theory]
@@ -110,21 +67,13 @@ public class DimensionAnalysisTests
     }
 
     [Fact]
-    public void CoveredLowerScoreChainYieldsEndpointsToPartner()
+    public void NearbyWitnessIsMatchedOnlyToTheClosestFace()
     {
-        ChainFact subset = Horizontal(1, -500, Labels(1, 900), Witness(1000, -100, 100, 11, WitnessHost.Crossing), Witness(2000, -100, 100, 12, WitnessHost.Crossing));
-        ChainFact full = Horizontal(2, 500, Labels(3, 100),
-            Witness(0, 100, 3000, 3, WitnessHost.Crossing),
-            Witness(1000, -100, 100, 11, WitnessHost.Crossing),
-            Witness(2000, -100, 100, 12, WitnessHost.Crossing),
-            Witness(3000, 100, 3000, 4, WitnessHost.Crossing));
+        ChainFact first = Horizontal(0, -500, Labels(1, 500), Jamb(0), Jamb(1000), Jamb(1025), Jamb(2000));
+        ChainFact second = Horizontal(1, 500, Labels(1, 500), Jamb(-500), Jamb(1010), Jamb(3000));
 
-        full = full with { Score = full.Score!.Value with { TextMargin = 0.25 } };
-        ChainFact[] chains = [subset, full];
-
-        Assert.Equal(DuplicateKind.Full, FindNeighbourDuplicate(subset, full)?.Kind);
-        Assert.True(Yields(chains, 0, 1));
-        Assert.False(Yields(chains, 1, 0));
+        Assert.Equal(1, DimensionAnalysis.FindDuplicateIndex(first, 1, second));
+        Assert.Equal(-1, DimensionAnalysis.FindDuplicateIndex(first, 2, second));
     }
 
     [Fact]
@@ -148,6 +97,17 @@ public class DimensionAnalysisTests
         Assert.Equal(1, CountWitnessCrossings(chains, 1));
     }
 
+    [Theory]
+    [InlineData(15, 0)]
+    [InlineData(16, 1)]
+    [InlineData(20, 1)]
+    public void CrossingLookupUsesTheSharedFaceTolerance(double shift, int expected)
+    {
+        ChainFact chain = Horizontal(1, -750, Labels(1, 500), Jamb(0), Jamb(1000), Jamb(4000));
+        ChainFact other = Horizontal(2, -500, Labels(1, 500), Witness(1000 + shift, -3000, -1000, 4, WitnessHost.Crossing));
+        Assert.Equal(expected, DimensionAnalysis.CountWitnessCrossings(chain, other, parallel: true));
+    }
+
     private static ChainFact[] OpeningPair() =>
     [
         Horizontal(1, -500, Labels(3, 2000),
@@ -160,14 +120,11 @@ public class DimensionAnalysisTests
             Jamb(1000),
             Jamb(2000),
             Witness(3000, 100, 3000, 4, WitnessHost.Crossing)) with
-        { Score = new DimLineScore(1, 0.5, 0.5, 1000) { TextMargin = 0.25 } },
+        { Score = new DimLineScore(1, 0.5, 1000) { MeanDensity = 1 } },
     ];
 
     private static (int Count, DuplicateKind Kind)? FindNeighbourDuplicate(ChainFact chain, ChainFact other)
         => DimensionAnalysis.AreNeighboringChains(chain, other) ? DimensionAnalysis.FindDuplicateWitnesses(chain, other) : null;
-
-    private static bool Yields(ChainFact[] chains, int chain, int partner)
-        => ReferenceLedger.AssignWitnessOwners(chains)[chain].Any(owner => owner?.Chain == partner);
 
     private static int CountWitnessCrossings(ChainFact[] chains, int index)
         => chains.Where(other => other != chains[index])
@@ -175,7 +132,7 @@ public class DimensionAnalysisTests
 
     private static ChainFact Horizontal(long id, double perpMm, LabelFact[] labels, params WitnessFact[] witnesses)
         => new(id, false, 1, 0, perpMm, witnesses, labels, 3000, "1", 10,
-            Score: DimLineScore.Calculate(3000, null, 0.5, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
+            Score: DimLineScore.Calculate(3000, null, DimensionReferenceDensity.MeasureSpacing([.. witnesses.Select(static witness => witness.AlongMm)])));
 
     private static WitnessFact Jamb(double alongMm) => Witness(alongMm, -100, 100, CommonWall, WitnessHost.Along);
 

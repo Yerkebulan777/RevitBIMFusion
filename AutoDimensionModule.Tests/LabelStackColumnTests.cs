@@ -1,3 +1,4 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 using static AutoDimensionModule.Tests.LabelLayoutTestKit;
@@ -104,6 +105,14 @@ public sealed class LabelStackColumnTests
         Assert.Equal(leader.Side, stacked.Side);
         Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.Equal(1, stacked.Row);
+    }
+
+    [Fact]
+    public void StackAlongShiftLimitGrowsWithRow()
+    {
+        Assert.Equal(6, LabelLayoutConfig.StackMaxAlongShift(1, 1, 1));
+        Assert.Equal(12, LabelLayoutConfig.StackMaxAlongShift(2, 1, 1));
+        Assert.Equal(18, LabelLayoutConfig.StackMaxAlongShift(3, 1, 1));
     }
 
     [Fact]
@@ -357,7 +366,7 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
-    public void BlockedEdgeColumnKeepsNeighborUnresolved()
+    public void BlockedEdgeColumnFallsBackWhenColumnBlocked()
     {
         LayoutLabel[] chain =
         [
@@ -372,6 +381,42 @@ public sealed class LabelStackColumnTests
         LabelQuad[] blocks = [.. Enumerable.Range(1, LabelLayoutConfig.MaxRows)
             .Select(row => LabelCandidates.CreateColumnCandidate(chain[2], anchor, row).Frame)];
         Assert.NotEmpty(blocks);
+        IReadOnlyList<LabelQuad> empty = [];
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, empty, blocks, empty]);
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.NotNull(result.Placements[2]);
+        Assert.Equal(leader.Position, result.Placements[3]!.Position);
+    }
+
+    [Fact]
+    public void OnlyNextColumnRowOutranksOwnInRoomSlots()
+    {
+        LayoutLabel label = Short(0, 0, 0, charCount: 3);
+        LabelCandidate locked = LabelCandidates.CreateDefaultCandidate(label) with { Row = 1, AlongShift = 2 };
+        List<LabelCandidate> column = [.. Enumerable.Range(2, 4).Select(row => LabelCandidates.CreateColumnCandidate(label, locked, row))];
+        LabelCandidate ownNear = LabelCandidates.CreateDefaultCandidate(label) with { Row = 1, CandidateKey = "own" };
+        LabelCandidate ownOutside = ownNear with { Row = 2, OutOfRoom = 1, CandidateKey = "out" };
+
+        LabelCandidate[] order = [.. LabelBatchLayout.PrioritizeInRoomCandidates(column, [ownNear, ownOutside])];
+
+        Assert.Equal([2, 1, 3, 4, 5, 2], order.Select(candidate => candidate.Row));
+        Assert.Same(ownNear, order[1]);
+        Assert.Same(ownOutside, order[^1]);
+    }
+
+    [Fact]
+    public void BlockedEdgeColumnKeepsNeighborUnresolved()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10),
+            Short(1, 8, 1, charCount: 2),
+            Short(2, 8.7, 2, charCount: 2),
+            Short(3, 9.4, 3, charCount: 2),
+        ];
+        LabelLayoutResult free = Run(chain);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(free.Placements[3]);
+        IReadOnlyList<LabelQuad> blocks = [LabelQuad.FromBox(new XyBox(-100, -100, 100, 100))];
         IReadOnlyList<LabelQuad> empty = [];
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, empty, blocks, empty]);
         Assert.Equal(1, result.UnresolvedCount);
@@ -468,6 +513,48 @@ public sealed class LabelStackColumnTests
                 Assert.False(LabelGeometry.Conflicts(result.Placements[i]!, result.Placements[j]!));
             }
         }
+    }
+
+    [Fact]
+    public void ThreeLabelsAtChainEdgeStackWhenWithinLimit()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10) with { Sequence = 0 },
+            Label(1, 10.4, 1, 0.8, charCount: 3),
+            Label(2, 11.2, 2, 0.8, charCount: 3),
+            Label(3, 12.0, 3, 0.8, charCount: 3),
+            Label(4, 12.8, 4, 0.8, charCount: 3),
+        ];
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[4]);
+        LabelCandidate mid = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        LabelCandidate top = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        // Обе стороны вдоль пробуются до следующего ряда, поэтому колонка в одном X не обязательна:
+        // главное, что три подписи размещены близко (ряды не выше 2) и не пересекаются.
+        Assert.All(new[] { leader, mid, top }, placement => Assert.InRange(placement.Row, 0, 2));
+        AssertClear(result);
+    }
+
+    [Fact]
+    public void LabelExceedingMaxAlongShiftDoesNotJoinEdgeColumn()
+    {
+        LayoutLabel[] chain =
+        [
+            Fit(0, 0, 10) with { Sequence = 0 },
+            Label(1, 10.5, 1, 1.0, charCount: 3),
+            Label(2, 14.5, 2, 1.0, charCount: 3),
+            Label(3, 16.5, 3, 1.0, charCount: 3),
+        ];
+        LabelLayoutResult result = Run(chain);
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        LabelCandidate mid = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate far = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(leader.Position.X, mid.Position.X, 9);
+        Assert.NotEqual(leader.Position.X, far.Position.X);
+        Assert.True(Math.Abs(far.AlongShift) <= 3.0 + 1e-9); // первый шаг = W = 3
     }
 
     private static LayoutLabel Fit(int id, double x, double length) =>

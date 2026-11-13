@@ -1,4 +1,4 @@
-﻿using AutoDimensionModule.Core;
+using AutoDimensionModule.Core;
 
 namespace AutoDimensionModule.Tests;
 
@@ -8,9 +8,15 @@ internal sealed class PairMinScoreScope : IDisposable
 
     private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
 
-    // Тесты механики склейки проверяют геометрию и стены при мягких минимумах, а не сами пороги: линия — прежние 2,5, пара — 2.
-    internal PairMinScoreScope(double lineMin = 2.5, double pairMin = 2)
+    private readonly double _savedMergeMaxPerp = DimensionThresholds.MergeMaxPerpMm;
+
+    // Тесты механики склейки проверяют геометрию и стены при мягких минимумах, а не сами пороги: линия — -5, пара — 0.
+    internal PairMinScoreScope(double lineMin = -5, double pairMin = 0, double? maxPerp = null)
     {
+        if (maxPerp is double limit)
+        {
+            DimensionThresholds.MergeMaxPerpMm = limit;
+        }
         DimensionThresholds.MergeLineMinScore = lineMin;
         DimensionThresholds.MergePairMinScore = pairMin;
     }
@@ -21,6 +27,7 @@ internal sealed class PairMinScoreScope : IDisposable
 
     public void Dispose()
     {
+        DimensionThresholds.MergeMaxPerpMm = _savedMergeMaxPerp;
         DimensionThresholds.MergePairMinScore = _saved;
         DimensionThresholds.MergeLineMinScore = _savedLine;
     }

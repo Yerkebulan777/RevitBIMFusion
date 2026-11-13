@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -117,14 +117,14 @@ public sealed class MergeInsideRoomTests
     }
 
     [Theory]
-    [InlineData(1500, 1, true)]
-    [InlineData(1501, 1, false)]
+    [InlineData(3000, 1, true)]
+    [InlineData(3001, 1, false)]
     [InlineData(3000, -1, true)]
     [InlineData(3001, -1, false)]
-    public void OpposeHalfPerpMergesOpposingAtHalfAndSameShiftAtFull(double yMm, int sign, bool merges)
+    public void SmallRoomPerpLimitIsTheSameForOpposingAndSameShift(double yMm, int sign, bool merges)
     {
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
-            [Segment(1, 0, 1000, 0), Segment(2, 0, 1000, yMm, normalY: -sign)],
+            [Segment(1, 0, 1000, 0) with { Score = Segment(1, 0, 1000, 0).Score!.Value with { Mass = 0.1 } }, Segment(2, 0, 1000, yMm, normalY: -sign)],
             NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
@@ -219,7 +219,7 @@ public sealed class MergeInsideRoomTests
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
 
         DimLine line = Assert.Single(merged);
-        Assert.Equal(160d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
+        Assert.Equal(210d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
     [Fact]
@@ -267,19 +267,17 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void PairWithLineInBandMergesOnItsAxis()
     {
-        using var pairMin = new PairMinScoreScope();
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -400, normalY: -1) with { ReferenceFaces = [new FaceKey(900, 0, 0, 0)] };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
+        PlanWallAxes.Axis capWall = new(new XYZ(0, Mm(1000), 0), new XYZ(1, 0, 0), Mm(3000), 0, 2);
 
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter
-        {
-            PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset - Mm(400)) < 1e-8 ? 1 : -1),
-        }, [], [nearWall with { HostId = nearWall.HostId + 1000 }], new TraceIds());
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
-
-        DimLine line = Assert.Single(merged);
-        Assert.Equal(400d, UnitManager.FootToWholeMm(line.PerpOffset));
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [nearWall with { HostId = nearWall.HostId + 1000 }, capWall with { HostId = 1002 }], new TraceIds());
+        DimLineJournal.Lines.Clear();
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
+        Assert.True(UnitManager.FootToWholeMm(merged.PerpOffset * merged.ShiftNormal.Y) is 280 or 400);
+        Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains(" shift "));
     }
 
     [Fact]
@@ -297,14 +295,17 @@ public sealed class MergeInsideRoomTests
     }
 
     [Fact]
-    public void BandLineFacingWallBlocksShift()
+    public void BandLineFacingWallAllowsShift()
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
 
-        Assert.False(RoomMergePair.TryShiftAwayFromWall(
-            MergeFrame.Create(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis.HasValue);
+        RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
+            MergeFrame.Create(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn(), shiftSide: 1).Axis;
+
+        Assert.True(shifted.HasValue);
+        Assert.Equal(300d, UnitManager.FootToWholeMm(shifted.Value.PerpOffset));
     }
 
     [Fact]
@@ -331,10 +332,10 @@ public sealed class MergeInsideRoomTests
     private static ILookup<long, PlanWallAxes.Axis> NoOwn() => Array.Empty<PlanWallAxes.Axis>().ToLookup(static wall => wall.HostId);
 
     [Theory]
-    [InlineData(-100, 2)]
-    [InlineData(-199, 2)]
-    [InlineData(-200, 1)]
-    public void NearWallShiftNeedsFiveHundredFromFacingParallelWall(int otherWallMm, int expectedCount)
+    [InlineData(1, 2)]
+    [InlineData(599, 2)]
+    [InlineData(600, 1)]
+    public void NearWallShiftNeedsThreeHundredFromFacingParallelWall(int otherWallMm, int expectedCount)
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
@@ -352,7 +353,7 @@ public sealed class MergeInsideRoomTests
     public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallLengthMm, string score, int expectedCount)
     {
         // Segments here share no faces, so Duplicates = -1; the minimum is one lower to keep the test about WallBetween only.
-        using var pairMin = new PairMinScoreScope(pairMin: 2);
+        using var pairMin = new PairMinScoreScope(pairMin: 2.0);
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(Mm(3000), 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
@@ -577,7 +578,7 @@ public sealed class MergeInsideRoomTests
             Mm(along0),
             Mm(along1),
             Mm(yMm),
-            [new RoomRef(new ElementId(Room), 20, new XYZ(Mm(1000), Mm(500), 0))])
+            [new RoomRef(new ElementId(Room), 20)])
         {
             Weight = BoundaryWeight.Brickwork,
             TraceId = trace,

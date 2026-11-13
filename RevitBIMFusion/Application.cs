@@ -156,6 +156,7 @@ public sealed class Application : ExternalApplication
 
     private static void LogUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
     {
+        // Handler is process-wide: other add-ins' faulted tasks land here too, so never kill Revit from it.
         try
         {
             ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
@@ -174,15 +175,7 @@ public sealed class Application : ExternalApplication
         }
         finally
         {
-            if (TaskFilePathResolver.TryResolveEnvTaskFile(out _))
-            {
-                ShutdownLoggingAndKillInHeadless();
-            }
-            else
-            {
-                LogManager.Shutdown();
-                args.SetObserved();
-            }
+            args.SetObserved();
         }
     }
 

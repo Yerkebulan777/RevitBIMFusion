@@ -1,55 +1,64 @@
 # AGENTS.md
 
-Revit add-in 2019–2026: экспорт, WorkerBridge, авторазмеры. Композиция — `AppServices`, без DI и MVVM ([`Docs/Architecture.md`](Docs/Architecture.md)). Код — [`STYLEGUIDE.md`](STYLEGUIDE.md) (**Clear → simple → efficient**); перед правкой модуля — его `AGENTS.md`.
+Revit add-in for Revit 2019–2026: drawing export, WorkerBridge tasks, and automatic dimensions (AutoDIM). Composition is manual in `AppServices`. There is no DI container and no MVVM ([Architecture](Docs/Architecture.md)). Code rules: [STYLEGUIDE.md](STYLEGUIDE.md) (**clear → simple → efficient**). Before you edit a module, read its `AGENTS.md`.
 
 ## Build
 
-Собираются все цели. Рабочая — **Revit 2023** (`Debug.R23`, локально и в `npm run typecheck`). CI (`build.yml`) — R19 / R23 / R26 с `-warnaserror` и SDK 10: код на C# 14, на SDK 8 R19/R23 не собираются. Раннер облачный или свой ([`CONTRIBUTING.md`](CONTRIBUTING.md#ci-runner)).
+Build all targets. The day-to-day target is **Revit 2023** (`Debug.R23`), which `npm run typecheck` also uses.
 
-| Конфигурация | Revit | TFM            |
-| ------------ | ----- | -------------- |
-| `Debug.R19`  | 2019  | net47          |
-| `Debug.R23`  | 2023  | net48          |
-| `Debug.R24`  | 2024  | net48          |
-| `Debug.R25`  | 2025  | net8.0-windows |
-| `Debug.R26`  | 2026  | net8.0-windows |
+| Configuration | Revit | TFM            |
+| ------------- | ----- | -------------- |
+| `Debug.R19`   | 2019  | net47          |
+| `Debug.R23`   | 2023  | net48          |
+| `Debug.R24`   | 2024  | net48          |
+| `Debug.R25`   | 2025  | net8.0-windows |
+| `Debug.R26`   | 2026  | net8.0-windows |
 
-`Debug|Release.Rxx` задаёт `REVIT20xx`. Сборка: `dotnet build -c "Debug.R23"`.
+- `Debug|Release.Rxx` sets `REVIT20xx`. Example: `dotnet build -c "Debug.R23"`.
+- CI ([build.yml](.github/workflows/build.yml)) builds `Debug.R19`, `Debug.R23` and `Debug.R26` with `-warnaserror`, using the pinned .NET SDK 10. The code uses C# 14, which SDK 8 cannot compile. CI runs on a cloud or self-hosted runner ([CONTRIBUTING](CONTRIBUTING.md#ci-runner)).
+- Host deploy: `dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"` copies the add-in to `%APPDATA%\Autodesk\Revit\Addins\<year>\` (`DeployAddin=true`). Restart Revit. Only the host project deploys. Debug runs use the Russian Revit UI (`/language RUS`).
+- MSI: [Installer/AGENTS.md](Installer/AGENTS.md).
 
-- `#if NET5_0_OR_GREATER` — только для API фреймворка, не для синтаксиса C#.
-- PolySharp 1.16.0 даёт новый синтаксис на net4x; при CS0518/CS0656 синтаксис не переписывать, `System.Index`/`System.Range` в `Directory.Build.targets` не исключать.
-- В AddIns (`%APPDATA%\Autodesk\Revit\Addins\<year>\`) деплоит только хост: `dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"` (`<DeployAddin>true</DeployAddin>`), Revit перезапустить.
-- MSI — [`Installer/AGENTS.md`](Installer/AGENTS.md).
+### PolySharp
+
+PolySharp 1.16.0 provides modern C# syntax on net47 and net48. If you get CS0518 or CS0656, do not rewrite the syntax. Do not exclude `System.Index` or `System.Range` in `Directory.Build.targets`.
 
 ## Tests
 
-Один проект — `AutoDimensionModule.Tests` (xUnit, **только `net8.0`**, без `#if REVIT20xx`): чистая логика через `<Compile Include>`. Новые тесты — сюда. `dotnet test AutoDimensionModule.Tests`; CI — на каждой матрице.
+One test project: `AutoDimensionModule.Tests` (xUnit, **`net8.0` only**, no `#if REVIT20xx`). It compiles pure logic through `<Compile Include>`. Put new tests there. Run `dotnet test AutoDimensionModule.Tests`. CI runs the solution tests on every configuration.
 
 ## Projects
 
 | Project               | Role                                                                              | Guide                                                                      |
 | --------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `RevitBIMFusion`      | Host: entry, ribbon, `AppServices`                                                | [AGENTS](RevitBIMFusion/AGENTS.md)                                         |
-| `CommonUtils`         | Logging, filesystem                                                               | [AGENTS](CommonUtils/AGENTS.md)                                            |
-| `GeometryUtils`       | Planar 2D on `XYZ`                                                                | [AGENTS](GeometryUtils/AGENTS.md)                                          |
-| `RevitUtils`          | Revit API helpers. Хелперы авторазмера правятся на месте; остальное — frozen zone | [AGENTS](RevitUtils/AGENTS.md)                                             |
-| `DrawingExportModule` | PDF/DWG/NWC/IFC/DATA                                                              | [AGENTS](DrawingExportModule/AGENTS.md) · [Export](Docs/Export.md)         |
-| `WorkerBridge`        | TaskFile/ResultFile                                                               | [AGENTS](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md)   |
-| `AutoDimensionModule` | AutoDIM ribbon                                                                    | [AGENTS](AutoDimensionModule/AGENTS.md)                                    |
-| `ElementInfoModule`   | PARAMS → clipboard                                                                  | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
+| `RevitBIMFusion`      | Host: entry point, ribbon, `AppServices`                                          | [AGENTS](RevitBIMFusion/AGENTS.md)                                         |
+| `CommonUtils`         | Logging and file system. No Revit API                                             | [AGENTS](CommonUtils/AGENTS.md)                                            |
+| `GeometryUtils`       | 2D planar geometry on `XYZ`                                                       | [AGENTS](GeometryUtils/AGENTS.md)                                          |
+| `RevitUtils`          | Revit API helpers. AutoDIM helpers are edited in place; the rest is a frozen zone | [AGENTS](RevitUtils/AGENTS.md)                                             |
+| `DrawingExportModule` | PDF, DWG, NWC, IFC, DATA export                                                   | [AGENTS](DrawingExportModule/AGENTS.md) · [Export](Docs/Export.md)         |
+| `WorkerBridge`        | TaskFile / ResultFile contract for headless tasks                                 | [AGENTS](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md)   |
+| `AutoDimensionModule` | AutoDIM ribbon feature                                                            | [AGENTS](AutoDimensionModule/AGENTS.md)                                    |
+| `ElementInfoModule`   | PARAMS: copies element data to the clipboard                                      | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
 | `Installer`           | WiX 4 per-user MSI                                                                | [AGENTS](Installer/AGENTS.md)                                              |
 
-Лог: `~/Documents/RevitBIMFusion/` — `RevitBIMFusion.log` (старт), `Logs/{CommandText}/{RevitFileName} {CommandText}.log` (задача; прошлый прогон — `… {CommandText} {yyyyMMdd-HHmmss}.log`, 3 дня; если файл уже открыт другим процессом — суффикс ` (1)`).
+## Logs
+
+- Folder: `~/Documents/RevitBIMFusion/` (`~` is your Documents folder). If that path is too long, `%TEMP%/RevitBIMFusion/` is used instead.
+- Startup log: `RevitBIMFusion pid-{PID}.log`.
+- Task log: `Logs/{CommandText}/{RevitFileName} {CommandText} pid-{PID}.log`.
+- The PID is stable for one Revit instance. A log from an earlier run is archived with its date. If the name is taken, the new file gets a ` (1)` suffix.
+- Logs in Documents older than 3 days are deleted when logging starts. Logs in `%TEMP%` are kept until the system or you clean them up.
 
 ## Development
 
-- Смена public API, контракта или архитектуры — документация в том же коммите (stale docs = bug).
-- Конфиг: `Directory.{Version,Build,Packages}.props`, `Directory.Build.targets`, `global.json` (SDK 10.x, как в CI — пин, чтобы локальный RC-SDK не расходился), `RevitBIMFusion.addin`. Релиз: [`CHANGELOG.md`](CHANGELOG.md), [`CONTRIBUTING.md`](CONTRIBUTING.md#release-versioning--process).
-- Git: коммит и push прямо в `master` допустимы; ветка (кроме `pr/*`) в конце хода вливается в `master` глобальным Stop-хуком `~/.claude/hooks/auto-merge-master.sh` — незакоммиченное или конфликт хук вернёт агенту. Нужен PR — ветка `pr/<тема>`. Force-push в `master` запрещён.
-- PR: не подписываться на события (`subscribe_pr_activity`) и не планировать проверки (`send_later`) — CI и ревью смотрит пользователь.
-- Реализованное не откатывать без подтверждения; критичную ошибку — сначала объяснить.
+- A change to the public API, a contract or the architecture must update the docs in the same commit. Stale docs are bugs.
+- Config files: `Directory.{Version,Build,Packages}.props`, `Directory.Build.targets`, `global.json` (SDK 10.x, pinned like CI so a local RC SDK does not drift), and `RevitBIMFusion/RevitBIMFusion.addin`. Release steps: [CONTRIBUTING](CONTRIBUTING.md#release-versioning--process) and [CHANGELOG](CHANGELOG.md).
+- Git: committing and pushing straight to `master` is allowed. A global Stop hook (`~/.claude/hooks/auto-merge-master.sh`) merges every branch except `pr/*` into `master` when a turn ends. Uncommitted changes or a merge conflict are sent back to the agent. For a PR, use a `pr/<topic>` branch. Never force-push `master`.
+- PRs: do not subscribe to PR events (`subscribe_pr_activity`) or schedule checks (`send_later`). The user watches CI and reviews.
+- Never revert shipped behaviour without confirmation. If a change looks critical, explain the problem first.
 
 <!-- gitnexus:start -->
+
 # GitNexus — Code Intelligence
 
 This project is indexed by GitNexus as **RevitBIMFusion** (32787 symbols, 86791 relationships, 852 execution flows).
@@ -75,28 +84,28 @@ This project is indexed by GitNexus as **RevitBIMFusion** (32787 symbols, 86791 
 
 ## Resources
 
-| Resource | Use for |
-| --- | --- |
-| `gitnexus://repo/RevitBIMFusion/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/RevitBIMFusion/clusters` | All functional areas |
-| `gitnexus://repo/RevitBIMFusion/processes` | All execution flows |
-| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace |
+| Resource                                        | Use for                                  |
+| ----------------------------------------------- | ---------------------------------------- |
+| `gitnexus://repo/RevitBIMFusion/context`        | Codebase overview, check index freshness |
+| `gitnexus://repo/RevitBIMFusion/clusters`       | All functional areas                     |
+| `gitnexus://repo/RevitBIMFusion/processes`      | All execution flows                      |
+| `gitnexus://repo/RevitBIMFusion/process/{name}` | Step-by-step execution trace             |
 
 ## CLI
 
-| Task | Read this skill file |
-| --- | --- |
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus-cli/SKILL.md` |
+| Task                                         | Read this skill file                               |
+| -------------------------------------------- | -------------------------------------------------- |
+| Understand architecture / "How does X work?" | `.agents/skills/gitnexus-exploring/SKILL.md`       |
+| Blast radius / "What breaks if I change X?"  | `.agents/skills/gitnexus-impact-analysis/SKILL.md` |
+| Trace bugs / "Why is X failing?"             | `.agents/skills/gitnexus-debugging/SKILL.md`       |
+| Rename / extract / split / refactor          | `.agents/skills/gitnexus-refactoring/SKILL.md`     |
+| Tools, resources, schema reference           | `.agents/skills/gitnexus-guide/SKILL.md`           |
+| Index, status, clean, wiki CLI commands      | `.agents/skills/gitnexus-cli/SKILL.md`             |
 
 <!-- gitnexus:end -->
 
 ## Agent skills
 
-- Issues — GitHub Issues Yerkebulan777/RevitBIMFusion: `docs/agents/issue-tracker.md`.
-- Triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): `docs/agents/triage-labels.md`.
-- Domain docs (single-context, root `GLOSSARY.md` и `docs/adr/`): `docs/agents/domain.md`.
+- Issues: GitHub Issues in `Yerkebulan777/RevitBIMFusion`. See [Docs/agents/issue-tracker.md](Docs/agents/issue-tracker.md).
+- Triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`): [Docs/agents/triage-labels.md](Docs/agents/triage-labels.md).
+- Domain docs (single context): root [GLOSSARY.md](GLOSSARY.md) and [Docs/adr/](Docs/adr/). See [Docs/agents/domain.md](Docs/agents/domain.md).

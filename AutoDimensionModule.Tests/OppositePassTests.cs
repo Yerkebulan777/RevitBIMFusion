@@ -10,7 +10,7 @@ public sealed class OppositePassTests
     [InlineData(1, 1, -1, 1)]
     public void ScoreTiesAreAnchoredAtBestGroupScoreInEveryPermutation(int firstNormal, int secondNormal, int thirdNormal, params int[] expected)
     {
-        double[] originalScores = [5.00, 5.04, 5.08];
+        double[] originalScores = [5.00, 5.02, 5.04];
         int[] originalNormals = [firstNormal, secondNormal, thirdNormal];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)
@@ -21,7 +21,7 @@ public sealed class OppositePassTests
             OppositePass.ResolveOpposingPairs(3,
                 i => [.. Enumerable.Range(0, 3).Where(other => other != i)],
                 (_, _) => true,
-                (first, second) => Math.Abs(scores[first] - scores[second]) < 0.05
+                (first, second) => Math.Abs(scores[first] - scores[second]) < DimensionThresholds.DimLineScoreTieShare
                     ? normals[second].CompareTo(normals[first])
                     : scores[second].CompareTo(scores[first]),
                 (_, _) => { }, drop, i => scores[i]);

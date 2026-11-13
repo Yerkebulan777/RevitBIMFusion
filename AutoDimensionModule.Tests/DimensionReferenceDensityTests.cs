@@ -22,7 +22,7 @@ public class DimensionReferenceDensityTests
         return along;
     }
 
-    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.CalculateSpacingMm(Faces(segmentsMm));
+    private static double StepOf(params double[] segmentsMm) => DimensionReferenceDensity.MeasureSpacing(Faces(segmentsMm)).StepMm;
 
     private static int CrowdedOf(params double[] segmentsMm) => CrowdedAt(Faces(segmentsMm));
 
@@ -50,18 +50,6 @@ public class DimensionReferenceDensityTests
     [InlineData(new[] { 2000d, 350, 350, 350, 350, 350, 350, 350, 2000 }, 0)]
     public void RowIsDenseOnlyWhenAverageBelowNTimesCriticalStep(double[] segmentsMm, int crowded) =>
         Assert.Equal(crowded, CrowdedOf(segmentsMm));
-
-    [Theory]
-    [InlineData(new[] { 2000d, 149, 120, 149, 2000 })]
-    [InlineData(new[] { 2000d, 150, 150, 150, 2000 })]
-    [InlineData(new[] { 40d, 900, 100, 100, 100 })]
-    [InlineData(new[] { 40d })]
-    [InlineData(new[] { 300d, 300, 300 })]
-    public void StepBelowCriticalMeansCrowded(double[] segmentsMm)
-    {
-        DimensionReferenceDensity.Profile profile = ProfileOf(segmentsMm);
-        Assert.Equal(profile.StepMm < S, profile.CrowdedCount > 0);
-    }
 
     [Fact]
     public void SeparateDenseRowsAdd() => Assert.Equal(4, CrowdedOf(40, 2000, 100, 100, 100, 2000));
@@ -101,10 +89,13 @@ public class DimensionReferenceDensityTests
         double[] Line(params double[] row) => [.. Enumerable.Repeat(1500d, longBefore), .. row, .. Enumerable.Repeat(1500d, longAfter)];
 
         DimensionReferenceDensity.Profile five = ProfileOf(Line(120, 100, 80, 100, 120));
-        Assert.Equal((5, 520d / 25), (five.CrowdedCount, five.StepMm));
+        Assert.Equal((5, 520d / 5), (five.CrowdedCount, five.StepMm));
         DimensionReferenceDensity.Profile two = ProfileOf(Line(60, 130));
-        Assert.Equal((2, 47.5), (two.CrowdedCount, two.StepMm));
+        Assert.Equal((2, 95d), (two.CrowdedCount, two.StepMm));
     }
+
+    // Equality first so that two infinite steps compare equal (inf - inf is NaN).
+    private static bool Close(double a, double b) => a == b || Math.Abs(a - b) < 1e-9;
 
     [Fact]
     public void MatchesBruteForceOverEveryRowAndMirror()
@@ -119,24 +110,42 @@ public class DimensionReferenceDensityTests
             }
 
             var crowded = new HashSet<int>();
-            double step = double.PositiveInfinity;
             for (int n = 1; n <= Math.Min(segments.Length, DimensionReferenceDensity.MaxDimensionsInRow); n++)
             {
                 for (int start = 0; start + n <= segments.Length; start++)
                 {
-                    double mean = segments.Skip(start).Take(n).Average();
-                    step = Math.Min(step, mean / n);
-                    if (mean < n * S)
+                    if (segments.Skip(start).Take(n).Average() < n * S)
                     {
                         crowded.UnionWith(Enumerable.Range(start, n));
                     }
                 }
             }
 
+            // The step is the worst mean length over rows of consecutive dimensions up to 500 mm; dimensions under 30 mm are ignored.
+            double step = double.PositiveInfinity;
+            var row = new List<double>();
+            foreach (double segment in segments.Append(double.PositiveInfinity))
+            {
+                if (segment < DimensionReferenceDensity.MinDimensionMm)
+                {
+                    continue;
+                }
+
+                if (segment <= DimensionReferenceDensity.ShortDimensionMaxMm)
+                {
+                    row.Add(segment);
+                }
+                else if (row.Count > 0)
+                {
+                    step = Math.Min(step, row.Average());
+                    row.Clear();
+                }
+            }
+
             DimensionReferenceDensity.Profile forward = ProfileOf(segments);
             DimensionReferenceDensity.Profile mirror = ProfileOf([.. Enumerable.Reverse(segments)]);
             bool same = crowded.Count == forward.CrowdedCount && forward.CrowdedCount == mirror.CrowdedCount
-                && Math.Abs(step - forward.StepMm) < 1e-9 && Math.Abs(forward.StepMm - mirror.StepMm) < 1e-9;
+                && Close(step, forward.StepMm) && Close(forward.StepMm, mirror.StepMm);
             if (!same)
             {
                 Assert.Fail(string.Join(", ", segments));
@@ -149,40 +158,58 @@ public class DimensionReferenceDensityTests
         Assert.Equal(0, DimensionReferenceDensity.MeasureSpacing(Faces(2000, 149, 120, 149, 2000), 40).CrowdedCount);
 
     [Fact]
-    public void ThreeInRowGiveAverageOverThree() => Assert.Equal(400d / 9, StepOf(2000, 140, 120, 140, 2000), 9);
+    public void ThreeInRowGiveAverageLength() => Assert.Equal(400d / 3, StepOf(2000, 140, 120, 140, 2000), 9);
 
     [Fact]
-    public void LongerRunLowersStep() => Assert.Equal(48, StepOf(9000, 240, 240, 240, 240, 240, 9000), 9);
+    public void RunStepIsAverageLengthNotShorterWithMoreDimensions() => Assert.Equal(240, StepOf(9000, 240, 240, 240, 240, 240, 9000), 9);
 
     [Fact]
-    public void RunLongerThanSevenDoesNotCount() => Assert.Equal(240d / 7, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
+    public void RunLongerThanSevenIsOneRow() => Assert.Equal(240, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
+
+    [Fact]
+    public void DimensionAbove500BreaksTheRow() => Assert.Equal(100, StepOf(100, 100, 501, 400, 400), 9);
+
+    [Fact]
+    public void DimensionsUnder30AreIgnoredAndDoNotBreakTheRow()
+    {
+        Assert.Equal(100, StepOf(100, 29, 100), 9);
+        Assert.Equal(100, StepOf(100, 0, 0, 100), 9);
+        Assert.Equal(70, StepOf(100, 30, 29, 80), 9);
+        Assert.True(double.IsPositiveInfinity(StepOf(2000, 10, 20, 2000)));
+    }
+
+    [Fact]
+    public void DimensionOf30IsStillCounted() => Assert.Equal(30, StepOf(2000, 30, 2000), 9);
+
+    [Fact]
+    public void DimensionOf500IsStillShort() => Assert.Equal(500, StepOf(501, 500, 501), 9);
 
     [Fact]
     public void SingleShortSegmentIsRun() => Assert.Equal(40, StepOf(2000, 40, 2000), 9);
 
     [Fact]
-    public void TwoInRowGiveAverageOverTwo()
+    public void TwoInRowGiveAverageLength()
     {
-        Assert.Equal(45, StepOf(2000, 90, 90, 2000), 9);
-        Assert.Equal(45, StepOf(2000, 60, 120, 2000), 9);
+        Assert.Equal(90, StepOf(2000, 90, 90, 2000), 9);
+        Assert.Equal(90, StepOf(2000, 60, 120, 2000), 9);
     }
 
     [Fact]
-    public void SparseLineGivesLargeStep() => Assert.Equal(6500d / 9, StepOf(2000, 1500, 3000), 9);
+    public void OnlyDimensionsAbove500GiveInfinity() => Assert.True(double.IsPositiveInfinity(StepOf(2000, 1500, 3000)));
 
     [Fact]
-    public void SegmentsRoundToWholeMm() => Assert.Equal(50, StepOf(150.4, 150, 149.6), 9);
+    public void SegmentsRoundToWholeMm() => Assert.Equal(150, StepOf(150.4, 150, 149.6), 9);
 
     [Fact]
     public void OrderOfFacesDoesNotMatter() =>
         Assert.Equal(
-            DimensionReferenceDensity.CalculateSpacingMm([0, 5000, 5100, 5200, 5300, 10000]),
-            DimensionReferenceDensity.CalculateSpacingMm([5200, 10000, 0, 5300, 5100, 5000]));
+            DimensionReferenceDensity.MeasureSpacing([0, 5000, 5100, 5200, 5300, 10000]).StepMm,
+            DimensionReferenceDensity.MeasureSpacing([5200, 10000, 0, 5300, 5100, 5000]).StepMm);
 
     [Fact]
     public void CoincidentFacesAreZeroSegments()
     {
-        Assert.Equal(0, DimensionReferenceDensity.CalculateSpacingMm([0, 0, 0, 0]));
+        Assert.True(double.IsPositiveInfinity(DimensionReferenceDensity.MeasureSpacing([0, 0, 0, 0]).StepMm));
         Assert.Equal(3, CrowdedAt([0, 0, 0, 0]));
     }
 

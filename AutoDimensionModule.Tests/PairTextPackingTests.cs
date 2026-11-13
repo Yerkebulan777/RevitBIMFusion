@@ -14,17 +14,16 @@ public class PairTextPackingTests
     [Fact]
     public void SparseChainNeedsOneRowAndHasFullBonuses()
     {
-        var result = Evaluate(new PairTextPacking(), [0, 10, 20], Frame, Metrics, []);
+        var result = Evaluate(new PairTextPacking(), [0, 10, 20], Frame, Metrics);
         Assert.Equal(1, result.Rows);
         Assert.Equal(1, result.DensityRows);
-        Assert.True(GapMm(result) >= 750);
     }
 
     [Fact]
     public void DenseChainSaturatesPastLastRow()
     {
         double[] refs = [.. Enumerable.Range(0, 10).Select(i => i * 0.001)];
-        var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics, []);
+        var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics);
         Assert.Equal(LabelLayoutConfig.MaxRows + 1, result.Rows);
         Assert.Equal(-1, result.DensityRows);
     }
@@ -32,7 +31,7 @@ public class PairTextPackingTests
     [Fact]
     public void DuplicateReferencesDoNotProduceExtraTexts()
     {
-        var result = Evaluate(new PairTextPacking(), [0, 0, 10, 10, 20], Frame, Metrics, []);
+        var result = Evaluate(new PairTextPacking(), [0, 0, 10, 10, 20], Frame, Metrics);
         Assert.Equal(1, result.Rows);
     }
 
@@ -43,119 +42,18 @@ public class PairTextPackingTests
     public void ChainWithoutDistinctReferencesHasNoBonuses(int count)
     {
         double[] references = Enumerable.Repeat(0d, count).ToArray();
-        var result = Evaluate(new PairTextPacking(), references, Frame, Metrics, [Wall(0)]);
+        var result = Evaluate(new PairTextPacking(), references, Frame, Metrics);
         Assert.Equal(0, result.Rows);
         Assert.Equal(0, result.DensityRows);
-        Assert.Equal(default, result.Space);
-    }
-
-    [Theory]
-    [InlineData(250)]
-    [InlineData(375)]
-    [InlineData(500)]
-    [InlineData(750)]
-    public void GapIsMeasuredAfterTextStack(double gapMm)
-    {
-        double y = Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height + gapMm / 304.8;
-        var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [Wall(y)]);
-        Assert.Equal(gapMm, GapMm(result), 6);
     }
 
     [Fact]
-    public void EndWallsOutsideTextStripDoNotBlock()
+    public void RowsAreOnlyLogged()
     {
-        PairTextPacking.Segment[] ends = [new(new(0, 0), new(0, 10)), new(new(10, 0), new(10, 10))];
-        var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, ends);
-        Assert.True(GapMm(result) >= 750);
+        var merge = new DimLineScore(0, 0, double.PositiveInfinity) with { DensityRows = 0.5 };
+        Assert.Equal(2, merge.Total);
+        Assert.Contains("; rows=0.5 (not in total)", merge.FormatFactors());
     }
-
-    [Fact]
-    public void PerpendicularWallDoesNotLimitDepth()
-    {
-        var crossing = new PairTextPacking.Segment(new(5, -1), new(5, 1));
-        var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [crossing]);
-        Assert.True(double.IsPositiveInfinity(result.Space.DepthFt));
-        Assert.Null(result.Space.Obstacle);
-    }
-
-    [Fact]
-    public void BackSideWallDoesNotLimitBuffer()
-    {
-        var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [Wall(-650 / 304.8)]);
-        Assert.True(GapMm(result) >= 750);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(15)]
-    [InlineData(45)]
-    [InlineData(89.9)]
-    [InlineData(90)]
-    [InlineData(135)]
-    public void RotatingSceneKeepsFactors(double degrees)
-    {
-        double angle = degrees * Math.PI / 180;
-        double alongX = Math.Cos(angle);
-        double alongY = Math.Sin(angle);
-        var along = new LabelPoint(alongX, alongY);
-        LabelPoint normal = along.Perp;
-        var frame = new PairTextPacking.Frame(along, normal, 8);
-        double y = 8 + Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height + 500 / 304.8;
-        LabelPoint start = along * -10 + normal * y;
-        LabelPoint end = along * 30 + normal * y;
-        var wall = new PairTextPacking.Segment(start, end);
-        var result = Evaluate(new PairTextPacking(), [0, 10, 20], frame, Metrics, [wall]);
-        Assert.Equal(1, result.DensityRows);
-        Assert.Equal(500, GapMm(result), 6);
-    }
-
-    [Fact]
-    public void ReusingBuffersDoesNotRetainOldRowsOrSpan()
-    {
-        var scorer = new PairTextPacking();
-        Evaluate(scorer, [.. Enumerable.Range(0, 10).Select(i => i * 0.001)], Frame, Metrics, []);
-        var result = Evaluate(scorer, [0, 10], Frame, Metrics, [new(new(15, 0), new(15, 1))]);
-        Assert.Equal(1, result.Rows);
-        Assert.True(GapMm(result) >= 750);
-    }
-
-    [Fact]
-    public void RowsAreOnlyLoggedAndBufferIsAdditive()
-    {
-        var merge = new DimLineScore(0, 0, 0, double.PositiveInfinity) with { DensityRows = 0.5, TextMargin = 0.25 };
-        Assert.Equal(2.25, merge.Total);
-        Assert.Contains("TextMargin=0.25; DensityRows=0.5 (not in total)", merge.FormatFactors());
-    }
-
-    [Theory]
-    [InlineData(0, -1)]
-    [InlineData(100, -1)]
-    [InlineData(250, -1)]
-    [InlineData(375, -0.5)]
-    [InlineData(500, 0)]
-    [InlineData(625, 0.5)]
-    [InlineData(750, 1)]
-    [InlineData(1000, 1)]
-    [InlineData(3000, 1)]
-    public void AbsoluteMarginClampsBetweenBufferLimits(double gapMm, double expected)
-    {
-        Assert.Equal(expected, PairTextPacking.CalculateAbsoluteMargin(Margin(gapMm)), 9);
-    }
-
-    [Fact]
-    public void AbsoluteMarginIsZeroWithoutTextAndOpenSpaceIsFullBonus()
-    {
-        Assert.Equal(0, PairTextPacking.CalculateAbsoluteMargin(default));
-        Assert.Equal(1, PairTextPacking.CalculateAbsoluteMargin(Margin(double.PositiveInfinity)));
-        Assert.Equal(1, PairTextPacking.CalculateAbsoluteMargin(Margin(3000)));
-        Assert.Equal(-1, PairTextPacking.CalculateAbsoluteMargin(Margin(249.6, rows: 5, density: -1)));
-    }
-
-    private static PairTextPacking.Result Margin(double gapMm, int rows = 1, double density = 1)
-        => new PairTextPacking.Result(rows, density)
-        {
-            Space = new(double.IsPositiveInfinity(gapMm) ? gapMm : gapMm / 304.8 + 1, 1, null),
-        };
 
     [Theory]
     [InlineData(2)]
@@ -167,268 +65,13 @@ public class PairTextPackingTests
     {
         int referenceCount = rows;
         double[] refs = [-10, .. Enumerable.Range(0, referenceCount).Select(i => i * 0.01), 10];
-        var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics, []);
+        var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics);
+
         Assert.Equal(rows, result.Rows);
-        double expected = Math.Max(-1, 1 - (rows - 1) / 2d);
-        Assert.Equal(expected, result.DensityRows, 9);
+        double expectedDensity = rows >= 5 ? -1 : 1 - (rows - 1) / 2.0;
+        Assert.Equal(expectedDensity, result.DensityRows);
     }
 
-    [Fact]
-    public void ClippingIgnoresWallCrossingOutsideTextStrip()
-    {
-        var wall = new PairTextPacking.Segment(new(0, -1), new(10, 10));
-        var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [wall]);
-        Assert.True(GapMm(result) >= 750);
-    }
-
-    [Fact]
-    public void WarmScorerDoesNotAllocate()
-    {
-        var scorer = new PairTextPacking();
-        double[] refs = [0, 10, 20];
-        PairTextPacking.Segment[] boundary = [Wall(10)];
-        int[] characters = [3, 3];
-        scorer.EvaluateAvailableSpace(refs, Frame, Metrics, boundary, characters);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            scorer.EvaluateAvailableSpace(refs, Frame, Metrics, boundary, characters);
-        }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
-    }
-
-    [Fact]
-    public void EqualWallThresholdsDoNotProduceNaN()
-    {
-        double oldMin = DimensionThresholds.PairWallBufferMinMm;
-        double oldMax = DimensionThresholds.PairWallBufferMaxMm;
-        try
-        {
-            DimensionThresholds.PairWallBufferMinMm = 0;
-            DimensionThresholds.PairWallBufferMaxMm = 0;
-            double y = Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height;
-            var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [Wall(y)]);
-            Assert.Equal(0, result.Space.GapFt, 9);
-        }
-        finally
-        {
-            DimensionThresholds.PairWallBufferMinMm = oldMin;
-            DimensionThresholds.PairWallBufferMaxMm = oldMax;
-        }
-    }
-
-    [Theory]
-    [InlineData(3, 1)]
-    [InlineData(5, 3)]
-    public void FormattedValueControlsRowCount(int characters, int expectedRows)
-    {
-        double length = 800 / 304.8;
-        double glyphHeight = 250 / 304.8;
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
-        double end = 2 * length;
-        var result = new PairTextPacking().EvaluateAvailableSpace([-10, 0, length, end, 20], Frame, metrics, [], [3, characters, characters, 3]);
-        Assert.Equal(expectedRows, result.Rows);
-        double expected = expectedRows >= 4 ? -1 : 1 - (expectedRows - 1) / 2d;
-        Assert.Equal(expected, result.DensityRows, 9);
-    }
-
-    [Fact]
-    public void FormattedValueExpandsOccupiedStrip()
-    {
-        double length = 800 / 304.8;
-        double glyphHeight = 250 / 304.8;
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight);
-        var scorer = new PairTextPacking();
-        var shortText = scorer.EvaluateAvailableSpace([-10, 0, length, 10], Frame, metrics, [], [3, 3, 3]);
-        var formattedText = scorer.EvaluateAvailableSpace([-10, 0, length, 10], Frame, metrics, [], [3, 5, 3]);
-        Assert.True(formattedText.Rows > shortText.Rows);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(5.5)]
-    public void PerpendicularPartitionDoesNotLimitDepth(double along)
-    {
-        var partition = new PairTextPacking.Segment(new(along, -1), new(along, 1));
-        var result = Evaluate(new PairTextPacking(), [0, 1, 10], Frame, Metrics, [partition]);
-        Assert.True(double.IsPositiveInfinity(result.Space.DepthFt));
-        Assert.Null(result.Space.Obstacle);
-    }
-
-    [Fact]
-    public void AlongPitchDoesNotExpandWallStrip()
-    {
-        var wall = new PairTextPacking.Segment(new(0.67, -1), new(0.67, 1));
-        var result = Evaluate(new PairTextPacking(), [0, 1], Frame, Metrics, [wall]);
-        Assert.True(GapMm(result) >= 750);
-    }
-
-    [Fact]
-    public void ReusingBuffersDoesNotRetainOldTextStrips()
-    {
-        var scorer = new PairTextPacking();
-        Evaluate(scorer, [0, 1, 10], Frame, Metrics, []);
-        var result = Evaluate(scorer, [0, 10], Frame, Metrics, [new(new(0.5, -1), new(0.5, 1))]);
-        Assert.True(GapMm(result) >= 750);
-    }
-
-    [Theory]
-    [InlineData(-0.1, 0.03)]
-    [InlineData(0, 0.03)]
-    [InlineData(0.02, 0.03)]
-    [InlineData(0.1, 0.1)]
-    public void TypeOffsetUsesLargerGapWithoutAddingIt(double typeOffset, double expectedOffset)
-    {
-        LabelMetrics metrics = Metrics.AnchoredAtLine(typeOffset);
-        Assert.Equal(expectedOffset, metrics.GlyphLift, 9);
-        double wallY = expectedOffset - Metrics.BottomPad + Metrics.Height + 500 / 304.8;
-        var result = Evaluate(new PairTextPacking(), [0, 10], Frame, metrics, [Wall(wallY)]);
-        Assert.Equal(500, GapMm(result), 6);
-    }
-
-    [Fact]
-    public void PackedChainCanCheckSeveralRoomBoundaries()
-    {
-        var scorer = new PairTextPacking();
-        var packing = scorer.EvaluateAvailableSpace([0, 1, 10], Frame, Metrics, [], [3, 3]);
-        var partition = new PairTextPacking.Segment(new(1, -1), new(1, 10));
-        PairTextPacking.BufferSpace openRoom = scorer.MeasureBufferSpace(Frame, Metrics, [partition, Wall(-0.5)], packing.Rows);
-        double wallY = Metrics.GlyphLift - Metrics.BottomPad + Metrics.Height + 500 / 304.8;
-        PairTextPacking.BufferSpace limitedRoom = scorer.MeasureBufferSpace(Frame, Metrics, [partition, Wall(wallY)], packing.Rows);
-        Assert.Equal(1, packing.Rows);
-        Assert.Equal(1, packing.DensityRows);
-        Assert.True(double.IsPositiveInfinity(openRoom.DepthFt));
-        Assert.Equal(500, limitedRoom.GapFt * 304.8, 6);
-    }
-
-    [Fact]
-    public void InvalidFrameClearsPreviousPacking()
-    {
-        var scorer = new PairTextPacking();
-        _ = scorer.EvaluateAvailableSpace([0, 10], Frame, Metrics, [], [3]);
-        var invalid = new PairTextPacking.Frame(default, Frame.Normal, 0);
-        var packing = scorer.EvaluateAvailableSpace([0, 10], invalid, Metrics, [], [3]);
-        Assert.Equal(default, packing);
-        Assert.Equal(default, scorer.MeasureBufferSpace(Frame, Metrics, [], packing.Rows));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ShortChainEdgeMovesOutwardBeforeCheckingWall(bool atEnd)
-    {
-        double[] references = atEnd ? [0, 9.9, 10] : [0, 0.1, 10];
-        double x = atEnd ? 10 : 0;
-        var wall = new PairTextPacking.Segment(new(x, -1), new(x, 10));
-        var result = Evaluate(new PairTextPacking(), references, Frame, Metrics, [wall]);
-        Assert.Equal(1, result.Rows);
-        Assert.True(GapMm(result) >= 750);
-    }
-
-    [Fact]
-    public void InternalShortTextUsesNormalRowWithoutAlongEscape()
-    {
-        var wall = new PairTextPacking.Segment(new(10, -1), new(10, 10));
-        var result = Evaluate(new PairTextPacking(), [0, 10, 10.1, 20], Frame, Metrics, [wall]);
-        Assert.Equal(2, result.Rows);
-        Assert.Equal(0.5, result.DensityRows);
-        Assert.True(double.IsPositiveInfinity(result.Space.DepthFt));
-        Assert.Null(result.Space.Obstacle);
-    }
-
-    [Fact]
-    public void ShiftedChainEdgeIgnoresWallBetweenProbes()
-    {
-        var wall = new PairTextPacking.Segment(new(-10, 0.05), new(0, 0.05));
-        var result = Evaluate(new PairTextPacking(), [0, 0.1, 10], Frame, Metrics, [wall]);
-        Assert.True(double.IsPositiveInfinity(GapMm(result)));
-        Assert.Null(result.Space.Obstacle);
-    }
-
-    [Fact]
-    public void DuplicateEndReferencesDoNotHideShortChainEdges()
-    {
-        var wall = new PairTextPacking.Segment(new(0, -1), new(0, 10));
-        var result = Evaluate(new PairTextPacking(), [0, 0, 0.1, 10, 10], Frame, Metrics, [wall]);
-        Assert.Equal(1, result.Rows);
-        Assert.True(GapMm(result) >= 750);
-    }
-
-    [Fact]
-    public void PerpendicularWallsDoNotLimitChainEdgeDepth()
-    {
-        var near = new PairTextPacking.Segment(new(-0.1, -1), new(-0.1, 10));
-        var far = new PairTextPacking.Segment(new(-0.3, -1), new(-0.3, 10));
-        var scorer = new PairTextPacking();
-        var free = Evaluate(scorer, [0, 0.1, 10], Frame, Metrics, [near]);
-        var blocked = Evaluate(scorer, [0, 0.1, 10], Frame, Metrics, [near, far]);
-        Assert.True(GapMm(free) >= 750);
-        Assert.True(GapMm(blocked) >= 750);
-        Assert.Null(blocked.Space.Obstacle);
-    }
-
-    [Fact]
-    public void GapUsesHeightOfTheTextUnderThatWall()
-    {
-        double height = Metrics.GlyphLift + Metrics.Height - Metrics.BottomPad;
-        double wallY = height + 500 / 304.8;
-        var wall = new PairTextPacking.Segment(new(5, wallY), new(15, wallY));
-        var result = Evaluate(new PairTextPacking(), [0, 0.1, 0.2, 0.3, 20], Frame, Metrics, [wall]);
-        Assert.Equal(3, result.Rows);
-        Assert.InRange(GapMm(result), 500, 750);
-        Assert.Equal(wall, result.Space.Obstacle);
-    }
-
-    [Fact]
-    public void TwoRowsOfTwoPointFiveMillimetreTextFitWithin2500Millimetres()
-    {
-        LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(250 / 304.8) with { GlyphLift = 75 / 304.8 };
-        double[] references = [0, 900 / 304.8, 950 / 304.8, 4000 / 304.8];
-        var result = new PairTextPacking().EvaluateAvailableSpace(references, Frame, metrics, [Wall(2500 / 304.8)], [3, 2, 4]);
-        Assert.Equal(2, result.Rows);
-        Assert.Equal(750, result.Space.GapFt * 304.8, 9);
-        Assert.True(result.Space.DepthFt * 304.8 < 2500);
-        Assert.InRange(result.Space.HeightFt * 304.8, 328.75, 765.625);
-        Assert.Equal(result.Space.DepthFt - result.Space.HeightFt, result.Space.GapFt);
-    }
-
-    [Theory]
-    [InlineData(250)]
-    [InlineData(500)]
-    [InlineData(750)]
-    public void RaisedTextGapUsesTopOfItsOwnFrame(double gapMm)
-    {
-        double top = Metrics.GlyphLift + (2.25 * Metrics.Height);
-        var wall = new PairTextPacking.Segment(new(8, top + gapMm / 304.8), new(12, top + gapMm / 304.8));
-        var result = Evaluate(new PairTextPacking(), [0, 10, 10.1, 20], Frame, Metrics, [wall]);
-        double meanGapMm = 750 - (750 - gapMm) * 5.025 / 10.35;
-        Assert.Equal(2, result.Rows);
-        Assert.Equal(meanGapMm, GapMm(result), 6);
-    }
-
-    [Theory]
-    [InlineData(200, -10, 30, -1, 17)]
-    [InlineData(-200, -10, 30, 1, 0)]
-    [InlineData(200, 15, 20, 1, 0)]
-    [InlineData(3500, -10, 30, 1, 0)]
-    public void NearestForwardDimLineLimitsOnlyOccupiedTextStrips(double depthMm, double start, double end, double expected, int blocker)
-    {
-        var dimensionLine = new PairTextPacking.Segment(new(start, depthMm / 304.8), new(end, depthMm / 304.8), 17);
-        var result = Evaluate(new PairTextPacking(), [0, 10], Frame, Metrics, [Wall(2500 / 304.8), dimensionLine]);
-        Assert.True(expected > 0 ? GapMm(result) >= 750 : GapMm(result) <= 250);
-        Assert.Equal(blocker, result.Space.Obstacle?.DimLineId ?? 0);
-    }
-
-    private static PairTextPacking.Result Evaluate(PairTextPacking scorer, IReadOnlyList<double> references, PairTextPacking.Frame frame, LabelMetrics metrics, IReadOnlyList<PairTextPacking.Segment> boundary)
-    {
-        int segmentCount = references.Count - 1;
-        int capacity = Math.Max(0, segmentCount);
-        int[] characters = Enumerable.Repeat(3, capacity).ToArray();
-        return scorer.EvaluateAvailableSpace(references, frame, metrics, boundary, characters);
-    }
-
-    private static PairTextPacking.Segment Wall(double y) => new(new(-10, y), new(30, y));
-
-    private static double GapMm(PairTextPacking.Result result) => result.Space.GapFt * 304.8;
+    private static PairTextPacking.Result Evaluate(PairTextPacking scorer, IReadOnlyList<double> references, PairTextPacking.Frame frame, LabelMetrics metrics)
+        => scorer.PackTextRows(references, frame, metrics, Enumerable.Repeat(3, Math.Max(0, references.Count - 1)).ToArray());
 }

@@ -1,4 +1,3 @@
-using CommonUtils.Helpers;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -9,14 +8,6 @@ namespace AutoDimensionModule.Tests;
 public class LogManagerDiscardTests
 {
     [Fact]
-    public void ShutdownAndDiscardIfCleanDeletesFileWhenOnlyInformation() =>
-        WithTaskLog(LogLevel.Information, LogManager.ShutdownAndDiscardIfClean, Assert.False);
-
-    [Fact]
-    public void ShutdownAndDiscardIfCleanDeletesFileWhenWarningLogged() =>
-        WithTaskLog(LogLevel.Warning, LogManager.ShutdownAndDiscardIfClean, Assert.False);
-
-    [Fact]
     public void ShutdownDoesNotDeleteEvenWhenClean() =>
         WithTaskLog(LogLevel.Information, LogManager.Shutdown, Assert.True);
 
@@ -24,12 +15,13 @@ public class LogManagerDiscardTests
     {
         string model = Guid.NewGuid().ToString("N");
         const string command = "TESTDISCARD";
-        string expected = ExpectedPath(model, command);
+        string? expected = null;
 
         LogLevel previous = LogManager.MinimumLevel;
         try
         {
             LogManager.Initialize(model, command);
+            expected = LogManager.ResolveLogger().FilePath;
             LogManager.ResolveLogger().Write(DateTime.UtcNow, level, "T", "msg", null);
             afterWrite();
             assertExists(File.Exists(expected));
@@ -38,24 +30,17 @@ public class LogManagerDiscardTests
         {
             LogManager.Shutdown();
             LogManager.MinimumLevel = previous;
-            if (File.Exists(expected))
+            if (expected is not null && File.Exists(expected))
             {
                 File.Delete(expected);
             }
 
-            string folder = Path.GetDirectoryName(expected)!;
+            string folder = Path.Combine(LogManager.LogsDirectory, command);
             if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
             {
                 Directory.Delete(folder);
             }
         }
-    }
-
-    private static string ExpectedPath(string model, string command)
-    {
-        string folder = Path.Combine(LogManager.LogsDirectory, command.ToUpperInvariant());
-        string safeName = $"{model} {command}".GetSafeFileName();
-        return Path.Combine(folder, safeName + ".log");
     }
 }
 

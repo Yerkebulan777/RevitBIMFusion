@@ -13,11 +13,11 @@ public static class DimLineStyles
     public const string Weight = "06 DIM Weight";
     public const string Offset = "07 DIM Offset";
     public const string RoomMerge = "08 DIM RoomMerge";
-    public const string Extend = "09 DIM Extend";
-    public const string SmallRoom = "10 DIM SmallRoom";
+    public const string Extend = "11 DIM Extend";
+    public const string SmallRoom = "09 DIM SmallRoom";
     public const string Faces = "03 DIM Faces";
-    public const string CrossMerge = "11 DIM CrossMerge";
-    public const string DupRef = "12 DIM LineSelection";
+    public const string DupRef = "10 DIM LineSelection";
+    public const string CrossMerge = "12 DIM CrossMerge";
     public const string Planning = "14 DIM Placement";
     public const string References = "13 DIM References";
     public const string Creation = "15 DIM Creation";
@@ -33,15 +33,17 @@ public static class DimLineStyles
         Weight,
         Offset,
         RoomMerge,
-        Extend,
         SmallRoom,
-        CrossMerge,
         DupRef,
+        Extend,
+        CrossMerge,
         References,
         Planning,
     ];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
+
+    private static readonly DimStep[] _allSteps = (DimStep[])Enum.GetValues(typeof(DimStep));
 
     private static readonly string[] _former =
     [
@@ -55,7 +57,6 @@ public static class DimLineStyles
         "06 DIM Offset",
         "07 DIM RoomMerge",
         "08 DIM Extend",
-        "09 DIM SmallRoom",
         "10 DIM CrossMerge",
         "11 DIM LineSelection",
         "12 DIM References",
@@ -63,7 +64,6 @@ public static class DimLineStyles
         "14 DIM Analysis",
         "16 DIM Lines",
         "13 DIM Lines",
-        "13 DIM References",
         "14 DIM Text",
         "15 DIM Analysis",
         "03 DIM Finish",
@@ -82,7 +82,7 @@ public static class DimLineStyles
         "08 DIM LongMerge",
         "09 DIM LongMerge",
         "09 DIM CrossMerge",
-        "11 DIM Extend",
+        "12 DIM Extend",
         "12 DIM Winner",
         "13 DIM DupRef",
         "15 DIM ExtendAfterMerge",
@@ -92,7 +92,6 @@ public static class DimLineStyles
         "04 DIM Gap",
         "10 DIM Continue",
         "06 DIM Extend",
-        "07 DIM Offset",
         "08 DIM Weight",
         "08 DIM CrossMerge",
         "09 DIM Continue",
@@ -122,11 +121,12 @@ public static class DimLineStyles
         "13 DIM Extra",
         "13 DIM Cull",
         "09 DIM Winner",
-        "12 DIM Extend",
         "16 DIM SmallWinner",
         "07 DIM SmallWinner",
         "05 DIM RoomMerge",
         "10 DIM LongMerge",
+        "12 DIM LineSelection",
+        "10 DIM SmallRoom",
         "11 DIM CrossMerge",
     ];
 
@@ -176,13 +176,20 @@ public static class DimLineStyles
 
     internal static bool TryGetStep(string style, out DimStep step)
     {
-        foreach (DimStep candidate in Enum.GetValues(typeof(DimStep)).Cast<DimStep>())
+        foreach (DimStep candidate in _allSteps)
         {
-            if (GetLayerName(candidate) == style)
+            if (GetLayerName(candidate) == style
+                || DimensionSettingsCatalog.GetStageLogTitle(candidate).Equals(style, StringComparison.OrdinalIgnoreCase))
             {
                 step = candidate;
                 return true;
             }
+        }
+
+        if (style == Creation)
+        {
+            step = DimStep.Creation;
+            return true;
         }
 
         step = default;
@@ -190,7 +197,9 @@ public static class DimLineStyles
     }
 
     internal static string GetStageTitle(string section)
-        => TryGetStep(section, out DimStep step) ? DimensionSettingsCatalog.GetStageLogTitle(step) : section;
+        => TryGetStep(section, out DimStep step)
+            ? DimensionSettingsCatalog.GetStageNumber(step) + " " + DimensionSettingsCatalog.GetStageLogTitle(step)
+            : section;
 
     internal static Color GetColor(string style)
         => style switch
@@ -213,13 +222,4 @@ public static class DimLineStyles
             _ => new Color(200, 0, 0),
         };
 
-    internal static Color GetColor(BoundaryWeight weight)
-        => weight switch
-        {
-            BoundaryWeight.Insulation => new Color(230, 120, 0),
-            BoundaryWeight.RoomHole => new Color(0, 150, 70),
-            BoundaryWeight.Brickwork => new Color(180, 40, 40),
-            BoundaryWeight.Auxiliary => new Color(0, 90, 220),
-            _ => new Color(150, 150, 150),
-        };
 }

@@ -43,17 +43,18 @@ public sealed class LabelRoomStayTests
     }
 
     [Fact]
-    public void OppositeSideInsideBeatsSameSideOutside()
+    public void RoomIsLastPriorityAfterOwnSideRows()
     {
         LayoutLabel label = Short(0) with { StaysInRoom = point => point.Y < 0 && Math.Abs(point.X) <= 4 };
         LabelLayoutResult result = RunWithBlockedLine(label);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(-1, result.Placements[0]!.Side);
-        Assert.Equal(0, result.Placements[0]!.OutOfRoom);
+        // Room ranks below closeness: the own side wins even outside the room.
+        Assert.Equal(1, result.Placements[0]!.Side);
+        Assert.Equal(1, result.Placements[0]!.OutOfRoom);
     }
 
     [Fact]
-    public void ColumnOutsideTheRoomYieldsToOwnSlotInside()
+    public void ColumnOutsideTheRoomStillStacksWhenNothingCloserFits()
     {
         static bool Room(LabelPoint point) => point.Y < 2.5;
         LayoutLabel[] chain =
@@ -66,12 +67,9 @@ public sealed class LabelRoomStayTests
         ];
         LabelLayoutResult unconstrained = Run([.. chain.Select(label => label with { StaysInRoom = LayoutLabel.AnyPoint })]);
         Assert.True(unconstrained.Placements[2]!.Row > unconstrained.Placements[3]!.Row);
-        Assert.Equal(unconstrained.Placements[2]!.Side, unconstrained.Placements[3]!.Side);
 
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[2]!.OutOfRoom);
-        Assert.Equal(0, result.Placements[3]!.OutOfRoom);
     }
 
     private static LayoutLabel Short(int id) =>

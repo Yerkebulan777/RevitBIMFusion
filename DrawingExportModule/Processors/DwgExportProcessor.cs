@@ -43,11 +43,17 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         try
         {
             File.Delete(request.DwgCompleteMarkerPath);
+            // Старые DWG (переименованные/удалённые листы) не должны попасть в маркер; не удалился — бросит, экспорт упадёт.
+            foreach (string stale in Directory.GetFiles(exportDir, ExportRequest.DwgSearchPattern))
+            {
+                File.Delete(stale);
+            }
+
             SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir, request.SectionName));
 
             if (batch.SuccessCount == batch.TotalCount)
             {
-                File.WriteAllText(request.DwgCompleteMarkerPath, string.Empty);
+                OutputFreshness.WriteManifest(request.DwgCompleteMarkerPath, exportDir, ExportRequest.DwgSearchPattern);
                 logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(exportDir));
                 return ExportResult.Success(exportDir);
             }
@@ -78,15 +84,23 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         string sheetExportName = StringHelper.BuildSheetExportName(sectionName, sheet.SheetNumber, sheet.SheetName);
 
         string expectedFile = Path.Combine(exportDir, $"{sheetExportName}.dwg");
+        // Папка уже очищена; нужно только когда два листа дают одно имя экспорта — второй перезаписывает первый.
         File.Delete(expectedFile);
 
-        if (!doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions)
-            || !FileValidator.VerifyFileWithRetry(expectedFile, logger))
+        logger.LogInformation("Sheet {SheetNumber}: DWG export started", sheet.SheetNumber);
+        if (!doc.Export(exportDir, sheetExportName, sheetIds, _defaultDwgOptions))
         {
-            logger.LogWarning("Sheet {SheetNumber}: DWG file not created: {File}", sheet.SheetNumber, PathNormalizer.SanitizeForLog(expectedFile));
+            logger.LogWarning("Sheet {SheetNumber}: Document.Export returned false", sheet.SheetNumber);
             return false;
         }
 
+        if (!FileValidator.VerifyFileWithRetry(expectedFile, logger))
+        {
+            logger.LogWarning("Sheet {SheetNumber}: DWG file not ready after verification: {File}", sheet.SheetNumber, PathNormalizer.SanitizeForLog(expectedFile));
+            return false;
+        }
+
+        logger.LogInformation("Sheet {SheetNumber}: DWG export completed", sheet.SheetNumber);
         return true;
     }
 

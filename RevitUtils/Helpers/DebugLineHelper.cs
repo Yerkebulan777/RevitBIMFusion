@@ -87,7 +87,7 @@ public static class DebugLineHelper
             ? subCategories.get_Item(styleName)
             : doc.Settings.Categories.NewSubcategory(lines, styleName);
 
-        if (!exists && color is not null)
+        if (color is not null)
         {
             category.LineColor = color;
         }

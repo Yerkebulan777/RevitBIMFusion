@@ -34,6 +34,7 @@
         <Compile Include="..\WorkerBridge\Core\Contracts.cs" Link="WorkerBridge\Contracts.cs" />
         <Compile Include="..\WorkerBridge\Core\XmlIo.cs" Link="WorkerBridge\XmlIo.cs" />
         <Compile Include="..\WorkerBridge\Services\TaskFilePathResolver.cs" Link="WorkerBridge\TaskFilePathResolver.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkRules.cs" Link="RevitUtils\LinkRules.cs" />
         <Compile Include="..\RevitUtils\Failures\DialogButtonSelector.cs" Link="RevitUtils\DialogButtonSelector.cs" />
         <Compile Include="..\RevitUtils\Failures\DialogModels.cs" Link="RevitUtils\DialogModels.cs" />
         <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />
@@ -43,6 +44,7 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomOffsetLineBuilder.cs" Link="Services\RoomOffsetLineBuilder.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineReach.cs" Link="Services\RoomLineReach.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.cs" Link="Services\RoomBoundaryFilter.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\RoomIdHandOff.cs" Link="Services\RoomIdHandOff.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomMergePair.cs" Link="Services\RoomMergePair.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMerger.cs" Link="Services\RoomLineMerger.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineCrowding.cs" Link="Services\DimLineCrowding.cs" />
@@ -91,6 +93,7 @@
         <Compile Include="..\AutoDimensionModule\Services\PairTextPacking.cs" Link="Services\PairTextPacking.cs" />
         <Compile Include="..\AutoDimensionModule\Services\MeanDepthProfile.cs" Link="Services\MeanDepthProfile.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimPairScore.cs" Link="Core\DimPairScore.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\FaceDuplicateRule.cs" Link="Core\FaceDuplicateRule.cs" />
         <Compile Include="..\AutoDimensionModule\Core\FaceDuplicates.cs" Link="Core\FaceDuplicates.cs" />
         <Compile Include="..\AutoDimensionModule\Core\FaceUsage.cs" Link="Core\FaceUsage.cs" />
         <Compile Include="..\AutoDimensionModule\Core\SupportUsage.cs" Link="Core\SupportUsage.cs" />
@@ -103,7 +106,6 @@
         <Compile Include="..\AutoDimensionModule\Core\DuplicateLineFilter.cs" Link="Core\DuplicateLineFilter.cs" />
         <Compile Include="..\AutoDimensionModule\Core\ExistingDimensionRule.cs" Link="Core\ExistingDimensionRule.cs" />
         <Compile Include="..\CommonUtils\Helpers\MarkdownTable.cs" Link="CommonUtils\MarkdownTable.cs" />
-        <Compile Include="..\CommonUtils\FileSystem\MarkdownDocument.cs" Link="CommonUtils\MarkdownDocument.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
         <Compile Include="..\AutoDimensionModule\Models\BoundaryWeight.cs" Link="Models\BoundaryWeight.cs" />
         <Compile Include="..\ElementInfoModule\Core\ElementInfoRecord.cs" Link="ElementInfo\ElementInfoRecord.cs" />

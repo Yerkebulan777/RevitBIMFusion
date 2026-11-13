@@ -1,5 +1,7 @@
 # AutoDIM: кандидаты упрощения и существующие гарантии
 
+> Историческая запись от 2026-10-23: выводы, числа тестов, метрики и пути относятся к указанным версиям кода. Текущий алгоритм и протокол описаны в [AutoDimension](../AutoDimension.md), [Planning](../AutoDimension-Planning.md) и [контракте Worker](../BimPluginContract.md). Эти прогоны не подтверждают текущую сборку.
+
 Дата: 2026-10-23. Исследована ревизия `11bcdc20d2eb942e4af6d6a50e4f0eeb7624a297`.
 Карта: [Карта решений: упрощение AutoDIM с сохранением поведения](https://github.com/Yerkebulan777/RevitBIMFusion/issues/121).
 Тикет: [Упрощение AutoDIM: исследовать кандидатов и существующие гарантии результата](https://github.com/Yerkebulan777/RevitBIMFusion/issues/122).

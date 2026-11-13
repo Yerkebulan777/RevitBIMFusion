@@ -36,7 +36,7 @@ public sealed class AppLogger : IDisposable
     {
         try
         {
-            var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.Read);
+            var stream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             writer = new StreamWriter(stream, _utf8NoBom) { AutoFlush = true };
             return true;
         }

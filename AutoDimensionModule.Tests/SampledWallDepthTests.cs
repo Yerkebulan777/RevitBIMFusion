@@ -20,7 +20,7 @@ public sealed class SampledWallDepthTests
         PlanWallAxes.Axis[] walls = [Wall(0, 3000, 3000), Wall(startMm, endMm, 500)];
 
         Assert.Equal(3000, PlanWallAxes.MeasureMeanAxisGapMm(line.Span, walls));
-        Assert.Equal(3000, line.WithWallAxisGap(walls).WallAxisGapMm);
+        Assert.Equal(3000, Scoring(walls).WithWallAxisGap(line).WallAxisGapMm);
     }
 
     [Fact]
@@ -68,8 +68,8 @@ public sealed class SampledWallDepthTests
         => Assert.Equal(expected, PlanWallAxes.MeasureMeanAxisGapMm(Line(2000).Span, [Wall(0, 2000, depthMm)]));
 
     [Theory]
-    [InlineData(false, 0.9829722808)]
-    [InlineData(true, 0.0950516635)]
+    [InlineData(false, 0.941062434)]
+    [InlineData(true, -1.0)]
     public void ProportionUsesMeanDepthFromAllProbes(bool reverse, double expected)
     {
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [],
@@ -135,7 +135,7 @@ public sealed class SampledWallDepthTests
     {
         DimLine source = Line(3000);
         PlanWallAxes.Axis wall = Wall(0, 3000, 1100) with { HalfWidth = UnitManager.MmToFoot(200) };
-        Assert.Equal(1100, source.WithWallAxisGap([wall]).ScoreGapMm);
+        Assert.Equal(1100, Scoring([wall]).WithWallAxisGap(source).ScoreGapMm);
     }
     [Fact]
     public void PlacementClearanceUsesWallAxisRatherThanWallThickness()
@@ -165,7 +165,7 @@ public sealed class SampledWallDepthTests
     [Fact]
     public void NeighborDimensionChangesTheActualRoomOffset()
     {
-        RoomRef room = new(new ElementId(1), 250, XYZ.Zero);
+        RoomRef room = new(new ElementId(1), 250);
         DimLine source = Line(3000) with { TraceId = 1, Rooms = [room] };
         DimLine other = source with { TraceId = 2, PerpOffset = UnitManager.MmToFoot(1000) };
         PlanWallAxes.Axis[] walls = [Wall(0, 3000, 6000)];
@@ -210,7 +210,7 @@ public sealed class SampledWallDepthTests
         DimLine source = Line(3000);
 
         Assert.Equal(1000, PlanWallAxes.MeasureShiftDepthMm(source, context.ShiftObstacles, []));
-        Assert.Equal(0.5, context.CalculateMergeScoreUpperBound(source).Proportion, 9);
+        Assert.Equal(0, context.CalculateMergeScoreUpperBound(source).Proportion, 9);
     }
 
     [Theory]
@@ -262,6 +262,72 @@ public sealed class SampledWallDepthTests
             Assert.Equal(4000, wallDepth);
         }
     }
+
+    [Theory]
+    [InlineData(800, 3000, false, 4000)]
+    [InlineData(800, 3000, true, 2933)]
+    [InlineData(-500, 3000, true, 4000)]
+    public void ScoreGapCountsCrossWallInFrontButNotCornerWall(double fromMm, double toMm, bool crossWalls, int expected)
+    {
+        PlanWallAxes.Axis cross = new(new XYZ(UnitManager.MmToFoot(1500), UnitManager.MmToFoot(fromMm), 0), XYZ.BasisY,
+            UnitManager.MmToFoot(toMm - fromMm), UnitManager.MmToFoot(200));
+
+        Assert.Equal(expected, Depth(Line(3000).Span, [Wall(0, 3000, 4000), cross], crossWalls));
+    }
+
+    [Theory]
+    [InlineData(1000, 1000, 0, false, 4000)]
+    [InlineData(1000, 1000, 0, true, 3167)]
+    [InlineData(1450, 1000, 0, true, 3017)]
+    [InlineData(1450, 1000, 200, true, 2983)]
+    [InlineData(0, -500, 0, true, 2667)]
+    public void ScoreGapCountsObliqueWallByItsPartInFront(double xMm, double yMm, double halfWidthMm, bool crossWalls, int expected)
+    {
+        double length = UnitManager.MmToFoot(1000 * Math.Sqrt(2));
+        PlanWallAxes.Axis oblique = new(new XYZ(UnitManager.MmToFoot(xMm), UnitManager.MmToFoot(yMm), 0),
+            new XYZ(1, 1, 0).Normalize(), length, UnitManager.MmToFoot(halfWidthMm));
+
+        Assert.Equal(expected, Depth(Line(3000).Span, [Wall(0, 3000, 4000), oblique], crossWalls));
+    }
+
+    private static int Depth(RoomLineCornerJoin.AxisSpan span, PlanWallAxes.Axis[] walls, bool crossWalls)
+        => crossWalls ? PlanWallAxes.MeasureScoreGapMm(span, walls) : PlanWallAxes.MeasureMeanAxisGapMm(span, walls);
+
+    [Fact]
+    public void ScoreGapCountsColumnFacesButShiftDoesNot()
+    {
+        PlanWallAxes.Axis[] walls = [Wall(0, 3000, 4000)];
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds())
+        {
+            GapObstacles = [.. walls, Wall(1300, 1700, 800), Wall(1300, 1700, 1200)],
+        };
+
+        DimLine measured = context.WithWallAxisGap(Line(3000));
+        Assert.Equal(2933, measured.ScoreGapMm);
+        Assert.Equal(4000, measured.WallAxisGapMm);
+        Assert.Equal(4000, PlanWallAxes.MeasureShiftDepthMm(Line(3000), context.ShiftObstacles, []));
+    }
+
+    [Fact]
+    public void ScoreGapLooksOnlyForwardNotBehind()
+    {
+        DimLine line = Line(3000);
+
+        Assert.Equal(1000, Scoring([Wall(0, 3000, 1000), Wall(0, 3000, -3000)]).WithWallAxisGap(line).ScoreGapMm);
+    }
+
+    [Fact]
+    public void GapIgnoresCollinearOnAxisWallWithinTolerance()
+    {
+        DimLine line = Line(3000);
+        PlanWallAxes.Axis onAxisPositiveNoise = new(new XYZ(0, 1e-12, 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0);
+        PlanWallAxes.Axis backWall = Wall(0, 3000, 4000);
+
+        Assert.Equal(4000, Scoring([onAxisPositiveNoise, backWall]).MeasureGapMm(line.Span));
+        Assert.Equal(int.MaxValue, Scoring([onAxisPositiveNoise]).MeasureGapMm(line.Span));
+    }
+
+    private static DimLineContext Scoring(PlanWallAxes.Axis[] walls) => new(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds());
 
     private static DimLine Line(double lengthMm) => new(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(lengthMm), 0, []);
 

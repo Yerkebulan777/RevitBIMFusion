@@ -10,15 +10,21 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class CoefficientContractTests
 {
+    // The StepDensity midpoint of the ramp (275 mm): a fixture step that scores 0 and does not disturb other totals.
+    internal const double NeutralStepMm = (DimLineScore.WorstStepMm + DimLineScore.BestStepMm) / 2;
+
+    // 8.25 m², the Area midpoint between the 1.5 and 15 m² squares.
+    private const double MidAreaSquareFeet = 88.80226093785521;
+
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(26.909776041774304, 1)]
-    [InlineData(148.00376822975866, 0.5)]
-    [InlineData(269.097760417743, 0)]
-    [InlineData(1076.391041670972, 0)]
+    [InlineData(0, -1)]
+    [InlineData(16.145865625064584, -1)]
+    [InlineData(MidAreaSquareFeet, 0)]
+    [InlineData(161.45865625064582, 1)]
+    [InlineData(1076.391041670972, 1)]
     public void AreaUsesPhysicalSquareFeetRatherThanItsOwnConversionForExpectedValues(double squareFeet, double expected)
     {
-        DimLineScore score = DimLineScore.Calculate(500, Math.PI / 4 * squareFeet, 0.5, new(double.PositiveInfinity, 0));
+        DimLineScore score = DimLineScore.Calculate(500, [Math.PI / 4 * squareFeet], new(double.PositiveInfinity, 0));
         Assert.Equal(expected, score.Area, 9);
     }
 
@@ -26,80 +32,80 @@ public sealed class CoefficientContractTests
     [InlineData("Gap")]
     [InlineData("OwnWall")]
     [InlineData("Area")]
-    [InlineData("Center")]
+    [InlineData("MeanDensity")]
     [InlineData("Density")]
     [InlineData("Collision")]
     [InlineData("Crowding")]
     public void EachLineCoefficientContributesExactlyOnce(string factor)
     {
-        var zero = new DimLineScore(0, 0, 0, 0, CollisionCount: 5);
+        var zero = new DimLineScore(0, 0, NeutralStepMm, CollisionCount: 5);
         DimLineScore score = factor switch
         {
             "Gap" => zero with { Gap = 1 },
             "OwnWall" => zero with { OwnWall = 1 },
             "Area" => zero with { Area = 1 },
-            "Center" => zero with { Center = 1 },
+            "MeanDensity" => zero with { MeanDensity = 1 },
             "Density" => zero with { DensityStepMm = double.PositiveInfinity },
             "Collision" => zero with { CollisionCount = 0 },
             "Crowding" => zero with { Crowding = 1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
         Assert.Equal(0, zero.Total);
-        Assert.Equal(factor == "Crowding" ? -1 : 1, score.Total);
+        Assert.Equal(1, score.Total);
     }
 
     [Theory]
-    [InlineData("Proximity", 0.25)]
     [InlineData("Rooms", 0.25)]
     [InlineData("Shift", 0.25)]
     [InlineData("Overlap", 0.25)]
     [InlineData("Collinearity", 0.25)]
     [InlineData("Common", 0.25)]
     [InlineData("WallBetween", -1)]
+    [InlineData("Center", 0.25)]
     public void EachPairCoefficientContributesExactlyOnce(string factor, double expected)
     {
-        var zero = new DimPairScore(0, 0, 0);
+        var zero = new DimPairScore(0, 0);
         DimPairScore score = factor switch
         {
-            "Proximity" => zero with { Proximity = 0.25 },
             "Rooms" => zero with { Rooms = 0.25 },
             "Shift" => zero with { Shift = 0.25 },
             "Overlap" => zero with { Overlap = 0.25 },
             "Collinearity" => zero with { Collinearity = 0.25 },
             "Common" => zero with { Common = 0.25 },
             "WallBetween" => zero with { WallBetween = -1 },
+            "Center" => zero with { Center = 0.25 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
         Assert.Equal(expected, score.Total);
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(100, 0)]
-    [InlineData(400, 0)]
-    [InlineData(1000, 0.2)]
-    [InlineData(1750, 0.5)]
+    [InlineData(0, -1)]
+    [InlineData(100, -1)]
+    [InlineData(300, -1)]
+    [InlineData(975, -0.5)]
+    [InlineData(1650, 0)]
+    [InlineData(2325, 0.5)]
     [InlineData(3000, 1)]
     [InlineData(5000, 1)]
     public void FreshMeasuresGapAndCenterInMillimeters(double gapMm, double expectedGap)
     {
         double gapFt = gapMm / 304.8;
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0,
-            [new(new ElementId(1), 148.00376822975866 * Math.PI / 4, new XYZ(0, 5500 / 304.8, 0))]);
+            [new(new ElementId(1), MidAreaSquareFeet * Math.PI / 4)]) { Weight = BoundaryWeight.Brickwork };
         PlanWallAxes.Axis wall = new(new XYZ(-1, Math.Max(gapFt, 0.001 / 304.8), 0), XYZ.BasisX, 12, 100 / 304.8);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 5 }, [], [wall], new TraceIds());
 
         DimLineScore score = context.PrepareAndScoreLine(line).Score!.Value;
 
         Assert.Equal(expectedGap, score.Gap, 9);
-        Assert.Equal(0.5, score.Area, 9);
-        Assert.Equal(0.5, score.Center, 9);
-        Assert.Equal(1, score.Density);
+        Assert.Equal(0, score.Area, 9);
+        Assert.Equal(1, score.MeanDensity, 9);
+        Assert.Equal(1, score.StepDensity);
         Assert.Equal(0, score.Collision);
-        Assert.Equal(2048d / 9000, score.Length, 9);
+        Assert.Equal(-2452d / 9000, score.Mass, 9);
         Assert.Equal(0, score.Proportion, 9);
-        Assert.Equal(0, score.TextMargin, 9);
-        Assert.Equal(expectedGap + 2 + 2048d / 9000, score.Total, 9);
+        Assert.Equal(expectedGap + 2 - 2452d / 9000, score.Total, 9);
     }
 
     [Theory]
@@ -118,23 +124,20 @@ public sealed class CoefficientContractTests
     [InlineData(10000)]
     public void PairDistancesAreSymmetricAndLineFactorsAreBounded(double distance)
     {
-        Assert.Equal(DimPairScore.ProximityShare(distance), DimPairScore.ProximityShare(-distance));
-        Assert.Equal(DimPairScore.CollinearityShare(distance, -2000), DimPairScore.CollinearityShare(-distance, -2000));
-        Assert.InRange(DimPairScore.ProximityShare(distance), -1, 1);
-        Assert.InRange(DimPairScore.CollinearityShare(distance, -2000), 0, 1);
-        Assert.InRange(DimLineScore.LengthShare(distance), 0, 1);
+        Assert.InRange(DimPairScore.CollinearityShare(distance), -1, 1);
+        Assert.InRange(DimLineScore.MassShare(distance, BoundaryWeight.Auxiliary), -1, 1);
         Assert.InRange(DimLineScore.OwnWallShare(distance), -1, 1);
         double proportion = DimLineScore.ProportionShare(distance, 3000);
-        Assert.InRange(proportion, 0, 1);
-        Assert.InRange(DimLineScore.ProportionShare(3000, distance), 0, 1);
+        Assert.InRange(proportion, -1, 1);
+        Assert.InRange(DimLineScore.ProportionShare(3000, distance), -1, 1);
         Assert.Equal(proportion, DimLineScore.ProportionShare(distance * 3, 9000), 9);
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 0.25)]
-    [InlineData(2, 0.5)]
-    [InlineData(3, 0.75)]
+    [InlineData(0, -1)]
+    [InlineData(1, -0.5)]
+    [InlineData(2, 0)]
+    [InlineData(3, 0.5)]
     [InlineData(4, 1)]
     public void UniqueShareExcludesBothParentsAndTracksOtherLiveLines(int unique, double expected)
     {
@@ -167,77 +170,11 @@ public sealed class CoefficientContractTests
     {
         FaceKey[] left = [.. Enumerable.Range(1, leftCount).Select(id => new FaceKey(id, 0, 0, 0))];
         FaceKey[] right = [.. left.Take(shared), .. Enumerable.Range(100, rightCount - shared).Select(id => new FaceKey(id, 0, 0, 0))];
-        double expected = Math.Min(leftCount, rightCount) == 0 ? 0 : (double)shared / Math.Min(leftCount, rightCount);
+        double expected = Math.Min(leftCount, rightCount) == 0 ? 0 : 2 * ((double)shared / Math.Min(leftCount, rightCount)) - 1;
         Assert.Equal(expected, DimPairScore.SharedFacesShare(left, right));
         Assert.Equal(expected, DimPairScore.SharedFacesShare(Enumerable.Reverse(right).ToArray(), Enumerable.Reverse(left).ToArray()));
     }
 
-    [Theory]
-    [InlineData(250, -1)]
-    [InlineData(250.4, -1)]
-    [InlineData(250.6, -0.996)]
-    [InlineData(499.4, -0.004)]
-    [InlineData(500.5, 0.004)]
-    [InlineData(750, 1)]
-    public void AbsoluteMarginUsesWholeMillimeters(double gapMm, double expected)
-    {
-        Assert.Equal(expected, PairTextPacking.CalculateAbsoluteMargin(Text(gapMm, 1, 1)), 9);
-    }
-
-    [Theory]
-    [InlineData(0, 0, 0)]
-    [InlineData(250, 250, 0)]
-    [InlineData(750.4, 250, 0.9984012789768)]
-    [InlineData(750.5, 250, 1)]
-    [InlineData(750.6, 250, 1)]
-    [InlineData(250, 750.4, 0)]
-    public void TextAtBufferCapEqualsOpenSpaceWithNonDefaultSettings(double maximum, double minimum, double expected)
-    {
-        double savedMin = DimensionThresholds.PairWallBufferMinMm;
-        double savedMax = DimensionThresholds.PairWallBufferMaxMm;
-        try
-        {
-            DimensionThresholds.PairWallBufferMinMm = minimum;
-            DimensionThresholds.PairWallBufferMaxMm = maximum;
-            double cap = Math.Max(minimum, maximum);
-            PairTextPacking.Result capped = Text(cap, 5, -1);
-            Assert.Equal(expected, PairTextPacking.CalculateAbsoluteMargin(capped), 9);
-        }
-        finally
-        {
-            DimensionThresholds.PairWallBufferMinMm = savedMin;
-            DimensionThresholds.PairWallBufferMaxMm = savedMax;
-        }
-    }
-
-    [Theory]
-    [InlineData(750.4)]
-    [InlineData(750.5)]
-    [InlineData(750.6)]
-    public void ActualPackingAtCapMatchesUnobstructedPacking(double maximum)
-    {
-        double saved = DimensionThresholds.PairWallBufferMaxMm;
-        try
-        {
-            DimensionThresholds.PairWallBufferMaxMm = maximum;
-            double[] references = [-10, 0, 0.01, 0.02, 0.03, 0.04, 10];
-            var frame = new PairTextPacking.Frame(new(1, 0), new(0, 1), 0);
-            var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
-            int[] characters = [3, 3, 3, 3, 3, 3];
-            var packing = new PairTextPacking();
-            PairTextPacking.Result open = packing.EvaluateAvailableSpace(references, frame, metrics, [], characters);
-            PairTextPacking.Result capped = packing.EvaluateAvailableSpace(references, frame, metrics, [new(new(-100, 100), new(100, 100))], characters);
-
-            Assert.Equal(5, capped.Rows);
-            Assert.Equal(-1, capped.DensityRows);
-            Assert.Equal(PairTextPacking.CalculateAbsoluteMargin(open), PairTextPacking.CalculateAbsoluteMargin(capped), 9);
-            Assert.InRange(PairTextPacking.CalculateAbsoluteMargin(capped), 0.99, 1);
-        }
-        finally
-        {
-            DimensionThresholds.PairWallBufferMaxMm = saved;
-        }
-    }
 
     [Theory]
     [InlineData(0, 750, 600, 0.5)]
@@ -288,11 +225,9 @@ public sealed class CoefficientContractTests
     public void WallBetweenBonusAndPenaltyAreAppliedBeforePairMinimum(double wallBetween, bool rejected)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        var line = new DimLineScore(1, 1, 1, double.PositiveInfinity);
-        var pair = new DimPairScore(1, 1, 1) { Overlap = 1, WallBetween = wallBetween };
+        var line = new DimLineScore(1, 1, double.PositiveInfinity);
+        var pair = new DimPairScore(1, 1) { Overlap = 1, Collinearity = 1, WallBetween = wallBetween };
         Assert.Equal(4 + wallBetween, pair.Total);
-        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Length = 2.5 }, pair) is not null);
+        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Mass = 2.5 }, pair) is not null);
     }
-    private static PairTextPacking.Result Text(double gapMm, int rows, double density)
-        => new(rows, density) { Space = new(gapMm / 304.8 + 1, 1, null) };
 }

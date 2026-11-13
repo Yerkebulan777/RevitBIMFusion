@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
@@ -38,7 +39,6 @@ public class DimLineContextTests
         Assert.Equal([PerpHost], Ids(settled));
         Assert.Null(settled.Score);
         Assert.Equal([PerpHost], Ids(fresh));
-        Assert.Contains(ParallelHost, fresh.StrippedIds);
         Assert.NotNull(fresh.Score);
     }
 
@@ -63,6 +63,19 @@ public class DimLineContextTests
 
         Assert.NotNull(context.EnsureScored(line).Score);
         Assert.Same(scored, context.EnsureScored(scored));
+    }
+
+    [Fact]
+    public void EnsureScoredMeasuresGapAheadOfShiftNormal()
+    {
+        DimLine line = PerpendicularOnlyLine();
+
+        DimLine free = Context(wallAxes: [], gapWalls: []).EnsureScored(line);
+        DimLine blocked = Context(wallAxes: [], gapWalls: [Wall(ParallelHost)]).EnsureScored(line);
+
+        Assert.Equal(1, free.Score!.Value.Gap, 9);
+        Assert.Equal(500, blocked.ScoreGapMm);
+        Assert.Equal(DimLineScore.GapShare(500), blocked.Score!.Value.Gap, 9);
     }
 
     private static DimLineContext Context(PlanWallAxes.Axis[] wallAxes, PlanWallAxes.Axis[] gapWalls)

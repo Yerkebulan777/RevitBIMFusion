@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -45,6 +45,47 @@ public sealed class RoomMergePairTests
         Assert.Equal(loserPosition, preferredPosition, 6);
     }
 
+    [Fact]
+    public void DirectionBonusCanOvercomeHigherBaseScore()
+    {
+        DimLine up = Segment(1, 0, 3000, normalY: 1);
+        DimLine down = Segment(2, 0, 3000, normalY: -1) with
+        {
+            Score = up.Score!.Value with { Gap = up.Score.Value.Gap + 1 },
+        };
+
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(up, down) < 0);
+    }
+    [Fact]
+    public void HigherBaseScoreCanOvercomeDirectionBonus()
+    {
+        DimLine up = Segment(1, 0, 3000, normalY: 1);
+        DimLine down = Segment(2, 0, 3000, normalY: -1) with
+        {
+            Score = up.Score!.Value with { Gap = up.Score.Value.Gap + 3 },
+        };
+
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(down, up) < 0);
+    }
+    [Fact]
+    public void NearlyDiagonalOppositeNormalsDoNotChangeScore()
+    {
+        DimLine first = Segment(1, 0, 3000) with { ShiftNormal = new XYZ(0.70710678, 0.70710679, 0) };
+        DimLine second = first with { ShiftNormal = new XYZ(-0.70710678, -0.70710679, 0) };
+
+        Assert.Equal(first.Score!.Value.Total, RoomMergePair.SmallRoomScore(first));
+        Assert.Equal(second.Score!.Value.Total, RoomMergePair.SmallRoomScore(second));
+        Assert.Equal(0, DimLine.CompareShiftDirection(first, second));
+    }
+
+    [Fact]
+    public void DirectionsWithSameBonusAreTied()
+    {
+        DimLine up = Segment(1, 0, 3000);
+        DimLine diagonal = up with { ShiftNormal = new XYZ(-0.6, 0.8, 0) };
+
+        Assert.Equal(0, DimLine.CompareShiftDirection(up, diagonal));
+    }
     [Fact]
     public void ScoreTiePrefersShiftNormalUp()
     {
@@ -96,7 +137,7 @@ public sealed class RoomMergePairTests
             Mm(along0),
             Mm(along1),
             Mm(yMm),
-            [new RoomRef(new ElementId(Room), 20, new XYZ(Mm(1000), Mm(500), 0))])
+            [new RoomRef(new ElementId(Room), 20)])
         {
             Weight = BoundaryWeight.Brickwork,
             TraceId = trace,

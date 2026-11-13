@@ -33,7 +33,7 @@ internal sealed class DimensionReferencePairs
             int from = queue.Dequeue();
             for (int to = 0; to < references.Count; to++)
             {
-                if (!reached.Contains(to) && _pairs.Contains(Pair(references[from], references[to])) && reached.Add(to))
+                if (_pairs.Contains(Pair(references[from], references[to])) && reached.Add(to))
                 {
                     queue.Enqueue(to);
                 }

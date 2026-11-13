@@ -44,12 +44,6 @@ try {
     if ([IO.Path]::GetExtension($model) -ine '.rvt') { throw 'FilePath must be an existing RVT file.' }
     if (-not $RevitPath) { $RevitPath = Join-Path $env:ProgramFiles "Autodesk\Revit $RevitVersion\Revit.exe" }
     $revit = (Resolve-Path -LiteralPath $RevitPath).ProviderPath
-    $settingsPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RevitBIMFusion\AutoDimensionAlgorithm.xml'
-    [xml]$settings = [IO.File]::ReadAllText($settingsPath)
-    if ($settings.DocumentElement.Name -ne 'AutoDimensionAlgorithm') { throw 'Invalid AutoDimensionAlgorithm.xml root.' }
-    if (-not $settings.AutoDimensionAlgorithm.HorizontalType -or -not $settings.AutoDimensionAlgorithm.VerticalType) {
-        throw 'Set HorizontalType and VerticalType in AutoDimensionAlgorithm.xml before running AUTODIM.'
-    }
     $addinPath = Join-Path $env:APPDATA "Autodesk\Revit\Addins\$RevitVersion\RevitBIMFusion.addin"
     if (-not (Test-Path -LiteralPath $addinPath)) {
         $addinPath = Join-Path $env:ProgramData "Autodesk\Revit\Addins\$RevitVersion\RevitBIMFusion.addin"
@@ -58,6 +52,13 @@ try {
     $assembly = ([string]$addin.RevitAddIns.AddIn.Assembly).Trim().Trim('"')
     if (-not [IO.Path]::IsPathRooted($assembly)) { $assembly = Join-Path (Split-Path $addinPath) $assembly }
     if (-not (Test-Path -LiteralPath $assembly)) { throw "Deployed add-in assembly missing: $assembly" }
+    $settingsPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RevitBIMFusion\Settings\AutoDimensionAlgorithm.xml'
+    if (-not (Test-Path -LiteralPath $settingsPath)) { throw "Settings XML missing: $settingsPath. Open AUTODIM Settings and save the selected H/V types." }
+    [xml]$settings = [IO.File]::ReadAllText($settingsPath)
+    if ($settings.DocumentElement.Name -ne 'AutoDimensionAlgorithm') { throw 'Invalid AutoDimensionAlgorithm.xml root.' }
+    if (-not $settings.AutoDimensionAlgorithm.HorizontalType -or -not $settings.AutoDimensionAlgorithm.VerticalType) {
+        throw 'Set HorizontalType and VerticalType in AutoDimensionAlgorithm.xml before running AUTODIM.'
+    }
 
     if (-not $OutputDirectory) {
         $OutputDirectory = Join-Path ([Environment]::GetFolderPath('MyDocuments')) (
@@ -135,7 +136,7 @@ try {
     Assert-XmlSchema $resultPath (Join-Path $repoRoot 'Docs\ResultFile.schema.xsd')
     [xml]$result = [IO.File]::ReadAllText($resultPath)
     if ((Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash -ne $modelHash) { throw 'Source RVT changed during the run.' }
-    if ((Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256).Hash -ne $settingsHash) { throw 'Shared settings XML changed during the run; compare the captured settings.xml.' }
+    if ((Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256).Hash -ne $settingsHash) { throw 'Settings XML changed during the run; compare the captured settings.xml.' }
     if ($result.resultFile.status -eq 'done' -and -not (Test-Path -LiteralPath (Join-Path $artifactDirectory 'report.md'))) {
         throw 'AUTODIM returned done without a report.'
     }

@@ -13,6 +13,26 @@ public sealed class ExportCoordinator(IEnumerable<IExportProcessor> processors, 
 
     public ExportResult Export(UIDocument uidoc, ExportRequest request)
     {
+        if (request.ExportType == ExportType.Dwg)
+        {
+            try
+            {
+                string? journalPath = uidoc.Document.Application.RecordingJournalFilename;
+                if (string.IsNullOrWhiteSpace(journalPath))
+                {
+                    _logger.LogWarning("Revit journal path unavailable");
+                }
+                else
+                {
+                    _logger.LogInformation("Revit journal: {JournalPath}", journalPath);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                _logger.LogWarning(ex, "Revit journal path unavailable");
+            }
+        }
+
         _logger.LogInformation("Start {ExportType} export for {FileName}", request.ExportType, request.RevitFileName);
 
         if (!_processors.TryGetValue(request.ExportType, out IExportProcessor? processor))

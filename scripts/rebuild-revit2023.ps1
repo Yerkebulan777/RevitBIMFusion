@@ -29,7 +29,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Rebuild Solution failed (exit $LASTEXITCODE)." }
 
     Start-Sleep -Milliseconds 1500
-    Start-Process -FilePath $revit -ArgumentList '/language', 'RUS'
+    try {
+        $revitCmd = "`"$revit`" /language RUS"
+        $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $revitCmd }
+        if ($res.ReturnValue -ne 0) { throw "WMI Create failed with code $($res.ReturnValue)" }
+    }
+    catch {
+        Start-Process -FilePath $revit -ArgumentList '/language', 'RUS'
+    }
 
     # .gitnexus/ в .gitignore: на свежем клоне раннера нет, тогда бутстрап по AGENTS.md (bunx, иначе npx).
     $runner = Join-Path $PSScriptRoot '../.gitnexus/run.cjs'

@@ -241,6 +241,26 @@ public sealed class PlanGridRemovalTests
         PlanVerification.Measurements audit = PlanVerification.VerifyMeasurements(result.Required, [lostWall], 0);
         Assert.True(audit.MustRollback);
     }
+
+    [Fact]
+    public void UnsortedChainScoresStillMatchEachChainsLabelsForGridRemoval()
+    {
+        PlanEvaluation.Chain higherScore = Prepare(1, Face(0, 1), Face(700, 2), Face(730, 3, grid: true), Face(1430, 4));
+        higherScore = higherScore with { Fact = higherScore.Fact with { Score = new DimLineScore(5, 0, double.PositiveInfinity) } };
+        PlanEvaluation.Chain lowerScore = Prepare(2, Face(0, 5), Face(700, 6), Face(730, 7, grid: true), Face(1430, 8));
+        lowerScore = lowerScore with
+        {
+            Fact = lowerScore.Fact with { PerpMm = 10000, Score = new DimLineScore(1, 0, double.PositiveInfinity) },
+            AxesMm = [10000],
+        };
+        PlanEvaluation.Chain[] chains = [higherScore, lowerScore];
+        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
+
+        PlanGridRemoval.Result result = PlanGridRemoval.Run(chains, preparation.Forecast, (i, kept, current) => Retain(chains[i], kept));
+
+        Assert.All(result.Chains, chain => Assert.DoesNotContain(chain.Fact.Witnesses, w => w.Host == WitnessHost.Grid));
+        Assert.Equal(0, result.PerpendicularMm);
+    }
     private static PlanGridRemoval.Result Run(PlanEvaluation.Chain chain)
     {
         var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);

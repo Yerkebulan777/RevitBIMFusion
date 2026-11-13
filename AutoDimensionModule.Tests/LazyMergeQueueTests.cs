@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -31,14 +31,14 @@ public sealed class LazyMergeQueueTests
     public void DuplicatesContributeToPairMinimumExactlyOnce()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4);
-        var pair = new DimPairScore(1, 1, 1) { Duplicates = 1 };
+        var pair = new DimPairScore(1, 1) { Duplicates = 1, Collinearity = 1 };
         Assert.Equal(4, pair.Total);
         Assert.Null(RoomLineMerger.GetScoreRejectionReason(default, pair));
         Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(default, pair with { Duplicates = 0.99 }));
     }
 
     [Fact]
-    public void CheapBoundsDominateEveryFullCoefficientAndResultMinimum()
+    public void CheapBoundsDominateEveryMergeCoefficient()
     {
         var references = new DimensionReferenceCounter { CollisionCount = 9 };
         DimLineContext context = MergeAxisScoreTests.Context(references);
@@ -46,9 +46,25 @@ public sealed class LazyMergeQueueTests
         {
             DimLine line = MergeAxisScoreTests.Line(1, offset, length: 4000);
             DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
-            DimLineScore actual = context.PrepareAndScoreLine(line).Score!.Value;
+            DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
             Assert.True(upper.Total >= actual.Total);
-            Assert.True(upper.TextMargin + upper.Proportion + upper.Length >= actual.TextMargin + actual.Proportion + actual.Length);
+            Assert.True(upper.Proportion + upper.Mass >= actual.Proportion + actual.Mass);
+        }
+    }
+
+    [Fact]
+    public void GateBoundCoversOwnWalls()
+    {
+        PlanWallAxes.Axis own = new(new XYZ(0, MergeAxisScoreTests.Mm(-500), 0), XYZ.BasisX, MergeAxisScoreTests.Mm(10000), 0, 1);
+        DimLineContext context = MergeAxisScoreTests.Context(new DimensionReferenceCounter(), own: [own]);
+        foreach (double offset in new[] { 0d, 100, 750, 1500 })
+        {
+            DimLine line = MergeAxisScoreTests.Line(1, offset, length: 4000);
+            DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
+            DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
+            Assert.NotNull(actual.OwnWall);
+            // Mass is optimistic (weight share +1): the merged line re-resolves its weight after the merge.
+            Assert.True(upper.GateTotal >= actual.GateTotal);
         }
     }
 
@@ -66,7 +82,7 @@ public sealed class LazyMergeQueueTests
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 100)];
-        var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
+        var references = new DimensionReferenceCounter();
         DimLine forward = Assert.Single(RoomLineMerger.MergeAcrossRooms(lines, MergeAxisScoreTests.Context(references)));
         DimLine backward = Assert.Single(RoomLineMerger.MergeAcrossRooms(lines.AsEnumerable().Reverse().ToArray(), MergeAxisScoreTests.Context(references)));
         Assert.Equal(forward.PerpOffset, backward.PerpOffset);
@@ -80,7 +96,7 @@ public sealed class LazyMergeQueueTests
         DimLine b = MergeAxisScoreTests.Line(2, 0);
         DimLine c = MergeAxisScoreTests.Line(3, 0) with { AlongMin = 100, AlongMax = 100 + a.Length };
         DimLine d = c with { TraceId = 4, OwnBoundaryElementIds = [new ElementId(4)] };
-        var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
+        var references = new DimensionReferenceCounter();
         Assert.Equal(2, RoomLineMerger.MergeAcrossRoomsExhaustively([d, c, b, a], MergeAxisScoreTests.Context(references)).Count);
         Assert.Equal(2, RoomLineMerger.MergeAcrossRooms([a, b, c, d], MergeAxisScoreTests.Context(references)).Count);
     }
@@ -89,9 +105,9 @@ public sealed class LazyMergeQueueTests
     public void ProvedLoserSkipsHeavyWorkUntilTheNextMutation()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
-        DimLine a = MergeAxisScoreTests.Line(1, 0, length: 10000) with { Rooms = [new(new ElementId(100), 1, XYZ.Zero)] };
+        DimLine a = MergeAxisScoreTests.Line(1, 0, length: 10000) with { Rooms = [new(new ElementId(100), 1)] };
         DimLine b = a with { TraceId = 2, OwnBoundaryElementIds = [new ElementId(2)] };
-        DimLine c = MergeAxisScoreTests.Line(3, 0, length: 1000) with { AlongMin = 100, AlongMax = 100 + MergeAxisScoreTests.Mm(1000), Rooms = [new(new ElementId(200), 10000, XYZ.Zero)] };
+        DimLine c = MergeAxisScoreTests.Line(3, 0, length: 1000) with { AlongMin = 100, AlongMax = 100 + MergeAxisScoreTests.Mm(1000), Rooms = [new(new ElementId(200), 10000)] };
         DimLine d = c with { TraceId = 4, OwnBoundaryElementIds = [new ElementId(4)] };
         int measurements = 0;
         var references = new DimensionReferenceCounter
@@ -104,7 +120,6 @@ public sealed class LazyMergeQueueTests
                 }
                 return [];
             },
-            PackingResult = line => MergeAxisScoreTests.F(line, 1),
         };
         string[] lazy = Geometry(RoomLineMerger.MergeAcrossRooms([a, b, c, d], MergeAxisScoreTests.Context(references)));
         int lazyCount = measurements;
@@ -137,19 +152,29 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void GoldenAxisBetweenParentsCompetesByFullScore()
+    public void OnlyParentAxesAndMidpointAreEvaluatedWithoutGoldenRatioPosition()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
         PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
         PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0, length: 4000), MergeAxisScoreTests.Line(2, 2000, length: 4000)];
-        var references = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
+        var references = new DimensionReferenceCounter();
         foreach (DimLine[] order in new[] { lines, lines.AsEnumerable().Reverse().ToArray() })
         {
             DimLine result = Assert.Single(RoomLineMerger.MergeAcrossRooms(order, MergeAxisScoreTests.Context(references, walls)));
-            Assert.Equal(292, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
-            Assert.True(result.Score!.Value.Proportion > 0.999);
+            Assert.Equal(1000, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
         }
+    }
+
+    [Fact]
+    public void EnumeratePlanAxisOffsetsReturnsOnlyParentsAndMidpoint()
+    {
+        MergeFrame pair = MergeFrame.Create(MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 2000));
+
+        double[] offsetsMm = [.. RoomMergePair.EnumeratePlanAxisOffsets(pair)
+            .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm)];
+
+        Assert.Equal([2000.0, 1000.0, 0.0], offsetsMm);
     }
 
     [Fact]
@@ -177,7 +202,7 @@ public sealed class LazyMergeQueueTests
     [Theory]
     [InlineData(-100, -100)]
     [InlineData(3, 3)]
-    [InlineData(5, 6)]
+    [InlineData(2, 4)]
     public void LazyQueueMatchesFullScheduleWithChangingSharedSupportsAndWalls(double lineMin, double pairMin)
     {
         using var minimums = new PairMinScoreScope(lineMin, pairMin);
@@ -208,20 +233,20 @@ public sealed class LazyMergeQueueTests
     {
         foreach (double distance in new[] { -1000d, 0, 50, 150, 500, 1000, 1500, 3000, 10000, 1000000 })
         {
-            DimLineScore line = DimLineScore.Calculate((int)distance, Math.Abs(distance), DimLineScore.CalculateCenterShare(distance), DimensionReferenceDensity.MeasureSpacing([0, Math.Abs(distance)])) with
+            DimLineScore line = DimLineScore.Calculate((int)distance, [Math.Abs(distance)], DimensionReferenceDensity.MeasureSpacing([0, Math.Abs(distance)]), 2, Math.Abs(distance)) with
             {
                 OwnWall = DimLineScore.OwnWallShare(Math.Abs(distance)),
                 CollisionCount = (int)Math.Abs(distance),
-                Length = DimLineScore.LengthShare(distance),
+                Mass = DimLineScore.MassShare(distance, BoundaryWeight.Invisible),
                 Proportion = DimLineScore.ProportionShare(Math.Abs(distance), 1000),
-                TextMargin = PairTextPacking.CalculateAbsoluteMargin(MergeAxisScoreTests.F(MergeAxisScoreTests.Line(1, 0), distance)),
             };
-            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.Center, line.Density, line.Collision, line.Length, line.Proportion, line.TextMargin,
-                DimPairScore.ProximityShare(distance), DimPairScore.CollinearityShare(distance, 100), DimPairScore.OverlapShare(distance, 1000),
-                DimPairScore.RoomsShare(true, true, false), DimPairScore.ShiftShare(false), DimPairScore.CommonShare(0.5, 0.8),
-                DimPairScore.DuplicatesShare([0, 1000], [distance, distance + 1000])];
+            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.StepDensity, line.MeanDensity, line.Collision, line.Mass, line.Proportion, DimPairScore.CenterShare(distance),
+                DimPairScore.CollinearityShare(distance), DimPairScore.OverlapShare(distance, 1000),
+                DimPairScore.RoomsShare(true, true, false), DimPairScore.ShiftShare(BoundaryWeight.Brickwork, BoundaryWeight.Brickwork, false),
+                DimPairScore.ShiftShare(BoundaryWeight.Brickwork, BoundaryWeight.Insulation, true), DimPairScore.CommonShare(0.5, 0.8),
+                DimPairScore.DuplicatesShare(FaceDuplicatesTests.At(0, 1000), FaceDuplicatesTests.At(distance, distance + 1000))];
             Assert.All(coefficients, coefficient => Assert.InRange(coefficient, -1, 1));
-            Assert.InRange(line.Crowding, 0, 1);
+            Assert.InRange(line.Crowding, -1, 1);
         }
     }
 

@@ -7,8 +7,8 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelRaisedStepTests
 {
     [Theory]
-    [InlineData(1.05, 1.45, 5, 3.25, true)]
-    [InlineData(0.15, 0.95, 4, 2.75, true)]
+    [InlineData(1.05, 3.25, 5, 5, true)]
+    [InlineData(0.15, 2.75, 4, 4.5, true)]
     public void BlockedNearRaisedStepsUseTheNextFree(double postInner, double postOuter, int step, double shift, bool blockOpposite)
     {
         var origin = new LabelPoint(0, 0);
@@ -38,7 +38,7 @@ public sealed class LabelRaisedStepTests
     }
 
     [Fact]
-    public void FarOwnRaisedLosesToNearOppositeSide()
+    public void OwnSideRowsComeBeforeOppositeSide()
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
@@ -58,9 +58,7 @@ public sealed class LabelRaisedStepTests
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
-        Assert.Equal(-1, chosen.Side);
-        Assert.Equal(1, chosen.Row);
-        Assert.Equal(1, chosen.Step);
+        Assert.Equal(1, chosen.Side);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 
@@ -76,7 +74,7 @@ public sealed class LabelRaisedStepTests
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, role);
 
-        foreach (double shift in new[] { 1.25, 3.25 })
+        foreach (double shift in new[] { 3.0, 5.0 })
         {
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == -shift);
             Assert.Contains(candidates, candidate => candidate.Row == 1 && candidate.AlongShift == shift);

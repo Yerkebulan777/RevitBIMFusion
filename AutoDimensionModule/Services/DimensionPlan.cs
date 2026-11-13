@@ -22,28 +22,23 @@ internal static class DimensionPlan
         (roomLines, perimeterLines, List<Chain> chains, PlanGridRemoval.Result grids, PlanEvaluation simulator, PlanKey viewBefore, int gridLayouts) =
             RemoveReferences(context, document, perimeterLines, roomLines);
         int[] all = [.. Enumerable.Range(0, chains.Count)];
-        XyBox[] zones = [.. chains.Select((chain, i) => BuildCandidateZone(chain, simulator.GetMaximumLabelWidthMm(i)))];
-        List<(int A, int B)> pairs = [.. all.SelectMany(a => all.Where(b => b > a && zones[a].Overlaps(zones[b])).Select(b => (a, b)))];
-        foreach ((int a, int b) in simulator.LastBlockedPairs)
+        PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm)
         {
-            var pair = (Math.Min(a, b), Math.Max(a, b));
-            if (pair.Item1 != pair.Item2 && !pairs.Contains(pair))
-            {
-                pairs.Add(pair);
-            }
-        }
-
-        PlanChain[] planChains = [.. chains.Select(chain => new PlanChain(chain.Line.TraceId, chain.Prepared.AxesMm, chain.Prepared.RowPitchMm) { Score = chain.Line.Score?.Total ?? 0 })];
+            Score = chain.Line.Score?.Total ?? 0,
+            ShiftPriority = chain.Line.ShiftScore,
+        })];
         int budget = DimensionThresholds.PlanMaxSimulations;
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
         // The full view is one interacting component until leader/repair reach proves smaller independent groups.
         PlanResult result = viewBefore.U == 0 && viewBefore.C == 0
             ? new PlanResult(new int[chains.Count], viewBefore, viewBefore, "no text problems", 0, 0)
-            : PlanSearch.FindBestAxisPositions(planChains, pairs,
+            : PlanSearch.FindBestAxisPositions(planChains, [],
                 choice => simulator.EvaluatePlan(all, choice, layout: true),
-                choice => simulator.ScreenPlan(all, choice), budget, DimensionThresholds.PlanMaxPasses,
+                choice => simulator.ScreenPlan(all, choice), budget,
                 (choice, limit) => simulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit),
-                (current, next) => simulator.HasMoveClearance(current, next, clearance));
+                (current, next) => simulator.HasMoveClearance(current, next, clearance),
+                choice => simulator.FindFocus(all, choice),
+                DimensionThresholds.PlanMaxChainProbes);
         layoutTime.Stop();
         var moved = new Dictionary<int, double>();
         if (result.Key.PreservesBaseline(viewBefore))
@@ -58,8 +53,9 @@ internal static class DimensionPlan
             }
         }
 
-        List<DimLine> selectedRooms = ApplyAxisShifts(roomLines, moved, context.Scoring.GapWalls);
-        List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring.GapWalls);
+        List<DimLine> selectedRooms = ApplyAxisShifts(roomLines, moved, context.Scoring);
+        List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring);
+        DimensionPlacement.RefreshPlacementScores(context, selectedPerimeter, selectedRooms);
         Dictionary<int, DimLine> selectedLines = selectedPerimeter.Concat(selectedRooms).ToDictionary(static line => line.TraceId);
         PlanEvaluation.Chain[] depthBaseline = [.. chains.Select((chain, i) => chain.Prepared with
         {
@@ -70,6 +66,7 @@ internal static class DimensionPlan
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
         WarnNewNeighbourFaces(context, selectedPerimeter, selectedRooms, original);
         (List<DimLine> mergedRooms, List<DimLine> mergedPerimeter) = DimensionPlacement.MergeFinalCollinear(context, selectedRooms, selectedPerimeter, original, clearance);
+        DimensionPlacement.RefreshPlacementScores(context, mergedPerimeter, mergedRooms);
         var final = ForecastFixed(document, context, mergedPerimeter, mergedRooms, depthBaseline);
         int finalLayouts = final.FullLayouts;
         PlanKey selectedKey = moved.Count == 0 ? viewBefore : result.Key;
@@ -89,7 +86,7 @@ internal static class DimensionPlan
             DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{move.Key} plan: axis {FormatNumber(move.Value)} mm");
         }
 
-        string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), global pairs {pairs.Count}, axes moved {moved.Count}; " +
+        string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), axes moved {moved.Count}; " +
             $"candidate states {result.Simulations} of {budget}, screens {result.Screens}, proven pruned {result.Pruned}; " +
             $"full layouts {simulator.LayoutEvaluations + gridLayouts + finalLayouts}, reused {simulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
             $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {simulator.Times}";
@@ -119,7 +116,7 @@ internal static class DimensionPlan
                 context.Prepared[source.TraceId] = requests[i].References with { Faces = [.. removal.References[i].Select(k => requests[i].References.Faces[k])] };
             }
             DimLine[] remaining = [.. removal.Chains.Select(static chain => chain.Source!)];
-            Dictionary<int, DimLine> retained = DimLineCrowding.RecalculateCrowdingAndCrossings(remaining, context.Scoring.GapWalls).ToDictionary(static line => line.TraceId);
+            Dictionary<int, DimLine> retained = DimLineCrowding.RecalculateCrowdingAndCrossings(remaining, context.Scoring.GapObstacles).ToDictionary(static line => line.TraceId);
             roomLines = [.. roomLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
             perimeterLines = [.. perimeterLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
             int[] all = [.. Enumerable.Range(0, chains.Count)];
@@ -180,7 +177,9 @@ internal static class DimensionPlan
             var data = new PlanEvaluation.Chain(fact, glyph, normal, rowPitchMm, sign == 0 ? 1 : sign, [fact.PerpMm], obstacles, index)
             {
                 Source = request.Source,
+                Rescore = line => DimensionPlacement.CompleteRetainedSource(context, line, request.References.Faces),
                 ShiftObstacles = context.Scoring.ShiftObstacles,
+                ScoreObstacles = context.Scoring.GapObstacles,
             };
             var chain = new Chain(request.Source, data, context.Scoring.ShiftObstacles, dimensionLines);
             chains.Add(candidates ? chain with { Prepared = data with { AxesMm = BuildCandidateAxes(preparation, chain) } } : chain);
@@ -200,6 +199,8 @@ internal static class DimensionPlan
     private static (PlanKey Key, int Labels, ConflictReport Conflicts, ChainFact[] Facts, int FullLayouts, (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout) ForecastFixed(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, IReadOnlyList<PlanEvaluation.Chain> depthBaseline)
     {
         List<Chain> chains = PrepareChains(context, perimeterLines, roomLines, candidates: false);
+        int[] order = DimensionAnalysis.PlacementOrder([.. chains.Select(static chain => chain.Prepared.Fact)]);
+        chains = [.. order.Select(index => chains[index])];
         var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), context.TextLayout.GetPreparation(document).Forecast, depthBaseline, context.Scoring.TraceIds) { CaptureLayout = true };
         int[] all = [.. Enumerable.Range(0, chains.Count)];
         PlanKey key = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
@@ -244,37 +245,15 @@ internal static class DimensionPlan
         }
     }
 
-    private static List<DimLine> ApplyAxisShifts(List<DimLine> lines, Dictionary<int, double> moved, IReadOnlyList<PlanWallAxes.Axis> walls) =>
+    private static List<DimLine> ApplyAxisShifts(List<DimLine> lines, Dictionary<int, double> moved, DimLineContext scoring) =>
         [.. lines.Select(line => moved.TryGetValue(line.TraceId, out double shiftMm)
-            ? (line with
+            ? scoring.WithWallAxisGap(line with
             {
                 PerpOffset = line.PerpOffset + UnitManager.MmToFoot(shiftMm),
-            }).WithWallAxisGap(walls)
+            })
             : line)];
 
-    private static XyBox BuildCandidateZone(Chain chain, double widthMm)
-    {
-        ChainFact fact = chain.Prepared.Fact;
-        double depthMm = chain.Prepared.RowPitchMm;
-        return PlanGroups.CreateZone(fact.Dx, fact.Dy, fact.AlongMinMm - widthMm, fact.AlongMaxMm + widthMm, chain.Prepared.AxesMm.Min() - depthMm, chain.Prepared.AxesMm.Max() + depthMm);
-    }
-
     private static double[] BuildCandidateAxes(TextLayoutPreparation<ElementId> preparation, Chain chain)
-    {
-        return PlanAxisPositions.BuildAxes(chain.Prepared.Fact.PerpMm, chain.Prepared.Sign, DimensionThresholds.PlanAxisRows, Allowed);
-
-        bool Allowed(double shiftMm)
-        {
-            if (GetAxisRejectionReason(preparation, chain, shiftMm) is not string why)
-            {
-                return true;
-            }
-            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis +{FormatNumber(shiftMm)} mm: {why}");
-            return false;
-        }
-    }
-
-    private static string? GetAxisRejectionReason(TextLayoutPreparation<ElementId> preparation, Chain chain, double shiftMm)
     {
         ChainFact fact = chain.Prepared.Fact;
         DimLine line = chain.Line;
@@ -282,50 +261,70 @@ internal static class DimensionPlan
         int baseHits = CountAxisObstacleHits(chain, p0);
         ElementId? baseRoom = line.IsPerimeter ? null : preparation.FindRoomAt(GetAxisMidpoint(fact, p0));
         bool baseInRooms = baseRoom is not null && line.Rooms.Any(room => room.Id == baseRoom);
+        PlanWallAxes.Axis[]? filteredObstacles = null;
+        DimLine[]? filteredLines = null;
+        double sign = chain.Prepared.Sign;
         double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(line.ShiftNormal.X, line.ShiftNormal.Y) + chain.Prepared.RowPitchMm / 2;
+        int? initialDepthMm = null;
+        return PlanAxisPositions.BuildAxes(p0, sign, DimensionThresholds.PlanAxisRows, Allowed);
 
-        if (!PlanAxisPositions.IsAllowedShift(shiftMm))
+        bool Allowed(double shiftMm)
         {
-            return "shift - outside forward 250 mm steps";
+            if (GetAxisRejectionReason(line, sign, frontMinMm, ref initialDepthMm, shiftMm) is not string why)
+            {
+                return true;
+            }
+            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis +{FormatNumber(shiftMm)} mm: {why}");
+            return false;
         }
 
-        double p = p0 + (chain.Prepared.Sign * shiftMm);
-        foreach (WitnessFact witness in fact.Witnesses)
+        string? GetAxisRejectionReason(DimLine probe, double sign, double frontMinMm, ref int? initialDepthMm, double shiftMm)
         {
-            if (GetWitnessSide(witness, p) != GetWitnessSide(witness, p0))
+            if (!PlanAxisPositions.IsAllowedShift(shiftMm))
             {
-                double edge = new[] { witness.PerpMinMm, witness.PerpMaxMm }.First(bound => (bound - p0) * (bound - p) <= 0);
-                double exitMm = Math.Abs(p - edge);
-                if (exitMm > DimensionThresholds.CrossesToleranceMm)
+                return "shift - outside forward 250 mm steps";
+            }
+
+            double p = p0 + (sign * shiftMm);
+            foreach (WitnessFact witness in fact.Witnesses)
+            {
+                if (GetWitnessSide(witness, p) != GetWitnessSide(witness, p0))
                 {
-                    return $"crosses - face {witness.HostId}@{FormatNumber(witness.AlongMm)}, exit {FormatNumber(exitMm)} mm";
+                    double edge = new[] { witness.PerpMinMm, witness.PerpMaxMm }.First(bound => (bound - p0) * (bound - p) <= 0);
+                    double exitMm = Math.Abs(p - edge);
+                    if (exitMm > DimensionThresholds.CrossesToleranceMm)
+                    {
+                        return $"crosses - face {witness.HostId}@{FormatNumber(witness.AlongMm)}, exit {FormatNumber(exitMm)} mm";
+                    }
                 }
             }
-        }
 
-        if (CountAxisObstacleHits(chain, p) is var hits && hits > baseHits)
-        {
-            return $"body - obstacles {hits} > {baseHits}";
-        }
+            if (CountAxisObstacleHits(chain, p) is var hits && hits > baseHits)
+            {
+                return $"body - obstacles {hits} > {baseHits}";
+            }
 
-        int initialDepthMm = PlanWallAxes.MeasureShiftDepthMm(line, chain.Obstacles, chain.DimensionLines);
-        if (initialDepthMm != int.MaxValue && shiftMm >= initialDepthMm)
-        {
-            return "obstacle - shift crosses mean depth";
-        }
+            filteredObstacles ??= [.. chain.Obstacles.Where(wall => PlanEvaluation.IsRelevantObstacle(probe, wall))];
+            filteredLines ??= [.. chain.DimensionLines.Where(other => !ReferenceEquals(probe, other) && (probe.TraceId <= 0 || probe.TraceId != other.TraceId) && PlanEvaluation.IsRelevantObstacle(probe, PlanWallAxes.ToAxis(other)))];
+            int startDepthMm = initialDepthMm ??= PlanWallAxes.MeasureShiftDepthMm(probe, filteredObstacles, filteredLines);
+            if (startDepthMm != int.MaxValue && shiftMm >= startDepthMm)
+            {
+                return "obstacle - shift crosses mean depth";
+            }
 
-        int depthMm = PlanWallAxes.MeasureShiftDepthMm(line, chain.Obstacles, chain.DimensionLines, shiftMm);
-        if (depthMm != int.MaxValue && depthMm < frontMinMm)
-        {
-            return $"obstacle - gap {FormatNumber(depthMm)} mm, need {FormatNumber(frontMinMm)} mm";
-        }
+            int depthMm = PlanWallAxes.MeasureShiftDepthMm(probe, filteredObstacles, filteredLines, shiftMm);
+            if (depthMm != int.MaxValue && depthMm < frontMinMm)
+            {
+                return $"obstacle - gap {FormatNumber(depthMm)} mm, need {FormatNumber(frontMinMm)} mm";
+            }
 
-        if (line.IsPerimeter && !PlanWallAxes.AreAllWallAxesWithinLimit(line.WallAxes ?? [], line.PerpOffset + UnitManager.MmToFoot(shiftMm)))
-        {
-            return "wall - beyond perimeter wall axes";
-        }
+            if (probe.IsPerimeter && !PlanWallAxes.AreAllWallAxesWithinLimit(probe.WallAxes ?? [], probe.PerpOffset + UnitManager.MmToFoot(shiftMm)))
+            {
+                return "wall - beyond perimeter wall axes";
+            }
 
-        return baseInRooms && preparation.FindRoomAt(GetAxisMidpoint(fact, p)) is var room && !line.Rooms.Any(r => r.Id == room) ? "room" : null;
+            return baseInRooms && preparation.FindRoomAt(GetAxisMidpoint(fact, p)) is var room && !probe.Rooms.Any(r => r.Id == room) ? "room" : null;
+        }
     }
 
     private static int GetWitnessSide(WitnessFact witness, double perpMm) => Math.Sign((perpMm - witness.PerpMinMm) * (perpMm - witness.PerpMaxMm));
@@ -352,7 +351,7 @@ internal static class DimensionPlan
     }
 
 
-    internal static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
+    internal static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} R{key.R} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
 
     private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 

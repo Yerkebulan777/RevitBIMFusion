@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Models;
 
 internal readonly record struct FaceKey(long HostId, double X, double Y, double Z);
 
-internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq, XYZ Center)
+internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq)
 {
     public double ShapeComplexity { get; init; }
 }
@@ -27,6 +27,9 @@ internal sealed record DimLine(
 
     public string WeightWhy { get; init; } = string.Empty;
 
+    // Вес и причина каждого элемента списка (голоса): пишутся при создании и склейках, дополняются при пересчёте.
+    internal IReadOnlyDictionary<long, BoundaryWeightVote> ElementWeights { get; init; } = _emptyVotes;
+
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
     public int WallAxisGapMm { get; init; }
@@ -41,22 +44,19 @@ internal sealed record DimLine(
 
     internal int DuplicateFaces { get; init; }
 
-    internal int ReferenceFaceCount { get; init; }
-
     internal IReadOnlyList<int> DuplicateWith { get; init; } = [];
 
     internal IReadOnlyList<string> CrossingFaceReferences { get; init; } = [];
     internal IReadOnlyList<string> CornerFaceReferences { get; init; } = [];
 
-    internal bool AllFacesDuplicated => DuplicateFaces > 0 && DuplicateFaces == ReferenceFaceCount;
-
     internal DimLineScore? Score { get; init; }
 
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
 
-    internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
+    // Элемент и вес каждой грани из ReferenceAlongFt в том же порядке; пусто, если неизвестны.
+    internal IReadOnlyList<FaceDuplicates.Owner> ReferenceOwners { get; init; } = [];
 
-    internal PairTextPacking.Result? TextPacking { get; init; }
+    internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
     internal string? Oppose { get; init; }
 
@@ -64,13 +64,14 @@ internal sealed record DimLine(
 
     internal double Length => AlongMax - AlongMin;
 
-    internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible
-        && UnitManager.FootToWholeMm(Length) >= Weight.GetMinLengthMm(DimLineLogText.IsCardinal(Direction));
+    public XYZ CenterPoint => (Direction * ((AlongMin + AlongMax) / 2.0)) + (ShiftNormal * PerpOffset);
 
-    internal double? CalculateMeanIsoperimetricAreaFtSq()
-        => Rooms.Count == 0 ? null : Rooms.Average(static room => room.IsoperimetricAreaFtSq);
+    internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible
+        && UnitManager.FootToWholeMm(Length) >= Weight.GetMinLengthMm();
 
     internal bool IsPerimeter => Rooms.Count == 0;
+
+    internal IReadOnlyList<RoomLineCornerJoin.AxisSpan> RoomlessSpans { get; init; } = [];
 
     internal IReadOnlyList<RoomRef> EnteredRooms { get; init; } = [];
 
@@ -80,11 +81,13 @@ internal sealed record DimLine(
 
     internal bool PerpendicularOnly { get; init; }
 
-    internal IReadOnlyList<long> StrippedIds { get; init; } = [];
+    internal int ShiftScore => ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y);
 
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
+
+    private static readonly IReadOnlyDictionary<long, BoundaryWeightVote> _emptyVotes = new Dictionary<long, BoundaryWeightVote>();
 
     internal HashSet<ElementId> BoundaryElementIds
         => [.. OwnBoundaryElementIds
@@ -94,13 +97,17 @@ internal sealed record DimLine(
     internal HashSet<long> BoundaryRawIds
         => [.. OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw), .. Adopted.Keys];
 
+    // Вес линии: голосование всех элементов списка, везде одинаково (Docs/AutoDimension-Model.md, «Вес грани»).
     internal DimLine WithBoundaryWeight(View view)
     {
-        var known = new HashSet<long>(OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
-        BoundaryWeightSelection? selection = IsPerimeter ? null : new(Weight, HostId, WeightWhy);
-        foreach (long raw in Adopted.Keys)
+        var votes = new Dictionary<long, BoundaryWeightVote>(ElementWeights.Count);
+        foreach (KeyValuePair<long, BoundaryWeightVote> pair in ElementWeights)
         {
-            if (!known.Add(raw))
+            votes.Add(pair.Key, pair.Value);
+        }
+        foreach (long raw in BoundaryRawIds)
+        {
+            if (votes.ContainsKey(raw))
             {
                 continue;
             }
@@ -112,13 +119,14 @@ internal sealed record DimLine(
             }
 
             (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWeightWithReason(element, view);
-            var candidate = new BoundaryWeightSelection(weight, raw, reason);
-            selection = BoundaryWeightSelection.ChoosePreferredBoundary(selection, candidate, HostId);
+            votes[raw] = new BoundaryWeightVote(weight, reason);
         }
 
-        return selection is not { } selected || (Weight == selected.Weight && HostId == selected.HostId && WeightWhy == selected.Why)
+        (BoundaryWeight Weight, long HostId, string Why)? elected = BoundaryWeightExtensions.ElectLineWeight(votes, HostId);
+        return elected is not { } selected || (selected.Weight == Weight && selected.HostId == HostId
+                && selected.Why == WeightWhy && votes.Count == ElementWeights.Count)
             ? this
-            : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why };
+            : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why, ElementWeights = votes };
     }
 
     internal RoomLineCornerJoin.AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
@@ -126,6 +134,11 @@ internal sealed record DimLine(
     internal (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(DimLine frame)
         => SegmentMergePredicate.ProjectInto(
             frame.Direction, frame.ShiftNormal, Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
+
+    // Face positions given from this line's start (mm), re-expressed along another direction (mm).
+    internal double[] ProjectFacePositionsMm(double[] fromStartMm, XYZ axis)
+        => [.. fromStartMm.Select(mm => UnitManager.FootToMm(
+            ((Direction * (AlongMin + UnitManager.MmToFoot(mm))) + (ShiftNormal * PerpOffset)).DotProduct(axis)))];
 
     internal bool HasOpposingShift(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
@@ -140,27 +153,17 @@ internal sealed record DimLine(
         return this with { WallAxes = axis is double value ? [value] : [] };
     }
 
-    internal DimLine WithWallAxisGap(IReadOnlyList<PlanWallAxes.Axis> walls)
-    {
-        int gapMm = PlanWallAxes.MeasureMeanAxisGapMm(Span, walls);
-        return this with
-        {
-            WallAxisGapMm = gapMm,
-            ScoreGapMm = gapMm,
-        };
-    }
-
     internal DimLine KeepBoundaryIds(Func<long, bool> keep)
     {
         ElementId[] ownKept = [.. OwnBoundaryElementIds.Where(id => keep(ElementIdHelper.GetRaw(id)))];
         var adopted = Adopted.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
-        if (ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count)
+        var votes = ElementWeights.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+        if (ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count && votes.Count == ElementWeights.Count)
         {
             return this;
         }
 
-        long[] removed = [.. OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw).Concat(Adopted.Keys).Where(raw => !keep(raw))];
-        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, StrippedIds = [.. StrippedIds.Union(removed)] };
+        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, ElementWeights = votes };
     }
 
     internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)
@@ -194,6 +197,24 @@ internal sealed record DimLine(
         return adopted is null ? this : this with { Adopted = adopted };
     }
 
+    // The ids come with the donor's votes; on a conflict the receiver's own vote stays.
+    internal DimLine WithAdoptedVotes(IEnumerable<long> ids, DimLine donor, string why)
+    {
+        long[] idList = [.. ids];
+        DimLine adopted = WithAdopted(idList.Select(ElementIdHelper.Create), why);
+        Dictionary<long, BoundaryWeightVote>? votes = null;
+        foreach (long id in idList)
+        {
+            if (donor.ElementWeights.TryGetValue(id, out BoundaryWeightVote vote) && !adopted.ElementWeights.ContainsKey(id))
+            {
+                votes ??= adopted.ElementWeights.ToDictionary(static pair => pair.Key, static pair => pair.Value);
+                votes[id] = vote;
+            }
+        }
+
+        return votes is null ? adopted : adopted with { ElementWeights = votes };
+    }
+
     internal static Dictionary<long, string> UnionAdopted(IReadOnlyList<DimLine> lines)
     {
         var adopted = new Dictionary<long, string>();
@@ -211,20 +232,67 @@ internal sealed record DimLine(
         return adopted;
     }
 
+    internal static Dictionary<long, BoundaryWeightVote> UnionVotes(IReadOnlyList<DimLine> lines)
+    {
+        var votes = new Dictionary<long, BoundaryWeightVote>();
+        foreach (KeyValuePair<long, BoundaryWeightVote> pair in lines.SelectMany(static line => line.ElementWeights))
+        {
+            if (!votes.ContainsKey(pair.Key))
+            {
+                votes.Add(pair.Key, pair.Value);
+            }
+        }
+
+        return votes;
+    }
+
     private static bool IsValidElementId(ElementId id) => ElementIdHelper.GetRaw(id) > 0;
 
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
+    internal IEnumerable<RoomLineCornerJoin.AxisSpan> RetainedRoomlessSpans()
+    {
+        if (IsPerimeter)
+        {
+            yield return Span;
+            yield break;
+        }
+
+        foreach (RoomLineCornerJoin.AxisSpan span in RoomlessSpans)
+        {
+            (double min, double max, _) = SegmentMergePredicate.ProjectInto(
+                Direction, ShiftNormal, span.Direction, span.ShiftNormal, span.AlongMin, span.AlongMax, span.PerpOffset);
+            min = Math.Max(min, AlongMin);
+            max = Math.Min(max, AlongMax);
+            if (min < max)
+            {
+                yield return Span with { AlongMin = min, AlongMax = max };
+            }
+        }
+    }
+
+    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount, bool forMerge = false)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
+        double lengthMm = UnitManager.FootToWholeMm(Length);
+        DimLineScore shares = forMerge
+            ? DimLineScore.CalculateForMerge(ScoreGapMm, alongMm.Count, lengthMm)
+            : DimLineScore.Calculate(
+                ScoreGapMm,
+                [.. scored.Select(static room => room.IsoperimetricAreaFtSq)],
+                DimensionReferenceDensity.MeasureSpacing(alongMm),
+                alongMm.Count,
+                lengthMm,
+                RetainedRoomlessSpans().Any());
         // shortcut: Crowding and LineCrossings from the last DimLineCrowding.Apply are kept, not re-measured; Apply again after the line set changes.
-        var score = DimLineScore.Calculate(
-            ScoreGapMm,
-            scored.Count == 0 ? null : scored.Average(static room => room.IsoperimetricAreaFtSq),
-            scored.Count == 0 ? DimLineScore.Neutral : scored.Average(room => DimLineScore.CalculateCenterShare(CalculateCenterGapMm(room.Center))),
-            DimensionReferenceDensity.MeasureSpacing(alongMm)) with { CollisionCount = collisionCount, OwnWall = OwnWall, Crowding = Score?.Crowding ?? 0, LineCrossings = Score?.LineCrossings ?? 0 };
+        var score = shares with
+        {
+            CollisionCount = collisionCount,
+            OwnWall = OwnWall,
+            Crowding = forMerge ? 0 : Score?.Crowding ?? 0,
+            LineCrossings = Score?.LineCrossings ?? 0,
+        };
         return this with { Score = score };
     }
 
@@ -235,12 +303,17 @@ internal sealed record DimLine(
         => DistinctRooms(left.EnteredRooms.Concat(right.EnteredRooms));
 
     internal static int CompareShiftDirection(DimLine line, DimLine sibling)
-        => CompareShiftDirection(line.ShiftNormal, sibling.ShiftNormal);
+        => sibling.ShiftScore.CompareTo(line.ShiftScore);
 
     internal static int CompareShiftDirection(XYZ line, XYZ sibling)
     {
-        double difference = (sibling.Y - sibling.X) - (line.Y - line.X);
-        return Math.Abs(difference) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(difference);
+        return ShiftDirectionScore(sibling.X, sibling.Y).CompareTo(ShiftDirectionScore(line.X, line.Y));
+    }
+
+    internal static int ShiftDirectionScore(double x, double y)
+    {
+        double value = y - x;
+        return Math.Abs(value) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(value);
     }
 
     private static List<RoomRef> DistinctRooms(IEnumerable<RoomRef> rooms)
@@ -248,8 +321,6 @@ internal sealed record DimLine(
         var seen = new HashSet<long>();
         return [.. rooms.Where(room => seen.Add(ElementIdHelper.GetRaw(room.Id)))];
     }
-
-    private double CalculateCenterGapMm(XYZ center) => UnitManager.FootToWholeMm(Math.Abs(center.DotProduct(ShiftNormal) - PerpOffset));
 
     internal Line? TryToLine(double cutZ, double minLength)
     {

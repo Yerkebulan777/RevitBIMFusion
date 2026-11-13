@@ -63,7 +63,7 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
-    public void RoomlessGroupHalvesAndLonePrefersNearerChainEnd()
+    public void RoomlessGroupHalvesLeaveCenterAndLoneHeadsTowardLineCenter()
     {
         LayoutLabel[] chain =
         [
@@ -81,7 +81,20 @@ public sealed class LabelClassifierTests
         Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
         Assert.Equal(AlongDirection.Negative, roles[2].Preferred);
         Assert.Equal(AlongDirection.Positive, roles[3].Preferred);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[7]);
+        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative), roles[7]);
+    }
+
+    [Fact]
+    public void LoneShortRaisesTowardLongerNeighborNotRoomSide()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, sequence: 0, length: 10),
+            Label(1, sequence: 1, length: 1) with { RoomAlong = AlongDirection.Positive },
+            Label(2, sequence: 2, length: 5),
+            Label(3, sequence: 3, length: 10),
+        ];
+        Assert.Equal(AlongDirection.Negative, LabelClassifier.ClassifyLabels(chain)[1].Preferred);
     }
 
     [Theory]

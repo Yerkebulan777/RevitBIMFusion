@@ -47,9 +47,10 @@ public sealed class DimensionCopyTextPositionTests
     }
 
     [Theory]
-    [InlineData(149, 0)]
-    [InlineData(151, -1)]
-    public void FaceMatchingUsesOneHundredFiftyMillimetreTolerance(double shiftMm, int expected)
+    [InlineData(44, 0)]
+    [InlineData(45, 0)]
+    [InlineData(46, -1)]
+    public void FaceMatchingUsesFortyFiveMillimetreTolerance(double shiftMm, int expected)
     {
         var source = new CopyWitness(1, false, 0, 0, 1);
         var face = new CopyFacePlan(2, UnitManager.MmToFoot(shiftMm), -1, 1);

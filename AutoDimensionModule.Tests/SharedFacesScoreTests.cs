@@ -11,12 +11,12 @@ namespace AutoDimensionModule.Tests;
 public sealed class SharedFacesScoreTests
 {
     [Theory]
-    [InlineData(4, 4, 2, "0.5")]
-    [InlineData(4, 6, 2, "0.5")]
+    [InlineData(4, 4, 2, "0")]
+    [InlineData(4, 6, 2, "0")]
     [InlineData(2, 6, 2, "1")]
     [InlineData(6, 2, 2, "1")]
     [InlineData(4, 4, 4, "1")]
-    [InlineData(4, 4, 0, "0")]
+    [InlineData(4, 4, 0, "-1")]
     [InlineData(0, 4, 0, "0")]
     [InlineData(4, 0, 0, "0")]
     [InlineData(0, 0, 0, "0")]
@@ -50,8 +50,8 @@ public sealed class SharedFacesScoreTests
     {
         FaceKey[] left = [new(1, 2, 3, 4)];
         Assert.Equal(1, DimPairScore.SharedFacesShare(left, [new(1, 2, 3, 4)]));
-        Assert.Equal(0, DimPairScore.SharedFacesShare(left, [new(2, 2, 3, 4)]));
-        Assert.Equal(0, DimPairScore.SharedFacesShare(left, [new(1, 5, 3, 4)]));
+        Assert.Equal(-1, DimPairScore.SharedFacesShare(left, [new(2, 2, 3, 4)]));
+        Assert.Equal(-1, DimPairScore.SharedFacesShare(left, [new(1, 5, 3, 4)]));
     }
 
     private static DimLine Line(int id, IReadOnlyList<FaceKey> faces)

@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
@@ -74,8 +75,8 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
     {
         outsideCut = 0;
         XYZ center = DimensionCopyGeometry.FaceCenter(line, witness);
-        XYZ across = line.Normal * (witness.HalfSpan + tolerances.PositionFt);
-        XYZ along = line.Direction * tolerances.PositionFt;
+        XYZ across = line.Normal * (witness.HalfSpan + tolerances.FaceFt);
+        XYZ along = line.Direction * tolerances.FaceFt;
         XYZ low = center - across - along;
         XYZ high = center + across + along;
         XYZ lowHigh = center - across + along;
@@ -103,7 +104,7 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
                 // Только вертикальная грань, перпендикулярная линии и рассечённая Cut Plane:
                 // верх/низ стены CrossZ не отличает, их отсекает Z-нормаль.
                 if (Math.Abs(face.Normal.Z) > tolerances.AngleSin
-                    || Math.Abs(DimensionCopyGeometry.Cross(face.Normal, line.Direction)) > tolerances.AngleSin)
+                    || Math.Abs(PlanarMath.CrossZ(face.Normal, line.Direction)) > tolerances.AngleSin)
                 {
                     continue;
                 }

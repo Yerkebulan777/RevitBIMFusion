@@ -151,6 +151,8 @@ internal sealed record LabelApplyComponentResult(
 
 internal sealed record LabelViewApplyResult(bool Succeeded, bool Partial, bool AbortTransaction, int UnresolvedCount, string Message, IReadOnlyList<LabelApplyComponentResult> Components);
 
+internal readonly record struct ChainDimensionLine(int ChainId, LabelQuad Frame);
+
 internal readonly record struct LabelObstacle(LabelQuad Frame, string Source);
 
 internal sealed class LabelObstacles
@@ -176,8 +178,14 @@ internal sealed class LabelTrace
     internal int ByOtherChain;
     internal int SwappedWith = -1;
     internal int Rank = -1;
+    // Пробы только в коллизиях текст-текст: стены и колонны очередь подписей не уравнивают.
+    internal int Probes;
+    // Подпись решена соседним текстом или рядом раньше, чем проверен сдвиг своей линии.
+    internal bool LineFirst;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
     internal List<(LabelCandidate Candidate, int Blocker)>? Slots;
+    // Log only: TrySwapColumn rejects (Far = the column partner's slot above, Room = worse room).
+    internal List<(LabelCandidate Candidate, int Blocker, bool Far, bool Room)>? SwapRejected;
 
     internal int RejectedCount => ByObstacle + ByPlaced;
 
@@ -196,6 +204,7 @@ internal sealed class LabelTrace
         else
         {
             ByPlaced++;
+            Probes++;
             ByOtherChain += otherChain ? 1 : 0;
         }
 

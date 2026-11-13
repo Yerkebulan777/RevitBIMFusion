@@ -20,8 +20,6 @@ internal static class DimLineLogText
             + " " + along + "/" + FormatFeetAsWholeMm(perpOffset);
     }
 
-    internal static bool IsCardinal(XYZ vector) => GetCardinalDirectionIndex(vector) >= 0;
-
     private static string FormatDirection(XYZ vector, string plusX, string minusX, string plusY, string minusY)
         => GetCardinalDirectionIndex(vector) switch
         {

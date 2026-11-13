@@ -6,16 +6,45 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelSlotSidePreferenceTests
 {
     [Fact]
-    public void NearOppositeSideBeatsFarOwnSide()
+    public void ColumnGoesBeforeOwnRaisedSlotsOnlyInShiftDirection()
+    {
+        LayoutLabel label = RowShortLabel();
+        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
+        List<LabelCandidate> own = [.. LabelCandidates.BuildCandidates(label, role)];
+        LabelCandidate locked = own.First(c => c.Side > 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
+        LabelCandidate toward = LabelCandidates.CreateColumnCandidate(label, locked, 2);
+        LabelCandidate against = LabelCandidates.CreateColumnCandidate(label, locked with { AlongShift = -locked.AlongShift }, 2);
+
+        List<LabelCandidate> order = [.. LabelBatchLayout.PrioritizeInRoomCandidates([against, toward], own, AlongDirection.Positive)];
+
+        Assert.Equal(toward, order[0]);
+        Assert.True(order.IndexOf(against) > order.IndexOf(locked));
+    }
+
+    [Fact]
+    public void PreferredDirectionRowsComeBeforeReverseDirectionAndNextRow()
+    {
+        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(RowShortLabel(), role);
+        int Index(int row, bool preferred) => slots.ToList().FindIndex(c => c.Row == row && c.Step == 1 && c.Side > 0 && (c.AlongShift > 0) == preferred);
+
+        // Row by row: each row preferred direction first, then the reverse one.
+        Assert.True(Index(1, preferred: true) < Index(1, preferred: false));
+        Assert.True(Index(1, preferred: false) < Index(2, preferred: true));
+        Assert.True(Index(2, preferred: false) < Index(3, preferred: true));
+    }
+
+    [Fact]
+    public void OppositeSideComesAfterAllOwnSideRows()
     {
         LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         List<LabelCandidate> slots = [.. LabelCandidates.BuildCandidates(label, role)];
 
-        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
+        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == LabelLayoutConfig.MaxStandaloneRows && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift < 0);
         LabelCandidate oppositeNear = slots.First(c => c.Side < 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
-        Assert.True(LabelCandidates.ComparePreference(oppositeNear, ownFar) < 0);
-        Assert.True(slots.IndexOf(oppositeNear) < slots.IndexOf(ownFar));
+        Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeNear) < 0);
+        Assert.True(slots.IndexOf(ownFar) < slots.IndexOf(oppositeNear));
     }
 
     [Fact]
@@ -43,21 +72,21 @@ public sealed class LabelSlotSidePreferenceTests
     }
 
     [Fact]
-    public void OwnFarStepBeatsOppositeNearStepInFartherRow()
+    public void OwnFarStepBeatsOppositeLastRowInFartherRing()
     {
         LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
-        LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxRows && c.Step == 1 && c.AlongShift > 0);
+        LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxStandaloneRows && c.Step == LabelLayoutConfig.MaxAlongSteps - 1 && c.AlongShift > 0);
         Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeHigh) < 0);
     }
 
     [Fact]
     public void NearOutsideBeatsLastStepInside()
     {
-        LayoutLabel label = RowShortLabel() with { StaysInRoom = point => Math.Abs(point.X) > 2.75 };
+        LayoutLabel label = RowShortLabel() with { StaysInRoom = point => Math.Abs(point.X) > 4 };
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
@@ -82,7 +111,8 @@ public sealed class LabelSlotSidePreferenceTests
         Assert.Equal(1, preferredOutside.OutOfRoom);
         Assert.Equal(0, otherInside.OutOfRoom);
         Assert.Equal(preferredOutside.Reach, otherInside.Reach);
-        Assert.Equal(segmentCenterOutsideRoom, LabelCandidates.ComparePreference(preferredOutside, otherInside) < 0);
+        // The shift direction always outranks the room: the reverse across shift comes last.
+        Assert.True(LabelCandidates.ComparePreference(preferredOutside, otherInside) < 0);
     }
 
     [Theory]

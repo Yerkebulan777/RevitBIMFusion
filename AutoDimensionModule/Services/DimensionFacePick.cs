@@ -1,3 +1,5 @@
+using AutoDimensionModule.Models;
+
 namespace AutoDimensionModule.Services;
 
 internal readonly record struct DimensionFacePick(
@@ -5,7 +7,8 @@ internal readonly record struct DimensionFacePick(
     double FaceLength,
     double Along,
     long HostId = 0,
-    bool IsGrid = false)
+    bool IsGrid = false,
+    BoundaryWeight Weight = BoundaryWeight.Auxiliary)
 {
     internal static IReadOnlyList<int> SelectUsableFaces(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null, bool[]? protectedFaces = null)
     {
@@ -98,15 +101,7 @@ internal readonly record struct DimensionFacePick(
     private static bool IsEndFace(DimensionFacePick face, double maxGap) =>
         face.FaceLength <= face.Thickness + maxGap;
 
-    private static bool HasHigherPriority(DimensionFacePick left, DimensionFacePick right)
-    {
-        if (left.IsGrid != right.IsGrid)
-        {
-            return !left.IsGrid;
-        }
-
-        return left.Thickness != right.Thickness
-            ? left.Thickness < right.Thickness
-            : left.FaceLength >= right.FaceLength;
-    }
+    // Сначала вес (меньше — важнее; ось Grid = Auxiliary), затем длиннее грань.
+    private static bool HasHigherPriority(DimensionFacePick left, DimensionFacePick right) =>
+        left.Weight != right.Weight ? left.Weight < right.Weight : left.FaceLength >= right.FaceLength;
 }

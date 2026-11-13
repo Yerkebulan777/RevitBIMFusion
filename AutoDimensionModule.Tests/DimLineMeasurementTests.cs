@@ -51,6 +51,8 @@ public sealed class DimLineMeasurementTests
         DimLine measured = counter.MeasureAndScoreLine(line);
 
         Assert.Collection(measured.ReferenceAlongFt, value => Assert.Equal(12, value, 10), value => Assert.Equal(12.1, value, 10));
+        // Владельцы граней сортируются вместе с позициями.
+        Assert.Equal([1L, 2L], measured.ReferenceOwners.Select(static owner => owner.HostId));
         Assert.Equal(30, measured.Score!.Value.DensityStepMm);
         Assert.Equal(1, measured.Score.Value.CrowdedCount);
         Assert.Contains(measured.ReferenceFaces, face => face.HostId == 1 && Math.Abs(face.Z - 4) < 1e-10);
@@ -84,7 +86,8 @@ public sealed class DimLineMeasurementTests
         Assert.Contains(new FaceKey(42, 12, 8, 4), measured.ReferenceFaces);
         Assert.Contains(new FaceKey(42, 12.5, 7, 4), measured.ReferenceFaces);
         Assert.DoesNotContain(measured.ReferenceFaces, face => face.HostId == 99);
-        Assert.Equal(0, measured.Score!.Value.DensityStepMm);
+        // Four zero dimensions are under 30 mm and ignored; the two of 152 mm form the short row: 304 / 2.
+        Assert.Equal(152, measured.Score!.Value.DensityStepMm, 9);
     }
 
     [Fact]
@@ -95,7 +98,7 @@ public sealed class DimLineMeasurementTests
         DimLine measured = counter.MeasureAndScoreLine(Line());
 
         Assert.Equal(6, measured.Score!.Value.CollisionCount);
-        Assert.Equal(-0.25, measured.Score.Value.Collision, 10);
+        Assert.Equal(-0.2, measured.Score.Value.Collision, 10);
     }
 
     [Fact]
@@ -139,7 +142,6 @@ public sealed class DimLineMeasurementTests
 
         DimLine measured = context.PrepareAndScoreLine(line);
 
-        Assert.Contains(1, measured.StrippedIds);
         Assert.Equal(new FaceKey(2, 2, 0, 0), Assert.Single(measured.ReferenceFaces));
         Assert.Equal([2.0], measured.ReferenceAlongFt);
     }
@@ -162,8 +164,8 @@ public sealed class DimLineMeasurementTests
         usage.Add(left.ReferenceFaces);
         usage.Add(right.ReferenceFaces);
 
-        Assert.Equal(0.5, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
-        Assert.Equal(0.5, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
+        Assert.Equal(0, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
+        Assert.Equal(0, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
         usage.Remove(right.ReferenceFaces);
         Assert.Equal(1, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
     }

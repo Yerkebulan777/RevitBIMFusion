@@ -81,7 +81,8 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     public void ConstrainedOrderMatchesExhaustiveReference()
     {
         var random = new Random(7319);
-        LayoutLabel[] labels = Enumerable.Range(0, 40).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, true)).ToArray();
+        // Короткие: длинный текст при коллизии на линии двигает соседа, а эталон берёт первое свободное место.
+        LayoutLabel[] labels = Enumerable.Range(0, 40).Select(i => Label(i, random.Next(25) * 3, random.Next(8) * 5, false)).ToArray();
         IReadOnlyList<XyBox> walls = Enumerable.Range(0, 15).Select(_ =>
         {
             double x = random.Next(25) * 3;
@@ -90,6 +91,9 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
         }).ToArray();
         Assert.All(LabelClassifier.ClassifyLabels(labels), role => Assert.Equal(-1, role.GroupPartnerIndex));
         Assert.Equal(Reference(labels, walls), Run(labels, walls).Placements);
+        LabelLayoutResult fits = Run([.. labels.Select(static label => label with { Length = 10 })], walls);
+        Assert.Equal(0, fits.UnresolvedCount);
+        LabelLayoutTestKit.AssertClear(fits);
     }
 
     private static LabelCandidate?[] Reference(LayoutLabel[] labels, IReadOnlyList<XyBox> walls)

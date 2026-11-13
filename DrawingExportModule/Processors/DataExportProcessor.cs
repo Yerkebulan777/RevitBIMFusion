@@ -22,7 +22,7 @@ public sealed class DataExportProcessor(ILogger<DataExportProcessor> logger) : I
         fopExporter.Export(uidoc.Document, uidoc.Document.Application, fopPath);
         try
         {
-            exporter.Export(uidoc.Document, outputPath);
+            exporter.Export(uidoc.Document, $"{request.RevitFileName}.rvt", outputPath);
         }
         catch
         {

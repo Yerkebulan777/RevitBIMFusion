@@ -45,7 +45,7 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Description => DimensionSettingsCatalog.GetStage(Step).Description;
 
-    public bool CanToggleExecution => Step is DimStep.CrossMerge or DimStep.DupRef or DimStep.Dimensions or DimStep.Planning;
+    public bool CanToggleExecution => Step is DimStep.CrossMerge or DimStep.Extend or DimStep.DupRef or DimStep.Dimensions or DimStep.Planning;
 
     public string ExecutionTip => CanToggleExecution ? "Выполнять этап" : "Выполнение управляется группой этапов";
 
@@ -148,7 +148,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
     {
         get
         {
-            int nearest = 2;
+            int nearest = Default <= Info.Min ? 0 : 2;
             double differenceFromDefault = Value - Default;
             double nearestDistance = Math.Abs(differenceFromDefault);
             for (int i = 0; i < SliderValues.Count; i++)
@@ -218,6 +218,17 @@ public sealed class ThresholdRow : INotifyPropertyChanged
 
     private double[] CreateSliderValues()
     {
+        if (Default <= Info.Min)
+        {
+            double span = Info.Max - Info.Min;
+            double minLimit = double.IsPositiveInfinity(span) ? Math.Max(1, Math.Abs(Default)) / 3 : span / 5;
+            double minRounding = GetSliderRounding(minLimit);
+            double minIntervals = minLimit / minRounding;
+            double minWholeIntervals = Math.Max(1, Math.Floor(minIntervals));
+            double minStep = minWholeIntervals * minRounding;
+            return [Default, Default + minStep, Default + 2 * minStep, Default + 3 * minStep, Default + 4 * minStep];
+        }
+
         double lowerDistance = Default - Info.Min;
         double upperDistance = Info.Max - Default;
         double boundaryDistance = Math.Min(lowerDistance, upperDistance);

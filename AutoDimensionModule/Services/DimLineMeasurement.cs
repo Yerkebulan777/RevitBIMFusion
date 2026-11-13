@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimLineMeasurement
 {
-    internal readonly record struct Face(XYZ[] Corners, long HostId, WitnessHost Host);
+    internal readonly record struct Face(XYZ[] Corners, long HostId, WitnessHost Host, BoundaryWeight Weight = BoundaryWeight.Invisible);
 
     internal static WitnessFact CreateWitnessFact(XYZ[] points, XYZ along, XYZ normal, long hostId, WitnessHost kind)
     {
@@ -31,17 +31,18 @@ internal static class DimLineMeasurement
             kind);
     }
 
-    internal static DimLine MeasureAndScoreLine(DimLine line, Line? geometry, IReadOnlyList<Face> faces, int collisionCount)
+    internal static DimLine MeasureAndScoreLine(DimLine line, Line? geometry, IReadOnlyList<Face> faces, int collisionCount, bool forMerge = false)
     {
         if (geometry is null)
         {
-            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [], ReferenceFaces = [] };
+            return line.WithScore([], DimLineScore.WorstCollisions, forMerge) with { ReferenceAlongFt = [], ReferenceOwners = [], ReferenceFaces = [] };
         }
 
         XYZ origin = geometry.GetEndPoint(0);
         XYZ direction = geometry.Direction;
         var alongMm = new double[faces.Count];
         var alongFt = new double[faces.Count];
+        var owners = new FaceDuplicates.Owner[faces.Count];
         var keys = new HashSet<FaceKey>();
         for (int i = 0; i < faces.Count; i++)
         {
@@ -49,13 +50,14 @@ internal static class DimLineMeasurement
             double distance = (center - origin).DotProduct(direction);
             alongMm[i] = UnitManager.FootToMm(distance);
             alongFt[i] = center.DotProduct(line.Direction);
+            owners[i] = new(faces[i].HostId, faces[i].Weight);
             if (faces[i].Host != WitnessHost.Grid)
             {
                 keys.Add(new(faces[i].HostId, center.X, center.Y, center.Z));
             }
         }
 
-        Array.Sort(alongFt);
-        return line.WithScore(alongMm, collisionCount) with { ReferenceAlongFt = alongFt, ReferenceFaces = [.. keys] };
+        Array.Sort(alongFt, owners);
+        return line.WithScore(alongMm, collisionCount, forMerge) with { ReferenceAlongFt = alongFt, ReferenceOwners = owners, ReferenceFaces = [.. keys] };
     }
 }

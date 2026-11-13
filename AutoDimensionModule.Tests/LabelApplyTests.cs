@@ -183,6 +183,309 @@ public sealed class LabelApplyTests
         Assert.NotNull(component.Chosen[0]);
     }
 
+    [Fact]
+    public void AppliedPositionsAreConfirmedAfterWritingByKey()
+    {
+        LabelCandidate[] snapshots = [Candidate("c:0", new LabelPoint(0, 0)), Candidate("c:1", new LabelPoint(20, 0))];
+        LabelCandidate[] chosen = [Candidate("c:0", new LabelPoint(0, 2)), Candidate("c:1", new LabelPoint(20, 3))];
+        var plan = new LabelComponentPlan(["c:0", "c:1"], chosen);
+        var result = new LabelLayoutResult(chosen, 0, [plan]);
+        var positions = snapshots.ToDictionary(static candidate => candidate.TextKey, static candidate => candidate.Position);
+        var writes = new List<string>();
+        var reads = new List<int>();
+        LabelViewApplyResult applied = LabelApply.ApplyPlannedPositions([plan], key => snapshots.Single(candidate => candidate.TextKey == key), WritePosition);
+
+        var quality = LabelApply.MeasureAppliedLayout(snapshots, result, applied, ReadPosition, (_, _) => 0);
+
+        Assert.Equal((0, 0, 0), quality);
+        Assert.Equal(["c:0", "c:1"], writes);
+        Assert.Equal([0, 1], reads);
+
+        bool WritePosition(string key, LabelCandidate candidate)
+        {
+            writes.Add(key);
+            positions[key] = candidate.Position;
+            return true;
+        }
+
+        LabelPoint? ReadPosition(int i)
+        {
+            reads.Add(i);
+            return positions[snapshots[i].TextKey];
+        }
+    }
+
+    [Fact]
+    public void EmptySnapshotsDoNotReadOrCountObstacles()
+    {
+        var result = new LabelLayoutResult([], 0);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([], abortTransaction: false);
+
+        var quality = LabelApply.MeasureAppliedLayout([], result, applied,
+            _ => throw new InvalidOperationException("Unexpected read"),
+            (_, _) => throw new InvalidOperationException("Unexpected obstacle query"));
+
+        Assert.Equal((0, 0, 0), quality);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.5)]
+    [InlineData(1)]
+    public void AppliedPositionsWithinToleranceKeepChosenGeometry(double toleranceMultiple)
+    {
+        LabelCandidate snapshot = Candidate("c:0", new LabelPoint(0, -2), hasLeader: false);
+        LabelCandidate chosen = Candidate("c:0", new LabelPoint(0, 0), hasLeader: false);
+        var result = new LabelLayoutResult([chosen], 0, [new LabelComponentPlan(["c:0"], [chosen])]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+        int reads = 0;
+        int queries = 0;
+
+        var quality = LabelApply.MeasureAppliedLayout([snapshot], result, applied, ReadPosition, CountObstacleHits);
+
+        Assert.Equal((0, 0, 0), quality);
+        Assert.Equal(1, reads);
+        Assert.Equal(1, queries);
+
+        LabelPoint? ReadPosition(int _)
+        {
+            reads++;
+            return new LabelPoint(0, toleranceMultiple * LabelLayoutConfig.ApplyTolerance);
+        }
+
+        int CountObstacleHits(int i, LabelCandidate candidate)
+        {
+            queries++;
+            Assert.Equal(0, i);
+            Assert.Same(chosen, candidate);
+            return 0;
+        }
+    }
+
+    [Fact]
+    public void AppliedPositionOutsideToleranceMovesGeometryExceptOrigin()
+    {
+        LabelCandidate chosen = Candidate("c:0", new LabelPoint(0, 0), hasLeader: false) with
+        {
+            Origin = new LabelPoint(7, 8),
+            Elbow = new LabelPoint(3, 4),
+            End = new LabelPoint(5, 6),
+        };
+        var result = new LabelLayoutResult([chosen], 0, [new LabelComponentPlan(["c:0"], [chosen])]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+        var actual = new LabelPoint(0, 2 * LabelLayoutConfig.ApplyTolerance);
+        LabelCandidate? confirmed = null;
+
+        var quality = LabelApply.MeasureAppliedLayout([chosen], result, applied, _ => actual, CountObstacleHits);
+
+        Assert.Equal((1, 0, 0), quality);
+        Assert.Equal(chosen with
+        {
+            Position = actual,
+            Frame = chosen.Frame with { Center = chosen.Frame.Center + actual },
+            Elbow = chosen.Elbow + actual,
+            End = chosen.End + actual,
+        }, confirmed);
+
+        int CountObstacleHits(int _, LabelCandidate candidate)
+        {
+            confirmed = candidate;
+            return 0;
+        }
+    }
+
+    [Fact]
+    public void UnreadPositionDoesNotPreventLaterReadsBeforeObstacleQueries()
+    {
+        LabelCandidate[] chosen = [Candidate("c:0", new LabelPoint(10, 0), hasLeader: false), Candidate("c:1", new LabelPoint(0, 0), hasLeader: false)];
+        var result = new LabelLayoutResult(chosen, 0, [new LabelComponentPlan(["c:0", "c:1"], chosen)]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+        var events = new List<string>();
+
+        var quality = LabelApply.MeasureAppliedLayout(chosen, result, applied, ReadPosition, CountObstacleHits);
+
+        Assert.Equal((1, 0, 1), quality);
+        Assert.Equal(["read:0", "read:1", "obstacle:0", "obstacle:1"], events);
+
+        LabelPoint? ReadPosition(int i)
+        {
+            events.Add("read:" + i);
+            return i == 0 ? null : chosen[i].Position;
+        }
+
+        int CountObstacleHits(int i, LabelCandidate candidate)
+        {
+            events.Add("obstacle:" + i);
+            Assert.Same(chosen[i], candidate);
+            return 0;
+        }
+    }
+
+    [Fact]
+    public void IncompleteComponentConfirmsNeitherTextAndUsesSnapshotForMissingPlacement()
+    {
+        LabelCandidate[] snapshots = [Candidate("c:0", new LabelPoint(0, 0), hasLeader: false), Candidate("c:1", new LabelPoint(10, 0), hasLeader: false)];
+        LabelCandidate chosen = Candidate("c:0", new LabelPoint(0, 2), hasLeader: false);
+        var plan = new LabelComponentPlan(["c:0", "c:1"], [chosen, null]);
+        var result = new LabelLayoutResult([chosen, null], 1, [plan]);
+        LabelViewApplyResult applied = LabelApply.ApplyPlannedPositions([plan], key => snapshots.Single(candidate => candidate.TextKey == key),
+            (_, _) => throw new InvalidOperationException("Incomplete component must not write"));
+        var reads = new List<int>();
+        LabelCandidate[] expected = [chosen, snapshots[1]];
+
+        var quality = LabelApply.MeasureAppliedLayout(snapshots, result, applied, ReadPosition, CountObstacleHits);
+
+        Assert.Equal(LabelApplyStatus.NotApplied, Assert.Single(applied.Components).Status);
+        Assert.Equal(1, applied.UnresolvedCount);
+        Assert.Equal((2, 0, 0), quality);
+        Assert.Equal([0, 1], reads);
+
+        LabelPoint? ReadPosition(int i)
+        {
+            reads.Add(i);
+            return expected[i].Position;
+        }
+
+        int CountObstacleHits(int i, LabelCandidate candidate)
+        {
+            Assert.Same(expected[i], candidate);
+            return 0;
+        }
+    }
+
+    [Theory]
+    [InlineData("abort")]
+    [InlineData("missing")]
+    [InlineData("notApplied")]
+    [InlineData("failure")]
+    public void UnconfirmedComponentsStillReadEveryPosition(string scenario)
+    {
+        LabelCandidate chosen = Candidate("c:0", new LabelPoint(0, 0), hasLeader: false);
+        var result = new LabelLayoutResult([chosen], 0, [new LabelComponentPlan(["c:0"], [chosen])]);
+        LabelApplyStatus status = scenario switch
+        {
+            "notApplied" => LabelApplyStatus.NotApplied,
+            "failure" => LabelApplyStatus.ApplyFailure,
+            _ => LabelApplyStatus.AppliedValidated,
+        };
+        LabelApplyComponentResult[] components = scenario == "missing" ? [] : [new LabelApplyComponentResult(status, false, [])];
+        LabelViewApplyResult applied = LabelApply.SummarizeResults(components, abortTransaction: scenario == "abort");
+        int reads = 0;
+
+        var quality = LabelApply.MeasureAppliedLayout([chosen], result, applied, ReadPosition, CountObstacleHits);
+
+        Assert.Equal((1, 0, 0), quality);
+        Assert.Equal(1, reads);
+
+        LabelPoint? ReadPosition(int _)
+        {
+            reads++;
+            return chosen.Position;
+        }
+
+        int CountObstacleHits(int _, LabelCandidate candidate)
+        {
+            Assert.Same(chosen, candidate);
+            return 0;
+        }
+    }
+
+    [Fact]
+    public void AppliedKeysFollowSnapshotsRatherThanPlanOrderOrChosenKeys()
+    {
+        LabelCandidate[] snapshots = [Candidate("b", new LabelPoint(10, 0), hasLeader: false), Candidate("a", new LabelPoint(0, 0), hasLeader: false)];
+        LabelCandidate[] chosen = [snapshots[0] with { TextKey = "chosen:b" }, snapshots[1] with { TextKey = "chosen:a" }];
+        var result = new LabelLayoutResult(chosen, 0, [new LabelComponentPlan(["a", "b"], [chosen[1], chosen[0]])]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+        var reads = new List<int>();
+
+        var quality = LabelApply.MeasureAppliedLayout(snapshots, result, applied, ReadPosition, (_, _) => 0);
+
+        Assert.Equal((0, 0, 0), quality);
+        Assert.Equal([0, 1], reads);
+
+        LabelPoint? ReadPosition(int i)
+        {
+            reads.Add(i);
+            return chosen[i].Position;
+        }
+    }
+
+    [Fact]
+    public void AppliedKeysAreCaseSensitive()
+    {
+        LabelCandidate snapshot = Candidate("A", new LabelPoint(0, 0), hasLeader: false);
+        LabelCandidate chosen = snapshot with { TextKey = "a" };
+        var result = new LabelLayoutResult([chosen], 0, [new LabelComponentPlan(["a"], [chosen])]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+
+        var quality = LabelApply.MeasureAppliedLayout([snapshot], result, applied, _ => chosen.Position, (_, _) => 0);
+
+        Assert.Equal((1, 0, 0), quality);
+    }
+
+    [Fact]
+    public void ActualPositionCreatesTextConflict()
+    {
+        LabelCandidate[] chosen = [Candidate("c:0", new LabelPoint(0, 0), hasLeader: false), Candidate("c:1", new LabelPoint(10, 0), hasLeader: false)];
+        var result = new LabelLayoutResult(chosen, 0, [new LabelComponentPlan(["c:0", "c:1"], chosen)]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+
+        var quality = LabelApply.MeasureAppliedLayout(chosen, result, applied, _ => chosen[0].Position, (_, _) => 0);
+
+        Assert.Equal((1, 1, 0), quality);
+    }
+
+    [Fact]
+    public void UnreadChosenGeometryStillCountsObstacleHits()
+    {
+        LabelCandidate snapshot = Candidate("c:0", new LabelPoint(0, 0), hasLeader: false);
+        LabelCandidate chosen = Candidate("c:0", new LabelPoint(0, 2), hasLeader: false);
+        var result = new LabelLayoutResult([chosen], 0, [new LabelComponentPlan(["c:0"], [chosen])]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults([new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+
+        var quality = LabelApply.MeasureAppliedLayout([snapshot], result, applied, _ => null, CountObstacleHits);
+
+        Assert.Equal((1, 2, 1), quality);
+
+        int CountObstacleHits(int i, LabelCandidate candidate)
+        {
+            Assert.Equal(0, i);
+            Assert.Same(chosen, candidate);
+            return 2;
+        }
+    }
+
+    [Fact]
+    public void ShortPlacementsAndExtraComponentsKeepSnapshotIndexing()
+    {
+        LabelCandidate[] snapshots = [Candidate("c:0", new LabelPoint(0, 0), hasLeader: false), Candidate("c:1", new LabelPoint(10, 0), hasLeader: false)];
+        var result = new LabelLayoutResult([snapshots[0]], 1, [new LabelComponentPlan(["c:0"], [snapshots[0]])]);
+        LabelViewApplyResult applied = LabelApply.SummarizeResults(
+            [new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, []), new LabelApplyComponentResult(LabelApplyStatus.AppliedValidated, false, [])], abortTransaction: false);
+        var reads = new List<int>();
+        var queries = new List<int>();
+
+        var quality = LabelApply.MeasureAppliedLayout(snapshots, result, applied, ReadPosition, CountObstacleHits);
+
+        Assert.Equal((1, 0, 0), quality);
+        Assert.Equal([0, 1], reads);
+        Assert.Equal([0, 1], queries);
+
+        LabelPoint? ReadPosition(int i)
+        {
+            reads.Add(i);
+            return snapshots[i].Position;
+        }
+
+        int CountObstacleHits(int i, LabelCandidate candidate)
+        {
+            queries.Add(i);
+            Assert.Same(snapshots[i], candidate);
+            return 0;
+        }
+    }
+
     private static LabelCandidate Candidate(string key, LabelPoint position, bool hasLeader = true)
     {
         var frame = new LabelQuad(position, new LabelPoint(1, 0), 1, 0.5);

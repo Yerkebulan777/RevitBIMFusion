@@ -244,7 +244,7 @@ internal static class RoomLineCornerJoin
 
     private static string DescribeGeometry(DimLine line, XYZ start, XYZ end)
         => FormattableString.Invariant($"dir=({line.Direction.X:0.######},{line.Direction.Y:0.######}) ends={FormatPoint(start)}..{FormatPoint(end)} weight={line.Weight}")
-            + FormattableString.Invariant($" min={line.Weight.GetMinLengthMm(DimLineLogText.IsCardinal(line.Direction)):0.######}mm");
+            + FormattableString.Invariant($" min={line.Weight.GetMinLengthMm():0.######}mm");
 
     private static string FormatPoint(XYZ point)
         => FormattableString.Invariant($"({UnitManager.FootToMm(point.X, 6):0.######},{UnitManager.FootToMm(point.Y, 6):0.######})");

@@ -7,7 +7,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildDimensionLines(ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
+    /// <summary>Room and perimeter lines through the room stages (04–09), scored.</summary>
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildBoundaryLines(
+        ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
     {
         if (!settings.RoomsEnabled)
         {
@@ -22,6 +24,13 @@ internal static class RoomBoundaryPipeline
                     [.. settings.GetStepsInGroup(StageGroup.Room)], [.. perimeterLines], context))
             : ([], [.. perimeterLines]);
 
+        return (Score(lines, context), Score(perimeter, context));
+    }
+
+    /// <summary>Plan stages after duplicate selection (Extend on room lines, then CrossMerge), then Id attachment; returns scored lines.</summary>
+    public static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeAcrossPlan(
+        PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, List<DimLine> lines, List<DimLine> perimeter, DimLineContext context)
+    {
         foreach (DimStepState step in settings.GetStepsInGroup(StageGroup.Plan))
         {
             if (!step.Enabled)
@@ -33,6 +42,8 @@ internal static class RoomBoundaryPipeline
                 DimensionSettingsCatalog.GetStage(step.Step).Title,
                 () => step.Step switch
                 {
+                    DimStep.Extend => (RoomLineWallExtender.ExtendLinesToWallsAndGrids(
+                        lines, RoomHoleTargetCollector.CollectGridAxes(context.View, hosts.CutElevation), context), perimeter),
                     DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.MergeAcrossRooms([.. lines, .. perimeter], context)),
                     _ => throw new ArgumentOutOfRangeException(nameof(settings), step, "Шаг не из группы плана."),
                 });
@@ -44,8 +55,10 @@ internal static class RoomBoundaryPipeline
         List<DimLine> roomLines = DimensionRunProfile.MeasureDuration(
             "Faces to lines",
             () => RoomLineDimensionIdCollector.AttachNearbyElementIds(lines, hosts));
-        return ([.. roomLines.Select(context.EnsureScored)], [.. perimeter.Select(context.EnsureScored)]);
+        return (Score(roomLines, context), Score(perimeter, context));
     }
+
+    private static List<DimLine> Score(IEnumerable<DimLine> lines, DimLineContext context) => [.. lines.Select(context.EnsureScored)];
 
     private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
     {

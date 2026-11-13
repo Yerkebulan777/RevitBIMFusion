@@ -27,7 +27,7 @@ public sealed class LabelInteriorShortTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(1, chosen.Step);
-        Assert.Equal(293.75, Math.Abs(UnitManager.FootToMm(chosen.AlongShift)), 6);
+        Assert.Equal(305, Math.Abs(UnitManager.FootToMm(chosen.AlongShift)), 6);
         AssertClear(result);
     }
 
@@ -77,7 +77,7 @@ public sealed class LabelInteriorShortTests
         LayoutLabel[] chain = Chain(4000, 3000);
         LayoutLabel middle = chain[1];
         XyBox staff = LabelCandidates.CreateDefaultCandidate(middle).Box;
-        var blocked = new XyBox(-1.25 * middle.Width, staff.MinY, -0.75 * middle.Width, staff.MaxY);
+        var blocked = new XyBox(-1.5 * middle.Width, staff.MinY, -0.75 * middle.Width, staff.MaxY);
         IReadOnlyList<LabelQuad> empty = [];
 
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, [LabelQuad.FromBox(blocked)], empty]);
@@ -135,7 +135,7 @@ public sealed class LabelInteriorShortTests
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(1, chosen.Row);
         Assert.Equal(1, chosen.Side);
-        Assert.Equal(-direction * 293.75, UnitManager.FootToMm(chosen.AlongShift), 6);
+        Assert.Equal(-direction * 305, UnitManager.FootToMm(chosen.AlongShift), 6);
         Assert.All(obstacles, obstacle => Assert.False(obstacle.Intersects(chosen.Frame)));
         AssertClear(result);
     }

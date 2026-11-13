@@ -109,7 +109,7 @@ public sealed class LabelAlongPreferenceTests
     }
 
     [Fact]
-    public void LoneShortBetweenEqualLongLeavesTheChainCenter()
+    public void LoneShortBetweenEqualLongHeadsTowardTheLineCenter()
     {
         LayoutLabel[] chain =
         [
@@ -119,17 +119,17 @@ public sealed class LabelAlongPreferenceTests
             Label(3, 3, 20, 10),
         ];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        var expectedRole = new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Negative) { LineDirections = AlongDirection.Negative };
+        var expectedRole = new LabelRole(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Positive) { LineDirections = AlongDirection.Positive };
         Assert.Equal(expectedRole, roles[1]);
     }
 
     [Fact]
     public void LoneShortEqualFreeStepsKeepTheLongerSide()
     {
-        LabelCandidate lone = RunLone(new XyBox(9.5, 0.4, 10.5, 0.6), new XyBox(10, 0.4, 11, 0.6));
+        LabelCandidate lone = RunLone(new XyBox(7.5, 0.4, 9, 0.6), new XyBox(11.5, 0.4, 13, 0.6));
         Assert.Equal(0, lone.Row);
         Assert.Equal(4, lone.Step);
-        Assert.Equal(-2.75, lone.AlongShift, 9);
+        Assert.Equal(-4.5, lone.AlongShift, 9);
     }
 
     [Theory]
@@ -152,7 +152,11 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(AlongDirection.Negative, roles[first].AlongPreference);
         Assert.Equal(expected, roles[first + 1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[first + 2].AlongPreference);
-        Assert.All(roles, role => Assert.Equal(0, role.StackGroupId));
+        // Neighbours with one direction stack even with different digit counts (189 over 50).
+        int stacked = groupInFirstHalf ? first : first + 1;
+        Assert.True(roles[stacked].StackGroupId > 0);
+        Assert.Equal(roles[stacked].StackGroupId, roles[stacked + 1].StackGroupId);
+        Assert.Equal(0, roles[groupInFirstHalf ? first + 2 : first].StackGroupId);
     }
 
     [Theory]

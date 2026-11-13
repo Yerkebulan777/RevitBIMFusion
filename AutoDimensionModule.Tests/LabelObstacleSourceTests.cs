@@ -47,4 +47,16 @@ public sealed class LabelObstacleSourceTests
         Assert.Empty(obstacles.Entries);
         Assert.Equal(string.Empty, LabelTrace.DescribeObstacles(default, obstacles.Entries));
     }
+
+    [Fact]
+    public void ReportsIntersectingExistingDimensionLineObstacle()
+    {
+        LabelQuad frame = LabelQuad.FromBox(new XyBox(0, 0, 2, 2));
+        LabelObstacle[] obstacles =
+        [
+            new(LabelQuad.FromBox(new XyBox(0, 0, 1, 1)), "сохранённая размерная линия"),
+        ];
+
+        Assert.Equal("сохранённая размерная линия", LabelTrace.DescribeObstacles(frame, obstacles));
+    }
 }

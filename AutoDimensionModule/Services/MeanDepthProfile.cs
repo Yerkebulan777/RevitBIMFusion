@@ -11,20 +11,27 @@ internal static class MeanDepthProfile
 
     internal readonly record struct Result(double Depth, int Obstacle);
 
+    // Probe in the middle of each equal piece; Crowding samples the same points.
+    internal static double ProbeAlong(double min, double max, int count, int index)
+    {
+        int safeCount = Math.Max(1, count);
+        return min + (index + 0.5) * (max - min) / safeCount;
+    }
+
     internal static Result MeasureMeanDepth(IReadOnlyList<Span> boundary, double min, double max, double limit, double probeStep)
     {
-        if (max <= min)
+        if (max <= min || boundary.Count == 0)
         {
             return new(double.PositiveInfinity, -1);
         }
 
-        int count = DimensionThresholds.CalculateProbePieceCount(max - min, probeStep);
+        int count = DimensionThresholds.CalculateProbePieceCount(max - min, probeStep, DimensionThresholds.MinAlongDepthProbeCount);
         double sum = 0;
         double nearest = double.PositiveInfinity;
         int obstacle = -1;
         for (int index = 0; index < count; index++)
         {
-            double along = min + (index + 0.5) * (max - min) / count;
+            double along = ProbeAlong(min, max, count, index);
             double depth = double.PositiveInfinity;
             for (int wallIndex = 0; wallIndex < boundary.Count; wallIndex++)
             {

@@ -232,7 +232,7 @@ public sealed class LabelRoomAlongTests
     private static bool RightRoom(LabelPoint point) => point.X > 0.5;
 
     private static LayoutLabel Short(int id, int sequence, double x) =>
-        new(id, 0, sequence, 0.7, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c", CharCount: 3);
+        new(id, 0, sequence, 0.7, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 2, ChainKey: "c", CharCount: 3);
 
     private static LayoutLabel Fit(int id, int sequence, double x) =>
         new(id, 0, sequence, 10, new LabelPoint(x, 0), new LabelPoint(x, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c");

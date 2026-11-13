@@ -1,5 +1,6 @@
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -232,5 +233,53 @@ public sealed class LabelGeometryTests
         var box = new XyBox(minX, minY, maxX, maxY);
         var position = new LabelPoint((minX + maxX) * 0.5, (minY + maxY) * 0.5);
         return new LabelCandidate(position, LabelQuad.FromBox(box), position, position, position, false, 0, 0);
+    }
+
+    [Fact]
+    public void CreateDimensionLineQuadComputesExpectedCenterAndDimensions()
+    {
+        LabelQuad quad = LabelGeometry.CreateDimensionLineQuad(1000, 5000, 2000, 1, 0, overhangMm: 50);
+        Assert.Equal(1, quad.Axis.X);
+        Assert.Equal(0, quad.Axis.Y);
+        Assert.Equal(UnitManager.MmToFoot(2050), quad.HalfWidth);
+        Assert.Equal(UnitManager.MmToFoot(1.0), quad.HalfHeight);
+        Assert.Equal(UnitManager.MmToFoot(3000), quad.Center.X);
+        Assert.Equal(UnitManager.MmToFoot(2000), quad.Center.Y);
+    }
+
+    [Fact]
+    public void CountDimensionLineHitsIgnoresOwnChainRow0PositiveSideAndHitsNeighbor()
+    {
+        var label = new LayoutLabel(0, 0, 0, 10, new LabelPoint(0, 0), new LabelPoint(0, 0), new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+        LabelCandidate candidate = LabelCandidates.CreateDefaultCandidate(label);
+        ChainDimensionLine ownLine = new(0, candidate.Frame);
+        ChainDimensionLine neighborLine = new(1, candidate.Frame);
+
+        int ownHits = LabelGeometry.CountDimensionLineHits(0, candidate, [ownLine]);
+        int neighborHits = LabelGeometry.CountDimensionLineHits(0, candidate, [neighborLine]);
+
+        Assert.Equal(0, ownHits);
+        Assert.Equal(1, neighborHits);
+
+        LabelCandidate row1Candidate = candidate with { Row = 1 };
+        int ownRow1Hits = LabelGeometry.CountDimensionLineHits(0, row1Candidate, [ownLine]);
+        Assert.Equal(1, ownRow1Hits);
+
+        LabelCandidate row0NegativeSideCandidate = candidate with { Side = -1 };
+        int ownRow0NegativeSideHits = LabelGeometry.CountDimensionLineHits(0, row0NegativeSideCandidate, [ownLine]);
+        Assert.Equal(1, ownRow0NegativeSideHits);
+    }
+
+    [Fact]
+    public void CreateDimensionLineQuadFromMidAndDirectionComputesExpectedQuad()
+    {
+        var mid = new LabelPoint(5, 10);
+        var dir = new LabelPoint(1, 0);
+        LabelQuad quad = LabelGeometry.CreateDimensionLineQuad(mid, dir, halfLengthFt: 2.0, overhangFt: 0.5);
+
+        Assert.Equal(mid, quad.Center);
+        Assert.Equal(dir, quad.Axis);
+        Assert.Equal(2.5, quad.HalfWidth);
+        Assert.Equal(UnitManager.MmToFoot(LabelLayoutConfig.DimensionLineHalfThicknessMm), quad.HalfHeight);
     }
 }

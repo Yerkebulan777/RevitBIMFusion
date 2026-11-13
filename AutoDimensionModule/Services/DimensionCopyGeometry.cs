@@ -53,26 +53,21 @@ internal static class DimensionCopyGeometry
         || (Math.Abs(line.Direction.X) <= DimensionCopyTolerances.SemanticEpsilon
             && line.Direction.Y < -DimensionCopyTolerances.SemanticEpsilon);
 
-    /// <summary>Каноническое направление линии: сначала +X, при вертикали — +Y.</summary>
-    internal static CopyLinePlan Canonical(CopyLinePlan line) => IsReversed(line) ? line.Reversed() : line;
-
-    internal static double Cross(XYZ left, XYZ right) => PlanarMath.CrossZ(left, right);
-
     /// <summary>
     /// Координата пересечения оси с линией размера. <paramref name="bounded"/> = false — ось бесконечна:
     /// Grid — датум, размер к нему строится и за концами его 3D-линии (концы в видах разных уровней разные).
     /// </summary>
     internal static double? CrossingAlong(CopyLinePlan line, XYZ axisStart, XYZ axisDirection, double axisLength, bool bounded = true)
     {
-        double denominator = Cross(line.Direction, axisDirection);
+        double denominator = PlanarMath.CrossZ(line.Direction, axisDirection);
         if (Math.Abs(denominator) < DimensionCopyTolerances.SemanticEpsilon)
         {
             return null;
         }
 
         XYZ delta = axisStart - line.Start;
-        double along = Cross(delta, axisDirection) / denominator;
-        double axisPosition = Cross(delta, line.Direction) / denominator;
+        double along = PlanarMath.CrossZ(delta, axisDirection) / denominator;
+        double axisPosition = PlanarMath.CrossZ(delta, line.Direction) / denominator;
         return !bounded
             || (axisPosition >= -DimensionCopyTolerances.SemanticEpsilon
                 && axisPosition <= axisLength + DimensionCopyTolerances.SemanticEpsilon)
@@ -97,18 +92,18 @@ internal static class DimensionCopyGeometry
         {
             CopyFacePlan face = faces[index];
             double delta = PlaneDelta(witness, face);
-            if (delta > tolerances.PositionFt)
+            if (delta > tolerances.FaceFt)
             {
                 continue;
             }
 
             double overlap = Overlap(witness, face);
-            if (overlap < -tolerances.PositionFt)
+            if (overlap < -tolerances.FaceFt)
             {
                 continue;
             }
 
-            // При допуске в сотни мм в окно попадают и противоположная грань стены, и соседняя стена:
+            // В окно допуска могут попасть и противоположная грань стены, и соседняя стена:
             // сначала настоящее перекрытие, затем ближайшая плоскость, а длинное перекрытие — только при равенстве.
             bool overlaps = overlap > 0;
             bool bestOverlaps = bestOverlap > 0;
@@ -135,21 +130,6 @@ internal static class DimensionCopyGeometry
     /// <summary>Перекрытие грани с гранью источника поперёк линии; отрицательное — зазор между ними.</summary>
     internal static double Overlap(CopyWitness witness, CopyFacePlan face)
         => Math.Min(face.OffsetMax, witness.Offset + witness.HalfSpan) - Math.Max(face.OffsetMin, witness.Offset - witness.HalfSpan);
-
-    /// <summary>
-    /// Номер интервала между соседними привязками, в который попадает <paramref name="along"/>; за краями — ближайший.
-    /// Origin сегмента Revit не обязан быть его серединой, но лежит внутри сегмента.
-    /// </summary>
-    internal static int IntervalOf(IReadOnlyList<double> sortedAlongs, double along)
-    {
-        int interval = 0;
-        for (int index = 1; index < sortedAlongs.Count - 1 && along >= sortedAlongs[index]; index++)
-        {
-            interval = index;
-        }
-
-        return interval;
-    }
 
     /// <summary>Середина интервала привязок; у размера без сегментов — середина между крайними привязками.</summary>
     internal static double IntervalMid(IReadOnlyList<double> sortedAlongs, int interval, bool whole) =>
@@ -235,7 +215,7 @@ internal static class DimensionCopyGeometry
     }
 
     private static bool IsParallel(XYZ left, XYZ right, DimensionCopyTolerances tolerances)
-        => Math.Abs(Cross(left, right)) <= tolerances.AngleSin;
+        => Math.Abs(PlanarMath.CrossZ(left, right)) <= tolerances.AngleSin;
 
     /// <summary>
     /// Линия по протяжённости кусков вдоль <paramref name="frame"/>: каждый кусок — координата центра и полудлина.
@@ -361,8 +341,8 @@ internal static class DimensionCopyGeometry
             return false;
         }
 
-        double startOffset = Math.Abs(Cross(target.Start - source.Start, source.Direction));
-        double endOffset = Math.Abs(Cross(target.End - source.Start, source.Direction));
+        double startOffset = Math.Abs(PlanarMath.CrossZ(target.Start - source.Start, source.Direction));
+        double endOffset = Math.Abs(PlanarMath.CrossZ(target.End - source.Start, source.Direction));
         if (startOffset > tolerances.PositionFt || endOffset > tolerances.PositionFt)
         {
             return false;

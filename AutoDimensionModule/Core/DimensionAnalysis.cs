@@ -19,6 +19,9 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
     internal bool CrossesLine { get; init; }
     internal bool IsCorner { get; init; }
     internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
+
+    // Ось Grid считается весом Auxiliary.
+    internal BoundaryWeight EffectiveWeight => Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : Weight.NormalizeUnknown();
 }
 
 internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved);
@@ -41,7 +44,13 @@ internal sealed record ChainFact(
 
     internal LabelPoint ShiftNormal { get; init; }
 
+    internal int ShiftScore => DimLine.ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y);
+
     internal int RoomCount { get; init; } = IsPerimeter ? 0 : 1;
+
+    internal IReadOnlyList<long> ReferenceElementIds { get; init; } = [];
+
+    internal IReadOnlyList<long> RoomIds { get; init; } = [];
 
     internal double AlongMinMm => Witnesses.Count == 0 ? 0 : Witnesses.Min(static witness => witness.AlongMm);
 
@@ -61,7 +70,10 @@ internal static class DimensionAnalysis
 {
     internal const double AdjacentPerpMm = 3000;
 
-    private const double ParallelSin = 0.00175;
+    internal const double ParallelSin = 0.00175;
+
+    internal static int[] PlacementOrder(IReadOnlyList<ChainFact> chains)
+        => [.. Enumerable.Range(0, chains.Count).OrderBy(i => chains[i].Score?.Total ?? 0)];
 
     internal static bool AreNeighboringChains(ChainFact chain, ChainFact other)
         => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
@@ -120,13 +132,13 @@ internal static class DimensionAnalysis
     }
 
     internal static int FindDuplicateIndex(ChainFact chain, int witness, ChainFact other)
-        => FaceDuplicates.FindMatch(chain.Witnesses, witness, other.Witnesses, static found => found.AlongMm);
+        => FaceDuplicates.FindMatch(chain.Witnesses, witness, other.Witnesses);
 
     private static WitnessFact? FindWitnessAt(ChainFact chain, double alongMm)
     {
         foreach (WitnessFact witness in chain.Witnesses)
         {
-            if (Math.Abs(witness.AlongMm - alongMm) <= DimensionThresholds.CornerJoinMm)
+            if (Math.Abs(witness.AlongMm - alongMm) <= DimensionThresholds.FaceMatchMm)
             {
                 return witness;
             }

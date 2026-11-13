@@ -1,4 +1,6 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -6,10 +8,48 @@ namespace AutoDimensionModule.Core;
 
 internal static class DuplicateLineFilter
 {
+    internal const double MmEpsilon = 1e-6;
+
     internal readonly record struct Candidate(long[] Ids, string[] Faces, double Score, int TraceId, DimLine Line)
     {
+        private readonly double[]? _faceAlongMm;
+        private readonly XYZ[]? _faceCenters;
+        private readonly long[]? _faceHostIds;
+
+        // Position of each of Faces along the line from its start, mm; empty when unknown, otherwise one per face.
+        internal double[] FaceAlongMm
+        {
+            get => _faceAlongMm ?? [];
+            init => _faceAlongMm = value.Length == 0 || value.Length == Faces.Length
+                ? value
+                : throw new ArgumentException("FaceAlongMm must have one position per face.", nameof(value));
+        }
+
+        // Physical 3D center of each of Faces; empty when unknown, otherwise one per face.
+        internal XYZ[] FaceCenters
+        {
+            get => _faceCenters ?? [];
+            init => _faceCenters = value.Length == 0 || value.Length == Faces.Length
+                ? value
+                : throw new ArgumentException("FaceCenters must have one center per face.", nameof(value));
+        }
+
+        // Host element Id of each of Faces; empty when unknown, otherwise one per face.
+        internal long[] FaceHostIds
+        {
+            get => _faceHostIds ?? [];
+            init => _faceHostIds = value.Length == 0 || value.Length == Faces.Length
+                ? value
+                : throw new ArgumentException("FaceHostIds must have one host ID per face.", nameof(value));
+        }
+
+        internal ILookup<long, PlanWallAxes.Axis>? WallAxes { get; init; }
+
         internal string[] CrossingFaces { get; init; } = [];
         internal string[] CornerFaces { get; init; } = [];
+
+        // Faces of walls along the line: they leave with a removed line and are never taken by the winner.
+        internal string[] AlongFaces { get; init; } = [];
     }
 
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines)
@@ -19,20 +59,19 @@ internal static class DuplicateLineFilter
 
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
 
-    internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates)
+    internal static double MinOverlapMm => Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm);
+
+    internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
         int count = candidates.Count;
-        long[][] ids = [.. candidates.Select(static candidate => candidate.Ids)];
         HashSet<string>[] faceSets = [.. candidates.Select(static candidate => CollectUsableFaceKeys(candidate.Faces))];
-        string[][] faces = [.. faceSets.Select(static set => set.ToArray())];
         DimLine[] lines = [.. candidates.Select(static candidate => candidate.Line)];
-        var diagnostics = ReferenceLedger.CountSharedDuplicates(ids, faces, lines);
+        var diagnostics = CountGeometricDuplicates(candidates);
         var removals = new Removal?[count];
         double[] scores = [.. candidates.Select(static candidate => candidate.Score)];
         int[] bands = OppositePass.GetScoreBands(scores, i =>
-            [.. diagnostics.Partners[i].Where(partner => faceSets[i].SetEquals(faceSets[partner])
-                || ((faceSets[i].IsSubsetOf(faceSets[partner]) || faceSets[partner].IsSubsetOf(faceSets[i]))
-                    && AreSimilarCandidates(candidates[i], candidates[partner])))]);
+            [.. diagnostics.Partners[i].Where(partner => HaveSameFaces(candidates[i], candidates[partner])
+                || AreSimilarCandidates(candidates[i], candidates[partner]))]);
         int ComparePriority(int first, int second)
         {
             int byScore = bands[first].CompareTo(bands[second]);
@@ -41,6 +80,7 @@ internal static class DuplicateLineFilter
 
         int[] order = [.. Enumerable.Range(0, count).OrderBy(i => i, Comparer<int>.Create(ComparePriority))];
         var protectedTies = new bool[count];
+        Candidate[] heldFaces = [.. candidates];
         foreach (int winner in order)
         {
             if (removals[winner] is not null || faceSets[winner].Count == 0)
@@ -55,47 +95,129 @@ internal static class DuplicateLineFilter
                     continue;
                 }
 
-                bool same = faceSets[winner].SetEquals(faceSets[partner]);
+                bool same = HaveSameFaces(candidates[winner], candidates[partner]);
                 int priority = ComparePriority(winner, partner);
                 if (same && priority == 0)
                 {
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
-                else if (priority < 0 && (same || (faceSets[partner].IsSubsetOf(faceSets[winner])
-                    && AreSimilarCandidates(candidates[winner], candidates[partner]))))
+                else if (priority < 0 && (same || (AreSimilarCandidates(candidates[winner], candidates[partner])
+                    && CanAdoptTransferredFaces(heldFaces[winner], candidates[partner], wallAxes))))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
+                    heldFaces[winner] = AdoptFaces(heldFaces[winner], heldFaces[partner]);
                 }
             }
         }
 
         bands = OppositePass.GetScoreBands(scores, i => diagnostics.Partners[i]);
-        RemoveCoveredLines(faceSets, diagnostics.Partners, removals, protectedTies, ComparePriority);
+        RemoveCoveredLines(heldFaces, diagnostics.Partners, removals, protectedTies, ComparePriority);
         return [.. Enumerable.Range(0, count).Select(i =>
-            new CandidateDecision(faces[i].Length, diagnostics.Counts[i], diagnostics.Partners[i], removals[i]))];
+            new CandidateDecision(faceSets[i].Count, diagnostics.Counts[i], diagnostics.Partners[i], removals[i]))];
     }
 
-    // Уникальные грани оставляют проигравшую линию целиком.
     internal static bool AreSimilarCandidates(Candidate first, Candidate second)
     {
-        HashSet<string> firstFaces = CollectUsableFaceKeys(first.Faces);
-        HashSet<string> secondFaces = CollectUsableFaceKeys(second.Faces);
-        if (firstFaces.Count == 0 || secondFaces.Count == 0 || !new HashSet<long>(first.Ids).Overlaps(second.Ids))
-        {
-            return false;
-        }
-
-        int shared = firstFaces.Count(secondFaces.Contains);
-        double share = DimensionThresholds.SimilarLineSharedShare;
-        // Деление, а не умножение: граница ровно 7 из 25 при доле 0,28 иначе промахивается на округлении.
-        return shared > 0
-            && (double)shared / firstFaces.Count >= share
-            && (double)shared / secondFaces.Count >= share
+        return IsCandidatePair(first, second)
+            && MatchFaces(first, second).Length > 0
             && HasSimilarGeometry(first.Line, second.Line);
     }
 
+    internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
+    {
+        wallAxes ??= winner.WallAxes ?? loser.WallAxes;
+        double maxPos = 0;
+        double maxNeg = 0;
+        for (int i = 0; i < winner.Faces.Length; i++)
+        {
+            if (winner.Faces[i].Length == 0)
+            {
+                continue;
+            }
+
+            PlanWallAxes.UpdateSideExtremes(MeasureSignedFaceOffset(winner.Line, winner, i, wallAxes), ref maxPos, ref maxNeg);
+        }
+
+        if (wallAxes is not null)
+        {
+            foreach (long hostId in winner.Ids.Concat(winner.Line.BoundaryRawIds))
+            {
+                foreach (PlanWallAxes.Axis wall in wallAxes[hostId])
+                {
+                    PlanWallAxes.UpdateSideExtremes(
+                        PlanWallAxes.CalculateSignedWallGap(wall, winner.Line.ShiftNormal, winner.Line.PerpOffset),
+                        ref maxPos,
+                        ref maxNeg);
+                }
+            }
+        }
+
+        double spanBefore = PlanWallAxes.OppositeSpan(maxPos, maxNeg);
+        HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
+        for (int i = 0; i < loser.Faces.Length; i++)
+        {
+            if (loser.Faces[i].Length == 0 || matched.Contains(i) || loser.AlongFaces.Contains(loser.Faces[i]))
+            {
+                continue;
+            }
+
+            double signedOffset = MeasureSignedFaceOffset(winner.Line, loser, i, wallAxes);
+            if (!PlanWallAxes.IsWithinWallAxisLimit(Math.Abs(signedOffset), DimensionThresholds.OwnWallMaxMm))
+            {
+                return false;
+            }
+
+            PlanWallAxes.UpdateSideExtremes(signedOffset, ref maxPos, ref maxNeg);
+        }
+
+        return !PlanWallAxes.WidensSpanBeyondLimit(spanBefore, PlanWallAxes.OppositeSpan(maxPos, maxNeg), DimensionThresholds.OwnWallMaxMm);
+    }
+
+    // Exactly 500 mm in feet loses an ulp in the subtraction, so the threshold is compared in mm with a tiny tolerance.
+    internal static bool HasMinimumOverlap(double overlapFt) => UnitManager.FootToMm(overlapFt) >= MinOverlapMm - MmEpsilon;
+
+    internal static (int[] Counts, int[][] Partners) CountGeometricDuplicates(IReadOnlyList<Candidate> candidates)
+    {
+        var hits = Enumerable.Range(0, candidates.Count).Select(static _ => new HashSet<int>()).ToArray();
+        var partners = Enumerable.Range(0, candidates.Count).Select(static _ => new List<int>()).ToArray();
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            for (int j = i + 1; j < candidates.Count; j++)
+            {
+                if (!IsCandidatePair(candidates[i], candidates[j]))
+                {
+                    continue;
+                }
+
+                var matches = MatchFaces(candidates[i], candidates[j]);
+                if (matches.Length == 0)
+                {
+                    continue;
+                }
+
+                foreach (var pair in matches)
+                {
+                    hits[i].Add(pair.First);
+                    hits[j].Add(pair.Second);
+                }
+                partners[i].Add(j);
+                partners[j].Add(i);
+            }
+        }
+        return ([.. hits.Select(static set => set.Count)], [.. partners.Select(static list => list.ToArray())]);
+    }
+
+    // Lines are related by a shared Id, a shared room, or both being RoomHole.
+    private static bool AreRelated(Candidate first, Candidate second)
+        => new HashSet<long>(first.Ids).Overlaps(second.Ids) || SharesRoom(first.Line, second.Line)
+            || (first.Line.Weight == BoundaryWeight.RoomHole && second.Line.Weight == BoundaryWeight.RoomHole);
+
     private static HashSet<string> CollectUsableFaceKeys(IEnumerable<string> faces)
         => new(faces.Where(static face => face.Length > 0), StringComparer.Ordinal);
+
+    private static bool SharesRoom(DimLine first, DimLine second)
+        => new HashSet<long>(first.Rooms.Concat(first.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)))
+            .Overlaps(second.Rooms.Concat(second.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)));
 
     private static bool HasSimilarGeometry(DimLine first, DimLine second)
     {
@@ -105,24 +227,25 @@ internal static class DuplicateLineFilter
         }
 
         (double alongMin, double alongMax, double perp) = second.ProjectInto(first);
-        if (Math.Abs((first.AlongMax - first.AlongMin) - (alongMax - alongMin)) > UnitManager.MmToFoot(DimensionThresholds.SimilarLineLengthMm))
+        if (UnitManager.FootToMm(Math.Abs((first.AlongMax - first.AlongMin) - (alongMax - alongMin))) > DimensionThresholds.SimilarLineLengthMm + MmEpsilon)
         {
             return false;
         }
 
-        double endTolerance = UnitManager.MmToFoot(DimensionThresholds.SimilarLineEndMm);
-        if (Math.Abs(first.AlongMin - alongMin) > endTolerance || Math.Abs(first.AlongMax - alongMax) > endTolerance)
+        double endLimitMm = DimensionThresholds.SimilarLineEndMm + MmEpsilon;
+        if (UnitManager.FootToMm(Math.Abs(first.AlongMin - alongMin)) > endLimitMm
+            || UnitManager.FootToMm(Math.Abs(first.AlongMax - alongMax)) > endLimitMm)
         {
             return false;
         }
 
         double overlap = Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin);
-        return overlap > UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm)
-            && Math.Abs(first.PerpOffset - perp) <= UnitManager.MmToFoot(DimensionAnalysis.AdjacentPerpMm);
+        return HasMinimumOverlap(overlap)
+            && UnitManager.FootToMm(Math.Abs(first.PerpOffset - perp)) <= DimensionAnalysis.AdjacentPerpMm + MmEpsilon;
     }
 
     private static void RemoveCoveredLines(
-        HashSet<string>[] faceSets,
+        Candidate[] faceSets,
         int[][] partners,
         Removal?[] removals,
         bool[] protectedTies,
@@ -133,7 +256,7 @@ internal static class DuplicateLineFilter
             var covered = new List<(int Index, int[] Supporters)>();
             for (int i = 0; i < faceSets.Length; i++)
             {
-                if (removals[i] is not null || protectedTies[i] || faceSets[i].Count == 0)
+                if (removals[i] is not null || protectedTies[i] || faceSets[i].Faces.Length == 0)
                 {
                     continue;
                 }
@@ -170,33 +293,174 @@ internal static class DuplicateLineFilter
 
     }
 
-    private static int[] FindCoveringLines(int index, int[] partners, HashSet<string>[] faces, Removal?[] removals)
+    private static int[] FindCoveringLines(int index, int[] partners, Candidate[] faces, Removal?[] removals)
     {
-        var covered = new HashSet<string>(StringComparer.Ordinal);
+        var covered = new HashSet<int>();
         var supporters = new List<int>();
         foreach (int partner in partners)
         {
-            if (removals[partner] is not null || faces[index].IsSubsetOf(faces[partner]))
+            if (removals[partner] is not null)
             {
                 continue;
             }
 
-            bool contributes = false;
-            foreach (string face in faces[partner])
+            var matches = MatchFaces(faces[index], faces[partner]);
+            if (matches.Length == faces[index].Faces.Length)
             {
-                if (faces[index].Contains(face))
-                {
-                    covered.Add(face);
-                    contributes = true;
-                }
+                continue;
             }
 
-            if (contributes)
+            if (matches.Any(pair => covered.Add(pair.First)))
             {
                 supporters.Add(partner);
             }
+            covered.UnionWith(matches.Select(static pair => pair.First));
         }
 
-        return covered.Count == faces[index].Count ? supporters.ToArray() : [];
+        return covered.Count == faces[index].Faces.Length ? supporters.ToArray() : [];
+    }
+
+    private static double MeasureSignedFaceOffset(DimLine winnerLine, Candidate source, int faceIndex, ILookup<long, PlanWallAxes.Axis>? wallAxes)
+    {
+        if (wallAxes is not null && source.FaceHostIds.Length > faceIndex)
+        {
+            long hostId = source.FaceHostIds[faceIndex];
+            if (hostId != 0 && wallAxes.Contains(hostId))
+            {
+                double bestSigned = 0;
+                double minGap = double.MaxValue;
+                bool found = false;
+                foreach (PlanWallAxes.Axis wall in wallAxes[hostId])
+                {
+                    double signedGap = PlanWallAxes.CalculateSignedWallGap(wall, winnerLine.ShiftNormal, winnerLine.PerpOffset);
+                    double gap = Math.Abs(signedGap);
+                    if (!found || gap < minGap)
+                    {
+                        minGap = gap;
+                        bestSigned = signedGap;
+                        found = true;
+                    }
+                }
+
+                if (found)
+                {
+                    return bestSigned;
+                }
+            }
+        }
+
+        if (source.FaceCenters.Length > faceIndex)
+        {
+            return source.FaceCenters[faceIndex].DotProduct(winnerLine.ShiftNormal) - winnerLine.PerpOffset;
+        }
+
+        (_, _, double sourcePerp) = source.Line.ProjectInto(winnerLine);
+        return sourcePerp - winnerLine.PerpOffset;
+    }
+
+    private static Candidate AdoptFaces(Candidate winner, Candidate loser)
+    {
+        HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
+        int[] taken = [.. Enumerable.Range(0, loser.Faces.Length).Where(i => !matched.Contains(i) && !loser.AlongFaces.Contains(loser.Faces[i]))];
+        double[] projected = loser.Line.ProjectFacePositionsMm(loser.FaceAlongMm, winner.Line.Direction);
+        double start = UnitManager.FootToMm(winner.Line.AlongMin);
+        XYZ[] adoptedCenters = winner.FaceCenters.Length == winner.Faces.Length && loser.FaceCenters.Length == loser.Faces.Length
+            ? [.. winner.FaceCenters, .. taken.Select(i => loser.FaceCenters[i])]
+            : [];
+        long[] adoptedHostIds = winner.FaceHostIds.Length == winner.Faces.Length && loser.FaceHostIds.Length == loser.Faces.Length
+            ? [.. winner.FaceHostIds, .. taken.Select(i => loser.FaceHostIds[i])]
+            : [];
+        long[] adoptedIds = loser.FaceHostIds.Length == loser.Faces.Length
+            ? [.. winner.Ids.Concat(taken.Select(i => loser.FaceHostIds[i]).Where(static id => id != 0)).Distinct()]
+            : winner.Ids;
+        return winner with
+        {
+            Ids = adoptedIds,
+            Faces = [.. winner.Faces, .. taken.Select(i => loser.Faces[i])],
+            FaceAlongMm = [.. winner.FaceAlongMm, .. taken.Select(i => projected[i] - start)],
+            FaceCenters = adoptedCenters,
+            FaceHostIds = adoptedHostIds,
+        };
+    }
+
+    private static bool HaveSameFaces(Candidate first, Candidate second)
+        => MatchFaces(first, second).Length == first.Faces.Length && first.Faces.Length == second.Faces.Length;
+
+    private static bool IsCandidatePair(Candidate first, Candidate second)
+    {
+        if (!AreRelated(first, second) || !DimensionAnalysis.AreNeighboringChains(first.Line, second.Line))
+        {
+            return false;
+        }
+
+        var projected = second.Line.ProjectInto(first.Line);
+        double overlap = Math.Min(first.Line.AlongMax, projected.AlongMax) - Math.Max(first.Line.AlongMin, projected.AlongMin);
+        return HasMinimumOverlap(overlap);
+    }
+
+    // One-to-one matches in two passes: first host duplicates (same wall host Id within FaceHostMm),
+    // then geometric duplicates of the faces left over (position only within FaceGeometryMm, reference keys and weights ignored).
+    private static (int First, int Second)[] MatchFaces(Candidate first, Candidate second)
+    {
+        if (first.FaceAlongMm.Length == 0 || second.FaceAlongMm.Length == 0)
+        {
+            return [];
+        }
+
+        double[] a = first.Line.ProjectFacePositionsMm(first.FaceAlongMm, first.Line.Direction);
+        double[] b = second.Line.ProjectFacePositionsMm(second.FaceAlongMm, first.Line.Direction);
+        int[] left = [.. Enumerable.Range(0, a.Length).Where(i => first.Faces[i].Length > 0 && Array.IndexOf(first.Faces, first.Faces[i]) == i).OrderBy(i => a[i])];
+        int[] right = [.. Enumerable.Range(0, b.Length).Where(i => second.Faces[i].Length > 0 && Array.IndexOf(second.Faces, second.Faces[i]) == i).OrderBy(i => b[i])];
+        var matches = new List<(int First, int Second)>();
+        if (first.FaceHostIds.Length > 0 && second.FaceHostIds.Length > 0)
+        {
+            // Nearest pairs first, so a face is never taken from a closer partner.
+            var pairs = new List<(int First, int Second)>();
+            foreach (int i in left)
+            {
+                foreach (int j in right)
+                {
+                    if (FaceDuplicateRule.IsSameHost(first.FaceHostIds[i], second.FaceHostIds[j], a[i] - b[j]))
+                    {
+                        pairs.Add((i, j));
+                    }
+                }
+            }
+
+            var usedFirst = new bool[a.Length];
+            var usedSecond = new bool[b.Length];
+            foreach ((int i, int j) in pairs.OrderBy(pair => Math.Abs(a[pair.First] - b[pair.Second])))
+            {
+                if (!usedFirst[i] && !usedSecond[j])
+                {
+                    usedFirst[i] = usedSecond[j] = true;
+                    matches.Add((i, j));
+                }
+            }
+
+            left = [.. left.Where(i => !usedFirst[i])];
+            right = [.. right.Where(j => !usedSecond[j])];
+        }
+
+        int k = 0;
+        int m = 0;
+        while (k < left.Length && m < right.Length)
+        {
+            double delta = a[left[k]] - b[right[m]];
+            if (FaceDuplicateRule.IsGeometric(delta))
+            {
+                matches.Add((left[k++], right[m++]));
+            }
+            else if (delta < 0)
+            {
+                k++;
+            }
+            else
+            {
+                m++;
+            }
+        }
+
+        return matches.ToArray();
     }
 }

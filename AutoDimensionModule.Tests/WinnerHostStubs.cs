@@ -13,9 +13,13 @@ namespace AutoDimensionModule.Core
 {
     internal static class DimLineStyles
     {
-        internal const string CrossMerge = "11 DIM CrossMerge";
+        internal const string DupRef = "10 DIM LineSelection";
 
-        internal const string SmallRoom = "10 DIM SmallRoom";
+        internal const string Extend = "11 DIM Extend";
+
+        internal const string CrossMerge = "12 DIM CrossMerge";
+
+        internal const string SmallRoom = "09 DIM SmallRoom";
 
         internal const string RoomMerge = "08 DIM RoomMerge";
 
@@ -42,31 +46,29 @@ namespace AutoDimensionModule.Services
 
         internal int CollisionCount { get; init; }
 
-        internal DimLine MeasureAndScoreLine(DimLine line)
+        internal DimLine MeasureAndScoreLine(DimLine line, bool forMerge = false)
         {
             Line? geometry = line.TryToLine(0, 1e-6);
             if (geometry is null)
             {
-                return DimLineMeasurement.MeasureAndScoreLine(line, null, [], CollisionCount);
+                return DimLineMeasurement.MeasureAndScoreLine(line, null, [], CollisionCount, forMerge);
             }
 
             if (Faces is { } collect)
             {
-                return DimLineMeasurement.MeasureAndScoreLine(line, geometry, collect(line), CollisionCount);
+                return DimLineMeasurement.MeasureAndScoreLine(line, geometry, collect(line), CollisionCount, forMerge);
             }
 
-            return line.WithScore([], CollisionCount) with
+            return line.WithScore([], CollisionCount, forMerge) with
             {
                 ReferenceFaces = [.. line.ReferenceFaces.Distinct()],
                 ReferenceAlongFt = [line.AlongMin, line.AlongMax],
             };
         }
 
-        internal Dictionary<ElementId, PairTextPacking.Segment[]> RoomBoundaries { get; } = [];
-
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer, Func<IReadOnlyList<PairTextPacking.Segment>> fallback)
+        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
         {
             if (PackingResult is not null)
             {
@@ -75,7 +77,11 @@ namespace AutoDimensionModule.Services
 
             var metrics = new LabelMetrics(0.1, 0.3) { GlyphLift = 0.03 };
             int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
-            return scorer.EvaluateAvailableSpace(line, metrics, RoomBoundaries, fallback, [], characters);
+            var frame = new PairTextPacking.Frame(
+                new(line.Direction.X, line.Direction.Y),
+                new(line.ShiftNormal.X, line.ShiftNormal.Y),
+                line.PerpOffset);
+            return scorer.PackTextRows(line.ReferenceAlongFt, frame, metrics, characters);
         }
     }
 

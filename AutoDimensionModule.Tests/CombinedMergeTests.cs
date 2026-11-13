@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -51,8 +51,8 @@ public sealed class CombinedMergeTests
     public void LineAndPairMinimumsAreIndependent()
     {
         using var pairMin = new PairMinScoreScope();
-        var line = new DimLineScore(1, 1, 0.5, 0, CollisionCount: 5);
-        var pair = new DimPairScore(1, 1, 1);
+        var line = new DimLineScore(1, 1, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) { MeanDensity = 0.5 };
+        var pair = new DimPairScore(1, 1) { Collinearity = 1 };
         DimensionThresholds.MergeLineMinScore = 3;
         DimensionThresholds.MergePairMinScore = 3;
         Assert.StartsWith("line-score 2.5<3", RoomLineMerger.GetScoreRejectionReason(line, pair));
@@ -62,20 +62,20 @@ public sealed class CombinedMergeTests
         Assert.StartsWith("pair-score 3<4", RoomLineMerger.GetScoreRejectionReason(line, pair));
     }
 
-    [Fact]
-    public void SameAxisNeighbourWinsWhenAbsoluteProximityIsEqual()
-    {
-        using var pairMin = new PairMinScoreScope();
-        DimLineJournal.Lines.Clear();
-        var equalPacking = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
-        RoomLineMerger.MergeAcrossRooms([Line(1, 0, 4000), Line(2, 0, 4000, 100), Line(3, 0, 4000)], Context(equalPacking));
-        Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
-    }
 
     [Fact]
-    public void CrowdingCountsInLineMinimum()
+    public void MergeSkipsThreeCoefficientsAndFinalLinesGetFullScore()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100);
+        int packed = 0;
+        var references = new DimensionReferenceCounter
+        {
+            PackingResult = line =>
+            {
+                packed++;
+                return MergeAxisScoreTests.F(line, 1);
+            },
+        };
         DimLine perpendicular = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(300), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1000), [])
         {
             TraceId = 4,
@@ -83,17 +83,119 @@ public sealed class CombinedMergeTests
             OwnBoundaryElementIds = [new ElementId(4)],
         };
 
-        // Alone, the candidate is not crowded by its own two sources.
-        DimLine alone = Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
-        Assert.Equal(0, alone.Score!.Value.Crowding);
-        DimensionThresholds.MergeLineMinScore = alone.Score!.Value.GateTotal - 0.5;
-        Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000)], Context()));
-
-        // A perpendicular line 300 mm from the label centre (crowd 0.9) crowds the candidate, and crowding is
-        // subtracted in the line minimum like any other coefficient, so the merge is refused.
+        // Crowding is not measured during the merge, so a line 300 mm from the label centre no longer refuses it.
         DimLineJournal.Lines.Clear();
-        Assert.Equal(3, RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context()).Count);
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" stay line-score") && text.Contains(" - crowd="));
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context(references));
+        Assert.Equal(2, result.Count);
+
+        // Packing ran only for the final lines, which carry the full score for the later stages.
+        Assert.Equal(result.Count, packed);
+        Assert.All(result, static line => Assert.False(line.Score!.Value.ForMerge));
+        Assert.NotEqual(0, result.First(line => line.TraceId != 4).Score!.Value.Crowding);
+    }
+
+    [Fact]
+    public void TieBreakPrefersSmallerTraceIdsIndependentOfInputOrder()
+    {
+        var line = Line(10, 0, 1000) with { Score = new DimLineScore(1, 1, 0) };
+        var pair = new DimPairScore(1, 1);
+
+        // MinTraceId decides: optionA (MinTraceId: 1) beats optionB (MinTraceId: 2) regardless of order
+        var optionA = new RoomLineMerger.JoinOption(0, 1, MinTraceId: 1, MaxTraceId: 4, line, "join", pair);
+        var optionB = new RoomLineMerger.JoinOption(2, 3, MinTraceId: 2, MaxTraceId: 3, line, "join", pair);
+        Assert.Equal(optionA, RoomLineMerger.SelectBestMerge([optionA, optionB]));
+        Assert.Equal(optionA, RoomLineMerger.SelectBestMerge([optionB, optionA]));
+
+        // MaxTraceId decides tie on MinTraceId: optionC (MaxTraceId: 3) beats optionD (MaxTraceId: 4) regardless of order
+        var optionC = new RoomLineMerger.JoinOption(0, 1, MinTraceId: 1, MaxTraceId: 3, line, "join", pair);
+        var optionD = new RoomLineMerger.JoinOption(2, 3, MinTraceId: 1, MaxTraceId: 4, line, "join", pair);
+        Assert.Equal(optionC, RoomLineMerger.SelectBestMerge([optionC, optionD]));
+        Assert.Equal(optionC, RoomLineMerger.SelectBestMerge([optionD, optionC]));
+    }
+
+    [Fact]
+    public void TieBreakPrefersHigherScoringParentAndItsAxisOverLowerPerpOffset()
+    {
+        var score = new DimLineScore(1, 1, 0);
+        var pair = new DimPairScore(1, 1);
+        DimLine lowOffset = Line(1, 0, 1000, offsetMm: 0) with { Score = score };
+        DimLine highOffset = Line(2, 0, 1000, offsetMm: 1000) with { Score = score };
+
+        var worseAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 5.0, BestParentAxisDistance: 1000);
+        var betterAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, highOffset, "merge", pair, BestParentScore: 5.0, BestParentAxisDistance: 0);
+        Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([worseAxis, betterAxis]));
+        Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([betterAxis, worseAxis]));
+
+        var lowerParentPair = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 3.0, BestParentAxisDistance: 0);
+        Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([lowerParentPair, betterAxis]));
+        Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([betterAxis, lowerParentPair]));
+
+        // Within DimLineScoreTieShare of BestParentScore, staying on the better parent's axis (distance 0) beats being forced off it.
+        var tiedHigherParentOffAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 5.02, BestParentAxisDistance: 1000);
+        Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([tiedHigherParentOffAxis, betterAxis]));
+        Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([betterAxis, tiedHigherParentOffAxis]));
+
+        // When BestParentAxisDistance also ties within the BestParentScore tie band, higher BestParentScore wins.
+        var tiedHigherParentOnAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 5.02, BestParentAxisDistance: 0);
+        Assert.Equal(tiedHigherParentOnAxis, RoomLineMerger.SelectBestMerge([tiedHigherParentOnAxis, betterAxis]));
+        Assert.Equal(tiedHigherParentOnAxis, RoomLineMerger.SelectBestMerge([betterAxis, tiedHigherParentOnAxis]));
+    }
+
+    [Fact]
+    public void MergeAcrossRoomsCountsInitialLineCrossingsWhenChoosingTieAxis()
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        // Line 1 at x in [0, 1000], y=0 crosses a vertical line at x=500; Line 2 at x in [1000, 2000], y=500 does not cross it.
+        // The vertical line extends past y=1000 (to y=2000) and an unmergeable opposing line at y=1200 prevents Step 5 from shifting y=500,
+        // so the merged [0, 2000] line keeps Line 2's axis (y=500) due to fewer initial crossings.
+        DimLine crossingVertical = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(-500), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-500), [])
+        {
+            TraceId = 3,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(3)],
+        };
+        PlanWallAxes.Axis guardOwnWall = new(new XYZ(0, UnitManager.MmToFoot(5000), 0), XYZ.BasisX, UnitManager.MmToFoot(4000), 0, 4);
+        DimLine aheadOpposing = new(new XYZ(1, 0, 0), new XYZ(0, -1, 0), 0, UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1200), [])
+        {
+            TraceId = 4,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(4)],
+        };
+        DimLine lowerCrossing = Line(1, 0, 1000, offsetMm: 0) with { ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
+        DimLine higherClean = Line(2, 1000, 2000, offsetMm: 500) with { ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [guardOwnWall], [], new TraceIds());
+
+        List<DimLine> forward = RoomLineMerger.MergeAcrossRooms([lowerCrossing, higherClean, crossingVertical, aheadOpposing], context);
+        List<DimLine> reverse = RoomLineMerger.MergeAcrossRooms([aheadOpposing, crossingVertical, higherClean, lowerCrossing], context);
+
+        DimLine mergedForward = Assert.Single(forward, static line => line.OwnBoundaryElementIds.Any(id => id.Value == 1));
+        DimLine mergedReverse = Assert.Single(reverse, static line => line.OwnBoundaryElementIds.Any(id => id.Value == 1));
+        Assert.Equal(500, UnitManager.FootToWholeMm(mergedForward.PerpOffset));
+        Assert.Equal(500, UnitManager.FootToWholeMm(mergedReverse.PerpOffset));
+    }
+
+    [Fact]
+    public void MergeAcrossRoomsPlacesTieOnHigherScoringLineAxisRegardlessOfInputOrder()
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        // Line 1 at y=0 has high initial face density (lower initial score); Line 2 at y=500 is unobstructed.
+        // When merged options at y=0 and y=500 tie in Total, the merge must stay on Line 2's axis (y=500), not lower PerpOffset (0).
+        DimLineMeasurement.Face[] denseFaces =
+        [
+            .. Enumerable.Range(0, 10).Select(i => new DimLineMeasurement.Face([new XYZ(UnitManager.MmToFoot(i * 100), 0, 0)], 100 + i, WitnessHost.Crossing)),
+        ];
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter
+        {
+            Faces = line => line.OwnBoundaryElementIds.Count == 1 && Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset)) < 10 ? denseFaces : [],
+        }, [], [], new TraceIds());
+        DimLine lower = Line(1, 0, 1000, offsetMm: 0);
+        DimLine higher = Line(2, 1000, 2000, offsetMm: 500);
+
+        DimLine forward = Assert.Single(RoomLineMerger.MergeAcrossRooms([lower, higher], context));
+        DimLine reverse = Assert.Single(RoomLineMerger.MergeAcrossRooms([higher, lower], context));
+
+        Assert.Equal(500, UnitManager.FootToWholeMm(forward.PerpOffset));
+        Assert.Equal(500, UnitManager.FootToWholeMm(reverse.PerpOffset));
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());

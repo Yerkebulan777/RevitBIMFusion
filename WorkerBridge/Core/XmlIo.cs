@@ -138,7 +138,6 @@ public static class ResultFileWriter
         AddOptionalElement(root, "warningMessage", result.WarningMessage);
         AddOptionalElement(root, "errorDetails", result.ErrorDetails);
         AddOptionalElement(root, "outputFiles", result.OutputFiles);
-        AddOptionalElement(root, "temporaryDirectoryPath", result.TemporaryDirectoryPath);
         AddOptionalElement(root, "executionTimeMilliseconds", result.ExecutionTimeMilliseconds?.ToString(CultureInfo.InvariantCulture));
 
         return new XDocument(new XDeclaration("1.0", "utf-8", null), root);
