@@ -1240,6 +1240,7 @@ internal static class RoomLineMerger
             HostId = weightSource.HostId,
             WeightWhy = weightSource.WeightWhy,
             EnteredRooms = DimLine.UnionEnteredRooms(frame, item),
+            RoomlessSpans = [.. frame.RetainedRoomlessSpans(), .. item.RetainedRoomlessSpans()],
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
             Chords = UnionDistinctChords(frame.Chords, item.Chords),
             OwnBoundaryElementIds = own,

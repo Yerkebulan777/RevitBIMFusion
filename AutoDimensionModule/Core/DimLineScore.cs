@@ -100,10 +100,13 @@ internal readonly record struct DimLineScore(
         IReadOnlyCollection<double>? roomIsoFtSq,
         DimensionReferenceDensity.Profile density,
         int faceCount = 0,
-        double lengthMm = 0)
+        double lengthMm = 0,
+        bool includeRoomlessPart = false)
         => new(
             GapShare(wallGapMm),
-            roomIsoFtSq is { Count: > 0 } ? roomIsoFtSq.Average(CalculateAreaShare) : Neutral,
+            roomIsoFtSq is { Count: > 0 }
+                ? (roomIsoFtSq.Sum(CalculateAreaShare) + (includeRoomlessPart ? 1 : 0)) / (roomIsoFtSq.Count + (includeRoomlessPart ? 1 : 0))
+                : 1,
             density.StepMm,
             CrowdedCount: density.CrowdedCount)
         {

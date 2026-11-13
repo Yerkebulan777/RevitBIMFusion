@@ -261,6 +261,7 @@ internal static class RoomBoundaryFilter
         {
             Rooms = DimLine.UnionRooms(won, lost),
             EnteredRooms = DimLine.UnionEnteredRooms(won, lost),
+            RoomlessSpans = [.. won.RetainedRoomlessSpans(), .. lost.RetainedRoomlessSpans()],
             DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
         };
         taken = taken.WithAdopted(

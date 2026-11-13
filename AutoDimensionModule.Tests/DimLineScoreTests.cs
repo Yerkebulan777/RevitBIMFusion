@@ -36,9 +36,9 @@ public class DimLineScoreTests
         Assert.Equal(expected, Of(wallGapMm).Gap, 9);
 
     [Fact]
-    public void AreaRampsBetweenSquaresAndIsNeutralWithoutRooms()
+    public void AreaRampsBetweenSquaresAndIsMaximalWithoutRooms()
     {
-        Assert.Equal(0, Of().Area);
+        Assert.Equal(1, Of().Area);
         Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(1.5)).Area, 9);
         Assert.Equal(1, Of(isoFtSq: SquareIsoFtSq(15)).Area, 9);
         Assert.Equal(-1, Of(isoFtSq: SquareIsoFtSq(0)).Area, 9);
@@ -325,6 +325,44 @@ public class DimLineScoreTests
         DimLineScore scoreBoth = both.WithScore([], 0).Score!.Value;
 
         Assert.Equal(scoreBoth.Area, scoreEntered.Area, 9);
+    }
+
+    [Fact]
+    public void MergedLineAveragesRoomAndNoRoomAndKeepsNoRoomThroughFurtherMerges()
+    {
+        RoomRef small = new(new ElementId(1), SquareIsoFtSq(1.5));
+        DimLine room = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [small]);
+        DimLine outside = room with { Rooms = [] };
+        DimLine merged = RoomLineMerger.BuildFinalCollinearLine(room, outside, room.Span, [])!;
+        Assert.Equal(0, merged.WithScore([], 0).Score!.Value.Area, 9);
+
+        DimLine again = RoomLineMerger.BuildFinalCollinearLine(merged, outside, merged.Span, [])!;
+        Assert.Equal(0, again.WithScore([], 0).Score!.Value.Area, 9);
+
+        DimLine entered = outside with { EnteredRooms = [small] };
+        Assert.Equal(0, entered.WithScore([], 0).Score!.Value.Area, 9);
+    }
+
+    [Fact]
+    public void TrimmedMergedLineScoresOnlyTheRetainedRoomlessPart()
+    {
+        RoomRef small = new(new ElementId(1), SquareIsoFtSq(1.5));
+        DimLine room = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [small]);
+        DimLine outside = room with { AlongMin = 10, AlongMax = 20, Rooms = [] };
+        DimLine joined = RoomLineMerger.BuildFinalCollinearLine(room, outside, room.Span with { AlongMax = 20 }, [])!;
+
+        Assert.Equal(0, joined.WithScore([], 0).Score!.Value.Area, 9);
+        Assert.Equal(-1, (joined with { AlongMax = 10 }).WithScore([], 0).Score!.Value.Area, 9);
+        Assert.Equal(0, (joined with { AlongMin = 9, AlongMax = 11 }).WithScore([], 0).Score!.Value.Area, 9);
+
+        DimLine trimmed = joined with { AlongMax = 10 };
+        DimLine again = RoomLineMerger.BuildFinalCollinearLine(trimmed, room, room.Span, [])!;
+        Assert.Equal(-1, again.WithScore([], 0).Score!.Value.Area, 9);
+
+        DimLine reversedOutside = outside with { Direction = XYZ.BasisX.Negate(), AlongMin = -20, AlongMax = -10 };
+        DimLine reversed = RoomLineMerger.BuildFinalCollinearLine(room, reversedOutside, room.Span with { AlongMax = 20 }, [])!;
+        Assert.Equal(-1, (reversed with { AlongMax = 10 }).WithScore([], 0).Score!.Value.Area, 9);
+        Assert.Equal(0, reversed.WithScore([], 0).Score!.Value.Area, 9);
     }
 
     [Fact]

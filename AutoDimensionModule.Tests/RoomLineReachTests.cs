@@ -594,6 +594,28 @@ public class RoomLineReachTests
     }
 
     [Fact]
+    public void TailOutsideRoomsContributesToAreaOnlyWhileRetained()
+    {
+        RoomRef own = Room(1);
+        DimLine line = ReachLine(own);
+        (DimLine result, _) = RoomLineReach.WithEnteredRooms(
+            line, line with { AlongMax = 14 }, [Box(own, -1, 11), Box(Room(2), 13, 20)]);
+
+        Assert.Equal(0, result.WithScore([], 0).Score!.Value.Area, 9);
+        Assert.Equal(-1, (result with { AlongMax = 10 }).WithScore([], 0).Score!.Value.Area, 9);
+    }
+
+    [Fact]
+    public void TailInsideOwnRoomDoesNotAddRoomlessArea()
+    {
+        RoomRef own = Room(1);
+        DimLine line = ReachLine(own);
+        (DimLine result, _) = RoomLineReach.WithEnteredRooms(line, line with { AlongMax = 14 }, [Box(own, -1, 20)]);
+
+        Assert.Equal(-1, result.WithScore([], 0).Score!.Value.Area, 9);
+    }
+
+    [Fact]
     public void LineWithoutTailKeepsItself()
     {
         DimLine line = ReachLine(Room(1));

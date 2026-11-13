@@ -68,6 +68,8 @@ internal sealed record DimLine(
 
     internal bool IsPerimeter => Rooms.Count == 0;
 
+    internal IReadOnlyList<RoomLineCornerJoin.AxisSpan> RoomlessSpans { get; init; } = [];
+
     internal IReadOnlyList<RoomRef> EnteredRooms { get; init; } = [];
 
     internal IReadOnlyList<Line> Chords { get; init; } = [];
@@ -215,6 +217,27 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
+    internal IEnumerable<RoomLineCornerJoin.AxisSpan> RetainedRoomlessSpans()
+    {
+        if (IsPerimeter)
+        {
+            yield return Span;
+            yield break;
+        }
+
+        foreach (RoomLineCornerJoin.AxisSpan span in RoomlessSpans)
+        {
+            (double min, double max, _) = SegmentMergePredicate.ProjectInto(
+                Direction, ShiftNormal, span.Direction, span.ShiftNormal, span.AlongMin, span.AlongMax, span.PerpOffset);
+            min = Math.Max(min, AlongMin);
+            max = Math.Min(max, AlongMax);
+            if (min < max)
+            {
+                yield return Span with { AlongMin = min, AlongMax = max };
+            }
+        }
+    }
+
     internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount, bool forMerge = false)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
@@ -226,7 +249,8 @@ internal sealed record DimLine(
                 [.. scored.Select(static room => room.IsoperimetricAreaFtSq)],
                 DimensionReferenceDensity.MeasureSpacing(alongMm),
                 alongMm.Count,
-                lengthMm);
+                lengthMm,
+                RetainedRoomlessSpans().Any());
         // shortcut: Crowding and LineCrossings from the last DimLineCrowding.Apply are kept, not re-measured; Apply again after the line set changes.
         var score = shares with
         {
