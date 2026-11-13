@@ -154,13 +154,33 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(0, -1)]
-    [InlineData(1000, -1)]
+    [InlineData(0, -0.5)]
+    [InlineData(1000, -0.5)]
     [InlineData(5500, 0)]
-    [InlineData(10000, 1)]
-    [InlineData(12000, 1)]
-    public void LineLengthIsZeroUpTo1000AndOneFrom10000(double lengthMm, double expected) =>
-        Assert.Equal(expected, DimLineScore.LengthShare(lengthMm), 9);
+    [InlineData(10000, 0.5)]
+    [InlineData(12000, 0.5)]
+    public void MassForBrickworkHalvesTheLengthRamp(double lengthMm, double expected) =>
+        Assert.Equal(expected, DimLineScore.MassShare(lengthMm, BoundaryWeight.Brickwork), 9);
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.Insulation, 1)]
+    [InlineData((int)BoundaryWeight.RoomHole, 0.5)]
+    [InlineData((int)BoundaryWeight.Brickwork, 0)]
+    [InlineData((int)BoundaryWeight.Auxiliary, -0.5)]
+    [InlineData((int)BoundaryWeight.Invisible, -1)]
+    [InlineData(0, -1)]
+    public void WeightShareRampsLinearlyFromInvisibleToInsulation(int weight, double expected) =>
+        Assert.Equal(expected, DimLineScore.WeightShare((BoundaryWeight)weight), 9);
+
+    [Fact]
+    public void MassAveragesLengthAndWeightShares()
+    {
+        Assert.Equal(-7d / 18, DimLineScore.MassShare(2000, BoundaryWeight.Brickwork), 9);
+        Assert.Equal(0, DimLineScore.MassShare(10000, BoundaryWeight.Invisible), 9);
+        Assert.Equal(0, DimLineScore.MassShare(1000, BoundaryWeight.Insulation), 9);
+        Assert.Equal(1, DimLineScore.MassShareBound(10000), 9);
+        Assert.Equal(0, DimLineScore.MassShareBound(1000), 9);
+    }
 
     [Theory]
     [InlineData(0, 1)]
@@ -191,14 +211,14 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + stepDens=0 + meanDens=0 + clash=0 + prop=0 + len=0; rows=0 (not in total) short 0.01")]
+    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + stepDens=0 + meanDens=0 + clash=0 + prop=0 + mass=0; rows=0 (not in total) short 0.01")]
     [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Collinearity=3.49 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]
     public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) with { Length = length };
+        DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) with { Mass = length };
         DimPairScore pairScore = Pair(collinearity: pair);
         // line-score дописывает факторы пары; pair-score печатает их сам.
         string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " (clash not counted) pair " + pairScore.FormatFactors();
@@ -258,11 +278,11 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void GateTotalAndFactorsIncludeProportionAndLength()
+    public void GateTotalAndFactorsIncludeProportionAndMass()
     {
-        DimLineScore merge = new DimLineScore(0, 0, double.PositiveInfinity) with { Proportion = 0.5, Length = 0.5 };
+        DimLineScore merge = new DimLineScore(0, 0, double.PositiveInfinity) with { Proportion = 0.5, Mass = 0.5 };
         Assert.Equal(3, merge.Total, 9);
-        Assert.Contains("prop=0.5 + len=0.5; rows=0 (not in total)", merge.FormatFactors());
+        Assert.Contains("prop=0.5 + mass=0.5; rows=0 (not in total)", merge.FormatFactors());
     }
 
     [Theory]
@@ -396,13 +416,13 @@ public class DimLineScoreTests
     [Fact]
     public void TraceShowsVerdictSharesAndLength() =>
         Assert.Equal(
-            "#3>#8 winner 3.1 (gap=0.6 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) len 6000/3000",
+            "#3>#8 winner 3.1 (gap=0.6 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) len 6000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
 
     [Fact]
     public void TraceMarksTie() =>
         Assert.Equal(
-            "#3=#8 winner tie Δ0 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + len=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
+            "#3=#8 winner tie Δ0 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
             DimLineScore.FormatComparison(3, 8, "winner", Base, Base, 3000, 3000));
 
     [Fact]
@@ -413,15 +433,15 @@ public class DimLineScoreTests
             OwnWall = 0.75,
             MeanDensity = 0.5,
             Proportion = 0.25,
-            Length = -0.5,
+            Mass = -0.5,
             DensityRows = 2,
         };
-        Assert.Equal("3.25 (g=0.5 o=0.75 a=0.25 sd=1 md=0.5 cl=1 p=0.25 l=-0.5 cr=-0.5)", score.ToCompactString());
+        Assert.Equal("3.25 (g=0.5 o=0.75 a=0.25 sd=1 md=0.5 cl=1 p=0.25 m=-0.5 cr=-0.5)", score.ToCompactString());
 
         DimLineScore critical = score with { DensityStepMm = 20, CrowdedCount = 2, LineCrossings = 1 };
-        Assert.Equal("1.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=0.8 p=0.25 l=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
+        Assert.Equal("1.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=0.8 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
 
-        DimLineScore merge = DimLineScore.CalculateForMerge(3000, 0, 1000) with { Length = -1 };
-        Assert.Equal("2 (g=1 o=0 md=1 cl=1 p=0 l=-1)", merge.ToCompactString());
+        DimLineScore merge = DimLineScore.CalculateForMerge(3000, 0, 1000) with { Mass = -1 };
+        Assert.Equal("2 (g=1 o=0 md=1 cl=1 p=0 m=-1)", merge.ToCompactString());
     }
 }

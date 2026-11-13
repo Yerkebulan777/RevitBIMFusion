@@ -92,7 +92,7 @@ public sealed class CoefficientContractTests
     {
         double gapFt = gapMm / 304.8;
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0,
-            [new(new ElementId(1), MidAreaSquareFeet * Math.PI / 4)]);
+            [new(new ElementId(1), MidAreaSquareFeet * Math.PI / 4)]) { Weight = BoundaryWeight.Brickwork };
         PlanWallAxes.Axis wall = new(new XYZ(-1, Math.Max(gapFt, 0.001 / 304.8), 0), XYZ.BasisX, 12, 100 / 304.8);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 5 }, [], [wall], new TraceIds());
 
@@ -103,9 +103,9 @@ public sealed class CoefficientContractTests
         Assert.Equal(1, score.MeanDensity, 9);
         Assert.Equal(1, score.StepDensity);
         Assert.Equal(0, score.Collision);
-        Assert.Equal(-4904d / 9000, score.Length, 9);
+        Assert.Equal(-2452d / 9000, score.Mass, 9);
         Assert.Equal(0, score.Proportion, 9);
-        Assert.Equal(expectedGap + 2 - 4904d / 9000, score.Total, 9);
+        Assert.Equal(expectedGap + 2 - 2452d / 9000, score.Total, 9);
     }
 
     [Theory]
@@ -125,7 +125,7 @@ public sealed class CoefficientContractTests
     public void PairDistancesAreSymmetricAndLineFactorsAreBounded(double distance)
     {
         Assert.InRange(DimPairScore.CollinearityShare(distance), -1, 1);
-        Assert.InRange(DimLineScore.LengthShare(distance), -1, 1);
+        Assert.InRange(DimLineScore.MassShare(distance, BoundaryWeight.Auxiliary), -1, 1);
         Assert.InRange(DimLineScore.OwnWallShare(distance), -1, 1);
         double proportion = DimLineScore.ProportionShare(distance, 3000);
         Assert.InRange(proportion, -1, 1);
@@ -228,6 +228,6 @@ public sealed class CoefficientContractTests
         var line = new DimLineScore(1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1) { Overlap = 1, Collinearity = 1, WallBetween = wallBetween };
         Assert.Equal(4 + wallBetween, pair.Total);
-        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Length = 2.5 }, pair) is not null);
+        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Mass = 2.5 }, pair) is not null);
     }
 }

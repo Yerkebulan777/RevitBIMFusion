@@ -69,7 +69,7 @@ public sealed class WallBetweenScoreTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
         string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Factors"));
-        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "len=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
+        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "mass=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
         {
             Assert.Contains(label, legend);
         }

@@ -172,12 +172,13 @@ internal sealed class DimLineContext(
     {
         DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own));
         DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0, forMerge: true).Score!.Value, prepared);
-        // Collision and MeanDensity stay optimistic (+1); the other counted coefficients are exact here.
+        // Collision and MeanDensity stay optimistic (+1); Mass is optimistic too (weight share +1): the merged line re-resolves its weight after the merge.
         return cheap with
         {
             OwnWall = RoomMergePair.FindFarthestOwnWallGap(prepared, Own),
             CollisionCount = 0,
             LineCrossings = 0,
+            Mass = DimLineScore.MassShareBound(UnitManager.FootToWholeMm(prepared.Length)),
         };
     }
 
@@ -207,7 +208,7 @@ internal sealed class DimLineContext(
         return score with
         {
             Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : DimLineScore.ProportionShare(forwardMm, backwardMm),
-            Length = DimLineScore.LengthShare(UnitManager.FootToWholeMm(line.Length)),
+            Mass = DimLineScore.MassShare(UnitManager.FootToWholeMm(line.Length), line.Weight),
         };
     }
 

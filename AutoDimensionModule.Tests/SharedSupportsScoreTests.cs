@@ -125,7 +125,7 @@ public sealed class SharedSupportsScoreTests
         var line = new DimLineScore(1, 1, double.PositiveInfinity);
         var below = new DimPairScore(3, 0);
         DimPairScore enough = below with { Common = 0.5 };
-        DimLineScore goodMerge = line with { Length = 2.5 };
+        DimLineScore goodMerge = line with { Mass = 2.5 };
 
         Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(goodMerge, below));
         Assert.Equal(3.5, enough.Total);

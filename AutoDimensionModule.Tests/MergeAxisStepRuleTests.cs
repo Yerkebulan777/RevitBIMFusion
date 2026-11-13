@@ -244,8 +244,9 @@ public sealed class MergeAxisStepRuleTests
             ];
             PlanWallAxes.Axis frontWall = new(new XYZ(0, Mm(950), 0), XYZ.BasisX, Mm(5000), 0, 100);
             PlanWallAxes.Axis ownWallAt320 = new(new XYZ(0, Mm(320), 0), XYZ.BasisX, Mm(5000), 0, 1);
-            DimLine bestParent = Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
-            DimLine worseParent = Line(2, 40, length: 900) with { AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
+            // Different weights (ShiftShare 0) keep both options below the >=5 shortcut so the exact total decides; RoomHole on line 1 keeps it bestParent.
+            DimLine bestParent = Line(1, 0, length: 900) with { Weight = BoundaryWeight.RoomHole, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
+            DimLine worseParent = Line(2, 40, length: 900) with { AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Auxiliary, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
             var references = new DimensionReferenceCounter
             {
                 Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 40 ? denseFaces : [],

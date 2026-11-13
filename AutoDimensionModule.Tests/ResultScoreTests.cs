@@ -9,7 +9,7 @@ public sealed class ResultScoreTests
 {
     [Theory]
     [InlineData("Proportion", 0.25)]
-    [InlineData("Length", 0.25)]
+    [InlineData("Mass", 0.25)]
     [InlineData("DensityRows", 0)]
     public void EachResultCoefficientContributesExactlyOnceExceptLoggedRows(string factor, double expected)
     {
@@ -17,7 +17,7 @@ public sealed class ResultScoreTests
         DimLineScore score = factor switch
         {
             "Proportion" => zero with { Proportion = 0.25 },
-            "Length" => zero with { Length = 0.25 },
+            "Mass" => zero with { Mass = 0.25 },
             "DensityRows" => zero with { DensityRows = -1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
@@ -27,7 +27,7 @@ public sealed class ResultScoreTests
     [Fact]
     public void TotalIncludesResultOnce()
     {
-        var line = new DimLineScore(0, 0, 0) with { Proportion = 0.25, Length = 0.5, DensityRows = 1 };
+        var line = new DimLineScore(0, 0, 0) with { Proportion = 0.25, Mass = 0.5, DensityRows = 1 };
         double baseTotal = new DimLineScore(0, 0, 0).Total;
         Assert.Equal(baseTotal + 0.75, line.Total);
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
@@ -44,11 +45,12 @@ internal readonly record struct DimLineScore(
     public double Total => GateTotal + Collision;
 
     // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 12 Area, StepDensity и Crowding равны 0.
-    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Length + Crowding;
+    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Mass + Crowding;
 
     internal double Proportion { get; init; }
 
-    internal double Length { get; init; }
+    // Mass: combined length + weight share; the name keeps the single-coefficient contract while both inputs drive it.
+    internal double Mass { get; init; }
 
     internal double DensityRows { get; init; }
 
@@ -65,7 +67,15 @@ internal readonly record struct DimLineScore(
 
     internal static double GapShare(double wallGapMm) => 2 * NormalizeRange(wallGapMm, MinGapMm, BestGapMm) - 1;
 
-    internal static double LengthShare(double lengthMm) => 2 * NormalizeRange(lengthMm, ShortLineMm, LongLineMm) - 1;
+    // Linear by weight priority: Insulation +1 … Invisible −1; unresolved weights behave as Invisible.
+    internal static double WeightShare(BoundaryWeight weight) => 1 - 2 * ((int)weight.NormalizeUnknown() - 1) / 4d;
+
+    private static double LengthPart(double lengthMm) => 2 * NormalizeRange(lengthMm, ShortLineMm, LongLineMm) - 1;
+
+    internal static double MassShare(double lengthMm, BoundaryWeight weight) => (LengthPart(lengthMm) + WeightShare(weight)) / 2;
+
+    // Merge upper bound: the merged line re-resolves its weight after the merge, so its weight share is at most +1.
+    internal static double MassShareBound(double lengthMm) => (LengthPart(lengthMm) + 1) / 2;
 
     internal static double MeanDensityShare(int faceCount, double lengthMm)
     {
@@ -141,10 +151,10 @@ internal readonly record struct DimLineScore(
     {
         string factors = ForMerge
             ? "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " md=" + FormatValue(MeanDensity)
-                + " cl=" + FormatValue(Collision) + " p=" + FormatValue(Proportion) + " l=" + FormatValue(Length)
+                + " cl=" + FormatValue(Collision) + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass)
             : "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " a=" + FormatValue(Area)
                 + " sd=" + FormatValue(StepDensity) + " md=" + FormatValue(MeanDensity) + " cl=" + FormatValue(Collision)
-                + " p=" + FormatValue(Proportion) + " l=" + FormatValue(Length) + " cr=" + FormatValue(Crowding);
+                + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass) + " cr=" + FormatValue(Crowding);
         string extras = (IsCritical ? " crowded=" + CrowdedCount : string.Empty)
             + (LineCrossings > 0 ? " cross=" + LineCrossings : string.Empty);
         return FormatValue(Total) + " (" + factors + extras + ")";
@@ -153,11 +163,11 @@ internal readonly record struct DimLineScore(
     internal string FormatFactors()
         => ForMerge
             ? "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + meanDens=" + FormatValue(MeanDensity) + " + clash=" + FormatValue(Collision)
-                + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length)
+                + " + prop=" + FormatValue(Proportion) + " + mass=" + FormatValue(Mass)
             : "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + area=" + FormatValue(Area)
             + " + stepDens=" + FormatValue(StepDensity) + " + meanDens=" + FormatValue(MeanDensity)
             + " + clash=" + FormatValue(Collision)
-            + " + prop=" + FormatValue(Proportion) + " + len=" + FormatValue(Length)
+            + " + prop=" + FormatValue(Proportion) + " + mass=" + FormatValue(Mass)
             + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
             + "; rows=" + FormatValue(DensityRows) + " (not in total)";
 

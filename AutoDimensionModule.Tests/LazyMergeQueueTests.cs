@@ -48,12 +48,12 @@ public sealed class LazyMergeQueueTests
             DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
             DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
             Assert.True(upper.Total >= actual.Total);
-            Assert.True(upper.Proportion + upper.Length >= actual.Proportion + actual.Length);
+            Assert.True(upper.Proportion + upper.Mass >= actual.Proportion + actual.Mass);
         }
     }
 
     [Fact]
-    public void GateBoundIsExactWithOwnWalls()
+    public void GateBoundCoversOwnWalls()
     {
         PlanWallAxes.Axis own = new(new XYZ(0, MergeAxisScoreTests.Mm(-500), 0), XYZ.BasisX, MergeAxisScoreTests.Mm(10000), 0, 1);
         DimLineContext context = MergeAxisScoreTests.Context(new DimensionReferenceCounter(), own: [own]);
@@ -63,7 +63,8 @@ public sealed class LazyMergeQueueTests
             DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
             DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
             Assert.NotNull(actual.OwnWall);
-            Assert.Equal(actual.GateTotal, upper.GateTotal, 9);
+            // Mass is optimistic (weight share +1): the merged line re-resolves its weight after the merge.
+            Assert.True(upper.GateTotal >= actual.GateTotal);
         }
     }
 
@@ -236,10 +237,10 @@ public sealed class LazyMergeQueueTests
             {
                 OwnWall = DimLineScore.OwnWallShare(Math.Abs(distance)),
                 CollisionCount = (int)Math.Abs(distance),
-                Length = DimLineScore.LengthShare(distance),
+                Mass = DimLineScore.MassShare(distance, BoundaryWeight.Invisible),
                 Proportion = DimLineScore.ProportionShare(Math.Abs(distance), 1000),
             };
-            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.StepDensity, line.MeanDensity, line.Collision, line.Length, line.Proportion, DimPairScore.CenterShare(distance),
+            double[] coefficients = [line.Gap, line.OwnWall ?? 0, line.Area, line.StepDensity, line.MeanDensity, line.Collision, line.Mass, line.Proportion, DimPairScore.CenterShare(distance),
                 DimPairScore.CollinearityShare(distance), DimPairScore.OverlapShare(distance, 1000),
                 DimPairScore.RoomsShare(true, true, false), DimPairScore.ShiftShare(BoundaryWeight.Brickwork, BoundaryWeight.Brickwork, false),
                 DimPairScore.ShiftShare(BoundaryWeight.Brickwork, BoundaryWeight.Insulation, true), DimPairScore.CommonShare(0.5, 0.8),

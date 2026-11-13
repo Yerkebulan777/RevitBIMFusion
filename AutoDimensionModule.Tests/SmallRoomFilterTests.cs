@@ -133,8 +133,9 @@ public sealed class SmallRoomFilterTests
     public void SameShiftLineWhoseTextFacesTheOtherLoses()
     {
         // Equal OwnWall (both carry PerpHost); only the line at 1000 mm sees the other line on its shift side, so its Crowding is worse.
+        // Equal weights keep the comparison about Crowding only: Mass no longer separates the lines.
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [LoserHost, PerpHost], SmallIsoFtSq);
-        DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 4600, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 4600, BoundaryWeight.Auxiliary, [WinnerHost, PerpHost], SmallIsoFtSq);
 
         Assert.Equal([LoserTrace], SmallRoom(loser, winner).Select(line => line.TraceId));
     }

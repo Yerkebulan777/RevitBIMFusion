@@ -69,7 +69,7 @@ internal static class RoomLineMerger
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         List<DimLine> lines = ScoreInitialLines(visible, context);
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-            "Factors (higher is better): line gap=front gap own=own wall meanDens=mean face density clash=collisions prop=clearance ratio len=length; area, stepDens, crowd not counted here; "
+            "Factors (higher is better): line gap=front gap own=own wall meanDens=mean face density clash=collisions prop=clearance ratio mass=length+weight; area, stepDens, crowd not counted here; "
             + "pair Rooms=rooms Overlap=overlap Shift=normals and weights Collinearity=transverse gap Common=shared supports, max(faces=shared face share, bonus=shared elements) Unique=unique result faces WallBetween=walls between Duplicates=duplicate faces and segments (included once) Center=midpoint distance; best total first, upper bounds clash=1 Unique=1; "
             + "stay reasons: offset=distance between parallel lines over limit, gap=ends further apart than limit, wall=no shared wall axis, pair-score/line-score=score below minimum, upper-bound=pruned by optimistic bound; a line row shows count per reason and the nearest miss");
         var counts = new MergeCounts(exhaustive);
@@ -555,7 +555,7 @@ internal static class RoomLineMerger
                     OwnWall = cachedPair.MaxOwnWall,
                     MeanDensity = 1,
                     Proportion = 1,
-                    Length = cachedPair.LengthShare,
+                    Mass = cachedPair.MassShare,
                 };
                 if (!state.Counts.Exhaustive && IsScoreRejected(maxLineUpper, pairUpper))
                 {
@@ -603,9 +603,9 @@ internal static class RoomLineMerger
             bool nested = pair.CoversItem(DimensionThresholds.CollinearGapMm);
             bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
             string kind = nested ? "nest" : merge ? "merge" : "join";
-            double lengthShare = DimLineScore.LengthShare(UnitManager.FootToWholeMm(CalculateMergedLength(pair)));
+            double massShare = DimLineScore.MassShareBound(UnitManager.FootToWholeMm(CalculateMergedLength(pair)));
             double maxOwnWall = HasAnyOwnWall(left, right, context.Own) ? 1.0 : 0.0;
-            created = new(basePair, facesShare, pair, kind, string.Empty, lengthShare, maxOwnWall, []);
+            created = new(basePair, facesShare, pair, kind, string.Empty, massShare, maxOwnWall, []);
         }
 
         if (!counts.Exhaustive)
@@ -660,7 +660,7 @@ internal static class RoomLineMerger
         MergeFrame Pair,
         string Kind,
         string RejectWhy,
-        double LengthShare,
+        double MassShare,
         double MaxOwnWall,
         Dictionary<(long PerpKey, int NormalSign), DimLine> ScoredAxes);
 

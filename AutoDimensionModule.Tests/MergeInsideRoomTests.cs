@@ -124,7 +124,7 @@ public sealed class MergeInsideRoomTests
     public void OpposeHalfPerpMergesOpposingAtHalfAndSameShiftAtFull(double yMm, int sign, bool merges)
     {
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
-            [Segment(1, 0, 1000, 0) with { Score = Segment(1, 0, 1000, 0).Score!.Value with { Length = 0.1 } }, Segment(2, 0, 1000, yMm, normalY: -sign)],
+            [Segment(1, 0, 1000, 0) with { Score = Segment(1, 0, 1000, 0).Score!.Value with { Mass = 0.1 } }, Segment(2, 0, 1000, yMm, normalY: -sign)],
             NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
