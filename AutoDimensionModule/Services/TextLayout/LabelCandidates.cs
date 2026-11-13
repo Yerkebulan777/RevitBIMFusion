@@ -274,6 +274,8 @@ internal static class LabelCandidates
                 for (int row = first; row <= last; row++)
                 {
                     AddRowSlots(slots, outward, row, LabelLayoutConfig.EdgeAlongSteps, side);
+                    // Closeness first: the reverse direction of the same row comes before the next row.
+                    AddRowSlots(slots, outward switch { AlongDirection.Positive => AlongDirection.Negative, AlongDirection.Negative => AlongDirection.Positive, _ => AlongDirection.None }, row, LabelLayoutConfig.EdgeAlongSteps, side);
                 }
             }
         }

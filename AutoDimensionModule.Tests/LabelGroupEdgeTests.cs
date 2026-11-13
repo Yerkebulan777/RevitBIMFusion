@@ -25,13 +25,14 @@ public sealed class LabelGroupEdgeTests
         Assert.True(role.GroupEdge);
 
         var slots = LabelCandidates.BuildCandidates(chain[2], role);
-        Assert.Equal(2 * LabelLayoutConfig.MaxRows * LabelLayoutConfig.EdgeAlongSteps, slots.Count);
-        Assert.All(slots, candidate => Assert.True(candidate.AlongShift > 0));
-        Assert.All(slots.Take(5), candidate => Assert.Equal((1, 1), (candidate.Row, candidate.Side)));
+        Assert.Equal(4 * LabelLayoutConfig.MaxRows * LabelLayoutConfig.EdgeAlongSteps, slots.Count);
+        // Row by row: outward steps first, then the reverse direction of the same row.
+        Assert.All(slots.Take(5), candidate => Assert.Equal((1, 1, true), (candidate.Row, candidate.Side, candidate.AlongShift > 0)));
+        Assert.All(slots.Skip(5).Take(5), candidate => Assert.Equal((1, 1, false), (candidate.Row, candidate.Side, candidate.AlongShift > 0)));
         Assert.Equal(5, slots.Take(5).Select(candidate => candidate.Step).Distinct().Count());
-        Assert.Equal((1, -1), (slots[15].Row, slots[15].Side));
-        Assert.Equal((4, 1), (slots[30].Row, slots[30].Side));
-        Assert.Equal((4, -1), (slots[30 + ((LabelLayoutConfig.MaxRows - 3) * 5)].Row, slots[30 + ((LabelLayoutConfig.MaxRows - 3) * 5)].Side));
+        Assert.Equal((1, -1), (slots[30].Row, slots[30].Side));
+        Assert.Equal((4, 1), (slots[60].Row, slots[60].Side));
+        Assert.Equal((4, -1), (slots[60 + ((LabelLayoutConfig.MaxRows - 3) * 10)].Row, slots[60 + ((LabelLayoutConfig.MaxRows - 3) * 10)].Side));
     }
 
     [Fact]
@@ -63,7 +64,7 @@ public sealed class LabelGroupEdgeTests
     }
 
     [Fact]
-    public void BlockedEdgeStacksOverItsPlacedPartner()
+    public void BlockedEdgeStaysNearItsPlacedPartnerOnTheSameSide()
     {
         LayoutLabel[] chain = Pair(5, rightLength: 0.9);
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(11.5, -100, 1000, 100))];
@@ -72,8 +73,7 @@ public sealed class LabelGroupEdgeTests
         LabelCandidate left = result.Placements[1]!;
         LabelCandidate right = result.Placements[2]!;
         Assert.True(left.AlongShift < 0);
-        Assert.Equal(left.AlongShift, right.AlongShift);
-        Assert.True(right.Row > left.Row);
+        Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(left.Side, right.Side);
     }
 }

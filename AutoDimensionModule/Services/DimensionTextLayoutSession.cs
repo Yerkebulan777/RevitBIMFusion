@@ -239,6 +239,7 @@ internal sealed class DimensionTextLayoutSession(
         }
 
         LabelViewApplyResult applied = LabelApply.ApplyPlannedPositions(result.Plans, GetOriginalPosition, TryWriteTextPosition);
+        ResetUnplacedTexts(applied);
 
         LogLevel level = applied.Succeeded
             ? LogLevel.Information
@@ -447,6 +448,26 @@ internal sealed class DimensionTextLayoutSession(
                 ? new LabelPoint(actual.X, actual.Y)
                 : null;
         }, (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, _pending[i].Obstacles.Frames) + LabelGeometry.CountDimensionLineHits(_pending[i].Label.ChainId, candidate, _chainLines));
+    }
+
+    // Priority 5 (last): a text with no free slot goes back to Revit's standard position.
+    private void ResetUnplacedTexts(LabelViewApplyResult applied)
+    {
+        foreach (LabelApplyComponentResult component in applied.Components)
+        {
+            if (component.Status != LabelApplyStatus.NotApplied)
+            {
+                continue;
+            }
+
+            foreach (string key in component.UnresolvedTextKeys)
+            {
+                if (_byKey.TryGetValue(key, out PendingText? pending))
+                {
+                    TextShiftHelper.TryResetTextPosition(pending.Dimension, pending.Segment);
+                }
+            }
+        }
     }
 
     private LabelCandidate? GetOriginalPosition(string key) => _byKey.TryGetValue(key, out PendingText? pending) ? pending.Snapshot : null;

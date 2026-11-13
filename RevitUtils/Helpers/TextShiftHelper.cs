@@ -43,6 +43,32 @@ public static class TextShiftHelper
         }
     }
 
+    // Last resort when no free slot exists: Revit's own "reset text position" puts the text back at its standard spot.
+    public static bool TryResetTextPosition(Dimension dimension, DimensionSegment? segment)
+    {
+#if REVIT2019
+        return false;
+#else
+        try
+        {
+            if (segment is not null)
+            {
+                segment.ResetTextPosition();
+            }
+            else
+            {
+                dimension.ResetTextPosition();
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return false;
+        }
+#endif
+    }
+
     private static void TryEnableDimLeader(Dimension dimension)
     {
         try
