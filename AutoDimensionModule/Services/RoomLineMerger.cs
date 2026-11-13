@@ -593,7 +593,7 @@ internal static class RoomLineMerger
             string why = "par " + (Math.Acos(cos) * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture) + "deg";
             created = new(default, 0, pair, string.Empty, why, 0, 0, []);
         }
-        else if (GetGapRejectionReason(pair, MergePerpLimit(pair)) is string pairMiss)
+        else if (GetGapRejectionReason(pair, DimensionThresholds.MergeMaxPerpMm) is string pairMiss)
         {
             created = new(default, 0, pair, string.Empty, pairMiss, 0, 0, []);
         }
@@ -1128,9 +1128,6 @@ internal static class RoomLineMerger
         return (visible, invisible);
     }
 
-
-    private static double MergePerpLimit(MergeFrame pair)
-        => pair.GetGapLimitForShift(DimensionThresholds.MergeMaxPerpMm);
 
     private static string? GetGapRejectionReason(MergeFrame pair, double perpMm)
     {
