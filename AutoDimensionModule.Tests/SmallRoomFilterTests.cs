@@ -337,11 +337,43 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void EqualGapTieGoesToLowerTraceId()
+    public void EachParallelWallGoesToItsNearestLine()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 500, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [LoserHost, WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine above = Other(50, yMm: 1200, along1: 4000, SmallIsoFtSq, roomId: 21);
+        DimLine below = Other(40, yMm: -200, along1: 4000, SmallIsoFtSq, roomId: 22);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [above], [below]], []);
+
+        Assert.Equal([PerpHost], Ids(rooms[0][0]));
+        Assert.Contains(WinnerHost, Ids(rooms[1][0]));
+        Assert.DoesNotContain(LoserHost, Ids(rooms[1][0]));
+        Assert.Contains(LoserHost, Ids(rooms[2][0]));
+        Assert.DoesNotContain(WinnerHost, Ids(rooms[2][0]));
+    }
+
+    [Fact]
+    public void WallWithoutReceiverStaysOnTheDonor()
+    {
+        // The only receiver is 1400 mm from the wall at y=0 but 2400 mm from the wall at y=1000 (limit 1500).
+        DimLine donor = Line(WinnerTrace, yMm: 500, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [LoserHost, WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine receiver = Other(LoserTrace, yMm: -1400, along1: 4000, SmallIsoFtSq, roomId: 21);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [receiver]], []);
+
+        Assert.Contains(LoserHost, Ids(rooms[1][0]));
+        Assert.DoesNotContain(WinnerHost, Ids(rooms[1][0]));
+        Assert.DoesNotContain(LoserHost, Ids(rooms[0][0]));
+        Assert.Contains(WinnerHost, Ids(rooms[0][0]));
+        Assert.False(rooms[0][0].PerpendicularOnly);
+    }
+
+    [Fact]
+    public void EqualGapOnTheSameSideGoesToLowerTraceId()
     {
         DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
         DimLine high = Other(50, yMm: 1500, along1: 4000, SmallIsoFtSq, roomId: 21);
-        DimLine low = Other(40, yMm: 500, along1: 4000, SmallIsoFtSq, roomId: 22);
+        DimLine low = Other(40, yMm: 1500, along1: 4000, SmallIsoFtSq, roomId: 22);
 
         (List<List<DimLine>> rooms, _) = HandOff([[donor], [high], [low]], []);
 
@@ -350,15 +382,16 @@ public sealed class SmallRoomFilterTests
     }
 
     [Theory]
-    [InlineData(2500, true)]
-    [InlineData(2501, false)]
-    public void HandOffLimitIncludesExactly1500Mm(double receiverYMm, bool handed)
+    [InlineData(1500, true)]
+    [InlineData(1501, false)]
+    public void HandOffLimitIncludesExactly3000Mm(double donorYMm, bool handed)
     {
-        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        // The receiver sits 1500 mm from the wall at y=0 on the far side, so only the line-to-line gap (donorY + 1500) decides.
+        DimLine donor = Line(WinnerTrace, yMm: donorYMm, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [LoserHost, PerpHost], SmallIsoFtSq);
 
-        (List<List<DimLine>> rooms, _) = HandOff([[donor], [Other(LoserTrace, receiverYMm, 4000, SmallIsoFtSq)]], []);
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [Other(LoserTrace, -1500, 4000, SmallIsoFtSq)]], []);
 
-        Assert.Equal(handed, Ids(rooms[1][0]).Contains(WinnerHost));
+        Assert.Equal(handed, Ids(rooms[1][0]).Contains(LoserHost));
     }
 
     [Theory]

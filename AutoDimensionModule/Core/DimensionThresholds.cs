@@ -172,7 +172,6 @@ internal static class DimensionThresholds
     public static double MeanDensityBestFacesPerMeter { get; set; } = 1.0;
 
     public static double MeanDensityWorstFacesPerMeter { get; set; } = 10.0;
-    public static double SmallRoomIdHandOffMm { get; set; } = 1500.0;
 
     public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 7.0;
 

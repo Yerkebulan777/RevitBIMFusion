@@ -7,8 +7,8 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Stage 09: hands the parallel-wall Ids of each room line to the nearest parallel line that fully covers it within
-/// <see cref="DimensionThresholds.SmallRoomIdHandOffMm"/>: a line of another room for rooms up to the pair threshold,
+/// Stage 09: hands the parallel-wall Ids of each room line (wall by wall, to the line nearest to that wall) to a parallel line that fully covers it within
+/// <see cref="DimensionThresholds.ParallelWallAxisMaxMm"/>: a line of another room for rooms up to the pair threshold,
 /// a perimeter line for bigger rooms. Without such a line the Ids stay. Lines are visited in room/line order: a line that
 /// received Ids does not donate, a line that donated does not receive.
 /// </summary>
@@ -52,20 +52,29 @@ internal static class RoomIdHandOff
                     continue;
                 }
 
-                PlanWallAxes.Axis[] handedWalls = [.. ids.SelectMany(raw => context.Own[raw])];
-                Slot? target = FindTarget(line, small ? roomSlots : perimeterSlots, slot, small, donated, handedWalls);
-                if (target is not { } found)
+                // Each parallel wall goes to its own nearest receiver, so walls on both sides of the line can reach different lines.
+                IGrouping<Slot, long>[] handed = [.. ids
+                    .Select(raw => (Raw: raw, Target: FindTarget(line, small ? roomSlots : perimeterSlots, slot, small, donated, context.Own[raw])))
+                    .Where(static pair => pair.Target is not null)
+                    .GroupBy(static pair => pair.Target!.Value, static pair => pair.Raw)];
+                if (handed.Length == 0)
                 {
                     continue;
                 }
 
-                DimLine receiver = found.Line;
-                found.Owner[found.Index] = context.PrepareAndScoreLine(receiver.WithAdoptedVotes(ids, line, "small-room"));
-                roomLines[lineIndex] = context.PrepareAndScoreLine(line.KeepBoundaryIds(raw => !ids.Contains(raw)) with { PerpendicularOnly = true });
+                HashSet<long> moved = [.. handed.SelectMany(static group => group)];
+                foreach (IGrouping<Slot, long> group in handed)
+                {
+                    Slot found = group.Key;
+                    found.Owner[found.Index] = context.PrepareAndScoreLine(found.Line.WithAdoptedVotes([.. group], line, "small-room"));
+                    received.Add(found);
+                }
+
+                DimLine rest = line.KeepBoundaryIds(raw => !moved.Contains(raw));
+                roomLines[lineIndex] = context.PrepareAndScoreLine(moved.Count == ids.Count ? rest with { PerpendicularOnly = true } : rest);
                 donated.Add(slot);
-                received.Add(found);
-                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + ">#" + receiver.TraceId
-                    + " ids " + string.Join(",", ids.OrderBy(static id => id)));
+                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + ">"
+                    + string.Join(" ", handed.Select(static g => "#" + g.Key.Line.TraceId + " ids " + string.Join(",", g.OrderBy(static id => id)))));
             }
         }
 
@@ -84,13 +93,13 @@ internal static class RoomIdHandOff
     }
 
     // ProjectInto expresses the candidate in the line's frame, so |perp - PerpOffset| is the true gap even for mirrored normals.
-    // The receiver must also keep every handed wall within OwnWallMaxMm of its axis, measured as in the pair pass and stage 10.
+    // The receiver must also keep the handed wall within OwnWallMaxMm of its axis, measured as in the pair pass and stage 10;
+    // among suitable lines the one closest to the wall wins (ties: closest to the line, then lower TraceId).
     private static Slot? FindTarget(
-        DimLine line, Slot[] candidates, Slot self, bool otherRoomOnly, HashSet<Slot> donated, IReadOnlyList<PlanWallAxes.Axis> handedWalls)
+        DimLine line, Slot[] candidates, Slot self, bool otherRoomOnly, HashSet<Slot> donated, IEnumerable<PlanWallAxes.Axis> wall)
     {
         Slot? best = null;
-        DimLine? bestLine = null;
-        double bestMm = double.MaxValue;
+        (double Wall, double Line, long Trace) bestKey = default;
         foreach (Slot candidate in candidates)
         {
             DimLine other = candidate.Line;
@@ -104,14 +113,19 @@ internal static class RoomIdHandOff
             double gapMm = UnitManager.FootToWholeMm(Math.Abs(perp - line.PerpOffset));
             bool covers = UnitManager.FootToWholeMm(alongMin - line.AlongMin) <= 0
                 && UnitManager.FootToWholeMm(line.AlongMax - alongMax) <= 0;
-            if (covers && gapMm <= DimensionThresholds.SmallRoomIdHandOffMm
-                && (gapMm < bestMm || (gapMm == bestMm && other.TraceId < bestLine!.TraceId))
-                && !(otherRoomOnly && RoomLineMerger.SharesRoom(line, other))
-                && PlanWallAxes.FindOwnWallBeyondLimit(handedWalls, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is null)
+            if (!covers || gapMm > DimensionThresholds.ParallelWallAxisMaxMm
+                || (otherRoomOnly && RoomLineMerger.SharesRoom(line, other))
+                || PlanWallAxes.FindOwnWallBeyondLimit(wall, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null)
+            {
+                continue;
+            }
+
+            double wallMm = UnitManager.FootToWholeMm(wall.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
+            (double, double, long) key = (wallMm, gapMm, other.TraceId);
+            if (best is null || key.CompareTo(bestKey) < 0)
             {
                 best = candidate;
-                bestLine = other;
-                bestMm = gapMm;
+                bestKey = key;
             }
         }
 
