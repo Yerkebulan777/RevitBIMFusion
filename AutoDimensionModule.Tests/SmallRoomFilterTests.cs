@@ -408,14 +408,18 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void LineOfTheSameRoomNeverReceives()
+    public void SmallRoomHandsIdsToAnyLineIncludingOwnRoomAndPerimeter()
     {
         DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
-        DimLine sameRoom = Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq, roomId: Room);
+        DimLine sameRoom = Other(LoserTrace, yMm: 1400, along1: 4000, SmallIsoFtSq, roomId: Room);
+        DimLine perimeter = new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), Mm(0), Mm(4000), Mm(600), []) { TraceId = 44 };
 
-        (List<List<DimLine>> rooms, _) = HandOff([[donor], [sameRoom]], []);
+        (_, List<DimLine> perimeters) = HandOff([[donor]], [perimeter]);
+        List<List<DimLine>> rooms;
+        Assert.Contains(WinnerHost, Ids(Assert.Single(perimeters)));
 
-        Assert.Same(donor, rooms[0][0]);
+        (rooms, _) = HandOff([[donor], [sameRoom]], []);
+        Assert.Contains(WinnerHost, Ids(rooms[1][0]));
     }
 
     [Fact]

@@ -8,8 +8,8 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// Stage 09: hands the parallel-wall Ids of each room line (wall by wall, to the line nearest to that wall) to a parallel line that fully covers it within
-/// <see cref="DimensionThresholds.ParallelWallAxisMaxMm"/>: a line of another room for rooms up to the pair threshold,
-/// a perimeter line for bigger rooms. Without such a line the Ids stay. Lines are visited in room/line order: a line that
+/// <see cref="DimensionThresholds.ParallelWallAxisMaxMm"/>: any other line for rooms up to the pair threshold,
+/// a line without rooms (perimeter) for bigger rooms. Without such a line the Ids stay. Lines are visited in room/line order: a line that
 /// received Ids does not donate, a line that donated does not receive.
 /// </summary>
 internal static class RoomIdHandOff
@@ -28,8 +28,8 @@ internal static class RoomIdHandOff
         List<DimLine> perimeterResult = [.. perimeter];
         var donated = new HashSet<Slot>();
         var received = new HashSet<Slot>();
-        Slot[] roomSlots = [.. result.SelectMany(Slots)];
         Slot[] perimeterSlots = [.. Slots(perimeterResult)];
+        Slot[] smallRoomSlots = [.. result.SelectMany(Slots), .. perimeterSlots];
         for (int roomIndex = 0; roomIndex < result.Length; roomIndex++)
         {
             List<DimLine> roomLines = result[roomIndex];
@@ -45,18 +45,35 @@ internal static class RoomIdHandOff
                 DimLine line = slot.Line;
                 HashSet<long> all = line.BoundaryRawIds;
                 HashSet<long> ids = [.. all.Where(raw => IsParallelWall(line, context.Own[raw]))];
-                // A line left without any Id would keep the weight of a wall it no longer owns, and an oblique wall would be dropped
-                // by the PerpendicularOnly cleanup instead of handed over: both cases keep their Ids.
-                if (ids.Count == 0 || ids.Count == all.Count || all.Any(raw => HasObliqueAxis(line, context.Own[raw])))
+                if (ids.Count == 0)
                 {
                     continue;
                 }
 
+                // A line left without any Id would keep the weight of a wall it no longer owns, and an oblique wall would be dropped
+                // by the PerpendicularOnly cleanup instead of handed over: both cases keep their Ids.
+                if (ids.Count == all.Count || all.Any(raw => HasObliqueAxis(line, context.Own[raw])))
+                {
+                    Log(line, "kept ids: " + (ids.Count == all.Count ? "all ids are parallel walls" : "has an oblique wall"));
+                    continue;
+                }
+
                 // Each parallel wall goes to its own nearest receiver, so walls on both sides of the line can reach different lines.
-                IGrouping<Slot, long>[] handed = [.. ids
-                    .Select(raw => (Raw: raw, Target: FindTarget(line, small ? roomSlots : perimeterSlots, slot, small, donated, context.Own[raw])))
-                    .Where(static pair => pair.Target is not null)
-                    .GroupBy(static pair => pair.Target!.Value, static pair => pair.Raw)];
+                var picks = new List<(Slot Target, long Raw)>();
+                foreach (long raw in ids)
+                {
+                    (Slot? target, string why) = FindTarget(line, small ? smallRoomSlots : perimeterSlots, slot, donated, context.Own[raw]);
+                    if (target is { } found)
+                    {
+                        picks.Add((found, raw));
+                    }
+                    else
+                    {
+                        Log(line, "wall " + raw + " kept: " + why);
+                    }
+                }
+
+                IGrouping<Slot, long>[] handed = [.. picks.GroupBy(static pick => pick.Target, static pick => pick.Raw)];
                 if (handed.Length == 0)
                 {
                     continue;
@@ -95,40 +112,62 @@ internal static class RoomIdHandOff
     // ProjectInto expresses the candidate in the line's frame, so |perp - PerpOffset| is the true gap even for mirrored normals.
     // The receiver must also keep the handed wall within OwnWallMaxMm of its axis, measured as in the pair pass and stage 10;
     // among suitable lines the one closest to the wall wins (ties: closest to the line, then lower TraceId).
-    private static Slot? FindTarget(
-        DimLine line, Slot[] candidates, Slot self, bool otherRoomOnly, HashSet<Slot> donated, IEnumerable<PlanWallAxes.Axis> wall)
+    private static (Slot? Target, string Why) FindTarget(
+        DimLine line, Slot[] candidates, Slot self, HashSet<Slot> donated, IEnumerable<PlanWallAxes.Axis> wall)
     {
         Slot? best = null;
         (double Wall, double Line, long Trace) bestKey = default;
+        int parallel = 0, notCovering = 0, tooFar = 0, wallTooFar = 0;
+        double shortfallMm = double.MaxValue;
         foreach (Slot candidate in candidates)
         {
             DimLine other = candidate.Line;
-            if (!VectorHelper.IsParallel(line.Direction, other.Direction) || donated.Contains(candidate)
-                || (otherRoomOnly && ReferenceEquals(candidate.Owner, self.Owner)))
+            if (!VectorHelper.IsParallel(line.Direction, other.Direction) || donated.Contains(candidate) || candidate.Equals(self))
             {
                 continue;
             }
 
+            parallel++;
             (double alongMin, double alongMax, double perp) = other.ProjectInto(line);
             double gapMm = UnitManager.FootToWholeMm(Math.Abs(perp - line.PerpOffset));
-            bool covers = UnitManager.FootToWholeMm(alongMin - line.AlongMin) <= 0
-                && UnitManager.FootToWholeMm(line.AlongMax - alongMax) <= 0;
-            if (!covers || gapMm > DimensionThresholds.ParallelWallAxisMaxMm
-                || (otherRoomOnly && RoomLineMerger.SharesRoom(line, other))
-                || PlanWallAxes.FindOwnWallBeyondLimit(wall, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null)
+            double missMm = Math.Max(UnitManager.FootToWholeMm(alongMin - line.AlongMin), UnitManager.FootToWholeMm(line.AlongMax - alongMax));
+            if (missMm > 0)
             {
-                continue;
+                notCovering++;
+                shortfallMm = Math.Min(shortfallMm, missMm);
             }
-
-            double wallMm = UnitManager.FootToWholeMm(wall.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
-            (double, double, long) key = (wallMm, gapMm, other.TraceId);
-            if (best is null || key.CompareTo(bestKey) < 0)
+            else if (gapMm > DimensionThresholds.ParallelWallAxisMaxMm)
             {
-                best = candidate;
-                bestKey = key;
+                tooFar++;
+            }
+            else if (PlanWallAxes.FindOwnWallBeyondLimit(wall, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null)
+            {
+                wallTooFar++;
+            }
+            else
+            {
+                double wallMm = UnitManager.FootToWholeMm(wall.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
+                (double, double, long) key = (wallMm, gapMm, other.TraceId);
+                if (best is null || key.CompareTo(bestKey) < 0)
+                {
+                    best = candidate;
+                    bestKey = key;
+                }
             }
         }
 
-        return best;
+        if (best is not null)
+        {
+            return (best, string.Empty);
+        }
+
+        string why = parallel == 0
+            ? "no free parallel line"
+            : parallel + " parallel: not covering " + notCovering + (notCovering > 0 ? " (min miss " + shortfallMm + " mm)" : "")
+                + ", gap>" + DimensionThresholds.ParallelWallAxisMaxMm + " " + tooFar + ", wall>" + DimensionThresholds.OwnWallMaxMm + " " + wallTooFar;
+        return (best, why);
     }
+
+    private static void Log(DimLine line, string message)
+        => DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + " hand-off " + message);
 }
