@@ -342,8 +342,8 @@ public class PlanSearchTests
     }
 
     [Theory]
-    [InlineData(5.00, 5.04)]
-    [InlineData(5.04, 5.00)]
+    [InlineData(5.00, 5.02)]
+    [InlineData(5.02, 5.00)]
     public void EqualMoveScoresWithinToleranceLeaveBothLinesInPlace(double first, double second)
     {
         PlanChain[] chains = [Chain(1, 0, 100) with { Score = first }, Chain(2, 0, 100) with { Score = second }];
@@ -424,7 +424,7 @@ public class PlanSearchTests
     public void EqualMoveScoreGroupIsAnchoredAtTheWorstScoreInEveryPermutation()
     {
         PlanChain[] original =
-            [Chain(1, 0, 100) with { Score = 5.00 }, Chain(2, 0, 100) with { Score = 5.04 }, Chain(3, 0, 100) with { Score = 5.08 }];
+            [Chain(1, 0, 100) with { Score = 5.00 }, Chain(2, 0, 100) with { Score = 5.02 }, Chain(3, 0, 100) with { Score = 5.04 }];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)
         {

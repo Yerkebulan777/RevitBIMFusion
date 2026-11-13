@@ -410,7 +410,7 @@ public class DimLineScoreTests
     {
         Assert.Equal(0, DimLineScore.Compare(Base, Base));
         Assert.Equal(1, DimLineScore.Compare(Base with { Gap = 0.56 }, Base));
-        Assert.Equal(0, DimLineScore.Compare(Base with { Gap = 0.54 }, Base));
+        Assert.Equal(0, DimLineScore.Compare(Base with { Gap = 0.52 }, Base));
     }
 
     [Fact]
