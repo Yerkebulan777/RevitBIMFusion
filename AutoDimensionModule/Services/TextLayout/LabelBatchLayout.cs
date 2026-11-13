@@ -815,7 +815,7 @@ internal static partial class LabelBatchLayout
                     && Math.Abs(moved.AlongShift) > LabelLayoutConfig.GeometryTolerance)
                 {
                     double shift = (moved.Position - label.DefaultPosition).Dot(label.Along);
-                    if (Math.Abs(shift) <= LabelLayoutConfig.StackMaxAlongShift + LabelLayoutConfig.GeometryTolerance)
+                    if (Math.Abs(shift) <= LabelLayoutConfig.StackMaxAlongShift(1, label.Height) + LabelLayoutConfig.GeometryTolerance)
                     {
                         edgeIndex = anchor;
                         edge = moved;
@@ -1152,14 +1152,14 @@ internal static partial class LabelBatchLayout
         double shift = isEdgeColumn
             ? (column.Locked.Position - label.DefaultPosition).Dot(label.Along)
             : column.Locked.AlongShift;
-        if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift + LabelLayoutConfig.GeometryTolerance)
-        {
-            return [];
-        }
-
         var candidates = new List<LabelCandidate>();
         for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
+            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift(row, label.Height) + LabelLayoutConfig.GeometryTolerance)
+            {
+                continue;
+            }
+
             if (LabelLayoutConfig.UsesHerringbone(label.CharCount))
             {
                 candidates.AddRange(isEdgeColumn

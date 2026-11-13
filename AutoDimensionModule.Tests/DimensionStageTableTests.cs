@@ -54,7 +54,6 @@ public class DimensionStageTableTests
         ThresholdInfo info = DimensionSettingsCatalog.Items.Single(info => info.Name == nameof(DimensionThresholds.DimensionLineOverhangMm));
         Assert.Equal([step], info.Steps);
         Assert.Equal([step], DimensionSettingsCatalog.Items.Single(info => info.Name == nameof(DimensionThresholds.TextLineMinNeighborLengthMm)).Steps);
-        Assert.Equal([step], DimensionSettingsCatalog.Items.Single(info => info.Name == nameof(DimensionThresholds.TextStackMaxAlongShiftMm)).Steps);
     }
 
     [Fact]

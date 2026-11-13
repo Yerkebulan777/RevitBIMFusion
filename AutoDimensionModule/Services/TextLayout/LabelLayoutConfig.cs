@@ -53,7 +53,9 @@ internal static class LabelLayoutConfig
     internal const double ApplyTolerance = 1e-4;
 
     internal static double SameValueTolerance => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
-    internal static double StackMaxAlongShift => UnitManager.MmToFoot(DimensionThresholds.TextStackMaxAlongShiftMm);
+    internal const double StackAlongShiftHeightFactor = 2.5;
+    // Порог сдвига вдоль для столбика растёт с каждым поперечным рядом: ряд 1 — 2.5H, ряд 2 — 5H и т.д.
+    internal static double StackMaxAlongShift(int row, double height) => StackAlongShiftHeightFactor * height * Math.Max(1, row);
     internal static bool IsLineNeighbor(double length) => Math.Round(UnitManager.FootToMm(length)) >= DimensionThresholds.TextLineMinNeighborLengthMm;
 
     internal static double CalculateSpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;

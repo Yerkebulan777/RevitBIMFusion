@@ -104,7 +104,15 @@ public sealed class LabelStackColumnTests
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[2]);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.Equal(leader.Position.X, stacked.Position.X, 9);
-        Assert.Equal(1, stacked.Row);
+        Assert.Equal(2, stacked.Row);
+    }
+
+    [Fact]
+    public void StackAlongShiftLimitGrowsWithRow()
+    {
+        Assert.Equal(2.5, LabelLayoutConfig.StackMaxAlongShift(1, 1));
+        Assert.Equal(5, LabelLayoutConfig.StackMaxAlongShift(2, 1));
+        Assert.Equal(7.5, LabelLayoutConfig.StackMaxAlongShift(3, 1));
     }
 
     [Fact]
