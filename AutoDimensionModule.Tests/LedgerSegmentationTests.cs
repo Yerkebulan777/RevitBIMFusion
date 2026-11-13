@@ -10,13 +10,13 @@ namespace AutoDimensionModule.Tests;
 public sealed class LedgerSegmentationTests
 {
     [Fact]
-    public void InteriorDuplicateFacesAreLeftAlone()
+    public void InteriorDuplicateFacesBeatEdgeFacesAndAreLeftAlone()
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000, 3000), Chain(1, 500, 1, 1000, 2000)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
         Assert.Equal([0, 1, 2, 3], plan.Pieces.Single(piece => piece.Chain == 0).References);
-        Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 1).References);
-        Assert.Equal(0, plan.RemovedFaces);
+        Assert.DoesNotContain(plan.Pieces, piece => piece.Chain == 1);
+        Assert.Equal(2, plan.RemovedFaces);
     }
 
     [Fact]
@@ -106,6 +106,26 @@ public sealed class LedgerSegmentationTests
         Assert.Equal(0, plan.QualityEvaluations);
     }
 
+    // Ранги: 1 угол, 2 поперечная стена, 3 линия через грань, 4 конечная. Лучший ранг побеждает даже при худшем счёте линии.
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(1, 3)]
+    [InlineData(1, 4)]
+    [InlineData(2, 3)]
+    [InlineData(2, 4)]
+    [InlineData(3, 4)]
+    public void LowerFaceRankWinsOverBetterLineScore(int winnerRank, int loserRank)
+    {
+        foreach (int winner in new[] { 0, 1 })
+        {
+            ChainFact[] chains = [Chain(0, 0, 1, 0, 1000), Chain(1, 500, 1, 0, 1000)];
+            chains[winner] = Ranked(chains[winner], winnerRank) with { Score = new DimLineScore(0.5, 0.5, 1000) { MeanDensity = 0.2 } };
+            chains[1 - winner] = Ranked(chains[1 - winner], loserRank);
+            ReferenceLedger.SegmentPlan plan = BuildSegments(chains, _ => throw new InvalidOperationException("Face rank needs no result quality."));
+            Assert.Equal(winner, Assert.Single(plan.Pieces).Chain);
+        }
+    }
+
     [Fact]
     public void EqualPriorityIsDecidedByResultQuality()
     {
@@ -189,6 +209,18 @@ public sealed class LedgerSegmentationTests
 
     // Элемент (Id 0 — «хост неизвестен», поэтому +1) — позиция, округлённая до 100 мм: тесты сдвигают одну и ту же грань на десятки мм вокруг круглой позиции.
     private static long SameElement(double alongMm) => (long)Math.Round(alongMm / 100) + 1;
+
+    // Одна и та же стена (HostId 7) на обеих гранях: у поперечной стены обе грани измерены, у остальных — нет.
+    private static ChainFact Ranked(ChainFact chain, int rank) => chain with
+    {
+        Witnesses = [.. chain.Witnesses.Select(witness => witness with
+        {
+            HostId = 7,
+            Host = rank == 2 ? WitnessHost.Crossing : WitnessHost.Along,
+            IsCorner = rank == 1,
+            CrossesLine = rank == 3,
+        })],
+    };
 
     private static ChainFact Chain(int id, double perp, double center, params double[] positions) =>
         new(id, false, 1, 0, perp, [.. positions.Select(x => new WitnessFact(x, -100, 100, SameElement(x), WitnessHost.Along) { Weight = BoundaryWeight.Brickwork })],

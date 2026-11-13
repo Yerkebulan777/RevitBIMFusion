@@ -243,8 +243,14 @@ internal static class ReferenceLedger
                 return weight;
             }
 
-            double left = first.Score!.Value.Total + FaceScore(first, a);
-            double right = second.Score!.Value.Total + FaceScore(second, b);
+            int byPriority = FacePriority(second, b).CompareTo(FacePriority(first, a));
+            if (byPriority != 0)
+            {
+                return byPriority;
+            }
+
+            double left = first.Score!.Value.Total;
+            double right = second.Score!.Value.Total;
             if (Math.Abs(left - right) >= DimensionThresholds.DimLineScoreTieShare)
             {
                 return left > right ? 1 : -1;
@@ -381,20 +387,44 @@ internal static class ReferenceLedger
             Text(fact.Room), fact.RoomCount, fact.FrontGapMm, string.Join(";", references.Select(Witness)));
     }
 
-    private static double FaceScore(ChainFact chain, int index)
+    // Вес грани по приоритету: меньше — важнее.
+    private enum FaceRank
+    {
+        Corner = 1, // угол помещения
+        Cross, // грань поперечной стены
+        Line, // через грань проходит линия
+        Inner, // внутренняя
+        End, // конечная (начало/конец цепочки)
+    }
+
+    private static FaceRank FacePriority(ChainFact chain, int index)
     {
         WitnessFact witness = chain.Witnesses[index];
+        if (witness.IsCorner)
+        {
+            return FaceRank.Corner;
+        }
+
         bool measuredWall = witness.Host == WitnessHost.Crossing && chain.Witnesses.Any(other => other.Host == WitnessHost.Crossing
             && other.HostId == witness.HostId && Math.Abs(other.AlongMm - witness.AlongMm) > DimensionThresholds.CornerJoinMm);
-        return (witness.IsCorner ? 0.5 : 0) + (witness.CrossesLine ? 0.5 : 0)
-            + (DimensionAnalysis.IsEnd(chain, witness) ? 0 : 0.5) + (measuredWall ? 0.5 : 0);
+        if (measuredWall)
+        {
+            return FaceRank.Cross;
+        }
+
+        if (witness.CrossesLine)
+        {
+            return FaceRank.Line;
+        }
+
+        return DimensionAnalysis.IsEnd(chain, witness) ? FaceRank.End : FaceRank.Inner;
     }
 
     internal static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
 
     private static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
 
-    // Грань с меньшим номером веса важнее (Grid = Auxiliary); остальные свойства грани входят в FaceScore.
+    // Грань с меньшим номером веса важнее (Grid = Auxiliary); остальные свойства грани входят в FacePriority.
     private static int CompareWeight(WitnessFact witness, WitnessFact other) => other.EffectiveWeight.CompareTo(witness.EffectiveWeight);
 
     internal static (double MinMm, double MaxMm)? FindRetainedExtent(ChainFact chain, bool[] keep, double minMm, double maxMm)
