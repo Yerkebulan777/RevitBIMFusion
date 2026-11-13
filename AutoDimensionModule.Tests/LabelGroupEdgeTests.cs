@@ -36,14 +36,19 @@ public sealed class LabelGroupEdgeTests
     }
 
     [Fact]
-    public void EdgeWithLongNeighborTriesRowOneThenThreeLineStepsOnly()
+    public void EdgeWithLongNeighborTriesRowOneThenLineStepsThenOppositeRowOne()
     {
         LayoutLabel[] chain = Pair(10);
         LabelRole role = LabelClassifier.ClassifyLabels(chain)[2];
         var slots = LabelCandidates.BuildCandidates(chain[2], role);
-        Assert.Equal(LabelLayoutConfig.EdgeAlongSteps + LabelLayoutConfig.EdgeLineSteps, slots.Count);
-        Assert.All(slots.Take(5), candidate => Assert.Equal(1, candidate.Row));
-        Assert.All(slots.Skip(5), candidate => Assert.Equal(0, candidate.Row));
+        int along = LabelLayoutConfig.EdgeAlongSteps;
+        int line = LabelLayoutConfig.EdgeLineSteps;
+        Assert.Equal(along + line + along, slots.Count);
+        Assert.All(slots.Take(along), candidate => Assert.Equal(1, candidate.Row));
+        Assert.All(slots.Skip(along).Take(line), candidate => Assert.Equal(0, candidate.Row));
+        var opposite = slots.Skip(along + line).ToList();
+        Assert.All(opposite, candidate => Assert.Equal(1, candidate.Row));
+        Assert.All(opposite, candidate => Assert.NotEqual(Math.Sign(slots[0].AlongShift), Math.Sign(candidate.AlongShift)));
     }
 
     [Fact]

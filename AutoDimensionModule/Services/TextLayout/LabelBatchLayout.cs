@@ -907,13 +907,13 @@ internal static partial class LabelBatchLayout
         LayoutLabel label = batch.Labels[i];
         double shift = anchor.AlongShift;
         AlongDirection edgeDir = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive;
-        AlongDirection oppositeDir = edgeDir == AlongDirection.Negative ? AlongDirection.Positive : AlongDirection.Negative;
 
         batch.Traces[i].Role = batch.Roles[i] with { Preferred = edgeDir };
 
-        bool TryColumn()
+        bool columnStopped = false;
+        bool TryColumn(int fromRow, int toRow)
         {
-            for (int row = startRow; row <= LabelLayoutConfig.MaxRows; row++)
+            for (int row = fromRow; row <= toRow; row++)
             {
                 LabelCandidate colCandidate = LabelCandidates.CreateColumnCandidate(label, anchor, row);
                 if (TryAcceptCandidate(batch, i, colCandidate, placed))
@@ -923,6 +923,7 @@ internal static partial class LabelBatchLayout
 
                 if (!IsBlockedByOwnChainText(batch, i, colCandidate, placed))
                 {
+                    columnStopped = true;
                     break;
                 }
             }
@@ -952,7 +953,7 @@ internal static partial class LabelBatchLayout
 
         if (preferColumn)
         {
-            if (TryColumn())
+            if (TryColumn(startRow, startRow))
             {
                 return true;
             }
@@ -969,18 +970,15 @@ internal static partial class LabelBatchLayout
                 return true;
             }
 
-            if (TryColumn())
+            if (TryColumn(startRow, startRow))
             {
                 return true;
             }
         }
 
-        LabelRole fallbackRole = batch.Roles[i] with
-        {
-            Preferred = oppositeDir,
-            LineDirections = oppositeDir,
-            GroupEdge = false,
-        };
+        // Противоположная сторона вдоль ближе, чем ряд startRow+1 и выше со стороны якоря.
+        LabelRole originalRole = batch.Roles[i];
+        LabelRole fallbackRole = OppositeAlongRole(originalRole, shift);
         batch.Roles[i] = fallbackRole;
         batch.Traces[i].Role = fallbackRole;
 
@@ -992,7 +990,9 @@ internal static partial class LabelBatchLayout
             }
         }
 
-        return false;
+        batch.Roles[i] = originalRole;
+        batch.Traces[i].Role = originalRole with { Preferred = edgeDir };
+        return !columnStopped && TryColumn(startRow + 1, LabelLayoutConfig.MaxRows);
     }
 
     private static bool IsBlockedByOwnChainText(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
@@ -1018,6 +1018,12 @@ internal static partial class LabelBatchLayout
         return checker.HasOwnBlocker && !checker.HasForeignBlocker;
     }
 
+    private static LabelRole OppositeAlongRole(LabelRole role, double edgeShift)
+    {
+        AlongDirection oppositeDir = edgeShift < 0 ? AlongDirection.Positive : AlongDirection.Negative;
+        return role with { Preferred = oppositeDir, LineDirections = oppositeDir, GroupEdge = false };
+    }
+
     private static IEnumerable<LabelCandidate> EnumeratePlacementCandidates(Batch batch, int i, bool cache = true)
     {
         LayoutLabel label = batch.Labels[i];
@@ -1027,6 +1033,15 @@ internal static partial class LabelBatchLayout
             LabelCandidate anchor = edge with { AlongShift = shift };
             for (int row = 1; row <= LabelLayoutConfig.MaxRows; row++)
             {
+                // Противоположная сторона вдоль ближе, чем ряд 2 и выше: пробуем её сразу после ряда 1.
+                if (row == 2)
+                {
+                    foreach (LabelCandidate candidate in LabelCandidates.EnumerateCandidates(label, OppositeAlongRole(batch.Roles[i], shift), created: null))
+                    {
+                        yield return candidate;
+                    }
+                }
+
                 IEnumerable<LabelCandidate> above = label.CharCount == batch.Labels[edgeIndex].CharCount
                     ? [LabelCandidates.CreateColumnCandidate(label, anchor, row)]
                     : LabelCandidates.EnumerateHerringboneCandidates(label, anchor, row).Skip(1);
@@ -1036,22 +1051,6 @@ internal static partial class LabelBatchLayout
                     {
                         yield return candidate;
                     }
-                }
-            }
-
-            if (!cache)
-            {
-                AlongDirection edgeDir = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive;
-                AlongDirection oppositeDir = edgeDir == AlongDirection.Negative ? AlongDirection.Positive : AlongDirection.Negative;
-                LabelRole fallbackRole = batch.Roles[i] with
-                {
-                    Preferred = oppositeDir,
-                    LineDirections = oppositeDir,
-                    GroupEdge = false,
-                };
-                foreach (LabelCandidate candidate in LabelCandidates.EnumerateCandidates(label, fallbackRole, created: null))
-                {
-                    yield return candidate;
                 }
             }
 

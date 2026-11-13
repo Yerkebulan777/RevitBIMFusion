@@ -263,6 +263,8 @@ internal static class LabelCandidates
         {
             AddRowSlots(slots, outward, 1, LabelLayoutConfig.EdgeAlongSteps, 1);
             AddRowSlots(slots, role.LineDirections, 0, LabelLayoutConfig.EdgeLineSteps, 1);
+            // Обратное направление того же ряда ближе, чем ряд 2 и выше (их строит колонка/ёлочка).
+            AddRowSlots(slots, outward switch { AlongDirection.Positive => AlongDirection.Negative, AlongDirection.Negative => AlongDirection.Positive, _ => AlongDirection.None }, 1, LabelLayoutConfig.EdgeAlongSteps, 1);
             return;
         }
 
