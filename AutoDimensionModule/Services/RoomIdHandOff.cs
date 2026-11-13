@@ -131,7 +131,7 @@ internal static class RoomIdHandOff
             (double alongMin, double alongMax, double perp) = other.ProjectInto(line);
             double gapMm = UnitManager.FootToWholeMm(Math.Abs(perp - line.PerpOffset));
             double missMm = Math.Max(UnitManager.FootToWholeMm(alongMin - line.AlongMin), UnitManager.FootToWholeMm(line.AlongMax - alongMax));
-            if (missMm > 0)
+            if (missMm > DimensionThresholds.HandOffCoverToleranceMm)
             {
                 notCovering++;
                 shortfallMm = Math.Min(shortfallMm, missMm);

@@ -191,6 +191,7 @@ internal static class DimensionThresholds
     public static double OwnWallMaxMm { get; set; } = 1500.0;
 
     public static double ParallelWallAxisMaxMm { get; set; } = 3000.0;
+    public static double HandOffCoverToleranceMm { get; set; } = 500.0;
 
     internal static bool IsBearingWallWidth(double width) =>
         width >= UnitManager.MmToFoot(PerimeterBearingWallMinMm) - WidthEpsilon;
