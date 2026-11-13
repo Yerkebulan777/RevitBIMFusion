@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Xunit;
@@ -154,5 +155,73 @@ public class DimensionFacePickTests
             excluded: [false, true, false, false], protectedFaces: [true, false, false, false]);
 
         Assert.Equal([0, 3], selected);
+    }
+
+    [Fact]
+    public void CloseMainFacesKeepWallNearerToLine()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 2000, Along: 0, HostId: 1, Weight: BoundaryWeight.Insulation, LineDistance: 500),
+            new(Thickness: 200, FaceLength: 500, Along: 20, HostId: 2, Weight: BoundaryWeight.Brickwork, LineDistance: 100),
+            new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
+        ];
+
+        Assert.Equal([1, 2], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Fact]
+    public void AuxiliaryNearerToLineLosesToMainFace()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 2000, Along: 0, HostId: 1, Weight: BoundaryWeight.Auxiliary, LineDistance: 0),
+            new(Thickness: 200, FaceLength: 500, Along: 20, HostId: 2, Weight: BoundaryWeight.Brickwork, LineDistance: 800),
+            new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
+        ];
+
+        Assert.Equal([1, 2], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Fact]
+    public void EqualLineDistanceFallsBackToWeight()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 2000, Along: 0, HostId: 1, Weight: BoundaryWeight.Brickwork, LineDistance: 100),
+            new(Thickness: 200, FaceLength: 500, Along: 20, HostId: 2, Weight: BoundaryWeight.Insulation, LineDistance: 100),
+            new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
+        ];
+
+        Assert.Equal([1, 2], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Theory]
+    [InlineData(50, 1)]
+    [InlineData(51, 2)]
+    public void FacesCollapseUpToFacePickMm(double gap, int expectedCount)
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 1000, Along: 0, HostId: 1),
+            new(Thickness: 200, FaceLength: 1000, Along: gap, HostId: 2),
+        ];
+
+        Assert.Equal(expectedCount, DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm).Count);
+    }
+
+    // Выемка в толщине стены считается по FaceMatchMm: 55 + 15 < 100 — схлопывается, 55 + 15 > 60 — остаётся.
+    [Theory]
+    [InlineData(100, 1)]
+    [InlineData(60, 2)]
+    public void NotchInsideOneWallUsesFaceMatchMm(double thickness, int expectedCount)
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: thickness, FaceLength: 1000, Along: 0, HostId: 1),
+            new(Thickness: thickness, FaceLength: 1000, Along: 55, HostId: 1),
+        ];
+
+        Assert.Equal(expectedCount, DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm).Count);
     }
 }

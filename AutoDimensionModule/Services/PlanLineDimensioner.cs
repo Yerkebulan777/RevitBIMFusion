@@ -152,7 +152,7 @@ internal static class PlanLineDimensioner
         List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
         IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
         string?[]? dropped = miss is null ? null : new string?[candidates.Count];
-        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FaceMatchMm, dropped);
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FacePickMm, dropped);
         if (miss is not null)
         {
             DimensionReferenceSelection.UpdateMissing(candidates, kept, dropped, miss, static candidate => candidate.RawId);
@@ -622,7 +622,8 @@ internal static class PlanLineDimensioner
                 face.ThicknessMm,
                 face.LengthMm,
                 UnitManager.FootToWholeMm(DimensionFaceClip.GetPickPosition(span, clipLength)),
-                face.HostId)));
+                face.HostId,
+                LineDistance: UnitManager.FootToWholeMm(DimensionFaceClip.CalculateDistanceToClip(span.PerpMin, span.PerpMax)))));
     }
 
     internal static List<Reference> CollectSideFaceReferences(Wall wall)
