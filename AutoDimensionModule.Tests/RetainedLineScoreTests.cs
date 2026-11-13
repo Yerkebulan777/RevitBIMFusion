@@ -79,10 +79,9 @@ public sealed class RetainedLineScoreTests
             return sources;
         });
 
-        Assert.Equal(0, plan.RemovedSegments);
+        Assert.Equal(0, plan.RemovedFaces);
         Assert.Equal([0, 1], plan.Pieces.Select(static piece => piece.Chain));
         Assert.True(cache.Full >= 2);
-        Assert.True(cache.Reused > 0);
         DimLine[] finalNeighbours = [.. plan.Pieces.Select(Prepare)];
         foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
         {

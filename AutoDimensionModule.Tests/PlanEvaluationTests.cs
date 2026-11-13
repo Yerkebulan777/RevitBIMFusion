@@ -330,7 +330,7 @@ public sealed class PlanEvaluationTests
         Assert.Equal(4, evaluation.LastLabels);
         Assert.Equal(baseline.H, moved.H);
         Assert.Empty(evaluation.FindLostMeasures([1, 0]));
-        var losing = new PlanEvaluation([Prepared(Fact(1, 5000, 1000, 2000), [5000, 0]), Prepared(Fact(2, 100, 0, 1000, 1500, 2000, 4000), [100])], preparation.Forecast);
+        var losing = new PlanEvaluation([Prepared(Fact(1, 5000, 1100, 2100), [5000, 0]), Prepared(Fact(2, 100, 0, 1000, 1500, 2000, 4000), [100])], preparation.Forecast);
         PlanKey original = losing.EvaluatePlan([0, 1], [0, 0], false);
         PlanKey changed = losing.EvaluatePlan([0, 1], [1, 0], false);
         Assert.Equal(original.H, changed.H);

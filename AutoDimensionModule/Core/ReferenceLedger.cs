@@ -4,8 +4,8 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-internal readonly record struct LedgerOwner(int Chain, int Witness);
-
+// Дубли граней соседних цепочек: грань остаётся у цепочки-победителя, у проигравшей её снимают, только если она крайняя (линия укорачивается).
+// Не крайняя грань проигравшей остаётся — цепочку не режем. Сегменты (замеры между соседними гранями) в выборе не участвуют.
 internal static class ReferenceLedger
 {
     internal sealed record LedgerPiece(int Chain, int[] References)
@@ -13,9 +13,12 @@ internal static class ReferenceLedger
         internal DimLine? Source { get; init; }
     }
 
-    internal sealed record SegmentPlan(LedgerPiece[] Pieces, (int Chain, int Other, string Reason)[] Issues, int RemovedSegments)
+    internal sealed record SegmentPlan(LedgerPiece[] Pieces, (int Chain, int Other, string Reason)[] Issues, int RemovedFaces)
     {
         internal int QualityEvaluations { get; init; }
+
+        // Крайние грани, снятые с цепочки (индекс в ChainFact.Witnesses): замер до соседней грани теряется осознанно, грань осталась у победителя.
+        internal (int Chain, int Witness)[] Removed { get; init; } = [];
 
         internal (ChainFact[] Retained, PlanVerification.Measurements Measurements) Audit(ChainFact[] original)
         {
@@ -23,15 +26,33 @@ internal static class ReferenceLedger
             {
                 Witnesses = [.. piece.References.Select(index => original[piece.Chain].Witnesses[index])],
             })];
-            return (retained, PlanVerification.VerifyMeasurements(original, retained, unread: 0));
+            PlanVerification.Measurements measurements = PlanVerification.VerifyMeasurements(original, retained, unread: 0);
+            // Осознанно потерян только замер между снятой гранью и другой гранью той же цепочки; потери других цепочек в той же точке остаются потерями.
+            HashSet<((long, long), (long, long))> excused = [];
+            foreach ((int chain, int witness) in Removed)
+            {
+                WitnessFact[] witnesses = [.. original[chain].Witnesses];
+                for (int i = 0; i < witnesses.Length; i++)
+                {
+                    if (i != witness)
+                    {
+                        excused.Add((Key(witnesses[witness]), Key(witnesses[i])));
+                        excused.Add((Key(witnesses[i]), Key(witnesses[witness])));
+                    }
+                }
+            }
+
+            bool Kept(PlanMeasure measure) => !excused.Contains(((measure.HostA, measure.AlongA), (measure.HostB, measure.AlongB)));
+            return (retained, measurements with { Lost = [.. measurements.Lost.Where(Kept)], ExactLost = [.. measurements.ExactLost.Where(Kept)] });
+
+            static (long, long) Key(WitnessFact witness) => (witness.HostId, (long)Math.Round(witness.AlongMm));
         }
     }
 
-    private sealed record SegmentStar(int Piece, (int Chain, int Edge) Owner, (int Chain, int Edge)[] Members, double Score, double Normal, bool Preferred, bool Disputed, bool Conflicting, string Key);
+    private readonly record struct Face(int Chain, int Witness);
 
-    private sealed record SegmentBatch(SegmentStar[] Stars, (int Chain, int Edge)[] Removed, string Key);
-
-    private readonly record struct SegmentCandidate(int Chain, int Start, int End);
+    // Грань проигравшей цепочки, которую снимают с её начала/конца, и грань победителя, которая остаётся.
+    private readonly record struct Removal(Face Loser, bool FromStart, Face Winner);
 
     internal const double TrimTailMm = 100;
     private const double MinimumComparableOverlapMm = 30;
@@ -70,293 +91,239 @@ internal static class ReferenceLedger
         return [.. ids];
     }
 
+    // Приоритет грани: вес грани, затем счёт линии со счётом грани, затем направление сдвига; при равенстве решает качество результата (U/C/X/D/M).
     internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null, Action<string>? log = null, Func<LedgerPiece, bool>? isDiscarded = null)
     {
         int[][] order = [.. chains.Select(chain => Enumerable.Range(0, chain.Witnesses.Count).OrderBy(i => chain.Witnesses[i].AlongMm).ToArray())];
-        bool[][] active = [.. order.Select(indices => Enumerable.Repeat(true, Math.Max(0, indices.Length - 1)).ToArray())];
-        var locked = new HashSet<(int Chain, int Edge)>();
-        int removed = 0;
+        int[] start = new int[chains.Count];
+        int[] end = [.. order.Select(static indices => indices.Length - 1)];
+        var removed = new List<Face>();
+        var blocked = new HashSet<Face>();
+        var issues = new List<(int Chain, int Other, string Reason)>();
         int qualityEvaluations = 0;
         while (true)
         {
             LedgerPiece[] pieces = BuildPieces();
             ChainFact[] facts = BuildFacts(pieces);
-            (_, string[][] reasons) = FindSegmentOwners(facts);
-            var stars = new List<SegmentStar>();
+            List<Removal> removals = CollectRemovals(pieces, facts);
+            if (removals.Count == 0)
+            {
+                return Finish(pieces);
+            }
+
+            (int Start, int End)[] saved = [.. start.Select((value, i) => (value, end[i]))];
+            foreach (Removal removal in removals)
+            {
+                Apply(removal);
+            }
+
+            // Укороченная ниже минимума линия отбрасывается целиком: так нельзя потерять её единственные грани.
+            LedgerPiece[] trial = BuildPieces();
+            ChainFact[] trialFacts = BuildFacts(trial);
+            int[] vetoed = [.. Enumerable.Range(0, trial.Length)
+                .Where(i => isDiscarded?.Invoke(trial[i]) == true && Enumerable.Range(0, trialFacts[i].Witnesses.Count).Any(k => !HasDuplicate(trialFacts, i, k)))
+                .Select(i => trial[i].Chain)];
+            foreach (Removal removal in removals.Where(removal => vetoed.Contains(removal.Loser.Chain)))
+            {
+                (start[removal.Loser.Chain], end[removal.Loser.Chain]) = saved[removal.Loser.Chain];
+                blocked.Add(removal.Loser);
+                issues.Add((removal.Loser.Chain, removal.Winner.Chain, FormatFace(removal.Loser) + ": shortened line would drop its other faces"));
+            }
+
+            foreach (Removal removal in removals.Where(removal => !vetoed.Contains(removal.Loser.Chain)))
+            {
+                removed.Add(removal.Loser);
+                log?.Invoke("face " + FormatWitness(chains[removal.Loser.Chain].Witnesses[removal.Loser.Witness]) + " removed from #" + chains[removal.Loser.Chain].TraceId
+                    + ", kept on #" + chains[removal.Winner.Chain].TraceId);
+            }
+        }
+
+        SegmentPlan Finish(LedgerPiece[] pieces) => new(pieces, [.. issues], removed.Count)
+        {
+            QualityEvaluations = qualityEvaluations,
+            Removed = [.. removed.Select(static face => (face.Chain, face.Witness))],
+        };
+
+        List<Removal> CollectRemovals(LedgerPiece[] pieces, ChainFact[] facts)
+        {
+            var candidates = new List<Removal>();
+            var tied = new List<(Face First, Face Second)>();
             for (int i = 0; i < pieces.Length; i++)
             {
-                for (int edge = 0; edge + 1 < pieces[i].References.Length; edge++)
+                for (int j = i + 1; j < pieces.Length; j++)
                 {
-                    var owner = OriginalEdge(i, edge);
-                    if (locked.Contains(owner))
-                    {
-                        continue;
-                    }
-                    var candidates = new List<SegmentCandidate> { new(i, edge, edge + 1) };
-                    var members = new List<(int Chain, int Edge)> { owner };
-                    for (int j = 0; j < pieces.Length; j++)
-                    {
-                        if (i == j || pieces[i].Chain == pieces[j].Chain || !AreComparableChains(facts[i], facts[j]))
-                        {
-                            continue;
-                        }
-                        int first = DimensionAnalysis.FindDuplicateIndex(facts[i], edge, facts[j]);
-                        int last = DimensionAnalysis.FindDuplicateIndex(facts[i], edge + 1, facts[j]);
-                        if (first >= 0 && last >= 0 && Math.Abs(first - last) == 1
-                            && IsMatchingSegment(facts[j], Math.Min(first, last), Math.Max(first, last), facts[i]))
-                        {
-                            candidates.Add(new SegmentCandidate(j, first, last));
-                            members.Add(OriginalEdge(j, Math.Min(first, last)));
-                        }
-                    }
-                    if (members.Count < 2 || members.Any(locked.Contains) || candidates.Any(candidate => facts[candidate.Chain].Score is null))
-                    {
-                        continue;
-                    }
-                    (LedgerOwner[] preferred, string reason) = ChooseSegmentOwner(facts, candidates);
-                    stars.Add(new SegmentStar(i, owner, [.. members], facts[i].Score!.Value.Total,
-                        facts[i].ShiftScore, preferred.Length == 0,
-                        reason.Length > 0, reason is WeightConflict or FaceConflict, CanonicalKey(owner.Chain, owner.Edge)));
-                }
-            }
-
-            if (stars.Count == 0)
-            {
-                return Finish();
-            }
-            SegmentStar[] eligible = [.. stars.Where(static star => star.Preferred)];
-            if (eligible.Length == 0)
-            {
-                eligible = [.. stars];
-            }
-            double score = eligible.Max(static star => star.Score);
-            SegmentStar[] band = [.. eligible.Where(star => star.Score == score || score - star.Score < DimensionThresholds.DimLineScoreTieShare)];
-            double normal = band.Max(static star => star.Normal);
-            var contenders = new HashSet<SegmentStar>(band.Where(star => Math.Abs(star.Normal - normal) < GeometryUtils.SegmentMergePredicate.AlmostEqualTolerance));
-            // A disputed measurement admits every competing complete owner, even outside the raw scheduling-score band.
-            bool expanded;
-            do
-            {
-                expanded = false;
-                HashSet<(int Chain, int Edge)> touched = [.. contenders.SelectMany(static star => star.Members)];
-                foreach (SegmentStar dispute in stars.Where(star => star.Disputed && star.Members.Any(touched.Contains)))
-                {
-                    foreach (SegmentStar contender in stars.Where(star => dispute.Members.Contains(star.Owner) && (dispute.Conflicting || star.Preferred)))
-                    {
-                        expanded |= contenders.Add(contender);
-                    }
-                }
-            } while (expanded);
-
-            SegmentStar seed = contenders.OrderBy(static s => s.Key, StringComparer.Ordinal).First();
-            var component = new HashSet<SegmentStar> { seed };
-            var queue = new Queue<SegmentStar>();
-            queue.Enqueue(seed);
-            while (queue.Count > 0)
-            {
-                SegmentStar current = queue.Dequeue();
-                foreach (SegmentStar other in contenders)
-                {
-                    if (component.Contains(other))
+                    if (!AreComparableChains(facts[i], facts[j]))
                     {
                         continue;
                     }
 
-                    if (other.Piece == current.Piece || other.Members.Any(current.Members.Contains))
+                    for (int a = 0; a < facts[i].Witnesses.Count; a++)
                     {
-                        component.Add(other);
-                        queue.Enqueue(other);
-                    }
-                }
-            }
-            contenders = component;
-
-            // One current owner piece elects all of its compatible eligible original edges atomically.
-            SegmentBatch[] batches = [.. contenders.GroupBy(static star => star.Piece).SelectMany(group =>
-            {
-                SegmentStar[] owners = [.. group];
-                HashSet<(int Chain, int Edge)> roots = [.. owners.Select(static star => star.Owner)];
-                bool compatible = owners.All(star => star.Members.All(member => member == star.Owner || !roots.Contains(member) && !locked.Contains(member)));
-                for (int i = 0; i < owners.Length && compatible; i++)
-                {
-                    for (int j = i + 1; j < owners.Length && compatible; j++)
-                    {
-                        ChainFact left = RootFact(owners[i]), right = RootFact(owners[j]);
-                        compatible = !IsMatchingSegment(left, 0, 1, right) || !IsMatchingSegment(right, 0, 1, left);
-                    }
-                }
-                // Incompatible roots remain separate complete alternatives; never silently omit a required deletion.
-                return compatible ? [Batch(owners)] : owners.Select(star => Batch([star]));
-
-                SegmentBatch Batch(SegmentStar[] elected) => new(elected,
-                    [.. elected.SelectMany(star => star.Members.Where(member => member != star.Owner)).Distinct()],
-                    string.Join(";", elected.Select(static star => star.Key).OrderBy(static key => key, StringComparer.Ordinal)));
-                ChainFact RootFact(SegmentStar star) => chains[star.Owner.Chain] with
-                {
-                    Witnesses = [chains[star.Owner.Chain].Witnesses[order[star.Owner.Chain][star.Owner.Edge]],
-                        chains[star.Owner.Chain].Witnesses[order[star.Owner.Chain][star.Owner.Edge + 1]]],
-                };
-            })];
-            bool compareQuality = contenders.Any(static star => star.Disputed);
-            SegmentBatch? best = null;
-            PlanKey? bestQuality = null;
-            bool unknown = false;
-            SegmentBatch[] individual = [.. batches.Where(static batch => batch.Stars.Length > 1)
-                .SelectMany(static batch => batch.Stars.Select(star => new SegmentBatch([star],
-                    [.. star.Members.Where(member => member != star.Owner)], star.Key)))];
-            for (int phase = 0; phase < 2 && best is null && !unknown; phase++)
-            {
-                foreach (SegmentBatch contender in phase == 0 ? batches : individual)
-                {
-                    foreach (var member in contender.Removed)
-                    {
-                        active[member.Chain][member.Edge] = false;
-                    }
-                    try
-                    {
-                        LedgerPiece[] trial = BuildPieces();
-                        if (SplitsChain(trial) || DropsInteriorCrossingFace(pieces, contender, trial))
+                        int b = DimensionAnalysis.FindDuplicateIndex(facts[i], a, facts[j]);
+                        if (b < 0 || !IsEdge(facts[i], a) && !IsEdge(facts[j], b))
                         {
                             continue;
                         }
-                        LedgerPiece[] retained = isDiscarded is null ? trial : [.. trial.Where(piece => !isDiscarded(piece))];
-                        ChainFact[] trialFacts = BuildFacts(retained);
-                        if (!PreservesMeasurements(retained, trialFacts))
+
+                        Face first = new(pieces[i].Chain, pieces[i].References[a]);
+                        Face second = new(pieces[j].Chain, pieces[j].References[b]);
+                        if (blocked.Contains(first) || blocked.Contains(second))
                         {
                             continue;
                         }
-                        if (trialFacts.Any(static fact => fact.Score is null))
+
+                        if (facts[i].Score is null || facts[j].Score is null)
                         {
-                            unknown = true;
+                            issues.Add((pieces[i].Chain, pieces[j].Chain, FormatFace(first) + ": line score unavailable"));
+                            blocked.Add(first);
+                            blocked.Add(second);
                             continue;
                         }
-                        PlanKey? quality = new PlanKey(0, 0, 0, 0);
-                        if (compareQuality)
+
+                        int priority = Compare(facts[i], a, facts[j], b);
+                        if (priority == 0)
                         {
-                            qualityEvaluations++;
-                            quality = evaluateResult?.Invoke(retained);
+                            tied.Add((first, second));
                         }
-                        if (quality is not PlanKey known)
+                        else
                         {
-                            unknown = true;
-                            continue;
-                        }
-                        if (best is null || known.CompareTo(bestQuality!.Value) > 0
-                            || known.CompareTo(bestQuality!.Value) == 0 && string.CompareOrdinal(contender.Key, best.Key) < 0)
-                        {
-                            best = contender;
-                            bestQuality = known;
-                        }
-                    }
-                    finally
-                    {
-                        foreach (var member in contender.Removed)
-                        {
-                            active[member.Chain][member.Edge] = true;
+                            AddRemoval(candidates, facts, pieces, priority > 0 ? second : first, priority > 0 ? first : second);
                         }
                     }
                 }
-            }
-            if (unknown)
-            {
-                foreach (string[] chainReasons in reasons)
-                {
-                    for (int edge = 0; edge < chainReasons.Length; edge++)
-                    {
-                        chainReasons[edge] = "result quality unavailable";
-                    }
-                }
-                return Finish();
-            }
-            if (best is null)
-            {
-                foreach (var member in contenders.SelectMany(static star => star.Members))
-                {
-                    locked.Add(member);
-                }
-                continue;
-            }
-            foreach (SegmentStar owner in best.Stars)
-            {
-                locked.Add(owner.Owner);
-                string Edge((int Chain, int Edge) edge) => "#" + chains[edge.Chain].TraceId + " "
-                    + FormatWitness(chains[edge.Chain].Witnesses[order[edge.Chain][edge.Edge]]) + ".."
-                    + FormatWitness(chains[edge.Chain].Witnesses[order[edge.Chain][edge.Edge + 1]]);
-                log?.Invoke(
-                    "segment owner " + Edge(owner.Owner) + " removes " + string.Join("; ", owner.Members.Where(member => member != owner.Owner).Select(Edge)));
-            }
-            foreach (var member in best.Removed)
-            {
-                active[member.Chain][member.Edge] = false;
-                removed++;
             }
 
-            (int Chain, int Edge) OriginalEdge(int piece, int edge) =>
-                (pieces[piece].Chain, Array.IndexOf(order[pieces[piece].Chain], pieces[piece].References[edge]));
+            foreach ((Face first, Face second) in tied)
+            {
+                Face? loser = ChooseByQuality(first, second);
+                if (loser is Face chosen)
+                {
+                    AddRemoval(candidates, facts, pieces, chosen, chosen == first ? second : first);
+                }
+            }
 
-            SegmentPlan Finish() => new(pieces, DescribeRemaining(pieces, facts, reasons), removed) { QualityEvaluations = qualityEvaluations };
+            // Проигравшая грань снимается один раз; грань, которая нужна победителю другого дубля, не снимается.
+            var applied = new List<Removal>();
+            var losers = new HashSet<Face>();
+            var winners = new HashSet<Face>();
+            foreach (Removal removal in candidates.OrderBy(candidate => CanonicalKey(candidate.Loser), StringComparer.Ordinal).ThenBy(candidate => CanonicalKey(candidate.Winner), StringComparer.Ordinal))
+            {
+                if (losers.Contains(removal.Loser) || winners.Contains(removal.Loser) || losers.Contains(removal.Winner)
+                    || applied.Any(other => other.Loser.Chain == removal.Loser.Chain && other.FromStart == removal.FromStart))
+                {
+                    continue;
+                }
+
+                applied.Add(removal);
+                losers.Add(removal.Loser);
+                winners.Add(removal.Winner);
+            }
+
+            // После конфликтов у цепочки остаётся 0 граней (линия исчезает) или не меньше 2: одна оставшаяся грань — не размер, средняя грань пропала бы.
+            return [.. applied.Where(removal => end[removal.Loser.Chain] - start[removal.Loser.Chain] + 1 - applied.Count(other => other.Loser.Chain == removal.Loser.Chain) != 1)];
         }
 
-        string CanonicalKey(int chain, int edge)
+        // Снять можно только крайнюю грань; не крайнюю оставляем как есть.
+        void AddRemoval(List<Removal> candidates, ChainFact[] facts, LedgerPiece[] pieces, Face loser, Face winner)
         {
-            ChainFact fact = chains[chain];
-            // Used only after equal complete-result quality; geometry/reference identity never replaces a score or quality comparison.
-            string Support(int index)
+            int index = Array.FindIndex(pieces, piece => piece.Chain == loser.Chain);
+            int local = Array.IndexOf(pieces[index].References, loser.Witness);
+            if (local == 0 || local == facts[index].Witnesses.Count - 1)
             {
-                WitnessFact witness = fact.Witnesses[index];
-                return witness.AlongMm.ToString("G17", CultureInfo.InvariantCulture) + ":" + witness.ReferenceKey + ":" + witness.HostId.ToString(CultureInfo.InvariantCulture);
+                candidates.Add(new Removal(loser, local == 0, winner));
             }
-            return string.Join(":", fact.Dx.ToString("G17", CultureInfo.InvariantCulture), fact.Dy.ToString("G17", CultureInfo.InvariantCulture),
-                fact.PerpMm.ToString("G17", CultureInfo.InvariantCulture), Support(order[chain][edge]), Support(order[chain][edge + 1]),
-                string.Join(";", order[chain].Select(Support)));
         }
 
-        static bool SplitsChain(LedgerPiece[] trial)
+        // Лучший: >0 — первая грань, <0 — вторая, 0 — равенство.
+        int Compare(ChainFact first, int a, ChainFact second, int b)
         {
-            var seen = new HashSet<int>();
-            for (int i = 0; i < trial.Length; i++)
+            int weight = CompareWeight(first.Witnesses[a], second.Witnesses[b]);
+            if (weight != 0)
             {
-                if (!seen.Add(trial[i].Chain))
+                return weight;
+            }
+
+            double left = first.Score!.Value.Total + FaceScore(first, a);
+            double right = second.Score!.Value.Total + FaceScore(second, b);
+            if (Math.Abs(left - right) >= DimensionThresholds.DimLineScoreTieShare)
+            {
+                return left > right ? 1 : -1;
+            }
+
+            return first.ShiftScore.CompareTo(second.ShiftScore);
+        }
+
+        // Спор: из двух вариантов (снять первую или вторую грань) берётся тот, у которого результат лучше по U/C/X/D/M; при равенстве — по каноническому ключу.
+        Face? ChooseByQuality(Face first, Face second)
+        {
+            if (evaluateResult is not null)
+            {
+                PlanKey? removeFirst = Trial(first);
+                PlanKey? removeSecond = Trial(second);
+                if (removeFirst is not PlanKey a || removeSecond is not PlanKey b)
                 {
-                    return true;
+                    issues.Add((first.Chain, second.Chain, FormatFace(first) + ": result quality unavailable"));
+                    blocked.Add(first);
+                    blocked.Add(second);
+                    return null;
+                }
+
+                int byQuality = a.CompareTo(b);
+                if (byQuality != 0)
+                {
+                    return byQuality > 0 ? first : second;
                 }
             }
 
-            return false;
+            return string.CompareOrdinal(CanonicalKey(first), CanonicalKey(second)) <= 0 ? second : first;
         }
 
-        // Удаление не должно убирать внутреннюю грань пересекающей стены; крайнюю грань куска убрать можно.
-        bool DropsInteriorCrossingFace(LedgerPiece[] current, SegmentBatch contender, LedgerPiece[] trial)
-            => contender.Removed.Select(static member => member.Chain).Distinct()
-                .SelectMany(i => chains[i].Witnesses.Select((witness, k) => (witness, i, k)))
-                .Any(item => item.witness.Host == WitnessHost.Crossing
-                    && chains[item.i].Witnesses.Any(other => other.HostId == item.witness.HostId && other.CrossesLine)
-                    && current.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
-                    && !trial.Any(piece => piece.Chain == item.i && piece.References.Contains(item.k))
-                    && (!trial.Any(piece => piece.Chain == item.i)
-                        || !current.Any(piece => piece.Chain == item.i
-                            && (piece.References[0] == item.k || piece.References[piece.References.Length - 1] == item.k))));
+        PlanKey? Trial(Face loser)
+        {
+            (int Start, int End) saved = (start[loser.Chain], end[loser.Chain]);
+            int local = Array.IndexOf(order[loser.Chain], loser.Witness);
+            if (local == start[loser.Chain] && end[loser.Chain] - start[loser.Chain] >= 1)
+            {
+                start[loser.Chain]++;
+            }
+            else if (local == end[loser.Chain] && end[loser.Chain] - start[loser.Chain] >= 1)
+            {
+                end[loser.Chain]--;
+            }
+
+            try
+            {
+                qualityEvaluations++;
+                LedgerPiece[] trial = BuildPieces();
+                LedgerPiece[] retained = isDiscarded is null ? trial : [.. trial.Where(piece => !isDiscarded(piece))];
+                return BuildFacts(retained).Any(static fact => fact.Score is null) ? null : evaluateResult!(retained);
+            }
+            finally
+            {
+                (start[loser.Chain], end[loser.Chain]) = saved;
+            }
+        }
+
+        void Apply(Removal removal)
+        {
+            if (removal.FromStart)
+            {
+                start[removal.Loser.Chain]++;
+            }
+            else
+            {
+                end[removal.Loser.Chain]--;
+            }
+        }
 
         LedgerPiece[] BuildPieces()
         {
             var pieces = new List<LedgerPiece>();
-            for (int i = 0; i < active.Length; i++)
+            for (int i = 0; i < chains.Count; i++)
             {
-                for (int edge = 0; edge < active[i].Length;)
+                if (end[i] - start[i] >= 1)
                 {
-                    if (!active[i][edge])
-                    {
-                        edge++;
-                        continue;
-                    }
-
-                    int start = edge++;
-                    while (edge < active[i].Length && active[i][edge])
-                    {
-                        edge++;
-                    }
-
-                    pieces.Add(new LedgerPiece(i, [.. order[i].Skip(start).Take(edge - start + 1)]));
+                    pieces.Add(new LedgerPiece(i, [.. order[i].Skip(start[i]).Take(end[i] - start[i] + 1)]));
                 }
             }
 
@@ -366,6 +333,7 @@ internal static class ReferenceLedger
             {
                 ordered[i] = ordered[i] with { Source = sources[i] };
             }
+
             return ordered;
         }
 
@@ -376,65 +344,24 @@ internal static class ReferenceLedger
                 Score = piece.Source?.Score,
             })];
 
-        bool PreservesMeasurements(LedgerPiece[] pieces, ChainFact[] facts)
+        bool HasDuplicate(ChainFact[] facts, int piece, int witness)
+            => facts.Where((other, j) => j != piece && AreComparableChains(facts[piece], other))
+                .Any(other => DimensionAnalysis.FindDuplicateIndex(facts[piece], witness, other) >= 0);
+
+        string FormatFace(Face face) => "#" + chains[face.Chain].TraceId + " " + FormatWitness(chains[face.Chain].Witnesses[face.Witness]);
+
+        // Только после равного качества: геометрия грани, а не порядок цепочек в списке.
+        string CanonicalKey(Face face)
         {
-            for (int chain = 0; chain < order.Length; chain++)
-            {
-                for (int edge = 0; edge < active[chain].Length; edge++)
-                {
-                    if (active[chain][edge])
-                    {
-                        continue;
-                    }
-
-                    bool covered = false;
-                    for (int i = 0; i < pieces.Length && !covered; i++)
-                    {
-                        covered = AreComparableChains(chains[chain], facts[i])
-                            && IsMatchingSegment(chains[chain], order[chain][edge], order[chain][edge + 1], facts[i]);
-                    }
-
-                    if (!covered)
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
-
-        (int Chain, int Other, string Reason)[] DescribeRemaining(LedgerPiece[] pieces, ChainFact[] facts, string[][] reasons)
-        {
-            var issues = new List<(int, int, string)>();
-            for (int i = 0; i < pieces.Length; i++)
-            {
-                for (int j = i + 1; j < pieces.Length; j++)
-                {
-                    if (pieces[i].Chain == pieces[j].Chain || !AreComparableChains(facts[i], facts[j]))
-                    {
-                        continue;
-                    }
-
-                    for (int edge = 0; edge + 1 < facts[i].Witnesses.Count; edge++)
-                    {
-                        if (IsMatchingSegment(facts[i], edge, edge + 1, facts[j]))
-                        {
-                            int first = DimensionAnalysis.FindDuplicateIndex(facts[i], edge, facts[j]);
-                            int last = DimensionAnalysis.FindDuplicateIndex(facts[i], edge + 1, facts[j]);
-                            int otherEdge = Math.Min(first, last);
-                            string reason = reasons[i][edge].Length > 0 ? reasons[i][edge]
-                                : reasons[j][otherEdge].Length > 0 ? reasons[j][otherEdge] : "no safe retained owner";
-                            string segment = FormatWitness(facts[i].Witnesses[edge]) + ".." + FormatWitness(facts[i].Witnesses[edge + 1]);
-                            issues.Add((pieces[i].Chain, pieces[j].Chain, segment + ": " + reason));
-                        }
-                    }
-                }
-            }
-
-            return [.. issues];
+            ChainFact fact = chains[face.Chain];
+            static string Number(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+            WitnessFact witness = fact.Witnesses[face.Witness];
+            return string.Join(":", Number(fact.Dx), Number(fact.Dy), Number(fact.PerpMm), Number(witness.AlongMm), witness.ReferenceKey, witness.HostId.ToString(CultureInfo.InvariantCulture),
+                string.Join(";", order[face.Chain].Select(index => Number(fact.Witnesses[index].AlongMm))));
         }
     }
+
+    private static bool IsEdge(ChainFact fact, int witness) => witness == 0 || witness == fact.Witnesses.Count - 1;
 
     internal static LedgerPiece[] OrderPieces(IReadOnlyList<ChainFact> chains, IReadOnlyList<LedgerPiece> pieces) =>
         [.. pieces.OrderBy(piece => chains[piece.Chain].IsPerimeter ? 0 : 1).ThenBy(piece => PieceKey(chains[piece.Chain], piece.References), StringComparer.Ordinal)];
@@ -454,129 +381,6 @@ internal static class ReferenceLedger
             Text(fact.Room), fact.RoomCount, fact.FrontGapMm, string.Join(";", references.Select(Witness)));
     }
 
-    private static bool IsMatchingSegment(ChainFact source, int start, int end, ChainFact target)
-    {
-        int first = DimensionAnalysis.FindDuplicateIndex(source, start, target);
-        int last = DimensionAnalysis.FindDuplicateIndex(source, end, target);
-        return first >= 0 && last >= 0 && Math.Abs(first - last) == 1;
-    }
-
-    private static (LedgerOwner[][][] Owners, string[][] Reasons) FindSegmentOwners(IReadOnlyList<ChainFact> chains)
-    {
-        var owners = new LedgerOwner[chains.Count][][];
-        var reasons = new string[chains.Count][];
-        for (int i = 0; i < chains.Count; i++)
-        {
-            int count = Math.Max(0, chains[i].Witnesses.Count - 1);
-            owners[i] = new LedgerOwner[count][];
-            reasons[i] = new string[count];
-            for (int edge = 0; edge < count; edge++)
-            {
-                var candidates = new List<SegmentCandidate> { new(i, edge, edge + 1) };
-                for (int j = 0; j < chains.Count; j++)
-                {
-                    if (i == j || !AreComparableChains(chains[i], chains[j]))
-                    {
-                        continue;
-                    }
-
-                    int start = DimensionAnalysis.FindDuplicateIndex(chains[i], edge, chains[j]);
-                    int end = DimensionAnalysis.FindDuplicateIndex(chains[i], edge + 1, chains[j]);
-                    if (start >= 0 && end >= 0 && Math.Abs(start - end) == 1)
-                    {
-                        candidates.Add(new SegmentCandidate(j, start, end));
-                    }
-                }
-
-                (owners[i][edge], reasons[i][edge]) = ChooseSegmentOwner(chains, candidates);
-            }
-        }
-
-        return (owners, reasons);
-    }
-
-    private const string WeightConflict = "segment endpoint weight/perimeter priorities conflict";
-    private const string FaceConflict = "segment endpoint face priorities conflict";
-
-    private static (LedgerOwner[] Owners, string Reason) ChooseSegmentOwner(IReadOnlyList<ChainFact> chains, List<SegmentCandidate> candidates)
-    {
-        if (candidates.Count < 2)
-        {
-            return ([], string.Empty);
-        }
-
-        HashSet<int> hard = Eligible(start: true);
-        hard.IntersectWith(Eligible(start: false));
-        if (hard.Count == 0)
-        {
-            return ([], WeightConflict);
-        }
-
-        if (hard.Any(index => chains[candidates[index].Chain].Score is null))
-        {
-            return ([], "line score unavailable");
-        }
-
-        bool wholeChain = candidates.Skip(1).Any(candidate => IsFullyCovered(chains[candidates[0].Chain], chains[candidate.Chain]));
-        HashSet<int> common = Leaders(start: true, removeInterior: false, lineOnly: wholeChain);
-        common.IntersectWith(Leaders(start: false, removeInterior: false, lineOnly: wholeChain));
-        if (common.Count == 0)
-        {
-            common = Leaders(start: true, removeInterior: true, lineOnly: false);
-            common.IntersectWith(Leaders(start: false, removeInterior: true, lineOnly: false));
-            if (common.Count == 0)
-            {
-                return ([], FaceConflict);
-            }
-
-            // Cutting the duplicate keeps endpoints for distinct neighbors; the covered two-support measurement uses the existing line rule.
-            common = Leaders(start: true, removeInterior: true, lineOnly: true);
-        }
-
-        if (common.Contains(0))
-        {
-            return ([], common.Count > 1 ? "line/face score and shift direction tie" : string.Empty);
-        }
-
-        return ([.. common.Select(index => new LedgerOwner(candidates[index].Chain, Math.Min(candidates[index].Start, candidates[index].End)))], string.Empty);
-
-        // Остаются концы с самым важным весом (Grid = Auxiliary), среди них — периметр.
-        HashSet<int> Eligible(bool start)
-        {
-            BoundaryWeight best = candidates.Min(candidate => Witness(candidate, start).EffectiveWeight);
-            int[] heaviest = [.. Enumerable.Range(0, candidates.Count).Where(index => Witness(candidates[index], start).EffectiveWeight == best)];
-            bool perimeter = heaviest.Any(index => chains[candidates[index].Chain].IsPerimeter);
-            return [.. heaviest.Where(index => !perimeter || chains[candidates[index].Chain].IsPerimeter)];
-        }
-
-        HashSet<int> Leaders(bool start, bool removeInterior, bool lineOnly)
-        {
-            double best = hard.Max(index => Value(candidates[index], start, removeInterior, lineOnly));
-            int[] tied = [.. hard.Where(index => Value(candidates[index], start, removeInterior, lineOnly) == best
-                || best - Value(candidates[index], start, removeInterior, lineOnly) < DimensionThresholds.DimLineScoreTieShare)];
-            int normal = tied.Max(index => chains[candidates[index].Chain].ShiftScore);
-            return [.. tied.Where(index => chains[candidates[index].Chain].ShiftScore == normal)];
-        }
-
-        double Value(SegmentCandidate candidate, bool start, bool removeInterior, bool lineOnly)
-        {
-            ChainFact chain = chains[candidate.Chain];
-            int witness = start ? candidate.Start : candidate.End;
-            double face = lineOnly ? 0 : FaceScore(chain, witness);
-            if (removeInterior && !lineOnly && !DimensionAnalysis.IsEnd(chain, chain.Witnesses[witness]))
-            {
-                face -= 0.5;
-            }
-
-            return chain.Score!.Value.Total + face;
-        }
-
-        WitnessFact Witness(SegmentCandidate candidate, bool start) => chains[candidate.Chain].Witnesses[start ? candidate.Start : candidate.End];
-    }
-
-    private static bool IsFullyCovered(ChainFact chain, ChainFact other)
-        => chain.Witnesses.Count >= 2 && Enumerable.Range(0, chain.Witnesses.Count).All(k => IsWitnessCovered(chain, k, other));
-
     private static double FaceScore(ChainFact chain, int index)
     {
         WitnessFact witness = chain.Witnesses[index];
@@ -589,12 +393,6 @@ internal static class ReferenceLedger
     internal static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
 
     private static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
-
-    private static bool IsWitnessCovered(ChainFact chain, int witness, ChainFact other)
-    {
-        int index = DimensionAnalysis.FindDuplicateIndex(chain, witness, other);
-        return index >= 0 && CompareWeight(chain.Witnesses[witness], other.Witnesses[index]) <= 0;
-    }
 
     // Грань с меньшим номером веса важнее (Grid = Auxiliary); остальные свойства грани входят в FaceScore.
     private static int CompareWeight(WitnessFact witness, WitnessFact other) => other.EffectiveWeight.CompareTo(witness.EffectiveWeight);
@@ -637,5 +435,4 @@ internal static class ReferenceLedger
 
         return labels;
     }
-
 }

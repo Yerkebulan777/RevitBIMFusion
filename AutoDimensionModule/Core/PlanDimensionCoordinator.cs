@@ -472,7 +472,7 @@ public static class PlanDimensionCoordinator
                 }
 
                 PlanKey baseline = planForecast?.Key ?? new PlanKey(solved.UnresolvedCount, factConflicts.Pairs.Length, required, measurements.X,
-                    D: FaceDuplicates.Collect(expectedMeasurements).Count == 0 ? 1 : -1);
+                    D: FaceDuplicates.CountFaces(expectedMeasurements) == 0 ? 1 : -1);
                 var appliedFact = new PlanVerification.Applied(confirmedU, confirmedC, unreadText, false);
                 var completion = PlanVerification.CompleteRun(creationCheck, baseline, appliedFact, measurements,
                     new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting));

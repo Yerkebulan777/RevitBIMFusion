@@ -63,12 +63,12 @@ public sealed class PlanCompletionTests
     [InlineData(1, 0, 1, true)]
     [InlineData(1, 0, 0, false)]
     [InlineData(0, 1, 0, false)]
-    public void DuplicateSegmentsAndIncreasedCrossingsPreventCompletion(int crossings, int duplicates, int baselineCrossings, bool complete)
+    public void DuplicateFacesAndIncreasedCrossingsPreventCompletion(int crossings, int duplicates, int baselineCrossings, bool complete)
     {
         var measurements = new PlanVerification.Measurements([], [], 0)
         {
             X = crossings,
-            DuplicateSegments = duplicates,
+            DuplicateFaces = duplicates,
         };
 
         var completion = Complete(measurements: measurements, baseline: new PlanKey(0, 0, 0, baselineCrossings));
@@ -83,7 +83,7 @@ public sealed class PlanCompletionTests
     public void PreservedDuplicateDoesNotPreventCompletionButNewDuplicateDoes()
     {
         var baseline = new PlanKey(0, 0, 0, 0, D: -1);
-        var measurements = new PlanVerification.Measurements([], [], 0) { DuplicateSegments = 1 };
+        var measurements = new PlanVerification.Measurements([], [], 0) { DuplicateFaces = 1 };
         Assert.True(Complete(measurements: measurements, baseline: baseline).QualityComplete);
         Assert.False(Complete(measurements: measurements with { HasNewDuplicates = true }, baseline: baseline).QualityComplete);
     }

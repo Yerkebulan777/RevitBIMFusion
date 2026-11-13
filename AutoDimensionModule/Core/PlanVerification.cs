@@ -31,7 +31,7 @@ internal static class PlanVerification
         internal int DuplicateSegments { get; init; }
         internal bool HasNewDuplicates { get; init; }
         internal int X { get; init; }
-        internal int D => DuplicateSegments == 0 ? 1 : -1;
+        internal int D => DuplicateFaces == 0 ? 1 : -1;
         internal bool MustRollback => Lost.Length > 0 || Unread > 0;
     }
 

@@ -232,7 +232,7 @@ internal static class DimensionPlacement
         (ChainFact[] retained, PlanVerification.Measurements audit) = plan.Audit(facts);
         int requiredBefore = PlanCoverage.CollectMeasuredPairs(facts).Count;
         int requiredAfter = PlanCoverage.CollectMeasuredPairs(retained).Count;
-        string message = $"Segments: removed {plan.RemovedSegments}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, dropped short {droppedShort}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
+        string message = $"Segments: removed faces {plan.RemovedFaces}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, dropped short {droppedShort}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
         DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, message);
         if (plan.Issues.Length > 0)
         {

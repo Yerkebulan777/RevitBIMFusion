@@ -53,6 +53,26 @@ internal static class FaceDuplicates
             || traceIds is not null && traceIds.TryGetParents(child, out int[] parents) && parents.Any(id => Descends(id, parent));
     }
 
+    // Дубли граней (без сегментов) между соседними цепочками.
+    internal static int CountFaces(ChainFact left, ChainFact right)
+        => DimensionAnalysis.AreNeighboringChains(left, right)
+            ? Count([.. left.Witnesses.OrderBy(static w => w.AlongMm)], [.. right.Witnesses.OrderBy(static w => w.AlongMm)]).Faces
+            : 0;
+
+    internal static int CountFaces(IReadOnlyList<ChainFact> chains)
+    {
+        int faces = 0;
+        for (int i = 0; i < chains.Count; i++)
+        {
+            for (int j = i + 1; j < chains.Count; j++)
+            {
+                faces += CountFaces(chains[i], chains[j]);
+            }
+        }
+
+        return faces;
+    }
+
     internal static List<Duplicate> Collect(IReadOnlyList<ChainFact> chains)
     {
         var result = new List<Duplicate>();
