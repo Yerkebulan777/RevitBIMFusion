@@ -287,7 +287,10 @@ internal sealed class DimensionTextLayoutSession(
             }
 
             double moveMm = UnitManager.FootToMm((c.Position - _pending[i].Snapshot.Position).Length);
-            yield return $"Slot {FormatNumber(i)} \"{_pending[i].Label.CharCount} chars\": row {c.Row} step {c.Step} side {c.Side} along {UnitManager.FootToMm(c.AlongShift):0} mm, moved {moveMm:0} mm, leader {c.HasLeader}, out of room {c.OutOfRoom}, reach {c.Reach:0.##}";
+            yield return $"Slot {FormatNumber(i)} \"{_pending[i].Label.CharCount} chars\": row {c.Row} step {c.Step} side {c.Side} along {UnitManager.FootToMm(c.AlongShift):0} mm, moved {moveMm:0} mm, leader {c.HasLeader}, out of room {c.OutOfRoom}, reach {c.Reach:0.##}"
+                + (c.Row > 3 && result.Traces is { } traces && i < traces.Count && traces[i].Slots is { } slots
+                    ? $"; rejected (row/step/side/along: blocker): {string.Join(", ", slots.Select(r => $"{r.Candidate.Row}/{r.Candidate.Step}/{(r.Candidate.Side > 0 ? '+' : '-')}/{(r.Candidate.AlongShift > 0 ? '+' : r.Candidate.AlongShift < 0 ? '-' : '0')}: {(r.Blocker < 0 ? "obstacle" : FormatNumber(r.Blocker))}").Distinct())}"
+                    : string.Empty);
         }
     }
 
