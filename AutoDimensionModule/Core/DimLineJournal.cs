@@ -16,8 +16,6 @@ internal static class DimLineJournal
 
     private const double DirectionMarkMm = 50;
 
-    private static readonly Color ColorUnchanged = new(0, 0, 0);
-    private static readonly Color ColorChanged = new(0, 160, 0);
     private static readonly Color ColorDirectionMark = new(128, 128, 128);
 
     private static readonly DimLineSnapshots _snapshots = new();
@@ -144,7 +142,7 @@ internal static class DimLineJournal
                     {
                         if (geometry is not null)
                         {
-                            using OverrideGraphicSettings paint = CreateStatusOverrides(changed);
+                            using OverrideGraphicSettings paint = CreateStatusOverrides(DimLineStyles.GetColor(batch.Style), changed);
                             detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
                             DrawDirectionMark(doc, view, geometry, entry.Line, appearance.LineStyle);
                         }
@@ -188,7 +186,7 @@ internal static class DimLineJournal
                 continue;
             }
 
-            using OverrideGraphicSettings paint = CreateStatusOverrides(changed: true);
+            using OverrideGraphicSettings paint = CreateStatusOverrides(DimLineStyles.GetColor(DimLineStyles.References), changed: true);
             ElementId? id = DebugLineHelper.TryDraw(view.Document, view, geometry, paint, appearance.LineStyle);
             DrawDirectionMark(view.Document, view, geometry, line, appearance.LineStyle);
             if (id is not null)
@@ -374,10 +372,10 @@ internal static class DimLineJournal
         return id is long found ? found + "(t" + trace + ")" : match.Value;
     }
 
-    private static OverrideGraphicSettings CreateStatusOverrides(bool changed)
+    private static OverrideGraphicSettings CreateStatusOverrides(Color color, bool changed)
         => new OverrideGraphicSettings()
-            .SetProjectionLineColor(changed ? ColorChanged : ColorUnchanged)
-            .SetProjectionLineWeight(5);
+            .SetProjectionLineColor(color)
+            .SetProjectionLineWeight(changed ? 8 : 5);
 
     private static OverrideGraphicSettings CreateDirectionMarkOverrides()
         => new OverrideGraphicSettings()
