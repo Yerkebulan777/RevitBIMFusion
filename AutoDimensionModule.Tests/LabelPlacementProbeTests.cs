@@ -10,7 +10,7 @@ public sealed class LabelPlacementProbeTests
     [InlineData(3, 0.5)]
     [InlineData(3, 2)]
     [InlineData(6, 1)]
-    public void EveryMovedCandidateStartsAtOneAndQuarterHeightThenHalfHeightPitch(double width, double height)
+    public void EveryMovedCandidateStartsAtWidthThenHalfHeightPitch(double width, double height)
     {
         var label = Label() with { Width = width, Height = height, Length = 4 * (width + height) };
         Assert.Equal(0.5 * height, label.AlongPitch, 9);
@@ -20,29 +20,40 @@ public sealed class LabelPlacementProbeTests
             Assert.All(
                 candidates.Where(candidate => candidate.Step > 0),
                 candidate => Assert.Equal(
-                    (1.25 * height) + ((candidate.Step - 1) * height * 0.5),
+                    width + ((candidate.Step - 1) * height * 0.5),
                     Math.Abs(candidate.AlongShift),
                     9));
-            Assert.Contains(candidates, candidate => candidate.AlongShift == -1.25 * height);
-            Assert.Contains(candidates, candidate => candidate.AlongShift == 1.25 * height);
+            Assert.Contains(candidates, candidate => candidate.AlongShift == -width);
+            Assert.Contains(candidates, candidate => candidate.AlongShift == width);
         }
+    }
+
+    [Fact]
+    public void WideLabelRanksOnLineStepBeforeFirstRow()
+    {
+        // Шкала ранжирования 1.25·H, не W: иначе широкая подпись раньше уходит в ряд.
+        var label = Label() with { Width = 6, Height = 1, Length = 100 };
+        LabelCandidate[] candidates = [.. LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None))];
+        int firstStep = Array.FindIndex(candidates, candidate => candidate.Row == 0 && candidate.Step == 1);
+        int firstRow = Array.FindIndex(candidates, candidate => candidate.Row == 1);
+        Assert.InRange(firstStep, 0, firstRow - 1);
     }
 
     [Theory]
     [InlineData(3, 3, 1, 0)]
-    [InlineData(10, 3, 1, 4)]
-    [InlineData(10, 3, 0.5, 5)]
+    [InlineData(10, 3, 1, 1)]
+    [InlineData(10, 3, 0.5, 2)]
     [InlineData(3, 3, 2, 0)]
     [InlineData(40, 3, 1, 5)]
     [InlineData(6, 3, 1, 0)]
     [InlineData(5.999, 3, 1, 0)]
-    [InlineData(10, 6, 1, 1)]
-    public void FitSearchLimitUsesHeightBasedFirstShift(double length, double width, double height, int expectedMaxStep)
+    [InlineData(10, 6, 1, 0)]
+    public void FitSearchLimitUsesWidthBasedFirstShift(double length, double width, double height, int expectedMaxStep)
     {
         var label = Label() with { Length = length, Width = width, Height = height };
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
         LabelCandidate[] onLine = [.. candidates.Where(candidate => candidate.Row == 0)];
-        double Offset(int step) => step == 0 ? 0 : height * (1.25 + ((step - 1) * 0.5));
+        double Offset(int step) => step == 0 ? 0 : width + (height * (step - 1) * 0.5);
         bool IsStep(LabelCandidate candidate) => Math.Abs(Math.Abs(candidate.AlongShift) - Offset(candidate.Step)) <= 1e-9;
         double room = ((length - width) / 2) - (0.5 * height);
         // Too short for the first step, but with room: one slide-to-end slot per side.

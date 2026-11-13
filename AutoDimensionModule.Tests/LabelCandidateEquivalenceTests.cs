@@ -27,7 +27,7 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
             {
                 LabelCandidate candidate = candidates[i];
                 int sign = Math.Sign(candidate.AlongShift);
-                double along = candidate.Step == 0 ? 0 : sign * label.Height * (1.25 + (candidate.Step - 1) * 0.5);
+                double along = candidate.Step == 0 ? 0 : sign * (label.Width + label.Height * (candidate.Step - 1) * 0.5);
                 double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
                 double endRoom = (label.Length - label.Width) / 2 - label.Height * 0.5 - (sign * defaultAlong);
                 if (role.Kind == LabelKind.Fit && candidate.Row == 0 && candidate.Step > 0 && Math.Abs(along) > endRoom + 1e-9)
@@ -111,7 +111,7 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
             int last = 0;
             for (int step = 1; step <= 5; step++)
             {
-                double shift = sign * label.Height * (1.25 + (step - 1) * 0.5);
+                double shift = sign * (label.Width + label.Height * (step - 1) * 0.5);
                 if (role.Kind == LabelKind.LineShort || role.Kind == LabelKind.Fit && Math.Abs(defaultAlong + shift) <= maxFitShift + 1e-9)
                 {
                     last = step;

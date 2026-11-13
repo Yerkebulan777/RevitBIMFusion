@@ -689,10 +689,10 @@ internal static partial class LabelBatchLayout
                 LayoutLabel label = batch.Labels[i];
                 reach = reach.Union(batch.Defaults[i].Envelope).Union(XyBox.Around(label.Origin.X, label.Origin.Y, 0));
                 // A column inherits one own along shift, at most one herringbone pitch per row, and an edge's position.
-                double along = LabelLayoutConfig.CalculateAlongOffset(LabelLayoutConfig.MaxAlongSteps, label.Height, label.AlongPitch)
+                double along = LabelLayoutConfig.CalculateAlongOffset(LabelLayoutConfig.MaxAlongSteps, label.Width, label.AlongPitch)
                     + (LabelLayoutConfig.MaxRows * label.AlongPitch);
                 double row = LabelLayoutConfig.CalculateRowOffset(LabelLayoutConfig.MaxRows, label.Height, label.RowPitch);
-                margin = Math.Max(margin, along + row + label.Width + label.Height);
+                margin = Math.Max(margin, along + row + label.Height); // along already includes W (first step)
             }
 
             foreach (int i in chain)
@@ -815,7 +815,7 @@ internal static partial class LabelBatchLayout
                     && Math.Abs(moved.AlongShift) > LabelLayoutConfig.GeometryTolerance)
                 {
                     double shift = (moved.Position - label.DefaultPosition).Dot(label.Along);
-                    if (Math.Abs(shift) <= LabelLayoutConfig.StackMaxAlongShift(1, label.Height) + LabelLayoutConfig.GeometryTolerance)
+                    if (Math.Abs(shift) <= LabelLayoutConfig.StackMaxAlongShift(1, label.Width, label.Height) + LabelLayoutConfig.GeometryTolerance)
                     {
                         edgeIndex = anchor;
                         edge = moved;
@@ -876,7 +876,7 @@ internal static partial class LabelBatchLayout
     {
         LayoutLabel label = batch.Labels[i];
         if (batch.Roles[i].Kind != LabelKind.Fit || candidate.Row != 0 || candidate.Step != 1
-            || Math.Abs(candidate.AlongShift) >= LabelLayoutConfig.CalculateAlongOffset(1, label.Height, label.AlongPitch) - LabelLayoutConfig.GeometryTolerance)
+            || Math.Abs(candidate.AlongShift) >= LabelLayoutConfig.CalculateAlongOffset(1, label.Width, label.AlongPitch) - LabelLayoutConfig.GeometryTolerance)
         {
             return candidate;
         }
@@ -1154,7 +1154,7 @@ internal static partial class LabelBatchLayout
         var candidates = new List<LabelCandidate>();
         for (int row = column.MaxRow + 1; row <= LabelLayoutConfig.MaxRows; row++)
         {
-            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift(row, label.Height) + LabelLayoutConfig.GeometryTolerance)
+            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift(row, label.Width, label.Height) + LabelLayoutConfig.GeometryTolerance)
             {
                 continue;
             }

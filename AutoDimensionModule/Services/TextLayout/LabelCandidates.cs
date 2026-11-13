@@ -203,7 +203,7 @@ internal static class LabelCandidates
             int lastNegative = 0, lastPositive = 0;
             for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
             {
-                double shift = LabelLayoutConfig.CalculateAlongOffset(step, label.Height, label.AlongPitch);
+                double shift = LabelLayoutConfig.CalculateAlongOffset(step, label.Width, label.AlongPitch);
                 if (FitsAlongSegment(defaultAlong, maxShift, -shift))
                 {
                     slots.Add(new Slot(0, step, -1, 1));
@@ -253,7 +253,7 @@ internal static class LabelCandidates
     }
 
     private static double GetSlotAlong(LayoutLabel label, Slot slot) =>
-        double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Height, label.AlongPitch) : slot.Along;
+        double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Width, label.AlongPitch) : slot.Along;
 
     private static void CollectEdgeSlots(List<Slot> slots, LabelRole role)
     {
@@ -328,11 +328,14 @@ internal static class LabelCandidates
         var fromOrigin = new LabelPoint(RoundPreference(defaultOffset.X), RoundPreference(defaultOffset.Y))
             + (label.Along * alongShift) + (label.Normal * rowShift);
         bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
+        // Ранжирование слотов идёт по шкале 1.25·H, не по W: иначе широкие подписи раньше уходят в ряды.
+        double rankAlong = double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateRowOffset(slot.Step, label.Height, label.AlongPitch) : slot.Along;
+        double rankFromOrigin = (new LabelPoint(RoundPreference(defaultOffset.X), RoundPreference(defaultOffset.Y)) + (label.Along * rankAlong)).Dot(label.Along);
         return SlotScore.Create(
             slot.Side,
             slot.Row,
             slot.Step,
-            CalculateReachFromOrigin(label, fromOrigin.Dot(label.Along), slot.Row),
+            CalculateReachFromOrigin(label, rankFromOrigin, slot.Row),
             GetDirectionPenalty(slot.Sign, preferred),
             outOfRoom,
             LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch),

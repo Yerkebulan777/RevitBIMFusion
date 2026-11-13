@@ -104,15 +104,15 @@ public sealed class LabelStackColumnTests
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[2]);
         Assert.Equal(leader.Side, stacked.Side);
         Assert.Equal(leader.Position.X, stacked.Position.X, 9);
-        Assert.Equal(2, stacked.Row);
+        Assert.Equal(1, stacked.Row);
     }
 
     [Fact]
     public void StackAlongShiftLimitGrowsWithRow()
     {
-        Assert.Equal(2.5, LabelLayoutConfig.StackMaxAlongShift(1, 1));
-        Assert.Equal(5, LabelLayoutConfig.StackMaxAlongShift(2, 1));
-        Assert.Equal(7.5, LabelLayoutConfig.StackMaxAlongShift(3, 1));
+        Assert.Equal(6, LabelLayoutConfig.StackMaxAlongShift(1, 1, 1));
+        Assert.Equal(12, LabelLayoutConfig.StackMaxAlongShift(2, 1, 1));
+        Assert.Equal(18, LabelLayoutConfig.StackMaxAlongShift(3, 1, 1));
     }
 
     [Fact]
@@ -554,7 +554,7 @@ public sealed class LabelStackColumnTests
         LabelCandidate far = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(leader.Position.X, mid.Position.X, 9);
         Assert.NotEqual(leader.Position.X, far.Position.X);
-        Assert.True(Math.Abs(far.AlongShift) < 3.0);
+        Assert.True(Math.Abs(far.AlongShift) <= 3.0 + 1e-9); // первый шаг = W = 3
     }
 
     private static LayoutLabel Fit(int id, double x, double length) =>

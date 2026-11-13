@@ -81,7 +81,7 @@ internal sealed class PairTextPacking
                 double alongPitch = LabelLayoutConfig.CalculateDefaultAlongPitch(metrics.Height);
                 for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
                 {
-                    double shift = LabelLayoutConfig.CalculateAlongOffset(step, metrics.Height, alongPitch);
+                    double shift = LabelLayoutConfig.CalculateAlongOffset(step, width, alongPitch);
                     if (shift + Tolerance >= needed)
                     {
                         int sign = _textCount == 0 ? -1 : 1;

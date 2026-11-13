@@ -209,7 +209,7 @@ internal static partial class LabelBatchLayout
             }
 
             double shift = (old.Position - label.DefaultPosition).Dot(label.Along);
-            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift(old.Row, label.Height) + LabelLayoutConfig.GeometryTolerance)
+            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift(old.Row, label.Width, label.Height) + LabelLayoutConfig.GeometryTolerance)
             {
                 continue;
             }
