@@ -1092,7 +1092,8 @@ internal static partial class LabelBatchLayout
             if (!outside && candidate.OutOfRoom != 0)
             {
                 outside = true;
-                foreach (LabelCandidate stacked in EnumerateRestOfColumn(near, far))
+                // Far column rows outside the room wait until own rows 1-3 (both directions) are tried.
+                foreach (LabelCandidate stacked in EnumerateColumnCandidatesByRoom(far, outside: false).Concat(EnumerateColumnCandidatesByRoom(near, outside: true)))
                 {
                     yield return stacked;
                 }
@@ -1109,12 +1110,11 @@ internal static partial class LabelBatchLayout
             }
         }
 
-        if (!outside)
+        foreach (LabelCandidate stacked in outside
+            ? EnumerateColumnCandidatesByRoom(far, outside: true)
+            : EnumerateRestOfColumn(near, far))
         {
-            foreach (LabelCandidate stacked in EnumerateRestOfColumn(near, far))
-            {
-                yield return stacked;
-            }
+            yield return stacked;
         }
     }
 

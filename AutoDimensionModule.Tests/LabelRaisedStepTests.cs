@@ -38,7 +38,7 @@ public sealed class LabelRaisedStepTests
     }
 
     [Fact]
-    public void FarOwnRaisedLosesToNearOppositeSide()
+    public void OwnSideRowsComeBeforeOppositeSide()
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
@@ -58,9 +58,7 @@ public sealed class LabelRaisedStepTests
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
-        Assert.Equal(-1, chosen.Side);
-        Assert.Equal(1, chosen.Row);
-        Assert.Equal(1, chosen.Step);
+        Assert.Equal(1, chosen.Side);
         Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
     }
 

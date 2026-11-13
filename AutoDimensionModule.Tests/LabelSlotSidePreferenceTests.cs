@@ -28,21 +28,23 @@ public sealed class LabelSlotSidePreferenceTests
         IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(RowShortLabel(), role);
         int Index(int row, bool preferred) => slots.ToList().FindIndex(c => c.Row == row && c.Step == 1 && c.Side > 0 && (c.AlongShift > 0) == preferred);
 
-        Assert.True(Index(1, preferred: true) < Index(2, preferred: true));
-        Assert.True(Index(3, preferred: true) < Index(1, preferred: false));
+        // Row by row: each row preferred direction first, then the reverse one.
+        Assert.True(Index(1, preferred: true) < Index(1, preferred: false));
+        Assert.True(Index(1, preferred: false) < Index(2, preferred: true));
+        Assert.True(Index(2, preferred: false) < Index(3, preferred: true));
     }
 
     [Fact]
-    public void NearOppositeSideBeatsFarOwnSide()
+    public void OppositeSideComesAfterAllOwnSideRows()
     {
         LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
         List<LabelCandidate> slots = [.. LabelCandidates.BuildCandidates(label, role)];
 
-        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
+        LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == LabelLayoutConfig.MaxStandaloneRows && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift < 0);
         LabelCandidate oppositeNear = slots.First(c => c.Side < 0 && c.Row == 1 && c.Step == 1 && c.AlongShift > 0);
-        Assert.True(LabelCandidates.ComparePreference(oppositeNear, ownFar) < 0);
-        Assert.True(slots.IndexOf(oppositeNear) < slots.IndexOf(ownFar));
+        Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeNear) < 0);
+        Assert.True(slots.IndexOf(ownFar) < slots.IndexOf(oppositeNear));
     }
 
     [Fact]

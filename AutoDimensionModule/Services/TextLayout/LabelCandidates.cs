@@ -16,8 +16,9 @@ internal static class LabelCandidates
                 isLineFallback ? 1 : isPrimaryLine ? -1 : 0,
                 directionFirst ? againstPreferred : 0,
                 row > 0 ? 1 : 0,
-                // Raised slots: preferred direction first, then row by row (steps and sides compete inside a row).
-                row > 0 ? (againstPreferred * 1000) + row : (int)reach,
+                // Raised slots: own side rows 1-3, then the opposite side rows 1-3, then rows 4+ (own side first);
+                // inside a tier row by row, each row preferred direction first and then the opposite one.
+                row > 0 ? ((((row > LabelLayoutConfig.MaxStandaloneRows ? 2 : 0) + (side < 0 ? 1 : 0)) * 100) + (row * 2) + againstPreferred) : (int)reach,
                 step >= LabelLayoutConfig.MaxAlongSteps ? 1 : 0,
                 directionOverRoom ? (againstPreferred * 2) + outOfRoom : outOfRoom,
                 reach,
