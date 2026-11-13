@@ -24,11 +24,7 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<DimLine> lines,
         DimLineContext context)
     {
-        double maxM2 = lines
-            .SelectMany(static line => line.Rooms)
-            .Select(static room => UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq))
-            .DefaultIfEmpty(double.MaxValue)
-            .Max();
+        double maxM2 = MaxRoomAreaM2(lines);
         if (maxM2 > DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2)
         {
             if (maxM2 < double.MaxValue)
@@ -40,7 +36,6 @@ internal static class RoomBoundaryFilter
             return [.. lines];
         }
 
-        bool stripParallel = maxM2 <= DimensionThresholds.SmallRoomWinnerMaxAreaM2;
         long[] roomIds = [.. lines
             .SelectMany(static line => line.Rooms)
             .Select(static room => ElementIdHelper.GetRaw(room.Id))
@@ -49,15 +44,22 @@ internal static class RoomBoundaryFilter
         string areaM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + " m2");
 
-        List<DimLine> afterPairs = DropSmallPairs(lines, context, stripParallel);
+        List<DimLine> afterPairs = DropSmallPairs(lines, context);
         return [.. RoomLineMerger.MergeInsideRoom(
             afterPairs,
             context,
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
             smallRoom: true)
-            .Select(line => context.PrepareAndScoreLine(line.PerpendicularOnly ? line.WithoutShift() : line))];
+            .Select(context.PrepareAndScoreLine)];
     }
+
+    internal static double MaxRoomAreaM2(IEnumerable<DimLine> lines)
+        => lines
+            .SelectMany(static line => line.Rooms)
+            .Select(static room => UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq))
+            .DefaultIfEmpty(double.MaxValue)
+            .Max();
 
     /// <summary>Scores all room and perimeter lines together (including cross-plan crowding) and logs compact coefficients.</summary>
     internal static (List<List<DimLine>> Rooms, List<DimLine> Perimeter) ScoreAllLines(
@@ -116,8 +118,7 @@ internal static class RoomBoundaryFilter
 
     private static List<DimLine> DropSmallPairs(
         IReadOnlyList<DimLine> lines,
-        DimLineContext context,
-        bool stripParallel)
+        DimLineContext context)
     {
         IReadOnlyList<DimLine> scored = lines.All(static line => line.Score is not null)
             ? lines
@@ -130,18 +131,11 @@ internal static class RoomBoundaryFilter
             GetOtherLineIndices,
             (lineIndex, siblingIndex) => IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => RoomMergePair.CompareSmallRoomPriority(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => facts[winner].Line = stripParallel
-                ? ToPerpendicularOnly(AbsorbAtLoserAxis(facts[winner].Line, facts[loser].Line))
-                : context.PrepareAndScoreLine(AbsorbAtLoserAxis(facts[winner].Line, facts[loser].Line)),
+            (winner, loser) => facts[winner].Line = context.PrepareAndScoreLine(AbsorbAtLoserAxis(facts[winner].Line, facts[loser].Line)),
             drop,
             i => RoomMergePair.SmallRoomScore(facts[i].Line),
             CanTake);
-        if (!stripParallel)
-        {
-            return CollectRetainedLines(facts, drop);
-        }
-
-        return [.. CollectRetainedLines(facts, drop).Select(line => line.PerpendicularOnly ? line : ToPerpendicularOnly(line))];
+        return CollectRetainedLines(facts, drop);
 
         bool CanTake(int winner, int loser)
         {
@@ -155,28 +149,12 @@ internal static class RoomBoundaryFilter
                 + "/" + DimLineScore.FormatValue(UnitManager.FootToWholeMm(lost.Length)));
             return CanRetainAxis(won, lost, context.Own);
         }
-
-        DimLine ToPerpendicularOnly(DimLine line)
-        {
-            DimLine reached = line.WithAdopted(
-                RoomLineReach.CollectReachHosts(line, context.WallAxes).Select(ElementIdHelper.Create),
-                "reach");
-            DimLine filtered = KeepOnlyPerpendicular(reached, context.ById);
-            if (!ReferenceEquals(filtered, reached))
-            {
-                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + filtered.TraceId + " perp "
-                    + string.Join(",", filtered.BoundaryElementIds.Select(ElementIdHelper.GetRaw).OrderBy(static id => id)));
-            }
-
-            return context.PrepareAndScoreLine(filtered with { PerpendicularOnly = true });
-        }
     }
 
     private static bool IsSmallPair(DimLine line, DimLine sibling)
     {
         MergeFrame pair = MergeFrame.Create(line, sibling);
-        double gapMm = pair.GetGapLimitForShift(DimensionThresholds.SmallRoomCollinearPerpMm);
-        return GetGeometryRejectionReason(pair, gapMm, DimensionThresholds.CollinearGapMm) is null;
+        return GetGeometryRejectionReason(pair, DimensionThresholds.SmallRoomCollinearPerpMm, DimensionThresholds.CollinearGapMm) is null;
     }
 
     private static bool CanRetainAxis(DimLine winner, DimLine loser, ILookup<long, PlanWallAxes.Axis> own)
@@ -242,9 +220,6 @@ internal static class RoomBoundaryFilter
 
         return AbsorbLineData(won, lost) with { ShiftNormal = shift, PerpOffset = perp };
     }
-
-    private static DimLine KeepOnlyPerpendicular(DimLine line, ILookup<long, PlanWallAxes.Axis> wallsById)
-        => line.KeepBoundaryIds(raw => wallsById[raw].Any(wall => SegmentMergePredicate.ArePerpendicular(line.Direction, wall.Direction)));
 
     private static List<DimLine> CollectRetainedLines(LineFacts[] facts, bool[] drop)
         => [.. facts.Where((_, index) => !drop[index]).Select(static fact => fact.Line)];

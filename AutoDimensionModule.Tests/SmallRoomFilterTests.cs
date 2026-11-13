@@ -22,24 +22,19 @@ public sealed class SmallRoomFilterTests
     private const double BigIsoFtSq = 120;
 
     [Fact]
-    public void OppositePairKeepsWinnerWithOnlyPerpendicularIds()
+    public void OppositePairKeepsWinnerOnLoserAxisWithAllIds()
     {
         DimLineJournal.Lines.Clear();
-        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 1000);
+        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
 
-        DimLine winner = Assert.Single(kept);
         Assert.Equal(LoserTrace, winner.TraceId);
-        // Линия только с перпендикулярными Id теряет сторону сдвига: ось та же, нормаль развёрнута вверх/влево.
-        Assert.True(winner.NoShift);
-        Assert.Equal(Mm(1000), winner.PerpOffset, 1e-9);
-        Assert.Equal(1, winner.ShiftNormal.Y, 1e-9);
-        Assert.Equal(0, winner.ShiftScore);
-        Assert.False(winner.HasOpposingShift(winner with { NoShift = false, ShiftNormal = winner.ShiftNormal.Negate() }));
+        Assert.False(winner.PerpendicularOnly);
+        Assert.Equal(-Mm(1000), winner.PerpOffset, 1e-9);
         Assert.NotNull(winner.Score);
         Assert.Equal([Room], winner.Rooms.Select(static room => room.Id.Value));
         Assert.Contains(PerpHost, Ids(winner));
-        Assert.DoesNotContain(WinnerHost, Ids(winner));
-        Assert.DoesNotContain(LoserHost, Ids(winner));
+        Assert.Contains(WinnerHost, Ids(winner));
+        Assert.Contains(LoserHost, Ids(winner));
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
     }
 
@@ -51,29 +46,16 @@ public sealed class SmallRoomFilterTests
         Assert.Equal(LoserTrace, kept.TraceId);
         Assert.Equal(-Mm(1000), kept.PerpOffset, 1e-9);
         Assert.False(kept.PerpendicularOnly);
-        Assert.False(kept.NoShift);
         Assert.Contains(WinnerHost, Ids(kept));
         Assert.Contains(LoserHost, Ids(kept));
         Assert.Contains(PerpHost, Ids(kept));
     }
 
     [Fact]
-    public void WinnerGetsCrossingPerpendicularWallInsteadOfEmptyIds()
+    public void PerpendicularOnlyLineDropsParallelAfterAttach()
     {
         DimLineJournal.Lines.Clear();
-        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 1000, winnerHosts: [WinnerHost], perpHalfWidthMm: 100);
-
-        DimLine winner = Assert.Single(kept);
-        Assert.Equal([PerpHost], Ids(winner));
-        Assert.Equal("reach", winner.Adopted[PerpHost]);
-    }
-
-    [Fact]
-    public void WinnerIsPerpendicularOnlyAndDropsParallelAfterAttach()
-    {
-        DimLineJournal.Lines.Clear();
-        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
-        Assert.True(winner.PerpendicularOnly);
+        DimLine winner = PerpOnlyLine();
 
         DimLine attached = winner.WithAdopted([new ElementId(WinnerHost), new ElementId(PerpHost)], "corner");
         DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => [raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 0, 0)]);
@@ -84,7 +66,7 @@ public sealed class SmallRoomFilterTests
     [Fact]
     public void PerpendicularWallsOnlyDropsObliqueWall()
     {
-        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
+        DimLine winner = PerpOnlyLine();
         DimLine attached = winner.WithAdopted([new ElementId(WinnerHost), new ElementId(PerpHost)], "corner");
 
         DimLine cleaned = attached.WithPerpendicularWallsOnly(raw => [raw == PerpHost ? new XYZ(0, 1, 0) : new XYZ(1, 1, 0).Normalize()]);
@@ -95,7 +77,7 @@ public sealed class SmallRoomFilterTests
     [Fact]
     public void FreshStripsParallelWallForPerpendicularOnlyLine()
     {
-        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
+        DimLine winner = PerpOnlyLine();
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 100)], [], new TraceIds());
         DimLine adopted = winner.WithAdopted([new ElementId(WinnerHost)], "reach");
 
@@ -107,7 +89,7 @@ public sealed class SmallRoomFilterTests
     [Fact]
     public void PerpendicularWallsOnlyKeepsIdsWithoutAxis()
     {
-        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
+        DimLine winner = PerpOnlyLine();
         DimLine cleaned = winner.WithPerpendicularWallsOnly(static _ => []);
 
         Assert.Same(winner, cleaned);
@@ -186,10 +168,10 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void RoomHolesBeyondOpposingLimitAreNotPairedInSmallRoom()
+    public void RoomHolesBeyondPerpLimitAreNotPairedInSmallRoom()
     {
         DimLine first = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
-        DimLine second = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
+        DimLine second = Line(WinnerTrace, yMm: 3001, normalY: -1, along0: 0, along1: 4000, BoundaryWeight.RoomHole, [PerpHost], MidIsoFtSq);
 
         Assert.Equal(2, SmallRoom(first, second).Count);
     }
@@ -204,21 +186,21 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void OpposingPerpAtHalfThresholdStillPairs()
+    public void OpposingPerpAtFullThresholdStillPairs()
     {
-        DimLineJournal.Lines.Clear();
-        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1500));
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [PerpHost], SmallIsoFtSq);
+        DimLine winner = Line(WinnerTrace, yMm: 3000, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [PerpHost], SmallIsoFtSq);
 
-        Assert.True(winner.PerpendicularOnly);
-        Assert.DoesNotContain(WinnerHost, Ids(winner));
+        Assert.Single(SmallRoom(loser, winner));
     }
 
     [Fact]
-    public void OpposingPerpBeyondHalfThresholdKeepsBoth()
+    public void OpposingPerpBeyondThresholdKeepsBoth()
     {
-        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 1501);
+        DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 4000, BoundaryWeight.Auxiliary, [PerpHost], SmallIsoFtSq);
+        DimLine winner = Line(WinnerTrace, yMm: 3001, normalY: -1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [PerpHost], SmallIsoFtSq);
 
-        Assert.Equal(2, kept.Count);
+        Assert.Equal(2, SmallRoom(loser, winner).Count);
     }
 
     [Fact]
@@ -256,20 +238,164 @@ public sealed class SmallRoomFilterTests
         List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 2000, winnerAlong1: 2900);
 
         Assert.Equal(2, kept.Count);
-        Assert.All(kept, static line => Assert.True(line.PerpendicularOnly));
-        Assert.DoesNotContain(LoserHost, kept.SelectMany(Ids));
-        Assert.DoesNotContain(WinnerHost, kept.SelectMany(Ids));
+        Assert.All(kept, static line => Assert.False(line.PerpendicularOnly));
     }
 
     [Fact]
-    public void SingleLineDropsParallelWall()
+    public void SmallRoomHandsParallelIdsToNearestCoveringLineOfOtherRoom()
     {
-        DimLine line = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine near = Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq);
+        DimLine far = Other(33, yMm: 2400, along1: 4000, SmallIsoFtSq);
 
-        DimLine kept = Assert.Single(SmallRoom(line));
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [far, near]], []);
 
-        Assert.True(kept.PerpendicularOnly);
-        Assert.Equal([PerpHost], Ids(kept));
+        Assert.Equal([PerpHost], Ids(rooms[0][0]));
+        Assert.True(rooms[0][0].PerpendicularOnly);
+        Assert.Contains(WinnerHost, Ids(rooms[1].Single(line => line.TraceId == LoserTrace)));
+        Assert.DoesNotContain(WinnerHost, Ids(rooms[1].Single(line => line.TraceId == 33)));
+    }
+
+    [Fact]
+    public void HandOffReelectsWeightOfBothLines()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        donor = donor with { ElementWeights = new Dictionary<long, BoundaryWeightVote>
+        {
+            [WinnerHost] = new(BoundaryWeight.Insulation, "вес"),
+            [PerpHost] = new(BoundaryWeight.Brickwork, "вес"),
+        } };
+        DimLine receiver = Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [receiver]], []);
+
+        Assert.Equal(BoundaryWeight.Brickwork, rooms[0][0].Weight);
+        Assert.Contains(WinnerHost, rooms[1][0].ElementWeights.Keys);
+    }
+
+    [Fact]
+    public void SmallRoomKeepsIdsWhenNoLineCoversWithinLimit()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine short_ = Other(LoserTrace, yMm: 2000, along1: 3000, SmallIsoFtSq);
+        DimLine far = Other(33, yMm: 2501, along1: 4000, SmallIsoFtSq);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [short_, far]], []);
+
+        Assert.Same(donor, rooms[0][0]);
+    }
+
+    [Fact]
+    public void BigRoomHandsParallelIdsToPerimeterLineOnly()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], BigIsoFtSq);
+        DimLine otherRoom = Other(LoserTrace, yMm: 1200, along1: 4000, BigIsoFtSq);
+        DimLine perimeter = new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), Mm(0), Mm(4000), Mm(2000), []) { TraceId = 44 };
+
+        (List<List<DimLine>> rooms, List<DimLine> perimeters) = HandOff([[donor], [otherRoom]], [perimeter]);
+
+        Assert.Equal([PerpHost], Ids(rooms[0][0]));
+        Assert.DoesNotContain(WinnerHost, Ids(rooms[1][0]));
+        Assert.Contains(WinnerHost, Ids(Assert.Single(perimeters)));
+    }
+
+    [Fact]
+    public void DonorWithOnlyParallelIdsKeepsThem()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost], SmallIsoFtSq);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq)]], []);
+
+        Assert.Same(donor, rooms[0][0]);
+    }
+
+    [Fact]
+    public void LineThatReceivedIdsDoesNotDonate()
+    {
+        DimLine first = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine receiver = Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq, roomId: 21, hosts: [LoserHost, PerpHost]);
+        DimLine third = Other(33, yMm: 2500, along1: 4000, SmallIsoFtSq, roomId: 22);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[first], [receiver], [third]], []);
+
+        Assert.Contains(WinnerHost, Ids(rooms[1][0]));
+        Assert.Contains(LoserHost, Ids(rooms[1][0]));
+        Assert.DoesNotContain(LoserHost, Ids(rooms[2][0]));
+    }
+
+    [Fact]
+    public void LineThatDonatedIdsDoesNotReceive()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine receiver = Other(LoserTrace, yMm: 1400, along1: 4000, SmallIsoFtSq, roomId: 21);
+        DimLine later = Other(33, yMm: 500, along1: 3000, SmallIsoFtSq, roomId: 22, hosts: [LoserHost, PerpHost], along0: 600);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [receiver], [later]], []);
+
+        Assert.DoesNotContain(LoserHost, Ids(rooms[0][0]));
+        Assert.Contains(LoserHost, Ids(rooms[1][0]));
+    }
+
+    [Fact]
+    public void EqualGapTieGoesToLowerTraceId()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine high = Other(50, yMm: 1500, along1: 4000, SmallIsoFtSq, roomId: 21);
+        DimLine low = Other(40, yMm: 500, along1: 4000, SmallIsoFtSq, roomId: 22);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [high], [low]], []);
+
+        Assert.Contains(WinnerHost, Ids(rooms[2][0]));
+        Assert.DoesNotContain(WinnerHost, Ids(rooms[1][0]));
+    }
+
+    [Theory]
+    [InlineData(2500, true)]
+    [InlineData(2501, false)]
+    public void HandOffLimitIncludesExactly1500Mm(double receiverYMm, bool handed)
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [Other(LoserTrace, receiverYMm, 4000, SmallIsoFtSq)]], []);
+
+        Assert.Equal(handed, Ids(rooms[1][0]).Contains(WinnerHost));
+    }
+
+    [Theory]
+    [InlineData(1500, true)]
+    [InlineData(1501, false)]
+    public void ReceiverMustStayWithinOwnWallLimitOfTheHandedWall(double receiverYMm, bool handed)
+    {
+        // The donor line sits 1000 mm off its own wall (LoserHost at y=0), so the receiver can be close to the line yet far from that wall.
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [LoserHost, PerpHost], SmallIsoFtSq);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [Other(LoserTrace, receiverYMm, 4000, SmallIsoFtSq)]], []);
+
+        Assert.Equal(handed, Ids(rooms[1][0]).Contains(LoserHost));
+    }
+
+    [Fact]
+    public void LineOfTheSameRoomNeverReceives()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine sameRoom = Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq, roomId: Room);
+
+        (List<List<DimLine>> rooms, _) = HandOff([[donor], [sameRoom]], []);
+
+        Assert.Same(donor, rooms[0][0]);
+    }
+
+    [Fact]
+    public void LineWithObliqueWallKeepsItsIds()
+    {
+        const long Oblique = 7;
+        DimLine donor = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost, Oblique], SmallIsoFtSq);
+        PlanWallAxes.Axis diagonal = new(new XYZ(0, Mm(500), 0), new XYZ(1, 1, 0).Normalize(), 10, 0, Oblique);
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0), diagonal], [], new TraceIds());
+
+        (List<List<DimLine>> rooms, _) = RoomIdHandOff.Apply([[donor], [Other(LoserTrace, yMm: 2000, along1: 4000, SmallIsoFtSq)]], [], context);
+
+        Assert.Same(donor, rooms[0][0]);
     }
 
     [Fact]
@@ -371,6 +497,18 @@ public sealed class SmallRoomFilterTests
         Assert.True(crowdingWithoutObstacle > crowdingWithObstacle);
     }
 
+    private static DimLine PerpOnlyLine() => Assert.Single(Drop(smallRoom: true, winnerYMm: 1000)) with { PerpendicularOnly = true };
+
+    private static DimLine Other(int trace, double yMm, double along1, double isoFtSq, long roomId = Room + 1, long[]? hosts = null, double along0 = 0)
+        => Line(trace, yMm, normalY: 1, along0: along0, along1: along1, BoundaryWeight.Brickwork, hosts ?? [100 + trace], isoFtSq) with
+        {
+            Rooms = [new RoomRef(new ElementId(roomId), isoFtSq)],
+        };
+
+    private static (List<List<DimLine>> Rooms, List<DimLine> Perimeter) HandOff(List<List<DimLine>> rooms, List<DimLine> perimeter)
+        => RoomIdHandOff.Apply(
+            rooms, perimeter, new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], [], new TraceIds()));
+
     private static List<DimLine> SmallRoom(params DimLine[] lines)
         => RoomBoundaryFilter.FilterSmallRoomLines(
             lines, new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(0, LoserHost), Wall(1000, WinnerHost), PerpWall(2000, PerpHost, 0)], [], new TraceIds()));
@@ -412,6 +550,7 @@ public sealed class SmallRoomFilterTests
             Weight = weight,
             TraceId = trace,
             OwnBoundaryElementIds = [.. hosts.Select(static host => new ElementId(host))],
+            ElementWeights = hosts.ToDictionary(static host => host, host => new BoundaryWeightVote(weight, "вес")),
             Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(Mm(along0) * directionX, Mm(yMm), 0), new XYZ(Mm(along1) * directionX, Mm(yMm), 0))],
         };
 

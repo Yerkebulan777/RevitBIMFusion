@@ -663,7 +663,6 @@ internal static class DimensionPlacement
             RoomIds = ReferenceLedger.CollectRoomIds(request.Source),
             Score = request.Source.Score,
             ShiftNormal = new LabelPoint(request.Source.ShiftNormal.X, request.Source.ShiftNormal.Y),
-            NoShift = request.Source.NoShift,
         };
     }
 

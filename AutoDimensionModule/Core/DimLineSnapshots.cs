@@ -210,11 +210,6 @@ internal sealed class DimLineSnapshots
             parts.Add("Δnormal");
         }
 
-        if (previous.NoShift != line.NoShift)
-        {
-            parts.Add(line.NoShift ? "shift=none" : "shift=on");
-        }
-
         string ids = DimLineLogText.FormatBoundaryIdChanges(previous, line);
         if (ids.Length > 0)
         {

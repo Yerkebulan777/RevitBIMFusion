@@ -284,7 +284,7 @@ internal static class PlanWallAxes
         return bestPerp;
     }
 
-    internal const int MeanGapCapMm = 10_000;
+    private const int MeanGapCapMm = 10_000;
 
     internal static int MeasureMeanAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
         => MeasureWallDepthMm(line, walls, crossWalls: false);

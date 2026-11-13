@@ -308,15 +308,12 @@ public sealed class SampledWallDepthTests
         Assert.Equal(4000, PlanWallAxes.MeasureShiftDepthMm(Line(3000), context.ShiftObstacles, []));
     }
 
-    [Theory]
-    [InlineData(false, 1000)]
-    [InlineData(true, 2000)]
-    public void NoShiftGapIsTheMeanOfBothSides(bool noShift, int expected)
+    [Fact]
+    public void ScoreGapLooksOnlyForwardNotBehind()
     {
-        DimLine line = Line(3000) with { NoShift = noShift };
+        DimLine line = Line(3000);
 
-        Assert.Equal(expected, Scoring([Wall(0, 3000, 1000), Wall(0, 3000, -3000)]).WithWallAxisGap(line).ScoreGapMm);
-        Assert.Equal(noShift ? 5500 : 1000, Scoring([Wall(0, 3000, 1000)]).WithWallAxisGap(line).ScoreGapMm);
+        Assert.Equal(1000, Scoring([Wall(0, 3000, 1000), Wall(0, 3000, -3000)]).WithWallAxisGap(line).ScoreGapMm);
     }
 
     [Fact]

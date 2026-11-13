@@ -27,6 +27,9 @@ internal sealed record DimLine(
 
     public string WeightWhy { get; init; } = string.Empty;
 
+    // Вес и причина каждого элемента списка (голоса): пишутся при создании и склейках, дополняются при пересчёте.
+    internal IReadOnlyDictionary<long, BoundaryWeightVote> ElementWeights { get; init; } = _emptyVotes;
+
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
     public int WallAxisGapMm { get; init; }
@@ -78,14 +81,13 @@ internal sealed record DimLine(
 
     internal bool PerpendicularOnly { get; init; }
 
-    // Нормаль без направления сдвига: вектор остаётся осью координат линии, но не задаёт сторону.
-    internal bool NoShift { get; init; }
-
-    internal int ShiftScore => NoShift ? 0 : ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y);
+    internal int ShiftScore => ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y);
 
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
     private static readonly IReadOnlyDictionary<long, string> _emptyAdopted = new Dictionary<long, string>();
+
+    private static readonly IReadOnlyDictionary<long, BoundaryWeightVote> _emptyVotes = new Dictionary<long, BoundaryWeightVote>();
 
     internal HashSet<ElementId> BoundaryElementIds
         => [.. OwnBoundaryElementIds
@@ -95,13 +97,17 @@ internal sealed record DimLine(
     internal HashSet<long> BoundaryRawIds
         => [.. OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw), .. Adopted.Keys];
 
+    // Вес линии: голосование всех элементов списка, везде одинаково (Docs/AutoDimension-Model.md, «Вес грани»).
     internal DimLine WithBoundaryWeight(View view)
     {
-        var known = new HashSet<long>(OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
-        BoundaryWeightSelection? selection = IsPerimeter ? null : new(Weight, HostId, WeightWhy);
-        foreach (long raw in Adopted.Keys)
+        var votes = new Dictionary<long, BoundaryWeightVote>(ElementWeights.Count);
+        foreach (KeyValuePair<long, BoundaryWeightVote> pair in ElementWeights)
         {
-            if (!known.Add(raw))
+            votes.Add(pair.Key, pair.Value);
+        }
+        foreach (long raw in BoundaryRawIds)
+        {
+            if (votes.ContainsKey(raw))
             {
                 continue;
             }
@@ -113,13 +119,14 @@ internal sealed record DimLine(
             }
 
             (BoundaryWeight weight, string reason) = BoundaryWeightResolver.ResolveWeightWithReason(element, view);
-            var candidate = new BoundaryWeightSelection(weight, raw, reason);
-            selection = BoundaryWeightSelection.ChoosePreferredBoundary(selection, candidate, HostId);
+            votes[raw] = new BoundaryWeightVote(weight, reason);
         }
 
-        return selection is not { } selected || (Weight == selected.Weight && HostId == selected.HostId && WeightWhy == selected.Why)
+        (BoundaryWeight Weight, long HostId, string Why)? elected = BoundaryWeightExtensions.ElectLineWeight(votes, HostId);
+        return elected is not { } selected || (selected.Weight == Weight && selected.HostId == HostId
+                && selected.Why == WeightWhy && votes.Count == ElementWeights.Count)
             ? this
-            : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why };
+            : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why, ElementWeights = votes };
     }
 
     internal RoomLineCornerJoin.AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
@@ -133,13 +140,7 @@ internal sealed record DimLine(
         => [.. fromStartMm.Select(mm => UnitManager.FootToMm(
             ((Direction * (AlongMin + UnitManager.MmToFoot(mm))) + (ShiftNormal * PerpOffset)).DotProduct(axis)))];
 
-    internal bool HasOpposingShift(DimLine other) => !NoShift && !other.NoShift && ShiftNormal.DotProduct(other.ShiftNormal) < 0;
-
-    // Ось координат разворачивается вверх/влево (геометрия та же), чтобы текст и журнал были детерминированы.
-    internal DimLine WithoutShift()
-        => ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y) < 0
-            ? this with { ShiftNormal = ShiftNormal.Negate(), PerpOffset = -PerpOffset, NoShift = true }
-            : this with { NoShift = true };
+    internal bool HasOpposingShift(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
     internal DimLine WithWallAxis(IReadOnlyList<PlanWallAxes.Axis> walls)
     {
@@ -156,12 +157,13 @@ internal sealed record DimLine(
     {
         ElementId[] ownKept = [.. OwnBoundaryElementIds.Where(id => keep(ElementIdHelper.GetRaw(id)))];
         var adopted = Adopted.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
-        if (ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count)
+        var votes = ElementWeights.Where(pair => keep(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
+        if (ownKept.Length == OwnBoundaryElementIds.Count && adopted.Count == Adopted.Count && votes.Count == ElementWeights.Count)
         {
             return this;
         }
 
-        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted };
+        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, ElementWeights = votes };
     }
 
     internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)
@@ -195,6 +197,24 @@ internal sealed record DimLine(
         return adopted is null ? this : this with { Adopted = adopted };
     }
 
+    // The ids come with the donor's votes; on a conflict the receiver's own vote stays.
+    internal DimLine WithAdoptedVotes(IEnumerable<long> ids, DimLine donor, string why)
+    {
+        long[] idList = [.. ids];
+        DimLine adopted = WithAdopted(idList.Select(ElementIdHelper.Create), why);
+        Dictionary<long, BoundaryWeightVote>? votes = null;
+        foreach (long id in idList)
+        {
+            if (donor.ElementWeights.TryGetValue(id, out BoundaryWeightVote vote) && !adopted.ElementWeights.ContainsKey(id))
+            {
+                votes ??= adopted.ElementWeights.ToDictionary(static pair => pair.Key, static pair => pair.Value);
+                votes[id] = vote;
+            }
+        }
+
+        return votes is null ? adopted : adopted with { ElementWeights = votes };
+    }
+
     internal static Dictionary<long, string> UnionAdopted(IReadOnlyList<DimLine> lines)
     {
         var adopted = new Dictionary<long, string>();
@@ -210,6 +230,20 @@ internal sealed record DimLine(
         }
 
         return adopted;
+    }
+
+    internal static Dictionary<long, BoundaryWeightVote> UnionVotes(IReadOnlyList<DimLine> lines)
+    {
+        var votes = new Dictionary<long, BoundaryWeightVote>();
+        foreach (KeyValuePair<long, BoundaryWeightVote> pair in lines.SelectMany(static line => line.ElementWeights))
+        {
+            if (!votes.ContainsKey(pair.Key))
+            {
+                votes.Add(pair.Key, pair.Value);
+            }
+        }
+
+        return votes;
     }
 
     private static bool IsValidElementId(ElementId id) => ElementIdHelper.GetRaw(id) > 0;

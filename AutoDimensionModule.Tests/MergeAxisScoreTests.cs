@@ -64,6 +64,7 @@ public sealed class MergeAxisScoreTests
             TraceId = id,
             Weight = BoundaryWeight.Brickwork,
             OwnBoundaryElementIds = [new ElementId(id)],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [id] = new(BoundaryWeight.Brickwork, "вес") },
             ReferenceFaces = [new FaceKey(900, 0, 0, 0)],
         };
 

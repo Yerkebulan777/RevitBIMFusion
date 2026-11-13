@@ -43,13 +43,6 @@ internal static class RoomLineMerger
             return null;
         }
 
-        // A NoShift parent must not impose its canonical side on the shifted parent.
-        DimLine? shifted = pair.Frame.NoShift == pair.Item.NoShift ? null : pair.Frame.NoShift ? pair.Item : pair.Frame;
-        if (shifted is not null && axis.ShiftNormal.DotProduct(shifted.ShiftNormal) < 0)
-        {
-            axis = axis.Reversed;
-        }
-
         return WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
     }
 
@@ -413,7 +406,7 @@ internal static class RoomLineMerger
     private static DimLine GetOrScoreMergedLine(MergePassState state, CachedPair cached, DimLine built, AxisSpec spec)
     {
         long perpKey = (long)Math.Round(UnitManager.FootToMm(spec.PerpInFrame) * 1000);
-        int normalSign = built.NoShift ? 0 : built.ShiftNormal.DotProduct(cached.Pair.Frame.ShiftNormal) < 0 ? -1 : 1;
+        int normalSign = built.ShiftNormal.DotProduct(cached.Pair.Frame.ShiftNormal) < 0 ? -1 : 1;
         var key = (perpKey, normalSign);
         if (!state.Counts.Exhaustive && cached.ScoredAxes.TryGetValue(key, out DimLine? cachedLine))
         {
@@ -439,17 +432,6 @@ internal static class RoomLineMerger
     private static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context)
     {
         RoomLineCornerJoin.AxisSpan baseAxis = pair.CreateSpanAtOffset(perpOffset);
-        if (left.NoShift && right.NoShift)
-        {
-            return baseAxis;
-        }
-
-        if (left.NoShift != right.NoShift)
-        {
-            DimLine shifted = left.NoShift ? right : left;
-            return baseAxis.ShiftNormal.DotProduct(shifted.ShiftNormal) < 0 ? baseAxis.Reversed : baseAxis;
-        }
-
         if (left.ShiftNormal.DotProduct(right.ShiftNormal) >= 0)
         {
             return baseAxis.ShiftNormal.DotProduct(left.ShiftNormal) < 0 ? baseAxis.Reversed : baseAxis;
@@ -480,8 +462,7 @@ internal static class RoomLineMerger
             }
 
             DimLine other = state.Lines[k];
-            if (other.NoShift
-                || (VectorHelper.IsParallel(axis.ShiftNormal, other.ShiftNormal) && other.ShiftNormal.DotProduct(axis.ShiftNormal) >= 0))
+            if (VectorHelper.IsParallel(axis.ShiftNormal, other.ShiftNormal) && other.ShiftNormal.DotProduct(axis.ShiftNormal) >= 0)
             {
                 continue;
             }
@@ -1142,7 +1123,7 @@ internal static class RoomLineMerger
             : "along " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))) + ">" + DimLineLogText.FormatMillimeters(gapMm);
     }
 
-    private static bool SharesRoom(DimLine left, DimLine right)
+    internal static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;
         IReadOnlyList<RoomRef> rightRooms = right.Rooms;
@@ -1170,7 +1151,7 @@ internal static class RoomLineMerger
     {
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
         MergeFrame pair = MergeFrame.Create(left, right);
-        bool perpOk = smallRoom ? pair.AreParallelWithinShiftLimit(perpMm) : pair.HaveSameShiftWithinGap(perpMm);
+        bool perpOk = smallRoom ? pair.AreParallelWithinGap(perpMm) : pair.HaveSameShiftWithinGap(perpMm);
         if (!perpOk || !pair.AreAlongRangesConnected(UnitManager.MmToFoot(alongGapMm)))
         {
             return null;
@@ -1192,13 +1173,7 @@ internal static class RoomLineMerger
 
         RoomLineCornerJoin.AxisSpan axis = chosen.ShiftNormal.DotProduct(preferred.ShiftNormal) < 0 ? chosen.Reversed : chosen;
 
-        DimLine source = pair.Frame.Weight >= pair.Item.Weight ? pair.Frame : pair.Item;
-        DimLine merged = WithPerimeterWallAxes(BuildMergedLine(pair, axis) with
-        {
-            Weight = source.Weight,
-            HostId = source.HostId,
-            WeightWhy = source.WeightWhy,
-        }, walls);
+        DimLine merged = WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
         return smallRoom ? context.RecalculateScore(merged) : merged;
     }
 
@@ -1223,7 +1198,9 @@ internal static class RoomLineMerger
             target.AlongMax,
             target.PerpOffset);
         DimLine[] lines = [frame, item];
-        DimLine weightSource = frame.Weight.ChooseHigherPriority(item.Weight) == frame.Weight ? frame : item;
+        Dictionary<long, BoundaryWeightVote> votes = DimLine.UnionVotes(lines);
+        (BoundaryWeight weight, long hostId, string why) = BoundaryWeightExtensions.ElectLineWeight(votes, frame.HostId)
+            ?? (frame.Weight, frame.HostId, frame.WeightWhy);
         IReadOnlyList<ElementId> own = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)];
         Dictionary<long, string> adopted = DimLine.UnionAdopted(lines);
         foreach (ElementId id in own)
@@ -1231,11 +1208,12 @@ internal static class RoomLineMerger
             adopted.Remove(ElementIdHelper.GetRaw(id));
         }
 
-        var merged = new DimLine(direction, shiftNormal, alongMin, alongMax, perp, DimLine.UnionRooms(frame, item))
+        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, DimLine.UnionRooms(frame, item))
         {
-            Weight = weightSource.Weight,
-            HostId = weightSource.HostId,
-            WeightWhy = weightSource.WeightWhy,
+            Weight = weight,
+            HostId = hostId,
+            WeightWhy = why,
+            ElementWeights = votes,
             EnteredRooms = DimLine.UnionEnteredRooms(frame, item),
             RoomlessSpans = [.. frame.RetainedRoomlessSpans(), .. item.RetainedRoomlessSpans()],
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
@@ -1247,8 +1225,6 @@ internal static class RoomLineMerger
             CornerFaceReferences = [.. frame.CornerFaceReferences.Union(item.CornerFaceReferences)],
             Oppose = frame.Oppose ?? item.Oppose,
         };
-        // Со сдвинутой линией результат получает нормаль, выбранную счётом; без сдвига остаётся только пара NoShift.
-        return frame.NoShift && item.NoShift ? merged.WithoutShift() : merged;
     }
 
     private static List<Line> UnionDistinctChords(IReadOnlyList<Line> left, IReadOnlyList<Line> right)

@@ -21,7 +21,7 @@ public sealed class CrossMergeExhaustiveTests
         [
             Line(1, 0, sign: firstNormal, length: 900),
             Line(2, secondOffset, sign: secondNormal, length: 900) with { AlongMin = Mm(1000), AlongMax = Mm(1900), Weight = BoundaryWeight.Insulation },
-            Line(3, thirdOffset, sign: thirdNormal, length: 900) with { AlongMin = Mm(2000), AlongMax = Mm(2900), Weight = BoundaryWeight.RoomHole, NoShift = strict },
+            Line(3, thirdOffset, sign: thirdNormal, length: 900) with { AlongMin = Mm(2000), AlongMax = Mm(2900), Weight = BoundaryWeight.RoomHole },
         ];
         int[][] orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] order in orders)
@@ -36,6 +36,6 @@ public sealed class CrossMergeExhaustiveTests
 
     private static string Describe(DimLine line) =>
         $"{Math.Round(line.AlongMin, 8)}:{Math.Round(line.AlongMax, 8)}:{Math.Round(line.PerpOffset, 8)}:"
-        + $"{Math.Round(line.ShiftNormal.X, 8)}:{Math.Round(line.ShiftNormal.Y, 8)}:{line.NoShift}:"
+        + $"{Math.Round(line.ShiftNormal.X, 8)}:{Math.Round(line.ShiftNormal.Y, 8)}:"
         + string.Join(",", line.OwnBoundaryElementIds.Select(id => id.Value).OrderBy(id => id));
 }

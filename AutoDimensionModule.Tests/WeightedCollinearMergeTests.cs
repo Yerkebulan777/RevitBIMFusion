@@ -82,17 +82,6 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [] }).Count);
 
     [Theory]
-    [InlineData(true, false, 1500, 1)]
-    [InlineData(true, false, 1501, 2)]
-    [InlineData(false, true, 1500, 1)]
-    [InlineData(false, true, 1501, 2)]
-    [InlineData(true, true, 1500, 1)]
-    [InlineData(true, true, 1501, 2)]
-    public void MissingNormalUsesFullLimit(bool firstNoShift, bool secondNoShift, double offsetMm, int count)
-        => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { NoShift = firstNoShift },
-            Line(2, BoundaryWeight.Brickwork, offsetMm, -1) with { NoShift = secondNoShift }).Count);
-
-    [Theory]
     [InlineData(30, 2)]
     [InlineData(31, 2)]
     [InlineData(40, 2)]
@@ -106,20 +95,16 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     }
 
     [Theory]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, false, false, "Shift=1")]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, false, false, "Shift=-1")]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, false, true, "Shift=1")]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, true, false, "Shift=1")]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, false, false, "Shift=0")]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, false, false, "Shift=0")]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Insulation, -1, false, false, "Shift=0")]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, false, true, "Shift=0")]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, true, false, "Shift=0")]
-    public void MixedWeightPairGetsZeroShiftScoreRegardlessOfNormalDirection(int leftWeight, int rightWeight, int secondNormal, bool firstNoShift, bool secondNoShift, string expectedShift)
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, "Shift=1")]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, "Shift=-1")]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, "Shift=0")]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, "Shift=0")]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Insulation, -1, "Shift=0")]
+    public void MixedWeightPairGetsZeroShiftScoreRegardlessOfNormalDirection(int leftWeight, int rightWeight, int secondNormal, string expectedShift)
     {
         DimLineJournal.Lines.Clear();
-        DimLine first = Line(1, (BoundaryWeight)leftWeight) with { NoShift = firstNoShift };
-        DimLine second = Line(2, (BoundaryWeight)rightWeight, normal: secondNormal) with { NoShift = secondNoShift };
+        DimLine first = Line(1, (BoundaryWeight)leftWeight);
+        DimLine second = Line(2, (BoundaryWeight)rightWeight, normal: secondNormal);
 
         Assert.Single(Merge(first, second));
         Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + " + expectedShift + " + "));
@@ -153,5 +138,6 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         TraceId = id,
         Weight = weight,
         OwnBoundaryElementIds = [new ElementId(id)],
+        ElementWeights = new Dictionary<long, BoundaryWeightVote> { [id] = new(weight, "вес") },
     };
 }

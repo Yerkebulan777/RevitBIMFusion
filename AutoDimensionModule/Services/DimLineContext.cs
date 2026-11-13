@@ -139,19 +139,12 @@ internal sealed class DimLineContext(
 
     internal DimLine WithWallAxisGap(DimLine line)
     {
-        int gapMm = MeasureGapMm(line.Span);
         return line with
         {
             WallAxisGapMm = MeasureCachedGapMm(line.Span, score: false),
-            ScoreGapMm = line.NoShift ? MeanOfBothSides(gapMm, MeasureGapMm(line.Span.Reversed)) : gapMm,
+            ScoreGapMm = MeasureGapMm(line.Span),
         };
     }
-
-    // A line without a shift can take its text to either side, so Gap is the mean depth of both; an open side counts as the cap.
-    private static int MeanOfBothSides(int forwardMm, int backwardMm)
-        => forwardMm == int.MaxValue && backwardMm == int.MaxValue
-            ? int.MaxValue
-            : (int)Math.Round((Math.Min(forwardMm, PlanWallAxes.MeanGapCapMm) + Math.Min(backwardMm, PlanWallAxes.MeanGapCapMm)) / 2.0, MidpointRounding.AwayFromZero);
 
     internal DimLine PrepareAndScoreLine(DimLine line)
         => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));

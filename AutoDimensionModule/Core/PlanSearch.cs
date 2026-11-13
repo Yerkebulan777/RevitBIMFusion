@@ -347,7 +347,7 @@ internal static class PlanSearch
             moved[m] = (move, changedChain);
         }
 
-        // Mirrored axes of one NoShift chain tie on |shift|; the up/left side is enumerated first.
+        // Mirrored axes of one chain tie on |shift|; the up/left side is enumerated first.
         int firstChain = moved[0].Chain;
         bool allSameChain = true;
         for (int i = 1; i < moved.Length; i++)

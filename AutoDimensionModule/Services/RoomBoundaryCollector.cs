@@ -111,14 +111,13 @@ internal static class RoomBoundaryCollector
             return ([.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);
         }
 
-        foreach (List<DimLine> roomLines in scoredRooms)
-        {
-            List<DimLine> filtered = RoomBoundaryFilter.FilterSmallRoomLines(roomLines, context);
-            state.Result.AddRange(filtered);
-        }
+        List<List<DimLine>> filteredRooms = [.. scoredRooms.Select(roomLines => RoomBoundaryFilter.FilterSmallRoomLines(roomLines, context))];
+        (List<List<DimLine>> handedRooms, List<DimLine> handedPerimeter) =
+            RoomIdHandOff.Apply(filteredRooms, scoredPerimeter, context);
+        state.Result.AddRange(handedRooms.SelectMany(static lines => lines));
 
         (List<DimLine> finalRooms, List<DimLine> finalPerimeter) =
-            RoomBoundaryFilter.RefreshCrossPlanCrowding(state.Result, scoredPerimeter, context.GapObstacles);
+            RoomBoundaryFilter.RefreshCrossPlanCrowding(state.Result, handedPerimeter, context.GapObstacles);
         DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, finalRooms, finalPerimeter);
         return (finalRooms, finalPerimeter);
     }
@@ -258,26 +257,28 @@ internal static class RoomBoundaryCollector
             return null;
         }
 
-        var pieces = new List<(ElementId Id, BoundaryWeight Weight, string Why)>();
+        var votes = new Dictionary<long, BoundaryWeightVote>();
         foreach ((XYZ _, XYZ _, ElementId resolvedId) in state.Probe.SplitIntoProbedPieces(start, end))
         {
-            (BoundaryWeight weight, string why) = ResolveBoundaryWeight(state, resolvedId, isHole);
-            pieces.Add((resolvedId, weight, why));
+            (BoundaryWeight pieceWeight, string pieceWhy) = ResolveBoundaryWeight(state, resolvedId, isHole);
+            votes[ElementIdHelper.GetRaw(resolvedId)] = new BoundaryWeightVote(pieceWeight, pieceWhy);
         }
 
-        if (pieces.Count == 0)
+        if (votes.Count == 0)
         {
             return null;
         }
 
-        BoundaryWeight combined = pieces.Select(static piece => piece.Weight).ChooseHigherPriority();
-        (ElementId host, _, string hostWhy) = pieces.First(piece => piece.Weight == combined);
+        // Вес линии: голосование элементов хорды (Docs/AutoDimension-Model.md, «Вес грани»).
+        (BoundaryWeight weight, long hostId, string why) = BoundaryWeightExtensions.ElectLineWeight(votes, 0)
+            ?? (BoundaryWeight.Invisible, 0, string.Empty);
         return RoomOffsetLineBuilder.BuildFinishLine(Line.CreateBound(start, end), room, roomRef, state.CutElevation, state.Context.TraceIds) with
         {
-            Weight = combined,
-            HostId = host == ElementId.InvalidElementId ? 0 : ElementIdHelper.GetRaw(host),
-            WeightWhy = hostWhy,
-            OwnBoundaryElementIds = [.. pieces.Select(static piece => piece.Id).Distinct()],
+            Weight = weight,
+            HostId = hostId,
+            WeightWhy = why,
+            OwnBoundaryElementIds = [.. votes.Keys.Select(ElementIdHelper.Create).Where(static id => id != ElementId.InvalidElementId)],
+            ElementWeights = votes,
         };
     }
 

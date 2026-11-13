@@ -54,7 +54,10 @@ public class GridBoundaryWeightTests
 
         DimLine refreshed = adopted.WithBoundaryWeight(view);
 
-        Assert.Equal(adopted, refreshed);
+        // Grid не даёт голоса: вес остаётся за элементом списка, хост — прежний среди победивших, иначе меньший Id.
+        Assert.Equal(weight, refreshed.Weight);
+        Assert.Equal(7L, refreshed.HostId);
+        Assert.Equal("исходная грань", refreshed.WeightWhy);
         Assert.Contains(gridId, refreshed.BoundaryElementIds);
     }
 
@@ -70,9 +73,10 @@ public class GridBoundaryWeightTests
 
         DimLine refreshed = line.WithBoundaryWeight(view);
 
-        Assert.Equal(BoundaryWeight.Auxiliary, refreshed.Weight);
-        Assert.Equal(hostId.Value, refreshed.HostId);
-        Assert.Equal("not a wall: Element", refreshed.WeightWhy);
+        // Ничья 1:1 (RoomHole против Auxiliary) — берётся более приоритетный вес; Grid голоса не даёт.
+        Assert.Equal(BoundaryWeight.RoomHole, refreshed.Weight);
+        Assert.Equal(7L, refreshed.HostId);
+        Assert.Equal("исходная грань", refreshed.WeightWhy);
         Assert.Contains(gridId, refreshed.BoundaryElementIds);
         Assert.Contains(hostId, refreshed.BoundaryElementIds);
     }
@@ -87,6 +91,7 @@ public class GridBoundaryWeightTests
         {
             Rooms = [],
             OwnBoundaryElementIds = [],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>(),
             HostId = 0,
             WeightWhy = string.Empty,
         };
@@ -106,7 +111,7 @@ public class GridBoundaryWeightTests
         var hostId = new ElementId(42);
         view.Document.Elements[gridId] = new Grid();
         view.Document.Elements[hostId] = new Element();
-        DimLine perimeter = RoomLine(BoundaryWeight.RoomHole) with { Rooms = [], OwnBoundaryElementIds = [] };
+        DimLine perimeter = RoomLine(BoundaryWeight.RoomHole) with { Rooms = [], OwnBoundaryElementIds = [], ElementWeights = new Dictionary<long, BoundaryWeightVote>() };
         DimLine adopted = perimeter.WithAdopted([gridId, hostId], "contour");
 
         DimLine refreshed = adopted.WithBoundaryWeight(view);
@@ -124,5 +129,6 @@ public class GridBoundaryWeightTests
             HostId = 7,
             WeightWhy = "исходная грань",
             OwnBoundaryElementIds = [new ElementId(7)],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [7] = new(weight, "исходная грань") },
         };
 }

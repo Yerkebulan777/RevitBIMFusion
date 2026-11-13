@@ -43,7 +43,7 @@ internal static class DimLineCrowding
     internal static PreparedLine Prepare(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         LabelPoint[] probes = BuildProbes(line);
-        int[] sides = line.NoShift ? [1, -1] : [1];
+        int[] sides = [1];
         return new(line, probes, sides, BuildWallFactors(line, probes, walls, sides));
     }
 

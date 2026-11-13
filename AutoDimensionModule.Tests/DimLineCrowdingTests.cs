@@ -84,11 +84,10 @@ public sealed class DimLineCrowdingTests
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own]));
         Assert.Equal(1, DimLineCrowding.Measure(line, [line], [other]));
-        Assert.Equal(0.12, DimLineCrowding.Measure(line with { NoShift = true }, [line], [other]), 9);
     }
 
     [Fact]
-    public void ShiftedLineSeesOnlyItsShiftSideAndNoShiftAveragesBoth()
+    public void LineSeesOnlyItsShiftSide()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine behind = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: -300);
@@ -97,8 +96,6 @@ public sealed class DimLineCrowdingTests
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, behind], []));
         Assert.Equal(-0.92, DimLineCrowding.Measure(line, [line, ahead], []), 9);
-        Assert.Equal(0.04, DimLineCrowding.Measure(line with { NoShift = true }, [line, behind], []), 9);
-        Assert.Equal(-0.92, DimLineCrowding.Measure(line with { NoShift = true }, [line, behind, ahead], []), 9);
         Assert.Equal(0.2, DimLineCrowding.Measure(line, [line, crossing], []), 9);
     }
 

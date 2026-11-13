@@ -8,7 +8,7 @@
 - [Где менять правила](#где-менять-правила)
 - [От своих стен](#от-своих-стен)
 
-Различия этапов, пороги и выбор пары описаны один раз: [08](AutoDimension-Rooms.md#08-склейка-линий-помещения), [09](AutoDimension-Rooms.md#09-пары-малого-помещения), [12](AutoDimension-Rooms.md#12-склейка-по-всему-плану). Проход пар 09 поглощает линию; отбор 10 удаляет кандидатов. Это отдельные операции, которым не передаётся весь стеновой шлюз склеек.
+Различия этапов, пороги и выбор пары описаны один раз: [08](AutoDimension-Rooms.md#08-склейка-линий-помещения), [09](AutoDimension-Rooms.md#09-пары-и-передача-id), [12](AutoDimension-Rooms.md#12-склейка-по-всему-плану). Проход пар 09 поглощает линию; отбор 10 удаляет кандидатов. Это отдельные операции, которым не передаётся весь стеновой шлюз склеек.
 
 ## Геометрия пары
 
@@ -95,10 +95,10 @@
 
 ## Где менять правила
 
-| Изменение                                 | Код                                                                                                   | Описание                                                                                                       |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Пара и склейка 08/09                      | `RoomLineMerger.TryMergeInside`, `RoomBoundaryFilter`                                                 | [08](AutoDimension-Rooms.md#08-склейка-линий-помещения), [09](AutoDimension-Rooms.md#09-пары-малого-помещения) |
-| Допуск, вид и сосед на 12                 | `RoomLineMerger.GetGapRejectionReason`, `GetOrCreatePair`, `EvaluatePairOption`, `Merge`              | [12](AutoDimension-Rooms.md#12-склейка-по-всему-плану)                                                         |
-| Исходная и запасная ось                   | `RoomMergePair.GetPreferredInsideAxis`, `WallRuledAxis` (08/09); `PlanAxisMiss`, `ShiftPlanAxis` (12) | [Ось](AutoDimension-Rooms.md#ось-и-нормаль-результата), [стеновой шлюз](#не-ближе-стены-вдоль-линии)           |
-| Коэффициенты линии/пары и упаковка текста | `DimLineScore`, `DimLineCrowding`, `DimPairScore`, `PairTextPacking`                                  | [Счёт](AutoDimension-Model.md#счёт-dimlinescore)                                                               |
-| Порог или его подпись в Settings          | `DimensionThresholds`, `DimensionSettingsCatalog.Items`                                               | Порог рядом с соответствующим правилом; [порядок обновления](AutoDimension.md#как-обновлять-документацию)      |
+| Изменение                                 | Код                                                                                                   | Описание                                                                                                    |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Пара и склейка 08/09                      | `RoomLineMerger.TryMergeInside`, `RoomBoundaryFilter`                                                 | [08](AutoDimension-Rooms.md#08-склейка-линий-помещения), [09](AutoDimension-Rooms.md#09-пары-и-передача-id) |
+| Допуск, вид и сосед на 12                 | `RoomLineMerger.GetGapRejectionReason`, `GetOrCreatePair`, `EvaluatePairOption`, `Merge`              | [12](AutoDimension-Rooms.md#12-склейка-по-всему-плану)                                                      |
+| Исходная и запасная ось                   | `RoomMergePair.GetPreferredInsideAxis`, `WallRuledAxis` (08/09); `PlanAxisMiss`, `ShiftPlanAxis` (12) | [Ось](AutoDimension-Rooms.md#ось-и-нормаль-результата), [стеновой шлюз](#не-ближе-стены-вдоль-линии)        |
+| Коэффициенты линии/пары и упаковка текста | `DimLineScore`, `DimLineCrowding`, `DimPairScore`, `PairTextPacking`                                  | [Счёт](AutoDimension-Model.md#счёт-dimlinescore)                                                            |
+| Порог или его подпись в Settings          | `DimensionThresholds`, `DimensionSettingsCatalog.Items`                                               | Порог рядом с соответствующим правилом; [порядок обновления](AutoDimension.md#как-обновлять-документацию)   |

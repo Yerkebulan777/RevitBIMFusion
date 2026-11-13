@@ -263,31 +263,19 @@ internal static class DimensionPlan
         bool baseInRooms = baseRoom is not null && line.Rooms.Any(room => room.Id == baseRoom);
         PlanWallAxes.Axis[]? filteredObstacles = null;
         DimLine[]? filteredLines = null;
-        double[] forward = BuildSide(line, chain.Prepared.Sign, "+");
-        if (!line.NoShift)
+        double sign = chain.Prepared.Sign;
+        double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(line.ShiftNormal.X, line.ShiftNormal.Y) + chain.Prepared.RowPitchMm / 2;
+        int? initialDepthMm = null;
+        return PlanAxisPositions.BuildAxes(p0, sign, DimensionThresholds.PlanAxisRows, Allowed);
+
+        bool Allowed(double shiftMm)
         {
-            return forward;
-        }
-
-        // Без нормали сдвига линия двигается в обе стороны; обратная сторона проверяется как развёрнутая линия.
-        DimLine reversed = line with { ShiftNormal = line.ShiftNormal.Negate(), PerpOffset = -line.PerpOffset };
-        return [.. forward, .. BuildSide(reversed, -chain.Prepared.Sign, "-").Skip(1)];
-
-        double[] BuildSide(DimLine probe, double sign, string mark)
-        {
-            double frontMinMm = DimensionThresholds.ResolveRoomOffsetMm(probe.ShiftNormal.X, probe.ShiftNormal.Y) + chain.Prepared.RowPitchMm / 2;
-            int? initialDepthMm = null;
-            return PlanAxisPositions.BuildAxes(p0, sign, DimensionThresholds.PlanAxisRows, Allowed);
-
-            bool Allowed(double shiftMm)
+            if (GetAxisRejectionReason(line, sign, frontMinMm, ref initialDepthMm, shiftMm) is not string why)
             {
-                if (GetAxisRejectionReason(probe, sign, frontMinMm, ref initialDepthMm, shiftMm) is not string why)
-                {
-                    return true;
-                }
-                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis {mark}{FormatNumber(shiftMm)} mm: {why}");
-                return false;
+                return true;
             }
+            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis +{FormatNumber(shiftMm)} mm: {why}");
+            return false;
         }
 
         string? GetAxisRejectionReason(DimLine probe, double sign, double frontMinMm, ref int? initialDepthMm, double shiftMm)

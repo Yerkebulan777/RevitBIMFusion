@@ -8,11 +8,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomLineReach
 {
-    internal static List<long> CollectReachHosts(DimLine line, IReadOnlyList<PlanWallAxes.Axis> wallAxes)
-        => CanExtend(line)
-            ? ExtendToTargets(line, new ReachTargets([], wallAxes), Limits.FromThresholds()).Hosts
-            : [];
-
     internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyList<RoomOutline> outlines)
     {
         if (line.Rooms.Count == 0 || outlines.Count == 0)

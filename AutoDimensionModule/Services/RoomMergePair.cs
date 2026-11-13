@@ -47,10 +47,6 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
 
     public bool HaveSameShiftWithinGap(double perpMaxMm) => AreParallelWithinGap(perpMaxMm) && !Item.HasOpposingShift(Frame);
 
-    public double GetGapLimitForShift(double sameShiftMm) => Item.HasOpposingShift(Frame) ? sameShiftMm / 2.0 : sameShiftMm;
-
-    public bool AreParallelWithinShiftLimit(double sameShiftMm) => AreParallelWithinGap(GetGapLimitForShift(sameShiftMm));
-
     public bool CoversItem(double slackMm)
         => CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);
 

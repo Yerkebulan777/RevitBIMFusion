@@ -117,11 +117,11 @@ public sealed class MergeInsideRoomTests
     }
 
     [Theory]
-    [InlineData(1500, 1, true)]
-    [InlineData(1501, 1, false)]
+    [InlineData(3000, 1, true)]
+    [InlineData(3001, 1, false)]
     [InlineData(3000, -1, true)]
     [InlineData(3001, -1, false)]
-    public void OpposeHalfPerpMergesOpposingAtHalfAndSameShiftAtFull(double yMm, int sign, bool merges)
+    public void SmallRoomPerpLimitIsTheSameForOpposingAndSameShift(double yMm, int sign, bool merges)
     {
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
             [Segment(1, 0, 1000, 0) with { Score = Segment(1, 0, 1000, 0).Score!.Value with { Mass = 0.1 } }, Segment(2, 0, 1000, yMm, normalY: -sign)],
