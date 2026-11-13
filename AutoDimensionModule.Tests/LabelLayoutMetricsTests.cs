@@ -16,9 +16,8 @@ public sealed class LabelLayoutMetricsTests
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, widthFactor);
         Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3 * widthFactor, metrics.Width, 9);
         Assert.Equal(2 * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
-        Assert.Equal(2 * LabelLayoutConfig.ReferenceVerticalPadFactor, metrics.BottomPad, 9);
+        Assert.Equal(2 * LabelLayoutConfig.ReferenceBottomPadFactor, metrics.BottomPad, 9);
         Assert.Equal(2 * LabelLayoutConfig.ReferenceTopPadFactor, metrics.TopPad, 9);
-        Assert.Equal(2 * LabelLayoutConfig.ReferencePadFactor, metrics.SidePad, 9);
     }
 
     [Theory]
@@ -38,7 +37,7 @@ public sealed class LabelLayoutMetricsTests
         var text = new VisibleText(charCount, overridden);
         LabelMetrics adapted = metrics.WithVisibleTextWidth(text);
         Assert.Equal(sampleChars, LabelLayoutConfig.CalculateSampleCharacterCount(text), 9);
-        Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars) + (2 * metrics.SidePad), adapted.Width, 9);
+        Assert.Equal((2 * LabelLayoutConfig.FontAspectRatio * sampleChars), adapted.Width, 9);
         Assert.Equal(metrics.Height, adapted.Height, 9);
         Assert.Equal(metrics.GlyphLift, adapted.GlyphLift, 9);
     }

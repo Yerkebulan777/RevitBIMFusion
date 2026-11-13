@@ -69,7 +69,7 @@ internal sealed class PairTextPacking
             }
 
             var text = new VisibleText(textCharacters[i - 1], false);
-            double width = LabelLayoutConfig.CalculateReferenceWidth(metrics.Width, text, metrics.SidePad);
+            double width = LabelLayoutConfig.CalculateReferenceWidth(metrics.Width, text);
             double halfWidth = width / 2 + _halfPitch;
             double center = (left + right) / 2;
             bool shortText = right - left < width;

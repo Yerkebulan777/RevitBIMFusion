@@ -8,7 +8,6 @@ internal readonly record struct LabelMetrics(double Height, double Width, double
 {
     internal double GlyphLift { get; init; }
     internal double TextToLineDistance { get; init; }
-    internal double SidePad { get; init; }
     internal double TopPad { get; init; }
 
     internal LabelMetrics AnchoredAtLine(double textToLineDistance)
@@ -43,10 +42,9 @@ internal static class LabelLayoutConfig
 
     internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
-    internal const double ReferencePadFactor = 0.05;
     internal const double ReferenceTopPadFactor = 0.05;
-    internal const double ReferenceVerticalPadFactor = 0.15;
-    internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceVerticalPadFactor;
+    internal const double ReferenceBottomPadFactor = 0.05;
+    internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceBottomPadFactor;
 
     internal const double RoomProbeMm = 150;
 
@@ -98,8 +96,8 @@ internal static class LabelLayoutConfig
     internal static double CalculateSampleCharacterCount(VisibleText text) =>
         text.Overridden ? text.CharCount : Math.Min(Math.Max(text.CharCount, 2), 5);
 
-    internal static double CalculateReferenceWidth(double sampleWidth, VisibleText text, double pad) =>
-        (sampleWidth * CalculateSampleCharacterCount(text) / SampleCharCount) + (2 * pad);
+    internal static double CalculateReferenceWidth(double sampleWidth, VisibleText text) =>
+        sampleWidth * CalculateSampleCharacterCount(text) / SampleCharCount;
 
     internal static LabelMetrics CreateMetrics(double glyphHeight, double widthFactor = 1, double typeOffset = 0)
     {
@@ -113,10 +111,9 @@ internal static class LabelLayoutConfig
             throw new InvalidOperationException("Не читается TEXT_WIDTH_SCALE (или ≤ 0).");
         }
 
-        double side = glyphHeight * ReferencePadFactor;
         double top = glyphHeight * ReferenceTopPadFactor;
-        double bottom = (glyphHeight * ReferenceVerticalPadFactor) + Math.Max(0, typeOffset);
-        return new LabelMetrics(glyphHeight + top + bottom, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, bottom) { SidePad = side, TopPad = top, TextToLineDistance = Math.Max(0, typeOffset) };
+        double bottom = (glyphHeight * ReferenceBottomPadFactor) + Math.Max(0, typeOffset);
+        return new LabelMetrics(glyphHeight + top + bottom, glyphHeight * FontAspectRatio * SampleCharCount * widthFactor, bottom) { TopPad = top, TextToLineDistance = Math.Max(0, typeOffset) };
     }
 
 }
