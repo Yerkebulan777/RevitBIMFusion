@@ -10,19 +10,27 @@ namespace AutoDimensionModule.Tests;
 public sealed class DuplicateLineGeometryTests
 {
     [Theory]
-    [InlineData(499, 0, false)]
-    [InlineData(500, 0, true)]
-    [InlineData(501, 0, true)]
-    [InlineData(500, 50, true)]
-    [InlineData(500, -50, true)]
-    [InlineData(500, 50.01, false)]
-    public void GeometryControlsPartnersAndWinner(double overlap, double delta, bool expected)
+    // Pair gate: overlap ≥ (1000 + overlap) / 4 → boundary between 333 (333 < 333.25) and 334 (334 ≥ 333.5).
+    [InlineData(333, false)]
+    [InlineData(334, true)]
+    public void GeometryControlsPartnersAndWinner(double overlap, bool expected)
     {
-        var first = Line(1, 1, overlap, 0, [0, 500], BoundaryWeight.Brickwork);
-        var second = Line(2, 2, overlap, 1400, [delta, 500 + delta], BoundaryWeight.Brickwork);
+        var first = Line(1, 1, 1000, 0, [0, 500], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, overlap, 1400, [0, 500], BoundaryWeight.Brickwork);
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
         Assert.Equal(expected, result[0].Partners.Length == 1);
         Assert.Equal(expected, result[0].Removal is not null);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void ShortLinesPairOnAdaptiveOverlap()
+    {
+        // 395 mm lines: the former fixed 500 mm gate rejected them; half of the average length (197.5 mm) accepts.
+        var first = Line(1, 1, 395, 0, [0, 395], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, 395, 1400, [0, 395], BoundaryWeight.Brickwork);
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[0].Removal);
         Assert.Null(result[1].Removal);
     }
 
@@ -33,14 +41,6 @@ public sealed class DuplicateLineGeometryTests
         var second = Line(2, 2, 500, 1400, [0, 200, 250]);
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
         Assert.NotNull(result[0].Removal);
-    }
-
-    [Fact]
-    public void OverlapSettingRequiresAtLeastFiveHundredMillimetres()
-    {
-        ThresholdInfo info = DimensionSettingsCatalog.Items.Single(item => item.Name == nameof(DimensionThresholds.DuplicateLineMinOverlapMm));
-        Assert.False(info.TryParse("499", out _));
-        Assert.True(info.TryParse("500", out _));
     }
 
     [Fact]

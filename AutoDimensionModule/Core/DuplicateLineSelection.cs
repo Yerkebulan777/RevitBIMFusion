@@ -179,8 +179,8 @@ internal static class DuplicateLineSelection
                     continue;
                 }
 
-                string reason = !DuplicateLineFilter.HasMinimumOverlap(overlap)
-                    ? "overlap " + DimLineScore.FormatValue(UnitManager.FootToMm(overlap)) + "<" + DimLineScore.FormatValue(DuplicateLineFilter.MinOverlapMm)
+                string reason = !DuplicateLineFilter.HasMinimumOverlap(overlap, first, second)
+                    ? "overlap " + DimLineScore.FormatValue(UnitManager.FootToMm(overlap)) + "<" + DimLineScore.FormatValue(DuplicateLineFilter.MinOverlapMm(first, second))
                     : "faces differ " + DescribeFaces(prepared, first, first.Direction) + " | " + DescribeFaces(prepared, second, first.Direction);
                 DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
                     "#" + first.TraceId + " #" + second.TraceId + " holes not paired: perp " + DimLineScore.FormatValue(perpMm) + ", " + reason);

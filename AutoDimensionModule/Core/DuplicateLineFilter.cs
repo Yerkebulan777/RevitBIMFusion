@@ -59,7 +59,10 @@ internal static class DuplicateLineFilter
 
     internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
 
-    internal static double MinOverlapMm => Math.Max(DimensionThresholds.MinimumDuplicateLineOverlapMm, DimensionThresholds.DuplicateLineMinOverlapMm);
+    // Adaptive pair gate: the overlap must reach half of the average length of the two lines,
+    // so short lines pair on small overlaps and long lines need proportionally more.
+    internal static double MinOverlapMm(DimLine first, DimLine second)
+        => UnitManager.FootToMm(first.Length + second.Length) / 4.0;
 
     internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
@@ -173,8 +176,9 @@ internal static class DuplicateLineFilter
         return !PlanWallAxes.WidensSpanBeyondLimit(spanBefore, PlanWallAxes.OppositeSpan(maxPos, maxNeg), DimensionThresholds.OwnWallMaxMm);
     }
 
-    // Exactly 500 mm in feet loses an ulp in the subtraction, so the threshold is compared in mm with a tiny tolerance.
-    internal static bool HasMinimumOverlap(double overlapFt) => UnitManager.FootToMm(overlapFt) >= MinOverlapMm - MmEpsilon;
+    // At-threshold values in feet lose an ulp in the subtraction, so the comparison happens in mm with a tiny tolerance.
+    internal static bool HasMinimumOverlap(double overlapFt, DimLine first, DimLine second)
+        => UnitManager.FootToMm(overlapFt) >= MinOverlapMm(first, second) - MmEpsilon;
 
     internal static (int[] Counts, int[][] Partners) CountGeometricDuplicates(IReadOnlyList<Candidate> candidates)
     {
@@ -240,7 +244,7 @@ internal static class DuplicateLineFilter
         }
 
         double overlap = Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin);
-        return HasMinimumOverlap(overlap)
+        return HasMinimumOverlap(overlap, first, second)
             && UnitManager.FootToMm(Math.Abs(first.PerpOffset - perp)) <= DimensionAnalysis.AdjacentPerpMm + MmEpsilon;
     }
 
@@ -395,7 +399,7 @@ internal static class DuplicateLineFilter
 
         var projected = second.Line.ProjectInto(first.Line);
         double overlap = Math.Min(first.Line.AlongMax, projected.AlongMax) - Math.Max(first.Line.AlongMin, projected.AlongMin);
-        return HasMinimumOverlap(overlap);
+        return HasMinimumOverlap(overlap, first.Line, second.Line);
     }
 
     // One-to-one matches in two passes: first host duplicates (same wall host Id within FaceHostMm),
