@@ -71,7 +71,7 @@ internal static class RoomLineReach
             or BoundaryWeight.Brickwork
             or BoundaryWeight.Auxiliary;
 
-    internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare, double PerimeterHalfSquare, double GridMaxLineLength)
+    internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare, double PerimeterHalfSquare)
     {
         public static Limits FromThresholds() => new(
             UnitManager.MmToFoot(DimensionThresholds.WallMinWidthMm) / 2.0,
@@ -79,8 +79,7 @@ internal static class RoomLineReach
             UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm),
             UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm),
             UnitManager.MmToFoot(DimensionThresholds.RoomSquareMm) * 0.5,
-            UnitManager.MmToFoot(DimensionThresholds.PerimeterSquareMm) * 0.5,
-            UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm));
+            UnitManager.MmToFoot(DimensionThresholds.PerimeterSquareMm) * 0.5);
     }
 
     internal static (DimLine Moved, List<long> Hosts) ExtendToTargets(
@@ -157,8 +156,8 @@ internal static class RoomLineReach
             return new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
         }
 
-        // the forward grid axis is only taken for lines shorter than the limit; long lines keep their ends.
-        PlanWallAxes.AxisHit? grid = line.Length < limits.GridMaxLineLength
+        // the forward grid axis is only taken for lines shorter than the reach limit; long lines keep their ends.
+        PlanWallAxes.AxisHit? grid = line.Length < limits.MaxReach
             ? PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection, targets.Grids, minHalfWidth: null, padEnds: true, includeOrigin: true)
             : null;
         PlanWallAxes.AxisHit? crossing = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection.Negate(), targets.Grids, minHalfWidth: null, padEnds: true, includeOrigin: true);

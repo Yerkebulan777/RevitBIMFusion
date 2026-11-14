@@ -26,10 +26,9 @@ public class RoomLineReachTests
         double? wallMaxReach = null) =>
         RoomLineReach.FindEndTargets(Line(), targets, Limits(maxReach, wallMaxReach ?? maxReach)).Max;
 
-    private static RoomLineReach.Limits Limits(double maxReach, double wallMaxReach, double? gridMaxLineLength = null) => new(
+    private static RoomLineReach.Limits Limits(double maxReach, double wallMaxReach) => new(
         MinHalfWidth: MinHalf, MaxReach: maxReach, WallMaxReach: wallMaxReach,
-        PastWall: 0.5, HalfSquare: 0.1, PerimeterHalfSquare: 0.1,
-        GridMaxLineLength: gridMaxLineLength ?? double.PositiveInfinity);
+        PastWall: 0.5, HalfSquare: 0.1, PerimeterHalfSquare: 0.1);
 
     [Fact]
     public void CloserWallBeatsFartherGrid()
@@ -186,11 +185,12 @@ public class RoomLineReachTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(insideX, hostId: 41), VerticalAxis(12, hostId: 42)], []),
-            Limits(5, 5));
+            Limits(11, 11));
 
         Assert.Equal(0, moved.AlongMin);
         Assert.Equal(12, moved.AlongMax);
-        Assert.Equal(new[] { 42L }, hosts);
+        // Связанный лимит: короткая линия принимает пересекающую Grid и на противоположном конце.
+        Assert.Equal([41L, 42L], hosts);
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public class RoomLineReachTests
         RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
             Line(alongMax: length),
             new([VerticalAxis(length + 2, hostId: 41)], []),
-            Limits(5, 5, UnitManager.MmToFoot(3000))).Max;
+            RoomLineReach.Limits.FromThresholds()).Max;
 
         Assert.Equal(reaches ? RoomLineReach.ReachTarget.Grid : RoomLineReach.ReachTarget.None, reach.Target);
         Assert.Equal(reaches ? 2.0 : 0.0, reach.Distance, 6);
@@ -276,7 +276,7 @@ public class RoomLineReachTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
-            line, new([VerticalAxis(5, hostId: 41)], []), Limits(5, 5, UnitManager.MmToFoot(3000)));
+            line, new([VerticalAxis(5, hostId: 41)], []), Limits(5, 5));
 
         Assert.Equal(line, moved);
         Assert.Equal([41L], hosts);
@@ -342,7 +342,7 @@ public class RoomLineReachTests
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-1, hostId: 7)]),
-            Limits(5, 5));
+            Limits(double.PositiveInfinity, double.PositiveInfinity));
 
         Assert.Equal(1.0, min.Distance, 6);
         Assert.Equal(1.0, max.Distance, 6);
@@ -356,7 +356,7 @@ public class RoomLineReachTests
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-4, hostId: 7)]),
-            Limits(5, 5));
+            Limits(double.PositiveInfinity, double.PositiveInfinity));
 
         Assert.Equal(4.0, min.Distance, 6);
         Assert.Equal(1.0, max.Distance, 6);
@@ -404,7 +404,7 @@ public class RoomLineReachTests
     [Fact]
     public void WallPastMaxReachesGridWithinMax()
     {
-        double reach = MaxEndReach(new([VerticalAxis(12)], [ThickWall(20)]), maxReach: 5).Distance;
+        double reach = MaxEndReach(new([VerticalAxis(12)], [ThickWall(20)]), maxReach: 12, wallMaxReach: 5).Distance;
 
         Assert.Equal(2.0, reach, 6);
     }
@@ -434,7 +434,7 @@ public class RoomLineReachTests
     {
         RoomLineReach.Reach reach = MaxEndReach(
             new([VerticalAxis(13, hostId: 41)], [ThickWall(12, hostId: 7)]),
-            maxReach: 5,
+            maxReach: 12,
             wallMaxReach: 1);
 
         Assert.Equal(3.0, reach.Distance, 6);
@@ -457,7 +457,7 @@ public class RoomLineReachTests
     [Fact]
     public void ThinWallFallsThroughToGrid()
     {
-        double reach = MaxEndReach(new([VerticalAxis(13)], [VerticalAxis(11, halfWidth: 0.05)]), maxReach: 4).Distance;
+        double reach = MaxEndReach(new([VerticalAxis(13)], [VerticalAxis(11, halfWidth: 0.05)]), maxReach: 12).Distance;
 
         Assert.Equal(3.0, reach, 6);
     }
