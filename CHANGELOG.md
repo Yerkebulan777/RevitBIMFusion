@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AUTODIM → Settings**: window for room and perimeter thresholds. Stages 12, 13 and 14 can be turned off individually. Only values that differ from the defaults are saved to `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`.
 - **AUTODIM stages**:
   - **05 Corner stitching** runs right after room boundaries. It joins nearby line ends at room corners (angles 30–120°, gap up to 300 mm). [Rules](Docs/AutoDimension-Rooms.md#05-сшивка-углов).
-  - **12 Duplicate removal** keeps the stronger of two similar lines by full score. A line is removed only when the remaining lines fully cover it. [Rules](Docs/AutoDimension-Rooms.md#12-отбор-дублей-линий).
+  - **12 Duplicate removal** keeps the stronger of two similar lines by full score. A line is removed only when the remaining lines fully cover it. [Rules](Docs/AutoDimension-Rooms.md#10-отбор-дублей-линий).
 - **`DimLineScore`** has a tenth coefficient, `Crowding`: label density and crossings with other lines. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
 - **AutoDIM log**: each line is logged as `ElementId(tN)`, where `tN` is a trace ID that stays the same across stages. Use `grep "(tN)"` to follow one line.
 - Ribbon **AUTODIM** runs the full plan: H/V dialog, dimensions, and hidden snapshot layers. Previous layers are cleared at the start of each run.
@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **AutoDIM stage 09** renamed «Пары и передача Id». Parallel-wall Ids are no longer stripped; each parallel wall goes to the line nearest to it (so walls on both sides can reach different lines) that fully covers the line within `ParallelWallAxisMaxMm` (3000 mm, `SmallRoomIdHandOffMm` is removed): any other line for rooms up to 7 m2, a line without rooms (perimeter) for bigger rooms. Both lines get their weight re-elected. `SmallRoomWinnerMaxAreaM2` is removed. A line whose Ids are all parallel keeps them.
-- **AutoDIM stage 09**: for rooms above the pair threshold (`SmallRoomWinnerKeepIdsMaxAreaM2`, default 7 m²) the stage only logs `skip-pairs <m2> m2`; stripping insulation Ids and weight recalculation were removed. [Rooms](Docs/AutoDimension-Rooms.md#09-пары-малого-помещения).
+- **AutoDIM stage 09**: for rooms above the pair threshold (`SmallRoomWinnerKeepIdsMaxAreaM2`, default 7 m²) the stage only logs `skip-pairs <m2> m2`; stripping insulation Ids and weight recalculation were removed. [Rooms](Docs/AutoDimension-Rooms.md#09-пары-и-передача-id).
 - **AutoDIM дотягивание концов (этап 12)**: перенесён из группы шагов помещения в группу плана после «Склейки по всему плану» (этап 11). Этапы перенумерованы: 09 Пары малого помещения, 10 Отбор дублей линий, 11 Склейка по всему плану, 12 Дотягивание концов. Дотягивание получило отдельный флажок выполнения в Settings и сохранение в XML (`<Step Name="Extend" Enabled="false"/>`).
 - **AutoDIM `Gap` score**: scaled from −1 (≤ 300 mm) to +1 (≥ 3000 mm or no wall ahead), with linear interpolation.
 - **AutoDIM `Center` score**: moved from single line score to `DimPairScore` as 2D Euclidean distance between line midpoints (+1 at ≤ 1000 mm, −1 at ≥ 10000 mm). Room centroid calculation removed from `RoomRef`.
