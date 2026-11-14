@@ -547,9 +547,9 @@ public class RoomLineReachTests
     }
 
     [Theory]
-    [InlineData(30.0)]
-    [InlineData(40.0)]
-    public void ThinWallAheadStillDoesNotExtendEnds(double widthMm)
+    [InlineData(20.0)]
+    [InlineData(29.9)]
+    public void SubMinWidthWallAheadStillDoesNotExtendEnds(double widthMm)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         PlanWallAxes.Axis wall = VerticalAxis(12, UnitManager.MmToFoot(widthMm) / 2, hostId: 9);
@@ -559,6 +559,19 @@ public class RoomLineReachTests
 
         Assert.Equal(line, moved);
         Assert.Empty(hosts);
+    }
+
+    [Fact]
+    public void MinWidthWallAheadExtendsEnd()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        PlanWallAxes.Axis wall = VerticalAxis(12, UnitManager.MmToFoot(30.0) / 2, hostId: 9);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([], [wall]), RoomLineReach.Limits.FromThresholds());
+
+        Assert.Equal(line.AlongMax + 2.0 + UnitManager.MmToFoot(150), moved.AlongMax, 6);
+        Assert.Equal([9L], hosts);
     }
 
     [Fact]

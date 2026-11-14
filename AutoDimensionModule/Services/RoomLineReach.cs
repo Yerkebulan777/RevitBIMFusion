@@ -74,7 +74,7 @@ internal static class RoomLineReach
     internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare, double PerimeterHalfSquare, double GridMaxLineLength)
     {
         public static Limits FromThresholds() => new(
-            UnitManager.MmToFoot(DimensionThresholds.ReachMinWidthMm) / 2.0,
+            UnitManager.MmToFoot(DimensionThresholds.WallMinWidthMm) / 2.0,
             UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm),
             UnitManager.MmToFoot(DimensionThresholds.ReachToWallMaxMm),
             UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm),
@@ -105,8 +105,7 @@ internal static class RoomLineReach
             hosts.Add(max.HostId);
         }
 
-        AppendCrossingWallHosts(
-            moved.Span, targets.Walls, UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm) / 2.0, hosts);
+        AppendCrossingWallHosts(moved.Span, targets.Walls, limits.MinHalfWidth, hosts);
         XYZ? minPoint = GetExtensionProbe(min, line.AlongMin, -1);
         XYZ? maxPoint = GetExtensionProbe(max, line.AlongMax, +1);
         if (minPoint is not null || maxPoint is not null)

@@ -77,7 +77,7 @@ internal static class BoundaryWeightResolver
         wall.WallType?.Kind == WallKind.Curtain;
 
     public static bool IsThinWall(Wall wall) =>
-        !IsCurtain(wall) && wall.Width <= UnitManager.MmToFoot(DimensionThresholds.WallAxisMinWidthMm);
+        !IsCurtain(wall) && wall.Width <= UnitManager.MmToFoot(DimensionThresholds.WallMinWidthMm);
 
     private static (BoundaryWeight Weight, string Why) ResolveWallWeight(Wall wall)
     {

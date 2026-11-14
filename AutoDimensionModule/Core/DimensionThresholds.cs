@@ -100,7 +100,7 @@ internal static class DimensionThresholds
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
     public static double RoomOffsetShapeComplexityMin { get; set; } = 0.05;
     public static double RoomOffsetShapeCorrectionMm { get; set; } = 100.0;
-    public static double WallAxisMinWidthMm { get; set; } = 30.0;
+    public static double WallMinWidthMm { get; set; } = 30.0;
     public static double AlongProbeStepMm { get; set; } = 1000.0;
 
     public static double ResolveRoomOffsetMm(double inwardNormalX, double inwardNormalY)
@@ -145,7 +145,6 @@ internal static class DimensionThresholds
         return 0;
     }
 
-    public static double ReachMinWidthMm { get; set; } = 50.0;
     public static double ReachMaxMm { get; set; } = 3000.0;
     public static double ReachToWallMaxMm { get; set; } = 1500.0;
     public static double ReachPastWallMm { get; set; } = 150.0;
