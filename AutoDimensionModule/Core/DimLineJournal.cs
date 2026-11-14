@@ -16,8 +16,6 @@ internal static class DimLineJournal
 
     private const double DirectionMarkMm = 50;
 
-    private static readonly Color ColorDirectionMark = new(128, 128, 128);
-
     private static readonly DimLineSnapshots _snapshots = new();
     private static readonly List<(string Section, string Line)> _log = [];
     private static readonly Dictionary<string, Dictionary<int, long>> _drawn = [];
@@ -136,13 +134,12 @@ internal static class DimLineJournal
             {
                 foreach (DimLineSnapshots.Entry entry in batch.Lines)
                 {
-                    bool changed = entry.Change.Length > 0;
                     ElementId? detailId = null;
                     using (Line? geometry = run.CreateLine(entry.Line))
                     {
                         if (geometry is not null)
                         {
-                            using OverrideGraphicSettings paint = CreateStatusOverrides(DimLineStyles.GetColor(batch.Style), changed);
+                            using OverrideGraphicSettings paint = CreateStatusOverrides(entry.Line.Weight);
                             detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
                             DrawDirectionMark(doc, view, geometry, entry.Line, appearance.LineStyle);
                         }
@@ -186,7 +183,7 @@ internal static class DimLineJournal
                 continue;
             }
 
-            using OverrideGraphicSettings paint = CreateStatusOverrides(DimLineStyles.GetColor(DimLineStyles.References), changed: true);
+            using OverrideGraphicSettings paint = CreateStatusOverrides(line.Weight);
             ElementId? id = DebugLineHelper.TryDraw(view.Document, view, geometry, paint, appearance.LineStyle);
             DrawDirectionMark(view.Document, view, geometry, line, appearance.LineStyle);
             if (id is not null)
@@ -372,15 +369,20 @@ internal static class DimLineJournal
         return id is long found ? found + "(t" + trace + ")" : match.Value;
     }
 
-    private static OverrideGraphicSettings CreateStatusOverrides(Color color, bool changed)
-        => new OverrideGraphicSettings()
+    private static OverrideGraphicSettings CreateStatusOverrides(BoundaryWeight weight)
+    {
+        Color color = weight switch
+        {
+            BoundaryWeight.Insulation => new Color(255, 165, 0),
+            BoundaryWeight.RoomHole => new Color(128, 0, 128),
+            BoundaryWeight.Brickwork => new Color(165, 42, 42),
+            BoundaryWeight.Auxiliary => new Color(0, 191, 255),
+            _ => new Color(255, 105, 180),
+        };
+        return new OverrideGraphicSettings()
             .SetProjectionLineColor(color)
-            .SetProjectionLineWeight(changed ? 8 : 5);
-
-    private static OverrideGraphicSettings CreateDirectionMarkOverrides()
-        => new OverrideGraphicSettings()
-            .SetProjectionLineColor(ColorDirectionMark)
             .SetProjectionLineWeight(5);
+    }
 
     private static void DrawDirectionMark(
         Document doc,
@@ -397,7 +399,7 @@ internal static class DimLineJournal
 
         XYZ middle = (geometry.GetEndPoint(0) + geometry.GetEndPoint(1)) * 0.5;
         XYZ tip = middle + (shiftNormal.Normalize() * UnitManager.MmToFoot(DirectionMarkMm));
-        using OverrideGraphicSettings paint = CreateDirectionMarkOverrides();
+        using OverrideGraphicSettings paint = CreateStatusOverrides(line.Weight);
         using Line markGeometry = Line.CreateBound(middle, tip);
         _ = DebugLineHelper.TryDraw(doc, view, markGeometry, paint, lineStyle);
     }
