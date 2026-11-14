@@ -38,7 +38,7 @@ One test project: `AutoDimensionModule.Tests` (xUnit, **`net8.0` only**, no `#if
 | `DrawingExportModule` | PDF, DWG, NWC, IFC, DATA export                                                   | [AGENTS](DrawingExportModule/AGENTS.md) · [Export](Docs/Export.md)         |
 | `WorkerBridge`        | TaskFile / ResultFile contract for headless tasks                                 | [AGENTS](WorkerBridge/AGENTS.md) · [contract](Docs/BimPluginContract.md)   |
 | `AutoDimensionModule` | AutoDIM ribbon feature                                                            | [AGENTS](AutoDimensionModule/AGENTS.md)                                    |
-| `ElementInfoModule`   | PARAMS: copies element data to the clipboard                                      | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
+| `ElementInfoModule`   | COPY ID: copies element class name and Id to the clipboard                        | [AGENTS](ElementInfoModule/AGENTS.md) · [ElementInfo](Docs/ElementInfo.md) |
 | `Installer`           | WiX 4 per-user MSI                                                                | [AGENTS](Installer/AGENTS.md)                                              |
 
 ## Logs

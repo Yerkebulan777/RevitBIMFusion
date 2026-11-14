@@ -44,9 +44,9 @@ internal static class RibbonPanelBuilder
         _ = dimButton.AddPushButton(typeof(AutoDimensionCopyCommand), "Copy to Floors")
             .SetToolTip("Копировать размеры на этажи: новые размеры по геометрии исходного плана. Цепочки с неоднозначной привязкой пропускаются. Существующие размеры не изменяются.");
 
-        _ = panel.AddPushButton(typeof(ElementInfoCommand), "PARAMS")
+        _ = panel.AddPushButton(typeof(ElementInfoCommand), "COPY ID")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Категория, тип, Id и основные параметры выбранных элементов — в буфер. Пустое выделение — выбор на виде.");
+            .SetToolTip("Имя класса и Id выбранных элементов — в буфер. Пустое выделение — выбор на виде.");
 
         foreach (RibbonItem item in panel.GetItems())
         {

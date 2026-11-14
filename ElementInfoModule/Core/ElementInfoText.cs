@@ -29,12 +29,12 @@ public static class ElementInfoText
     {
         var builder = new StringBuilder();
         builder.Append("Выбрано: ").Append(elements.Count.ToString(CultureInfo.InvariantCulture));
-        foreach (IGrouping<string, ElementInfoRecord> category in elements
-                     .GroupBy(record => record.Category)
+        foreach (IGrouping<string, ElementInfoRecord> group in elements
+                     .GroupBy(record => record.ClassName)
                      .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
         {
             builder.AppendLine();
-            builder.Append(category.Key).Append(": ").Append(category.Count().ToString(CultureInfo.InvariantCulture));
+            builder.Append(group.Key).Append(": ").Append(group.Count().ToString(CultureInfo.InvariantCulture));
         }
 
         return builder.ToString();
@@ -42,32 +42,10 @@ public static class ElementInfoText
 
     private static int Compare(ElementInfoRecord left, ElementInfoRecord right)
     {
-        int category = string.Compare(left.Category, right.Category, StringComparison.CurrentCultureIgnoreCase);
-        if (category != 0)
+        int className = string.Compare(left.ClassName, right.ClassName, StringComparison.CurrentCultureIgnoreCase);
+        if (className != 0)
         {
-            return category;
-        }
-
-        int type = string.Compare(left.Type, right.Type, StringComparison.CurrentCultureIgnoreCase);
-        if (type != 0)
-        {
-            return type;
-        }
-
-        int count = Math.Min(left.Parameters.Count, right.Parameters.Count);
-        for (int i = 0; i < count; i++)
-        {
-            int value = string.Compare(left.Parameters[i].Value, right.Parameters[i].Value, StringComparison.CurrentCultureIgnoreCase);
-            if (value != 0)
-            {
-                return value;
-            }
-        }
-
-        int length = left.Parameters.Count.CompareTo(right.Parameters.Count);
-        if (length != 0)
-        {
-            return length;
+            return className;
         }
 
         return left.Id.CompareTo(right.Id);
@@ -75,23 +53,6 @@ public static class ElementInfoText
 
     private static void Append(StringBuilder builder, ElementInfoRecord record)
     {
-        builder.Append(record.Category);
-        if (record.Type.Length > 0)
-        {
-            builder.Append(' ').Append(record.Type);
-        }
-
-        builder.Append(" ElementId: ").Append(record.Id.ToString(CultureInfo.InvariantCulture));
-
-        for (int i = 0; i < record.Parameters.Count; i++)
-        {
-            ElementInfoParameter parameter = record.Parameters[i];
-            if (parameter.Name.Length == 0 || parameter.Value.Length == 0)
-            {
-                continue;
-            }
-
-            builder.Append("; ").Append(parameter.Name).Append(": ").Append(parameter.Value);
-        }
+        builder.Append(record.ClassName).Append(" ElementId: ").Append(record.Id.ToString(CultureInfo.InvariantCulture));
     }
 }

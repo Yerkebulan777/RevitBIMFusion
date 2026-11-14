@@ -32,7 +32,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 - **`DrawingExportModule`** — PDF/DWG/NWC/IFC/DATA. Алгоритм: [`Export.md`](Export.md).
 - **`WorkerBridge`** — TaskFile/ResultFile. AUTODIM зарегистрирован в хосте через `AutoDimensionWorkerCommand`: лента и batch используют общий координатор; batch откатывает каждый вид без сохранения RVT. Протокол и запуск — [WorkerBridge AUTODIM](BimPluginContract.md#autodim), [run-autodim](../.agents/skills/run-autodim/SKILL.md).
 - **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**, **Copy to Floors**). Средняя глубина по пробам для сдвига, Proportion и текста использует общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию, предел глубины, шаг и единицы. При сдвиге препятствия включают стены, сохранённые размеры вида и другие новые размерные линии; глубина кандидата измеряется заново в направлении его сдвига. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
-- **`ElementInfoModule`** — кнопка **PARAMS**: категория, тип, Id и основные параметры выбранных элементов в буфер; у линий — стиль и длина. Окно показывает число элементов и категории. Формат: [`ElementInfo.md`](ElementInfo.md).
+- **`ElementInfoModule`** — кнопка **COPY ID**: имя класса и Id выбранных элементов в буфер. Окно показывает число элементов и классы. Формат: [`ElementInfo.md`](ElementInfo.md).
 
 ## Управление связями Worker
 

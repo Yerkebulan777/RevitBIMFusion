@@ -15,6 +15,6 @@
 
 - **EXPORT** — активный документ → `ExportCoordinator` (без XML); итог — `ResultFileMapper` / `TaskDialog`.
 - **AUTODIM** — pulldown: **Run** (Floor Plan, Architectural, Project North), **Settings** (`AutoDimensionSettingsHandler`) и **Copy to Floors** (`AutoDimensionCopyHandler`: выбор этажей → preflight → строгое создание новыми привязками); для агента — отдельная Worker-команда AUTODIM и [run-autodim](../.agents/skills/run-autodim/SKILL.md) ([`AutoDimensionModule`](../AutoDimensionModule/AGENTS.md)).
-- **PARAMS** — элементы → текст в буфер ([`ElementInfoModule`](../ElementInfoModule/AGENTS.md)).
+- **COPY ID** — элементы (класс и Id) → текст в буфер ([`ElementInfoModule`](../ElementInfoModule/AGENTS.md)).
 
 Новый модуль — [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля): `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.

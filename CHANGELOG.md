@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **PARAMS** (ribbon command): copies the category, family, type, ElementId and main parameters of the selected elements to the clipboard, separated by `;`. With no selection, it starts a pick. Lines also copy their line style and length. Empty parameters are omitted. Format: [ElementInfo](Docs/ElementInfo.md).
+- **COPY ID** (ribbon command): copies the class name and ElementId of the selected elements to the clipboard (`{ClassName} ElementId: {Id}`). With no selection, it starts a pick. Format: [ElementInfo](Docs/ElementInfo.md).
 - **AUTODIM → Settings**: window for room and perimeter thresholds. Stages 12, 13 and 14 can be turned off individually. Only values that differ from the defaults are saved to `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`.
 - **AUTODIM stages**:
   - **05 Corner stitching** runs right after room boundaries. It joins nearby line ends at room corners (angles 30–120°, gap up to 300 mm). [Rules](Docs/AutoDimension-Rooms.md#05-сшивка-углов).

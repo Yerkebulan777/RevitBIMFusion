@@ -61,7 +61,7 @@ public sealed class ElementInfoHandler : IApplicationCommandHandler
         }
 
         message = "";
-        TaskDialog.Show("PARAMS", ElementInfoText.Summary(records));
+        TaskDialog.Show("COPY ID", ElementInfoText.Summary(records));
         return Result.Succeeded;
     }
 }
