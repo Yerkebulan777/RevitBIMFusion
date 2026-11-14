@@ -33,8 +33,9 @@ internal static class DimensionReferenceDensity
         double step = double.PositiveInfinity;
         double rowTotal = 0;
         int rowCount = 0;
-        foreach (double size in sizes.Append(double.PositiveInfinity))
+        for (int i = 0; i < segments; i++)
         {
+            double size = sizes[i];
             if (size > ShortDimensionMaxMm)
             {
                 if (rowCount > 0)
@@ -49,6 +50,11 @@ internal static class DimensionReferenceDensity
                 rowTotal += size;
                 rowCount++;
             }
+        }
+
+        if (rowCount > 0)
+        {
+            step = Math.Min(step, rowTotal / rowCount);
         }
 
         var crowded = new bool[segments];
