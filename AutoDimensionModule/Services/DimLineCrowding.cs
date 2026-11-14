@@ -24,16 +24,28 @@ internal static class DimLineCrowding
 
     // Text grows toward the shift normal, so only that side crowds it; a line without a shift averages both sides, like Gap.
     // MeanOwnAxisFt is the mean own parallel wall axis the inscribed square grows from; null when the line has none, and then the square is skipped.
+    // SquareObstacles are framed and sorted against that axis once here and reused by every Measure pass: walls never change between them.
     internal readonly record struct PreparedLine(
         DimLine Line,
         LabelPoint[] Probes,
         int[] Sides,
         double[]?[][] WallFactorsBySide,
         double? MeanOwnAxisFt,
-        IReadOnlyList<SquareWall> SquareWalls);
+        SquareObstacle[] SquareObstacles);
 
-    // A wall or column face obstacle of the inscribed square: a world segment with the element half-width.
-    internal readonly record struct SquareWall(LabelPoint Start, LabelPoint End, double HalfWidthFt);
+    // A square obstacle in the line frame: a segment with the element half-width and its projections, prepared once.
+    // LeftExtent (XMin − HalfWidth) doubles as the sort key: ordered by it, the fitting scan stops once the window is behind every rest.
+    internal readonly record struct SquareObstacle(
+        double X0, double Y0, double X1, double Y1, double HalfWidth, double XMin, double XMax, double YMin, double YMax, double LeftExtent)
+    {
+        public SquareObstacle(double x0, double y0, double x1, double y1, double halfWidth)
+            : this(
+                x0, y0, x1, y1, halfWidth,
+                Math.Min(x0, x1), Math.Max(x0, x1), Math.Min(y0, y1), Math.Max(y0, y1),
+                Math.Min(x0, x1) - halfWidth)
+        {
+        }
+    }
 
     internal static double ReachFt => UnitManager.MmToFoot(MaxDistanceMm);
 
@@ -69,7 +81,7 @@ internal static class DimLineCrowding
             sides,
             BuildWallFactors(line, probes, walls, sides),
             ownAxis,
-            ownAxis is null ? [] : BuildSquareWalls(line, walls, ownAxis.Value));
+            ownAxis is null ? [] : BuildSquareObstacles(line, walls, ownAxis.Value));
     }
 
     internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines)
@@ -179,24 +191,21 @@ internal static class DimLineCrowding
         return count == 0 ? null : sum / count;
     }
 
-    // Square obstacles are the crowding wall candidates kept as segments with half-widths; nothing is built in the model.
-    private static List<SquareWall> BuildSquareWalls(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
+    // Square obstacles are the crowding wall candidates framed against the own axis; nothing is built in the model.
+    private static SquareObstacle[] BuildSquareObstacles(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
     {
         HashSet<long> own = line.BoundaryRawIds;
-        var obstacles = new List<SquareWall>();
+        var obstacles = new List<SquareObstacle>();
         double pad = Math.Max(ReachFt, line.Length);
         for (int i = 0; i < walls.Count; i++)
         {
             PlanWallAxes.Axis wall = walls[i];
             var start = new LabelPoint(wall.Start.X, wall.Start.Y);
             var end = new LabelPoint(start.X + (wall.Direction.X * wall.Length), start.Y + (wall.Direction.Y * wall.Length));
-            double along0 = (start.X * line.Direction.X) + (start.Y * line.Direction.Y);
-            double along1 = (end.X * line.Direction.X) + (end.Y * line.Direction.Y);
-            double depth0 = (start.X * line.ShiftNormal.X) + (start.Y * line.ShiftNormal.Y) - ownAxis;
-            double depth1 = (end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - ownAxis;
+            SquareObstacle framed = ToSquareFrame(line, start, end, ownAxis, wall.HalfWidth);
             double reach = pad + wall.HalfWidth;
-            if (Math.Max(along0, along1) < line.AlongMin - reach || Math.Min(along0, along1) > line.AlongMax + reach
-                || Math.Max(depth0, depth1) < -wall.HalfWidth || Math.Min(depth0, depth1) > reach)
+            if (framed.XMax < line.AlongMin - reach || framed.XMin > line.AlongMax + reach
+                || framed.YMax < -wall.HalfWidth || framed.YMin > reach)
             {
                 continue;
             }
@@ -206,10 +215,12 @@ internal static class DimLineCrowding
                 continue;
             }
 
-            obstacles.Add(new(start, end, wall.HalfWidth));
+            obstacles.Add(framed);
         }
 
-        return obstacles;
+        SquareObstacle[] array = [.. obstacles];
+        Array.Sort(array, static (left, right) => left.LeftExtent < right.LeftExtent ? -1 : left.LeftExtent > right.LeftExtent ? 1 : 0);
+        return array;
     }
 
     // The inscribed-square score: per probe the largest square from the own axis toward the shift that misses every obstacle.
@@ -219,19 +230,24 @@ internal static class DimLineCrowding
         double ownAxis)
     {
         DimLine line = prepared.Line;
-        var obstacles = new List<(double X0, double Y0, double X1, double Y1, double HalfWidth)>(prepared.SquareWalls.Count + candidates.Count);
-        foreach (SquareWall wall in prepared.SquareWalls)
-        {
-            obstacles.Add(ToSquareFrame(line, wall.Start, wall.End, ownAxis, wall.HalfWidthFt));
-        }
-
+        var combined = new List<SquareObstacle>(prepared.SquareObstacles.Length + candidates.Count);
+        combined.AddRange(prepared.SquareObstacles);
         for (int i = 0; i < candidates.Count; i++)
         {
-            obstacles.Add(ToSquareFrame(line, candidates[i].Start, candidates[i].End, ownAxis, 0));
+            // A neighbour fully behind the own axis never reaches the depth band, and one deeper than the line length
+            // never reaches a side that fits the span — the side is capped by the span.
+            SquareObstacle framed = ToSquareFrame(line, candidates[i].Start, candidates[i].End, ownAxis, 0);
+            if (framed.YMax >= 0 && framed.YMin <= line.Length)
+            {
+                combined.Add(framed);
+            }
         }
 
+        // The sort key lets the fitting scan break out of the tail; sorting once here serves every probe and side.
+        SquareObstacle[] obstacles = [.. combined];
+        Array.Sort(obstacles, static (left, right) => left.LeftExtent < right.LeftExtent ? -1 : left.LeftExtent > right.LeftExtent ? 1 : 0);
         double step = UnitManager.MmToFoot(SquareSideStepMm);
-        var blocked = new List<(double Low, double High)>(obstacles.Count);
+        var blocked = new List<(double Low, double High)>(obstacles.Length);
         double sum = 0;
         for (int c = 0; c < prepared.Probes.Length; c++)
         {
@@ -244,9 +260,9 @@ internal static class DimLineCrowding
     }
 
     // Line frame of a square obstacle: x along the line, y depth from the own axis toward the shift.
-    private static (double X0, double Y0, double X1, double Y1, double HalfWidth) ToSquareFrame(
-        DimLine line, LabelPoint start, LabelPoint end, double ownAxis, double halfWidth)
-        => ((start.X * line.Direction.X) + (start.Y * line.Direction.Y),
+    private static SquareObstacle ToSquareFrame(DimLine line, LabelPoint start, LabelPoint end, double ownAxis, double halfWidth)
+        => new(
+            (start.X * line.Direction.X) + (start.Y * line.Direction.Y),
             (start.X * line.ShiftNormal.X) + (start.Y * line.ShiftNormal.Y) - ownAxis,
             (end.X * line.Direction.X) + (end.Y * line.Direction.Y),
             (end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - ownAxis,
@@ -257,7 +273,7 @@ internal static class DimLineCrowding
     private static double LargestSquareSide(
         DimLine line,
         double probe,
-        List<(double X0, double Y0, double X1, double Y1, double HalfWidth)> obstacles,
+        SquareObstacle[] obstacles,
         double step,
         List<(double Low, double High)> blocked)
     {
@@ -266,14 +282,16 @@ internal static class DimLineCrowding
             return SquareFits(line, probe, line.Length, obstacles, blocked) ? line.Length : 0;
         }
 
-        int high = (int)((line.Length / step) + 1e-9);
+        int best = 0;
         int low = 1;
-        while (low < high)
+        int high = (int)((line.Length / step) + 1e-9);
+        while (low <= high)
         {
-            int middle = (low + high + 1) / 2;
+            int middle = (low + high) / 2;
             if (SquareFits(line, probe, middle * step, obstacles, blocked))
             {
-                low = middle;
+                best = middle;
+                low = middle + 1;
             }
             else
             {
@@ -281,7 +299,7 @@ internal static class DimLineCrowding
             }
         }
 
-        return SquareFits(line, probe, low * step, obstacles, blocked) ? low * step : 0;
+        return best * step;
     }
 
     // The square fits when some base position covers the probe, stays inside the line span and slips between the blocked ranges.
@@ -289,7 +307,7 @@ internal static class DimLineCrowding
         DimLine line,
         double probe,
         double side,
-        List<(double X0, double Y0, double X1, double Y1, double HalfWidth)> obstacles,
+        SquareObstacle[] obstacles,
         List<(double Low, double High)> blocked)
     {
         double low = Math.Max(line.AlongMin, probe - side);
@@ -300,13 +318,43 @@ internal static class DimLineCrowding
         }
 
         blocked.Clear();
-        for (int i = 0; i < obstacles.Count; i++)
+        for (int i = 0; i < obstacles.Length; i++)
         {
-            (double x0, double y0, double x1, double y1, double halfWidth) = obstacles[i];
-            if (BlockedBaseRange(x0, y0, x1, y1, halfWidth, side) is { } range)
+            ref SquareObstacle obstacle = ref obstacles[i];
+
+            // Sorted by LeftExtent: from here on every blocked range starts beyond the window for this side.
+            if (obstacle.LeftExtent - side > high)
             {
-                blocked.Add(range);
+                break;
             }
+
+            // Cheap rejects: too deep for this side, behind the base plane, or left of the window at any base position.
+            if (obstacle.YMin > side + obstacle.HalfWidth || obstacle.YMax < -obstacle.HalfWidth
+                || obstacle.XMax + obstacle.HalfWidth < low)
+            {
+                continue;
+            }
+
+            // The whole segment inside the band is the common case: parallel walls and neighbour lines.
+            double lo, hi;
+            if (obstacle.YMin >= -obstacle.HalfWidth && obstacle.YMax <= side + obstacle.HalfWidth)
+            {
+                lo = obstacle.XMin;
+                hi = obstacle.XMax;
+            }
+            else if (BandXRange(in obstacle, side) is { } range)
+            {
+                lo = range.Low;
+                hi = range.High;
+            }
+            else
+            {
+                continue;
+            }
+
+            // Blocked base positions: the in-band x-range dilated by the half-width — square dilation, exact for
+            // parallel and perpendicular walls, slightly cautious for angled ones.
+            blocked.Add((lo - obstacle.HalfWidth - side, hi + obstacle.HalfWidth));
         }
 
         // A single base position only needs to fall outside every blocked range; a range needs a gap between them.
@@ -347,22 +395,21 @@ internal static class DimLineCrowding
         return covered < high;
     }
 
-    // Base positions where the square touches one obstacle: the segment part inside the depth band, dilated by its half-width.
-    // The dilation is square, which is exact for parallel and perpendicular walls and slightly cautious for angled ones.
-    private static (double Low, double High)? BlockedBaseRange(double x0, double y0, double x1, double y1, double halfWidth, double side)
+    // X-range of the segment part inside the depth band; null when the band misses the segment. Only angled straddlers get here.
+    private static (double Low, double High)? BandXRange(in SquareObstacle obstacle, double side)
     {
-        double bandLow = -halfWidth;
-        double bandHigh = side + halfWidth;
+        double bandLow = -obstacle.HalfWidth;
+        double bandHigh = side + obstacle.HalfWidth;
         double min = 0, max = 1;
-        double depth = y1 - y0;
+        double depth = obstacle.Y1 - obstacle.Y0;
         if (Math.Abs(depth) > 1e-12)
         {
-            double at0 = (bandLow - y0) / depth;
-            double at1 = (bandHigh - y0) / depth;
+            double at0 = (bandLow - obstacle.Y0) / depth;
+            double at1 = (bandHigh - obstacle.Y0) / depth;
             min = Math.Max(min, Math.Min(at0, at1));
             max = Math.Min(max, Math.Max(at0, at1));
         }
-        else if (y0 < bandLow || y0 > bandHigh)
+        else if (obstacle.Y0 < bandLow || obstacle.Y0 > bandHigh)
         {
             return null;
         }
@@ -372,10 +419,10 @@ internal static class DimLineCrowding
             return null;
         }
 
-        double along = x1 - x0;
-        double lo = x0 + (min * along);
-        double hi = x0 + (max * along);
-        return (Math.Min(lo, hi) - halfWidth - side, Math.Max(lo, hi) + halfWidth);
+        double along = obstacle.X1 - obstacle.X0;
+        double lo = obstacle.X0 + (min * along);
+        double hi = obstacle.X0 + (max * along);
+        return (Math.Min(lo, hi), Math.Max(lo, hi));
     }
 
     private static double SquareScore(double sideFt)

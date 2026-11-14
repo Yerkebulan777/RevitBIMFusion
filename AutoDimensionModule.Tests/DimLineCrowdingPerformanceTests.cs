@@ -42,7 +42,7 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
         Assert.Equal(-147.215, sum, 3);
     }
 
-    private double ProbePass(DimLine[] lines)
+    private static double ProbePass(DimLine[] lines)
     {
         var watch = Stopwatch.StartNew();
         foreach (DimLine line in lines)
