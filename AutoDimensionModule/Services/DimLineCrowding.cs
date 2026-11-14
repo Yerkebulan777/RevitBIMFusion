@@ -1,3 +1,4 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
@@ -11,11 +12,28 @@ internal static class DimLineCrowding
     private const double MinDistanceMm = 250;
     private const double MaxDistanceMm = 1500;
 
+    // Inscribed-square area scale: at or below the first area the square scores −1, at or above the second +1.
+    private const double MinSquareAreaM2 = 0.5;
+    private const double MaxSquareAreaM2 = 3;
+
+    // The square side is searched on this grid from the longest side down; the first side that fits wins.
+    private const double SquareSideStepMm = 50;
+
     // A parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
     private const double SameAxisPerpMm = 150;
 
     // Text grows toward the shift normal, so only that side crowds it; a line without a shift averages both sides, like Gap.
-    internal readonly record struct PreparedLine(DimLine Line, LabelPoint[] Probes, int[] Sides, double[]?[][] WallFactorsBySide);
+    // MeanOwnAxisFt is the mean own parallel wall axis the inscribed square grows from; null when the line has none, and then the square is skipped.
+    internal readonly record struct PreparedLine(
+        DimLine Line,
+        LabelPoint[] Probes,
+        int[] Sides,
+        double[]?[][] WallFactorsBySide,
+        double? MeanOwnAxisFt,
+        IReadOnlyList<SquareWall> SquareWalls);
+
+    // A wall or column face obstacle of the inscribed square: a world segment with the element half-width.
+    internal readonly record struct SquareWall(LabelPoint Start, LabelPoint End, double HalfWidthFt);
 
     internal static double ReachFt => UnitManager.MmToFoot(MaxDistanceMm);
 
@@ -44,7 +62,14 @@ internal static class DimLineCrowding
     {
         LabelPoint[] probes = BuildProbes(line);
         int[] sides = [1];
-        return new(line, probes, sides, BuildWallFactors(line, probes, walls, sides));
+        double? ownAxis = MeanOwnParallelAxisFt(line, walls);
+        return new(
+            line,
+            probes,
+            sides,
+            BuildWallFactors(line, probes, walls, sides),
+            ownAxis,
+            ownAxis is null ? [] : BuildSquareWalls(line, walls, ownAxis.Value));
     }
 
     internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines)
@@ -103,6 +128,15 @@ internal static class DimLineCrowding
             }
         }
 
+        double crowding = MeasureProbes(prepared, candidates);
+
+        // The square adds the free space from the mean own-wall axis; without own parallel walls the probe score stands alone.
+        return prepared.MeanOwnAxisFt is not double ownAxis ? crowding : (crowding + MeasureSquare(prepared, candidates, ownAxis)) / 2;
+    }
+
+    private static double MeasureProbes(PreparedLine prepared, List<(LabelPoint Start, LabelPoint End)> candidates)
+    {
+        DimLine line = prepared.Line;
         double sum = 0;
         var obstacles = new List<(LabelPoint Start, LabelPoint End)>(candidates.Count);
         for (int s = 0; s < prepared.Sides.Length; s++)
@@ -121,6 +155,205 @@ internal static class DimLineCrowding
         }
 
         return sum / prepared.Sides.Length;
+    }
+
+    // The mean axis of the own parallel walls: the average of their signed offsets along the shift normal.
+    private static double? MeanOwnParallelAxisFt(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        HashSet<long> own = line.BoundaryRawIds;
+        double sum = 0;
+        int count = 0;
+        for (int i = 0; i < walls.Count; i++)
+        {
+            PlanWallAxes.Axis wall = walls[i];
+            if (!own.Contains(wall.HostId) || !VectorHelper.IsParallel(line.Direction, wall.Direction))
+            {
+                continue;
+            }
+
+            XYZ middle = wall.Start + (wall.Direction * (wall.Length / 2));
+            sum += middle.DotProduct(line.ShiftNormal);
+            count++;
+        }
+
+        return count == 0 ? null : sum / count;
+    }
+
+    // Square obstacles are the crowding wall candidates kept as segments with half-widths; nothing is built in the model.
+    private static List<SquareWall> BuildSquareWalls(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
+    {
+        HashSet<long> own = line.BoundaryRawIds;
+        var obstacles = new List<SquareWall>();
+        double pad = Math.Max(ReachFt, line.Length);
+        for (int i = 0; i < walls.Count; i++)
+        {
+            PlanWallAxes.Axis wall = walls[i];
+            var start = new LabelPoint(wall.Start.X, wall.Start.Y);
+            var end = new LabelPoint(start.X + (wall.Direction.X * wall.Length), start.Y + (wall.Direction.Y * wall.Length));
+            double along0 = (start.X * line.Direction.X) + (start.Y * line.Direction.Y);
+            double along1 = (end.X * line.Direction.X) + (end.Y * line.Direction.Y);
+            double depth0 = (start.X * line.ShiftNormal.X) + (start.Y * line.ShiftNormal.Y) - ownAxis;
+            double depth1 = (end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - ownAxis;
+            double reach = pad + wall.HalfWidth;
+            if (Math.Max(along0, along1) < line.AlongMin - reach || Math.Min(along0, along1) > line.AlongMax + reach
+                || Math.Max(depth0, depth1) < -wall.HalfWidth || Math.Min(depth0, depth1) > reach)
+            {
+                continue;
+            }
+
+            if (own.Contains(wall.HostId) && !IsOwnCrossObstacle(line, wall, start, end))
+            {
+                continue;
+            }
+
+            obstacles.Add(new(start, end, wall.HalfWidth));
+        }
+
+        return obstacles;
+    }
+
+    // The inscribed-square score: per probe the largest square from the own axis toward the shift that misses every obstacle.
+    private static double MeasureSquare(
+        PreparedLine prepared,
+        List<(LabelPoint Start, LabelPoint End)> candidates,
+        double ownAxis)
+    {
+        DimLine line = prepared.Line;
+        var obstacles = new List<(double X0, double Y0, double X1, double Y1, double HalfWidth)>(prepared.SquareWalls.Count + candidates.Count);
+        foreach (SquareWall wall in prepared.SquareWalls)
+        {
+            obstacles.Add(ToSquareFrame(line, wall.Start, wall.End, ownAxis, wall.HalfWidthFt));
+        }
+
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            obstacles.Add(ToSquareFrame(line, candidates[i].Start, candidates[i].End, ownAxis, 0));
+        }
+
+        double step = UnitManager.MmToFoot(SquareSideStepMm);
+        var blocked = new List<(double Low, double High)>(obstacles.Count);
+        double sum = 0;
+        for (int c = 0; c < prepared.Probes.Length; c++)
+        {
+            LabelPoint probe = prepared.Probes[c];
+            double along = (probe.X * line.Direction.X) + (probe.Y * line.Direction.Y);
+            sum += SquareScore(LargestSquareSide(line, along, obstacles, step, blocked));
+        }
+
+        return sum / prepared.Probes.Length;
+    }
+
+    // Line frame of a square obstacle: x along the line, y depth from the own axis toward the shift.
+    private static (double X0, double Y0, double X1, double Y1, double HalfWidth) ToSquareFrame(
+        DimLine line, LabelPoint start, LabelPoint end, double ownAxis, double halfWidth)
+        => ((start.X * line.Direction.X) + (start.Y * line.Direction.Y),
+            (start.X * line.ShiftNormal.X) + (start.Y * line.ShiftNormal.Y) - ownAxis,
+            (end.X * line.Direction.X) + (end.Y * line.Direction.Y),
+            (end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - ownAxis,
+            halfWidth);
+
+    // The largest grid side whose square fits: the base lies on the own axis, covers the probe and stays inside the line span.
+    private static double LargestSquareSide(
+        DimLine line,
+        double probe,
+        List<(double X0, double Y0, double X1, double Y1, double HalfWidth)> obstacles,
+        double step,
+        List<(double Low, double High)> blocked)
+    {
+        for (double side = line.Length; side >= step; side -= step)
+        {
+            if (SquareFits(line, probe, side, obstacles, blocked))
+            {
+                return side;
+            }
+        }
+
+        return line.Length < step && SquareFits(line, probe, line.Length, obstacles, blocked) ? line.Length : 0;
+    }
+
+    // The square fits when some base position covers the probe, stays inside the line span and slips between the blocked ranges.
+    private static bool SquareFits(
+        DimLine line,
+        double probe,
+        double side,
+        List<(double X0, double Y0, double X1, double Y1, double HalfWidth)> obstacles,
+        List<(double Low, double High)> blocked)
+    {
+        double low = Math.Max(line.AlongMin, probe - side);
+        double high = Math.Min(line.AlongMax - side, probe);
+        if (low > high + 1e-9)
+        {
+            return false;
+        }
+
+        blocked.Clear();
+        for (int i = 0; i < obstacles.Count; i++)
+        {
+            (double x0, double y0, double x1, double y1, double halfWidth) = obstacles[i];
+            if (BlockedBaseRange(x0, y0, x1, y1, halfWidth, side) is { } range)
+            {
+                blocked.Add(range);
+            }
+        }
+
+        blocked.Sort(static (left, right) => left.Low < right.Low ? -1 : left.Low > right.Low ? 1 : 0);
+        double covered = low;
+        for (int i = 0; i < blocked.Count; i++)
+        {
+            if (blocked[i].Low > covered)
+            {
+                return true;
+            }
+
+            if (blocked[i].High > covered)
+            {
+                covered = blocked[i].High;
+            }
+
+            if (covered >= high)
+            {
+                return false;
+            }
+        }
+
+        return covered < high;
+    }
+
+    // Base positions where the square touches one obstacle: the segment part inside the depth band, dilated by its half-width.
+    // The dilation is square, which is exact for parallel and perpendicular walls and slightly cautious for angled ones.
+    private static (double Low, double High)? BlockedBaseRange(double x0, double y0, double x1, double y1, double halfWidth, double side)
+    {
+        double bandLow = -halfWidth;
+        double bandHigh = side + halfWidth;
+        double min = 0, max = 1;
+        double depth = y1 - y0;
+        if (Math.Abs(depth) > 1e-12)
+        {
+            double at0 = (bandLow - y0) / depth;
+            double at1 = (bandHigh - y0) / depth;
+            min = Math.Max(min, Math.Min(at0, at1));
+            max = Math.Min(max, Math.Max(at0, at1));
+        }
+        else if (y0 < bandLow || y0 > bandHigh)
+        {
+            return null;
+        }
+
+        if (min > max)
+        {
+            return null;
+        }
+
+        double along = x1 - x0;
+        double lo = x0 + (min * along);
+        double hi = x0 + (max * along);
+        return (Math.Min(lo, hi) - halfWidth - side, Math.Max(lo, hi) + halfWidth);
+    }
+
+    private static double SquareScore(double sideFt)
+    {
+        double areaM2 = UnitManager.FootSqToMeterSq(sideFt * sideFt);
+        return (2 * DimLineScore.NormalizeRange(areaM2, MinSquareAreaM2, MaxSquareAreaM2)) - 1;
     }
 
     private static double MeasureSide(LabelPoint[] probes, List<(LabelPoint Start, LabelPoint End)> obstacles, double[]?[] sideWallFactors)

@@ -195,6 +195,70 @@ public sealed class DimLineCrowdingTests
         Assert.Equal(2, (line with { Score = line.Score!.Value with { LineCrossings = 2 } }).WithScore([], 0).Score!.Value.LineCrossings);
     }
 
+    [Fact]
+    public void OpenOwnAxisSquareScoresFull()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own]));
+    }
+
+    [Fact]
+    public void SquareStopsAtTheNearestWallFace()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        PlanWallAxes.Axis face = Wall(OtherHost, yMm: 1500, halfWidthMm: 100);
+
+        // Square side 1350 mm (face at 1400 mm) → 1.8225 m² → 0.058; probes stay free (axis at 1500 mm) → 1.
+        Assert.Equal(0.529, DimLineCrowding.Measure(line, [line], [own, face]), 3);
+    }
+
+    [Fact]
+    public void TightSquareClampsNearMinusOne()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        PlanWallAxes.Axis face = Wall(OtherHost, yMm: 800, halfWidthMm: 0);
+
+        // Square side 750 mm → 0.5625 m² → −0.95; probes: axis at 800 mm → −0.12.
+        Assert.Equal(-0.535, DimLineCrowding.Measure(line, [line], [own, face]), 3);
+    }
+
+    [Fact]
+    public void SquareGrowsFromTheMeanOwnWallAxis()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost, 3]);
+        PlanWallAxes.Axis ownBelow = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        PlanWallAxes.Axis ownAbove = Wall(3, yMm: 600, halfWidthMm: 0);
+        PlanWallAxes.Axis face = Wall(OtherHost, yMm: 1200, halfWidthMm: 0);
+
+        // Mean axis at 300 mm: side 850 mm → 0.7225 m² → −0.822; probes from the line: axis at 1200 mm → 0.52.
+        Assert.Equal(-0.151, DimLineCrowding.Measure(line, [line], [ownBelow, ownAbove, face]), 3);
+    }
+
+    [Fact]
+    public void SquareDodgesAnObstacleNearTheLineEnd()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        PlanWallAxes.Axis cross = new(new XYZ(Mm(600), 0, 0), XYZ.BasisY, Mm(2000), 0, OtherHost);
+
+        // Probe 500 mm slides left of the wall (side 550 mm → −1), the rest pass over 3350 mm (+1): square 0.5; probes 0.26.
+        Assert.Equal(0.38, DimLineCrowding.Measure(line, [line], [own, cross]), 2);
+    }
+
+    [Fact]
+    public void ObstacleBehindTheOwnAxisDoesNotBoundTheSquare()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        PlanWallAxes.Axis behind = Wall(OtherHost, yMm: -1000, halfWidthMm: 0);
+
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own, behind]));
+    }
+
     private static DimLine Line(
         int trace,
         double along0Mm,
