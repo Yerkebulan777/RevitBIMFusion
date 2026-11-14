@@ -149,7 +149,6 @@ internal static class DimensionThresholds
     public static double ReachMaxMm { get; set; } = 3000.0;
     public static double ReachToWallMaxMm { get; set; } = 1500.0;
     public static double ReachPastWallMm { get; set; } = 150.0;
-    public static double ReachGridMaxLineLengthMm { get; set; } = 3000.0;
 
     public static double MergeMaxPerpMm { get; set; } = 1500.0;
     public static double MergeWallAxisMinMm { get; set; } = 300.0;

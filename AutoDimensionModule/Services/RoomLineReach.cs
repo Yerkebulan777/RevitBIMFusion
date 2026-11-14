@@ -80,7 +80,7 @@ internal static class RoomLineReach
             UnitManager.MmToFoot(DimensionThresholds.ReachPastWallMm),
             UnitManager.MmToFoot(DimensionThresholds.RoomSquareMm) * 0.5,
             UnitManager.MmToFoot(DimensionThresholds.PerimeterSquareMm) * 0.5,
-            UnitManager.MmToFoot(DimensionThresholds.ReachGridMaxLineLengthMm));
+            UnitManager.MmToFoot(DimensionThresholds.ReachMaxMm));
     }
 
     internal static (DimLine Moved, List<long> Hosts) ExtendToTargets(

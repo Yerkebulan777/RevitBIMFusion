@@ -60,6 +60,80 @@ internal static class ReferenceLedger
     internal static bool IsShortenedBelowMinimum(double originalLength, double retainedLength)
         => retainedLength < originalLength && UnitManager.FootToMm(retainedLength, 9) < DimensionThresholds.RetainedLineMinLengthMm;
 
+    internal static double CalculateAverageScore(IReadOnlyList<ChainFact> facts)
+        => TryCalculateAverageScore(facts, out double averageScore, out _) ? averageScore : 0;
+
+    private static bool TryCalculateAverageScore(IReadOnlyList<ChainFact> facts, out double averageScore, out bool hasScoreSpread)
+    {
+        double sum = 0;
+        double min = double.PositiveInfinity;
+        double max = double.NegativeInfinity;
+        int count = 0;
+        for (int i = 0; i < facts.Count; i++)
+        {
+            if (facts[i].Score is DimLineScore score)
+            {
+                double total = score.Total;
+                sum += total;
+                if (total < min)
+                {
+                    min = total;
+                }
+
+                if (total > max)
+                {
+                    max = total;
+                }
+
+                count++;
+            }
+        }
+
+        if (count == 0)
+        {
+            averageScore = 0;
+            hasScoreSpread = false;
+            return false;
+        }
+
+        averageScore = sum / count;
+        hasScoreSpread = min < max;
+        return true;
+    }
+
+    private static bool[] SelectChainsBelowAverage(int chainCount, LedgerPiece[] pieces, ChainFact[] facts)
+    {
+        var selected = new bool[chainCount];
+        bool hasScores = TryCalculateAverageScore(facts, out double averageScore, out bool hasScoreSpread);
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            bool isBelowAverage = facts[i].Score is not DimLineScore score || !hasScores || !hasScoreSpread || score.Total < averageScore;
+            if (isBelowAverage)
+            {
+                selected[pieces[i].Chain] = true;
+            }
+        }
+
+        return selected;
+    }
+
+    private static bool SharesAnyId(IReadOnlyList<long> first, IReadOnlyList<long> second)
+    {
+        for (int i = 0; i < first.Count; i++)
+        {
+            long id = first[i];
+            for (int j = 0; j < second.Count; j++)
+            {
+                if (second[j] == id)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool AreComparableChains(ChainFact first, ChainFact second)
     {
         if (!DimensionAnalysis.AreNeighboringChains(first, second)
@@ -71,8 +145,8 @@ internal static class ReferenceLedger
         bool hasRelationData = first.ReferenceElementIds.Count > 0 || second.ReferenceElementIds.Count > 0
             || first.RoomIds.Count > 0 || second.RoomIds.Count > 0;
         return !hasRelationData
-            || new HashSet<long>(first.ReferenceElementIds).Overlaps(second.ReferenceElementIds)
-            || new HashSet<long>(first.RoomIds).Overlaps(second.RoomIds);
+            || SharesAnyId(first.ReferenceElementIds, second.ReferenceElementIds)
+            || SharesAnyId(first.RoomIds, second.RoomIds);
     }
 
     internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
@@ -101,11 +175,17 @@ internal static class ReferenceLedger
         var blocked = new HashSet<Face>();
         var issues = new List<(int Chain, int Other, string Reason)>();
         int qualityEvaluations = 0;
+        bool[]? processChain = null;
+        LedgerPiece[]? nextPieces = null;
+        ChainFact[]? nextFacts = null;
         while (true)
         {
-            LedgerPiece[] pieces = BuildPieces();
-            ChainFact[] facts = BuildFacts(pieces);
-            List<Removal> removals = CollectRemovals(pieces, facts);
+            LedgerPiece[] pieces = nextPieces ?? BuildPieces();
+            ChainFact[] facts = nextFacts ?? BuildFacts(pieces);
+            nextPieces = null;
+            nextFacts = null;
+            processChain ??= SelectChainsBelowAverage(chains.Count, pieces, facts);
+            List<Removal> removals = CollectRemovals(pieces, facts, processChain);
             if (removals.Count == 0)
             {
                 return Finish(pieces);
@@ -123,18 +203,26 @@ internal static class ReferenceLedger
             int[] vetoed = [.. Enumerable.Range(0, trial.Length)
                 .Where(i => isDiscarded?.Invoke(trial[i]) == true && Enumerable.Range(0, trialFacts[i].Witnesses.Count).Any(k => !HasDuplicate(trialFacts, i, k)))
                 .Select(i => trial[i].Chain)];
-            foreach (Removal removal in removals.Where(removal => vetoed.Contains(removal.Loser.Chain)))
+            if (vetoed.Length == 0)
             {
-                (start[removal.Loser.Chain], end[removal.Loser.Chain]) = saved[removal.Loser.Chain];
-                blocked.Add(removal.Loser);
-                issues.Add((removal.Loser.Chain, removal.Winner.Chain, FormatFace(removal.Loser) + ": shortened line would drop its other faces"));
+                nextPieces = trial;
+                nextFacts = trialFacts;
             }
 
-            foreach (Removal removal in removals.Where(removal => !vetoed.Contains(removal.Loser.Chain)))
+            foreach (Removal removal in removals)
             {
-                removed.Add(removal.Loser);
-                log?.Invoke("face " + FormatWitness(chains[removal.Loser.Chain].Witnesses[removal.Loser.Witness]) + " removed from #" + chains[removal.Loser.Chain].TraceId
-                    + ", kept on #" + chains[removal.Winner.Chain].TraceId);
+                if (Array.IndexOf(vetoed, removal.Loser.Chain) >= 0)
+                {
+                    (start[removal.Loser.Chain], end[removal.Loser.Chain]) = saved[removal.Loser.Chain];
+                    blocked.Add(removal.Loser);
+                    issues.Add((removal.Loser.Chain, removal.Winner.Chain, FormatFace(removal.Loser) + ": shortened line would drop its other faces"));
+                }
+                else
+                {
+                    removed.Add(removal.Loser);
+                    log?.Invoke("face " + FormatWitness(chains[removal.Loser.Chain].Witnesses[removal.Loser.Witness]) + " removed from #" + chains[removal.Loser.Chain].TraceId
+                        + ", kept on #" + chains[removal.Winner.Chain].TraceId);
+                }
             }
         }
 
@@ -144,14 +232,20 @@ internal static class ReferenceLedger
             Removed = [.. removed.Select(static face => (face.Chain, face.Witness))],
         };
 
-        List<Removal> CollectRemovals(LedgerPiece[] pieces, ChainFact[] facts)
+        List<Removal> CollectRemovals(LedgerPiece[] pieces, ChainFact[] facts, bool[] processChain)
         {
             var candidates = new List<Removal>();
             var tied = new List<(Face First, Face Second)>();
             for (int i = 0; i < pieces.Length; i++)
             {
+                bool processFirst = processChain[pieces[i].Chain];
                 for (int j = i + 1; j < pieces.Length; j++)
                 {
+                    if (!processFirst && !processChain[pieces[j].Chain])
+                    {
+                        continue;
+                    }
+
                     if (!AreComparableChains(facts[i], facts[j]))
                     {
                         continue;
