@@ -61,8 +61,9 @@ internal static class DuplicateLineFilter
 
     // Adaptive pair gate: the overlap must reach half of the average length of the two lines,
     // so short lines pair on small overlaps and long lines need proportionally more.
+    // Capped at the shorter length: a line fully covered by a much longer one (ratio above 3) still pairs.
     internal static double MinOverlapMm(DimLine first, DimLine second)
-        => UnitManager.FootToMm(first.Length + second.Length) / 4.0;
+        => UnitManager.FootToMm(Math.Min((first.Length + second.Length) / 4.0, Math.Min(first.Length, second.Length)));
 
     internal static CandidateDecision[] SelectSurvivingLines(IReadOnlyList<Candidate> candidates, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {

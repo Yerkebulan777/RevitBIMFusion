@@ -10,16 +10,29 @@ namespace AutoDimensionModule.Tests;
 public sealed class DuplicateLineGeometryTests
 {
     [Theory]
-    // Pair gate: overlap ≥ (1000 + overlap) / 4 → boundary between 333 (333 < 333.25) and 334 (334 ≥ 333.5).
-    [InlineData(333, false)]
-    [InlineData(334, true)]
+    // No containment: overlap ≥ (1000 + 1100) / 4 = 525 → boundary between 524 and 525.
+    [InlineData(524, false)]
+    [InlineData(525, true)]
     public void GeometryControlsPartnersAndWinner(double overlap, bool expected)
     {
         var first = Line(1, 1, 1000, 0, [0, 500], BoundaryWeight.Brickwork);
-        var second = Line(2, 2, overlap, 1400, [0, 500], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, 1100, 1400, [overlap - 1000, overlap - 500], BoundaryWeight.Brickwork);
+        double startMm = 1000 - overlap;
+        second = second with { Line = second.Line with { AlongMin = UnitManager.MmToFoot(startMm), AlongMax = UnitManager.MmToFoot(startMm + 1100) } };
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
         Assert.Equal(expected, result[0].Partners.Length == 1);
         Assert.Equal(expected, result[0].Removal is not null);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void ShortLineFullyInsideLongLineStillPairs()
+    {
+        // Cap at the shorter length: full containment pairs even when half of the average (1975 mm) is larger.
+        var first = Line(1, 1, 6000, 0, [0, 1900], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, 1900, 1400, [0, 1900], BoundaryWeight.Brickwork);
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[0].Removal);
         Assert.Null(result[1].Removal);
     }
 
