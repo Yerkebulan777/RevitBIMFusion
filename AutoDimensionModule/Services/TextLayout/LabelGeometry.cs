@@ -51,7 +51,7 @@ internal static class LabelGeometry
             {
                 int j = order[q];
                 (int a, int b) = i < j ? (i, j) : (j, i);
-                if (Conflicts(labels[a], labels[b]))
+                if (Conflicts(labels[a], labels[b], envelopes[a], envelopes[b]))
                 {
                     pairs.Add((a, b));
                 }
@@ -95,15 +95,17 @@ internal static class LabelGeometry
             }
         }
 
+        List<(int A, int B)> pairs = FindConflictPairs(final, obstacleHits);
         return new ConflictReport(
-            DescribeConflicts(final, names, obstacleHits),
+            DescribeConflicts(final, names, obstacleHits, pairs),
             placements,
             names,
             [.. final],
             [.. Enumerable.Range(0, labels.Count).Select(placed)],
             [.. Enumerable.Range(0, labels.Count).Select(obstaclesOf)],
             [.. labels],
-            [.. Enumerable.Range(0, labels.Count).Select(i => traces is not null && i < traces.Count ? traces[i] : null)]);
+            [.. Enumerable.Range(0, labels.Count).Select(i => traces is not null && i < traces.Count ? traces[i] : null)])
+        { IndexedPairs = pairs };
     }
 
     internal static string[] DescribeChainCountDifferences(IEnumerable<string> forecastNames, IEnumerable<string> factNames)
@@ -255,8 +257,8 @@ internal static class LabelGeometry
             + UnitManager.FootToMm(offset.Dot(label.Normal)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    internal static string[] DescribeConflicts(IReadOnlyList<LabelCandidate> labels, IReadOnlyList<string> names, Func<int, LabelCandidate, int> obstacleHits) =>
-        [.. FindConflictPairs(labels, obstacleHits)
+    internal static string[] DescribeConflicts(IReadOnlyList<LabelCandidate> labels, IReadOnlyList<string> names, Func<int, LabelCandidate, int> obstacleHits, IReadOnlyList<(int A, int B)>? pairs = null) =>
+        [.. (pairs ?? FindConflictPairs(labels, obstacleHits))
             .Select(pair => pair.B < 0 ? names[pair.A] + "×obstacle"
                 : string.CompareOrdinal(names[pair.A], names[pair.B]) <= 0 ? names[pair.A] + "×" + names[pair.B]
                 : names[pair.B] + "×" + names[pair.A])
@@ -408,5 +410,6 @@ internal sealed record ConflictReport(
     LayoutLabel[] Inputs,
     LabelTrace?[] Traces)
 {
+    internal List<(int A, int B)> IndexedPairs { get; init; } = [];
     internal static ConflictReport Empty { get; } = new([], new Dictionary<string, string>(), [], [], [], [], [], []);
 }

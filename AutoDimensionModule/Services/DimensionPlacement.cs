@@ -491,6 +491,7 @@ internal static class DimensionPlacement
                         .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value);
                     var references = new PreparedDimensionReferences(faces, miss);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
+                    DimLine[]? neighbours = null;
                     foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
                     {
                         if (RoomLineMerger.BuildFinalCollinearLine(lines[i], lines[j], frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls) is not DimLine joined)
@@ -498,7 +499,7 @@ internal static class DimensionPlacement
                             break;
                         }
 
-                        DimLine[] neighbours = [.. lines.Where((_, k) => k != i && k != j)];
+                        neighbours ??= [.. lines.Where((_, k) => k != i && k != j)];
                         if (!PlanWallAxes.HasMovementClearance(lines[i], joined, clearance, neighbours)
                             || !PlanWallAxes.HasMovementClearance(lines[j], joined, clearance, neighbours))
                         {

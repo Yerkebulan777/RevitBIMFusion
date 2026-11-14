@@ -219,7 +219,14 @@ internal static class PlanSearch
                     int fewest = int.MaxValue;
                     for (int i = 0; i < rest.Count; i++)
                     {
-                        int probes = MovedChains(current, rest[i].Choice).DefaultIfEmpty(0).Max(c => _probes[c]);
+                        int probes = 0;
+                        for (int chain = 0; chain < current.Length; chain++)
+                        {
+                            if (current[chain] != rest[i].Choice[chain])
+                            {
+                                probes = Math.Max(probes, _probes[chain]);
+                            }
+                        }
                         if (probes < fewest)
                         {
                             (pick, fewest) = (i, probes);

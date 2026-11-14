@@ -244,7 +244,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         PlanKey key = geometry with { U = unresolved, C = conflicts, M = shift, R = traces?.Count(static trace => trace.LineFirst) ?? 0 };
         if (layout)
         {
-            LastFocus = BuildFocus(placements, traces, ownerIndex, conflicts == 0 ? [] : LabelGeometry.FindConflictPairs(final, hits));
+            LastFocus = BuildFocus(placements, traces, ownerIndex, LastConflicts.IndexedPairs);
             CacheLayout(id, key);
         }
 
