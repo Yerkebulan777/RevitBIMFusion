@@ -414,18 +414,6 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void TraceShowsVerdictSharesAndLength() =>
-        Assert.Equal(
-            "#3>#8 winner 3.1 (gap=0.6 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) len 6000/3000",
-            DimLineScore.FormatComparison(3, 8, "winner", Base with { Gap = 0.6 }, Base, 6000, 3000));
-
-    [Fact]
-    public void TraceMarksTie() =>
-        Assert.Equal(
-            "#3=#8 winner tie Δ0 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) / 3 (gap=0.5 + own=0 + area=0.5 + stepDens=1 + meanDens=0 + clash=1 + prop=0 + mass=0; rows=0 (not in total); densityStep ∞) len 3000/3000",
-            DimLineScore.FormatComparison(3, 8, "winner", Base, Base, 3000, 3000));
-
-    [Fact]
     public void CompactStringShowsShortFactorsWithoutRowsOrInfiniteDensityStep()
     {
         DimLineScore score = new DimLineScore(0.5, 0.25, double.PositiveInfinity, Crowding: -0.5)

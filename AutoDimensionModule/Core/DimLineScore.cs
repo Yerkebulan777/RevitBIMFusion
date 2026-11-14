@@ -19,7 +19,6 @@ internal readonly record struct DimLineScore(
     internal const double BestStepMm = DimensionReferenceDensity.ShortDimensionMaxMm;
     private const double MinSquareM2 = 1.5;
     private const double MaxSquareM2 = 15;
-    internal const double Neutral = 0;
     internal const int WorstCollisions = 10;
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
@@ -170,15 +169,6 @@ internal readonly record struct DimLineScore(
             + " + prop=" + FormatValue(Proportion) + " + mass=" + FormatValue(Mass)
             + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
             + "; rows=" + FormatValue(DensityRows) + " (not in total)";
-
-    internal static string FormatComparison(int leftId, int rightId, string pass, DimLineScore left, DimLineScore right, double leftLengthMm, double rightLengthMm)
-    {
-        int sign = Compare(left, right);
-        char verdict = sign > 0 ? '>' : sign < 0 ? '<' : '=';
-        string tie = sign == 0 ? " tie Δ" + FormatValue(Math.Abs(left.Total - right.Total)) : "";
-        return "#" + leftId + verdict + "#" + rightId + " " + pass + tie + " " + left + " / " + right
-            + " len " + FormatValue(leftLengthMm) + "/" + FormatValue(rightLengthMm);
-    }
 
     internal static string FormatValue(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

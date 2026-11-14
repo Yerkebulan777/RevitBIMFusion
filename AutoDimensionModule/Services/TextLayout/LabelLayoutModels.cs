@@ -187,8 +187,6 @@ internal sealed class LabelTrace
     // Log only: TrySwapColumn rejects (Far = the column partner's slot above, Room = worse room).
     internal List<(LabelCandidate Candidate, int Blocker, bool Far, bool Room)>? SwapRejected;
 
-    internal int RejectedCount => ByObstacle + ByPlaced;
-
     internal static string DescribeObstacles(LabelQuad frame, IReadOnlyList<LabelObstacle> obstacles) =>
         string.Join(" / ", obstacles
             .Where(obstacle => obstacle.Frame.Intersects(frame))
