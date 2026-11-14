@@ -88,13 +88,7 @@ internal static class RoomLineReach
         ReachTargets targets,
         Limits limits)
     {
-        (Reach min, Reach max) = FindEndTargets(
-            line.Span,
-            targets,
-            limits.MinHalfWidth,
-            limits.MaxReach,
-            limits.WallMaxReach,
-            limits.GridMaxLineLength);
+        (Reach min, Reach max) = FindEndTargets(line.Span, targets, limits);
         DimLine moved = line with
         {
             AlongMin = line.AlongMin - CalculateExtensionDistance(min),
@@ -149,52 +143,35 @@ internal static class RoomLineReach
 
     internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
 
-    internal static (Reach Min, Reach Max) FindEndTargets(
-        RoomLineCornerJoin.AxisSpan line,
-        ReachTargets targets,
-        double minWallHalfWidth,
-        double maxReach,
-        double wallMaxReach,
-        double gridMaxLineLength)
+    internal static (Reach Min, Reach Max) FindEndTargets(RoomLineCornerJoin.AxisSpan line, ReachTargets targets, Limits limits)
     {
-        Reach min = FindWallOrGridReach(
-            line, line.AlongMin, line.Direction.Negate(), targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach, gridMaxLineLength);
-        Reach max = FindWallOrGridReach(
-            line, line.AlongMax, line.Direction, targets.Walls, targets.Grids, minWallHalfWidth, maxReach, wallMaxReach, gridMaxLineLength);
+        Reach min = FindWallOrGridReach(line, line.AlongMin, line.Direction.Negate(), targets, limits);
+        Reach max = FindWallOrGridReach(line, line.AlongMax, line.Direction, targets, limits);
         return (min, max);
     }
 
-    private static Reach FindWallOrGridReach(
-        RoomLineCornerJoin.AxisSpan line,
-        double along,
-        XYZ rayDirection,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
-        IReadOnlyList<PlanWallAxes.Axis> grids,
-        double minHalfWidth,
-        double maxReach,
-        double wallMaxReach,
-        double gridMaxLineLength)
+    private static Reach FindWallOrGridReach(RoomLineCornerJoin.AxisSpan line, double along, XYZ rayDirection, ReachTargets targets, Limits limits)
     {
-        PlanWallAxes.AxisHit? wall = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection, walls, minHalfWidth, padEnds: true, includeOrigin: true);
-        if (wall is { } hitWall && hitWall.Distance <= wallMaxReach)
+        PlanWallAxes.AxisHit? wall = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection, targets.Walls, limits.MinHalfWidth, padEnds: true, includeOrigin: true);
+        if (wall is { } hitWall && hitWall.Distance <= limits.WallMaxReach)
         {
             return new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
         }
 
         // the forward grid axis is only taken for lines shorter than the limit; long lines keep their ends.
-        PlanWallAxes.AxisHit? grid = line.Length < gridMaxLineLength
-            ? PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection, grids, minHalfWidth: null, padEnds: true, includeOrigin: true)
+        PlanWallAxes.AxisHit? grid = line.Length < limits.GridMaxLineLength
+            ? PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection, targets.Grids, minHalfWidth: null, padEnds: true, includeOrigin: true)
             : null;
-        PlanWallAxes.AxisHit? crossing = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection.Negate(), grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
+        PlanWallAxes.AxisHit? crossing = PlanWallAxes.FindNearestAxisAlongRay(line, along, rayDirection.Negate(), targets.Grids, minHalfWidth: null, padEnds: true, includeOrigin: true);
         if (crossing is { } hitCrossing
             && hitCrossing.Distance <= line.Length
-            && hitCrossing.Distance <= maxReach
+            && hitCrossing.Distance <= limits.MaxReach
             && (grid is null || hitCrossing.Distance < grid.Value.Distance))
         {
             return new Reach(0, ReachTarget.CrossingGrid, hitCrossing.HostId);
         }
 
-        if (grid is { } hitGrid && hitGrid.Distance <= maxReach)
+        if (grid is { } hitGrid && hitGrid.Distance <= limits.MaxReach)
         {
             return new Reach(hitGrid.Distance, ReachTarget.Grid, hitGrid.HostId);
         }
