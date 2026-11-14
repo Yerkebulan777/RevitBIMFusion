@@ -21,9 +21,6 @@ internal static class DimensionCopyProvenance
     internal static string Encode(long sourceViewId, string sourceDimensionId)
         => sourceViewId.ToString(CultureInfo.InvariantCulture) + "|" + sourceDimensionId;
 
-    internal static string Encode(View sourceView, Dimension source)
-        => Encode(ElementIdHelper.GetRaw(sourceView.Id), source.UniqueId);
-
     internal static bool Write(Dimension dimension, string sourceKey)
     {
         try

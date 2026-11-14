@@ -8,18 +8,6 @@ public static class PlanarMath
 {
     public static double CrossZ(XYZ left, XYZ right) => (left.X * right.Y) - (left.Y * right.X);
 
-    public static (XYZ Start, XYZ End) ExtendEnds(XYZ start, XYZ end, double overhang)
-    {
-        XYZ delta = end - start;
-        if (delta.IsZeroLength())
-        {
-            return (start, end);
-        }
-
-        XYZ shift = delta.Normalize() * overhang;
-        return (start - shift, end + shift);
-    }
-
     public static double DistanceXy(XYZ left, XYZ right)
     {
         double dx = left.X - right.X;

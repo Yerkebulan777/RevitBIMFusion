@@ -35,30 +35,15 @@ public static class StringHelper
             throw new ArgumentException("Text must not be null or empty.");
         }
 
-        int written = 0;
-
-        char[] buffer = new char[text.Length];
-
-        for (int idx = 0; idx < text.Length; idx++)
-        {
-            char c = text[idx];
-
-            if (_invalidFileNameChars.Contains(c)
-                || c is ',' or ';' or '='
-                || char.IsControl(c)
-                || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.Surrogate)
-            {
-                continue;
-            }
-
-            buffer[written++] = c;
-        }
-
-        ReadOnlySpan<char> result = buffer.AsSpan(0, written).Trim().TrimEnd('.');
-
-        return NormalizeLength(result.ToString(), maxLength);
-
+        string filtered = string.Concat(text.Where(IsSafeFileNameChar));
+        return NormalizeLength(filtered.AsSpan().Trim().TrimEnd('.').ToString(), maxLength);
     }
+
+    private static bool IsSafeFileNameChar(char c) =>
+        !_invalidFileNameChars.Contains(c)
+        && c is not (',' or ';' or '=')
+        && !char.IsControl(c)
+        && CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.Surrogate);
 
 
     public static string NormalizeLength(this string textLine, int lengthIndex = DefaultMaxNameLength)

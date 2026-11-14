@@ -4,7 +4,6 @@ public enum ResultStatus
 {
     Done,
     Failed,
-    Cancelled,
 }
 
 public sealed record TaskFile

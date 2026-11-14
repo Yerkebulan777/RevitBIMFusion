@@ -23,11 +23,6 @@ public sealed class NaturalStringComparer : IComparer<string>
             return 1;
         }
 
-        if (Environment.OSVersion.Platform != PlatformID.Win32NT)
-        {
-            throw new PlatformNotSupportedException("NaturalStringComparer requires Windows.");
-        }
-
         return StrCmpLogicalW(x, y);
     }
 

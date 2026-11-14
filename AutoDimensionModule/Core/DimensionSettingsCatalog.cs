@@ -49,14 +49,13 @@ internal sealed record ThresholdInfo(string Name, string Label, string Unit, Dim
 
     public bool TryLoad(string text, out double value)
     {
-        if (TryParse(text, out value))
+        string normalized = text.Trim().Replace(',', '.');
+        if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && IsValidValue(value))
         {
             return true;
         }
 
-        string normalized = text.Trim().Replace(',', '.');
-        bool parsed = double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-        if (parsed && value > Max && value <= LegacyMax)
+        if (value > Max && value <= LegacyMax)
         {
             value = Max;
             return true;

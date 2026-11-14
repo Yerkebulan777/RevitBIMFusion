@@ -14,7 +14,7 @@ public static class MarkdownTable
     public static void AppendRow(StringBuilder builder, params object?[] cells)
         => builder.AppendLine(Row(cells));
 
-    public static string Row(params object?[] cells)
+    internal static string Row(params object?[] cells)
     {
         var builder = new StringBuilder("|");
         foreach (object? cell in cells)
@@ -25,7 +25,7 @@ public static class MarkdownTable
         return builder.ToString();
     }
 
-    public static string Escape(object? cell)
+    internal static string Escape(object? cell)
     {
         string text = cell is IFormattable formattable
             ? formattable.ToString(null, CultureInfo.InvariantCulture)

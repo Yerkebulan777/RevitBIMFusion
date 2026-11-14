@@ -15,7 +15,7 @@ public static class LogManager
     private static readonly string _fallbackBasePath = Path.Combine(Path.GetTempPath(), "RevitBIMFusion");
     private static readonly string _instanceId = CreateInstanceId();
     private static readonly object _sync = new();
-    public static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
+    internal static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
     private static AppLogger? _logger;
 
     public static LogLevel MinimumLevel { get; set; } = LogLevel.Information;
@@ -143,18 +143,14 @@ public static class LogManager
         }
 
         string stem = Path.GetFileNameWithoutExtension(logPath);
-        for (int suffix = 1; suffix <= 99; suffix++)
+        string candidate = Path.Combine(directory, $"{stem} (1){LogExtension}");
+        if (!AppLogger.TryOpenWriter(candidate, out writer))
         {
-            string candidate = Path.Combine(directory, $"{stem} ({suffix}).log");
-            if (AppLogger.TryOpenWriter(candidate, out writer))
-            {
-                return candidate;
-            }
+            candidate = Path.Combine(directory, $"{stem} ({DateTime.UtcNow.Ticks}){LogExtension}");
+            _ = AppLogger.TryOpenWriter(candidate, out writer);
         }
 
-        string fallback = Path.Combine(directory, $"{stem} ({DateTime.UtcNow.Ticks}).log");
-        _ = AppLogger.TryOpenWriter(fallback, out writer);
-        return fallback;
+        return candidate;
     }
 
     private static void Archive(string logPath)

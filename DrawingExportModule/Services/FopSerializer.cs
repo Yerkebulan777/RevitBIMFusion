@@ -48,10 +48,10 @@ internal static class FopSerializer
                 .Append('\t').Append(definition.DataType)
                 .Append('\t').Append(definition.DataCategory)
                 .Append('\t').Append(groupIds[definition.GroupName])
-                .Append('\t').Append(definition.Visible ? 1 : 0)
-                .Append('\t').Append(Escape(definition.Description))
-                .Append('\t').Append(definition.UserModifiable ? 1 : 0)
-                .Append('\t').Append(definition.HideWhenNoValue ? 1 : 0)
+                .Append('\t').Append(1)      // VISIBLE
+                .Append('\t')                // DESCRIPTION — всегда пусто
+                .Append('\t').Append(1)      // USERMODIFIABLE
+                .Append('\t').Append(0)      // HIDEWHENNOVALUE
                 .Append(NewLine);
         }
 

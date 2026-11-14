@@ -12,8 +12,8 @@ public sealed class FopSerializerTests
     {
         SharedParameterDefinition[] definitions = new[]
         {
-            new SharedParameterDefinition(Guid.Parse("5dd0664d-7671-4885-a1db-98d29bf7e1df"), "Марка", "TEXT", string.Empty, "АР", true, "Идентификатор", true, false),
-            new SharedParameterDefinition(Guid.Parse("0cc01196-d93b-4b2e-b0d0-1274773f1143"), "Длина", "LENGTH", string.Empty, "ОВ", false, string.Empty, false, true),
+            new SharedParameterDefinition(Guid.Parse("5dd0664d-7671-4885-a1db-98d29bf7e1df"), "Марка", "TEXT", string.Empty, "АР"),
+            new SharedParameterDefinition(Guid.Parse("0cc01196-d93b-4b2e-b0d0-1274773f1143"), "Длина", "LENGTH", string.Empty, "ОВ"),
         };
 
         string result = FopSerializer.Serialize(definitions);
@@ -26,8 +26,8 @@ public sealed class FopSerializerTests
             + "GROUP\t1\tАР\r\n"
             + "GROUP\t2\tОВ\r\n"
             + "*PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE\tHIDEWHENNOVALUE\r\n"
-            + "PARAM\t5dd0664d-7671-4885-a1db-98d29bf7e1df\tМарка\tTEXT\t\t1\t1\tИдентификатор\t1\t0\r\n"
-            + "PARAM\t0cc01196-d93b-4b2e-b0d0-1274773f1143\tДлина\tLENGTH\t\t2\t0\t\t0\t1\r\n";
+            + "PARAM\t5dd0664d-7671-4885-a1db-98d29bf7e1df\tМарка\tTEXT\t\t1\t1\t\t1\t0\r\n"
+            + "PARAM\t0cc01196-d93b-4b2e-b0d0-1274773f1143\tДлина\tLENGTH\t\t2\t1\t\t1\t0\r\n";
 
         Assert.Equal(expected, result);
     }
@@ -37,7 +37,7 @@ public sealed class FopSerializerTests
     [InlineData("Описание\r\nпараметра", "Описание параметра")]
     public void SerializeReplacesFopFieldDelimitersWithSpaces(string value, string expected)
     {
-        var definition = new SharedParameterDefinition(Guid.Empty, value, "TEXT", string.Empty, "Группа", true, value, true, false);
+        var definition = new SharedParameterDefinition(Guid.Empty, value, "TEXT", string.Empty, "Группа");
 
         string result = FopSerializer.Serialize([definition]);
 

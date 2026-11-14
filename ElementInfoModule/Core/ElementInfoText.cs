@@ -12,14 +12,12 @@ public static class ElementInfoText
             return "";
         }
 
-        ElementInfoRecord[] ordered = elements.ToArray();
-        Array.Sort(ordered, Compare);
-
         var builder = new StringBuilder();
-        for (int i = 0; i < ordered.Length; i++)
+        foreach (ElementInfoRecord record in elements
+                     .OrderBy(record => record.ClassName, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(record => record.Id))
         {
-            Append(builder, ordered[i]);
-            builder.AppendLine();
+            builder.Append(record.ClassName).Append(" ElementId: ").Append(record.Id.ToString(CultureInfo.InvariantCulture)).AppendLine();
         }
 
         return builder.ToString();
@@ -38,21 +36,5 @@ public static class ElementInfoText
         }
 
         return builder.ToString();
-    }
-
-    private static int Compare(ElementInfoRecord left, ElementInfoRecord right)
-    {
-        int className = string.Compare(left.ClassName, right.ClassName, StringComparison.CurrentCultureIgnoreCase);
-        if (className != 0)
-        {
-            return className;
-        }
-
-        return left.Id.CompareTo(right.Id);
-    }
-
-    private static void Append(StringBuilder builder, ElementInfoRecord record)
-    {
-        builder.Append(record.ClassName).Append(" ElementId: ").Append(record.Id.ToString(CultureInfo.InvariantCulture));
     }
 }

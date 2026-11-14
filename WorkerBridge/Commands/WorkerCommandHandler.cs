@@ -60,16 +60,15 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
 
     private IWorkerCommand? ResolveCommand(string commandText)
     {
-        foreach (IWorkerCommand command in commands)
+        IWorkerCommand? command = commands.FirstOrDefault(item =>
+            string.Equals(item.CommandText, commandText, StringComparison.OrdinalIgnoreCase));
+
+        if (command is null)
         {
-            if (string.Equals(command.CommandText, commandText, StringComparison.OrdinalIgnoreCase))
-            {
-                return command;
-            }
+            logger.LogError("Unsupported command: {CommandText}", commandText);
         }
 
-        logger.LogError("Unsupported command: {CommandText}", commandText);
-        return null;
+        return command;
     }
 
 
@@ -100,7 +99,6 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
         (Result revitResult, string message) = resultFile.Status switch
         {
             ResultStatus.Done => (Result.Succeeded, $"Done: {resultFile.OutputFiles} outputs."),
-            ResultStatus.Cancelled => (Result.Cancelled, $"Cancelled: {resultFile.ErrorMessage}"),
             _ => (Result.Failed, $"Failed: {resultFile.ErrorMessage}"),
         };
 

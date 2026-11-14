@@ -15,9 +15,9 @@ public sealed class AppLogger : IDisposable
 
     public string FilePath { get; }
 
-    public bool HadError { get; private set; }
+    internal bool HadError { get; private set; }
 
-    public AppLogger(string directory)
+    internal AppLogger(string directory)
     {
         FilePath = directory ?? throw new ArgumentNullException(nameof(directory));
         FileCleaner.DeleteExistsFile(directory);

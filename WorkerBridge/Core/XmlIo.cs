@@ -146,7 +146,6 @@ public static class ResultFileWriter
     private static string ToContractStatus(ResultStatus status) => status switch
     {
         ResultStatus.Done => "done",
-        ResultStatus.Cancelled => "cancelled",
         _ => "failed",
     };
 

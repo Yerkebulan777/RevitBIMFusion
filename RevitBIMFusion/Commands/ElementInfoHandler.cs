@@ -27,13 +27,9 @@ public sealed class ElementInfoHandler : IApplicationCommandHandler
                 IList<Reference> picked = uidoc.Selection.PickObjects(
                     Autodesk.Revit.UI.Selection.ObjectType.Element,
                     "Выберите элементы и нажмите «Готово».");
-                var pickedIds = new List<ElementId>(picked.Count);
-                foreach (Reference reference in picked)
-                {
-                    pickedIds.Add(reference.ElementId);
-                }
-
-                ids = pickedIds;
+                ids = picked
+                    .Select(reference => reference.ElementId)
+                    .ToList();
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {

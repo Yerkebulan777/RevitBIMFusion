@@ -42,8 +42,7 @@ public sealed class Application : ExternalApplication
             {
                 ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
                 logger.LogCritical("REVITBIMFUSION_TASK_FILE is set but cannot be read; closing Revit");
-                LogManager.Shutdown();
-                RevitFileHelper.CloseRevitApplication(null);
+                ShutdownLoggingAndKillInHeadless();
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -93,8 +92,7 @@ public sealed class Application : ExternalApplication
             WriteHeadlessFailure(taskFilePath!, message, logger);
         }
 
-        LogManager.Shutdown();
-        RevitFileHelper.CloseRevitApplication(null);
+        ShutdownLoggingAndKillInHeadless();
     }
 
 
@@ -141,8 +139,7 @@ public sealed class Application : ExternalApplication
             WriteHeadlessFailure(taskFilePath!, "RevitBIMFusion: не удалось запустить обработчик задания (Revit занят).", logger);
         }
 
-        LogManager.Shutdown();
-        RevitFileHelper.CloseRevitApplication(null);
+        ShutdownLoggingAndKillInHeadless();
     }
 
 

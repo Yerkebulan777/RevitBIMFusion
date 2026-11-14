@@ -28,7 +28,7 @@ public static class FileCleaner
         }
     }
 
-    public static void CleanupFilesByAge(string directory, int maxAgeDays, string searchPattern = "*")
+    internal static void CleanupFilesByAge(string directory, int maxAgeDays, string searchPattern = "*")
     {
         if (Directory.Exists(directory))
         {

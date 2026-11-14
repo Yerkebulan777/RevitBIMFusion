@@ -89,14 +89,7 @@ public static class DimensionBatch
                     }
                 }
 
-                int best = 0;
-                for (int i = 1; i < counts.Length; i++)
-                {
-                    if (counts[i] > counts[best])
-                    {
-                        best = i;
-                    }
-                }
+                int best = Array.IndexOf(counts, counts.Max());
 
                 for (int i = 0; i < pending.Length; i++)
                 {

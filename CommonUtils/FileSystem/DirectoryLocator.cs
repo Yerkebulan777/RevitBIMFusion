@@ -68,7 +68,7 @@ public static class DirectoryLocator
         return fileDirectory.FullName;
     }
 
-    public static string GetProjectSection(string sectionName)
+    internal static string GetProjectSection(string sectionName)
     {
         return FindSectionKey(sectionName) switch
         {
@@ -81,7 +81,7 @@ public static class DirectoryLocator
         };
     }
 
-    public static string? FindSectionKey(string sectionName)
+    internal static string? FindSectionKey(string sectionName)
     {
         for (int idx = 0; idx < _sectionSearchKeys.Length; idx++)
         {

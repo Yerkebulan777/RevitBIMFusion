@@ -107,7 +107,7 @@ internal sealed class ProjectParameterFopExporter(ILogger logger)
             dataType = GetLegacyDataType(definition.ParameterType);
         }
 
-        return new SharedParameterDefinition(sharedParameter.GuidValue, definition.Name, dataType, dataCategory, LabelUtils.GetLabelFor(definition.ParameterGroup), true, string.Empty, true, false);
+        return new SharedParameterDefinition(sharedParameter.GuidValue, definition.Name, dataType, dataCategory, LabelUtils.GetLabelFor(definition.ParameterGroup));
 #else
         ForgeTypeId spec = definition.GetDataType();
         string dataType;
@@ -122,7 +122,7 @@ internal sealed class ProjectParameterFopExporter(ILogger logger)
             dataType = GetModernDataType(spec);
         }
 
-        return new SharedParameterDefinition(sharedParameter.GuidValue, definition.Name, dataType, dataCategory, LabelUtils.GetLabelForGroup(definition.GetGroupTypeId()), true, string.Empty, true, false);
+        return new SharedParameterDefinition(sharedParameter.GuidValue, definition.Name, dataType, dataCategory, LabelUtils.GetLabelForGroup(definition.GetGroupTypeId()));
 #endif
     }
 

@@ -10,8 +10,6 @@
         <RestoreTargetFrameworks>net47;net48;net8.0-windows7.0</RestoreTargetFrameworks>
         <!-- Allows cross-platform tools / CI on Linux to load projects targeting net8.0-windows and WPF -->
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
-        <UseAttributeForTargetFrameworkInfoPropertyNames>false</UseAttributeForTargetFrameworkInfoPropertyNames>
-        <_UseAttributeForTargetFrameworkInfoPropertyNames>false</_UseAttributeForTargetFrameworkInfoPropertyNames>
 
         <!--
             Code analysis (milestone M3).
