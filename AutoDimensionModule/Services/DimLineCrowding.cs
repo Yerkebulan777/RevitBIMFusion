@@ -16,7 +16,7 @@ internal static class DimLineCrowding
     private const double MinSquareAreaM2 = 0.5;
     private const double MaxSquareAreaM2 = 3;
 
-    // The square side is searched on this grid from the longest side down; the first side that fits wins.
+    // The square side is a multiple of this step; the largest fitting multiple is found by binary search.
     private const double SquareSideStepMm = 50;
 
     // A parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
@@ -252,7 +252,8 @@ internal static class DimLineCrowding
             (end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - ownAxis,
             halfWidth);
 
-    // The largest grid side whose square fits: the base lies on the own axis, covers the probe and stays inside the line span.
+    // The largest grid-multiple side whose square fits: the base lies on the own axis, covers the probe and stays inside the line span.
+    // Fitting is monotone — where a bigger square fits, any smaller one does too — so the multiple is found by binary search.
     private static double LargestSquareSide(
         DimLine line,
         double probe,
@@ -260,15 +261,27 @@ internal static class DimLineCrowding
         double step,
         List<(double Low, double High)> blocked)
     {
-        for (double side = line.Length; side >= step; side -= step)
+        if (line.Length < step)
         {
-            if (SquareFits(line, probe, side, obstacles, blocked))
+            return SquareFits(line, probe, line.Length, obstacles, blocked) ? line.Length : 0;
+        }
+
+        int high = (int)((line.Length / step) + 1e-9);
+        int low = 1;
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+            if (SquareFits(line, probe, middle * step, obstacles, blocked))
             {
-                return side;
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
             }
         }
 
-        return line.Length < step && SquareFits(line, probe, line.Length, obstacles, blocked) ? line.Length : 0;
+        return SquareFits(line, probe, low * step, obstacles, blocked) ? low * step : 0;
     }
 
     // The square fits when some base position covers the probe, stays inside the line span and slips between the blocked ranges.
@@ -294,6 +307,21 @@ internal static class DimLineCrowding
             {
                 blocked.Add(range);
             }
+        }
+
+        // A single base position only needs to fall outside every blocked range; a range needs a gap between them.
+        if (high - low <= 1e-9)
+        {
+            double point = (low + high) / 2;
+            for (int i = 0; i < blocked.Count; i++)
+            {
+                if (blocked[i].Low <= point && point <= blocked[i].High)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         blocked.Sort(static (left, right) => left.Low < right.Low ? -1 : left.Low > right.Low ? 1 : 0);

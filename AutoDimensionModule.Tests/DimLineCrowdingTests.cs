@@ -259,6 +259,27 @@ public sealed class DimLineCrowdingTests
         Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own, behind]));
     }
 
+    [Fact]
+    public void FullSpanSquareFitsWithoutObstacles()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 1750, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+
+        // The only base position of a full-span square is valid when nothing blocks it.
+        Assert.Equal(1, DimLineCrowding.Measure(line, [line], [own]));
+    }
+
+    [Fact]
+    public void SquareSideAlignsToTheStepGrid()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4025, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        PlanWallAxes.Axis face = Wall(OtherHost, yMm: 800, halfWidthMm: 0);
+
+        // Sides are multiples of 50 mm whatever the line length: 750 mm fits, 800 mm does not.
+        Assert.Equal(-0.535, DimLineCrowding.Measure(line, [line], [own, face]), 3);
+    }
+
     private static DimLine Line(
         int trace,
         double along0Mm,
