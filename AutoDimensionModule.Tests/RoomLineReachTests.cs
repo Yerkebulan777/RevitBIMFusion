@@ -24,7 +24,7 @@ public class RoomLineReachTests
         RoomLineReach.ReachTargets targets,
         double maxReach = double.PositiveInfinity,
         double? wallMaxReach = null) =>
-        RoomLineReach.FindEndTargets(Line(), targets, MinHalf, maxReach, wallMaxReach ?? maxReach).Max;
+        RoomLineReach.FindEndTargets(Line(), targets, MinHalf, maxReach, wallMaxReach ?? maxReach, double.PositiveInfinity).Max;
 
     [Fact]
     public void CloserWallBeatsFartherGrid()
@@ -131,7 +131,7 @@ public class RoomLineReachTests
         RoomLineCornerJoin.AxisSpan line = Line(perpOffset: 2);
 
         RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
-            line, new RoomLineReach.ReachTargets([VerticalAxis(12)], []), MinHalf, maxReach: double.PositiveInfinity, wallMaxReach: double.PositiveInfinity).Max;
+            line, new RoomLineReach.ReachTargets([VerticalAxis(12)], []), MinHalf, maxReach: double.PositiveInfinity, wallMaxReach: double.PositiveInfinity, gridMaxLineLength: double.PositiveInfinity).Max;
 
         Assert.Equal(2.0, reach.Distance, 6);
     }
@@ -144,7 +144,8 @@ public class RoomLineReachTests
             new RoomLineReach.ReachTargets([VerticalAxis(2), VerticalAxis(14)], []),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            wallMaxReach: double.PositiveInfinity);
+            wallMaxReach: double.PositiveInfinity,
+            gridMaxLineLength: double.PositiveInfinity);
 
         Assert.Equal(0.0, min.Distance, 6);
         Assert.Equal(4.0, max.Distance, 6);
@@ -166,7 +167,7 @@ public class RoomLineReachTests
         var outside = new PlanWallAxes.Axis(direction * (minEnd ? -4 : 14) - normal * 20, normal, 40, 0, 42);
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
-            line, new([inside, inside, outside], []), new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
+            line, new([inside, inside, outside], []), new(MinHalf, 5, 5, 0.5, 0.1, 0.1, double.PositiveInfinity));
         DimLine adopted = moved.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
 
         Assert.Equal(line, moved);
@@ -183,7 +184,7 @@ public class RoomLineReachTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(insideX, hostId: 41), VerticalAxis(12, hostId: 42)], []),
-            new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
+            new(MinHalf, 5, 5, 0.5, 0.1, 0.1, double.PositiveInfinity));
 
         Assert.Equal(0, moved.AlongMin);
         Assert.Equal(12, moved.AlongMax);
@@ -197,7 +198,7 @@ public class RoomLineReachTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(9, hostId: 41), VerticalAxis(14, hostId: 42)], [ThickWall(12, hostId: 7)]),
-            new(MinHalf, 5, 5, 0.5, 0.1, 0.1));
+            new(MinHalf, 5, 5, 0.5, 0.1, 0.1, double.PositiveInfinity));
 
         Assert.Equal(0, moved.AlongMin);
         Assert.Equal(12.5, moved.AlongMax);
@@ -211,7 +212,7 @@ public class RoomLineReachTests
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(5, hostId: 41), VerticalAxis(-6, hostId: 42), VerticalAxis(16, hostId: 43)], []),
-            new(MinHalf, 10, 5, 0.5, 0.1, 0.1));
+            new(MinHalf, 10, 5, 0.5, 0.1, 0.1, double.PositiveInfinity));
 
         Assert.Equal(line, moved);
         Assert.Equal(new[] { 41L }, hosts);
@@ -231,11 +232,55 @@ public class RoomLineReachTests
             grids.Add(VerticalAxis(forwardX, hostId: 42));
         }
 
-        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(line.Span, new(grids, []), MinHalf, 5, 5).Max;
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(line.Span, new(grids, []), MinHalf, 5, 5, double.PositiveInfinity).Max;
 
         Assert.Equal(0, reach.Distance);
         Assert.Equal(expected ? RoomLineReach.ReachTarget.CrossingGrid : RoomLineReach.ReachTarget.None, reach.Target);
         Assert.Equal(expected ? 41 : 0, reach.HostId);
+    }
+
+    [Theory]
+    [InlineData(2999.0, true)]
+    [InlineData(3000.0, false)]
+    [InlineData(4000.0, false)]
+    public void ForwardGridOnlyForLinesShorterThanLimit(double lengthMm, bool reaches)
+    {
+        double length = UnitManager.MmToFoot(lengthMm);
+
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
+            Line(alongMax: length),
+            new([VerticalAxis(length + 2, hostId: 41)], []),
+            MinHalf,
+            5,
+            5,
+            UnitManager.MmToFoot(3000)).Max;
+
+        Assert.Equal(reaches ? RoomLineReach.ReachTarget.Grid : RoomLineReach.ReachTarget.None, reach.Target);
+        Assert.Equal(reaches ? 2.0 : 0.0, reach.Distance, 6);
+    }
+
+    [Fact]
+    public void LongLineKeepsEndsAndSkipsForwardGrid()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3500), 0, []);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([VerticalAxis(line.AlongMax + 2, hostId: 41)], []), RoomLineReach.Limits.FromThresholds());
+
+        Assert.Equal(line, moved);
+        Assert.Empty(hosts);
+    }
+
+    [Fact]
+    public void LongLineStillAdoptsCrossingGrid()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([VerticalAxis(5, hostId: 41)], []), new(MinHalf, 5, 5, 0.5, 0.1, 0.1, UnitManager.MmToFoot(3000)));
+
+        Assert.Equal(line, moved);
+        Assert.Equal([41L], hosts);
     }
 
     [Fact]
@@ -246,7 +291,8 @@ public class RoomLineReachTests
             new RoomLineReach.ReachTargets([VerticalAxis(5), VerticalAxis(-2), VerticalAxis(14)], []),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            wallMaxReach: double.PositiveInfinity);
+            wallMaxReach: double.PositiveInfinity,
+            gridMaxLineLength: double.PositiveInfinity);
 
         Assert.Equal(2.0, min.Distance, 6);
         Assert.Equal(4.0, max.Distance, 6);
@@ -262,7 +308,8 @@ public class RoomLineReachTests
             new RoomLineReach.ReachTargets([VerticalAxis(-2), VerticalAxis(12)], []),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            wallMaxReach: double.PositiveInfinity);
+            wallMaxReach: double.PositiveInfinity,
+            gridMaxLineLength: double.PositiveInfinity);
 
         Assert.Equal(2.0, min.Distance, 6);
         Assert.Equal(2.0, max.Distance, 6);
@@ -278,7 +325,8 @@ public class RoomLineReachTests
             new RoomLineReach.ReachTargets([VerticalAxis(-4), VerticalAxis(12)], []),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            wallMaxReach: double.PositiveInfinity);
+            wallMaxReach: double.PositiveInfinity,
+            gridMaxLineLength: double.PositiveInfinity);
 
         Assert.Equal(4.0, min.Distance, 6);
         Assert.Equal(2.0, max.Distance, 6);
@@ -294,7 +342,8 @@ public class RoomLineReachTests
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-1, hostId: 7)]),
             MinHalf,
             maxReach: 5,
-            wallMaxReach: 5);
+            wallMaxReach: 5,
+            gridMaxLineLength: double.PositiveInfinity);
 
         Assert.Equal(1.0, min.Distance, 6);
         Assert.Equal(1.0, max.Distance, 6);
@@ -310,7 +359,8 @@ public class RoomLineReachTests
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-4, hostId: 7)]),
             MinHalf,
             maxReach: 5,
-            wallMaxReach: 5);
+            wallMaxReach: 5,
+            gridMaxLineLength: double.PositiveInfinity);
 
         Assert.Equal(4.0, min.Distance, 6);
         Assert.Equal(1.0, max.Distance, 6);
@@ -327,7 +377,8 @@ public class RoomLineReachTests
             new RoomLineReach.ReachTargets([], [ThickWall(-2, hostId: 7), ThickWall(14, hostId: 8)]),
             MinHalf,
             maxReach: double.PositiveInfinity,
-            wallMaxReach: double.PositiveInfinity);
+            wallMaxReach: double.PositiveInfinity,
+            gridMaxLineLength: double.PositiveInfinity);
 
         Assert.Equal(2.0, min.Distance, 6);
         Assert.Equal(4.0, max.Distance, 6);
