@@ -164,10 +164,16 @@ public sealed class LedgerSegmentationTests
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 100, 5000), Chain(1, 500, 1, 0, 100)];
         bool Discard(ReferenceLedger.LedgerPiece piece) => piece.Chain == 0 && piece.References.Length == 2;
+        int scoreCalls = 0;
         ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains,
-            pieces => ScorePieces(chains, pieces, (chain, _, _) => chains[chain].Score), _ => new PlanKey(0, 0, 0, 0), isDiscarded: Discard);
+            pieces =>
+            {
+                scoreCalls++;
+                return ScorePieces(chains, pieces, (chain, _, _) => chains[chain].Score);
+            }, _ => new PlanKey(0, 0, 0, 0), isDiscarded: Discard);
         Assert.Equal([0, 1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
         Assert.NotEmpty(plan.Issues);
+        Assert.Equal(2, scoreCalls);
     }
 
     [Theory]
@@ -195,6 +201,72 @@ public sealed class LedgerSegmentationTests
             ReferenceElementIds = [sharedHost ? 10 : 20],
         };
         Assert.Equal(expectedPieces, BuildSegments([first, second]).Pieces.Length);
+    }
+
+    [Fact]
+    public void TryCalculateAverageScoreReturnsMeanOfScoredChains()
+    {
+        Assert.False(ReferenceLedger.TryCalculateAverageScore([], out double average, out bool spread));
+        Assert.Equal(0, average);
+        Assert.False(spread);
+
+        ChainFact unscored = Chain(0, 0, 0, 0, 1000) with { Score = null };
+        Assert.False(ReferenceLedger.TryCalculateAverageScore([unscored], out average, out spread));
+        Assert.Equal(0, average);
+        Assert.False(spread);
+
+        ChainFact first = Chain(0, 0, 0, 0, 1000);
+        ChainFact second = Chain(1, 500, 1, 0, 1000);
+        ChainFact third = Chain(2, 1000, 2, 0, 1000);
+        double expected = (first.Score!.Value.Total + second.Score!.Value.Total + third.Score!.Value.Total) / 3;
+        Assert.True(ReferenceLedger.TryCalculateAverageScore([first, unscored, second, third], out average, out spread));
+        Assert.Equal(expected, average, 9);
+        Assert.True(spread);
+    }
+
+    [Fact]
+    public void LinesAtOrAboveAverageScoreAreSkippedWhileBelowAverageLinesAreProcessed()
+    {
+        // Scores: #0 = 1.0 (< average 2.0), #1 = 2.0 (== average 2.0), #2 = 3.0 (> average 2.0).
+        // #0 is below average and loses its duplicate faces to #2; #1 is at average and stays untouched in all rounds.
+        ChainFact[] chains =
+        [
+            Chain(0, 0, 0, 0, 1000),
+            Chain(1, 500, 1, 2000, 3000),
+            Chain(2, 1000, 2, 0, 1000, 2000, 3000),
+        ];
+
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
+
+        Assert.Equal([1, 2], plan.Pieces.Select(static piece => piece.Chain).OrderBy(static chain => chain));
+        Assert.Equal([0, 1], plan.Pieces.Single(static piece => piece.Chain == 1).References);
+        Assert.Equal([0, 1, 2, 3], plan.Pieces.Single(static piece => piece.Chain == 2).References);
+        Assert.Equal(2, plan.RemovedFaces);
+    }
+
+    [Fact]
+    public void ChainShortenedBelowAverageInLaterRoundIsProcessedAgainstHigherScoringNeighbour()
+    {
+        // Round 1 scores: #0 = 1.0 (< average 5/3), #1 = 2.0 (>= average 5/3), #2 = 2.0 (>= average 5/3).
+        // In round 1, #0 and #1 trim each other's shared edge faces (1000 on #1, 2000 on #0), leaving #1 at [2000, 3000].
+        // Shortening #1 drops its recalculated score to 1.0 (< average 5/3), so round 2 processes #1 against #2 and removes [2000, 3000].
+        ChainFact[] chains =
+        [
+            Chain(0, 0, 0, 0, 1000, 2000),
+            Chain(1, 500, 1, 1000, 2000, 3000),
+            Chain(2, 1000, 1, 2000, 3000, 4000),
+        ];
+
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(
+            chains,
+            pieces => ScorePieces(chains, pieces, (chain, refs, _) => chain == 1 && refs.Length < 3
+                ? new DimLineScore(0.5, 0.5, 1000) { MeanDensity = 0 }
+                : chains[chain].Score));
+
+        Assert.Equal([0, 2], plan.Pieces.Select(static piece => piece.Chain).OrderBy(static chain => chain));
+        Assert.Equal([0, 1], plan.Pieces.Single(static piece => piece.Chain == 0).References);
+        Assert.Equal([0, 1, 2], plan.Pieces.Single(static piece => piece.Chain == 2).References);
+        Assert.Equal(4, plan.RemovedFaces);
     }
 
     private static ReferenceLedger.SegmentPlan BuildSegments(ChainFact[] chains, Func<IReadOnlyList<ReferenceLedger.LedgerPiece>, PlanKey?>? evaluate = null) =>

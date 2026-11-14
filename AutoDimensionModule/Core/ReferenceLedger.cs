@@ -60,10 +60,7 @@ internal static class ReferenceLedger
     internal static bool IsShortenedBelowMinimum(double originalLength, double retainedLength)
         => retainedLength < originalLength && UnitManager.FootToMm(retainedLength, 9) < DimensionThresholds.RetainedLineMinLengthMm;
 
-    internal static double CalculateAverageScore(IReadOnlyList<ChainFact> facts)
-        => TryCalculateAverageScore(facts, out double averageScore, out _) ? averageScore : 0;
-
-    private static bool TryCalculateAverageScore(IReadOnlyList<ChainFact> facts, out double averageScore, out bool hasScoreSpread)
+    internal static bool TryCalculateAverageScore(IReadOnlyList<ChainFact> facts, out double averageScore, out bool hasScoreSpread)
     {
         double sum = 0;
         double min = double.PositiveInfinity;
@@ -75,16 +72,8 @@ internal static class ReferenceLedger
             {
                 double total = score.Total;
                 sum += total;
-                if (total < min)
-                {
-                    min = total;
-                }
-
-                if (total > max)
-                {
-                    max = total;
-                }
-
+                min = Math.Min(min, total);
+                max = Math.Max(max, total);
                 count++;
             }
         }
@@ -101,33 +90,13 @@ internal static class ReferenceLedger
         return true;
     }
 
-    private static bool[] SelectChainsBelowAverage(int chainCount, LedgerPiece[] pieces, ChainFact[] facts)
-    {
-        var selected = new bool[chainCount];
-        bool hasScores = TryCalculateAverageScore(facts, out double averageScore, out bool hasScoreSpread);
-        for (int i = 0; i < pieces.Length; i++)
-        {
-            bool isBelowAverage = facts[i].Score is not DimLineScore score || !hasScores || !hasScoreSpread || score.Total < averageScore;
-            if (isBelowAverage)
-            {
-                selected[pieces[i].Chain] = true;
-            }
-        }
-
-        return selected;
-    }
-
     private static bool SharesAnyId(IReadOnlyList<long> first, IReadOnlyList<long> second)
     {
         for (int i = 0; i < first.Count; i++)
         {
-            long id = first[i];
-            for (int j = 0; j < second.Count; j++)
+            if (second.Contains(first[i]))
             {
-                if (second[j] == id)
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
@@ -175,17 +144,13 @@ internal static class ReferenceLedger
         var blocked = new HashSet<Face>();
         var issues = new List<(int Chain, int Other, string Reason)>();
         int qualityEvaluations = 0;
-        bool[]? processChain = null;
-        LedgerPiece[]? nextPieces = null;
-        ChainFact[]? nextFacts = null;
+        LedgerPiece[] pieces = BuildPieces();
+        ChainFact[] facts = BuildFacts(pieces);
+        // Средний счёт считается один раз по первому снимку; раунды сверяют с ним живые счёты линий.
+        TryCalculateAverageScore(facts, out double averageScore, out bool hasScoreSpread);
         while (true)
         {
-            LedgerPiece[] pieces = nextPieces ?? BuildPieces();
-            ChainFact[] facts = nextFacts ?? BuildFacts(pieces);
-            nextPieces = null;
-            nextFacts = null;
-            processChain ??= SelectChainsBelowAverage(chains.Count, pieces, facts);
-            List<Removal> removals = CollectRemovals(pieces, facts, processChain);
+            List<Removal> removals = CollectRemovals(pieces, facts);
             if (removals.Count == 0)
             {
                 return Finish(pieces);
@@ -200,15 +165,12 @@ internal static class ReferenceLedger
             // Укороченная ниже минимума линия отбрасывается целиком: так нельзя потерять её единственные грани.
             LedgerPiece[] trial = BuildPieces();
             ChainFact[] trialFacts = BuildFacts(trial);
-            int[] vetoed = [.. Enumerable.Range(0, trial.Length)
-                .Where(i => isDiscarded?.Invoke(trial[i]) == true && Enumerable.Range(0, trialFacts[i].Witnesses.Count).Any(k => !HasDuplicate(trialFacts, i, k)))
-                .Select(i => trial[i].Chain)];
-            if (vetoed.Length == 0)
-            {
-                nextPieces = trial;
-                nextFacts = trialFacts;
-            }
-
+            int[] vetoed = isDiscarded is null
+                ? []
+                : [.. Enumerable.Range(0, trial.Length)
+                    .Where(i => isDiscarded(trial[i]) && Enumerable.Range(0, trialFacts[i].Witnesses.Count).Any(k => !HasDuplicate(trialFacts, i, k)))
+                    .Select(i => trial[i].Chain)];
+            int appliedCount = 0;
             foreach (Removal removal in removals)
             {
                 if (Array.IndexOf(vetoed, removal.Loser.Chain) >= 0)
@@ -219,10 +181,23 @@ internal static class ReferenceLedger
                 }
                 else
                 {
+                    appliedCount++;
                     removed.Add(removal.Loser);
                     log?.Invoke("face " + FormatWitness(chains[removal.Loser.Chain].Witnesses[removal.Loser.Witness]) + " removed from #" + chains[removal.Loser.Chain].TraceId
                         + ", kept on #" + chains[removal.Winner.Chain].TraceId);
                 }
+            }
+
+            // Без вета готов пробный снимок; при полном вете откат вернул состояние раунда; иначе снимок строится заново.
+            if (vetoed.Length == 0)
+            {
+                pieces = trial;
+                facts = trialFacts;
+            }
+            else if (appliedCount > 0)
+            {
+                pieces = BuildPieces();
+                facts = BuildFacts(pieces);
             }
         }
 
@@ -232,16 +207,19 @@ internal static class ReferenceLedger
             Removed = [.. removed.Select(static face => (face.Chain, face.Witness))],
         };
 
-        List<Removal> CollectRemovals(LedgerPiece[] pieces, ChainFact[] facts, bool[] processChain)
+        bool IsBelowAverage(ChainFact fact)
+            => !hasScoreSpread || fact.Score is not DimLineScore score || score.Total < averageScore;
+
+        List<Removal> CollectRemovals(LedgerPiece[] pieces, ChainFact[] facts)
         {
             var candidates = new List<Removal>();
             var tied = new List<(Face First, Face Second)>();
             for (int i = 0; i < pieces.Length; i++)
             {
-                bool processFirst = processChain[pieces[i].Chain];
+                bool processFirst = IsBelowAverage(facts[i]);
                 for (int j = i + 1; j < pieces.Length; j++)
                 {
-                    if (!processFirst && !processChain[pieces[j].Chain])
+                    if (!processFirst && !IsBelowAverage(facts[j]))
                     {
                         continue;
                     }
@@ -281,7 +259,7 @@ internal static class ReferenceLedger
                         }
                         else
                         {
-                            AddRemoval(candidates, facts, pieces, priority > 0 ? second : first, priority > 0 ? first : second);
+                            AddRemoval(candidates, priority > 0 ? second : first, priority > 0 ? first : second);
                         }
                     }
                 }
@@ -292,7 +270,7 @@ internal static class ReferenceLedger
                 Face? loser = ChooseByQuality(first, second);
                 if (loser is Face chosen)
                 {
-                    AddRemoval(candidates, facts, pieces, chosen, chosen == first ? second : first);
+                    AddRemoval(candidates, chosen, chosen == first ? second : first);
                 }
             }
 
@@ -318,13 +296,13 @@ internal static class ReferenceLedger
         }
 
         // Снять можно только крайнюю грань; не крайнюю оставляем как есть.
-        void AddRemoval(List<Removal> candidates, ChainFact[] facts, LedgerPiece[] pieces, Face loser, Face winner)
+        void AddRemoval(List<Removal> candidates, Face loser, Face winner)
         {
-            int index = Array.FindIndex(pieces, piece => piece.Chain == loser.Chain);
-            int local = Array.IndexOf(pieces[index].References, loser.Witness);
-            if (local == 0 || local == facts[index].Witnesses.Count - 1)
+            int[] chainOrder = order[loser.Chain];
+            bool fromStart = chainOrder[start[loser.Chain]] == loser.Witness;
+            if (fromStart || chainOrder[end[loser.Chain]] == loser.Witness)
             {
-                candidates.Add(new Removal(loser, local == 0, winner));
+                candidates.Add(new Removal(loser, fromStart, winner));
             }
         }
 
@@ -381,14 +359,17 @@ internal static class ReferenceLedger
         PlanKey? Trial(Face loser)
         {
             (int Start, int End) saved = (start[loser.Chain], end[loser.Chain]);
-            int local = Array.IndexOf(order[loser.Chain], loser.Witness);
-            if (local == start[loser.Chain] && end[loser.Chain] - start[loser.Chain] >= 1)
+            int[] chainOrder = order[loser.Chain];
+            if (end[loser.Chain] - start[loser.Chain] >= 1)
             {
-                start[loser.Chain]++;
-            }
-            else if (local == end[loser.Chain] && end[loser.Chain] - start[loser.Chain] >= 1)
-            {
-                end[loser.Chain]--;
+                if (chainOrder[start[loser.Chain]] == loser.Witness)
+                {
+                    start[loser.Chain]++;
+                }
+                else if (chainOrder[end[loser.Chain]] == loser.Witness)
+                {
+                    end[loser.Chain]--;
+                }
             }
 
             try
