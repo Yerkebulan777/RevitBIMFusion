@@ -243,7 +243,7 @@ internal static class PlanGridRemoval
             for (int p = 1; p < order.Length - 1; p++)
             {
                 WitnessFact witness = witnesses[order[p]];
-                if (!IsAuxiliary(witness) || (roles[p - 1].Kind == LabelKind.Fit && roles[p].Kind == LabelKind.Fit))
+                if (!IsAuxiliary(witness) || (roles[p - 1].IsFit && roles[p].IsFit))
                 {
                     continue;
                 }
@@ -271,7 +271,7 @@ internal static class PlanGridRemoval
 
         bool TryRemoveEdgeGrid(int edge, LabelRole role)
         {
-            if (witnesses[edge].Host != WitnessHost.Grid || role.Kind == LabelKind.Fit)
+            if (witnesses[edge].Host != WitnessHost.Grid || role.IsFit)
             {
                 return false;
             }

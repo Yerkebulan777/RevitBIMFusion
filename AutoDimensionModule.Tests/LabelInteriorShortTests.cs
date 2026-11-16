@@ -9,17 +9,12 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelInteriorShortTests
 {
     [Theory]
-    [InlineData(800, 1230, false)]
-    [InlineData(800, 1230, true)]
-    [InlineData(2999, 1230, false)]
-    [InlineData(1230, 2999, false)]
-    public void InteriorShortBelowNeighborThresholdUsesFirstRaisedRow(double beforeMm, double afterMm, bool roomless)
+    [InlineData(800, 1230)]
+    [InlineData(2999, 1230)]
+    [InlineData(1230, 2999)]
+    public void InteriorShortBelowNeighborThresholdUsesFirstRaisedRow(double beforeMm, double afterMm)
     {
         LayoutLabel[] chain = Chain(beforeMm, afterMm);
-        if (roomless)
-        {
-            chain[1] = chain[1] with { StaysInRoom = null };
-        }
 
         LabelLayoutResult result = Run(chain);
 
@@ -34,11 +29,7 @@ public sealed class LabelInteriorShortTests
     [Theory]
     [InlineData(3000, 1230, false)]
     [InlineData(1230, 3000, true)]
-    [InlineData(4000, 3000, false)]
-    [InlineData(3000, 4000, true)]
-    [InlineData(3001, 3000, false)]
-    [InlineData(3000, 3001, true)]
-    public void InteriorShortOnLineMovesOnlyTowardTheLargerNeighbor(double beforeMm, double afterMm, bool towardPositive)
+    public void InteriorShortOnLineMovesTowardQualifyingLongNeighbor(double beforeMm, double afterMm, bool towardPositive)
     {
         LayoutLabel[] chain = Chain(beforeMm, afterMm);
         LabelRole role = LabelClassifier.ClassifyLabels(chain)[1];
@@ -53,45 +44,38 @@ public sealed class LabelInteriorShortTests
         AssertClear(result);
     }
 
-    [Theory]
-    [InlineData(4000, 3000, true)]
-    [InlineData(3000, 4000, false)]
-    public void InteriorShortRoomProbeDoesNotReverseLineDirection(double beforeMm, double afterMm, bool roomTowardPositive)
+    [Fact]
+    public void InteriorShortWithTwoLongNeighborsTriesCenterDirectionFirst()
     {
-        LayoutLabel[] chain = Chain(beforeMm, afterMm);
-        chain[1] = chain[1] with
-        {
-            StaysInRoom = null,
-            RoomAlong = roomTowardPositive ? AlongDirection.Positive : AlongDirection.Negative,
-        };
-        LabelRole role = LabelClassifier.ClassifyLabels(chain)[1];
-        LabelCandidate[] onLine = [.. LabelCandidates.BuildCandidates(chain[1], role).Where(candidate => candidate.Row == 0)];
-
-        Assert.NotEmpty(onLine);
-        Assert.All(onLine, candidate => Assert.Equal(!roomTowardPositive, candidate.AlongShift > 0));
+        LayoutLabel[] chain = Chain(4000, 3000);
+        LabelLayoutResult result = Run(chain);
+        LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(0, chosen.Row);
+        Assert.True(chosen.AlongShift > 0);
+        AssertClear(result);
     }
 
     [Fact]
-    public void BlockedNearLineSlotsKeepSearchingTowardTheLargerNeighbor()
+    public void BlockedNearLineSlotsFallBackToOppositeLongNeighborBeforeRows()
     {
         LayoutLabel[] chain = Chain(4000, 3000);
         LayoutLabel middle = chain[1];
         XyBox staff = LabelCandidates.CreateDefaultCandidate(middle).Box;
-        var blocked = new XyBox(-1.5 * middle.Width, staff.MinY, -0.75 * middle.Width, staff.MaxY);
+        var blocked = new XyBox(0.5 * middle.Width, staff.MinY, 4 * middle.Width, staff.MaxY);
         IReadOnlyList<LabelQuad> empty = [];
 
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [empty, [LabelQuad.FromBox(blocked)], empty]);
 
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(0, chosen.Row);
-        Assert.Equal(4, chosen.Step);
+        Assert.Equal(1, chosen.Step);
         Assert.True(chosen.AlongShift < 0);
     }
 
     [Fact]
-    public void BlockedLargerNeighborSideUsesRowsInsteadOfOppositeLine()
+    public void BlockedSingleLongNeighborSideUsesRowsInsteadOfShortNeighbor()
     {
-        LayoutLabel[] chain = Chain(4000, 3000);
+        LayoutLabel[] chain = Chain(4000, 1230);
         LayoutLabel middle = chain[1];
         XyBox staff = LabelCandidates.CreateDefaultCandidate(middle).Box;
         var blocked = new XyBox(-7 * middle.Width, staff.MinY, -0.5 * middle.Width, staff.MaxY);

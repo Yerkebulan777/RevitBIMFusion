@@ -19,18 +19,14 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
             var expectedSlots = ExpectedSlots(label, role).ToArray();
             Assert.Equal(expectedSlots.Length, actualSlots.Length);
             Assert.True(expectedSlots.ToHashSet().SetEquals(actualSlots));
-            if (role.GroupEdge)
-            {
-                Assert.Equal(expectedSlots, actualSlots);
-            }
             for (int i = 0; i < candidates.Count; i++)
             {
                 LabelCandidate candidate = candidates[i];
                 int sign = Math.Sign(candidate.AlongShift);
                 double along = candidate.Step == 0 ? 0 : sign * (label.Width + label.Height * (candidate.Step - 1) * 0.5);
                 double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
-                double endRoom = (label.Length - label.Width) / 2 - label.Height * 0.5 - (sign * defaultAlong);
-                if (role.Kind == LabelKind.Fit && candidate.Row == 0 && candidate.Step > 0 && Math.Abs(along) > endRoom + 1e-9)
+                double endRoom = (label.Length - label.Width) / 2 - LabelLayoutConfig.CalculateFitSegmentEndGap(candidate.Step) - (sign * defaultAlong);
+                if (role.IsFit && candidate.Row == 0 && !candidate.IsNeighborLine && candidate.Step > 0 && Math.Abs(along) > endRoom + 1e-9)
                 {
                     along = sign * endRoom; // segment-end slide slot
                 }
@@ -39,14 +35,10 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
                 Assert.True((candidate.Position - position).Length <= 1e-9);
                 Assert.Equal(new LabelQuad(position + label.Along.Perp * (label.Height / 2), label.Along, label.Width / 2, label.Height / 2), candidate.Frame);
                 Assert.Equal(label.Origin, candidate.Origin);
-                AlongDirection preferred = role.Preferred == AlongDirection.None ? role.Directions : role.Preferred;
+                AlongDirection preferred = role.AlongPreference;
                 int against = preferred is AlongDirection.Positive or AlongDirection.Negative && sign != 0
                     && (sign < 0 ? AlongDirection.Negative : AlongDirection.Positive) != preferred ? 1 : 0;
                 Assert.Equal(against, candidate.AgainstPreferred);
-                Assert.Equal(label.StaysInRoom is { } stays && !stays(position + label.Along.Perp * (label.Height / 2)) ? 1 : 0, candidate.OutOfRoom);
-                Assert.Equal(role.Kind == LabelKind.RowShort && candidate.Row == 0, candidate.IsLineFallback);
-                Assert.Equal(role.Kind == LabelKind.LineShort && candidate.Row == 0, candidate.IsPrimaryLine);
-                Assert.False(candidate.DirectionOverRoom);
                 Assert.Equal(candidate.Row != 0 || candidate.Step != 0, candidate.HasLeader);
                 Assert.Equal(along, candidate.AlongShift, 9);
                 Assert.Equal(Math.Max(Math.Abs(along) / label.AlongPitch, Math.Abs(row) / label.RowPitch), candidate.DistanceFromDefault, 9);
@@ -56,13 +48,14 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
                 Assert.True((candidate.Elbow + candidate.End - position * 2).Length <= 1e-9);
                 Assert.True((candidate.Elbow - label.Origin).Length <= (candidate.End - label.Origin).Length + 1e-9);
                 Assert.Equal($"{label.ChainKey}:{label.Sequence}", candidate.TextKey);
-                if (i > 0 && !role.GroupEdge)
+                if (i > 0)
                 {
                     Assert.True(LabelCandidates.ComparePreference(candidates[i - 1], candidate) <= 0);
                 }
             }
         }
     }
+
     [Fact]
     public void FirstCandidateEnumerationReportsWorkAndAllocations()
     {
@@ -91,49 +84,78 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
 
     private static IEnumerable<(int Row, int Step, int Side, int Sign)> ExpectedSlots(LayoutLabel label, LabelRole role)
     {
-        if (role.GroupEdge)
-        {
-            for (int step = 1; step <= 3; step++)
-            {
-                yield return (0, step, 1, 1);
-            }
-            yield break;
-        }
-
-        if (role.Kind == LabelKind.Fit)
+        if (role.IsFit)
         {
             yield return (0, 0, 1, 0);
-        }
-        double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
-        double maxFitShift = (label.Length - label.Width) / 2 - label.Height * 0.5;
-        foreach (int sign in new[] { -1, 1 })
-        {
-            int last = 0;
-            for (int step = 1; step <= 5; step++)
+            double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
+            foreach (int sign in new[] { -1, 1 })
             {
-                double shift = sign * (label.Width + label.Height * (step - 1) * 0.5);
-                if (role.Kind == LabelKind.LineShort || role.Kind == LabelKind.Fit && Math.Abs(defaultAlong + shift) <= maxFitShift + 1e-9)
+                int last = 0;
+                for (int step = 1; step <= LabelLayoutConfig.FitMaxAlongSteps; step++)
                 {
-                    last = step;
-                    yield return (0, step, 1, sign);
+                    double shift = sign * (label.Width + label.Height * (step - 1) * 0.5);
+                    double maxFitShift = (label.Length - label.Width) / 2 - LabelLayoutConfig.CalculateFitSegmentEndGap(step);
+                    if (Math.Abs(defaultAlong + shift) <= maxFitShift + 1e-9)
+                    {
+                        last = step;
+                        yield return (0, step, 1, sign);
+                    }
+                }
+
+                double nearMax = (label.Length - label.Width) / 2 - LabelLayoutConfig.CalculateFitSegmentEndGap(1);
+                double room = nearMax - (sign * defaultAlong);
+                if (last == 0 && room > 1e-9)
+                {
+                    yield return (0, 1, 1, sign);
                 }
             }
 
-            double room = maxFitShift - (sign * defaultAlong);
-            if (role.Kind == LabelKind.Fit && last == 0 && room > 1e-9)
-            {
-                yield return (0, 1, 1, sign);
-            }
-        }
-        foreach (int side in new[] { 1, -1 })
-        {
-            for (int row = 1; row <= 3; row++)
+            foreach ((int side, int row) in new[] { (1, 1), (-1, 1), (1, 2), (-1, 2), (1, 3), (-1, 3) })
             {
                 for (int step = 1; step <= 5; step++)
                 {
                     yield return (row, step, side, -1);
                     yield return (row, step, side, 1);
                 }
+            }
+            yield break;
+        }
+
+        if (role.Kind == LabelKind.ChainEndShort)
+        {
+            foreach (int sign in new[] { -1, 1 })
+            {
+                for (int step = 1; step <= LabelLayoutConfig.ChainEndMaxAlongSteps; step++)
+                {
+                    yield return (0, step, 1, sign);
+                }
+            }
+
+            foreach ((int side, int row) in new[] { (1, 1), (-1, 1), (1, 2), (-1, 2), (1, 3), (-1, 3) })
+            {
+                for (int step = 1; step <= 5; step++)
+                {
+                    yield return (row, step, side, -1);
+                    yield return (row, step, side, 1);
+                }
+            }
+            yield break;
+        }
+
+        if (role.LineDirections != AlongDirection.None)
+        {
+            for (int step = 1; step <= LabelLayoutConfig.NeighborFitAlongSteps; step++)
+            {
+                yield return (0, step, 1, 1);
+            }
+        }
+
+        foreach ((int side, int row, int maxStep) in new[] { (1, 1, 5), (-1, 1, 5), (1, 2, 5), (1, 3, 5), (1, 4, 3), (1, 5, 3), (-1, 2, 3), (-1, 3, 3) })
+        {
+            for (int step = 1; step <= maxStep; step++)
+            {
+                yield return (row, step, side, -1);
+                yield return (row, step, side, 1);
             }
         }
     }
@@ -150,17 +172,14 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
         var origin = new LabelPoint(i % 7, i % 5);
         return new LayoutLabel(i, i / 8, i % 8, i % 3 == 0 ? 10 : 0.7,
             origin, origin + along * (i % 3 - 1), along, along.Perp, 3, 1,
-            ChainKey: $"baseline-{i / 8}")
-        {
-            StaysInRoom = i % 2 == 0 ? static p => p.X >= -2 && p.Y <= 12 : null,
-        };
+            ChainKey: $"baseline-{i / 8}");
     })];
 
     private static LabelRole Role(int index) => (index % 4) switch
     {
-        0 => new(LabelKind.Fit, AlongDirection.None),
+        0 => new(LabelKind.FitLong, AlongDirection.None),
         1 => new(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive),
-        2 => new(LabelKind.LineShort, AlongDirection.Both, AlongDirection.Negative),
-        _ => new LabelRole(LabelKind.RowShort, AlongDirection.Positive) { GroupEdge = true },
+        2 => new(LabelKind.ChainEndShort, AlongDirection.Both, AlongDirection.Negative),
+        _ => new(LabelKind.IsolatedShort, AlongDirection.None, AlongDirection.Positive) { LineDirections = AlongDirection.Positive },
     };
 }

@@ -50,7 +50,7 @@ public sealed class LabelConstraintRepairTests
     {
         // Подпись 0 ставится первой; раньше подпись 1 сразу ушла бы в свободный ряд, не трогая соседа.
         LayoutLabel[] labels = [Label(0, 0), Label(1, 0)];
-        LabelPoint row = LabelCandidates.BuildCandidates(labels[1], new LabelRole(LabelKind.Fit, AlongDirection.None))
+        LabelPoint row = LabelCandidates.BuildCandidates(labels[1], new LabelRole(LabelKind.FitLong, AlongDirection.None))
             .First(static candidate => candidate.Row == 1).Position;
         IReadOnlyList<LabelQuad>[] obstacles = [OnlyAllow(labels[0], 0, 0.24), OnlyAllowPoints(labels[1], new LabelPoint(0, 0), row)];
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
@@ -137,7 +137,7 @@ public sealed class LabelConstraintRepairTests
         [OnlyAllow(labels[0], 0, 0.24), OnlyAllow(labels[1], -0.24, 0),
             OnlyAllow(labels[2], 0, -0.24), OnlyAllowPoints(crossing, new LabelPoint(0.15, 0.04))];
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
-        LabelCandidate alternative = LabelCandidates.BuildCandidates(labels[0], new LabelRole(LabelKind.Fit, AlongDirection.None))
+        LabelCandidate alternative = LabelCandidates.BuildCandidates(labels[0], new LabelRole(LabelKind.FitMedium, AlongDirection.None))
             .Single(candidate => candidate.Row == 0 && Math.Abs(candidate.Position.X - 0.24) < 1e-8);
         Assert.False(alternative.Frame.Intersects(result.Placements[3]!.Frame));
         Assert.True(LabelGeometry.Conflicts(alternative, result.Placements[3]!));
@@ -153,7 +153,7 @@ public sealed class LabelConstraintRepairTests
 
     private static LabelQuad[] OnlyAllowPoints(LayoutLabel label, params LabelPoint[] positions)
     {
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.FitMedium, AlongDirection.None));
         LabelQuad[] walls = [.. candidates.Where(candidate => !positions.Any(position => (candidate.Position - position).Length < 1e-8)).Select(candidate => candidate.Frame)];
         Assert.Equal(positions.Length, candidates.Count(candidate => !walls.Any(wall => wall.Intersects(candidate.Frame))));
         return walls;

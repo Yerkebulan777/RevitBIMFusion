@@ -17,6 +17,7 @@ internal sealed record PreparedDimensionReferences(
 internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout, PlanViewRun Run, DimLineContext Scoring, Dictionary<int, PreparedDimensionReferences> Prepared)
 {
     internal Dictionary<LabelObstacles, PlanXyIndex> ObstacleIndexes { get; } = [];
+    internal Dictionary<int, double> FineMovedAxes { get; } = [];
 }
 
 internal readonly record struct DimensionPlacementRequest(
@@ -507,7 +508,7 @@ internal static class DimensionPlacement
                             continue;
                         }
 
-                        if (!PlanAxisPositions.StaysWithinOriginalAxisCap(joined, required, context.Scoring.TraceIds, [lines[i].TraceId, lines[j].TraceId]))
+                        if (!PlanAxisPositions.StaysWithinOriginalAxisCap(joined, required, context.Scoring.TraceIds, [lines[i].TraceId, lines[j].TraceId], id => context.FineMovedAxes.TryGetValue(id, out double fine) ? fine : 0))
                         {
                             Reject("shift outside forward 250 mm steps");
                             continue;

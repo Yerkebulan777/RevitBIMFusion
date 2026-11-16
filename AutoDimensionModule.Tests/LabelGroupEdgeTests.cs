@@ -18,46 +18,44 @@ public sealed class LabelGroupEdgeTests
     ];
 
     [Fact]
-    public void EdgeWithShortNeighborTriesFiveAlongStepsPerRowThenReverseSideThenFarRows()
+    public void RowShortWithoutLongNeighborUsesShortRaisedOrder()
     {
         LayoutLabel[] chain = Pair(5);
         LabelRole role = LabelClassifier.ClassifyLabels(chain)[2];
-        Assert.True(role.GroupEdge);
+        Assert.Equal(LabelKind.RowShort, role.Kind);
 
         var slots = LabelCandidates.BuildCandidates(chain[2], role);
-        Assert.Equal(4 * LabelLayoutConfig.MaxRows * LabelLayoutConfig.EdgeAlongSteps, slots.Count);
-        // Row by row: outward steps first, then the reverse direction of the same row.
-        Assert.All(slots.Take(5), candidate => Assert.Equal((1, 1, true), (candidate.Row, candidate.Side, candidate.AlongShift > 0)));
-        Assert.All(slots.Skip(5).Take(5), candidate => Assert.Equal((1, 1, false), (candidate.Row, candidate.Side, candidate.AlongShift > 0)));
-        Assert.Equal(5, slots.Take(5).Select(candidate => candidate.Step).Distinct().Count());
-        Assert.Equal((1, -1), (slots[30].Row, slots[30].Side));
-        Assert.Equal((4, 1), (slots[60].Row, slots[60].Side));
-        Assert.Equal((4, -1), (slots[60 + ((LabelLayoutConfig.MaxRows - 3) * 10)].Row, slots[60 + ((LabelLayoutConfig.MaxRows - 3) * 10)].Side));
+        Assert.DoesNotContain(slots, candidate => candidate.Row == 0);
+        // Row order for IsolatedShort/RowShort: +1 (10), -1 (10), +2 (10), +3 (10), +4(1..3: 6), +5(1..3: 6), -2(1..3: 6), -3(1..3: 6).
+        Assert.Equal((1, 1), (slots[0].Row, slots[0].Side));
+        Assert.Equal((1, -1), (slots[10].Row, slots[10].Side));
+        Assert.Equal((2, 1), (slots[20].Row, slots[20].Side));
+        Assert.Equal((3, 1), (slots[30].Row, slots[30].Side));
+        Assert.Equal((4, 1), (slots[40].Row, slots[40].Side));
+        Assert.Equal((5, 1), (slots[46].Row, slots[46].Side));
+        Assert.Equal((2, -1), (slots[52].Row, slots[52].Side));
+        Assert.Equal((3, -1), (slots[58].Row, slots[58].Side));
     }
 
     [Fact]
-    public void EdgeWithLongNeighborTriesRowOneThenLineStepsThenOppositeRowOne()
+    public void RowShortWithLongNeighborTriesLineThreeStepsBeforeRaisedRows()
     {
         LayoutLabel[] chain = Pair(10);
         LabelRole role = LabelClassifier.ClassifyLabels(chain)[2];
         var slots = LabelCandidates.BuildCandidates(chain[2], role);
-        int along = LabelLayoutConfig.EdgeAlongSteps;
-        int line = LabelLayoutConfig.EdgeLineSteps;
-        Assert.Equal(along + line + along, slots.Count);
-        Assert.All(slots.Take(along), candidate => Assert.Equal(1, candidate.Row));
-        Assert.All(slots.Skip(along).Take(line), candidate => Assert.Equal(0, candidate.Row));
-        var opposite = slots.Skip(along + line).ToList();
-        Assert.All(opposite, candidate => Assert.Equal(1, candidate.Row));
-        Assert.All(opposite, candidate => Assert.NotEqual(Math.Sign(slots[0].AlongShift), Math.Sign(candidate.AlongShift)));
+        int line = LabelLayoutConfig.NeighborFitAlongSteps;
+        Assert.All(slots.Take(line), candidate => Assert.Equal(0, candidate.Row));
+        Assert.Equal(1, slots[line].Row);
+        Assert.Equal(1, slots[line].Side);
     }
 
     [Fact]
-    public void BlockedGroupEdgeRetriesOverChainEdgePartner()
+    public void BlockedIsolatedShortStacksOverChainEndPartner()
     {
         LayoutLabel[] chain = [Label(0, 10, 0.7), Label(1, 10.7, 0.9), Label(2, 20, 5)];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        Assert.Equal(1, roles[0].GroupPartnerIndex);
-        Assert.Equal(0, roles[1].GroupPartnerIndex);
+        Assert.Equal(LabelKind.ChainEndShort, roles[0].Kind);
+        Assert.Equal(LabelKind.IsolatedShort, roles[1].Kind);
 
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(11.5, -100, 1000, 100))];
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [wall, wall, wall]);

@@ -2,11 +2,11 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelClassifier
 {
+    private readonly record struct ChainOrder(IReadOnlyList<LayoutLabel> Labels, int[] Order, LabelRole[] Roles);
+
     private readonly record struct Span(int First, int Last)
     {
         internal int Count => Last - First;
-
-        internal bool Contains(int pos) => pos >= First && pos < Last;
 
         internal AlongDirection GetDirectionFromCenter(int pos)
         {
@@ -16,6 +16,8 @@ internal static class LabelClassifier
     }
 
     internal static bool FitsOnSegment(LayoutLabel label) => label.Length >= label.Width;
+
+    internal static bool IsLongFit(LayoutLabel label) => FitsOnSegment(label) && LabelLayoutConfig.IsLineNeighbor(label.Length);
 
     internal static LabelRole[] ClassifyLabels(IReadOnlyList<LayoutLabel> labels)
     {
@@ -56,154 +58,145 @@ internal static class LabelClassifier
                 chainLast++;
             }
 
-            for (int groupFirst = chainFirst, groupLast; groupFirst < chainLast; groupFirst = groupLast)
+            var chain = new Span(chainFirst, chainLast);
+            for (int pos = chainFirst; pos < chainLast;)
             {
-                groupLast = groupFirst + 1;
-                if (FitsOnSegment(labels[order[groupFirst]]))
+                int idx = order[pos];
+                if (FitsOnSegment(labels[idx]))
                 {
-                    roles[order[groupFirst]] = new LabelRole(LabelKind.Fit, AlongDirection.None, GetDirectionTowardCenter(new Span(chainFirst, chainLast), groupFirst));
+                    roles[idx] = ClassifyFit(labels, order, chain, pos);
+                    pos++;
                     continue;
                 }
 
-                while (groupLast < chainLast && !FitsOnSegment(labels[order[groupLast]]))
+                if (pos == chainFirst || pos == chainLast - 1)
                 {
-                    groupLast++;
+                    roles[idx] = ClassifyChainEndShort(labels, order, chain, pos);
+                    pos++;
+                    continue;
                 }
 
-                var group = new Span(groupFirst, groupLast);
-                var chain = new Span(chainFirst, chainLast);
-                ClassifyShortLabelGroup(labels, order, roles, chain, group);
-                AssignStackColumns(labels, order, roles, group, ref stackGroup);
-                MarkEdgeColumns(labels, order, roles, chain, group);
+                if (!IsInteriorShort(labels, order, chain, pos - 1) && !IsInteriorShort(labels, order, chain, pos + 1))
+                {
+                    roles[idx] = ClassifyIsolatedShort(labels, order, chain, pos);
+                    pos++;
+                    continue;
+                }
+
+                int groupEnd = pos + 1;
+                while (groupEnd < chainLast && IsInteriorShort(labels, order, chain, groupEnd))
+                {
+                    groupEnd++;
+                }
+
+                var group = new Span(pos, groupEnd);
+                ClassifyRowShortGroup(new ChainOrder(labels, order, roles), chain, group, ref stackGroup);
+                pos = groupEnd;
+            }
+
+            if (chain.Count == 2 && !FitsOnSegment(labels[order[chainFirst]]) && !FitsOnSegment(labels[order[chainLast - 1]]))
+            {
+                int first = order[chainFirst], second = order[chainLast - 1];
+                roles[first] = roles[first] with { GroupPartnerIndex = second };
+                roles[second] = roles[second] with { GroupPartnerIndex = first };
             }
         }
 
         return roles;
     }
 
-    private static void ClassifyShortLabelGroup(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
+    private static LabelRole ClassifyFit(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
     {
-        AlongDirection edge = GetSingleChainEdge(chain, group);
-        Span edgeColumn = FindEdgeColumn(labels, order, group, edge);
-        bool edgeOutsideRoom = edge != AlongDirection.None
-            && labels[order[edge == AlongDirection.Negative ? group.First : group.Last - 1]].HasRoomAlong;
+        int idx = order[pos];
+        LabelKind kind = LabelLayoutConfig.IsLineNeighbor(labels[idx].Length) ? LabelKind.FitLong : LabelKind.FitMedium;
+        (AlongDirection lineDirs, int negNeighbor, int posNeighbor) = FindLongFitNeighbors(labels, order, chain, pos);
+        return new LabelRole(kind, AlongDirection.None, GetDirectionTowardCenter(chain, pos))
+        {
+            LineDirections = lineDirs,
+            NegativeLineNeighborIndex = negNeighbor,
+            PositiveLineNeighborIndex = posNeighbor,
+        };
+    }
+
+    private static LabelRole ClassifyChainEndShort(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
+    {
+        if (chain.Count == 1)
+        {
+            return new LabelRole(LabelKind.ChainEndShort, AlongDirection.Both, AlongDirection.Negative)
+            {
+                LineDirections = AlongDirection.None,
+            };
+        }
+
+        AlongDirection outward = pos == chain.First ? AlongDirection.Negative : AlongDirection.Positive;
+        AlongDirection inward = Reverse(outward);
+        int neighborIdx = order[pos == chain.First ? pos + 1 : pos - 1];
+        bool neighborLongFit = IsLongFit(labels[neighborIdx]);
+        return new LabelRole(LabelKind.ChainEndShort, outward, outward)
+        {
+            LineDirections = neighborLongFit ? inward : AlongDirection.None,
+            NegativeLineNeighborIndex = neighborLongFit && outward == AlongDirection.Positive ? neighborIdx : -1,
+            PositiveLineNeighborIndex = neighborLongFit && outward == AlongDirection.Negative ? neighborIdx : -1,
+        };
+    }
+
+    private static LabelRole ClassifyIsolatedShort(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
+    {
+        (AlongDirection lineDirs, int negNeighbor, int posNeighbor) = FindLongFitNeighbors(labels, order, chain, pos);
+        return new LabelRole(LabelKind.IsolatedShort, AlongDirection.None, GetDirectionTowardCenter(chain, pos))
+        {
+            LineDirections = lineDirs,
+            NegativeLineNeighborIndex = negNeighbor,
+            PositiveLineNeighborIndex = posNeighbor,
+        };
+    }
+
+    private static void ClassifyRowShortGroup(ChainOrder ctx, Span chain, Span group, ref int stackGroup)
+    {
+        AlongDirection touchedEdge = GetTouchedChainEdge(chain, group);
         for (int pos = group.First; pos < group.Last; pos++)
         {
-            int idx = order[pos];
-            bool chainStart = pos == chain.First;
-            bool chainEnd = pos == chain.Last - 1;
-            if (chainStart && chainEnd)
+            int idx = ctx.Order[pos];
+            AlongDirection half = group.GetDirectionFromCenter(pos);
+            AlongDirection preferred = half != AlongDirection.None
+                ? half
+                : ChooseMiddleLabelDirection(ctx.Labels, ctx.Order, pos, chain, touchedEdge);
+            (AlongDirection lineDirs, int negNeighbor, int posNeighbor) = FindLongFitNeighbors(ctx.Labels, ctx.Order, chain, pos);
+            ctx.Roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, preferred)
             {
-                roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, labels[idx].RoomAlong);
-            }
-            else if (chainStart || chainEnd)
-            {
-                AlongDirection outward = chainStart ? AlongDirection.Negative : AlongDirection.Positive;
-                roles[idx] = new LabelRole(LabelKind.LineShort, outward) { IgnoresRoom = labels[idx].HasRoomAlong };
-            }
-            else if (group.Count == 1)
-            {
-                double before = labels[order[pos - 1]].Length;
-                double after = labels[order[pos + 1]].Length;
-                if (LabelLayoutConfig.IsLineNeighbor(Math.Max(before, after)))
-                {
-                    AlongDirection toward = before == after ? GetLoneDirection(chain, pos)
-                        : before > after ? AlongDirection.Negative : AlongDirection.Positive;
-                    AlongDirection preferred = ChoosePlacementDirection(labels, order, pos, chain, group, edge, edgeColumn);
-                    roles[idx] = new LabelRole(LabelKind.LineShort, AlongDirection.Both, preferred) { LineDirections = toward };
-                }
-                else
-                {
-                    roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, ChoosePlacementDirection(labels, order, pos, chain, group, edge, edgeColumn));
-                }
-            }
-            else if (pos == group.First || pos == group.Last - 1)
-            {
-                AlongDirection outward = pos == group.First ? AlongDirection.Negative : AlongDirection.Positive;
-                int neighbor = order[pos == group.First ? pos - 1 : pos + 1];
-                roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, outward)
-                {
-                    LineDirections = LabelLayoutConfig.IsLineNeighbor(labels[neighbor].Length) ? outward : AlongDirection.None,
-                    LineNeighborIndex = neighbor,
-                    GroupEdge = true,
-                };
-            }
-            else
-            {
-                bool ignoresRoom = edgeOutsideRoom && edgeColumn.Contains(pos) && labels[idx].HasRoomAlong;
-                roles[idx] = new LabelRole(LabelKind.RowShort, AlongDirection.None, ChoosePlacementDirection(labels, order, pos, chain, group, edge, edgeColumn))
-                {
-                    IgnoresRoom = ignoresRoom,
-                    DirectionOverRoom = !ignoresRoom && labels[idx].StaysInRoom is { } stays && stays != LayoutLabel.AnyPoint,
-                };
-            }
+                LineDirections = lineDirs,
+                NegativeLineNeighborIndex = negNeighbor,
+                PositiveLineNeighborIndex = posNeighbor,
+            };
         }
 
         if (group.Count == 2)
         {
-            int first = order[group.First];
-            int second = order[group.First + 1];
-            roles[first] = roles[first] with { GroupPartnerIndex = second };
-            roles[second] = roles[second] with { GroupPartnerIndex = first };
+            int first = ctx.Order[group.First], second = ctx.Order[group.First + 1];
+            ctx.Roles[first] = ctx.Roles[first] with { GroupPartnerIndex = second };
+            ctx.Roles[second] = ctx.Roles[second] with { GroupPartnerIndex = first };
         }
+
+        AssignStackGroups(ctx.Order, ctx.Roles, group, ref stackGroup);
     }
 
-    private static AlongDirection ChoosePlacementDirection(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, Span group, AlongDirection edge, Span edgeColumn)
+    private static (AlongDirection Directions, int NegativeNeighbor, int PositiveNeighbor) FindLongFitNeighbors(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
     {
-        if (edgeColumn.Contains(pos))
-        {
-            return edge;
-        }
-
-        if (group.Count >= 2)
-        {
-            AlongDirection half = group.GetDirectionFromCenter(pos);
-            return half != AlongDirection.None ? half : ChooseMiddleLabelDirection(labels, order, pos, chain, edge);
-        }
-
-        // Lone short: toward the longer neighbour, equal neighbours toward the line centre; the room does not decide the side.
-        return ChooseIsolatedLabelDirection(labels, order, pos, chain);
+        int negNeighbor = pos > chain.First && IsLongFit(labels[order[pos - 1]]) ? order[pos - 1] : -1;
+        int posNeighbor = pos + 1 < chain.Last && IsLongFit(labels[order[pos + 1]]) ? order[pos + 1] : -1;
+        AlongDirection dirs = (negNeighbor >= 0 ? AlongDirection.Negative : AlongDirection.None)
+            | (posNeighbor >= 0 ? AlongDirection.Positive : AlongDirection.None);
+        return (dirs, negNeighbor, posNeighbor);
     }
 
-    private static AlongDirection GetSingleChainEdge(Span chain, Span group)
+    private static bool IsInteriorShort(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos) =>
+        pos > chain.First && pos < chain.Last - 1 && !FitsOnSegment(labels[order[pos]]);
+
+    private static AlongDirection GetTouchedChainEdge(Span chain, Span group)
     {
-        bool atStart = group.First == chain.First;
-        bool atEnd = group.Last == chain.Last;
+        bool atStart = group.First == chain.First + 1;
+        bool atEnd = group.Last == chain.Last - 1;
         return atStart == atEnd ? AlongDirection.None : atStart ? AlongDirection.Negative : AlongDirection.Positive;
-    }
-
-    private static Span FindEdgeColumn(IReadOnlyList<LayoutLabel> labels, int[] order, Span group, AlongDirection edge)
-    {
-        if (edge == AlongDirection.None)
-        {
-            return default;
-        }
-
-        int step = edge == AlongDirection.Negative ? 1 : -1;
-        int edgePos = step > 0 ? group.First : group.Last - 1;
-        int pos = edgePos + step;
-        while (group.Contains(pos)
-            && pos != (step > 0 ? group.Last - 1 : group.First)
-            && Math.Abs(pos - edgePos) <= LabelLayoutConfig.MaxRows
-            && HaveSameCharacterCount(labels[order[pos - step]], labels[order[pos]])
-            && CanStackLabels(labels[order[pos - step]], labels[order[pos]]))
-        {
-            pos += step;
-        }
-
-        return step > 0 ? new Span(edgePos + 1, pos) : new Span(pos + 1, edgePos);
-    }
-
-    private static AlongDirection ChooseIsolatedLabelDirection(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain)
-    {
-        double before = labels[order[pos - 1]].Length;
-        double after = labels[order[pos + 1]].Length;
-        if (Math.Abs(before - after) <= LabelLayoutConfig.GeometryTolerance)
-        {
-            return GetLoneDirection(chain, pos);
-        }
-
-        return before > after ? AlongDirection.Negative : AlongDirection.Positive;
     }
 
     private static AlongDirection ChooseMiddleLabelDirection(IReadOnlyList<LayoutLabel> labels, int[] order, int pos, Span chain, AlongDirection edge)
@@ -232,57 +225,29 @@ internal static class LabelClassifier
     private static AlongDirection GetDirectionAwayFromCenter(Span chain, int pos) =>
         chain.GetDirectionFromCenter(pos) == AlongDirection.Negative ? AlongDirection.Negative : AlongDirection.Positive;
 
-    // Row members start away from the row centre; every other label starts toward the line centre (exact centre: positive).
-    private static AlongDirection GetLoneDirection(Span chain, int pos)
-    {
-        AlongDirection toward = GetDirectionTowardCenter(chain, pos);
-        return toward != AlongDirection.None ? toward : AlongDirection.Positive;
-    }
-
     private static AlongDirection GetDirectionTowardCenter(Span chain, int pos) =>
-        chain.GetDirectionFromCenter(pos) switch
-        {
-            AlongDirection.Negative => AlongDirection.Positive,
-            AlongDirection.Positive => AlongDirection.Negative,
-            _ => AlongDirection.None,
-        };
+        chain.GetDirectionFromCenter(pos) == AlongDirection.Positive ? AlongDirection.Negative : AlongDirection.Positive;
+
+    private static AlongDirection Reverse(AlongDirection direction) => direction switch
+    {
+        AlongDirection.Positive => AlongDirection.Negative,
+        AlongDirection.Negative => AlongDirection.Positive,
+        _ => AlongDirection.None,
+    };
 
     private static bool HaveSameCharacterCount(LayoutLabel left, LayoutLabel right) => left.CharCount > 0 && left.CharCount == right.CharCount;
 
     private static bool HaveSameValue(LayoutLabel left, LayoutLabel right) =>
         HaveSameCharacterCount(left, right) && Math.Abs(left.Length - right.Length) <= LabelLayoutConfig.SameValueTolerance;
 
-    private static bool CanStackLabels(LayoutLabel near, LayoutLabel label) =>
-        near.CharCount > 0 && label.CharCount > 0
-        && (label.CharCount >= LabelLayoutConfig.DenseCharCount
-            || Math.Abs((label.Origin - near.Origin).Dot(label.Along)) <= LabelLayoutConfig.DenseSpacingWidthFactor * label.Width);
-
-    private static void MarkEdgeColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span chain, Span group)
-    {
-        int first = group.Contains(chain.First) ? roles[order[chain.First]].StackGroupId : 0;
-        int last = group.Contains(chain.Last - 1) ? roles[order[chain.Last - 1]].StackGroupId : 0;
-        for (int pos = group.First; pos < group.Last; pos++)
-        {
-            int idx = order[pos];
-            int id = roles[idx].StackGroupId;
-            if (roles[idx].Kind == LabelKind.RowShort && !roles[idx].IgnoresRoom && id != 0 && (id == first || id == last)
-                && labels[idx].StaysInRoom is { } stays && stays != LayoutLabel.AnyPoint)
-            {
-                roles[idx] = roles[idx] with { DirectionFirst = true };
-            }
-        }
-    }
-
-    private static void AssignStackColumns(IReadOnlyList<LayoutLabel> labels, int[] order, LabelRole[] roles, Span group, ref int stackGroup)
+    private static void AssignStackGroups(int[] order, LabelRole[] roles, Span group, ref int stackGroup)
     {
         int height = 1;
         for (int pos = group.First + 1; pos < group.Last; pos++)
         {
             int prev = order[pos - 1];
             int idx = order[pos];
-            if (!CanStackLabels(labels[prev], labels[idx])
-                || roles[prev].AlongPreference != roles[idx].AlongPreference
-                || height > LabelLayoutConfig.MaxRows)
+            if (roles[prev].AlongPreference != roles[idx].AlongPreference || height > LabelLayoutConfig.MaxRows)
             {
                 height = 1;
                 continue;

@@ -32,7 +32,7 @@ internal static class PlanAxisPositions
         return rounded >= 0 && rounded <= MaxShiftMm && Math.Abs(shiftMm - rounded) <= 1e-6;
     }
 
-    internal static bool StaysWithinOriginalAxisCap(DimLine line, ChainFact[] original, TraceIds traceIds, int[] parents)
+    internal static bool StaysWithinOriginalAxisCap(DimLine line, ChainFact[] original, TraceIds traceIds, int[] parents, Func<int, double>? fineShiftOf = null)
     {
         HashSet<int> ancestors = [];
         foreach (int parent in parents)
@@ -42,6 +42,7 @@ internal static class PlanAxisPositions
 
         foreach (ChainFact fact in original.Where(fact => ancestors.Contains(fact.TraceId)))
         {
+            double fine = fineShiftOf?.Invoke(fact.TraceId) ?? 0;
             XYZ normal = new(-fact.Dy, fact.Dx, 0);
             double alignment = fact.ShiftNormal.X * normal.X + fact.ShiftNormal.Y * normal.Y;
             double sign = alignment < 0 ? -1 : 1;
@@ -49,7 +50,7 @@ internal static class PlanAxisPositions
             {
                 XYZ point = line.Direction * along + line.ShiftNormal * line.PerpOffset;
                 double shiftMm = (UnitManager.FootToMm(point.DotProduct(normal)) - fact.PerpMm) * sign;
-                if (!IsAllowedShift(shiftMm))
+                if (shiftMm > MaxShiftMm + 1e-6 || !IsAllowedShift(shiftMm - fine))
                 {
                     return false;
                 }

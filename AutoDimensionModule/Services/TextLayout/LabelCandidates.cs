@@ -4,147 +4,300 @@ namespace AutoDimensionModule.Services.TextLayout;
 
 internal static class LabelCandidates
 {
-    // Along: explicit signed shift (segment-end slide of a fitting text); NaN means the step formula.
-    private readonly record struct Slot(int Row, int Step, int Sign, int Side, double Along = double.NaN);
+    private readonly record struct Slot(int Row, int Step, int Sign, int Side, double Along = double.NaN, bool IsNeighborLine = false);
 
-    private readonly record struct SlotScore(int LineFallback, int DirectionFirst, int OffLine, int Ring, int FarAlong, int RoomTier, double Reach, int OppositeSide, int LineStep, int AgainstPreferred, double Distance, double LeaderLength, double AlongShift, int Row, int Step, string? CandidateKey) : IComparable<SlotScore>
+    private readonly record struct RowSpec(int Side, int Row, int MaxStep);
+
+    private readonly record struct StepRange(int First, int Last);
+
+    private readonly record struct CandidateGeometry(LabelPoint Position, int Row, int Step, int Side, int Sign = 0, AlongDirection Preferred = AlongDirection.None, double? Reach = null, string? CandidateKey = null);
+
+    private sealed class CandidatePool(LayoutLabel label, LabelRole role, Dictionary<LabelSlotKey, LabelCandidate>? created)
     {
-        internal string Key => CandidateKey ?? BuildCandidateKey(OppositeSide != 0 ? -1 : 1, Row, Step, AlongShift);
-
-        internal static SlotScore Create(int side, int row, int step, double reach, int againstPreferred, int outOfRoom, double distance, double leaderLength, double alongShift, string? candidateKey, bool isLineFallback = false, bool isPrimaryLine = false, bool directionFirst = false, bool directionOverRoom = false) =>
-            new(
-                isLineFallback ? 1 : isPrimaryLine ? -1 : 0,
-                directionFirst ? againstPreferred : 0,
-                row > 0 ? 1 : 0,
-                // Raised slots: own side rows 1-3, then the opposite side rows 1-3, then rows 4+ (own side first);
-                // inside a tier row by row, each row preferred direction first and then the opposite one.
-                row > 0 ? ((((row > LabelLayoutConfig.MaxStandaloneRows ? 2 : 0) + (side < 0 ? 1 : 0)) * 100) + (row * 2) + againstPreferred) : (int)reach,
-                step >= LabelLayoutConfig.MaxAlongSteps ? 1 : 0,
-                directionOverRoom ? (againstPreferred * 2) + outOfRoom : outOfRoom,
-                reach,
-                side < 0 ? 1 : 0,
-                row == 0 ? step : 0,
-                againstPreferred,
-                RoundPreference(distance),
-                RoundPreference(leaderLength),
-                RoundPreference(alongShift),
-                row,
-                step,
-                candidateKey);
-
-        public int CompareTo(SlotScore other) => ComparePreference(in other);
-
-        // Сравнение по readonly-ссылке: SlotScore — крупная структура, копировать её на каждом
-        // из ~10^8 сравнений при сортировке слотов дорого.
-        internal int ComparePreference(in SlotScore other)
-        {
-            // CandidateKey намеренно не сравнивается здесь: он разрешает только полное равенство
-            // полей и сравнивается отдельно через string.CompareOrdinal (см. сортировку слотов).
-            int order = LineFallback.CompareTo(other.LineFallback);
-            order = order != 0 ? order : DirectionFirst.CompareTo(other.DirectionFirst);
-            order = order != 0 ? order : OffLine.CompareTo(other.OffLine);
-            order = order != 0 ? order : Ring.CompareTo(other.Ring);
-            order = order != 0 ? order : FarAlong.CompareTo(other.FarAlong);
-            order = order != 0 ? order : RoomTier.CompareTo(other.RoomTier);
-            order = order != 0 ? order : AgainstPreferred.CompareTo(other.AgainstPreferred);
-            order = order != 0 ? order : Reach.CompareTo(other.Reach);
-            order = order != 0 ? order : OppositeSide.CompareTo(other.OppositeSide);
-            order = order != 0 ? order : LineStep.CompareTo(other.LineStep);
-            order = order != 0 ? order : Distance.CompareTo(other.Distance);
-            order = order != 0 ? order : LeaderLength.CompareTo(other.LeaderLength);
-            return order != 0 ? order : Math.Abs(AlongShift).CompareTo(Math.Abs(other.AlongShift));
-        }
+        internal LayoutLabel Label { get; } = label;
+        internal LabelRole Role { get; } = role;
+        internal string TextKey { get; } = BuildTextKey(label);
+        internal AlongDirection Preferred { get; } = role.AlongPreference;
+        internal int PrimarySign { get; } = role.AlongPreference == AlongDirection.Negative ? -1 : 1;
+        internal int SecondarySign { get; } = role.AlongPreference == AlongDirection.Negative ? 1 : -1;
+        internal Dictionary<LabelSlotKey, LabelCandidate>? Created { get; } = created;
+        internal int Rank;
     }
+
+    private static readonly RowSpec[] FitAndChainEndRows =
+    [
+        new(1, 1, 5), new(-1, 1, 5),
+        new(1, 2, 5), new(-1, 2, 5),
+        new(1, 3, 5), new(-1, 3, 5),
+    ];
+
+    private static readonly RowSpec[] ShortRaisedRows =
+    [
+        new(1, 1, 5), new(-1, 1, 5),
+        new(1, 2, 5), new(1, 3, 5),
+        new(1, 4, LabelLayoutConfig.FarRowMaxAlongSteps), new(1, 5, LabelLayoutConfig.FarRowMaxAlongSteps),
+        new(-1, 2, LabelLayoutConfig.FarRowMaxAlongSteps), new(-1, 3, LabelLayoutConfig.FarRowMaxAlongSteps),
+    ];
 
     internal static IReadOnlyList<LabelCandidate> BuildCandidates(LayoutLabel label, LabelRole role) =>
         [.. EnumerateCandidates(label, role, created: null)];
 
     internal static IEnumerable<LabelCandidate> EnumerateCandidates(LayoutLabel label, LabelRole role, Dictionary<LabelSlotKey, LabelCandidate>? created)
     {
-        string textKey = BuildTextKey(label);
-        AlongDirection preferred = role.AlongPreference;
-        bool defaultFirst = false;
-        if (role.Kind == LabelKind.Fit)
+        var pool = new CandidatePool(label, role, created);
+        if (role.IsFit)
         {
             var staff = new Slot(0, 0, 0, 1);
-            LabelPoint staffPosition = CalculateSlotPosition(label, staff);
-            int staffOutOfRoom = GetOutOfRoomPenalty(label, staffPosition);
-            SlotScore score = CalculatePreference(label, staff, preferred, role, staffPosition, staffOutOfRoom);
-            // Нулевые вылет и выход из помещения делают штатный слот лучшим без сортировки остальных.
-            defaultFirst = score.Reach == 0 && score.RoomTier == 0;
-            if (defaultFirst)
-            {
-                yield return GetOrCreate(label, textKey, staff, created, preferred, score.Reach, false, false, role.DirectionOverRoom, staffPosition, staffOutOfRoom);
-            }
+            yield return GetOrCreate(pool, staff, CalculateSlotPosition(label, staff));
         }
 
-        var slots = new List<Slot>();
-        CollectCandidateSlots(slots, label, role);
-        if (defaultFirst)
+        IEnumerable<LabelCandidate> rest = role.IsFit ? EnumerateFitCandidates(pool)
+            : role.Kind == LabelKind.ChainEndShort ? EnumerateChainEndCandidates(pool)
+            : EnumerateShortCandidates(pool);
+        foreach (LabelCandidate candidate in rest)
         {
-            slots.RemoveAt(0);
-        }
-
-        var order = new int[slots.Count];
-        SlotScore[] scores = role.GroupEdge ? [] : new SlotScore[slots.Count];
-        LabelPoint[] positions = role.GroupEdge ? [] : new LabelPoint[slots.Count];
-        int[] penalties = role.GroupEdge ? [] : new int[slots.Count];
-        for (int i = 0; i < slots.Count; i++)
-        {
-            order[i] = i;
-            if (!role.GroupEdge)
-            {
-                positions[i] = CalculateSlotPosition(label, slots[i]);
-                penalties[i] = GetOutOfRoomPenalty(label, positions[i]);
-                scores[i] = CalculatePreference(label, slots[i], preferred, role, positions[i], penalties[i]);
-            }
-        }
-
-        if (!role.GroupEdge)
-        {
-            // Ключ-строка нужен только на равенстве остальных критериев; кешируем по слоту, чтобы не строить его снова на каждом сравнении.
-            string?[] keys = new string?[slots.Count];
-            string KeyAt(int index) => keys[index] ??= scores[index].Key;
-            Array.Sort(order, (left, right) =>
-            {
-                int prefer = scores[left].ComparePreference(in scores[right]);
-                if (prefer == 0)
-                {
-                    prefer = string.CompareOrdinal(KeyAt(left), KeyAt(right));
-                }
-
-                return prefer != 0 ? prefer : left.CompareTo(right);
-            });
-        }
-
-        foreach (int slot in order)
-        {
-            LabelPoint position = role.GroupEdge ? CalculateSlotPosition(label, slots[slot]) : positions[slot];
-            int outOfRoom = role.GroupEdge ? GetOutOfRoomPenalty(label, position) : penalties[slot];
-            SlotScore score = role.GroupEdge
-                ? CalculatePreference(label, slots[slot], preferred, role, position, outOfRoom)
-                : scores[slot];
-            yield return GetOrCreate(label, textKey, slots[slot], created, preferred, score.Reach, score.LineFallback > 0, score.LineFallback < 0, role.DirectionOverRoom, position, outOfRoom);
+            yield return candidate;
         }
     }
 
-    internal static LabelCandidate CreateDefaultCandidate(LayoutLabel label) => CreateCandidate(label, BuildTextKey(label), label.DefaultPosition, 0, 0, 1);
+    private static IEnumerable<LabelCandidate> EnumerateFitCandidates(CandidatePool pool)
+    {
+        LayoutLabel label = pool.Label;
+        double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
+        double halfSlack = (label.Length - label.Width) * 0.5;
+        bool primaryFirstFitted = false;
+        bool secondaryFirstFitted = false;
+        var emittedSteps = new HashSet<(int Sign, int Step)>();
 
-    internal static bool FitsAlongSegment(LayoutLabel label, double shift) =>
+        foreach (StepRange range in new StepRange[] { new(1, 3), new(4, 5), new(6, 7), new(8, 9) })
+        {
+            double maxShift = halfSlack - LabelLayoutConfig.CalculateFitSegmentEndGap(range.First);
+            var band = new List<Slot>();
+            CollectFittingSteps(range, pool.PrimarySign, maxShift, ref primaryFirstFitted);
+            CollectFittingSteps(range, pool.SecondarySign, maxShift, ref secondaryFirstFitted);
+            foreach (LabelCandidate candidate in MaterializeBand(pool, band))
+            {
+                yield return candidate;
+            }
+
+            void CollectFittingSteps(StepRange stepRange, int sign, double limit, ref bool firstFitted)
+            {
+                for (int s = stepRange.First; s <= stepRange.Last; s++)
+                {
+                    double shift = LabelLayoutConfig.CalculateAlongOffset(s, label.Width, label.AlongPitch);
+                    if (!FitsAlongSegment(defaultAlong, limit, sign * shift))
+                    {
+                        continue;
+                    }
+
+                    band.Add(new Slot(0, s, sign, 1));
+                    emittedSteps.Add((sign, s));
+                    firstFitted |= s == 1;
+                }
+            }
+        }
+
+        // If even step 1 overshoots a short FitMedium segment, slide to segment end (50 mm gap) before spilling/leaving the line.
+        double nearMaxShift = halfSlack - LabelLayoutConfig.CalculateFitSegmentEndGap(1);
+        var endSlots = new List<Slot>(2);
+        AddSegmentEndSlot(endSlots, pool.PrimarySign, nearMaxShift + (pool.PrimarySign == -1 ? defaultAlong : -defaultAlong), primaryFirstFitted);
+        AddSegmentEndSlot(endSlots, pool.SecondarySign, nearMaxShift + (pool.SecondarySign == -1 ? defaultAlong : -defaultAlong), secondaryFirstFitted);
+        foreach (LabelCandidate candidate in MaterializeBand(pool, endSlots))
+        {
+            yield return candidate;
+        }
+
+        if (pool.Role.LineDirections != AlongDirection.None)
+        {
+            var spill = new List<Slot>();
+            foreach (int sign in EnumerateMatchingSigns(pool.Role.LineDirections, pool.PrimarySign, pool.SecondarySign))
+            {
+                for (int s = 1; s <= LabelLayoutConfig.NeighborFitAlongSteps; s++)
+                {
+                    if (!emittedSteps.Contains((sign, s)))
+                    {
+                        spill.Add(new Slot(0, s, sign, 1, IsNeighborLine: true));
+                    }
+                }
+            }
+
+            foreach (LabelCandidate candidate in MaterializeBand(pool, spill))
+            {
+                yield return candidate;
+            }
+        }
+
+        foreach (LabelCandidate candidate in EnumerateRaisedRows(pool, FitAndChainEndRows, pool.PrimarySign))
+        {
+            yield return candidate;
+        }
+    }
+
+    private static IEnumerable<LabelCandidate> EnumerateChainEndCandidates(CandidatePool pool)
+    {
+        if (pool.Role.Directions == AlongDirection.Both)
+        {
+            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildBandSlots(0, new(1, 3), 1, pool.PrimarySign)))
+            {
+                yield return candidate;
+            }
+
+            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildBandSlots(0, new(4, LabelLayoutConfig.ChainEndMaxAlongSteps), 1, pool.PrimarySign)))
+            {
+                yield return candidate;
+            }
+        }
+        else
+        {
+            int outwardSign = pool.Role.Directions == AlongDirection.Negative ? -1 : 1;
+            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(0, new(1, 3), outwardSign)))
+            {
+                yield return candidate;
+            }
+
+            if (pool.Role.LineDirections != AlongDirection.None)
+            {
+                foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(0, new(1, LabelLayoutConfig.NeighborFitAlongSteps), -outwardSign, isNeighborLine: true)))
+                {
+                    yield return candidate;
+                }
+            }
+
+            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(0, new(4, LabelLayoutConfig.ChainEndMaxAlongSteps), outwardSign)))
+            {
+                yield return candidate;
+            }
+        }
+
+        // Raised rows at a chain end probe inward (toward chain center) first to keep leaders inside the chain span.
+        int raisedPrimarySign = pool.Role.Directions == AlongDirection.Both ? pool.PrimarySign : -(pool.Role.Directions == AlongDirection.Negative ? -1 : 1);
+        foreach (LabelCandidate candidate in EnumerateRaisedRows(pool, FitAndChainEndRows, raisedPrimarySign))
+        {
+            yield return candidate;
+        }
+    }
+
+    private static IEnumerable<LabelCandidate> EnumerateShortCandidates(CandidatePool pool)
+    {
+        if (pool.Role.LineDirections != AlongDirection.None)
+        {
+            var lineSlots = new List<Slot>();
+            foreach (int sign in EnumerateMatchingSigns(pool.Role.LineDirections, pool.PrimarySign, pool.SecondarySign))
+            {
+                for (int s = 1; s <= LabelLayoutConfig.NeighborFitAlongSteps; s++)
+                {
+                    lineSlots.Add(new Slot(0, s, sign, 1, IsNeighborLine: true));
+                }
+            }
+
+            foreach (LabelCandidate candidate in MaterializeBand(pool, lineSlots))
+            {
+                yield return candidate;
+            }
+        }
+
+        foreach (LabelCandidate candidate in EnumerateRaisedRows(pool, ShortRaisedRows, pool.PrimarySign))
+        {
+            yield return candidate;
+        }
+    }
+
+    private static IEnumerable<LabelCandidate> EnumerateRaisedRows(CandidatePool pool, RowSpec[] rows, int primarySign)
+    {
+        foreach (RowSpec row in rows)
+        {
+            int nearLast = Math.Min(LabelLayoutConfig.BandAlongSteps, row.MaxStep);
+            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildBandSlots(row.Row, new(1, nearLast), row.Side, primarySign)))
+            {
+                yield return candidate;
+            }
+
+            if (row.MaxStep > LabelLayoutConfig.BandAlongSteps)
+            {
+                foreach (LabelCandidate candidate in MaterializeBand(pool, BuildBandSlots(row.Row, new(LabelLayoutConfig.BandAlongSteps + 1, row.MaxStep), row.Side, primarySign)))
+                {
+                    yield return candidate;
+                }
+            }
+        }
+    }
+
+    private static List<Slot> BuildBandSlots(int row, StepRange steps, int side, int primarySign)
+    {
+        int secondarySign = -primarySign;
+        var slots = new List<Slot>((steps.Last - steps.First + 1) * 2);
+        for (int s = steps.First; s <= steps.Last; s++)
+        {
+            slots.Add(new Slot(row, s, primarySign, side));
+        }
+
+        for (int s = steps.First; s <= steps.Last; s++)
+        {
+            slots.Add(new Slot(row, s, secondarySign, side));
+        }
+
+        return slots;
+    }
+
+    private static List<Slot> BuildSingleSideSlots(int row, StepRange steps, int sign, bool isNeighborLine = false)
+    {
+        var slots = new List<Slot>(steps.Last - steps.First + 1);
+        for (int s = steps.First; s <= steps.Last; s++)
+        {
+            slots.Add(new Slot(row, s, sign, 1, IsNeighborLine: isNeighborLine));
+        }
+
+        return slots;
+    }
+
+    private static IEnumerable<int> EnumerateMatchingSigns(AlongDirection directions, int primarySign, int secondarySign)
+    {
+        AlongDirection primaryDir = primarySign < 0 ? AlongDirection.Negative : AlongDirection.Positive;
+        AlongDirection secondaryDir = secondarySign < 0 ? AlongDirection.Negative : AlongDirection.Positive;
+        if ((directions & primaryDir) != 0)
+        {
+            yield return primarySign;
+        }
+
+        if ((directions & secondaryDir) != 0)
+        {
+            yield return secondarySign;
+        }
+    }
+
+    private static IEnumerable<LabelCandidate> MaterializeBand(CandidatePool pool, List<Slot> band)
+    {
+        for (int i = 0; i < band.Count; i++)
+        {
+            Slot slot = band[i];
+            yield return GetOrCreate(pool, slot, CalculateSlotPosition(pool.Label, slot));
+        }
+    }
+
+    private static void AddSegmentEndSlot(List<Slot> slots, int sign, double room, bool firstFitted)
+    {
+        if (!firstFitted && room > LabelLayoutConfig.GeometryTolerance)
+        {
+            slots.Add(new Slot(0, 1, sign, 1, sign * room));
+        }
+    }
+
+    internal static LabelCandidate CreateDefaultCandidate(LayoutLabel label) =>
+        CreateCandidate(label, BuildTextKey(label), new CandidateGeometry(label.DefaultPosition, 0, 0, 1));
+
+    internal static bool FitsAlongSegment(LayoutLabel label, double shift, int step = 1) =>
         FitsAlongSegment((label.DefaultPosition - label.Origin).Dot(label.Along),
-            ((label.Length - label.Width) * 0.5) - (label.Height * LabelLayoutConfig.SegmentEndGapHeightFactor), shift);
+            ((label.Length - label.Width) * 0.5) - LabelLayoutConfig.CalculateFitSegmentEndGap(step), shift);
 
     private static bool FitsAlongSegment(double defaultAlong, double maxShift, double shift) =>
         Math.Abs(defaultAlong + shift) <= maxShift + LabelLayoutConfig.GeometryTolerance;
 
     internal static LabelCandidate RebaseCandidate(LayoutLabel label, LabelCandidate candidate, LabelPoint position) =>
-        CreateCandidate(label, BuildTextKey(label), position, candidate.Row, candidate.Step, candidate.Side,
-            outOfRoom: GetOutOfRoomPenalty(label, position), reach: candidate.Reach, candidateKey: candidate.CandidateKey) with
+        CreateCandidate(label, BuildTextKey(label), new CandidateGeometry(position, candidate.Row, candidate.Step, candidate.Side, Reach: candidate.Reach, CandidateKey: candidate.CandidateKey)) with
         {
             AgainstPreferred = candidate.AgainstPreferred,
-            IsLineFallback = candidate.IsLineFallback,
-            IsPrimaryLine = candidate.IsPrimaryLine,
-            DirectionOverRoom = candidate.DirectionOverRoom,
+            IsNeighborLine = candidate.IsNeighborLine,
+            PreferenceRank = candidate.PreferenceRank,
         };
 
     internal static LabelCandidate CreateColumnCandidate(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
@@ -154,16 +307,7 @@ internal static class LabelCandidates
             + (label.Along * shift)
             + (label.Normal * (locked.Side * LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch)));
         int sign = shift < -LabelLayoutConfig.GeometryTolerance ? -1 : Math.Abs(shift) <= LabelLayoutConfig.GeometryTolerance ? 0 : 1;
-        return CreateCandidate(
-            label,
-            BuildTextKey(label),
-            position,
-            row,
-            locked.Step,
-            locked.Side,
-            sign,
-            AlongDirection.None,
-            GetOutOfRoomPenalty(label, position));
+        return CreateCandidate(label, BuildTextKey(label), new CandidateGeometry(position, row, locked.Step, locked.Side, sign));
     }
 
     internal static IEnumerable<LabelCandidate> EnumerateHerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
@@ -184,168 +328,32 @@ internal static class LabelCandidates
 
     internal static int ComparePreference(LabelCandidate left, LabelCandidate right)
     {
-        SlotScore l = CalculatePreference(left), r = CalculatePreference(right);
-        int prefer = l.CompareTo(r);
-        return prefer != 0 ? prefer : string.CompareOrdinal(l.Key, r.Key);
-    }
-
-    private static SlotScore CalculatePreference(LabelCandidate candidate) =>
-        SlotScore.Create(candidate.Side, candidate.Row, candidate.Step, candidate.Reach, candidate.AgainstPreferred, candidate.OutOfRoom, candidate.DistanceFromDefault, candidate.LeaderLength, candidate.AlongShift, candidate.CandidateKey, candidate.IsLineFallback, candidate.IsPrimaryLine, directionOverRoom: candidate.DirectionOverRoom);
-
-    private static void CollectCandidateSlots(List<Slot> slots, LayoutLabel label, LabelRole role)
-    {
-        if (role.Kind == LabelKind.Fit)
-        {
-            slots.Add(new Slot(0, 0, 0, 1));
-            double endGap = label.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
-            double maxShift = ((label.Length - label.Width) * 0.5) - endGap;
-            double defaultAlong = (label.DefaultPosition - label.Origin).Dot(label.Along);
-            int lastNegative = 0, lastPositive = 0;
-            for (int step = 1; step <= LabelLayoutConfig.MaxAlongSteps; step++)
-            {
-                double shift = LabelLayoutConfig.CalculateAlongOffset(step, label.Width, label.AlongPitch);
-                if (FitsAlongSegment(defaultAlong, maxShift, -shift))
-                {
-                    slots.Add(new Slot(0, step, -1, 1));
-                    lastNegative = step;
-                }
-                if (FitsAlongSegment(defaultAlong, maxShift, shift))
-                {
-                    slots.Add(new Slot(0, step, 1, 1));
-                    lastPositive = step;
-                }
-            }
-
-            // The first fixed step can overshoot a short segment: slide to its end before leaving the line.
-            AddSegmentEndSlot(slots, label, -1, maxShift + defaultAlong, lastNegative);
-            AddSegmentEndSlot(slots, label, 1, maxShift - defaultAlong, lastPositive);
-
-            AddRaisedSlots(slots, AlongDirection.Both, 1);
-            AddRaisedSlots(slots, AlongDirection.Both, -1);
-            return;
-        }
-
-        if (role.GroupEdge)
-        {
-            CollectEdgeSlots(slots, role);
-            return;
-        }
-
-        AddRowSlots(slots, role.LineDirections, 0, LabelLayoutConfig.MaxAlongSteps, 1);
-        AddRaisedSlots(slots, AlongDirection.Both, 1);
-        AddRaisedSlots(slots, AlongDirection.Both, -1);
-    }
-
-    private static AlongDirection Reverse(AlongDirection direction) => direction switch
-    {
-        AlongDirection.Positive => AlongDirection.Negative,
-        AlongDirection.Negative => AlongDirection.Positive,
-        _ => AlongDirection.None,
-    };
-
-    private static void AddSegmentEndSlot(List<Slot> slots, LayoutLabel label, int sign, double room, int lastStep)
-    {
-        // Only when not even the first step fits: more line slots on every Fit would reorder the whole MRV pass.
-        if (lastStep == 0 && room > LabelLayoutConfig.GeometryTolerance)
-        {
-            slots.Add(new Slot(0, 1, sign, 1, sign * room));
-        }
+        int order = left.PreferenceRank.CompareTo(right.PreferenceRank);
+        return order != 0 ? order : string.CompareOrdinal(left.CandidateKey, right.CandidateKey);
     }
 
     private static double GetSlotAlong(LayoutLabel label, Slot slot) =>
         double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Width, label.AlongPitch) : slot.Along;
 
-    private static void CollectEdgeSlots(List<Slot> slots, LabelRole role)
+    private static LabelCandidate GetOrCreate(CandidatePool pool, Slot slot, LabelPoint position)
     {
-        AlongDirection outward = role.Preferred;
-        if (role.LineDirections != AlongDirection.None)
-        {
-            AddRowSlots(slots, outward, 1, LabelLayoutConfig.EdgeAlongSteps, 1);
-            AddRowSlots(slots, role.LineDirections, 0, LabelLayoutConfig.EdgeLineSteps, 1);
-            // Обратное направление того же ряда ближе, чем ряд 2 и выше (их строит колонка/ёлочка).
-            AddRowSlots(slots, Reverse(outward), 1, LabelLayoutConfig.EdgeAlongSteps, 1);
-            return;
-        }
-
-        int near = LabelLayoutConfig.EdgeNearRows;
-        foreach ((int first, int last) in new[] { (1, near), (near + 1, LabelLayoutConfig.MaxRows) })
-        {
-            foreach (int side in new[] { 1, -1 })
-            {
-                for (int row = first; row <= last; row++)
-                {
-                    AddRowSlots(slots, outward, row, LabelLayoutConfig.EdgeAlongSteps, side);
-                    // Closeness first: the reverse direction of the same row comes before the next row.
-                    AddRowSlots(slots, Reverse(outward), row, LabelLayoutConfig.EdgeAlongSteps, side);
-                }
-            }
-        }
-    }
-
-    private static void AddRaisedSlots(List<Slot> slots, AlongDirection directions, int side)
-    {
-        for (int row = 1; row <= LabelLayoutConfig.MaxStandaloneRows; row++)
-        {
-            AddRowSlots(slots, directions, row, LabelLayoutConfig.MaxAlongSteps, side);
-        }
-    }
-
-    private static void AddRowSlots(List<Slot> slots, AlongDirection directions, int row, int maxStep, int side)
-    {
-        for (int step = 1; step <= maxStep; step++)
-        {
-            if ((directions & AlongDirection.Negative) != 0)
-            {
-                slots.Add(new Slot(row, step, -1, side));
-            }
-
-            if ((directions & AlongDirection.Positive) != 0)
-            {
-                slots.Add(new Slot(row, step, 1, side));
-            }
-        }
-    }
-
-    private static LabelCandidate GetOrCreate(LayoutLabel label, string textKey, Slot slot, Dictionary<LabelSlotKey, LabelCandidate>? created, AlongDirection preferred, double reach, bool isLineFallback, bool isPrimaryLine, bool directionOverRoom, LabelPoint position, int outOfRoom)
-    {
+        LayoutLabel label = pool.Label;
         var key = new LabelSlotKey(slot.Side, slot.Row, slot.Step, RoundPreference((position - label.DefaultPosition).Dot(label.Along)));
-        if (created != null && created.TryGetValue(key, out LabelCandidate? cached))
+        if (pool.Created != null && pool.Created.TryGetValue(key, out LabelCandidate? cached))
         {
+            pool.Rank++;
             return cached;
         }
 
-        LabelCandidate candidate = CreateCandidate(label, textKey, position, slot.Row, slot.Step, slot.Side, slot.Sign, preferred, outOfRoom, reach, BuildCandidateKey(key)) with { IsLineFallback = isLineFallback, IsPrimaryLine = isPrimaryLine, DirectionOverRoom = label.HasRoomAlong || directionOverRoom };
-        created?.Add(key, candidate);
+        double reach = CalculateReachFromOrigin(label, (position - label.Origin).Dot(label.Along), slot.Row);
+        var spec = new CandidateGeometry(position, slot.Row, slot.Step, slot.Side, slot.Sign, pool.Preferred, reach, BuildCandidateKey(key));
+        LabelCandidate candidate = CreateCandidate(label, pool.TextKey, spec) with
+        {
+            IsNeighborLine = slot.IsNeighborLine,
+            PreferenceRank = pool.Rank++,
+        };
+        pool.Created?.Add(key, candidate);
         return candidate;
-    }
-
-    private static SlotScore CalculatePreference(LayoutLabel label, Slot slot, AlongDirection preferred, LabelRole role, LabelPoint position, int outOfRoom)
-    {
-        double alongShift = GetSlotAlong(label, slot);
-        double rowShift = slot.Side * LabelLayoutConfig.CalculateRowOffset(slot.Row, label.Height, label.RowPitch);
-        double offset = Math.Abs(rowShift);
-        LabelPoint defaultOffset = label.DefaultPosition - label.Origin;
-        var fromOrigin = new LabelPoint(RoundPreference(defaultOffset.X), RoundPreference(defaultOffset.Y))
-            + (label.Along * alongShift) + (label.Normal * rowShift);
-        bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
-        // Ранжирование слотов идёт по шкале 1.25·H, не по W: иначе широкие подписи раньше уходят в ряды.
-        double rankAlong = double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateRowOffset(slot.Step, label.Height, label.AlongPitch) : slot.Along;
-        double rankFromOrigin = (new LabelPoint(RoundPreference(defaultOffset.X), RoundPreference(defaultOffset.Y)) + (label.Along * rankAlong)).Dot(label.Along);
-        return SlotScore.Create(
-            slot.Side,
-            slot.Row,
-            slot.Step,
-            CalculateReachFromOrigin(label, rankFromOrigin, slot.Row),
-            GetDirectionPenalty(slot.Sign, preferred),
-            outOfRoom,
-            LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch),
-            moved ? CalculateLeaderLength(label, fromOrigin) : 0,
-            alongShift,
-            null,
-            role.Kind == LabelKind.RowShort && slot.Row == 0,
-            role.Kind == LabelKind.LineShort && role.LineDirections == role.Directions && slot.Row == 0,
-            role.DirectionFirst,
-            label.HasRoomAlong || role.DirectionOverRoom);
     }
 
     private static double CalculateReachFromOrigin(LayoutLabel label, double along, int row)
@@ -356,16 +364,6 @@ internal static class LabelCandidates
         }
 
         return Math.Round(Math.Sqrt((along * along) + Math.Pow(LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch), 2)) / label.RowPitch, 6);
-    }
-
-    private static int GetOutOfRoomPenalty(LayoutLabel label, LabelPoint position)
-    {
-        if (label.StaysInRoom is not { } stays)
-        {
-            return 0;
-        }
-
-        return stays(GetFrameCenter(label, position)) ? 0 : 1;
     }
 
     private static LabelPoint GetFrameCenter(LayoutLabel label, LabelPoint position) =>
@@ -384,14 +382,11 @@ internal static class LabelCandidates
     private static string BuildCandidateKey(int side, int row, int step, double alongShift) =>
         BuildCandidateKey(new LabelSlotKey(side, row, step, RoundPreference(alongShift)));
 
-    private static string BuildCandidateKey(LabelSlotKey key)
-    {
-        return $"{key.Side}:{key.Row}:{key.Step}:{key.AlongShift.ToString("G17", CultureInfo.InvariantCulture)}";
-    }
+    private static string BuildCandidateKey(LabelSlotKey key) =>
+        $"{key.Side}:{key.Row}:{key.Step}:{key.AlongShift.ToString("G17", CultureInfo.InvariantCulture)}";
 
     private static double RoundPreference(double value)
     {
-        // World-coordinate cancellation below GeometryTolerance must not reorder symmetric slots or change their identity.
         double rounded = Math.Round(value, 9);
         return rounded == 0 ? 0 : rounded;
     }
@@ -413,24 +408,18 @@ internal static class LabelCandidates
         end = leftNearer ? right : left;
     }
 
-    private static double CalculateLeaderLength(LayoutLabel label, LabelPoint fromOrigin)
+    private static LabelCandidate CreateCandidate(LayoutLabel label, string textKey, CandidateGeometry spec)
     {
-        LabelPoint halfWidth = label.Along * (label.Width * 0.5);
-        return Math.Min((fromOrigin - halfWidth).Length, (fromOrigin + halfWidth).Length) + label.Width;
-    }
-
-    private static LabelCandidate CreateCandidate(LayoutLabel label, string textKey, LabelPoint position, int row, int step, int side, int sign = 0, AlongDirection preferred = AlongDirection.None, int outOfRoom = 0, double? reach = null, string? candidateKey = null)
-    {
-        CalculateLeaderShelf(label, position, out LabelPoint elbow, out LabelPoint end);
-        var center = GetFrameCenter(label, position);
+        CalculateLeaderShelf(label, spec.Position, out LabelPoint elbow, out LabelPoint end);
+        var center = GetFrameCenter(label, spec.Position);
         var frame = new LabelQuad(center, label.Along, label.Width / 2, label.Height / 2);
-        var displacement = position - label.DefaultPosition;
+        var displacement = spec.Position - label.DefaultPosition;
         var alongShift = RoundPreference(displacement.Dot(label.Along));
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
-        string key = candidateKey ?? BuildCandidateKey(side, row, step, alongShift);
+        string key = spec.CandidateKey ?? BuildCandidateKey(spec.Side, spec.Row, spec.Step, alongShift);
         double distance = LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch);
-        return new LabelCandidate(position, frame, label.Origin, elbow, end, moved, alongShift, row, step, side, textKey, key, DistanceFromDefault: distance, AgainstPreferred: GetDirectionPenalty(sign, preferred), OutOfRoom: outOfRoom, Reach: reach ?? CalculateReachFromOrigin(label, (position - label.Origin).Dot(label.Along), row)) { DirectionOverRoom = label.HasRoomAlong };
+        return new LabelCandidate(spec.Position, frame, label.Origin, elbow, end, moved, alongShift, spec.Row, spec.Step, spec.Side, textKey, key, DistanceFromDefault: distance, AgainstPreferred: GetDirectionPenalty(spec.Sign, spec.Preferred), Reach: spec.Reach ?? CalculateReachFromOrigin(label, (spec.Position - label.Origin).Dot(label.Along), spec.Row));
     }
 
     internal static string BuildTextKey(LayoutLabel label)

@@ -14,8 +14,7 @@ public sealed class PlanGridRemovalTests
         WitnessFact auxiliary = Face(0, 1) with { Weight = BoundaryWeight.Auxiliary };
         WitnessFact invisible = Face(100, 2) with { Weight = BoundaryWeight.Invisible };
         PlanEvaluation.Chain chain = WithObstacle(Prepare(1, auxiliary, invisible, Face(2000, 3)), new XyBox(-5, -0.01, 2, 0.01));
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        PlanGridRemoval.Result result = PlanGridRemoval.Run([chain], preparation.Forecast,
+        PlanGridRemoval.Result result = PlanGridRemoval.Run([chain], TextLayoutPreparation<string>.Forecast,
             (_, kept, current) => kept.Contains(1) ? Retain(chain, kept) : null);
 
         Assert.Equal(chain.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
@@ -115,8 +114,7 @@ public sealed class PlanGridRemovalTests
     public void InternalGridIsRemovedWhenWholeViewPerpendicularMovementImproves()
     {
         PlanEvaluation.Chain chain = Prepare(1, Face(0, 1), Face(700, 2), Face(730, 3, grid: true), Face(1430, 4));
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        PlanGridRemoval.Result result = PlanGridRemoval.Run([chain], preparation.Forecast, (i, kept, current) => Retain(chain, kept));
+        PlanGridRemoval.Result result = PlanGridRemoval.Run([chain], TextLayoutPreparation<string>.Forecast, (i, kept, current) => Retain(chain, kept));
 
         Assert.Equal([1L, 2L, 4L], result.Chains[0].Fact.Witnesses.Select(w => w.HostId));
         Assert.Contains(new PlanMeasure(true, 2, 700, 4, 1430), PlanCoverage.CollectMeasuredPairs(result.Required));
@@ -162,8 +160,7 @@ public sealed class PlanGridRemovalTests
     public void WorseWholeViewLayoutRejectsRemovalAndPreservesBaseline()
     {
         PlanEvaluation.Chain chain = Prepare(1, Face(0, 1), Face(700, 2), Face(730, 3, grid: true), Face(1430, 4));
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        PlanGridRemoval.Result result = PlanGridRemoval.Run([chain], preparation.Forecast,
+        PlanGridRemoval.Result result = PlanGridRemoval.Run([chain], TextLayoutPreparation<string>.Forecast,
             (_, kept, current) => WithObstacle(Retain(chain, kept), new XyBox(-100, -100, 100, 100)));
         Assert.Equal(chain.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
         Assert.Equal(chain.Fact.Witnesses, result.Required[0].Witnesses);
@@ -178,8 +175,7 @@ public sealed class PlanGridRemovalTests
         PlanEvaluation.Chain second = Prepare(2, Face(0, 10), Face(730, 3, grid: true), Face(4000, 11));
         second = second with { Fact = second.Fact with { PerpMm = 10000 }, AxesMm = [10000] };
         PlanEvaluation.Chain[] chains = [first, second];
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        PlanGridRemoval.Result result = PlanGridRemoval.Run(chains, preparation.Forecast, (i, kept, current) => Retain(chains[i], kept));
+        PlanGridRemoval.Result result = PlanGridRemoval.Run(chains, TextLayoutPreparation<string>.Forecast, (i, kept, current) => Retain(chains[i], kept));
         Assert.DoesNotContain(result.Required[0].Witnesses, w => w.Host == WitnessHost.Grid);
         Assert.Contains(result.Required[1].Witnesses, w => w.Host == WitnessHost.Grid);
         ChainFact changed = result.Required[1] with { Witnesses = [.. result.Required[1].Witnesses.Where(w => w.Host != WitnessHost.Grid)] };
@@ -198,8 +194,7 @@ public sealed class PlanGridRemovalTests
         second = second with { Fact = second.Fact with { PerpMm = 10000 }, AxesMm = [10000] };
         PlanGridRemoval.Result Evaluate(PlanEvaluation.Chain[] chains)
         {
-            var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-            return PlanGridRemoval.Run(chains, preparation.Forecast, (i, kept, current) => Retain(chains[i], kept));
+                return PlanGridRemoval.Run(chains, TextLayoutPreparation<string>.Forecast, (i, kept, current) => Retain(chains[i], kept));
         }
         PlanGridRemoval.Result normal = Evaluate([first, second]);
         PlanGridRemoval.Result reverse = Evaluate([second, first]);
@@ -216,8 +211,7 @@ public sealed class PlanGridRemovalTests
         PlanEvaluation.Chain first = Prepare(1, Face(0, 1), Face(700, 2), Face(730, 3, grid: true), Face(1430, 4));
         PlanEvaluation.Chain second = Prepare(2, Face(0, 1), Face(700, 2), Face(1430, 4));
         second = second with { Fact = second.Fact with { PerpMm = 1000 }, AxesMm = [1000] };
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        PlanGridRemoval.Result result = PlanGridRemoval.Run([first, second], preparation.Forecast,
+        PlanGridRemoval.Result result = PlanGridRemoval.Run([first, second], TextLayoutPreparation<string>.Forecast,
             (_, kept, current) => first with { Fact = first.Fact with { Witnesses = [first.Fact.Witnesses[0]] } });
         Assert.Equal(first.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
         Assert.Equal(first.Fact.Witnesses, result.Required[0].Witnesses);
@@ -254,17 +248,15 @@ public sealed class PlanGridRemovalTests
             AxesMm = [10000],
         };
         PlanEvaluation.Chain[] chains = [higherScore, lowerScore];
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
 
-        PlanGridRemoval.Result result = PlanGridRemoval.Run(chains, preparation.Forecast, (i, kept, current) => Retain(chains[i], kept));
+        PlanGridRemoval.Result result = PlanGridRemoval.Run(chains, TextLayoutPreparation<string>.Forecast, (i, kept, current) => Retain(chains[i], kept));
 
         Assert.All(result.Chains, chain => Assert.DoesNotContain(chain.Fact.Witnesses, w => w.Host == WitnessHost.Grid));
         Assert.Equal(0, result.PerpendicularMm);
     }
     private static PlanGridRemoval.Result Run(PlanEvaluation.Chain chain)
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        return PlanGridRemoval.Run([chain], preparation.Forecast, (_, kept, current) => Retain(chain, kept));
+        return PlanGridRemoval.Run([chain], TextLayoutPreparation<string>.Forecast, (_, kept, current) => Retain(chain, kept));
     }
 
     private static PlanEvaluation.Chain WithObstacle(PlanEvaluation.Chain chain, XyBox box)

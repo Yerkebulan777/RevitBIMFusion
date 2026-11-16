@@ -18,7 +18,9 @@ internal static partial class LabelBatchLayout
             }
 
             int blocker = FindPlacedBlocker(batch, candidate, placed);
-            if (blocker < 0 || batch.Placements[blocker] is null || HasPlacedDependents(batch, blocker)
+            if (blocker < 0 || batch.Placements[blocker] is null
+                || (int)batch.Roles[blocker].Kind < (int)batch.Roles[i].Kind
+                || HasPlacedDependents(batch, blocker)
                 || FindPlacedBlocker(batch, candidate, placed, blocker) >= 0)
             {
                 continue;
@@ -52,7 +54,8 @@ internal static partial class LabelBatchLayout
             bool valid = HasNeighborGap(batch, i, move.Candidate);
             for (int j = 0; valid && j < batch.Labels.Count; j++)
             {
-                if (batch.Roles[j].LineNeighborIndex == move.Blocker && batch.Placements[j] is { } neighbor)
+                if ((batch.Roles[j].NegativeLineNeighborIndex == move.Blocker || batch.Roles[j].PositiveLineNeighborIndex == move.Blocker)
+                    && batch.Placements[j] is { } neighbor)
                 {
                     valid = HasNeighborGap(batch, j, neighbor);
                 }
@@ -124,7 +127,6 @@ internal static partial class LabelBatchLayout
 
             if ((group != 0 && batch.Roles[j].StackGroupId == group)
                 || batch.Roles[i].GroupPartnerIndex == j
-                || (batch.EdgeAnchors.TryGetValue(j, out int[]? anchors) && anchors.Contains(i))
                 || (batch.StackAnchors.TryGetValue(j, out List<int>? stackFollowers) && stackFollowers.Contains(i)))
             {
                 return true;
@@ -142,7 +144,7 @@ internal static partial class LabelBatchLayout
             || column.Locked.Row < 1
             || column.MaxRow != column.Locked.Row
             || column.MaxRow >= LabelLayoutConfig.MaxRows
-            || EnumerateColumnCandidates(batch, i).Any(candidate => IsCandidateFree(batch, i, candidate, placed)))
+            || EnumeratePlacementCandidates(batch, i, cache: false).Any(candidate => IsCandidateFree(batch, i, candidate, placed)))
         {
             return false;
         }
@@ -150,14 +152,15 @@ internal static partial class LabelBatchLayout
         int j = column.LockedIndex;
         LabelCandidate old = column.Locked;
         placed.Remove(j);
-        foreach (LabelCandidate near in CanSwapNearColumn(batch.Labels[i], old))
+        foreach (LabelCandidate near in LabelCandidates.EnumerateHerringboneCandidates(batch.Labels[i], old, old.Row))
         {
             LabelCandidate far = LabelCandidates.CreateColumnCandidate(batch.Labels[j], near, old.Row + 1);
-            if (near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom || !IsCandidateFree(batch, i, near, placed))
+            if (Math.Abs(near.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+                || Math.Abs(far.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+                || !IsCandidateFree(batch, i, near, placed))
             {
-                bool room = near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom;
-                int blocker = room || !IsObstacleClear(batch, i, near) ? -1 : FindPlacedBlocker(batch, near, placed);
-                (batch.Traces[i].SwapRejected ??= []).Add((near, blocker, false, room));
+                int blocker = !IsObstacleClear(batch, i, near) ? -1 : FindPlacedBlocker(batch, near, placed);
+                (batch.Traces[i].SwapRejected ??= []).Add((near, blocker, false));
                 continue;
             }
 
@@ -166,7 +169,7 @@ internal static partial class LabelBatchLayout
             if (!IsCandidateFree(batch, j, far, placed))
             {
                 int blocker = !IsObstacleClear(batch, j, far) ? -1 : FindPlacedBlocker(batch, far, placed);
-                (batch.Traces[i].SwapRejected ??= []).Add((far, blocker, true, false));
+                (batch.Traces[i].SwapRejected ??= []).Add((far, blocker, true));
             }
             else
             {
@@ -200,6 +203,11 @@ internal static partial class LabelBatchLayout
         LayoutLabel label = batch.Labels[i];
         foreach (int n in neighbors)
         {
+            if ((int)batch.Roles[n].Kind < (int)batch.Roles[i].Kind)
+            {
+                continue;
+            }
+
             int toward = batch.Labels[n].Sequence > label.Sequence ? -1 : 1;
             if (batch.Placements[n] is not { Row: > 0 } old
                 || old.Row >= LabelLayoutConfig.MaxRows
@@ -210,20 +218,19 @@ internal static partial class LabelBatchLayout
             }
 
             double shift = (old.Position - label.DefaultPosition).Dot(label.Along);
-            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongShift(old.Row, label.Width, label.Height) + LabelLayoutConfig.GeometryTolerance)
+            if (Math.Abs(shift) > LabelLayoutConfig.StackMaxAlongDistance(label.Height) + LabelLayoutConfig.GeometryTolerance)
             {
                 continue;
             }
 
             LayoutLabel other = batch.Labels[n];
             placed.Remove(n);
-            IEnumerable<LabelCandidate> nearSlots = LabelLayoutConfig.UsesHerringbone(label.CharCount)
-                ? LabelCandidates.EnumerateHerringboneCandidates(label, old, old.Row, shift)
-                : [LabelCandidates.CreateColumnCandidate(label, old, old.Row, shift)];
-            foreach (LabelCandidate near in nearSlots)
+            foreach (LabelCandidate near in LabelCandidates.EnumerateHerringboneCandidates(label, old, old.Row, shift))
             {
                 LabelCandidate far = LabelCandidates.CreateColumnCandidate(other, near, old.Row + 1, (near.Position - other.DefaultPosition).Dot(other.Along));
-                if (near.OutOfRoom > old.OutOfRoom || far.OutOfRoom > old.OutOfRoom || !IsCandidateFree(batch, i, near, placed))
+                if (Math.Abs(near.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+                    || Math.Abs(far.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+                    || !IsCandidateFree(batch, i, near, placed))
                 {
                     continue;
                 }
@@ -255,9 +262,4 @@ internal static partial class LabelBatchLayout
 
         return false;
     }
-
-    private static IEnumerable<LabelCandidate> CanSwapNearColumn(LayoutLabel label, LabelCandidate locked) =>
-        LabelLayoutConfig.UsesHerringbone(label.CharCount)
-            ? LabelCandidates.EnumerateHerringboneCandidates(label, locked, locked.Row)
-            : [LabelCandidates.CreateColumnCandidate(label, locked, locked.Row)];
 }

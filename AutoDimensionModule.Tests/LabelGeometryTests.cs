@@ -159,11 +159,11 @@ public sealed class LabelGeometryTests
         var fact = new ConflictReport([], new Dictionary<string, string>(), ["#48@3412", "#468@100", "#9@1"], [stayed, blocker, far], [false, true, false], [[wall, away], [], []], inputs, [factTrace, new LabelTrace { Rank = 0 }, null]);
 
         Assert.Equal(
-            ["#48@3412 row 0 step 3 side 1 along 0: fact labels #468@100; obstacles wall ElementId=5; fact reject in this slot: label #468@100 (rank 0, result row 0 step 0 side 1 along 0); rank forecast 1, fact 2; in room forecast yes, fact yes"],
+            ["#48@3412 row 0 step 3 side 1 along 0: fact labels #468@100; obstacles wall ElementId=5; fact reject in this slot: label #468@100 (rank 0, result row 0 step 0 side 1 along 0); rank forecast 1, fact 2"],
             LabelGeometry.FindLabelsPlacedOnlyInForecast(forecast, fact));
         (int count, string[] lines) = LabelGeometry.DescribeInputDifferences(forecast, fact, max: 5);
         Assert.Equal(1, count);
-        Assert.Equal(["#48@3412: forecast rank 1, role Fit along=None on line None, room any, obstacles 0; fact rank 2, role Fit along=None on line None, room any, obstacles 2"], lines);
+        Assert.Equal(["#48@3412: forecast rank 1, role FitLong along=None on line None, obstacles 0; fact rank 2, role FitLong along=None on line None, obstacles 2"], lines);
     }
 
     [Fact]

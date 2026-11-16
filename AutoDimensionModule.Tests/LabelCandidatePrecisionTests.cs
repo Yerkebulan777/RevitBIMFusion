@@ -6,16 +6,18 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelCandidatePrecisionTests
 {
     [Theory]
-    [InlineData("Fit", 0)]
-    [InlineData("Fit", 45)]
+    [InlineData("FitLong", 0)]
+    [InlineData("FitLong", 45)]
+    [InlineData("FitMedium", 0)]
     [InlineData("RowShort", 0)]
     [InlineData("RowShort", 45)]
-    [InlineData("LineShort", 0)]
-    [InlineData("LineShort", 90)]
+    [InlineData("ChainEndShort", 0)]
+    [InlineData("ChainEndShort", 90)]
+    [InlineData("IsolatedShort", 0)]
     public void TranslationPreservesSemanticCandidateOrder(string kind, double angle)
     {
         LayoutLabel label = Label(angle);
-        var role = new LabelRole(Enum.Parse<LabelKind>(kind), kind == "LineShort" ? AlongDirection.Both : AlongDirection.None);
+        var role = new LabelRole(Enum.Parse<LabelKind>(kind), kind == "ChainEndShort" ? AlongDirection.Both : AlongDirection.None);
         var expected = SemanticOrder(label, role);
         for (int i = 0; i < 200; i++)
         {

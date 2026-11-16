@@ -363,7 +363,7 @@ internal static class PlanWallAxes
     internal static bool HasObstacleAhead(RoomLineCornerJoin.AxisSpan line, Axis obstacle, bool crossWalls)
         => TryAppendDepthSegments(line, obstacle, crossWalls, boundary: null);
 
-    internal static bool HasPlacementClearance(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
+    internal static bool HasPlacementClearance(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double minClearanceMm = 1000)
     {
         foreach (Axis obstacle in ShiftObstacles(line, walls, dimensionLines))
         {
@@ -383,7 +383,7 @@ internal static class PlanWallAxes
             double slope = (v2 - v1) / (u2 - u1);
             double near = Math.Min(v1 + slope * (start - u1), v1 + slope * (finish - u1));
             double far = Math.Max(v1 + slope * (start - u1), v1 + slope * (finish - u1));
-            if (far >= -1e-9 && near < UnitManager.MmToFoot(1000) - 1e-9)
+            if (far >= -1e-9 && near < UnitManager.MmToFoot(minClearanceMm) - 1e-9)
             {
                 return false;
             }

@@ -11,7 +11,7 @@ public class LabelBatchLayoutTests
     public void FitPoolIsStaffThenAlongWithinSegmentThenRaisedRows()
     {
         var label = Label(0, 0, 0, 10);
-        var candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        var candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.FitLong, AlongDirection.None));
         Assert.Equal(LabelCandidates.CreateDefaultCandidate(label), candidates[0]);
         Assert.False(candidates[0].HasLeader);
         double maxShift = label.Length * 0.5;

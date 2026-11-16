@@ -32,44 +32,46 @@ internal static class LabelLayoutConfig
     internal const double SegmentEndSlidePrecisionHeightFactor = 0.1;
     internal const double RowPitchHeightFactor = 1.5;
 
-    internal const double DenseSpacingWidthFactor = 0.5;
-
     internal const double DimensionLineHalfThicknessMm = 1.0;
-
-    internal const int DenseCharCount = 2;
-
-    internal const int HerringboneMinCharCount = 3;
-
-    internal static bool UsesHerringbone(int charCount) => charCount >= HerringboneMinCharCount;
 
     internal const double ReferenceTopPadFactor = 0.05;
     internal const double ReferenceBottomPadFactor = 0.15;
     internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceBottomPadFactor;
-
-    internal const double RoomProbeMm = 150;
 
     internal const double GeometryTolerance = 1e-9;
     internal const double SpatialCellHeightFactor = 8;
     internal const double ApplyTolerance = 1e-4;
 
     internal static double SameValueTolerance => UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
-    internal const double StackAlongShiftHeightFactor = 5;
-    // Порог сдвига вдоль для столбика: (W + 5H)·ряд (ряд 1 — W + 5H, ряд 2 — 2·(W + 5H) и т.д.).
-    internal static double StackMaxAlongShift(int row, double width, double height) => (width + (StackAlongShiftHeightFactor * height)) * Math.Max(1, row);
+    internal const double FitNearAlongEndGapMm = 50.0;
+    internal const double FitMidAlongEndGapMm = 100.0;
+    internal const double FitFarAlongEndGapMm = 150.0;
+    internal const int FitNearAlongSteps = 5;
+    internal const int FitMidAlongSteps = 7;
+    internal const int FitMaxAlongSteps = 9;
+    internal const int ChainEndMaxAlongSteps = 7;
+    internal const int NeighborFitAlongSteps = 3;
+    internal const int BandAlongSteps = 3;
+    internal const int FarRowMaxAlongSteps = 3;
+
+    internal const double StackAlongMaxHeightFactor = 3.0;
+    internal static double StackMaxAlongDistance(double height) => StackAlongMaxHeightFactor * height;
+
+    internal static double CalculateFitSegmentEndGap(int step)
+    {
+        double gapMm = step <= FitNearAlongSteps ? FitNearAlongEndGapMm
+            : step <= FitMidAlongSteps ? FitMidAlongEndGapMm
+            : FitFarAlongEndGapMm;
+        return UnitManager.MmToFoot(gapMm);
+    }
+
     internal static bool IsLineNeighbor(double length) => Math.Round(UnitManager.FootToMm(length)) >= DimensionThresholds.TextLineMinNeighborLengthMm;
 
     internal static double CalculateSpatialCellSize(double labelHeight) => labelHeight * SpatialCellHeightFactor;
 
     internal const int MaxAlongSteps = 5;
-    // Предел рядов столбика, ёлочки, TryBeside и мест края группы (CollectEdgeSlots).
     internal const int MaxRows = 5;
-    // Предел рядов самостоятельного места (AddRaisedSlots); первая подпись столбика тоже выбирается в нём.
     internal const int MaxStandaloneRows = 3;
-
-    internal const int EdgeAlongSteps = 5;
-    // Только порядок перебора рядов края группы (ближние 1…3, затем дальние), не предел.
-    internal const int EdgeNearRows = 3;
-    internal const int EdgeLineSteps = 3;
 
     internal static double CalculateDefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 
@@ -150,47 +152,5 @@ internal static class LabelChainKeys
             last.X.ToString("G17", CultureInfo.InvariantCulture),
             last.Y.ToString("G17", CultureInfo.InvariantCulture),
             order.Count.ToString(CultureInfo.InvariantCulture));
-    }
-}
-
-internal static class LabelRoomAlongProbe
-{
-    internal const int MaxAlongProbeMultiples = 5;
-
-    internal static bool IsRoomNearby(IReadOnlyList<bool> inRoomBySegment, IReadOnlyList<int> order, int sequence) =>
-        inRoomBySegment[order[sequence]]
-        || (sequence > 0 && inRoomBySegment[order[sequence - 1]])
-        || (sequence + 1 < order.Count && inRoomBySegment[order[sequence + 1]]);
-
-    internal static (T? Home, AlongDirection Along) FindNearestRoom<T>(
-        LabelPoint center,
-        LabelPoint along,
-        double stepFt,
-        double maxFt,
-        Func<LabelPoint, T?> atPoint)
-        where T : class
-    {
-        if (!(stepFt > 0))
-        {
-            return (null, AlongDirection.None);
-        }
-
-        maxFt = Math.Max(maxFt, stepFt);
-        for (double dist = stepFt; dist <= maxFt + LabelLayoutConfig.GeometryTolerance; dist += stepFt)
-        {
-            T? negative = atPoint(center - (along * dist));
-            if (negative is not null)
-            {
-                return (negative, AlongDirection.Negative);
-            }
-
-            T? positive = atPoint(center + (along * dist));
-            if (positive is not null)
-            {
-                return (positive, AlongDirection.Positive);
-            }
-        }
-
-        return (null, AlongDirection.None);
     }
 }

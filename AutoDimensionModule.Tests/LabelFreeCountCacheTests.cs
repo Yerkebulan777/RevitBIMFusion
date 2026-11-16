@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
 {
     [Fact]
-    public void CandidateCacheRechecksChangedObstaclesAndRoomRules()
+    public void CandidateCacheRechecksChangedObstacles()
     {
         LayoutLabel[] labels = [Label(0, 0), Label(1, 0.05)];
         IReadOnlyList<LabelQuad>[] empty = [[], []];
@@ -19,12 +19,6 @@ public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
         IReadOnlyList<LabelQuad>[] obstacles = [OnlyAllow(labels[0], 0.24), []];
         LabelLayoutResult expected = LabelBatchLayout.ArrangeLabels(labels, obstacles);
         LabelLayoutResult actual = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: cache);
-        AssertSame(expected, actual);
-        Assert.Equal(expected.CandidateCount, actual.CandidateCount);
-
-        LayoutLabel[] roomChanged = [labels[0] with { StaysInRoom = static point => point.Y > 0 }, labels[1]];
-        expected = LabelBatchLayout.ArrangeLabels(roomChanged, obstacles);
-        actual = LabelBatchLayout.ArrangeLabels(roomChanged, obstacles, cache: cache);
         AssertSame(expected, actual);
         Assert.Equal(expected.CandidateCount, actual.CandidateCount);
     }
@@ -71,11 +65,7 @@ public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
                     var position = new LabelPoint(x + length / 2, y);
                     labels.Add(new LayoutLabel(labels.Count, chain, sequence, length, position, position,
                         new LabelPoint(1, 0), new LabelPoint(0, sign), 0.411, 0.137,
-                        ChainKey: $"random{chain}", CharCount: random.Next(2, 4))
-                    {
-                        StaysInRoom = seed % 4 == 0 ? null : point => point.Y > -1 && point.Y < 2,
-                        RoomAlong = sequence % 2 == 0 ? AlongDirection.Negative : AlongDirection.Positive,
-                    });
+                        ChainKey: $"random{chain}", CharCount: random.Next(2, 4)));
                     x += length;
                 }
             }
@@ -171,7 +161,7 @@ public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
 
     private static LabelQuad[] OnlyAllow(LayoutLabel label, params double[] x)
     {
-        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.Fit, AlongDirection.None));
+        IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.FitMedium, AlongDirection.None));
         return [.. candidates.Where(candidate => candidate.Row != 0 || !x.Any(value => Math.Abs(value - candidate.Position.X) < 1e-8)).Select(candidate => candidate.Frame)];
     }
 
@@ -180,16 +170,10 @@ public sealed class LabelFreeCountCacheTests(ITestOutputHelper output)
         double cos = Math.Cos(angle), sin = Math.Sin(angle);
         LabelPoint Rotate(LabelPoint point) => new(point.X * cos - point.Y * sin, point.X * sin + point.Y * cos);
         LabelPoint Move(LabelPoint point) => Rotate(point) + new LabelPoint(translation, -translation);
-        LabelPoint Undo(LabelPoint point)
-        {
-            LabelPoint local = point - new LabelPoint(translation, -translation);
-            return new LabelPoint(local.X * cos + local.Y * sin, -local.X * sin + local.Y * cos);
-        }
         labels = [.. labels.Select(label => label with
         {
             Origin = Move(label.Origin), DefaultPosition = Move(label.DefaultPosition),
             Along = Rotate(label.Along), Normal = Rotate(label.Normal),
-            StaysInRoom = label.StaysInRoom is { } room ? point => room(Undo(point)) : null,
         })];
         obstacles = [.. obstacles.Select(walls => (IReadOnlyList<LabelQuad>)[.. walls.Select(wall => wall with { Center = Move(wall.Center), Axis = Rotate(wall.Axis) })])];
         LabelLayoutResult cached = LabelBatchLayout.ArrangeLabels(labels, obstacles);

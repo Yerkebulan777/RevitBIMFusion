@@ -11,7 +11,7 @@ public sealed class LabelLineShortTests
     public void OnLineUsesFixedAlongStepsOnStaffRow()
     {
         List<LabelCandidate> onLine = OnLine(Build(Short(0, 0)));
-        Assert.Equal(LabelLayoutConfig.MaxAlongSteps * 2, onLine.Count);
+        Assert.Equal(LabelLayoutConfig.ChainEndMaxAlongSteps * 2, onLine.Count);
         Assert.All(onLine, candidate =>
         {
             Assert.Equal(0, candidate.Row);
@@ -24,8 +24,8 @@ public sealed class LabelLineShortTests
     {
         LayoutLabel[] labels = [Short(0, 0, 0), Short(1, 0.7, 1)];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative) { GroupPartnerIndex = 1 }, roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive) { GroupPartnerIndex = 0 }, roles[1]);
+        Assert.Equal(new LabelRole(LabelKind.ChainEndShort, AlongDirection.Negative, AlongDirection.Negative) { GroupPartnerIndex = 1 }, roles[0]);
+        Assert.Equal(new LabelRole(LabelKind.ChainEndShort, AlongDirection.Positive, AlongDirection.Positive) { GroupPartnerIndex = 0 }, roles[1]);
         List<LabelCandidate> first = OnLine(LabelCandidates.BuildCandidates(labels[0], roles[0]));
         List<LabelCandidate> last = OnLine(LabelCandidates.BuildCandidates(labels[1], roles[1]));
         Assert.NotEmpty(first);
@@ -35,13 +35,14 @@ public sealed class LabelLineShortTests
     }
 
     [Fact]
-    public void TwoShortSegmentsStackAboveTheFirstPlacedEdge()
+    public void TwoShortSegmentsBothMoveOutwardOnTheLine()
     {
         LabelLayoutResult result = Run([Short(0, 0, 0), Short(1, 0.7, 1)]);
         Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal(0, result.Placements[0]!.Row);
         Assert.Equal(0, result.Placements[1]!.Row);
-        Assert.Equal(1, result.Placements[0]!.Row);
-        Assert.Equal(result.Placements[1]!.Position.X, result.Placements[0]!.Position.X, 9);
+        Assert.True(result.Placements[0]!.AlongShift < 0);
+        Assert.True(result.Placements[1]!.AlongShift > 0);
         AssertClear(result);
     }
     [Theory]
@@ -49,15 +50,14 @@ public sealed class LabelLineShortTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void ChainEndUsesTheFreeLineBeforeAnInsideRoomRow(bool mirrored, bool inGroup)
+    public void ChainEndUsesTheFreeLineBeforeRaisedRows(bool mirrored, bool inGroup)
     {
         LayoutLabel[] chain = EndChain(mirrored, inGroup);
         int endIndex = mirrored ? chain.Length - 1 : 0;
-        chain[endIndex] = chain[endIndex] with { StaysInRoom = point => point.Y > 1 };
         LabelRole role = LabelClassifier.ClassifyLabels(chain)[endIndex];
         LabelCandidate[] pool = [.. LabelCandidates.BuildCandidates(chain[endIndex], role)];
         LabelCandidate line = pool.First(candidate => candidate.Row == 0);
-        LabelCandidate row = pool.First(candidate => candidate.Row > 0 && candidate.OutOfRoom == 0);
+        LabelCandidate row = pool.First(candidate => candidate.Row > 0);
         Assert.True(LabelCandidates.ComparePreference(line, row) < 0);
 
         LabelLayoutResult result = Run(chain);
@@ -65,7 +65,6 @@ public sealed class LabelLineShortTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate end = Assert.IsType<LabelCandidate>(result.Placements[endIndex]);
         Assert.Equal(0, end.Row);
-        Assert.Equal(1, end.OutOfRoom);
         Assert.Equal(mirrored, end.AlongShift > 0);
         AssertClear(result);
     }
@@ -79,7 +78,6 @@ public sealed class LabelLineShortTests
     {
         LayoutLabel[] chain = EndChain(mirrored, inGroup);
         int endIndex = mirrored ? chain.Length - 1 : 0;
-        chain[endIndex] = chain[endIndex] with { StaysInRoom = point => point.Y > 1 };
         LabelRole role = LabelClassifier.ClassifyLabels(chain)[endIndex];
         IReadOnlyList<LabelQuad>[] obstacles = [.. chain.Select(_ => (IReadOnlyList<LabelQuad>)Array.Empty<LabelQuad>())];
         obstacles[endIndex] = [.. LabelCandidates.BuildCandidates(chain[endIndex], role).Where(candidate => candidate.Row == 0).Select(candidate => candidate.Frame)];
@@ -89,18 +87,7 @@ public sealed class LabelLineShortTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate end = Assert.IsType<LabelCandidate>(result.Placements[endIndex]);
         Assert.True(end.Row > 0);
-        Assert.Equal(0, end.OutOfRoom);
         AssertClear(result);
-    }
-
-    [Fact]
-    public void ChainEdgeOutsideTheRoomStaysOnTheLineOutward()
-    {
-        LayoutLabel end = Short(1, 0.7, 1) with { StaysInRoom = point => point.X > 0.7 && point.Y > 1, RoomAlong = AlongDirection.Negative };
-        LabelLayoutResult result = Run([Short(0, 0, 0), end]);
-        Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(0, result.Placements[1]!.Row);
-        Assert.True(result.Placements[1]!.AlongShift > 0);
     }
 
     [Fact]

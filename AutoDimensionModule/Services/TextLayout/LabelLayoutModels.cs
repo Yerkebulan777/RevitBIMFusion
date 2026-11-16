@@ -45,8 +45,10 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
 
 internal enum LabelKind
 {
-    Fit,
-    LineShort,
+    FitLong,
+    FitMedium,
+    ChainEndShort,
+    IsolatedShort,
     RowShort,
 }
 
@@ -61,19 +63,15 @@ internal enum AlongDirection
 
 internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directions, AlongDirection Preferred = AlongDirection.None, int StackGroupId = 0)
 {
-    internal AlongDirection LineDirections { get; init; } = Directions;
+    internal bool IsFit => Kind is LabelKind.FitLong or LabelKind.FitMedium;
 
-    internal int LineNeighborIndex { get; init; } = -1;
+    internal AlongDirection LineDirections { get; init; } = AlongDirection.None;
+
+    internal int NegativeLineNeighborIndex { get; init; } = -1;
+
+    internal int PositiveLineNeighborIndex { get; init; } = -1;
 
     internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
-
-    internal bool IgnoresRoom { get; init; }
-
-    internal bool DirectionFirst { get; init; }
-
-    internal bool DirectionOverRoom { get; init; }
-
-    internal bool GroupEdge { get; init; }
 
     internal int GroupPartnerIndex { get; init; } = -1;
 }
@@ -81,30 +79,16 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomPad = 0, string ChainKey = "", int CharCount = 0)
 {
     internal double GlyphLift { get; init; }
-    internal Func<LabelPoint, bool>? StaysInRoom { get; init; } = AnyPoint;
-
-    internal object? RoomRules { get; init; }
-    internal object? HomeRoom { get; init; }
-
-    internal AlongDirection RoomAlong { get; init; }
-
-    internal bool HasRoomAlong => RoomAlong is AlongDirection.Negative or AlongDirection.Positive;
-
-    internal bool Roomless => StaysInRoom is null;
-
-    internal static readonly Func<LabelPoint, bool> AnyPoint = static _ => true;
 
     internal double RowPitch => LabelLayoutConfig.CalculateDefaultRowPitch(Height);
     internal double AlongPitch => LabelLayoutConfig.CalculateDefaultAlongPitch(Height);
 }
 
-internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, int OutOfRoom = 0, double Reach = 0)
+internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, LabelPoint Origin, LabelPoint Elbow, LabelPoint End, bool HasLeader, double AlongShift, int Row, int Step = 0, int Side = 1, string TextKey = "", string CandidateKey = "", double DistanceFromDefault = 0, int AgainstPreferred = 0, double Reach = 0)
 {
-    internal bool IsLineFallback { get; init; }
+    internal bool IsNeighborLine { get; init; }
 
-    internal bool IsPrimaryLine { get; init; }
-
-    internal bool DirectionOverRoom { get; init; }
+    internal int PreferenceRank { get; init; }
 
     internal XyBox Box => Frame.Bounds;
     internal XyBox Envelope => HasLeader
@@ -182,10 +166,12 @@ internal sealed class LabelTrace
     internal int Probes;
     // Подпись решена соседним текстом или рядом раньше, чем проверен сдвиг своей линии.
     internal bool LineFirst;
+    internal bool FitFallback;
+    internal HashSet<int>? BlockingLineChains;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
     internal List<(LabelCandidate Candidate, int Blocker)>? Slots;
-    // Log only: TrySwapColumn rejects (Far = the column partner's slot above, Room = worse room).
-    internal List<(LabelCandidate Candidate, int Blocker, bool Far, bool Room)>? SwapRejected;
+    // Log only: TrySwapColumn rejects (Far = the column partner's slot above).
+    internal List<(LabelCandidate Candidate, int Blocker, bool Far)>? SwapRejected;
 
     internal static string DescribeObstacles(LabelQuad frame, IReadOnlyList<LabelObstacle> obstacles) =>
         string.Join(" / ", obstacles

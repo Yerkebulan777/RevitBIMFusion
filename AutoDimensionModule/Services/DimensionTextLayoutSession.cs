@@ -16,8 +16,6 @@ internal sealed class DimensionTextLayoutSession(
     bool logLayoutDetail,
     IReadOnlyList<LabelQuad>? existingDimensionLines = null)
 {
-    private Document? _document;
-
     private readonly List<CreatedChain> _created = [];
     private readonly List<PendingText> _pending = [];
     private readonly List<ChainDimensionLine> _chainLines = [];
@@ -41,7 +39,7 @@ internal sealed class DimensionTextLayoutSession(
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
 
     private sealed record CreatedChain(Dimension Dimension, TextLayoutChainAxes TextAxes, ChainFact? Landed);
-    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot, ElementId? Home)
+    private sealed record PendingText(Dimension Dimension, DimensionSegment? Segment, LayoutLabel Label, LabelObstacles Obstacles, LabelCandidate Snapshot)
     {
         internal LabelQuad Contour { get; set; }
     }
@@ -192,9 +190,8 @@ internal sealed class DimensionTextLayoutSession(
                         : "Text layout: forecast inputs changed; recalculating.", null);
             }
 
-            (int queries, double roomMs) = (_preparation!.RoomQueries, _preparation!.RoomMs);
             LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, chainLines: _chainLines);
-            _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount, _preparation!.RoomQueries - queries, _preparation!.RoomMs - roomMs);
+            _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount);
             return result;
         });
         if (resolved.Reused)
@@ -212,9 +209,8 @@ internal sealed class DimensionTextLayoutSession(
         return _pending.Select(pending => byDimension.TryGetValue(pending.Dimension.Id, out int trace) ? (int?)trace : null);
     }
 
-    private static string DescribeLayoutCost(long obstacleHits, long placedChecks, long candidates, int roomQueries, double roomMs) =>
-        $"obstacle hits {obstacleHits}, text checks {placedChecks}, candidates {candidates}, " +
-        $"room queries {roomQueries} ({roomMs.ToString("0", CultureInfo.InvariantCulture)} ms)";
+    private static string DescribeLayoutCost(long obstacleHits, long placedChecks, long candidates) =>
+        $"obstacle hits {obstacleHits}, text checks {placedChecks}, candidates {candidates}";
 
     internal ConflictReport BuildConflictReport(LabelLayoutResult result)
     {
@@ -288,7 +284,7 @@ internal sealed class DimensionTextLayoutSession(
             }
 
             double moveMm = UnitManager.FootToMm((c.Position - _pending[i].Snapshot.Position).Length);
-            yield return $"Slot {FormatNumber(i)} \"{_pending[i].Label.CharCount} chars\": row {c.Row} step {c.Step} side {c.Side} along {UnitManager.FootToMm(c.AlongShift):0} mm, moved {moveMm:0} mm, leader {c.HasLeader}, out of room {c.OutOfRoom}, reach {c.Reach:0.##}"
+            yield return $"Slot {FormatNumber(i)} \"{_pending[i].Label.CharCount} chars\": row {c.Row} step {c.Step} side {c.Side} along {UnitManager.FootToMm(c.AlongShift):0} mm, moved {moveMm:0} mm, leader {c.HasLeader}, reach {c.Reach:0.##}"
                 + (c.Row > 1 && result.Traces is { } traces && i < traces.Count && traces[i].Slots is { } slots
                     ? $"; rejected (row/step/side/along: blocker): {string.Join(", ", slots.Select(r => $"{r.Candidate.Row}/{r.Candidate.Step}/{(r.Candidate.Side > 0 ? '+' : '-')}/{(r.Candidate.AlongShift > 0 ? '+' : r.Candidate.AlongShift < 0 ? '-' : '0')}: {(r.Blocker < 0 ? "obstacle" : FormatNumber(r.Blocker))}").Distinct())}"
                     : string.Empty);
@@ -390,7 +386,6 @@ internal sealed class DimensionTextLayoutSession(
 
         int[] order = LabelChainKeys.OrderByAlong(textPositions, alongPoint);
         string chainKey = LabelChainKeys.BuildFromSource(dimension.UniqueId, alongPoint, textPositions, order);
-        _document = dimension.Document;
         LabelMetrics typeMetrics = Metrics.GetForType(dimension.DimensionType);
         TextLayoutSegmentData[] segments = [.. order.Select(index =>
         {
@@ -398,13 +393,12 @@ internal sealed class DimensionTextLayoutSession(
             TextLayoutSegment layout = layoutSegments[index];
             return new TextLayoutSegmentData(layout.Length, new LabelPoint(origin.X, origin.Y), textPositions[index], typeMetrics.WithVisibleTextWidth(layout.Text), layout.Text.CharCount);
         })];
-        TextLayoutPreparation<ElementId> preparation = GetPreparation(_document);
         var chain = new TextLayoutPreparation<ElementId>.Chain(_pending.Count, chainId, chainKey, alongPoint, new LabelPoint(normal.X, normal.Y));
-        (List<LayoutLabel> labels, ElementId?[] homes) = preparation.Prepare(chain, segments);
+        List<LayoutLabel> labels = TextLayoutPreparation<ElementId>.Prepare(chain, segments);
         for (int sequence = 0; sequence < labels.Count; sequence++)
         {
             LabelCandidate snapshot = LabelCandidates.CreateDefaultCandidate(labels[sequence]);
-            var pending = new PendingText(dimension, handles[order[sequence]], labels[sequence], obstacles, snapshot, homes[sequence]) { Contour = snapshot.Frame };
+            var pending = new PendingText(dimension, handles[order[sequence]], labels[sequence], obstacles, snapshot) { Contour = snapshot.Frame };
             _pending.Add(pending);
             _byKey[snapshot.TextKey] = pending;
         }
@@ -414,17 +408,8 @@ internal sealed class DimensionTextLayoutSession(
 
     internal TextLayoutPreparation<ElementId> GetPreparation(Document document)
     {
-        if (_preparation is null)
-        {
-            bool hasRooms = new FilteredElementCollector(document)
-                .OfCategory(BuiltInCategory.OST_Rooms)
-                .WhereElementIsNotElementType()
-                .OfType<SpatialElement>()
-                .Any(static room => room.Area > 0);
-            _preparation = new TextLayoutPreparation<ElementId>(GetRoomIndex(), hasRooms);
-        }
-
-        return _preparation;
+        _ = document;
+        return _preparation ??= new TextLayoutPreparation<ElementId>(GetRoomIndex());
     }
 
     private static RoomPointIndex<ElementId> GetRoomIndex()

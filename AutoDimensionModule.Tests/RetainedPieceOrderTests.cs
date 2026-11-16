@@ -48,8 +48,7 @@ public sealed class RetainedPieceOrderTests
 
     private static PlanKey Evaluate(PlanEvaluation.Chain[] chains)
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        var evaluation = new PlanEvaluation(chains, preparation.Forecast);
+        var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
         return evaluation.EvaluatePlan([0, 1, 2, 3], [0, 0, 0, 0], true);
     }
 

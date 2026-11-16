@@ -48,7 +48,7 @@ public sealed class LabelLayoutAuditTests
     public void LineShortHasBothAlongDirections()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.LineShort, AlongDirection.Both));
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.ChainEndShort, AlongDirection.Both));
         Assert.Contains(pool, candidate => candidate.AlongShift < 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.AlongShift > 0 && candidate.Row == 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
@@ -60,7 +60,7 @@ public sealed class LabelLayoutAuditTests
     public void ChainEndTerminalAddsOppositeRaisedLikeInner()
     {
         LayoutLabel label = Short(0, 0, 0);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.LineShort, AlongDirection.Positive));
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.ChainEndShort, AlongDirection.Positive));
         Assert.Contains(pool, candidate => candidate.Row == 0 && candidate.Side > 0 && candidate.AlongShift > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side > 0);
         Assert.Contains(pool, candidate => candidate.Row >= 1 && candidate.Side < 0 && candidate.AlongShift < 0);

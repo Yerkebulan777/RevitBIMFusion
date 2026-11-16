@@ -13,13 +13,12 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void EvaluationUsesScoreOrderWithoutChangingChainIndices()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         ChainFact high = Fact(1, 0, 0, 1000) with { Score = new DimLineScore(1, 0, double.PositiveInfinity) };
         ChainFact low = Fact(2, 100, 0, 1000) with { Score = new DimLineScore(-1, 0, double.PositiveInfinity) };
-        var evaluation = new PlanEvaluation([Prepared(high, [0]), Prepared(low, [100])], preparation.Forecast) { CaptureLayout = true };
+        var evaluation = new PlanEvaluation([Prepared(high, [0]), Prepared(low, [100])], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
         PlanKey original = evaluation.EvaluatePlan([0, 1], [0, 0], true);
-        var reordered = new PlanEvaluation([Prepared(low, [100]), Prepared(high, [0])], preparation.Forecast) { CaptureLayout = true };
+        var reordered = new PlanEvaluation([Prepared(low, [100]), Prepared(high, [0])], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
         PlanKey expected = reordered.EvaluatePlan([0, 1], [0, 0], true);
 
         Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
@@ -28,7 +27,6 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void EvaluationReordersWhenMovedLineScoreChanges()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         ChainFact high = Fact(1, 0, 0, 1000) with { Score = new DimLineScore(1, 0, double.PositiveInfinity) };
         ChainFact low = Fact(2, 10000, 0, 1000) with { Score = new DimLineScore(0, 0, double.PositiveInfinity) };
         var first = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { TraceId = 1, Score = high.Score };
@@ -36,7 +34,7 @@ public sealed class PlanEvaluationTests
         var evaluation = new PlanEvaluation([
             Prepared(high, [0, 5000]) with { Source = first, Rescore = line => line with { Score = new DimLineScore(line.PerpOffset > 0 ? -1 : 1, 0, double.PositiveInfinity) } },
             Prepared(low, [10000]) with { Source = second, Rescore = line => line },
-        ], preparation.Forecast) { CaptureLayout = true };
+        ], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
         evaluation.EvaluatePlan([0, 1], [0, 0], true);
         Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
@@ -46,7 +44,6 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void MovingNeighborUpdatesStationaryLineScoreAndOrder()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         var score = new DimLineScore(0, 0, double.PositiveInfinity);
         ChainFact moving = Fact(1, 3000, 0, 1000) with { Score = score };
         ChainFact stationary = Fact(2, 0, 0, 1000) with { Score = score };
@@ -55,7 +52,7 @@ public sealed class PlanEvaluationTests
         var evaluation = new PlanEvaluation([
             Prepared(moving, [3000, 300]) with { Source = neighbour, Rescore = source => source },
             Prepared(stationary, [0]) with { Source = line, Rescore = source => source },
-        ], preparation.Forecast) { CaptureLayout = true };
+        ], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
         evaluation.EvaluatePlan([0, 1], [0, 0], true);
         Assert.Equal(new[] { 1, 2 }, evaluation.LastLayout!.Value.TraceIds);
@@ -65,8 +62,7 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void CachedViewRestoresItsOwnCapturedLayout()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0, 5000])], preparation.Forecast) { CaptureLayout = true };
+        var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0, 5000])], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
         evaluation.EvaluatePlan([0], [0], true);
         var first = evaluation.LastLayout!.Value;
         evaluation.EvaluatePlan([0], [1], true);
@@ -77,22 +73,20 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void MovingAnotherChainReusesUnchangedLabelCandidates()
     {
-        int roomChecks = 0;
-        bool InRoom(LabelPoint point) { roomChecks++; return true; }
         List<LayoutLabel> Prepare(ChainFact fact, LabelMetrics metrics, LabelPoint normal)
         {
             double y = fact.PerpMm / 10000;
             return [new LayoutLabel(0, 0, 0, 1, new LabelPoint(0, y), new LabelPoint(0, y),
-                new LabelPoint(1, 0), new LabelPoint(0, 1), 0.4, 0.1) { StaysInRoom = fact.TraceId == 1 ? InRoom : LayoutLabel.AnyPoint }];
+                new LabelPoint(1, 0), new LabelPoint(0, 1), 0.4, 0.1)];
         }
 
         var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 100, 0, 1000), [100, 200])], Prepare);
         evaluation.EvaluatePlan([0, 1], [0, 0], true);
-        int firstChecks = roomChecks;
+        int firstMisses = evaluation.CandidateCacheMisses;
         evaluation.EvaluatePlan([0, 1], [0, 1], true);
 
-        Assert.True(firstChecks > 10);
-        Assert.True(roomChecks - firstChecks < firstChecks / 2);
+        Assert.Equal(2, firstMisses);
+        Assert.Equal(3, evaluation.CandidateCacheMisses);
     }
 
     [Theory]
@@ -102,8 +96,7 @@ public sealed class PlanEvaluationTests
     [InlineData(800, 600, false)]
     public void JointAxisDepthUsesEverySelectedNeighborPosition(double firstAxis, double secondAxis, bool allowed)
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        var evaluation = new PlanEvaluation(DepthChains(firstAxis, secondAxis), preparation.Forecast);
+        var evaluation = new PlanEvaluation(DepthChains(firstAxis, secondAxis), TextLayoutPreparation<string>.Forecast);
         PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
 
         PlanKey joint = evaluation.EvaluatePlan([0, 1], [1, 1], false);
@@ -122,9 +115,8 @@ public sealed class PlanEvaluationTests
     [InlineData(false)]
     public void AxisSearchRejectsAnOtherwiseBetterJointMoveWithInsufficientDepth(bool screen)
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         PlanEvaluation.Chain[] prepared = DepthChains(400, 800);
-        var evaluation = new PlanEvaluation(prepared, preparation.Forecast);
+        var evaluation = new PlanEvaluation(prepared, TextLayoutPreparation<string>.Forecast);
         PlanChain[] chains = [new(1, [0, 400], 200) { Score = 2 }, new(2, [1200, 800], 200) { Score = 1 }];
 
         PlanResult result = PlanSearch.FindBestAxisPositions(chains, [(0, 1)],
@@ -139,8 +131,7 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void AxisMoveAlsoPreservesDepthForTheStationaryNeighbor()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        var evaluation = new PlanEvaluation(DepthChains(800, 800), preparation.Forecast);
+        var evaluation = new PlanEvaluation(DepthChains(800, 800), TextLayoutPreparation<string>.Forecast);
         PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
 
         Assert.False(evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
@@ -151,7 +142,6 @@ public sealed class PlanEvaluationTests
     [InlineData(40, false)]
     public void FinalCollinearMergePreservesDepthAgainstTheSelectedPlan(double mergedAxisMm, bool allowed)
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         PlanEvaluation.Chain PrepareSource(DimLine line, params double[] along)
         {
             double axis = UnitManager.FootToMm(line.PerpOffset * line.ShiftNormal.Y);
@@ -171,8 +161,8 @@ public sealed class PlanEvaluationTests
         var axis = frame.CreateSpanAtOffset(UnitManager.MmToFoot(mergedAxisMm));
         DimLine merged = Assert.IsType<DimLine>(RoomLineMerger.BuildFinalCollinearLine(first, second, axis, [])) with { TraceId = 4 };
         PlanEvaluation.Chain[] selected = [PrepareSource(merged, 0, 1000, 1500, 2000, 3000), baseline[2]];
-        var evaluation = new PlanEvaluation(selected, preparation.Forecast, baseline);
-        PlanKey before = new PlanEvaluation(baseline, preparation.Forecast).EvaluatePlan([0, 1, 2], [0, 0, 0], false);
+        var evaluation = new PlanEvaluation(selected, TextLayoutPreparation<string>.Forecast, baseline);
+        PlanKey before = new PlanEvaluation(baseline, TextLayoutPreparation<string>.Forecast).EvaluatePlan([0, 1, 2], [0, 0, 0], false);
 
         PlanKey final = evaluation.EvaluatePlan([0, 1], [0, 0], false);
 
@@ -185,7 +175,6 @@ public sealed class PlanEvaluationTests
     [InlineData(50, false)]
     public void ExistingStationaryDepthDeficitCanImproveButCannotGrow(double target, bool allowed)
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         PlanEvaluation.Chain[] chains = DepthChains(target, 800);
         chains[1] = chains[1] with
         {
@@ -193,7 +182,7 @@ public sealed class PlanEvaluationTests
             AxesMm = [400],
             Source = chains[1].Source! with { PerpOffset = UnitManager.MmToFoot(-400) },
         };
-        var evaluation = new PlanEvaluation(chains, preparation.Forecast);
+        var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
         PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
 
         Assert.Equal(allowed, evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
@@ -202,11 +191,10 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void PlacementRechecksCurrentNeighborBeforeEachMove()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         PlanEvaluation.Chain[] chains = DepthChains(750, 1200);
         chains[0] = chains[0] with { AxesMm = [0, 750, 1000] };
         chains[1] = chains[1] with { Fact = chains[1].Fact with { PerpMm = 1500 }, AxesMm = [1500], Source = chains[1].Source! with { PerpOffset = UnitManager.MmToFoot(-1500) } };
-        var evaluation = new PlanEvaluation(chains, preparation.Forecast);
+        var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
         int[] current = [0, 0];
         Assert.True(evaluation.HasMoveClearance(current, [1, 0], []));
         current[0] = 1;
@@ -239,7 +227,6 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void ExistingDuplicateAllowsOtherMovesButRejectsNewDuplicate()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         ChainFact first = Fact(1, 0, 0, 1000);
         ChainFact second = Fact(2, 100, 0, 1000);
         ChainFact third = Fact(3, 5000, 0, 1000) with
@@ -248,7 +235,7 @@ public sealed class PlanEvaluationTests
         };
         ChainFact fourth = Fact(4, 10000, 3000, 4000);
         var evaluation = new PlanEvaluation([Prepared(first, [0]), Prepared(second, [100]),
-            Prepared(third, [5000, 200, 5200]), Prepared(fourth, [10000, 11000])], preparation.Forecast);
+            Prepared(third, [5000, 200, 5200]), Prepared(fourth, [10000, 11000])], TextLayoutPreparation<string>.Forecast);
         int[] group = [0, 1, 2, 3];
         PlanKey baseline = evaluation.EvaluatePlan(group, [0, 0, 0, 0], false);
         PlanKey unrelated = evaluation.EvaluatePlan(group, [0, 0, 0, 1], false);
@@ -320,8 +307,7 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void AxisMovementPreservesFixedReferencesAndEveryR0Pair()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
-        var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 1000, 2000), [0, 5000]), Prepared(Fact(2, 100, 0, 1000, 2000, 4000), [100])], preparation.Forecast);
+        var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 1000, 2000), [0, 5000]), Prepared(Fact(2, 100, 0, 1000, 2000, 4000), [100])], TextLayoutPreparation<string>.Forecast);
         PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
         Assert.Equal(4, evaluation.LastLabels);
         Assert.Equal(evaluation.R0.Count, baseline.H);
@@ -330,7 +316,7 @@ public sealed class PlanEvaluationTests
         Assert.Equal(4, evaluation.LastLabels);
         Assert.Equal(baseline.H, moved.H);
         Assert.Empty(evaluation.FindLostMeasures([1, 0]));
-        var losing = new PlanEvaluation([Prepared(Fact(1, 5000, 1100, 2100), [5000, 0]), Prepared(Fact(2, 100, 0, 1000, 1500, 2000, 4000), [100])], preparation.Forecast);
+        var losing = new PlanEvaluation([Prepared(Fact(1, 5000, 1100, 2100), [5000, 0]), Prepared(Fact(2, 100, 0, 1000, 1500, 2000, 4000), [100])], TextLayoutPreparation<string>.Forecast);
         PlanKey original = losing.EvaluatePlan([0, 1], [0, 0], false);
         PlanKey changed = losing.EvaluatePlan([0, 1], [1, 0], false);
         Assert.Equal(original.H, changed.H);
@@ -341,11 +327,10 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void FullEvaluationCombinesCoverageConflictsAndDeterministicLedgerOrder()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         ChainFact first = Fact(1, 0, 0, 1);
         ChainFact second = Fact(2, 10000, 0, 1000);
         var obstacle = new LabelQuad(new LabelPoint(UnitManager.MmToFoot(500), 0), new LabelPoint(1, 0), 10, 10);
-        var evaluation = new PlanEvaluation([Prepared(first, [0], new LabelObstacles([new LabelObstacle(obstacle, "body")])), Prepared(second, [10000])], preparation.Forecast);
+        var evaluation = new PlanEvaluation([Prepared(first, [0], new LabelObstacles([new LabelObstacle(obstacle, "body")])), Prepared(second, [10000])], TextLayoutPreparation<string>.Forecast);
         PlanKey result = evaluation.EvaluatePlan([1, 0], [0, 0], true);
         Assert.Equal(evaluation.R0.Count, result.H);
         Assert.True(result.C > 0);
@@ -362,12 +347,11 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void LabelCacheReusesFixedReferencesWhenAnotherChainMoves()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         var calls = new List<(int Trace, int Witnesses)>();
         List<LayoutLabel> PrepareLabels(ChainFact fact, LabelMetrics metrics, LabelPoint normal)
         {
             calls.Add((fact.TraceId, fact.Witnesses.Count));
-            return preparation.Forecast(fact, metrics, normal);
+            return TextLayoutPreparation<string>.Forecast(fact, metrics, normal);
         }
         ChainFact dense = Fact(1, -500, 0, 1000, 2000, 4000) with { Labels = [new LabelFact(10000, 250, false)] };
         ChainFact sparse = Fact(2, 500, -500, 1000, 2000, 4500) with { Labels = [new LabelFact(10, 250, false)] };
@@ -409,10 +393,9 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void AxisSearchNeverChangesTheRetainedReferences()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         ChainFact low = Fact(1, 0, 1000, 2000) with { Score = new DimLineScore(0, 0.2, double.MaxValue) };
         ChainFact high = Fact(2, 100, 0, 1000, 2000, 4000) with { Score = new DimLineScore(0, 0.8, double.MaxValue) };
-        var evaluation = new PlanEvaluation([Prepared(low, [0, 5000]), Prepared(high, [100])], preparation.Forecast);
+        var evaluation = new PlanEvaluation([Prepared(low, [0, 5000]), Prepared(high, [100])], TextLayoutPreparation<string>.Forecast);
 
         evaluation.EvaluatePlan([0, 1], [0, 0], false);
         Assert.Equal(4, evaluation.LastLabels);
@@ -437,9 +420,8 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void MovementCountsNewDuplicateSegmentsWithoutChangingFixedReferences()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         var evaluation = new PlanEvaluation(
-            [Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 5000, 0, 1000), [5000, 100])], preparation.Forecast);
+            [Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 5000, 0, 1000), [5000, 100])], TextLayoutPreparation<string>.Forecast);
         PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
         PlanKey moved = evaluation.EvaluatePlan([1], [1], false);
         Assert.Equal(1, baseline.D);
@@ -484,20 +466,19 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void CachedGlobalEvaluationMatchesFreshFullViewEvaluationAcrossAxisChanges()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         PlanEvaluation.Chain[] chains =
         [
             Prepared(Fact(1, 0, 0, 500, 1000), [0, 500]),
             Prepared(Fact(2, 4000, 0, 500, 1000), [4000, 1000]),
             Prepared(Fact(3, 8000, 2000, 3000), [8000, 8500]),
         ];
-        var cached = new PlanEvaluation(chains, preparation.Forecast);
+        var cached = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
         int[][] choices = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 0, 1], [1, 1, 1], [0, 0, 0]];
         foreach (int[] choice in choices)
         {
             cached.Current[0] = choice[0];
             cached.Current[1] = choice[1];
-            var fresh = new PlanEvaluation(chains, preparation.Forecast);
+            var fresh = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
             PlanKey reference = fresh.EvaluatePlan([0, 1, 2], choice, true);
             PlanKey actual = cached.EvaluatePlan([2], [choice[2]], true);
             Assert.Equal(reference, actual);
@@ -512,9 +493,8 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void CompleteViewCacheReusesAcrossPiecesAndRestoresDiagnostics()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         PlanEvaluation.Chain[] chains = [Prepared(Fact(1, 0, 0, 500, 1000), [0, 500]), Prepared(Fact(2, 5000, 0, 1000), [5000])];
-        var evaluation = new PlanEvaluation(chains, preparation.Forecast);
+        var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
         PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], true);
         ConflictReport original = evaluation.LastConflicts;
         string[] blocked = evaluation.LastBlocked;
@@ -536,13 +516,12 @@ public sealed class PlanEvaluationTests
     [Fact]
     public void CompleteViewCacheInvalidatesWhenAnOutsidePieceAxisChanges()
     {
-        var preparation = new TextLayoutPreparation<string>(new RoomPointIndex<string>(), false);
         PlanEvaluation.Chain[] chains = [Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 5000, 0, 1000), [5000, 100])];
-        var evaluation = new PlanEvaluation(chains, preparation.Forecast);
+        var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
         PlanKey baseline = evaluation.EvaluatePlan([0], [0], true);
         evaluation.Current[1] = 1;
         PlanKey changed = evaluation.EvaluatePlan([0], [0], true);
-        var reference = new PlanEvaluation(chains, preparation.Forecast);
+        var reference = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
         Assert.Equal(reference.EvaluatePlan([0, 1], [0, 1], true), changed);
         Assert.Equal(1, baseline.D);
         Assert.Equal(-1, changed.D);

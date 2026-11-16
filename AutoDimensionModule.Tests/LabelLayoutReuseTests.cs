@@ -35,17 +35,15 @@ public sealed class LabelLayoutReuseTests
     }
 
     [Fact]
-    public void RoomIdentityAndTruncationMustMatch()
+    public void TruncationRejectsReuse()
     {
-        var rules = new object();
-        LayoutLabel[] planned = [Label("plan", 0) with { RoomRules = rules, HomeRoom = "one", StaysInRoom = static p => p.Y >= 0 }];
-        LayoutLabel[] sameRoom = [planned[0] with { ChainKey = "actual", StaysInRoom = static p => p.Y >= 0 }];
+        LayoutLabel[] planned = [Label("plan", 0)];
+        LayoutLabel[] actual = [planned[0] with { ChainKey = "actual" }];
         IReadOnlyList<LabelQuad>[] obstacles = [[]];
         LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(planned, obstacles);
 
-        Assert.NotNull(LabelLayoutReuse.TryReuse(planned, obstacles, solved, sameRoom, obstacles));
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved, [sameRoom[0] with { HomeRoom = "two" }], obstacles));
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved with { Truncated = true }, sameRoom, obstacles));
+        Assert.NotNull(LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles));
+        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved with { Truncated = true }, actual, obstacles));
     }
     [Fact]
     public void ReusesAndRebasesRealisticFloatingPointDifferences()
@@ -92,26 +90,12 @@ public sealed class LabelLayoutReuseTests
 
         Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles));
     }
-    [Fact]
-    public void TinyChangeAcrossRoomBoundaryFallsBack()
-    {
-        const double delta = 5e-10;
-        LayoutLabel label = Label("plan", 0);
-        LabelCandidate original = LabelCandidates.CreateDefaultCandidate(label);
-        double boundary = original.Frame.Center.X + delta / 2;
-        bool InRoom(LabelPoint point) => point.X < boundary;
-        LayoutLabel[] planned = [label with { StaysInRoom = InRoom }];
-        LayoutLabel[] actual = [planned[0] with { Origin = label.Origin + new LabelPoint(delta, 0), DefaultPosition = label.DefaultPosition + new LabelPoint(delta, 0) }];
-        IReadOnlyList<LabelQuad>[] obstacles = [[]];
-        LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(planned, obstacles);
 
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles));
-    }
     [Fact]
     public void NeighborGapCheckRejectsTextPassingItsNeighbor()
     {
         LayoutLabel[] labels = [Label("a", 0), Label("a", 1)];
-        LabelRole[] roles = [new LabelRole(LabelKind.LineShort, AlongDirection.Positive) { LineNeighborIndex = 1, LineDirections = AlongDirection.Positive }, new LabelRole(LabelKind.Fit, AlongDirection.None)];
+        LabelRole[] roles = [new LabelRole(LabelKind.ChainEndShort, AlongDirection.Positive) { PositiveLineNeighborIndex = 1, LineDirections = AlongDirection.Positive }, new LabelRole(LabelKind.FitMedium, AlongDirection.None)];
         LabelCandidate a = LabelCandidates.CreateDefaultCandidate(labels[0]);
         LabelCandidate b = LabelCandidates.CreateDefaultCandidate(labels[1]);
         LabelCandidate?[] placed = [a, b];
@@ -123,7 +107,7 @@ public sealed class LabelLayoutReuseTests
     public void FitAlongCheckHonorsSegmentEndMargin()
     {
         LayoutLabel label = Label("a", 0);
-        double max = (label.Length - label.Width) / 2 - label.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
+        double max = (label.Length - label.Width) / 2 - LabelLayoutConfig.CalculateFitSegmentEndGap(1);
         Assert.True(LabelCandidates.FitsAlongSegment(label, max));
         Assert.False(LabelCandidates.FitsAlongSegment(label, max + 2 * LabelLayoutConfig.GeometryTolerance));
     }

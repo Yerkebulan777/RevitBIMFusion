@@ -141,8 +141,7 @@ internal static class LabelGeometry
                 + ": fact labels " + (labels.Length == 0 ? "none" : string.Join(", ", labels))
                 + "; obstacles " + (obstacles.Length == 0 ? "none" : obstacles)
                 + "; fact reject in this slot: " + DescribeSlotRejection(fact, f, planned)
-                + "; rank forecast " + FormatCandidateRank(forecast, i) + ", fact " + FormatCandidateRank(fact, f)
-                + "; in room forecast " + DescribeRoomMembership(forecast.Inputs[i], planned) + ", fact " + DescribeRoomMembership(fact.Inputs[f], planned));
+                + "; rank forecast " + FormatCandidateRank(forecast, i) + ", fact " + FormatCandidateRank(fact, f));
         }
 
         return [.. lines];
@@ -236,19 +235,13 @@ internal static class LabelGeometry
     private static string DescribeInputs(ConflictReport report, int i)
     {
         LabelRole role = report.Traces[i]?.Role ?? default;
-        LayoutLabel label = report.Inputs[i];
-        string room = label.StaysInRoom is null ? "none" : label.StaysInRoom == LayoutLabel.AnyPoint ? "any" : "own";
         return "rank " + FormatCandidateRank(report, i)
-            + ", role " + role.Kind + " along=" + role.AlongPreference + " on line " + role.LineDirections + (role.IgnoresRoom ? " ignore-room" : string.Empty)
-            + (role.GroupEdge ? " group-edge" : string.Empty) + (role.StackGroupId > 0 ? " stack" : string.Empty)
-            + ", room " + room + (label.HasRoomAlong ? " along " + label.RoomAlong : string.Empty)
+            + ", role " + role.Kind + " along=" + role.AlongPreference + " on line " + role.LineDirections
+            + (role.StackGroupId > 0 ? " stack" : string.Empty)
             + ", obstacles " + report.Obstacles[i].Count;
     }
 
     private static string FormatCandidateRank(ConflictReport report, int i) => report.Traces[i]?.Rank is int rank and >= 0 ? rank.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";
-
-    private static string DescribeRoomMembership(LayoutLabel label, LabelCandidate planned) =>
-        label.StaysInRoom is not { } stays ? "no room" : stays(planned.Frame.Center) ? "yes" : "no";
 
     private static string DescribePositionOffsets(LayoutLabel label, LabelPoint position)
     {

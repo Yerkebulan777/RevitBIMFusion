@@ -48,14 +48,11 @@ internal static class LabelLayoutReuse
         {
             LayoutLabel before = planned[i], after = actual[i];
             string beforeKey = LabelCandidates.BuildTextKey(before);
-            bool sameRoom = before.StaysInRoom == after.StaysInRoom
-                || (before.RoomRules is not null && ReferenceEquals(before.RoomRules, after.RoomRules)
-                    && Equals(before.HomeRoom, after.HomeRoom) && (before.StaysInRoom is null) == (after.StaysInRoom is null));
-            if (!sameRoom || Math.Abs(before.Length - after.Length) > LabelLayoutConfig.GeometryTolerance
+            if (Math.Abs(before.Length - after.Length) > LabelLayoutConfig.GeometryTolerance
                 || (before.Origin - after.Origin).Length > LabelLayoutConfig.GeometryTolerance
                 || (before.DefaultPosition - after.DefaultPosition).Length > LabelLayoutConfig.GeometryTolerance
-                || before with { ChainKey = "", StaysInRoom = null, Length = after.Length, Origin = after.Origin, DefaultPosition = after.DefaultPosition }
-                    != after with { ChainKey = "", StaysInRoom = null }
+                || before with { ChainKey = "", Length = after.Length, Origin = after.Origin, DefaultPosition = after.DefaultPosition }
+                    != after with { ChainKey = "" }
                 || !plannedObstacles[i].SequenceEqual(actualObstacles[i]) || keys.ContainsKey(beforeKey))
             {
                 return null;
@@ -98,11 +95,11 @@ internal static class LabelLayoutReuse
                 {
                     return null;
                 }
-                LayoutLabel label = roles[i].IgnoresRoom ? actual[i] with { StaysInRoom = LayoutLabel.AnyPoint } : actual[i];
+                LayoutLabel label = actual[i];
                 LabelCandidate adjusted = LabelCandidates.RebaseCandidate(label, candidate, candidate.Position + (actual[i].DefaultPosition - planned[i].DefaultPosition));
-                if (adjusted.OutOfRoom != candidate.OutOfRoom || adjusted.HasLeader != candidate.HasLeader
-                    || (roles[i].Kind == LabelKind.Fit && adjusted.Row == 0 && adjusted.Step > 0
-                        && !LabelCandidates.FitsAlongSegment(label, (adjusted.Position - label.DefaultPosition).Dot(label.Along))))
+                if (adjusted.HasLeader != candidate.HasLeader
+                    || (roles[i].IsFit && adjusted.Row == 0 && adjusted.Step > 0 && !adjusted.IsNeighborLine
+                        && !LabelCandidates.FitsAlongSegment(label, (adjusted.Position - label.DefaultPosition).Dot(label.Along), adjusted.Step)))
                 {
                     return null;
                 }

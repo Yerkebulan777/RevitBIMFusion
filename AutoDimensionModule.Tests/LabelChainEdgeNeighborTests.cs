@@ -13,16 +13,17 @@ public sealed class LabelChainEdgeNeighborTests
     [InlineData(true, 3)]
     public void ShortNeighborFollowsMovedChainEdgeRegardlessOfRoom(bool start, int chars)
     {
-        LayoutLabel[] chain = Chain(start, chars);
-        int edgeIndex = start ? 0 : 2;
+        LayoutLabel[] chain = StackChain(start, chars);
+        int edgeIndex = start ? 0 : 3;
+        int neighborIndex = start ? 1 : 2;
         var result = LabelLayoutTestKit.Run(chain);
         LabelCandidate edge = Assert.IsType<LabelCandidate>(result.Placements[edgeIndex]);
-        LabelCandidate neighbor = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        LabelCandidate neighbor = Assert.IsType<LabelCandidate>(result.Placements[neighborIndex]);
 
         Assert.Equal(0, edge.Row);
         Assert.True(start ? edge.AlongShift < 0 : edge.AlongShift > 0);
         Assert.True(neighbor.Row > edge.Row);
-        Assert.Equal(chars == 2 ? 0 : chain[1].AlongPitch, Math.Abs(edge.Position.X - neighbor.Position.X), 8);
+        Assert.Equal(0, Math.Abs(edge.Position.X - neighbor.Position.X), 8);
         Assert.True(start ? neighbor.AlongShift < 0 : neighbor.AlongShift > 0);
         LabelLayoutTestKit.AssertClear(result);
     }
@@ -32,16 +33,18 @@ public sealed class LabelChainEdgeNeighborTests
     [InlineData(true)]
     public void DifferentDigitCountsUseHerringboneWhenColumnIsBlocked(bool start)
     {
-        LayoutLabel[] chain = Chain(start, 3);
-        int edgeIndex = start ? 0 : 2;
+        LayoutLabel[] chain = StackChain(start, 3);
+        int edgeIndex = start ? 0 : 3;
+        int neighborIndex = start ? 1 : 2;
         LabelCandidate edge = LabelLayoutTestKit.Run(chain).Placements[edgeIndex]!;
-        double y = chain[1].RowPitch;
+        double y = chain[neighborIndex].RowPitch;
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(edge.Position.X + 1.2, y + 0.1, edge.Position.X + 1.4, y + 0.4))];
-        var result = LabelBatchLayout.ArrangeLabels(chain, [[], wall, []]);
-        LabelCandidate neighbor = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        IReadOnlyList<LabelQuad>[] obstacles = [.. Enumerable.Range(0, chain.Length).Select(idx => idx == neighborIndex ? wall : [])];
+        var result = LabelBatchLayout.ArrangeLabels(chain, obstacles);
+        LabelCandidate neighbor = Assert.IsType<LabelCandidate>(result.Placements[neighborIndex]);
 
         Assert.Equal(1, neighbor.Row);
-        Assert.Equal(chain[1].AlongPitch, Math.Abs(neighbor.Position.X - edge.Position.X), 8);
+        Assert.Equal(chain[neighborIndex].AlongPitch, Math.Abs(neighbor.Position.X - edge.Position.X), 8);
         Assert.True(start ? neighbor.AlongShift < 0 : neighbor.AlongShift > 0);
         LabelLayoutTestKit.AssertClear(result);
     }
@@ -95,7 +98,7 @@ public sealed class LabelChainEdgeNeighborTests
         ];
         var ownResult = LabelLayoutTestKit.Run(ownChain);
         Assert.Equal(0, ownResult.UnresolvedCount);
-        Assert.Equal(1, ownResult.Placements[4]!.Row);
+        Assert.Equal(0, ownResult.Placements[4]!.Row);
         Assert.Equal(1, ownResult.Placements[3]!.Row);
         Assert.Equal(2, ownResult.Placements[2]!.Row);
 
@@ -209,25 +212,27 @@ public sealed class LabelChainEdgeNeighborTests
     [Fact]
     public void ColumnTargetsNearestOppositeDimensionBeforeFarMovedEdge()
     {
-        // The edge (seq 2) slides far outward; the placed Fit text (seq 0) on the opposite side is nearer,
-        // so the follower stacks over the nearest dimension instead of riding along with the far edge.
+        // The edge (seq 3) slides outward (+); the moved Fit (seq 1) on the opposite side is nearer
+        // when probing toward it, so the follower stacks cleanly over the nearer moved dimension.
         LayoutLabel[] chain =
         [
-            Label(0, -2, 4, 3),
-            Label(1, 0.25, 0.5, 2),
-            Label(2, 0.9, 0.8, 2),
+            Label(0, -15, 5, 3),
+            Label(1, -4.5, 8, 3),
+            Label(2, 0.25, 0.5, 2),
+            Label(3, 0.9, 0.8, 2),
         ];
-        LabelCandidate edge = LabelLayoutTestKit.Run(chain).Placements[2]!;
+        IReadOnlyList<LabelQuad> fitBlock = [LabelQuad.FromBox(new XyBox(-5.5, 0.2, -3.9, 0.8))];
+        var result = LabelBatchLayout.ArrangeLabels(chain, [[], fitBlock, [], []]);
+        LabelCandidate anchor = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        LabelCandidate edge = Assert.IsType<LabelCandidate>(result.Placements[3]);
         Assert.Equal(0, edge.Row);
         Assert.True(edge.AlongShift > 0);
-        LabelCandidate anchor = LabelLayoutTestKit.Run(chain).Placements[0]!;
         Assert.Equal(0, anchor.Row);
-        Assert.True(Math.Abs(anchor.Position.X - chain[1].DefaultPosition.X) < Math.Abs(edge.Position.X - chain[1].DefaultPosition.X));
+        Assert.True(Math.Abs(anchor.Position.X - chain[2].DefaultPosition.X) < Math.Abs(edge.Position.X - chain[2].DefaultPosition.X));
 
-        var result = LabelLayoutTestKit.Run(chain);
-        LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[2]);
         Assert.True(follower.Row > 0);
-        Assert.True(follower.Position.X < chain[1].DefaultPosition.X);
+        Assert.True(follower.Position.X < chain[2].DefaultPosition.X);
         Assert.Equal(anchor.Position.X, follower.Position.X, 8);
         LabelLayoutTestKit.AssertClear(result);
     }
@@ -235,23 +240,44 @@ public sealed class LabelChainEdgeNeighborTests
     [Fact]
     public void NearestOppositeAnchorEscalatesRowsWhenColumnRowBlocked()
     {
-        // Row 1 over the nearest opposite-side text is blocked; the stack escalates to row 2 above it,
-        // still anchored at the nearest dimension rather than following the far moved edge.
+        // Row 1 over the nearest moved opposite-side text is occupied by an own-chain label;
+        // the next follower escalates cleanly to row 2 above it.
         LayoutLabel[] chain =
         [
-            Label(0, -2, 4, 3),
-            Label(1, 0.25, 0.5, 3),
-            Label(2, 0.9, 0.8, 2),
+            Label(0, -15, 5, 3),
+            Label(1, -4.5, 8, 3),
+            Label(2, -0.4, 0.5, 3),
+            Label(3, 0.25, 0.5, 3),
+            Label(4, 0.9, 0.5, 3),
+            Label(5, 1.55, 0.5, 3),
+            Label(6, 2.2, 0.8, 2),
         ];
-        LabelCandidate anchor = LabelLayoutTestKit.Run(chain).Placements[0]!;
-        // Blocks rows 1 (column and both herringbone slots) over the anchor; row 2 and the anchor's
-        // own staff slot (frame y 0..1) stay clear.
-        IReadOnlyList<LabelQuad> obstacle = [LabelQuad.FromBox(new XyBox(-5, 1.3, 0.4, 2.3))];
-        var result = LabelBatchLayout.ArrangeLabels(chain, [[], obstacle, []]);
-        LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[1]);
-        Assert.Equal(2, follower.Row);
-        Assert.Equal(anchor.Position.X, follower.Position.X, 8);
+        IReadOnlyList<LabelQuad> fitBlock = [LabelQuad.FromBox(new XyBox(-5.5, 0.2, -3.9, 0.8))];
+        IReadOnlyList<LabelQuad>[] obstacles = [.. Enumerable.Range(0, chain.Length).Select(idx => idx == 1 ? fitBlock : [])];
+        var result = LabelBatchLayout.ArrangeLabels(chain, obstacles);
+        LabelCandidate anchor = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        LabelCandidate row1 = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate row2 = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        Assert.Equal(1, row1.Row);
+        Assert.Equal(2, row2.Row);
+        Assert.Equal(anchor.Position.X, row1.Position.X, 8);
+        Assert.Equal(anchor.Position.X, row2.Position.X, 8);
         LabelLayoutTestKit.AssertClear(result);
+    }
+
+    private static LayoutLabel[] StackChain(bool start, int chars)
+    {
+        double sign = start ? -1 : 1;
+        LayoutLabel[] chain =
+        [
+            Label(0, -10 * sign, 5, 3),
+            Label(1, -0.5 * sign, 0.5, chars),
+            Label(2, 0, 0.5, chars),
+            Label(3, 0.65 * sign, 0.8, 2),
+        ];
+        return start
+            ? [chain[3] with { Sequence = 0 }, chain[2] with { Sequence = 1 }, chain[1] with { Sequence = 2 }, chain[0] with { Sequence = 3 }]
+            : chain;
     }
 
     private static LayoutLabel[] Chain(bool start, int chars)
@@ -260,7 +286,7 @@ public sealed class LabelChainEdgeNeighborTests
         LayoutLabel[] chain =
         [
             Label(0, -10 * sign, 5, 3),
-            Label(1, 0, 0.5, chars) with { StaysInRoom = point => point.X * sign < 0, RoomAlong = start ? AlongDirection.Positive : AlongDirection.Negative },
+            Label(1, 0, 0.5, chars),
             Label(2, 0.65 * sign, 0.8, 2),
         ];
         return start ? [chain[2] with { Sequence = 0 }, chain[1], chain[0] with { Sequence = 2 }] : chain;

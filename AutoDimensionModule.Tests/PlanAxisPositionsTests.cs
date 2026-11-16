@@ -100,6 +100,32 @@ public sealed class PlanAxisPositionsTests
         Assert.Equal(allowed, PlanAxisPositions.StaysWithinOriginalAxisCap(line, [original], new TraceIds(), [1]));
     }
 
+    [Theory]
+    [InlineData(50, 50, true)]
+    [InlineData(50, 300, true)]
+    [InlineData(50, 1050, false)]
+    [InlineData(50, 125, false)]
+    public void FineShiftedParentAllowsStepOffsetsWithinOneMeterCap(double fineMm, double finalShiftMm, bool allowed)
+    {
+        var traces = new TraceIds();
+        int parent = traces.Allocate();
+        ChainFact original = Fact(parent, 1200, 1);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3000), UnitManager.MmToFoot(1200 + finalShiftMm), []);
+
+        Assert.Equal(allowed, PlanAxisPositions.StaysWithinOriginalAxisCap(line, [original], traces, [parent], _ => fineMm));
+    }
+
+    [Theory]
+    [InlineData(500, false)]
+    [InlineData(3000, true)]
+    public void FineClearanceRejectsNarrowOverlappingParallelWall(double wallOffsetMm, bool allowed)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(10000), 0, []);
+        var shortWall = new PlanWallAxes.Axis(new XYZ(0, UnitManager.MmToFoot(wallOffsetMm), 0), XYZ.BasisX, UnitManager.MmToFoot(1000), 0);
+
+        Assert.Equal(allowed, PlanWallAxes.HasPlacementClearance(line, [shortWall], [], minClearanceMm: 3000));
+    }
+
     private static ChainFact Fact(int trace, double axis, double sign) => new(0, false, 1, 0, axis, [], [], 3000, "", 0, TraceId: trace)
     {
         ShiftNormal = new LabelPoint(0, sign),

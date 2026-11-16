@@ -11,11 +11,11 @@ public sealed class LabelNeighborColumnTests
     {
         LayoutLabel[] chain =
         [
-            Label(0, 0, 0, 10, 4),
+            Label(0, 0, 0, 5, 4),
             Label(1, 1, 5.35, 0.7, 2),
             Label(2, 2, 6.05, 0.7, 3),
             Label(3, 3, 6.75, 0.7, 2),
-            Label(4, 4, 12.1, 10, 4),
+            Label(4, 4, 12.1, 5, 4),
         ];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
         Assert.NotEqual(roles[1].AlongPreference, roles[2].AlongPreference);

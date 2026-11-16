@@ -1,4 +1,3 @@
-using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 using Xunit;
@@ -11,7 +10,7 @@ public sealed class LabelShortGroupEdgeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void GroupEdgeUsesARowBeforeTheFreeLine(bool mirrored)
+    public void GroupEdgeWithLongNeighborTriesLineBeforeRaisedRow(bool mirrored)
     {
         LayoutLabel[] chain = Chain(mirrored);
         int edgeIndex = mirrored ? 1 : 2;
@@ -21,7 +20,7 @@ public sealed class LabelShortGroupEdgeTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate edge = Assert.IsType<LabelCandidate>(result.Placements[edgeIndex]);
         Assert.Equal(!mirrored, edge.AlongShift > 0);
-        Assert.Equal(1, edge.Row);
+        Assert.Equal(0, edge.Row);
         AssertClear(result);
     }
 
@@ -30,13 +29,11 @@ public sealed class LabelShortGroupEdgeTests
     [InlineData(false, 2)]
     [InlineData(false, 3)]
     [InlineData(true, 3)]
-    public void GroupEdgeFallbackDirectionDoesNotDependOnCharsOrRoomProbe(bool mirrored, int charCount)
+    public void GroupEdgeFallbackDirectionDoesNotDependOnChars(bool mirrored, int charCount)
     {
         LayoutLabel[] chain = [.. Chain(mirrored).Select(label => label with
         {
             CharCount = charCount,
-            StaysInRoom = null,
-            RoomAlong = mirrored ? AlongDirection.Positive : AlongDirection.Negative,
         })];
         int edgeIndex = mirrored ? 1 : 2;
         LabelRole role = LabelClassifier.ClassifyLabels(chain)[edgeIndex];
@@ -47,13 +44,13 @@ public sealed class LabelShortGroupEdgeTests
         Assert.All(onLine, candidate => Assert.Equal(!mirrored, candidate.AlongShift > 0));
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(1, result.Placements[edgeIndex]!.Row);
+        Assert.Equal(0, result.Placements[edgeIndex]!.Row);
         Assert.Equal(!mirrored, result.Placements[edgeIndex]!.AlongShift > 0);
         AssertClear(result);
     }
 
     [Fact]
-    public void BothEdgesOfAGroupBetweenLongsUseRowsFirst()
+    public void BothEdgesOfAGroupBetweenLongsProbeTowardTheirLongNeighbors()
     {
         LayoutLabel[] original = Chain(false);
         var center = new LabelPoint(UnitManager.MmToFoot(-3275), 0);
@@ -63,9 +60,9 @@ public sealed class LabelShortGroupEdgeTests
         LabelLayoutResult result = Run(chain);
 
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal(1, result.Placements[1]!.Row);
+        Assert.Equal(0, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
-        Assert.Equal(1, result.Placements[3]!.Row);
+        Assert.Equal(0, result.Placements[3]!.Row);
         Assert.True(result.Placements[3]!.AlongShift > 0);
         AssertClear(result);
     }
@@ -81,7 +78,7 @@ public sealed class LabelShortGroupEdgeTests
     [InlineData(true, 3000, true)]
     [InlineData(false, 3001, true)]
     [InlineData(true, 3001, true)]
-    public void BlockedRowsAllowLineFallbackOnlyAtTheNeighborThreshold(bool mirrored, double neighborMm, bool allowsLine)
+    public void LineSlotsAllowedOnlyAtTheNeighborThreshold(bool mirrored, double neighborMm, bool allowsLine)
     {
         LayoutLabel[] chain = Chain(mirrored, neighborMm);
         int edgeIndex = mirrored ? 1 : 2;
@@ -105,24 +102,6 @@ public sealed class LabelShortGroupEdgeTests
             Assert.Equal(1, result.UnresolvedCount);
             Assert.Null(result.Placements[edgeIndex]);
         }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void OutsideRoomRowStillPrecedesInsideRoomLineFallback(bool mirrored)
-    {
-        LayoutLabel[] chain = Chain(mirrored);
-        int edgeIndex = mirrored ? 1 : 2;
-        double height = chain[edgeIndex].Height;
-        chain[edgeIndex] = chain[edgeIndex] with { StaysInRoom = point => Math.Abs(point.Y) < height };
-
-        LabelLayoutResult result = Run(chain);
-
-        LabelCandidate edge = Assert.IsType<LabelCandidate>(result.Placements[edgeIndex]);
-        Assert.Equal(1, edge.Row);
-        Assert.Equal(1, edge.OutOfRoom);
-        AssertClear(result);
     }
 
     [Theory]

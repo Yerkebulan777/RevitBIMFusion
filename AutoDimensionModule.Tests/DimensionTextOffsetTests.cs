@@ -55,7 +55,7 @@ public sealed class DimensionTextOffsetTests
     {
         var position = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, position, position, new LabelPoint(1, 0), new LabelPoint(0, -1), 3, 1);
-        var role = new LabelRole(LabelKind.LineShort, AlongDirection.Both);
+        var role = new LabelRole(LabelKind.ChainEndShort, AlongDirection.Both);
         var original = LabelCandidates.BuildCandidates(label, role);
         var shifted = LabelCandidates.BuildCandidates(label with { GlyphLift = 0.4 }, role);
         Assert.NotEmpty(original);

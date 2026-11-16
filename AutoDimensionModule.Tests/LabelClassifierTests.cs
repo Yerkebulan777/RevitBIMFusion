@@ -1,4 +1,5 @@
 using AutoDimensionModule.Services.TextLayout;
+using RevitUtils.Helpers;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -6,26 +7,29 @@ namespace AutoDimensionModule.Tests;
 public sealed class LabelClassifierTests
 {
     [Fact]
-    public void EqualityToFitThresholdIsLong()
+    public void EqualityToFitThresholdDistinguishesFitCategoriesFromShorts()
     {
-        LayoutLabel equal = Label(0, length: 3, width: 3);
+        LayoutLabel fitLong = Label(0, length: UnitManager.MmToFoot(3000), width: 3);
+        LayoutLabel fitMedium = Label(0, length: 3, width: 3);
         LayoutLabel shorter = Label(1, length: 2.999, width: 3);
-        Assert.True(LabelClassifier.FitsOnSegment(equal));
+        Assert.True(LabelClassifier.FitsOnSegment(fitLong));
+        Assert.True(LabelClassifier.FitsOnSegment(fitMedium));
         Assert.False(LabelClassifier.FitsOnSegment(shorter));
-        Assert.Equal(LabelKind.Fit, LabelClassifier.ClassifyLabels([equal])[0].Kind);
-        Assert.Equal(LabelKind.LineShort, LabelClassifier.ClassifyLabels([shorter])[0].Kind);
+        Assert.Equal(LabelKind.FitLong, LabelClassifier.ClassifyLabels([fitLong])[0].Kind);
+        Assert.Equal(LabelKind.FitMedium, LabelClassifier.ClassifyLabels([fitMedium])[0].Kind);
+        Assert.Equal(LabelKind.ChainEndShort, LabelClassifier.ClassifyLabels([shorter])[0].Kind);
     }
 
     [Fact]
     public void SingleShortAllowsBothAlongDirections()
     {
         LabelRole role = LabelClassifier.ClassifyLabels([Label(0, length: 1)])[0];
-        Assert.Equal(LabelKind.LineShort, role.Kind);
+        Assert.Equal(LabelKind.ChainEndShort, role.Kind);
         Assert.Equal(AlongDirection.Both, role.Directions);
     }
 
     [Fact]
-    public void GroupsSplitFromTheirCenterAndChainEndsGoOutward()
+    public void ChainEndsAndInteriorsFollowFiveCategoryRules()
     {
         LayoutLabel[] chain =
         [
@@ -36,15 +40,36 @@ public sealed class LabelClassifierTests
             Label(4, sequence: 4, length: 1),
         ];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative) { GroupPartnerIndex = 1 }, roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive) { LineDirections = AlongDirection.Positive, LineNeighborIndex = 2, GroupEdge = true, GroupPartnerIndex = 0 }, roles[1]);
-        Assert.Equal(new LabelRole(LabelKind.Fit, AlongDirection.None), roles[2]);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative) { LineDirections = AlongDirection.Negative, LineNeighborIndex = 2, GroupEdge = true, GroupPartnerIndex = 4 }, roles[3]);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive) { GroupPartnerIndex = 3 }, roles[4]);
+        Assert.Equal(LabelKind.ChainEndShort, roles[0].Kind);
+        Assert.Equal(AlongDirection.Negative, roles[0].Directions);
+        Assert.Equal(LabelKind.IsolatedShort, roles[1].Kind);
+        Assert.Equal(AlongDirection.Positive, roles[1].LineDirections);
+        Assert.Equal(2, roles[1].PositiveLineNeighborIndex);
+        Assert.Equal(LabelKind.FitLong, roles[2].Kind);
+        Assert.Equal(LabelKind.IsolatedShort, roles[3].Kind);
+        Assert.Equal(AlongDirection.Negative, roles[3].LineDirections);
+        Assert.Equal(2, roles[3].NegativeLineNeighborIndex);
+        Assert.Equal(LabelKind.ChainEndShort, roles[4].Kind);
+        Assert.Equal(AlongDirection.Positive, roles[4].Directions);
     }
 
     [Fact]
-    public void AllShortChainSplitsAtTheMiddle()
+    public void ThreeShortChainClassifiesEndsAsChainEndAndMiddleAsIsolated()
+    {
+        LayoutLabel[] chain =
+        [
+            Label(0, sequence: 0, length: 1),
+            Label(1, sequence: 1, length: 1),
+            Label(2, sequence: 2, length: 1),
+        ];
+        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
+        Assert.Equal(LabelKind.ChainEndShort, roles[0].Kind);
+        Assert.Equal(LabelKind.IsolatedShort, roles[1].Kind);
+        Assert.Equal(LabelKind.ChainEndShort, roles[2].Kind);
+    }
+
+    [Fact]
+    public void ContiguousInteriorShortsBecomeRowShortAndSplitAtCenter()
     {
         LayoutLabel[] chain =
         [
@@ -55,46 +80,30 @@ public sealed class LabelClassifierTests
             Label(4, sequence: 4, length: 1),
         ];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative), roles[1]);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[2]);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive), roles[3]);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Positive), roles[4]);
-    }
-
-    [Fact]
-    public void RoomlessGroupHalvesLeaveCenterAndLoneHeadsTowardLineCenter()
-    {
-        LayoutLabel[] chain =
-        [
-            Label(0, sequence: 0, length: 1) with { StaysInRoom = null },
-            Label(1, sequence: 1, length: 10),
-            Label(2, sequence: 2, length: 1) with { StaysInRoom = null },
-            Label(3, sequence: 3, length: 1) with { StaysInRoom = null },
-            Label(4, sequence: 4, length: 10),
-            Label(5, sequence: 5, length: 10),
-            Label(6, sequence: 6, length: 8),
-            Label(7, sequence: 7, length: 1) with { StaysInRoom = null },
-            Label(8, sequence: 8, length: 6),
-        ];
-        LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        Assert.Equal(new LabelRole(LabelKind.LineShort, AlongDirection.Negative), roles[0]);
-        Assert.Equal(AlongDirection.Negative, roles[2].Preferred);
+        Assert.Equal(LabelKind.ChainEndShort, roles[0].Kind);
+        Assert.Equal(AlongDirection.Negative, roles[0].Directions);
+        Assert.Equal(LabelKind.RowShort, roles[1].Kind);
+        Assert.Equal(AlongDirection.Negative, roles[1].Preferred);
+        Assert.Equal(LabelKind.RowShort, roles[2].Kind);
+        Assert.Equal(AlongDirection.Positive, roles[2].Preferred);
+        Assert.Equal(LabelKind.RowShort, roles[3].Kind);
         Assert.Equal(AlongDirection.Positive, roles[3].Preferred);
-        Assert.Equal(new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Negative), roles[7]);
+        Assert.Equal(LabelKind.ChainEndShort, roles[4].Kind);
+        Assert.Equal(AlongDirection.Positive, roles[4].Directions);
     }
 
     [Fact]
-    public void LoneShortRaisesTowardLongerNeighborNotRoomSide()
+    public void IsolatedShortHeadsTowardLineCenter()
     {
         LayoutLabel[] chain =
         [
             Label(0, sequence: 0, length: 10),
-            Label(1, sequence: 1, length: 1) with { RoomAlong = AlongDirection.Positive },
+            Label(1, sequence: 1, length: 1),
             Label(2, sequence: 2, length: 5),
             Label(3, sequence: 3, length: 10),
         ];
-        Assert.Equal(AlongDirection.Negative, LabelClassifier.ClassifyLabels(chain)[1].Preferred);
+        Assert.Equal(LabelKind.IsolatedShort, LabelClassifier.ClassifyLabels(chain)[1].Kind);
+        Assert.Equal(AlongDirection.Positive, LabelClassifier.ClassifyLabels(chain)[1].Preferred);
     }
 
     [Theory]
@@ -105,13 +114,14 @@ public sealed class LabelClassifierTests
     [InlineData(2999.4, false)]
     public void LineNeighborLengthIsComparedRoundedToMillimetre(double neighborMm, bool onLine)
     {
-        double neighbor = RevitUtils.Helpers.UnitManager.MmToFoot(neighborMm);
+        double neighbor = UnitManager.MmToFoot(neighborMm);
         LabelRole[] edge = LabelClassifier.ClassifyLabels(
         [
             Label(0, sequence: 0, length: 0.1, width: 0.5),
             Label(1, sequence: 1, length: neighbor, width: 0.5),
             Label(2, sequence: 2, length: 0.1, width: 0.5),
             Label(3, sequence: 3, length: 0.1, width: 0.5),
+            Label(4, sequence: 4, length: 0.1, width: 0.5),
         ]);
         LabelRole[] single = LabelClassifier.ClassifyLabels(
         [
@@ -120,9 +130,10 @@ public sealed class LabelClassifierTests
             Label(2, sequence: 2, length: 1, width: 0.5),
         ]);
 
-        Assert.True(edge[2].GroupEdge);
+        Assert.Equal(LabelKind.RowShort, edge[2].Kind);
         Assert.Equal(onLine ? AlongDirection.Negative : AlongDirection.None, edge[2].LineDirections);
-        Assert.Equal(onLine ? LabelKind.LineShort : LabelKind.RowShort, single[1].Kind);
+        Assert.Equal(LabelKind.IsolatedShort, single[1].Kind);
+        Assert.Equal(onLine ? AlongDirection.Negative : AlongDirection.None, single[1].LineDirections);
     }
 
     private static LayoutLabel Label(int id, double length, double width = 3, int sequence = 0, double x = double.NaN) =>

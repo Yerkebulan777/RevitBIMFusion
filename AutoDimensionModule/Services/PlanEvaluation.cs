@@ -39,6 +39,59 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int[] ParallelChainIndices);
     private const int CachedViewCount = 2;
 
+    internal static readonly (double ShiftMm, double MinSpaceMm)[] FineNeighborShifts =
+    [
+        (25, 250),
+        (50, 500),
+        (100, 1000),
+        (150, 1500),
+        (200, 2000),
+        (250, 2500),
+        (300, 3000),
+    ];
+
+    internal static (int BlockedFits, List<int> BlockingChainIndexes) FindBlockedFitBlockers((LayoutLabel[] Labels, LabelLayoutResult Result)? layout, int[] chainRanks)
+    {
+        if (layout is not { } data || data.Result.Traces is not { } traces)
+        {
+            return (0, []);
+        }
+
+        var rankToChain = new Dictionary<int, int>(chainRanks.Length);
+        for (int m = 0; m < chainRanks.Length; m++)
+        {
+            rankToChain[chainRanks[m]] = m;
+        }
+
+        int blocked = 0;
+        var blockerChains = new HashSet<int>();
+        for (int i = 0; i < data.Labels.Length && i < traces.Count; i++)
+        {
+            LabelTrace trace = traces[i];
+            LabelCandidate? placement = i < data.Result.Placements.Length ? data.Result.Placements[i] : null;
+            if (!trace.Role.IsFit || (placement is { Row: 0, IsNeighborLine: false } && !trace.FitFallback))
+            {
+                continue;
+            }
+
+            blocked++;
+            if (trace.BlockingLineChains is null)
+            {
+                continue;
+            }
+
+            foreach (int rank in trace.BlockingLineChains)
+            {
+                if (rankToChain.TryGetValue(rank, out int chainIndex))
+                {
+                    blockerChains.Add(chainIndex);
+                }
+            }
+        }
+
+        return (blocked, [.. blockerChains]);
+    }
+
     private readonly Dictionary<(int Chain, int Axis), List<LayoutLabel>> _labels = [];
     private readonly Dictionary<(int Chain, int Axis), DimLineCrowding.PreparedLine> _scoredLines = [];
     // Входы сессии неизменны; ключ включает оси всего вида, а не только текущего куска.
@@ -72,6 +125,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal int LayoutCacheHits { get; private set; }
 
     internal int TruncatedLayouts { get; private set; }
+
+    internal int CandidateCacheMisses => _candidateCache.Misses;
 
     internal string[] LastBlocked { get; private set; } = [];
 

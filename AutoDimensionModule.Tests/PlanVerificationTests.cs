@@ -57,9 +57,9 @@ public sealed class PlanVerificationTests
     public void CreationConsolidatesInputAndPlacementDifferences()
     {
         var label = new LayoutLabel(0, 0, 0, 1, default, default, new LabelPoint(1, 0), new LabelPoint(0, 1), 0.1, 0.1);
-        ConflictReport Report(LayoutLabel input, bool placed) => LabelGeometry.BuildConflictReport([input], [LabelCandidates.CreateDefaultCandidate(input)], [LabelCandidates.CreateDefaultCandidate(input)], (_, _) => 0, _ => 1, _ => placed, _ => [], [new LabelTrace { Rank = 0 }]);
+        ConflictReport Report(LayoutLabel input, bool placed, IReadOnlyList<LabelObstacle>? obstacles = null) => LabelGeometry.BuildConflictReport([input], [LabelCandidates.CreateDefaultCandidate(input)], [LabelCandidates.CreateDefaultCandidate(input)], (_, _) => 0, _ => 1, _ => placed, _ => obstacles ?? [], [new LabelTrace { Rank = 0 }]);
         ConflictReport before = Report(label, true);
-        ConflictReport after = Report(label with { StaysInRoom = null }, false);
+        ConflictReport after = Report(label, false, [new LabelObstacle(default, "wall")]);
         var forecast = new PlanVerification.Forecast(default, 1, [], before);
         var comparison = PlanVerification.CompareCreation(forecast, [], new LabelLayoutResult([null], 1), after);
         Assert.Equal(1, comparison.InputDifferences.Count);
