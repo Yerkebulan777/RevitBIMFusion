@@ -249,9 +249,10 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(1, result.Placements[1]!.Row);
         Assert.True(result.Placements[1]!.AlongShift < 0);
         LabelCandidate stacked = result.Placements[2]!;
+        // «Ближайший размер»: текст seq1 (ряд 1 к Fit) ближе сдвинутого края — seq2 встаёт над ним.
         Assert.Equal(leader.Side, stacked.Side);
-        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
-        Assert.Equal(1, stacked.Row);
+        Assert.Equal(result.Placements[1]!.Position.X, stacked.Position.X, 9);
+        Assert.Equal(2, stacked.Row);
     }
 
     private static LayoutLabel Label(int id, int sequence, double x, double length) =>

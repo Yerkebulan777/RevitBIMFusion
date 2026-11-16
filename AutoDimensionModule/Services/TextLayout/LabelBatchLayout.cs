@@ -107,6 +107,8 @@ internal static partial class LabelBatchLayout
         internal readonly Dictionary<LabelCandidate, XyBox> Envelopes = new(SameCandidate.Instance);
         internal readonly Dictionary<int, StackColumn> StackColumns = [];
         internal readonly Dictionary<int, int[]> EdgeAnchors = [];
+        // Подписи, вставшие столбиком/ёлочкой на размещённый текст («ближайший размер»): опора защищена от ремонта.
+        internal readonly Dictionary<int, List<int>> StackAnchors = [];
         internal readonly HashSet<int> ChainEdges = [];
         // Adjacent short labels outside one stack group (TrySwapNeighbor).
         internal readonly Dictionary<int, List<int>> ShortNeighbors = [];
@@ -904,6 +906,14 @@ internal static partial class LabelBatchLayout
 
     private static bool TryPlaceColumnWithFallback(Batch batch, int i, PlanXyIndex placed, LabelCandidate anchor, int startRow, bool preferColumn)
     {
+        // «Ближайший размер»: между краями столбик/ёлочка сначала пробуют размещённый текст своей
+        // цепочки с другой стороны вдоль, если он ближе сдвинутого края, — подпись не тянется к дальнему краю.
+        if (TryFindNearestOppositeAnchor(batch, i, anchor, out LabelCandidate nearest, out int nearestIndex)
+            && TryStackOnNearest(batch, i, placed, nearest, nearestIndex))
+        {
+            return true;
+        }
+
         LayoutLabel label = batch.Labels[i];
         double shift = anchor.AlongShift;
         AlongDirection edgeDir = shift < 0 ? AlongDirection.Negative : AlongDirection.Positive;
@@ -993,6 +1003,64 @@ internal static partial class LabelBatchLayout
         batch.Roles[i] = originalRole;
         batch.Traces[i].Role = originalRole with { Preferred = edgeDir };
         return !columnStopped && TryColumn(startRow + 1, LabelLayoutConfig.MaxRows);
+    }
+
+    // Размещённый текст своей цепочки с другой стороны вдоль, строго ближе якоря; нулевой сдвиг тоже годится.
+    private static bool TryFindNearestOppositeAnchor(Batch batch, int i, LabelCandidate anchor, out LabelCandidate nearest, out int nearestIndex)
+    {
+        nearest = null!;
+        nearestIndex = -1;
+        LayoutLabel label = batch.Labels[i];
+        int chainId = label.ChainId;
+        double anchorDistance = Math.Abs(anchor.AlongShift);
+        for (int j = 0; j < batch.Labels.Count; j++)
+        {
+            if (j == i || batch.Labels[j].ChainId != chainId || batch.Placements[j] is not { } placement)
+            {
+                continue;
+            }
+
+            double shift = (placement.Position - label.DefaultPosition).Dot(label.Along);
+            if (shift * anchor.AlongShift > LabelLayoutConfig.GeometryTolerance
+                || Math.Abs(shift) + LabelLayoutConfig.GeometryTolerance >= anchorDistance)
+            {
+                continue;
+            }
+
+            nearest = placement;
+            nearestIndex = j;
+            anchorDistance = Math.Abs(shift);
+        }
+
+        return nearestIndex >= 0;
+    }
+
+    // Столбик/ёлочка на ближайшем тексте: ряд над ним и выше до MaxRows, помещение не хуже опоры.
+    private static bool TryStackOnNearest(Batch batch, int i, PlanXyIndex placed, LabelCandidate nearest, int nearestIndex)
+    {
+        LayoutLabel label = batch.Labels[i];
+        LabelCandidate anchor = nearest with { AlongShift = (nearest.Position - label.DefaultPosition).Dot(label.Along) };
+        for (int row = Math.Max(1, nearest.Row + 1); row <= LabelLayoutConfig.MaxRows; row++)
+        {
+            IEnumerable<LabelCandidate> candidates = LabelLayoutConfig.UsesHerringbone(label.CharCount)
+                ? LabelCandidates.EnumerateHerringboneCandidates(label, anchor, row)
+                : [LabelCandidates.CreateColumnCandidate(label, anchor, row)];
+            foreach (LabelCandidate candidate in candidates)
+            {
+                if (candidate.OutOfRoom <= nearest.OutOfRoom && TryAcceptCandidate(batch, i, candidate, placed))
+                {
+                    if (!batch.StackAnchors.TryGetValue(nearestIndex, out List<int>? followers))
+                    {
+                        batch.StackAnchors[nearestIndex] = followers = [];
+                    }
+
+                    followers.Add(i);
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool IsBlockedByOwnChainText(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)

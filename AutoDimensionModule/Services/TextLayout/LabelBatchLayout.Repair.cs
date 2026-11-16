@@ -124,7 +124,8 @@ internal static partial class LabelBatchLayout
 
             if ((group != 0 && batch.Roles[j].StackGroupId == group)
                 || batch.Roles[i].GroupPartnerIndex == j
-                || (batch.EdgeAnchors.TryGetValue(j, out int[]? anchors) && anchors.Contains(i)))
+                || (batch.EdgeAnchors.TryGetValue(j, out int[]? anchors) && anchors.Contains(i))
+                || (batch.StackAnchors.TryGetValue(j, out List<int>? stackFollowers) && stackFollowers.Contains(i)))
             {
                 return true;
             }

@@ -71,10 +71,14 @@ public sealed class LabelStackColumnTests
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate nearer = Assert.IsType<LabelCandidate>(result.Placements[3]);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(0, leader.Row);
+        // «Ближайший размер»: текст seq0 на другой стороне ближе сдвинутого края — пара встаёт на него.
+        Assert.True(Math.Abs(nearer.Position.X - chain[1].DefaultPosition.X) < Math.Abs(leader.Position.X - chain[1].DefaultPosition.X));
+        Assert.Equal(nearer.Position.X, stacked.Position.X, 9);
+        Assert.Equal(nearer.Row + 1, stacked.Row);
         Assert.Equal(leader.Side, stacked.Side);
-        Assert.True(stacked.Row > leader.Row);
-        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
     }
 
     [Fact]
@@ -135,11 +139,14 @@ public sealed class LabelStackColumnTests
         LabelLayoutResult result = Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate nearer = Assert.IsType<LabelCandidate>(result.Placements[3]);
         LabelCandidate stacked = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(0, leader.Row);
-        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
+        // «Ближайший размер»: текст seq0 ближе сдвинутого края — пара всё равно стоит столбиком, но на нём.
+        Assert.True(Math.Abs(nearer.Position.X - chain[1].DefaultPosition.X) < Math.Abs(leader.Position.X - chain[1].DefaultPosition.X));
+        Assert.Equal(nearer.Position.X, stacked.Position.X, 9);
+        Assert.Equal(nearer.Row + 1, stacked.Row);
         Assert.Equal(leader.Side, stacked.Side);
-        Assert.True(stacked.Row > leader.Row);
     }
 
     [Fact]

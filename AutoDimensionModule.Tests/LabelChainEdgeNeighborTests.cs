@@ -206,6 +206,54 @@ public sealed class LabelChainEdgeNeighborTests
         LabelLayoutTestKit.AssertClear(result);
     }
 
+    [Fact]
+    public void ColumnTargetsNearestOppositeDimensionBeforeFarMovedEdge()
+    {
+        // The edge (seq 2) slides far outward; the placed Fit text (seq 0) on the opposite side is nearer,
+        // so the follower stacks over the nearest dimension instead of riding along with the far edge.
+        LayoutLabel[] chain =
+        [
+            Label(0, -2, 4, 3),
+            Label(1, 0.25, 0.5, 2),
+            Label(2, 0.9, 0.8, 2),
+        ];
+        LabelCandidate edge = LabelLayoutTestKit.Run(chain).Placements[2]!;
+        Assert.Equal(0, edge.Row);
+        Assert.True(edge.AlongShift > 0);
+        LabelCandidate anchor = LabelLayoutTestKit.Run(chain).Placements[0]!;
+        Assert.Equal(0, anchor.Row);
+        Assert.True(Math.Abs(anchor.Position.X - chain[1].DefaultPosition.X) < Math.Abs(edge.Position.X - chain[1].DefaultPosition.X));
+
+        var result = LabelLayoutTestKit.Run(chain);
+        LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.True(follower.Row > 0);
+        Assert.True(follower.Position.X < chain[1].DefaultPosition.X);
+        Assert.Equal(anchor.Position.X, follower.Position.X, 8);
+        LabelLayoutTestKit.AssertClear(result);
+    }
+
+    [Fact]
+    public void NearestOppositeAnchorEscalatesRowsWhenColumnRowBlocked()
+    {
+        // Row 1 over the nearest opposite-side text is blocked; the stack escalates to row 2 above it,
+        // still anchored at the nearest dimension rather than following the far moved edge.
+        LayoutLabel[] chain =
+        [
+            Label(0, -2, 4, 3),
+            Label(1, 0.25, 0.5, 3),
+            Label(2, 0.9, 0.8, 2),
+        ];
+        LabelCandidate anchor = LabelLayoutTestKit.Run(chain).Placements[0]!;
+        // Blocks rows 1 (column and both herringbone slots) over the anchor; row 2 and the anchor's
+        // own staff slot (frame y 0..1) stay clear.
+        IReadOnlyList<LabelQuad> obstacle = [LabelQuad.FromBox(new XyBox(-5, 1.3, 0.4, 2.3))];
+        var result = LabelBatchLayout.ArrangeLabels(chain, [[], obstacle, []]);
+        LabelCandidate follower = Assert.IsType<LabelCandidate>(result.Placements[1]);
+        Assert.Equal(2, follower.Row);
+        Assert.Equal(anchor.Position.X, follower.Position.X, 8);
+        LabelLayoutTestKit.AssertClear(result);
+    }
+
     private static LayoutLabel[] Chain(bool start, int chars)
     {
         double sign = start ? -1 : 1;
