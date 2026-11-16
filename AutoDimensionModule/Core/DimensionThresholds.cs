@@ -44,7 +44,7 @@ internal static class DimensionThresholds
     public const double CornerJoinMm = 30.0;
     public const int MinAlongDepthProbeCount = 3;
     public static double ElementSearchMm { get; set; } = 150.0;
-    public static double RoomSquareMm { get; set; } = 150.0;
+    public static double RoomSquareMm { get; set; } = 300.0;
     public static double PerimeterSquareMm { get; set; } = 300.0;
 
     internal static int CalculateProbePieceCount(double lengthMm, double stepMm, int minCount = 1)
