@@ -57,6 +57,7 @@ internal static class RoomLineCornerJoin
         double cosAtMinDeg = Math.Cos(minAngleRad) + 1e-9;
         bool logPairs = DimLineJournal.IsDebugEnabled(DimStep.CornerJoin);
         var stitched = new HashSet<(int Line, bool AtMax)>();
+        List<(int A, int B, double AngleDeg)>? angleStays = logPairs ? [] : null;
         for (int i = 0; i < lines.Count; i++)
         {
             for (int j = i + 1; j < lines.Count; j++)
@@ -100,7 +101,9 @@ internal static class RoomLineCornerJoin
 
                 if (outsideAngle)
                 {
-                    LogCornerJoin("stay angle");
+                    // Angle-out pairs can never join: one tally line per room instead of a row per pair.
+                    double angleDeg = Math.Acos(Math.Min(1, cos)) * 180 / Math.PI;
+                    angleStays?.Add((a.TraceId, b.TraceId, angleDeg));
                     continue;
                 }
 
@@ -138,9 +141,7 @@ internal static class RoomLineCornerJoin
 
                     double angleDeg = Math.Acos(Math.Min(1, cos)) * 180 / Math.PI;
                     string message = FormattableString.Invariant($"#{a.TraceId}x#{b.TraceId} corner {outcome} angle={angleDeg:0.######}deg gap={UnitManager.FootToMm(nearestGap, 6):0.######}mm");
-                    message += FormattableString.Invariant($" limits={DimensionThresholds.RoomCornerStitchMinDeg:0.######}..{DimensionThresholds.RoomCornerStitchMaxDeg:0.######}deg/{DimensionThresholds.RoomCornerStitchMaxGapMm:0.######}mm");
-                    message += " | A " + DescribeGeometry(a, startA, endA) + " | B " + DescribeGeometry(b, startB, endB);
-                    if (!outsideAngle && best is { } selected)
+                    if (best is { } selected)
                     {
                         message += FormattableString.Invariant($" | selected={(selected.AtMaxA ? "max" : "min")}/{(selected.AtMaxB ? "max" : "min")} gap={UnitManager.FootToMm(selected.Gap, 6):0.######}mm");
                     }
@@ -159,6 +160,13 @@ internal static class RoomLineCornerJoin
                     DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin, message);
                 }
             }
+        }
+
+        if (angleStays is { Count: > 0 })
+        {
+            string items = string.Join(", ", angleStays.Select(static stay
+                => FormattableString.Invariant($"#{stay.A}x#{stay.B} {stay.AngleDeg:0.##}deg")));
+            DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin, "stay angle: " + items);
         }
 
         return lines;
@@ -236,15 +244,11 @@ internal static class RoomLineCornerJoin
             {
                 string hits = string.Join(",", candidates.Where(static id => id != ElementId.InvalidElementId).Select(ElementIdHelper.GetRaw).OrderBy(static id => id));
                 DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin,
-                    FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={FormatPoint(point)} square={DimensionThresholds.RoomSquareMm:0.######}mm hits={hits}"));
+                    FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={FormatPoint(point)} hits={hits}"));
             }
             return candidates;
         }
     }
-
-    private static string DescribeGeometry(DimLine line, XYZ start, XYZ end)
-        => FormattableString.Invariant($"dir=({line.Direction.X:0.######},{line.Direction.Y:0.######}) ends={FormatPoint(start)}..{FormatPoint(end)} weight={line.Weight}")
-            + FormattableString.Invariant($" min={line.Weight.GetMinLengthMm():0.######}mm");
 
     private static string FormatPoint(XYZ point)
         => FormattableString.Invariant($"({UnitManager.FootToMm(point.X, 6):0.######},{UnitManager.FootToMm(point.Y, 6):0.######})");

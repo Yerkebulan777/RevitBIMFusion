@@ -147,7 +147,7 @@ public sealed class CornerBoundaryIdsTests
             {
                 Assert.StartsWith("05 DIM CornerJoin ", row);
                 Assert.Contains("corner-probe point=", row);
-                Assert.Contains(FormattableString.Invariant($"square={DimensionThresholds.RoomSquareMm:0.######}mm hits=1,2,99"), row);
+                Assert.Contains("hits=1,2,99", row);
             });
         }
         finally

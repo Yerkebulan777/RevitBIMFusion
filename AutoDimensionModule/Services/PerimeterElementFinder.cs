@@ -63,11 +63,14 @@ internal static class PerimeterElementFinder
 
         var rejected = evidence.Where(pair => !candidates.Contains(pair.Key)).ToList();
         Log("finder not-exposed " + Ids(rejected.Where(static pair => pair.Value.Plus + pair.Value.Minus <= 0).Select(static pair => pair.Key)));
-        foreach (KeyValuePair<ElementId, (double Plus, double Minus, double Axis)> pair in rejected.Where(static pair => pair.Value.Plus + pair.Value.Minus > 0))
+        string partlyExposed = string.Join("; ", rejected
+            .Where(static pair => pair.Value.Plus + pair.Value.Minus > 0)
+            .Select(static pair => ElementIdHelper.GetRaw(pair.Key)
+                + " +" + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Plus) + "/-" + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Minus)
+                + " of " + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Axis)));
+        if (partlyExposed.Length > 0)
         {
-            Log("finder partly-exposed " + ElementIdHelper.GetRaw(pair.Key)
-                + " outside +" + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Plus) + "/-" + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Minus)
-                + " of " + DimLineLogText.FormatFeetAsWholeMm(pair.Value.Axis) + " mm, need " + DimensionThresholds.PerimeterMinFacadeLengthMm);
+            Log("finder partly-exposed " + partlyExposed + ", need " + DimensionThresholds.PerimeterMinFacadeLengthMm + " mm");
         }
 
         HashSet<long> segmentIds = [.. wallSegments.Select(static segment => segment.SourceId)];

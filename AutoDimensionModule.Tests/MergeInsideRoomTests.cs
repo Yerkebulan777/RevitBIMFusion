@@ -475,11 +475,15 @@ public sealed class MergeInsideRoomTests
 
             string row = Assert.Single(DimLineJournal.Lines);
             Assert.StartsWith("05 DIM CornerJoin ", row);
+            if (outcome == "stay angle")
+            {
+                // Angle-out pairs are tallied into one row instead of a row per pair.
+                Assert.Contains("stay angle: #1x#2 15", row);
+                return;
+            }
+
             Assert.Contains("#1x#2 corner " + outcome, row);
             Assert.Contains("angle=" + angleDeg.ToString(System.Globalization.CultureInfo.InvariantCulture), row);
-            Assert.Contains("limits=30..120deg/300mm", row);
-            Assert.Contains("A dir=(1,0) ends=(0,0)..(900,0)", row);
-            Assert.Contains("B dir=(", row);
             Assert.Contains("gap=", row);
             if (outcome == "joined")
             {

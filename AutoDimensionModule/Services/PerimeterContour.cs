@@ -106,10 +106,11 @@ internal static class PerimeterContour
 
         HashSet<long> sourceIds = [.. sources.Select(static source => source.SourceId)];
         Log("merged into sources " + Ids(walls.Select(static wall => wall.SourceId).Where(id => !sourceIds.Contains(id))));
-        foreach (WallContourSourceSegment source in sources)
+        if (sources.Count > 0)
         {
-            Log("source " + source.SourceId + " " + FormatPoint(source.Start) + ".." + FormatPoint(source.End)
-                + " w=" + DimLineLogText.FormatFeetAsWholeMm(source.Width));
+            Log("sources " + string.Join("; ", sources.Select(static source => source.SourceId
+                + " " + FormatPoint(source.Start) + ".." + FormatPoint(source.End)
+                + " w=" + DimLineLogText.FormatFeetAsWholeMm(source.Width))));
         }
 
         foreach (WallContourHangInfo hang in contour.Hangs)
