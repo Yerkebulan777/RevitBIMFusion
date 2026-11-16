@@ -681,10 +681,32 @@ internal static class RoomLineMerger
     // Only the last pass survives the loop, so log its refusals once and summarize the outcome per line.
     private static void LogFinalStays(List<DimLine> lines, MergeCounts counts)
     {
+        // Plain perp/along threshold misses differ only in pair and value: one row per limit instead of a row per pair.
+        var thresholdStays = new Dictionary<string, List<string>>();
         foreach ((int first, int second, string why) in counts.Stays)
         {
+            if (ThresholdStayCode(why) is { } code)
+            {
+                if (!thresholdStays.TryGetValue(code, out List<string>? pairs))
+                {
+                    pairs = [];
+                    thresholdStays[code] = pairs;
+                }
+
+                pairs.Add("#" + first + "+" + second);
+                continue;
+            }
+
             DimLineJournal.LogStageMessage(
-                DimLineStyles.CrossMerge, "#" + first + "+#" + second + " stay " + why);
+                DimLineStyles.CrossMerge, "#" + first + "+" + second + " stay " + why);
+        }
+
+        foreach (KeyValuePair<string, List<string>> stay in thresholdStays
+            .OrderByDescending(static pair => pair.Value.Count)
+            .ThenBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                "stay " + stay.Key + " x" + stay.Value.Count + ": " + string.Join(", ", stay.Value));
         }
 
         var tallies = new Dictionary<int, Dictionary<string, StayTally>>();
@@ -727,6 +749,19 @@ internal static class RoomLineMerger
             .ThenBy(static pair => pair.Key, StringComparer.Ordinal)
             .Select(static pair => pair.Key + " " + pair.Value.Count
                 + (pair.Value.Detail.Length == 0 ? string.Empty : " (" + pair.Value.Detail + ")")));
+
+    // "perp 3205>1500" -> "perp>1500": groups plain threshold misses; other reasons keep their per-pair row.
+    private static string? ThresholdStayCode(string why)
+    {
+        int space = why.IndexOf(' ');
+        if (space <= 0 || why[..space] is not ("perp" or "along"))
+        {
+            return null;
+        }
+
+        int mark = why.IndexOfAny(['>', '<'], space);
+        return mark < 0 ? null : why[..space] + why[mark..];
+    }
 
     internal static string StayCode(string why)
     {

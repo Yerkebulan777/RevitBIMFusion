@@ -26,13 +26,15 @@ internal static class RoomLineWallExtender
             }
 
             (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, limits);
-            LogExtension(line, hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id)));
             (moved, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, moved, context.RoomOutlines);
+            string outcome = hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id));
             if (entered.Count > 0)
             {
-                LogExtension(line, "tail room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+                // One row per line: the reach outcome and the rooms the tail entered.
+                outcome += " room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id)));
             }
 
+            LogExtension(line, outcome);
             extended.Add(context.PrepareAndScoreLine(WithReachHosts(moved, hosts)));
         }
 
