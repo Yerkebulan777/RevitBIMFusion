@@ -72,14 +72,9 @@ internal static class RoomBoundaryElementProbe
 
             snapshot.VisitIntersecting(probeBox, host =>
             {
-                if (!host.Section.Intersects(probeBox, 0))
-                {
-                    return true;
-                }
-
                 double distance = host.IsWall
-                    ? CalculateWallDistance(square, host.WallAxes)
-                    : CalculateDistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ViewBox);
+                    ? RoomBoundaryWallProbe.SeenWallDistanceFt(square, probeBox, host.Section, host.WallAxes)
+                    : ColumnDistanceFt(midpoint, probeBox, host);
                 if (!double.IsPositiveInfinity(distance))
                 {
                     accept(host.Id, distance);
@@ -87,6 +82,16 @@ internal static class RoomBoundaryElementProbe
 
                 return true;
             });
+        }
+
+        private static double ColumnDistanceFt(XYZ midpoint, Outline probeBox, PlanHostSnapshot.Host host)
+        {
+            if (!host.Section.Intersects(probeBox, 0))
+            {
+                return double.PositiveInfinity;
+            }
+
+            return CalculateDistanceXy(midpoint, host.LocationCurve, host.LocationPoint, host.ViewBox);
         }
     }
 
@@ -111,11 +116,6 @@ internal static class RoomBoundaryElementProbe
         square = new RoomBoundaryWallProbe.ProbeSquare(midpoint, direction);
         return true;
     }
-
-    private static double CalculateWallDistance(RoomBoundaryWallProbe.ProbeSquare square, IReadOnlyList<RoomBoundaryWallProbe.WallAxis> axes)
-        => axes.Select(axis => RoomBoundaryWallProbe.TryWallDistance(square, axis, out double distance) ? distance : double.PositiveInfinity)
-            .DefaultIfEmpty(double.PositiveInfinity)
-            .Min();
 
     private static double CalculateDistanceXy(XYZ probe, Curve? curve, XYZ? point, BoundingBoxXYZ box)
     {

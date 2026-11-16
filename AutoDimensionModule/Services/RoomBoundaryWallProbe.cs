@@ -32,4 +32,21 @@ internal static class RoomBoundaryWallProbe
         distance = PlanarMath.DistanceXy(probe.Center, closest);
         return true;
     }
+
+    // The search square (RoomSquareMm, PerimeterSquareMm) sees a wall when the wall
+    // section overlaps the probe box and an axis is parallel or perpendicular to the
+    // probed segment. Returns the nearest axis distance in feet; PositiveInfinity
+    // when the square sees no wall.
+    internal static double SeenWallDistanceFt(ProbeSquare probe, Outline probeBox, Outline section, IReadOnlyList<WallAxis> walls)
+    {
+        if (!section.Intersects(probeBox, 0))
+        {
+            return double.PositiveInfinity;
+        }
+
+        return walls
+            .Select(wall => TryWallDistance(probe, wall, out double distance) ? distance : double.PositiveInfinity)
+            .DefaultIfEmpty(double.PositiveInfinity)
+            .Min();
+    }
 }
