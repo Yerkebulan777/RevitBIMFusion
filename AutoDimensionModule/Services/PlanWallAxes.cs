@@ -377,33 +377,13 @@ internal static class PlanWallAxes
             bool started = false;
             foreach ((double min, double max, long hostId) in Segments)
             {
-                if (!started)
-                {
-                    if (min > reqMin + tol)
-                    {
-                        return false;
-                    }
-
-                    started = true;
-                    reached = max;
-                    if (!usedIds.Contains(hostId))
-                    {
-                        usedIds.Add(hostId);
-                    }
-
-                    if (reached >= reqMax - tol)
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                if (min > reached + tol)
+                // The first segment must reach the start of the required range, each next one the end reached so far.
+                if (min > (started ? reached : reqMin) + tol)
                 {
                     return false;
                 }
 
+                started = true;
                 if (max > reached)
                 {
                     reached = max;
