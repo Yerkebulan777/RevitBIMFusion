@@ -400,7 +400,7 @@ internal static partial class ReferenceLedger
             return false;
         }
 
-        // Похожий сегмент другой цепочки: та же длина и то же место (±допуск); сегменты, опирающиеся на дубль самой грани, — тот же сегмент, не другой.
+        // Похожий сегмент другой цепочки: та же длина и то же место (±допуск).
         string? FindSimilarSegment(int piece, int witness, int neighbour, double length)
         {
             ChainFact fact = facts[piece];
@@ -412,13 +412,11 @@ internal static partial class ReferenceLedger
                     continue;
                 }
 
-                int duplicate = DimensionAnalysis.FindDuplicateIndex(fact, witness, facts[j]);
                 for (int k = 1; k < facts[j].Witnesses.Count; k++)
                 {
                     double other = Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm);
                     double otherLow = Math.Min(facts[j].Witnesses[k].AlongMm, facts[j].Witnesses[k - 1].AlongMm);
-                    if (k - 1 != duplicate && k != duplicate
-                        && Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm
+                    if (Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm
                         && Math.Abs(otherLow - low) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
                     {
                         return "similar #" + chains[pieces[j].Chain].TraceId + " " + FormatWitness(facts[j].Witnesses[k - 1]) + ".." + FormatWitness(facts[j].Witnesses[k]) + " " + FormatMillimeters(other);
