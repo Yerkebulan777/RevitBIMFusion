@@ -31,11 +31,82 @@ internal static class PlanVerification
         internal int DuplicateSegments { get; init; }
         internal bool HasNewDuplicates { get; init; }
         internal int X { get; init; }
-        internal int D => DuplicateFaces == 0 ? 1 : -1;
+        internal int D => DuplicateRank(DuplicateFaces);
         internal bool MustRollback => Lost.Length > 0 || Unread > 0;
+        internal string LostDetails => string.Join("; ", Lost.Select(static measure => measure.ToString()));
     }
 
     internal sealed record CompletionState(LabelViewApplyResult Layout, bool DimensionsComplete, bool TextCaptured, int ExistingCount, int SkippedExisting);
+
+    /// <summary>Facts read from Revit after Apply: accepted chains and unread count, the pre-Apply layout (U, C) used for the fallback baseline, and the applied text check.</summary>
+    internal readonly record struct Observed(ChainFact[] Chains, int UnreadMeasurements, int SolvedU, int FactC, Applied Applied);
+
+    /// <summary>Rollback (RollbackMessage set, Result null) or keep (Result set; QualityComplete says whether it is complete).</summary>
+    internal sealed record Verdict(Measurements Measurements, int Required, string? RollbackMessage, bool QualityComplete, DimensionResult? Result);
+
+    /// <summary>Facts in, decision out. Expected set: pre-planning R0 when there is a forecast, else what placement asked of Revit. Transaction outcomes and Revit reads stay with the caller.</summary>
+    internal static Verdict Judge(Forecast? forecast, Creation? creation, ChainFact[] placementExpected, Observed observed, CompletionState state, TraceIds? traceIds = null)
+    {
+        ChainFact[] expected = forecast?.R0Chains ?? placementExpected;
+        Measurements measurements = VerifyMeasurements(expected, observed.Chains, observed.UnreadMeasurements, traceIds);
+        int required = PlanCoverage.CollectMeasuredPairs(expected).Count;
+        if (measurements.MustRollback)
+        {
+            string message = measurements.Unread > 0
+                ? "Не удалось подтвердить измерение. Прежние размеры восстановлены; подробности в журнале."
+                : "Потеряно нужное измерение: " + measurements.LostDetails + ". Прежние размеры восстановлены; подробности в журнале.";
+            return new Verdict(measurements, required, message, false, null);
+        }
+
+        PlanKey baseline = forecast?.Key ?? new PlanKey(observed.SolvedU, observed.FactC, required, measurements.X, D: DuplicateRank(FaceDuplicates.CountFaces(expected)));
+        (bool qualityComplete, DimensionResult result) = CompleteRun(creation, baseline, observed.Applied, measurements, state);
+        return new Verdict(measurements, required, null, qualityComplete, result);
+    }
+
+    private static int DuplicateRank(int duplicateFaces) => duplicateFaces == 0 ? 1 : -1;
+
+    /// <summary>Forecast-vs-fact log lines (Warning picks the level); pure, so the format is testable.</summary>
+    internal static List<(bool Warning, string Text)> DescribeCreation(Forecast forecast, Creation creation, int factU, int factC, int factLabels)
+    {
+        static string Block(IEnumerable<string> lines) => string.Concat(lines.Select(static line => Environment.NewLine + line));
+        List<(bool Warning, string Text)> log =
+        [
+            (false, $"Placement check: forecast U {forecast.Key.U}, C {forecast.Key.C}, labels {forecast.Labels}, R0 {forecast.Key.H}; actual U {factU}, C {factC}, labels {factLabels}, R0 {creation.Coverage}"
+                + (creation.Regressed ? " - mismatch (plan-regress)" : string.Empty) + "."),
+        ];
+        if (creation.Lost.Length > 0)
+        {
+            log.Add((true, $"Placement: R0 lost after NewDimension {creation.Lost.Length} of {creation.Total}:{Block(creation.LostDetails)}"));
+        }
+
+        if (creation.OnlyForecast.Length + creation.OnlyFact.Length > 0)
+        {
+            log.Add((false, $"Placement C: forecast only {creation.OnlyForecast.Length} - {string.Join(", ", creation.OnlyForecast.Take(10))}; actual only {creation.OnlyFact.Length} - {string.Join(", ", creation.OnlyFact.Take(10))}."));
+            log.Add((false, $"Placement C, labels (along/across from segment middle, mm):{Block(creation.ConflictLabels)}"));
+        }
+
+        if (creation.ChainCounts.Length > 0)
+        {
+            log.Add((false, $"Placement, labels per chain (forecast->actual): {string.Join(", ", creation.ChainCounts)}."));
+        }
+
+        if (creation.InputDifferences.Count > 0)
+        {
+            log.Add((false, $"Placement, layout inputs differ forecast/actual for {creation.InputDifferences.Count} labels (first in forecast order):{Block(creation.InputDifferences.Lines)}"));
+        }
+
+        if (creation.PlacementDifferences.Count > 0)
+        {
+            log.Add((false, $"Placement, positions differ forecast/actual for {creation.PlacementDifferences.Count} labels (first in forecast order):{Block(creation.PlacementDifferences.Lines)}"));
+        }
+
+        if (creation.OnlyPlanned.Length > 0)
+        {
+            log.Add((false, $"Placement, label placed only in forecast - what crosses its forecast frame in the actual layout:{Block(creation.OnlyPlanned)}"));
+        }
+
+        return log;
+    }
 
     internal static (bool QualityComplete, DimensionResult Result) CompleteRun(Creation? creation, PlanKey baseline, Applied actual, Measurements measurements, CompletionState state)
     {
