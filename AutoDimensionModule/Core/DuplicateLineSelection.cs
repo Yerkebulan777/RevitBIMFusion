@@ -77,10 +77,11 @@ internal static class DuplicateLineSelection
 
             if (input.Decisions[i].AdoptedFromDuplicate)
             {
-                DimLine weighted = input.Context.ResolveBoundarySources(lines[i]);
-                DimLine axis = input.Context.WithWallAxisGap(weighted);
-                DimLine measured = input.Context.References.MeasureAndScoreLine(axis, input.Faces.Resolve(weighted.ReferenceKeys));
-                lines[i] = input.Context.CompleteMeasuredScore(measured);
+                // Boundary sources change votes and ids only, never ReferenceKeys: the faces resolve from the line as it stands.
+                lines[i] = input.Context.ScoreWithKnownFaces(
+                    lines[i],
+                    [.. input.Faces.Resolve(lines[i].ReferenceKeys).Select(static face => face.ToMeasurementFace())],
+                    resolveBoundarySources: true);
                 changed = true;
             }
 

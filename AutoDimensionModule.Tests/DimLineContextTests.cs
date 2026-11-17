@@ -78,6 +78,48 @@ public class DimLineContextTests
         Assert.Equal(DimLineScore.GapShare(500), blocked.Score!.Value.Gap, 9);
     }
 
+    [Fact]
+    public void KnownFacesReachTheMeasurerAsGivenAndAreNeverRecollected()
+    {
+        var counter = new DimensionReferenceCounter { Faces = _ => throw new InvalidOperationException("Known faces must not be recollected.") };
+        var context = new DimLineContext(new View(), counter, [], [], new TraceIds());
+        DimLineMeasurement.Face[] faces = [new([new XYZ(0, 0, 0)], 1, WitnessHost.Crossing), new([new XYZ(UnitManager.MmToFoot(2000), 0, 0)], 2, WitnessHost.Crossing)];
+
+        DimLine scored = context.ScoreWithKnownFaces(PerpendicularOnlyLine(), faces, resolveBoundarySources: false);
+
+        Assert.Same(faces, Assert.Single(counter.SuppliedFaces));
+        Assert.NotNull(scored.Score);
+        Assert.Equal(DimLineScore.GapShare(scored.ScoreGapMm), scored.Score!.Value.Gap, 9);
+    }
+
+    [Fact]
+    public void KnownFaceScoreResolvesBoundarySourcesOnlyWhenAsked()
+    {
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [Wall(ParallelHost), PerpWall(PerpHost)], [], new TraceIds());
+        DimLineMeasurement.Face[] faces = [new([new XYZ(0, 0, 0)], 1, WitnessHost.Crossing)];
+
+        DimLine kept = context.ScoreWithKnownFaces(PerpendicularOnlyLine(), faces, resolveBoundarySources: false);
+        DimLine resolved = context.ScoreWithKnownFaces(PerpendicularOnlyLine(), faces, resolveBoundarySources: true);
+
+        Assert.Equal([ParallelHost, PerpHost], Ids(kept));
+        Assert.Equal([PerpHost], Ids(resolved));
+    }
+
+    [Fact]
+    public void RefreshCrowdingKeepsInputOrderAndMatchesCrowdingAgainstGapObstacles()
+    {
+        DimLineContext context = Context(wallAxes: [], gapWalls: [Wall(ThickHost)]);
+        DimLine first = context.PrepareAndScoreLine(PerpendicularOnlyLine() with { TraceId = 1 });
+        DimLine second = context.PrepareAndScoreLine(PerpendicularOnlyLine() with { TraceId = 2, PerpOffset = UnitManager.MmToFoot(300) });
+        DimLine[] input = [second, first];
+
+        List<DimLine> refreshed = context.RefreshCrowding(input);
+        List<DimLine> expected = DimLineCrowding.RecalculateCrowdingAndCrossings(input, context.GapObstacles);
+
+        Assert.Equal([2, 1], refreshed.Select(static line => line.TraceId));
+        Assert.Equal(expected.Select(static line => line.Score!.Value.Crowding), refreshed.Select(static line => line.Score!.Value.Crowding));
+    }
+
     private static DimLineContext Context(PlanWallAxes.Axis[] wallAxes, PlanWallAxes.Axis[] gapWalls)
         => new(new View(), new DimensionReferenceCounter(), wallAxes, gapWalls, new TraceIds());
 

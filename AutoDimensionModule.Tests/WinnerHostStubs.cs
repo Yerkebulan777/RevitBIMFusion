@@ -40,18 +40,27 @@ namespace AutoDimensionModule.Core
 
 namespace AutoDimensionModule.Services
 {
-    internal sealed class DimensionReferenceCounter
+    internal sealed class DimensionReferenceCounter : IDimLineMeasurer
     {
         internal Func<DimLine, IReadOnlyList<DimLineMeasurement.Face>>? Faces { get; init; }
 
         internal int CollisionCount { get; init; }
 
-        internal DimLine MeasureAndScoreLine(DimLine line)
+        /// <summary>Face lists the caller supplied, one entry per call that did not leave collection to the measurer.</summary>
+        internal List<IReadOnlyList<DimLineMeasurement.Face>> SuppliedFaces { get; } = [];
+
+        public DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<DimLineMeasurement.Face>? faces = null)
         {
             Line? geometry = line.TryToLine(0, 1e-6);
             if (geometry is null)
             {
                 return DimLineMeasurement.MeasureAndScoreLine(line, null, [], CollisionCount);
+            }
+
+            if (faces is not null)
+            {
+                SuppliedFaces.Add(faces);
+                return DimLineMeasurement.MeasureAndScoreLine(line, geometry, faces, CollisionCount);
             }
 
             if (Faces is { } collect)
@@ -68,7 +77,7 @@ namespace AutoDimensionModule.Services
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
+        public PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
         {
             if (PackingResult is not null)
             {

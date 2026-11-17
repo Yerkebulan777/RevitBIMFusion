@@ -86,7 +86,7 @@ internal sealed class RetainedPlanQualityCache
 
 internal sealed class DimLineContext(
     View view,
-    DimensionReferenceCounter references,
+    IDimLineMeasurer measurer,
     IReadOnlyList<PlanWallAxes.Axis> wallAxes,
     IReadOnlyList<PlanWallAxes.Axis> gapWalls,
     TraceIds traceIds)
@@ -99,7 +99,7 @@ internal sealed class DimLineContext(
 
     internal View View { get; } = view;
 
-    internal DimensionReferenceCounter References { get; } = references;
+    private IDimLineMeasurer Measurer { get; } = measurer;
 
     internal TraceIds TraceIds { get; } = traceIds;
 
@@ -162,7 +162,18 @@ internal sealed class DimLineContext(
     }
 
     internal DimLine RecalculateScore(DimLine line)
-        => CompleteMeasuredScore(References.MeasureAndScoreLine(line));
+        => CompleteMeasuredScore(Measurer.MeasureAndScoreLine(line));
+
+    /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. Stage 10 winners resolve boundary sources first; retained sources of stages 13-14 do not.</summary>
+    internal DimLine ScoreWithKnownFaces(DimLine line, IReadOnlyList<DimLineMeasurement.Face> faces, bool resolveBoundarySources)
+    {
+        DimLine prepared = resolveBoundarySources ? ResolveBoundarySources(line) : line;
+        return CompleteMeasuredScore(Measurer.MeasureAndScoreLine(WithWallAxisGap(prepared), faces));
+    }
+
+    /// <summary>Refreshes Crowding and LineCrossings of a set of lines against <see cref="GapObstacles"/>; the result keeps the input order.</summary>
+    internal List<DimLine> RefreshCrowding(IReadOnlyList<DimLine> lines)
+        => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, GapObstacles);
 
     internal DimLine CompleteMeasuredScore(DimLine measured)
     {
@@ -174,7 +185,7 @@ internal sealed class DimLineContext(
     private DimLine AddTextAndGapScores(DimLine line)
     {
         DimLineScore baseScore = CalculatePositionScore(line.Score!.Value, line);
-        PairTextPacking.Result text = References.EvaluateTextPacking(line, _packing);
+        PairTextPacking.Result text = Measurer.EvaluateTextPacking(line, _packing);
 
         DimLineScore score = baseScore with { DensityRows = text.DensityRows };
         return line with { Score = score };

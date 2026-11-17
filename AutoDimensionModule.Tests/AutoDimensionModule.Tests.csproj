@@ -49,6 +49,7 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMerger.cs" Link="Services\RoomLineMerger.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineCrowding.cs" Link="Services\DimLineCrowding.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineContext.cs" Link="Services\DimLineContext.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\IDimLineMeasurer.cs" Link="Services\IDimLineMeasurer.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TraceIds.cs" Link="Services\TraceIds.cs" />
         <Compile Include="..\AutoDimensionModule\Models\DimensionModels.cs" Link="Models\DimensionModels.cs" />
         <Compile Include="..\AutoDimensionModule\Models\DimensionCopyModels.cs" Link="Models\DimensionCopyModels.cs" />
