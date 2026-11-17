@@ -11,21 +11,6 @@ namespace AutoDimensionModule.Tests
 
 namespace AutoDimensionModule.Core
 {
-    internal static class DimLineStyles
-    {
-        internal const string DupRef = "10 DIM LineSelection";
-
-        internal const string Extend = "11 DIM Extend";
-
-        internal const string CrossMerge = "12 DIM CrossMerge";
-
-        internal const string SmallRoom = "09 DIM SmallRoom";
-
-        internal const string RoomMerge = "08 DIM RoomMerge";
-
-        internal const string CornerJoin = "05 DIM CornerJoin";
-    }
-
     internal static class DimLineJournal
     {
         internal static List<string> Lines { get; } = [];

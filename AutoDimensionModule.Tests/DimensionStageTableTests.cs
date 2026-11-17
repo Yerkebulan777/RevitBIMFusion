@@ -86,4 +86,68 @@ public class DimensionStageTableTests
         Assert.Equal(4, (int)DimStep.Finish);
         Assert.True(DimensionSettingsCatalog.GetStage(DimStep.Faces).JournalOnly);
     }
+
+    [Fact]
+    public void LayerNamesArePersistedLineStylesAndStayFrozen()
+    {
+        string[] expected =
+        [
+            "01 DIM Contour", "02 DIM Perim", "03 DIM Faces", "04 DIM Finish", "05 DIM CornerJoin", "06 DIM Weight", "07 DIM Offset", "08 DIM RoomMerge",
+            "09 DIM SmallRoom", "10 DIM LineSelection", "11 DIM Extend", "12 DIM CrossMerge", "13 DIM References", "14 DIM Placement", "15 DIM Text",
+        ];
+
+        Assert.Equal(expected, DimensionSettingsCatalog.OrderedStages.Select(static stage => stage.LayerName));
+    }
+
+    [Fact]
+    public void LogTitlesStayFrozen()
+    {
+        string[] expected =
+        [
+            "contour", "perimeter", "faces", "room bounds", "corner join", "weight filter", "room offset", "room merge",
+            "small room", "duplicates", "end extend", "cross merge", "dimensions", "placement", "create dimensions",
+        ];
+
+        Assert.Equal(expected, DimensionSettingsCatalog.OrderedStages.Select(static stage => stage.LogTitle));
+    }
+
+    [Fact]
+    public void EveryStageLayerStartsWithItsDisplayNumberAndNamesAreUnique()
+    {
+        StageInfo[] stages = DimensionSettingsCatalog.OrderedStages;
+
+        Assert.All(stages, static stage => Assert.StartsWith(DimensionSettingsCatalog.GetStageNumber(stage.Step) + " DIM ", stage.LayerName, StringComparison.Ordinal));
+        Assert.Equal(stages.Length, stages.Select(static stage => stage.LayerName).Distinct().Count());
+        Assert.Equal(stages.Length, stages.Select(static stage => stage.LogTitle).Distinct().Count());
+        Assert.Equal(stages.Length, stages.Select(static stage => stage.Number).Distinct().Count());
+    }
+
+    [Fact]
+    public void SectionsAreContiguousInDisplayOrder()
+    {
+        StageSection[] sections = [.. DimensionSettingsCatalog.OrderedStages.Select(static stage => stage.Section)];
+
+        Assert.Equal(sections.Order(), sections);
+        Assert.Equal(4, sections.Distinct().Count());
+    }
+
+    [Fact]
+    public void OnlyFiveProcessingStagesCanBeSwitchedOff()
+    {
+        DimStep[] optional = [.. DimensionSettingsCatalog.OrderedStages.Where(static stage => stage.Optional).Select(static stage => stage.Step)];
+
+        Assert.Equal([DimStep.DupRef, DimStep.Extend, DimStep.CrossMerge, DimStep.Dimensions, DimStep.Planning], optional);
+        Assert.All(optional, static step => Assert.Equal(StageSection.Processing, DimensionSettingsCatalog.GetStage(step).Section));
+    }
+
+    [Fact]
+    public void SectionDecidesWhichGroupSwitchGovernsAStage()
+    {
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.PerimeterEnabled = false;
+        settings.RoomsEnabled = false;
+        settings.DimensionsEnabled = false;
+
+        Assert.All(DimensionSettingsCatalog.OrderedStages, stage => Assert.Equal(stage.Section == StageSection.Processing, settings.IsGroupEnabled(stage.Step)));
+    }
 }

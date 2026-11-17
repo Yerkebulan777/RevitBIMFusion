@@ -73,34 +73,24 @@ public partial class DimensionSettingsWindow : Window
     private void BindSteps(DimensionAlgorithmSettings settings)
     {
         _steps.Clear();
-        AddFixedStage(DimStep.Contour, PerimeterSection, settings);
-        AddFixedStage(DimStep.Perim, PerimeterSection, settings);
-        AddSteps(StageGroup.Preparation, PerimeterSection, settings);
-        AddFixedStage(DimStep.Finish, RoomSection, settings);
-        AddSteps(StageGroup.Room, RoomSection, settings);
-        AddFixedStage(DimStep.DupRef, PlanSection, settings);
-        AddSteps(StageGroup.Plan, PlanSection, settings);
-        AddFixedStage(DimStep.Dimensions, PlanSection, settings);
-        AddFixedStage(DimStep.Planning, PlanSection, settings);
-        AddFixedStage(DimStep.Creation, DimensionsSection, settings);
+        foreach (StageInfo stage in DimensionSettingsCatalog.OrderedStages)
+        {
+            string section = stage.Section switch
+            {
+                StageSection.Perimeter => PerimeterSection,
+                StageSection.Rooms => RoomSection,
+                StageSection.Processing => PlanSection,
+                _ => DimensionsSection,
+            };
+            _steps.Add(new StepRow(stage.Step, section) { DebugEnabled = settings.DebugEnabled[stage.Step], Shown = settings.Shown[stage.Step] });
+        }
+
         PerimeterVisibilityBox.IsChecked = settings.PerimeterEnabled;
         RoomVisibilityBox.IsChecked = settings.RoomsEnabled;
         DimensionsVisibilityBox.IsChecked = settings.DimensionsEnabled;
         foreach (StepRow step in _steps)
         {
             step.ExecutionEnabled = settings.IsGroupEnabled(step.Step) && settings.IsEnabled(step.Step);
-        }
-    }
-
-    private void AddSteps(StageGroup group, string section, DimensionAlgorithmSettings settings)
-    {
-        foreach (DimStepState state in settings.GetStepsInGroup(group))
-        {
-            _steps.Add(new StepRow(state.Step, section)
-            {
-                DebugEnabled = settings.DebugEnabled[state.Step],
-                Shown = settings.Shown[state.Step],
-            });
         }
     }
 
@@ -114,9 +104,6 @@ public partial class DimensionSettingsWindow : Window
             step.ExecutionEnabled = box.IsChecked == true && _settings.IsEnabled(step.Step);
         }
     }
-
-    private void AddFixedStage(DimStep step, string section, DimensionAlgorithmSettings settings)
-        => _steps.Add(new StepRow(step, section) { DebugEnabled = settings.DebugEnabled[step], Shown = settings.Shown[step] });
 
     private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
 

@@ -53,13 +53,11 @@ internal sealed class DimensionAlgorithmSettings
 
     internal bool ReplaceExistingDimensions => PerimeterEnabled && RoomsEnabled && DimensionsEnabled;
 
-    internal bool IsGroupEnabled(DimStep step) => step switch
+    internal bool IsGroupEnabled(DimStep step) => DimensionSettingsCatalog.GetStage(step).Section switch
     {
-        DimStep.Contour or DimStep.Perim => PerimeterEnabled,
-        DimStep.Finish => RoomsEnabled,
-        DimStep.Creation => DimensionsEnabled,
-        _ when DimensionSettingsCatalog.GetStage(step).Group == StageGroup.Preparation => PerimeterEnabled,
-        _ when DimensionSettingsCatalog.GetStage(step).Group == StageGroup.Room => RoomsEnabled,
+        StageSection.Perimeter => PerimeterEnabled,
+        StageSection.Rooms => RoomsEnabled,
+        StageSection.Output => DimensionsEnabled,
         _ => true,
     };
 
