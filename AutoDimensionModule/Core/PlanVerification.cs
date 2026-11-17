@@ -21,9 +21,9 @@ internal static class PlanVerification
         internal string[] OnlyPlanned { get; init; } = [];
     }
 
-    internal readonly record struct Applied(int U, int C, int Unread, bool Cancelled);
+    internal readonly record struct Applied(int U, int C, int Unread);
 
-    internal readonly record struct ApplyCheck(int U, int C, int Unread, bool Cancelled, bool Regressed);
+    internal readonly record struct ApplyCheck(int U, int C, int Unread, bool Regressed);
 
     internal sealed record Measurements(PlanMeasure[] Lost, PlanMeasure[] ExactLost, int Unread)
     {
@@ -31,7 +31,7 @@ internal static class PlanVerification
         internal int DuplicateSegments { get; init; }
         internal bool HasNewDuplicates { get; init; }
         internal int X { get; init; }
-        internal int D => DuplicateRank(DuplicateFaces);
+        internal int D => PlanKey.DuplicateRank(DuplicateFaces);
         internal bool MustRollback => Lost.Length > 0 || Unread > 0;
         internal string LostDetails => string.Join("; ", Lost.Select(static measure => measure.ToString()));
     }
@@ -58,12 +58,10 @@ internal static class PlanVerification
             return new Verdict(measurements, required, message, false, null);
         }
 
-        PlanKey baseline = forecast?.Key ?? new PlanKey(observed.SolvedU, observed.FactC, required, measurements.X, D: DuplicateRank(FaceDuplicates.CountFaces(expected)));
+        PlanKey baseline = forecast?.Key ?? new PlanKey(observed.SolvedU, observed.FactC, required, measurements.X, D: PlanKey.DuplicateRank(FaceDuplicates.CountFaces(expected)));
         (bool qualityComplete, DimensionResult result) = CompleteRun(creation, baseline, observed.Applied, measurements, state);
         return new Verdict(measurements, required, null, qualityComplete, result);
     }
-
-    private static int DuplicateRank(int duplicateFaces) => duplicateFaces == 0 ? 1 : -1;
 
     /// <summary>Forecast-vs-fact log lines (Warning picks the level); pure, so the format is testable.</summary>
     internal static List<(bool Warning, string Text)> DescribeCreation(Forecast forecast, Creation creation, int factU, int factC, int factLabels)
@@ -151,7 +149,7 @@ internal static class PlanVerification
     internal static ApplyCheck CompareApply(PlanKey forecast, Applied actual)
     {
         bool regressed = actual.U > forecast.U || actual.C > forecast.C;
-        return new ApplyCheck(actual.U, actual.C, actual.Unread, actual.Cancelled, regressed);
+        return new ApplyCheck(actual.U, actual.C, actual.Unread, regressed);
     }
 
     internal static Measurements VerifyMeasurements(ChainFact[] expected, ChainFact[] actual, int unread, TraceIds? traceIds = null)

@@ -14,6 +14,9 @@ internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0
     public int CompareTo(PlanKey other) =>
         (other.U, other.C, other.X, D, other.R, other.M).CompareTo((U, C, X, other.D, R, M));
 
+    // Duplicate faces rank 1 when there are none and -1 otherwise; every D of a key or a measurement comes from here.
+    internal static int DuplicateRank(int duplicateFaces) => duplicateFaces == 0 ? 1 : -1;
+
     internal bool DuplicatesNoWorseThan(PlanKey baseline) => !HasNewDuplicates && D >= baseline.D;
 
     internal bool PreservesBaseline(PlanKey baseline) => !HasDepthViolation && DuplicatesNoWorseThan(baseline) && U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
