@@ -31,7 +31,7 @@ internal static class DuplicateLineSelection
         DimLineContext context)
     {
         // Refresh Crowding and LineCrossings against the combined set entering stage 10; perimeter lines do not enter duplicate selection.
-        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], context.GapObstacles);
+        List<DimLine> scored = context.RefreshCrowding([.. rooms, .. perimeter]);
         List<DimLine> scoredRooms = [.. scored.Take(rooms.Count)];
         List<DimLine> scoredPerimeter = [.. scored.Skip(rooms.Count)];
         LogInput(scoredRooms, scoredPerimeter.Count, filterEnabled);
@@ -94,7 +94,7 @@ internal static class DuplicateLineSelection
         }
 
         List<DimLine> combined = [.. survivingIndices.Select(i => lines[i]), .. perimeter];
-        List<DimLine> refreshed = DimLineCrowding.RecalculateCrowdingAndCrossings(combined, input.Context.GapObstacles);
+        List<DimLine> refreshed = input.Context.RefreshCrowding(combined);
         for (int k = 0; k < survivingIndices.Count; k++)
         {
             lines[survivingIndices[k]] = refreshed[k];
