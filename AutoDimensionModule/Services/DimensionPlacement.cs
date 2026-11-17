@@ -427,6 +427,7 @@ internal static class DimensionPlacement
         return DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapObstacles);
     }
 
+    // No ResolveBoundarySources: a retained source keeps the sticky weight of its chain, trimming faces must not re-elect it (Docs/AutoDimension-Model.md, "Липкий" вес).
     internal static DimLine CompleteRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces)
     {
         return context.Scoring.ScoreWithKnownFaces(source, [.. faces.Select(static face => face.ToMeasurementFace())], resolveBoundarySources: false);
