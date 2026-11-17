@@ -370,25 +370,33 @@ internal static partial class ReferenceLedger
         bool IsUniqueConnector(Face face)
         {
             int piece = Array.FindIndex(pieces, candidate => candidate.Chain == face.Chain);
-            if (piece < 0)
+            int witness = piece < 0 ? -1 : Array.IndexOf(pieces[piece].References, face.Witness);
+            if (witness < 0)
             {
                 return false;
             }
 
-            int witness = Array.IndexOf(pieces[piece].References, face.Witness);
             ChainFact fact = facts[piece];
             int neighbour = witness == 0 ? 1 : witness - 1;
-            if (witness < 0 || FacePriority(fact, witness) > FaceRank.Cross || FacePriority(fact, neighbour) > FaceRank.Cross)
+            FaceRank own = FacePriority(fact, witness);
+            if (own > FaceRank.Cross)
             {
                 return false;
             }
 
+            FaceRank next = FacePriority(fact, neighbour);
             double length = Math.Abs(fact.Witnesses[neighbour].AlongMm - fact.Witnesses[witness].AlongMm);
-            if (length <= DimensionThresholds.LedgerConnectorMinMm || length >= DimensionThresholds.LedgerConnectorMaxMm)
-            {
-                return false;
-            }
+            string verdict = next > FaceRank.Cross ? "neighbour " + next
+                : length <= DimensionThresholds.LedgerConnectorMinMm || length >= DimensionThresholds.LedgerConnectorMaxMm ? "length out of range"
+                : FindSimilarSegment(piece, witness, length) ?? "unique, kept";
+            log?.Invoke("connector " + FormatFace(face) + " " + own + " next " + FormatWitness(fact.Witnesses[neighbour]) + " " + next + " segment " + FormatMillimeters(length) + ": " + verdict);
+            return verdict == "unique, kept";
+        }
 
+        // Похожий сегмент другой цепочки (±допуск); сегменты, опирающиеся на дубль самой грани, — тот же сегмент, не другой.
+        string? FindSimilarSegment(int piece, int witness, double length)
+        {
+            ChainFact fact = facts[piece];
             for (int j = 0; j < facts.Length; j++)
             {
                 if (j == piece || !AreComparableChains(fact, facts[j]))
@@ -396,18 +404,18 @@ internal static partial class ReferenceLedger
                     continue;
                 }
 
-                // Сегменты, опирающиеся на дубль самой грани, — это тот же сегмент соседней цепочки, а не другой.
                 int duplicate = DimensionAnalysis.FindDuplicateIndex(fact, witness, facts[j]);
                 for (int k = 1; k < facts[j].Witnesses.Count; k++)
                 {
-                    if (k - 1 != duplicate && k != duplicate && Math.Abs(Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm) - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
+                    double other = Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm);
+                    if (k - 1 != duplicate && k != duplicate && Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
                     {
-                        return false;
+                        return "similar #" + chains[pieces[j].Chain].TraceId + " " + FormatWitness(facts[j].Witnesses[k - 1]) + ".." + FormatWitness(facts[j].Witnesses[k]) + " " + FormatMillimeters(other);
                     }
                 }
             }
 
-            return true;
+            return null;
         }
 
         // Лучший: >0 — первая грань, <0 — вторая, 0 — равенство.
