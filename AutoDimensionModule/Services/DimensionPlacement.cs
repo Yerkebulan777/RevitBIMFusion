@@ -346,7 +346,7 @@ internal static class DimensionPlacement
             lines[i] = CompleteRetainedSource(context, line, context.FacesOf(line));
         }
 
-        lines = DimLineCrowding.RecalculateCrowdingAndCrossings(lines, context.Scoring.GapObstacles);
+        lines = context.Scoring.RefreshCrowding(lines);
         for (int i = 0; i < perimeterLines.Count; i++)
         {
             perimeterLines[i] = lines[i];
