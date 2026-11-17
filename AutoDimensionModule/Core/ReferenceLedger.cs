@@ -359,10 +359,52 @@ internal static partial class ReferenceLedger
         {
             int[] chainOrder = order[loser.Chain];
             bool fromStart = chainOrder[start[loser.Chain]] == loser.Witness;
-            if (fromStart || chainOrder[end[loser.Chain]] == loser.Witness)
+            if ((fromStart || chainOrder[end[loser.Chain]] == loser.Witness) && !IsUniqueConnector(loser))
             {
                 candidates.Add(new Removal(loser, fromStart, winner));
             }
+        }
+
+        // Грань и её сосед образуют уникальный сегмент 1500..3000 мм между стенами (обе Corner/Cross) — такую грань не снимают.
+        bool IsUniqueConnector(Face face)
+        {
+            int piece = Array.FindIndex(pieces, candidate => candidate.Chain == face.Chain);
+            if (piece < 0)
+            {
+                return false;
+            }
+
+            int witness = Array.IndexOf(pieces[piece].References, face.Witness);
+            ChainFact fact = facts[piece];
+            int neighbour = witness == 0 ? 1 : witness - 1;
+            if (witness < 0 || FacePriority(fact, witness) > FaceRank.Cross || FacePriority(fact, neighbour) > FaceRank.Cross)
+            {
+                return false;
+            }
+
+            double length = Math.Abs(fact.Witnesses[neighbour].AlongMm - fact.Witnesses[witness].AlongMm);
+            if (length <= DimensionThresholds.LedgerConnectorMinMm || length >= DimensionThresholds.LedgerConnectorMaxMm)
+            {
+                return false;
+            }
+
+            for (int j = 0; j < facts.Length; j++)
+            {
+                if (j == piece || !AreComparableChains(fact, facts[j]))
+                {
+                    continue;
+                }
+
+                for (int k = 1; k < facts[j].Witnesses.Count; k++)
+                {
+                    if (Math.Abs(Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm) - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         // Лучший: >0 — первая грань, <0 — вторая, 0 — равенство.
