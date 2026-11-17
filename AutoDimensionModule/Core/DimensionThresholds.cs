@@ -43,8 +43,8 @@ internal static class DimensionThresholds
 
     public const double CornerJoinMm = 30.0;
 
-    // Stage 13: an edge Corner/Cross face next to a unique segment of this length is not taken off its line.
-    // Unique: no segment of a neighbouring line is within LedgerUniqueSegmentToleranceMm of it.
+    // Stage 13: an edge Corner/Cross face is kept when the first segment past the short Corner/Cross tail is in this range and unique.
+    // Unique: no comparable line has a Corner/Cross segment whose length and start are both within LedgerUniqueSegmentToleranceMm.
     public const double LedgerConnectorMinMm = 1500.0;
     public const double LedgerConnectorMaxMm = 3000.0;
     public const double LedgerUniqueSegmentToleranceMm = 500.0;
