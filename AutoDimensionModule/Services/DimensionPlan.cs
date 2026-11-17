@@ -78,7 +78,7 @@ internal static class DimensionPlan
         PlanKey rawSelected = result.Choice.Any(static axis => axis != 0) ? result.Key : searchBefore;
         PlanKey selectedKey = rawSelected with { M = rawSelected.M + CalculateFineShiftRows(chains, fineMoved) };
         PlanKey key = final.Key with { H = CountRetained(final.Facts), M = final.Key.M + CalculateTotalShift(chains, [.. mergedPerimeter, .. mergedRooms], context.Scoring.TraceIds) };
-        if (!key.PreservesBaseline(viewBefore) || key.CompareTo(selectedKey) < 0)
+        if (!key.AcceptsFinalMerge(viewBefore, selectedKey))
         {
             DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"Final collinear: view reject {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, selected axes retained");
             mergedRooms = selectedRooms;
