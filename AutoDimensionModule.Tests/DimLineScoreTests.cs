@@ -431,7 +431,7 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void CompactStringShowsShortFactorsWithoutRowsOrInfiniteDensityStep()
+    public void CompactStringShowsFactorsWithoutRowsOrInfiniteDensityStep()
     {
         DimLineScore score = new DimLineScore(0.5, 0.25, double.PositiveInfinity, Crowding: -0.5)
         {
@@ -445,8 +445,9 @@ public class DimLineScoreTests
 
         DimLineScore critical = score with { DensityStepMm = 20, CrowdedCount = 2, LineCrossings = 1 };
         Assert.Equal("1.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=0.8 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
-
-        DimLineScore merge = DimLineScore.CalculateForMerge(3000, 0, 1000) with { Mass = -1 };
-        Assert.Equal("2 (g=1 o=0 md=1 cl=1 p=0 m=-1)", merge.ToCompactString());
     }
+
+    [Fact]
+    public void MergeUpperBoundReachesTheGateCeilingOnOptimisticCoefficients()
+        => Assert.Equal(DimLineScore.GateCeiling, DimLineScore.MergeUpperBound(1, 1, 1, 1).GateTotal, 9);
 }

@@ -275,25 +275,23 @@ internal sealed record DimLine(
         }
     }
 
-    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount, bool forMerge = false)
+    internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
         double lengthMm = UnitManager.FootToWholeMm(Length);
-        DimLineScore shares = forMerge
-            ? DimLineScore.CalculateForMerge(ScoreGapMm, alongMm.Count, lengthMm)
-            : DimLineScore.Calculate(
-                ScoreGapMm,
-                [.. scored.Select(static room => room.IsoperimetricAreaFtSq)],
-                DimensionReferenceDensity.MeasureSpacing(alongMm),
-                alongMm.Count,
-                lengthMm,
-                RetainedRoomlessSpans().Any());
+        DimLineScore shares = DimLineScore.Calculate(
+            ScoreGapMm,
+            [.. scored.Select(static room => room.IsoperimetricAreaFtSq)],
+            DimensionReferenceDensity.MeasureSpacing(alongMm),
+            alongMm.Count,
+            lengthMm,
+            RetainedRoomlessSpans().Any());
         // shortcut: Crowding and LineCrossings from the last DimLineCrowding.Apply are kept, not re-measured; Apply again after the line set changes.
         var score = shares with
         {
             CollisionCount = collisionCount,
             OwnWall = OwnWall,
-            Crowding = forMerge ? 0 : Score?.Crowding ?? 0,
+            Crowding = Score?.Crowding ?? 0,
             LineCrossings = Score?.LineCrossings ?? 0,
         };
         return this with { Score = score };

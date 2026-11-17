@@ -93,11 +93,8 @@ internal static class RoomLineMerger
 
     private static List<DimLine> ScoreInitialLines(IReadOnlyList<DimLine> visible, DimLineContext context)
     {
-        List<DimLine> lines =
-        [
-            // Merged candidates re-measure crowding and crossings against the current set; source lines start with the full set.
-            .. DimLineCrowding.RecalculateCrowdingAndCrossings([.. visible.Select(context.PrepareAndScoreLine)], context.GapObstacles),
-        ];
+        // Merged candidates re-measure crowding and crossings against the current set; source lines start with the full set.
+        List<DimLine> lines = DimLineCrowding.RecalculateCrowdingAndCrossings([.. visible.Select(context.PrepareAndScoreLine)], context.GapObstacles);
         lines.Sort(LineScoreComparer);
         return lines;
     }
@@ -113,8 +110,8 @@ internal static class RoomLineMerger
         internal List<PlanWallAxes.Axis> OpposingObstacles { get; } = [];
     }
 
-    // The full-score line gate tops out at 8; accepting the current axis without trying the next step keeps the line score near that ceiling.
-    private const double SufficientMergeScore = 7.0;
+    // Accept the current axis without trying the next step when its line score is within one point of the gate ceiling.
+    private const double SufficientMergeScore = DimLineScore.GateCeiling - 1;
 
     private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
     {
@@ -201,7 +198,7 @@ internal static class RoomLineMerger
         }
 
         // A tie keeps the midpoint axis unless one parent clearly outscores the other; then the merge stays on the better parent's axis.
-        bool parentsDiffer = Math.Abs(left.Score!.Value.Total - right.Score!.Value.Total) > DimensionThresholds.DimLineScoreTieShare;
+        bool parentsDiffer = DimLineScore.Compare(left.Score!.Value, right.Score!.Value) != 0;
         JoinOption? baseline = PickBetterOption(mid.Option, parent.Option, preferParentOnTie: parentsDiffer);
 
         // Step 5: shift along ShiftNormal by 100..500 mm from the stronger wall-valid baseline axis based on Gap distance.
@@ -280,6 +277,8 @@ internal static class RoomLineMerger
         return best;
     }
 
+    // first is the midpoint option and second the parent-axis option (wall fallback: best so far vs the new option);
+    // on an exact total tie preferParentOnTie hands the win to the parent axis when it wins CompareTiedOptions.
     private static JoinOption? PickBetterOption(JoinOption? first, JoinOption? second, bool preferParentOnTie = false)
     {
         if (first is not { } left)
@@ -345,8 +344,10 @@ internal static class RoomLineMerger
             }
         }
 
-        (DimLine scored, DimLineCrowding.PreparedLine prepared) = GetOrScoreMergedLine(state, cached, built, spec);
-        CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(built.Span, DimLineCrowding.ReachFt), candidate.Head, candidate.Partner);
+        DimLineCrowding.PreparedLine prepared = GetOrScoreMergedLine(state, cached, built, spec);
+        // Square obstacles are framed at Math.Max(ReachFt, line.Length) (DimLineCrowding.BuildSquareObstacles); neighbour lines need the same frame,
+        // or the inscribed-square part of Crowding misses far parallel lines that the final rescoring sees.
+        CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(built.Span, Math.Max(DimLineCrowding.ReachFt, built.Length)), candidate.Head, candidate.Partner);
         DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours);
         if (IsScoreRejected(joined.Score!.Value, candidate.Pair))
         {
@@ -368,12 +369,12 @@ internal static class RoomLineMerger
         return new(option, chosenAxis, null);
     }
 
-    private static (DimLine Scored, DimLineCrowding.PreparedLine Prepared) GetOrScoreMergedLine(MergePassState state, CachedPair cached, DimLine built, AxisSpec spec)
+    private static DimLineCrowding.PreparedLine GetOrScoreMergedLine(MergePassState state, CachedPair cached, DimLine built, AxisSpec spec)
     {
         long perpKey = (long)Math.Round(UnitManager.FootToMm(spec.PerpInFrame) * 1000);
         int normalSign = built.ShiftNormal.DotProduct(cached.Pair.Frame.ShiftNormal) < 0 ? -1 : 1;
         var key = (perpKey, normalSign);
-        if (!state.Counts.Exhaustive && cached.ScoredAxes.TryGetValue(key, out (DimLine Scored, DimLineCrowding.PreparedLine Prepared) cachedAxis))
+        if (!state.Counts.Exhaustive && cached.PreparedAxes.TryGetValue(key, out DimLineCrowding.PreparedLine cachedAxis))
         {
             if (!spec.CollectStays)
             {
@@ -391,9 +392,9 @@ internal static class RoomLineMerger
         DimLineCrowding.PreparedLine prepared = DimLineCrowding.Prepare(scored, state.Context.GapObstacles);
         if (!state.Counts.Exhaustive)
         {
-            cached.ScoredAxes.Add(key, (scored, prepared));
+            cached.PreparedAxes.Add(key, prepared);
         }
-        return (scored, prepared);
+        return prepared;
     }
 
     private static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context)
@@ -496,14 +497,7 @@ internal static class RoomLineMerger
                 }
 
                 DimPairScore pair = CompletePairScore(cachedPair.BasePair, cachedPair.FacesShare, left, right, state.Supports);
-                DimLineScore maxLineUpper = new(1, 1, DimLineScore.BestStepMm)
-                {
-                    OwnWall = cachedPair.MaxOwnWall,
-                    MeanDensity = 1,
-                    Proportion = 1,
-                    Crowding = 1,
-                    Mass = cachedPair.MassShare,
-                };
+                DimLineScore maxLineUpper = DimLineScore.MergeUpperBound(1, cachedPair.MaxOwnWall, 1, cachedPair.MassShare);
                 if (!state.Counts.Exhaustive && IsScoreRejected(maxLineUpper, pair))
                 {
                     if (recordStats)
@@ -609,7 +603,7 @@ internal static class RoomLineMerger
         string RejectWhy,
         double MassShare,
         double MaxOwnWall,
-        Dictionary<(long PerpKey, int NormalSign), (DimLine Scored, DimLineCrowding.PreparedLine Prepared)> ScoredAxes);
+        Dictionary<(long PerpKey, int NormalSign), DimLineCrowding.PreparedLine> PreparedAxes);
 
     private sealed class MergeCounts(bool exhaustive)
     {

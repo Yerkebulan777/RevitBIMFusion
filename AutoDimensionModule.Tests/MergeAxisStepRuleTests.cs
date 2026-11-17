@@ -58,7 +58,7 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Fact]
-    public void Step3And4SwitchToHigherScoringParentAxisWhenMidpointTotalIsBelowFive()
+    public void Step3And4SwitchToHigherScoringParentAxisWhenMidpointScoreIsWorse()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         double oldBest = DimensionThresholds.PairOwnWallBestGapMm;
@@ -68,8 +68,8 @@ public sealed class MergeAxisStepRuleTests
             DimensionThresholds.PairOwnWallBestGapMm = 300;
             DimensionThresholds.PairOwnWallPenaltyGapMm = 301;
             // Line 1 (y=0) is right on its own wall (OwnWall=+1, higher initial score); Line 2 (y=1400) has high face density.
-            // At midpoint y=700, OwnWall=-1 and Collinearity=-0.85 keep Total < 5;
-            // at Line 1's axis y=0, OwnWall=+1 lifts Total >= 5, so Step 3-4 keeps y=0.
+            // At midpoint y=700, OwnWall=-1 and Collinearity=-0.85 keep the line score far from the ceiling;
+            // at Line 1's axis y=0, OwnWall=+1 outscores it, so Step 3-4 keeps y=0.
             DimLineMeasurement.Face[] denseFaces =
             [
                 .. Enumerable.Range(0, 10).Select(i => new DimLineMeasurement.Face([new XYZ(Mm(i * 100), 0, 0)], 100 + i, WitnessHost.Crossing)),
@@ -188,12 +188,12 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Fact]
-    public void Step5StopsAfterSingleImprovingShiftEvenIfTotalRemainsBelowFive()
+    public void Step5StopsAfterSingleImprovingShiftEvenIfTheScoreNeverReachesTheCeiling()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(1000), 0), XYZ.BasisX, Mm(4000), 0, 1);
         DimLine first = Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
-        // No room: Rooms scores <= 0, which keeps the pair total below 5 now that EndGap adds up to +1 for near ends.
+        // No room: Rooms scores <= 0, so no axis reaches the early-exit ceiling and Step 5 compares totals; EndGap adds up to +1 for near ends.
         DimLine second = Line(2, 0, length: 900) with { Rooms = [], AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
         var context = Context(new DimensionReferenceCounter(), [], [ownWall]);
 
@@ -305,14 +305,14 @@ public sealed class MergeAxisStepRuleTests
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         // Line 1 (y=0) is bestParent (Line 2 at y=1000 has dense faces). Midpoint is y=500.
-        // OwnWall at y=1100 makes midpoint y=500 (600 mm away) beat parent y=0 (1100 mm away), both < 5.
+        // OwnWall at y=1100 makes midpoint y=500 (600 mm away) beat parent y=0 (1100 mm away), both far from the ceiling.
         // Step 5 (+500 mm) must shift from stronger midpoint y=500 to y=1000, rather than from parent y=0 to y=500.
         DimLineMeasurement.Face[] denseFaces =
         [
             .. Enumerable.Range(0, 5).Select(i => new DimLineMeasurement.Face([new XYZ(Mm(i * 150), 0, 0)], 100 + i, WitnessHost.Crossing)),
         ];
         PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(1100), 0), XYZ.BasisX, Mm(5000), 0, 1);
-        // No room: Rooms scores <= 0, which keeps the pair total below 5 now that EndGap adds up to +1 for near ends.
+        // No room: Rooms scores <= 0, so no axis reaches the early-exit ceiling and Step 5 compares totals; EndGap adds up to +1 for near ends.
         DimLine bestParent = Line(1, 0, length: 900) with { Rooms = [], Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
         DimLine worseParent = Line(2, 1000, length: 900) with
         {

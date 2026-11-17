@@ -84,9 +84,6 @@ public sealed class CombinedMergeTests
         DimLineJournal.Lines.Clear();
         List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context(references));
         Assert.Equal(2, result.Count);
-
-        // Final lines are rescored against the final line set and carry no merge-shortcut score.
-        Assert.All(result, static line => Assert.False(line.Score!.Value.ForMerge));
         Assert.NotEqual(0, result.First(line => line.TraceId != 4).Score!.Value.Crowding);
     }
 

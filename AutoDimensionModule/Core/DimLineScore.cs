@@ -26,10 +26,7 @@ internal readonly record struct DimLineScore(
     private static readonly double GoldenPosition = 1 / GoldenRatio;
     private static readonly double GoldenPositionDelta = GoldenPosition - 0.5;
 
-    public double StepDensity => ForMerge ? 0 : 2 * NormalizeRange(DensityStepMm, WorstStepMm, BestStepMm) - 1;
-
-    // Merge upper bound only: the bound keeps unmeasured coefficients optimistic instead of measuring them.
-    internal bool ForMerge { get; init; }
+    public double StepDensity => 2 * NormalizeRange(DensityStepMm, WorstStepMm, BestStepMm) - 1;
 
     public bool IsCritical => CrowdedCount > 0;
 
@@ -43,7 +40,9 @@ internal readonly record struct DimLineScore(
 
     public double Total => GateTotal + Collision;
 
-    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); на 12 Area, StepDensity и Crowding равны 0.
+    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); максимум — GateCeiling.
+    internal const double GateCeiling = 8;
+
     internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Mass + Crowding;
 
     internal double Proportion { get; init; }
@@ -75,6 +74,18 @@ internal readonly record struct DimLineScore(
 
     // Merge upper bound: the merged line re-resolves its weight after the merge, so its weight share is at most +1.
     internal static double MassShareBound(double lengthMm) => (LengthPart(lengthMm) + 1) / 2;
+
+    // Optimistic line bound for the merge queue: coefficients the queue has not measured yet stay at +1
+    // (Collision stays optimistic through the CollisionCount = 0 default).
+    internal static DimLineScore MergeUpperBound(double gap, double? ownWall, double proportion, double mass)
+        => new(gap, 1, BestStepMm)
+        {
+            OwnWall = ownWall,
+            MeanDensity = 1,
+            Proportion = proportion,
+            Crowding = 1,
+            Mass = mass,
+        };
 
     internal static double MeanDensityShare(int faceCount, double lengthMm)
     {
@@ -122,13 +133,6 @@ internal readonly record struct DimLineScore(
             MeanDensity = MeanDensityShare(faceCount, lengthMm),
         };
 
-    internal static DimLineScore CalculateForMerge(int wallGapMm, int faceCount = 0, double lengthMm = 0)
-        => new(GapShare(wallGapMm), 0, double.PositiveInfinity)
-        {
-            ForMerge = true,
-            MeanDensity = MeanDensityShare(faceCount, lengthMm),
-        };
-
     private static double CalculateAreaShare(double isoFtSq)
         => 2 * NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2) - 1;
 
@@ -142,33 +146,27 @@ internal readonly record struct DimLineScore(
     }
 
     public override string ToString()
-        => FormatValue(Total) + " (" + FormatFactors() + (ForMerge ? "" : "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm))
+        => FormatValue(Total) + " (" + FormatFactors() + "; densityStep " + DimensionReferenceDensity.FormatMm(DensityStepMm)
             + (IsCritical ? " crowded " + CrowdedCount : "") + (LineCrossings > 0 ? " crossLines " + LineCrossings : "") + ")";
 
     /// <summary>Compact single-line score breakdown without non-scored rows or density step.</summary>
     internal string ToCompactString()
     {
-        string factors = ForMerge
-            ? "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " md=" + FormatValue(MeanDensity)
-                + " cl=" + FormatValue(Collision) + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass)
-            : "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " a=" + FormatValue(Area)
-                + " sd=" + FormatValue(StepDensity) + " md=" + FormatValue(MeanDensity) + " cl=" + FormatValue(Collision)
-                + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass) + " cr=" + FormatValue(Crowding);
+        string factors = "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " a=" + FormatValue(Area)
+            + " sd=" + FormatValue(StepDensity) + " md=" + FormatValue(MeanDensity) + " cl=" + FormatValue(Collision)
+            + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass) + " cr=" + FormatValue(Crowding);
         string extras = (IsCritical ? " crowded=" + CrowdedCount : string.Empty)
             + (LineCrossings > 0 ? " cross=" + LineCrossings : string.Empty);
         return FormatValue(Total) + " (" + factors + extras + ")";
     }
 
     internal string FormatFactors()
-        => ForMerge
-            ? "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + meanDens=" + FormatValue(MeanDensity) + " + clash=" + FormatValue(Collision)
-                + " + prop=" + FormatValue(Proportion) + " + mass=" + FormatValue(Mass)
-            : "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + area=" + FormatValue(Area)
-            + " + stepDens=" + FormatValue(StepDensity) + " + meanDens=" + FormatValue(MeanDensity)
-            + " + clash=" + FormatValue(Collision)
-            + " + prop=" + FormatValue(Proportion) + " + mass=" + FormatValue(Mass)
-            + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
-            + "; rows=" + FormatValue(DensityRows) + " (not in total)";
+        => "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + area=" + FormatValue(Area)
+        + " + stepDens=" + FormatValue(StepDensity) + " + meanDens=" + FormatValue(MeanDensity)
+        + " + clash=" + FormatValue(Collision)
+        + " + prop=" + FormatValue(Proportion) + " + mass=" + FormatValue(Mass)
+        + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
+        + "; rows=" + FormatValue(DensityRows) + " (not in total)";
 
     internal static string FormatValue(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 }

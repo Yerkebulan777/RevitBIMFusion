@@ -152,20 +152,13 @@ internal sealed class DimLineContext(
     internal DimLineScore CalculateMergeScoreUpperBound(DimLine line)
     {
         DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own));
-        DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0, forMerge: true).Score!.Value, prepared);
         // The merge scores its lines in full (DimLineScore.Calculate), so every coefficient the bound does not measure stays optimistic (+1):
         // Collision, MeanDensity (no faces yet), Area, StepDensity, Crowding; Mass is optimistic too (weight share +1): the merged line re-resolves its weight after the merge.
-        return cheap with
-        {
-            OwnWall = RoomMergePair.FindFarthestOwnWallGap(prepared, Own),
-            CollisionCount = 0,
-            LineCrossings = 0,
-            Area = 1,
-            DensityStepMm = DimLineScore.BestStepMm,
-            ForMerge = false,
-            Crowding = 1,
-            Mass = DimLineScore.MassShareBound(UnitManager.FootToWholeMm(prepared.Length)),
-        };
+        return DimLineScore.MergeUpperBound(
+            DimLineScore.GapShare(prepared.ScoreGapMm),
+            RoomMergePair.FindFarthestOwnWallGap(prepared, Own),
+            MeasureProportion(prepared.Span),
+            DimLineScore.MassShareBound(UnitManager.FootToWholeMm(prepared.Length)));
     }
 
     internal DimLine RecalculateScore(DimLine line)
@@ -187,16 +180,19 @@ internal sealed class DimLineContext(
         return line with { Score = score };
     }
 
-    private DimLineScore CalculatePositionScore(DimLineScore score, DimLine line)
+    private double MeasureProportion(RoomLineCornerJoin.AxisSpan span)
     {
-        int forwardMm = MeasureGapMm(line.Span);
-        int backwardMm = MeasureGapMm(line.Span.Reversed);
-        return score with
+        int forwardMm = MeasureGapMm(span);
+        int backwardMm = MeasureGapMm(span.Reversed);
+        return forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : DimLineScore.ProportionShare(forwardMm, backwardMm);
+    }
+
+    private DimLineScore CalculatePositionScore(DimLineScore score, DimLine line)
+        => score with
         {
-            Proportion = forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : DimLineScore.ProportionShare(forwardMm, backwardMm),
+            Proportion = MeasureProportion(line.Span),
             Mass = DimLineScore.MassShare(UnitManager.FootToWholeMm(line.Length), line.Weight),
         };
-    }
 
     internal DimLine ResolveBoundarySources(DimLine line)
         => line.WithoutParallelWalls(Own).WithBoundaryWeight(View);
