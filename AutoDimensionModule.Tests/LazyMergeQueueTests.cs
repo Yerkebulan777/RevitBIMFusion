@@ -33,8 +33,8 @@ public sealed class LazyMergeQueueTests
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4);
         var pair = new DimPairScore(1, 1) { Duplicates = 1, Collinearity = 1 };
         Assert.Equal(4, pair.Total);
-        Assert.Null(RoomLineMerger.GetScoreRejectionReason(default, pair));
-        Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(default, pair with { Duplicates = 0.99 }));
+        Assert.Null(RoomLineMerger.ScoreRejection(default, pair)?.Text);
+        Assert.StartsWith("pair-score", RoomLineMerger.ScoreRejection(default, pair with { Duplicates = 0.99 })?.Text);
     }
 
     [Fact]

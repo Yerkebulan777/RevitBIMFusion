@@ -162,14 +162,14 @@ internal static class RoomLineMerger
         List<MergeCandidate> candidates = BuildMergeCandidates(state, collectStays: true);
         foreach (MergeCandidate candidate in candidates)
         {
-            if (EvaluatePairOption(state, candidate, collectStays: true, out string? why) is null && why is { Length: > 0 })
+            if (EvaluatePairOption(state, candidate, collectStays: true, out StayReason? why) is null && why is not null)
             {
                 state.Counts.NoteStay(state.Lines[candidate.Head].TraceId, state.Lines[candidate.Partner].TraceId, why);
             }
         }
     }
 
-    private static JoinOption? EvaluatePairOption(MergePassState state, MergeCandidate candidate, bool collectStays, out string? rejectWhy)
+    private static JoinOption? EvaluatePairOption(MergePassState state, MergeCandidate candidate, bool collectStays, out StayReason? rejectWhy)
     {
         CachedPair cached = candidate.Cached;
         MergeFrame pair = cached.Pair;
@@ -231,7 +231,7 @@ internal static class RoomLineMerger
             return baseline;
         }
 
-        string? wallFallbackWhy = null;
+        StayReason? wallFallbackWhy = null;
         if (mid.Axis is null && parent.Axis is null)
         {
             JoinOption? wallFallback = TryEvaluateWallShiftFallback(state, candidate, bestParent, collectStays, out wallFallbackWhy);
@@ -246,12 +246,12 @@ internal static class RoomLineMerger
         return null;
     }
 
-    private static JoinOption? TryEvaluateWallShiftFallback(MergePassState state, MergeCandidate candidate, DimLine bestParent, bool collectStays, out string? shiftWhy)
+    private static JoinOption? TryEvaluateWallShiftFallback(MergePassState state, MergeCandidate candidate, DimLine bestParent, bool collectStays, out StayReason? shiftWhy)
     {
         MergeFrame pair = candidate.Cached.Pair;
         RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
         JoinOption? best = null;
-        string combinedWhy = string.Empty;
+        StayReason? combinedWhy = null;
         foreach (int side in (ReadOnlySpan<int>)[1, -1])
         {
             (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = RoomMergePair.TryShiftPlanAxis(pair, middle, state.Context.GapWalls, state.Context.Own, side);
@@ -262,18 +262,18 @@ internal static class RoomLineMerger
                 {
                     best = PickBetterOption(best, option);
                 }
-                else if (attempt.Why is { Length: > 0 })
+                else if (attempt.Why is { } attemptWhy)
                 {
-                    combinedWhy += (combinedWhy.Length == 0 ? string.Empty : "; ") + attempt.Why;
+                    combinedWhy = StayReason.Append(combinedWhy, attemptWhy, "; ");
                 }
             }
             else if (miss is { Length: > 0 })
             {
-                combinedWhy += (combinedWhy.Length == 0 ? string.Empty : ", ") + "shift " + miss;
+                combinedWhy = StayReason.Append(combinedWhy, StayReason.Shift(miss), ", ");
             }
         }
 
-        shiftWhy = best is null && collectStays && combinedWhy.Length > 0 ? combinedWhy : null;
+        shiftWhy = best is null && collectStays ? combinedWhy : null;
         return best;
     }
 
@@ -300,14 +300,14 @@ internal static class RoomLineMerger
         return preferParentOnTie && CompareTiedOptions(left, right) > 0 ? right : left;
     }
 
-    private static string CombineRejections(string? first, string? second, string? third, string? fourth)
+    private static StayReason? CombineRejections(StayReason? first, StayReason? second, StayReason? third, StayReason? fourth)
     {
-        string combined = first ?? string.Empty;
-        foreach (string? part in (ReadOnlySpan<string?>)[second, third, fourth])
+        StayReason? combined = first;
+        foreach (StayReason? part in (ReadOnlySpan<StayReason?>)[second, third, fourth])
         {
-            if (part is { Length: > 0 })
+            if (part is not null)
             {
-                combined = combined.Length == 0 ? part : combined + "; " + part;
+                combined = StayReason.Append(combined, part, "; ");
             }
         }
 
@@ -321,7 +321,7 @@ internal static class RoomLineMerger
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(spec.PerpInFrame);
         if (RoomMergePair.GetPlanAxisRejectionReason(pair, frameAxis, state.Context.GapWalls, state.Context.Own) is string wallMiss)
         {
-            string? why = spec.CollectStays ? "axis " + DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame) + " [" + wallMiss + "]" : null;
+            StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), wallMiss) : null;
             return new(null, null, why);
         }
 
@@ -337,8 +337,8 @@ internal static class RoomLineMerger
             DimLineScore upper = state.Context.CalculateMergeScoreUpperBound(built);
             if (IsScoreRejected(upper, candidate.Pair))
             {
-                string? upperWhy = spec.CollectStays
-                    ? "upper-bound " + GetScoreRejectionReason(upper, candidate.Pair) + DescribePair(left, right)
+                StayReason? upperWhy = spec.CollectStays
+                    ? ScoreRejection(upper, candidate.Pair)!.AsUpperBound(DescribePair(left, right))
                     : null;
                 return new(null, chosenAxis, upperWhy);
             }
@@ -351,7 +351,7 @@ internal static class RoomLineMerger
         DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours);
         if (IsScoreRejected(joined.Score!.Value, candidate.Pair))
         {
-            string? scoreWhy = spec.CollectStays ? GetScoreRejectionReason(joined.Score!.Value, candidate.Pair) : null;
+            StayReason? scoreWhy = spec.CollectStays ? ScoreRejection(joined.Score!.Value, candidate.Pair) : null;
             return new(null, chosenAxis, scoreWhy);
         }
 
@@ -482,11 +482,11 @@ internal static class RoomLineMerger
             {
                 DimLine right = lines[partner];
                 CachedPair cachedPair = GetOrCreatePair(left, right, state.Context, state.Counts);
-                if (cachedPair.RejectWhy.Length > 0)
+                if (cachedPair.Reject is { } reject)
                 {
                     if (collectStays)
                     {
-                        state.Counts.NoteStay(left.TraceId, right.TraceId, cachedPair.RejectWhy);
+                        state.Counts.NoteStay(left.TraceId, right.TraceId, reject);
                     }
                     continue;
                 }
@@ -506,8 +506,7 @@ internal static class RoomLineMerger
                     }
                     if (collectStays)
                     {
-                        string why = GetScoreRejectionReason(maxLineUpper, pair)!;
-                        state.Counts.NoteStay(left.TraceId, right.TraceId, "upper-bound " + why + DescribePair(left, right));
+                        state.Counts.NoteStay(left.TraceId, right.TraceId, ScoreRejection(maxLineUpper, pair)!.AsUpperBound(DescribePair(left, right)));
                     }
                     continue;
                 }
@@ -531,10 +530,10 @@ internal static class RoomLineMerger
         if (!VectorHelper.IsParallel(pair.Frame.Direction, pair.Item.Direction))
         {
             double cos = Math.Min(1, Math.Abs(pair.Frame.Direction.DotProduct(pair.Item.Direction)));
-            string why = "par " + (Math.Acos(cos) * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture) + "deg";
+            StayReason why = StayReason.NotParallel((Math.Acos(cos) * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture));
             created = new(default, 0, pair, string.Empty, why, 0, 0, []);
         }
-        else if (GetGapRejectionReason(pair, DimensionThresholds.MergeMaxPerpMm) is string pairMiss)
+        else if (GetGapRejectionReason(pair, DimensionThresholds.MergeMaxPerpMm) is { } pairMiss)
         {
             created = new(default, 0, pair, string.Empty, pairMiss, 0, 0, []);
         }
@@ -546,7 +545,7 @@ internal static class RoomLineMerger
             string kind = nested ? "nest" : merge ? "merge" : "join";
             double massShare = DimLineScore.MassShareBound(UnitManager.FootToWholeMm(CalculateMergedLength(pair)));
             double maxOwnWall = HasAnyOwnWall(left, right, context.Own) ? 1.0 : 0.0;
-            created = new(basePair, facesShare, pair, kind, string.Empty, massShare, maxOwnWall, []);
+            created = new(basePair, facesShare, pair, kind, null, massShare, maxOwnWall, []);
         }
 
         if (!counts.Exhaustive)
@@ -591,7 +590,7 @@ internal static class RoomLineMerger
                 ^ System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Right));
     }
 
-    private readonly record struct AxisAttempt(JoinOption? Option, RoomLineCornerJoin.AxisSpan? Axis, string? Why);
+    private readonly record struct AxisAttempt(JoinOption? Option, RoomLineCornerJoin.AxisSpan? Axis, StayReason? Why);
 
     private readonly record struct AxisSpec(double PerpInFrame, XYZ? FixedNormal, string Kind, bool CollectStays);
 
@@ -600,7 +599,7 @@ internal static class RoomLineMerger
         double FacesShare,
         MergeFrame Pair,
         string Kind,
-        string RejectWhy,
+        StayReason? Reject,
         double MassShare,
         double MaxOwnWall,
         Dictionary<(long PerpKey, int NormalSign), DimLineCrowding.PreparedLine> PreparedAxes);
@@ -613,9 +612,9 @@ internal static class RoomLineMerger
         internal int Reused { get; set; }
         internal int Pruned { get; set; }
         internal Dictionary<(DimLine Left, DimLine Right), CachedPair> Pairs { get; } = new(ReferencePairComparer.Instance);
-        internal List<(int First, int Second, string Why)> Stays { get; } = [];
+        internal List<(int First, int Second, StayReason Why)> Stays { get; } = [];
 
-        private readonly HashSet<(int First, int Second, string Why)> _stayKeys = [];
+        private readonly HashSet<(int First, int Second, StayReason Why)> _stayKeys = [];
 
         internal void StartPass()
         {
@@ -623,10 +622,9 @@ internal static class RoomLineMerger
             _stayKeys.Clear();
         }
 
-        internal void NoteStay(int first, int second, string why)
+        internal void NoteStay(int first, int second, StayReason why)
         {
-            // Perpendicular lines are neighbours in the square index only; they can never merge.
-            if (why.StartsWith("par ", StringComparison.Ordinal))
+            if (!why.CanMerge)
             {
                 return;
             }
@@ -643,9 +641,9 @@ internal static class RoomLineMerger
     {
         // Plain perp/along threshold misses differ only in pair and value: one row per limit instead of a row per pair.
         var thresholdStays = new Dictionary<string, List<string>>();
-        foreach ((int first, int second, string why) in counts.Stays)
+        foreach ((int first, int second, StayReason why) in counts.Stays)
         {
-            if (ThresholdStayCode(why) is { } code)
+            if (why.ThresholdKey is { } code)
             {
                 if (!thresholdStays.TryGetValue(code, out List<string>? pairs))
                 {
@@ -658,7 +656,7 @@ internal static class RoomLineMerger
             }
 
             DimLineJournal.LogStageMessage(
-                DimLineStyles.CrossMerge, "#" + first + "+" + second + " stay " + why);
+                DimLineStyles.CrossMerge, "#" + first + "+" + second + " stay " + why.Text);
         }
 
         foreach (KeyValuePair<string, List<string>> stay in thresholdStays
@@ -670,7 +668,7 @@ internal static class RoomLineMerger
         }
 
         var tallies = new Dictionary<int, Dictionary<string, StayTally>>();
-        foreach ((int first, int second, string why) in counts.Stays)
+        foreach ((int first, int second, StayReason why) in counts.Stays)
         {
             AddStayTally(tallies, first, why);
             AddStayTally(tallies, second, why);
@@ -688,7 +686,7 @@ internal static class RoomLineMerger
     }
 
     // Nearest miss per reason, so one row answers why a line stayed and by how much.
-    private static void AddStayTally(Dictionary<int, Dictionary<string, StayTally>> tallies, int trace, string why)
+    private static void AddStayTally(Dictionary<int, Dictionary<string, StayTally>> tallies, int trace, StayReason why)
     {
         if (!tallies.TryGetValue(trace, out Dictionary<string, StayTally>? reasons))
         {
@@ -696,11 +694,10 @@ internal static class RoomLineMerger
             tallies[trace] = reasons;
         }
 
-        string code = StayCode(why);
-        (string detail, double miss) = NearestMiss(why);
-        reasons[code] = reasons.TryGetValue(code, out StayTally seen) && seen.Miss <= miss
+        string code = why.Code;
+        reasons[code] = reasons.TryGetValue(code, out StayTally seen) && seen.Miss <= why.Miss
             ? seen with { Count = seen.Count + 1 }
-            : new StayTally(1, detail, miss);
+            : new StayTally(1, why.Detail, why.Miss);
     }
 
     private static string FormatStay(Dictionary<string, StayTally> reasons)
@@ -709,64 +706,6 @@ internal static class RoomLineMerger
             .ThenBy(static pair => pair.Key, StringComparer.Ordinal)
             .Select(static pair => pair.Key + " " + pair.Value.Count
                 + (pair.Value.Detail.Length == 0 ? string.Empty : " (" + pair.Value.Detail + ")")));
-
-    // "perp 3205>1500" -> "perp>1500": groups plain threshold misses; other reasons keep their per-pair row.
-    private static string? ThresholdStayCode(string why)
-    {
-        int space = why.IndexOf(' ');
-        if (space <= 0 || why[..space] is not ("perp" or "along"))
-        {
-            return null;
-        }
-
-        int mark = why.IndexOfAny(['>', '<'], space);
-        return mark < 0 ? null : why[..space] + why[mark..];
-    }
-
-    internal static string StayCode(string why)
-    {
-        string text = StripUpperBound(why);
-        int space = text.IndexOf(' ');
-        string head = space < 0 ? text : text[..space];
-        return head switch
-        {
-            "perp" => "offset",
-            "along" => "gap",
-            "axis" or "shift" => "wall",
-            _ => head,
-        };
-    }
-
-    private static string StripUpperBound(string why)
-        => why.StartsWith("upper-bound ", StringComparison.Ordinal) ? why["upper-bound ".Length..] : why;
-
-    // "perp 2470>1250" → ("2470>1250", 1220); "axis ..." → ("", +inf)
-    internal static (string Detail, double Miss) NearestMiss(string why)
-    {
-        string text = StripUpperBound(why);
-        int space = text.IndexOf(' ');
-        if (space < 0)
-        {
-            return (string.Empty, double.MaxValue);
-        }
-
-        int end = text.IndexOf(' ', space + 1);
-        string token = end < 0 ? text[(space + 1)..] : text[(space + 1)..end];
-        int mark = token.IndexOf('>');
-        if (mark < 0)
-        {
-            mark = token.IndexOf('<');
-        }
-
-        if (mark <= 0
-            || !double.TryParse(token[..mark], NumberStyles.Float, CultureInfo.InvariantCulture, out double got)
-            || !double.TryParse(token[(mark + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out double limit))
-        {
-            return (string.Empty, double.MaxValue);
-        }
-
-        return (token, token[mark] == '>' ? got - limit : limit - got);
-    }
 
     private readonly record struct StayTally(int Count, string Detail, double Miss);
 
@@ -783,20 +722,21 @@ internal static class RoomLineMerger
     private static bool IsScoreRejected(DimLineScore line, DimPairScore pair)
         => pair.Total < DimensionThresholds.MergePairMinScore || line.GateTotal < DimensionThresholds.MergeLineMinScore;
 
-    internal static string? GetScoreRejectionReason(DimLineScore line, DimPairScore pair)
+    internal static StayReason? ScoreRejection(DimLineScore line, DimPairScore pair)
     {
         double pairMin = DimensionThresholds.MergePairMinScore;
         double pairTotal = pair.Total;
         if (pairTotal < pairMin)
         {
-            return "pair-score " + DimLineScore.FormatValue(pairTotal) + "<" + DimLineScore.FormatValue(pairMin) + " " + pair.FormatFactors() + " short " + DimLineScore.FormatValue(pairMin - pairTotal)
-                + (pair.Inputs is null ? string.Empty : " inputs: " + pair.Inputs);
+            return StayReason.PairScore(DimLineScore.FormatValue(pairTotal), DimLineScore.FormatValue(pairMin),
+                " " + pair.FormatFactors() + " short " + DimLineScore.FormatValue(pairMin - pairTotal) + (pair.Inputs is null ? string.Empty : " inputs: " + pair.Inputs));
         }
 
         double lineMin = DimensionThresholds.MergeLineMinScore;
         if (line.GateTotal < lineMin)
         {
-            return "line-score " + DimLineScore.FormatValue(line.GateTotal) + "<" + DimLineScore.FormatValue(lineMin) + " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.GateTotal) + " (clash not counted) pair " + pair.FormatFactors();
+            return StayReason.LineScore(DimLineScore.FormatValue(line.GateTotal), DimLineScore.FormatValue(lineMin),
+                " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.GateTotal) + " (clash not counted) pair " + pair.FormatFactors());
         }
 
         return null;
@@ -1110,17 +1050,17 @@ internal static class RoomLineMerger
     }
 
 
-    private static string? GetGapRejectionReason(MergeFrame pair, double perpMm)
+    private static StayReason? GetGapRejectionReason(MergeFrame pair, double perpMm)
     {
         double gapMm = DimensionThresholds.CollinearGapMm;
         if (!pair.AreParallelWithinGap(perpMm))
         {
-            return "perp " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset)) + ">" + DimLineLogText.FormatMillimeters(perpMm);
+            return StayReason.PerpOver(DimLineLogText.FormatFeetAsWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset)), DimLineLogText.FormatMillimeters(perpMm));
         }
 
         return pair.AreAlongRangesConnected(UnitManager.MmToFoot(gapMm))
             ? null
-            : "along " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))) + ">" + DimLineLogText.FormatMillimeters(gapMm);
+            : StayReason.AlongOver(DimLineLogText.FormatFeetAsWholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))), DimLineLogText.FormatMillimeters(gapMm));
     }
 
     // Наименьшее расстояние между центрами помещений двух линий, мм; null — у какого-то помещения нет центра.
