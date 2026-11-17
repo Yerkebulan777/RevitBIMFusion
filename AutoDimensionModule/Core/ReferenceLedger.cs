@@ -366,6 +366,7 @@ internal static partial class ReferenceLedger
         }
 
         // Грань и её сосед образуют уникальный сегмент 1500..3000 мм между стенами (обе Corner/Cross) — такую грань не снимают.
+        // Уникальный: у сравнимых цепочек нет другого сегмента той же длины ±500 мм (сегменты на дубле этой грани не считаются).
         bool IsUniqueConnector(Face face)
         {
             int piece = Array.FindIndex(pieces, candidate => candidate.Chain == face.Chain);
@@ -395,9 +396,11 @@ internal static partial class ReferenceLedger
                     continue;
                 }
 
+                // Сегменты, опирающиеся на дубль самой грани, — это тот же сегмент соседней цепочки, а не другой.
+                int duplicate = DimensionAnalysis.FindDuplicateIndex(fact, witness, facts[j]);
                 for (int k = 1; k < facts[j].Witnesses.Count; k++)
                 {
-                    if (Math.Abs(Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm) - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
+                    if (k - 1 != duplicate && k != duplicate && Math.Abs(Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm) - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
                     {
                         return false;
                     }
