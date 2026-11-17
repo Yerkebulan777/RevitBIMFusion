@@ -277,7 +277,7 @@ public static class PlanDimensionCoordinator
                     {
                         (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
-                            () => DimensionPlacement.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
+                            () => DuplicateSegmentRemoval.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
                     }
                     if (roomLines.Count == 0 && perimeterLines.Count == 0)
                     {
@@ -295,10 +295,10 @@ public static class PlanDimensionCoordinator
                 {
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
                 }
-                DimensionPlacement.RemoveShortAuxiliaryReferences(placementContext, perimeterLines, roomLines);
+                DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, perimeterLines, roomLines);
                 if (algorithm.IsEnabled(DimStep.Planning) || algorithm.DimensionsEnabled)
                 {
-                    DimensionPlacement.RefreshPlacementScores(placementContext, perimeterLines, roomLines);
+                    DimensionChainRequests.RefreshPlacementScores(placementContext, perimeterLines, roomLines);
                 }
                 PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
