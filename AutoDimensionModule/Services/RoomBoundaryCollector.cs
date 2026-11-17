@@ -117,7 +117,7 @@ internal static class RoomBoundaryCollector
         state.Result.AddRange(handedRooms.SelectMany(static lines => lines));
 
         (List<DimLine> finalRooms, List<DimLine> finalPerimeter) =
-            RoomBoundaryFilter.RefreshCrossPlanCrowding(state.Result, handedPerimeter, context.GapObstacles);
+            RoomBoundaryFilter.RefreshCrossPlanCrowding(state.Result, handedPerimeter, context);
         DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, finalRooms, finalPerimeter);
         return (finalRooms, finalPerimeter);
     }
