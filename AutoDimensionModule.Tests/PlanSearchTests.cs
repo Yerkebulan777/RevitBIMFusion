@@ -28,6 +28,53 @@ public class PlanSearchTests
         Assert.Equal(0, result.Choice[0]);
         Assert.Contains("0,0", simulated);
     }
+    // Stage 14 revert rule: viewBefore is the whole-view baseline, selected is the key of the axes chosen before the final merge.
+    private static readonly PlanKey ViewBefore = new(U: 2, C: 1, H: 5, X: 1);
+
+    [Fact]
+    public void FinalMergeIsKeptWhenItBeatsTheSelectedAxes()
+    {
+        PlanKey selected = new(U: 1, C: 1, H: 5, X: 1, M: 4);
+        Assert.True(new PlanKey(U: 0, C: 1, H: 5, X: 1, M: 9).AcceptsFinalMerge(ViewBefore, selected));
+    }
+
+    [Fact]
+    public void FinalMergeIsKeptWhenItTiesTheSelectedAxes()
+    {
+        PlanKey selected = new(U: 1, C: 1, H: 5, X: 1, M: 4);
+        Assert.True(selected.AcceptsFinalMerge(ViewBefore, selected));
+    }
+
+    [Fact]
+    public void FinalMergeIsRevertedWhenOnlyTheShiftCostIsWorse()
+    {
+        PlanKey selected = new(U: 1, C: 1, H: 5, X: 1, M: 4);
+        Assert.False(new PlanKey(U: 1, C: 1, H: 5, X: 1, M: 4.5).AcceptsFinalMerge(ViewBefore, selected));
+    }
+
+    [Fact]
+    public void FinalMergeIsRevertedWhenItLosesARetainedMeasurement()
+    {
+        PlanKey selected = new(U: 1, C: 1, H: 5, X: 1);
+        Assert.False(new PlanKey(U: 0, C: 0, H: 4, X: 0).AcceptsFinalMerge(ViewBefore, selected));
+    }
+
+    [Fact]
+    public void FinalMergeIsRevertedWhenItIsBetterThanSelectedButWorseThanTheViewBaseline()
+    {
+        PlanKey selected = new(U: 3, C: 1, H: 5, X: 1);
+        Assert.False(new PlanKey(U: 2, C: 2, H: 5, X: 1).AcceptsFinalMerge(ViewBefore, selected));
+    }
+
+    [Fact]
+    public void FinalMergeIsRevertedOnDepthViolationOrNewDuplicates()
+    {
+        PlanKey selected = new(U: 1, C: 1, H: 5, X: 1);
+        PlanKey better = new(U: 0, C: 0, H: 5, X: 0);
+        Assert.False((better with { HasDepthViolation = true }).AcceptsFinalMerge(ViewBefore, selected));
+        Assert.False((better with { HasNewDuplicates = true }).AcceptsFinalMerge(ViewBefore, selected));
+    }
+
     [Fact]
     public void KeyIsLexicographic()
     {
