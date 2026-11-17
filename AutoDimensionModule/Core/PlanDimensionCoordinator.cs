@@ -134,7 +134,7 @@ public static class PlanDimensionCoordinator
         bool noLines = false;
         bool noDimensions = false;
         int skippedExisting = 0;
-        ChainFact[] expectedMeasurements = [];
+        ChainFact[] placementExpected = [];
 
         int foreign = algorithm.ReplaceExistingDimensions ? ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view) : 0;
         if (foreign > 0 && !(replaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
@@ -354,7 +354,7 @@ public static class PlanDimensionCoordinator
                         DimensionPlacementResult placement = DimensionRunProfile.MeasureDuration(
                             "Dimension chains",
                             () => DimensionPlacement.CreateDimensionsInOrder(view, placementContext, perimeterLines, roomLines));
-                        expectedMeasurements = planForecast?.R0Chains ?? placement.Expected;
+                        placementExpected = placement.Expected;
                         dimensionsComplete = placement.Complete;
                         createdDimensions = placement.Created.Count;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
@@ -375,63 +375,23 @@ public static class PlanDimensionCoordinator
 
                 LabelLayoutResult solved = DimensionRunProfile.MeasureDuration("Find text positions", textLayout.CalculateTextLayout);
                 ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
-                if (planForecast is (PlanKey expected, int expectedLabels, _, _))
+                if (planForecast is not null)
                 {
-                    ChainFact[] landed = [.. textLayout.Landed];
-                    PlanVerification.Creation comparison = PlanVerification.CompareCreation(planForecast, landed, solved, factConflicts);
+                    PlanVerification.Creation comparison = PlanVerification.CompareCreation(planForecast, [.. textLayout.Landed], solved, factConflicts);
                     creationCheck = comparison;
-                    _logger.LogInformation(
-                        "Placement check: forecast U {ForecastU}, C {ForecastC}, labels {ForecastLabels}, R0 {ForecastR0}; actual U {FactU}, C {FactC}, labels {FactLabels}, R0 {FactR0}{Regress}.",
-                        expected.U, expected.C, expectedLabels, expected.H, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length, comparison.Coverage,
-                        comparison.Regressed ? " - mismatch (plan-regress)" : string.Empty);
-                    if (comparison.Lost.Length > 0)
+                    foreach ((bool warning, string text) in PlanVerification.DescribeCreation(planForecast, comparison, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length))
                     {
-                        _logger.LogWarning(
-                            "Placement: R0 lost after NewDimension {Lost} of {Total}:{Measures}",
-                            comparison.Lost.Length, comparison.Total, string.Concat(comparison.LostDetails.Select(static line => Environment.NewLine + line)));
-                    }
-
-                    string[] onlyForecast = comparison.OnlyForecast, onlyFact = comparison.OnlyFact;
-                    if (onlyForecast.Length + onlyFact.Length > 0)
-                    {
-                        _logger.LogInformation(
-                            "Placement C: forecast only {OnlyForecast} - {ForecastPairs}; actual only {OnlyFact} - {FactPairs}.",
-                            onlyForecast.Length, string.Join(", ", onlyForecast.Take(10)), onlyFact.Length, string.Join(", ", onlyFact.Take(10)));
-                        _logger.LogInformation(
-                            "Placement C, labels (along/across from segment middle, mm):{Labels}",
-                            string.Concat(comparison.ConflictLabels.Select(static line => Environment.NewLine + line)));
-                    }
-
-                    string[] counts = comparison.ChainCounts;
-                    if (counts.Length > 0)
-                    {
-                        _logger.LogInformation("Placement, labels per chain (forecast->actual): {Counts}.", string.Join(", ", counts));
-                    }
-
-                    PlanVerification.Differences inputDifferences = comparison.InputDifferences;
-                    if (inputDifferences.Count > 0)
-                    {
-                        _logger.LogInformation(
-                            "Placement, layout inputs differ forecast/actual for {Count} labels (first in forecast order):{Labels}",
-                            inputDifferences.Count, string.Concat(inputDifferences.Lines.Select(static line => Environment.NewLine + line)));
-                    }
-
-                    PlanVerification.Differences placementDifferences = comparison.PlacementDifferences;
-                    if (placementDifferences.Count > 0)
-                    {
-                        _logger.LogInformation(
-                            "Placement, positions differ forecast/actual for {Count} labels (first in forecast order):{Labels}",
-                            placementDifferences.Count, string.Concat(placementDifferences.Lines.Select(static line => Environment.NewLine + line)));
-                    }
-
-                    string[] onlyPlanned = comparison.OnlyPlanned;
-                    if (onlyPlanned.Length > 0)
-                    {
-                        _logger.LogInformation(
-                            "Placement, label placed only in forecast - what crosses its forecast frame in the actual layout:{Labels}",
-                            string.Concat(onlyPlanned.Select(static line => Environment.NewLine + line)));
+                        if (warning)
+                        {
+                            _logger.LogWarning("{Placement}", text);
+                        }
+                        else
+                        {
+                            _logger.LogInformation("{Placement}", text);
+                        }
                     }
                 }
+
                 textResult = DimensionRunProfile.MeasureDuration(
                     "Apply text positions",
                     () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
@@ -453,30 +413,25 @@ public static class PlanDimensionCoordinator
 
                 (int confirmedU, int confirmedC, int unreadText) = textLayout.MeasureAppliedLayout(solved, textResult);
                 (ChainFact[] confirmedChains, int unreadMeasurements) = textLayout.ReadAcceptedMeasurements();
-                PlanVerification.Measurements measurements = DimensionRunProfile.MeasureDuration(
-                    "Verify measurements", () => PlanVerification.VerifyMeasurements(expectedMeasurements, confirmedChains, unreadMeasurements, traceIds));
-                int required = PlanCoverage.CollectMeasuredPairs(expectedMeasurements).Count;
+                PlanVerification.Verdict verdict = DimensionRunProfile.MeasureDuration(
+                    "Verify measurements",
+                    () => PlanVerification.Judge(planForecast, creationCheck, placementExpected,
+                        new(confirmedChains, unreadMeasurements, solved.UnresolvedCount, factConflicts.Pairs.Length, new(confirmedU, confirmedC, unreadText, false)),
+                        new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting), traceIds));
+                PlanVerification.Measurements measurements = verdict.Measurements;
                 _logger.LogInformation(
                     "Quality after Apply: U {U}, C {C}, X {X}, D {D}; required {Kept}/{Required}, exact R0 lost {ExactLost}; duplicate faces {Faces}, segments {Segments}; unread measurements {Unread}, text {UnreadText}.",
-                    confirmedU, confirmedC, measurements.X, measurements.D, required - measurements.Lost.Length, required, measurements.ExactLost.Length,
+                    confirmedU, confirmedC, measurements.X, measurements.D, verdict.Required - measurements.Lost.Length, verdict.Required, measurements.ExactLost.Length,
                     measurements.DuplicateFaces, measurements.DuplicateSegments, measurements.Unread, unreadText);
-                if (measurements.MustRollback)
+                if (verdict.RollbackMessage is not null)
                 {
-                    string details = string.Join("; ", measurements.Lost.Select(static measure => measure.ToString()));
-                    _logger.LogError("Measurements not preserved: lost {Lost}, unread {Unread}; {Measures}. Rolling back view.", measurements.Lost.Length, measurements.Unread, details);
-                    failure = measurements.Unread > 0
-                        ? "Не удалось подтвердить измерение. Прежние размеры восстановлены; подробности в журнале."
-                        : "Потеряно нужное измерение: " + details + ". Прежние размеры восстановлены; подробности в журнале.";
+                    _logger.LogError("Measurements not preserved: lost {Lost}, unread {Unread}; {Measures}. Rolling back view.", measurements.Lost.Length, measurements.Unread, measurements.LostDetails);
+                    failure = verdict.RollbackMessage;
                     return false;
                 }
 
-                PlanKey baseline = planForecast?.Key ?? new PlanKey(solved.UnresolvedCount, factConflicts.Pairs.Length, required, measurements.X,
-                    D: FaceDuplicates.CountFaces(expectedMeasurements) == 0 ? 1 : -1);
-                var appliedFact = new PlanVerification.Applied(confirmedU, confirmedC, unreadText, false);
-                var completion = PlanVerification.CompleteRun(creationCheck, baseline, appliedFact, measurements,
-                    new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting));
-                completedResult = completion.Result;
-                if (!completion.QualityComplete)
+                completedResult = verdict.Result;
+                if (!verdict.QualityComplete)
                 {
                     if (existingCount > 0)
                     {
