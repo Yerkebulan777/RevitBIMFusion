@@ -42,6 +42,12 @@ internal static class DimensionThresholds
     public const double FaceHostMm = 30.0;
 
     public const double CornerJoinMm = 30.0;
+
+    // Stage 13: an edge Corner/Cross face is kept when the first segment past the short Corner/Cross tail is in this range and unique.
+    // Unique: no comparable line has a Corner/Cross segment whose length and start are both within LedgerUniqueSegmentToleranceMm.
+    public const double LedgerConnectorMinMm = 1500.0;
+    public const double LedgerConnectorMaxMm = 3000.0;
+    public const double LedgerUniqueSegmentToleranceMm = 500.0;
     public const int MinAlongDepthProbeCount = 3;
     public static double ElementSearchMm { get; set; } = 150.0;
     public static double RoomSquareMm { get; set; } = 300.0;

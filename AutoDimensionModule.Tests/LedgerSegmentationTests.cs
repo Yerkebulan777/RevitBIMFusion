@@ -335,6 +335,35 @@ public sealed class LedgerSegmentationTests
         Assert.Equal(4, plan.RemovedFaces);
     }
 
+    [Fact]
+    public void CornerEdgeFaceNextToUniqueMidLengthSegmentIsKept()
+    {
+        // Крайняя угловая грань #0@0 проиграла бы по счёту, но сегмент 2000 мм уникален (у соседа только 500), поэтому грань остаётся.
+        ChainFact[] chains = [Ranked(Chain(0, 0, 0, 0, 2000, 4000), 1), Ranked(Chain(1, 500, 1, 0, 500), 1)];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
+        Assert.Equal(0, plan.RemovedFaces);
+        Assert.Equal([0, 1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
+    }
+
+    [Fact]
+    public void CornerEdgeFaceIsRemovedWhenNeighbourHasSimilarSegment()
+    {
+        // У соседа другой сегмент 500→2300 (1800 мм) в пределах 500 мм от 2000 — не уникален, обычное правило дублей.
+        ChainFact[] chains = [Ranked(Chain(0, 0, 0, 0, 2000), 1), Ranked(Chain(1, 500, 1, 0, 500, 2300), 1)];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
+        Assert.True(plan.RemovedFaces > 0);
+    }
+
+    [Fact]
+    public void SimilarSegmentEndingOnNonConnectorFaceDoesNotMakeSegmentCommon()
+    {
+        // У соседа сегмент 500→2300 похож по длине и месту, но грань 2300 не Corner/Cross — это не размер между стенами, свой 2000 уникален.
+        ChainFact neighbour = Ranked(Chain(1, 500, 1, 0, 500, 2300), 1);
+        neighbour = neighbour with { Witnesses = [.. neighbour.Witnesses.Select((witness, i) => i == 2 ? witness with { IsCorner = false } : witness)] };
+        ReferenceLedger.SegmentPlan plan = BuildSegments([Ranked(Chain(0, 0, 0, 0, 2000), 1), neighbour]);
+        Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 0).References);
+    }
+
     private static ReferenceLedger.SegmentPlan BuildSegments(ChainFact[] chains, Func<IReadOnlyList<ReferenceLedger.LedgerPiece>, PlanKey?>? evaluate = null) =>
         ReferenceLedger.BuildSegments(chains, pieces => ScorePieces(chains, pieces, (chain, _, _) => chains[chain].Score), evaluate ?? (_ => new PlanKey(0, 0, 0, 0)));
 
