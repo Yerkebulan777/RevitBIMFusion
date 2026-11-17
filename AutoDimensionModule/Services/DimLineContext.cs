@@ -14,7 +14,6 @@ internal sealed class DimLineContext(
 {
     private readonly record struct SpanKey(double Dx, double Dy, double Nx, double Ny, double AlongMin, double AlongMax, double PerpOffset);
 
-    private ILookup<long, PlanWallAxes.Axis>? _byId;
     private readonly PairTextPacking _packing = new();
     private readonly Dictionary<(SpanKey Span, bool Score), int> _axisGapCache = [];
 
@@ -24,23 +23,22 @@ internal sealed class DimLineContext(
 
     internal TraceIds TraceIds { get; } = traceIds;
 
+    /// <summary>Wall axes: non-thin, non-curtain walls at the room cut plane; reach targets for extended lines and, with zero-width gap walls, the <see cref="Own"/> lookup.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> WallAxes { get; } = wallAxes;
 
+    /// <summary>Gap walls: visible thick walls (a curtain wall has half-width 0); they measure the wall-axis gap and the pair wall tests.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> GapWalls { get; } = gapWalls;
 
+    /// <summary>Shift obstacles: gap walls plus the axes of existing dimensions; stage 14 line shifts stop at them.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = gapWalls;
 
-    /// <summary>Thick walls plus column faces: obstacles for the score Gap, Proportion and Crowding; columns never count for axes or shifts.</summary>
+    /// <summary>Gap obstacles: gap walls plus column edges; obstacles for the score Gap, Proportion and Crowding; columns never count for axes or shifts.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> GapObstacles { get; init; } = gapWalls;
 
     internal List<RoomOutline> RoomOutlines { get; } = [];
 
     internal ILookup<long, PlanWallAxes.Axis> Own { get; } = wallAxes
         .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
-        .ToLookup(static wall => wall.HostId);
-
-    internal ILookup<long, PlanWallAxes.Axis> ById => _byId ??= WallAxes
-        .Concat(GapWalls)
         .ToLookup(static wall => wall.HostId);
 
     internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span) => MeasureCachedGapMm(span, score: true);

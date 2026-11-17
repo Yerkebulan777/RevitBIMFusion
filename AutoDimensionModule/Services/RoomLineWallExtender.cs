@@ -69,46 +69,5 @@ internal static class RoomLineWallExtender
             ? adopted
             : adopted with { DimensionElementIds = [.. witnesses] };
     }
-
-    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, double? clearanceCutZ, out List<PlanWallAxes.Axis> clearance)
-    {
-        var axes = new List<PlanWallAxes.Axis>();
-        clearance = [];
-        double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
-
-        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
-        {
-            if (element is not Wall wall || wall.Location is not LocationCurve { Curve: Curve curve })
-            {
-                continue;
-            }
-
-            bool includeAxis = !BoundaryWeightResolver.IsCurtain(wall) && !BoundaryWeightResolver.IsThinWall(wall);
-            BoundingBoxXYZ? box = clearanceCutZ.HasValue ? wall.get_BoundingBox(view) : null;
-            bool includeClearance = box is not null && clearanceCutZ >= box.Min.Z && clearanceCutZ <= box.Max.Z;
-            if (!includeAxis && !includeClearance)
-            {
-                continue;
-            }
-            double halfWidth = includeAxis ? wall.Width / 2.0 : 0;
-
-            foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
-            {
-                using var segment = Line.CreateBound(start, end);
-                if (includeAxis && RoomHoleTargetCollector.TryCreate(
-                    segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target))
-                {
-                    axes.Add(target);
-                }
-                if (includeClearance && RoomHoleTargetCollector.TryCreate(
-                    segment, 0, clearanceCutZ!.Value, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis obstacle))
-                {
-                    clearance.Add(obstacle);
-                }
-            }
-        }
-
-        return axes;
-    }
 }
 
