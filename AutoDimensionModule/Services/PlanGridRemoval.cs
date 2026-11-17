@@ -197,7 +197,7 @@ internal static class PlanGridRemoval
         Func<double, double> getLabelWidthFt,
         LabelPoint alongPoint,
         LabelPoint normalPoint,
-        Action<WitnessFact>? onRemoved = null)
+        Action<WitnessFact, string>? onRemoved = null)
     {
         var kept = new List<int>(Enumerable.Range(0, witnesses.Count));
         bool changed;
@@ -256,27 +256,38 @@ internal static class PlanGridRemoval
                     continue;
                 }
 
-                onRemoved?.Invoke(witness);
+                onRemoved?.Invoke(witness, "Auxiliary borders short segment");
                 kept.RemoveAll(i => IsAuxiliaryOf(witness.HostId, i));
                 changed = true;
                 break;
             }
 
-            // Крайняя ось у короткого крайнего сегмента снимается, цепочка заканчивается на соседней грани.
+            // Крайняя ось снимается у короткого крайнего сегмента (текст не помещается) и у сегмента длиннее EdgeGridSegmentMaxMm:
+            // цепочка заканчивается на соседней грани, хвост до дальней оси не измеряется.
             // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (EffectiveWeight).
-            changed = changed || TryRemoveEdgeGrid(order[0], roles[0]) || TryRemoveEdgeGrid(order[^1], roles[^1]);
+            changed = changed
+                || TryRemoveEdgeGrid(order[0], roles[0], witnesses[order[1]].AlongMm - witnesses[order[0]].AlongMm)
+                || TryRemoveEdgeGrid(order[^1], roles[^1], witnesses[order[^1]].AlongMm - witnesses[order[^2]].AlongMm);
         } while (changed);
 
         return [.. kept];
 
-        bool TryRemoveEdgeGrid(int edge, LabelRole role)
+        bool TryRemoveEdgeGrid(int edge, LabelRole role, double segmentMm)
         {
-            if (witnesses[edge].Host != WitnessHost.Grid || role.IsFit)
+            if (witnesses[edge].Host != WitnessHost.Grid)
             {
                 return false;
             }
 
-            onRemoved?.Invoke(witnesses[edge]);
+            bool shortSegment = !role.IsFit;
+            if (!shortSegment && segmentMm <= DimensionThresholds.EdgeGridSegmentMaxMm)
+            {
+                return false;
+            }
+
+            onRemoved?.Invoke(witnesses[edge], shortSegment
+                ? "Auxiliary borders short segment"
+                : $"Auxiliary borders segment above {DimensionThresholds.EdgeGridSegmentMaxMm:0} mm");
             kept.Remove(edge);
             return true;
         }

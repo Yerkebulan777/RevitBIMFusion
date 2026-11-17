@@ -349,10 +349,10 @@ internal static class DimensionPlacement
                     },
                     alongPoint,
                     normalPoint,
-                    removed =>
+                    (removed, reason) =>
                     {
                         totalRemoved++;
-                        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: Auxiliary borders short segment");
+                        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: {reason}");
                     });
 
                 if (keptIndices.Length != prepared.Faces.Count)

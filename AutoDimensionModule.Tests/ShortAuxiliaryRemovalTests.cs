@@ -90,6 +90,115 @@ public sealed class ShortAuxiliaryRemovalTests
         Assert.Equal([1, 2], kept);
     }
 
+    [Fact]
+    public void ExtremeGridWithSegmentOverLimitIsRemoved()
+    {
+        // Grid at 0 mm (extreme), next face at 3500 mm — краевой сегмент длиннее порога.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(3500, 20, isGrid: false),
+            Face(4500, 30, isGrid: false),
+        };
+
+        long removedId = 0;
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            (removed, _) => removedId = removed.HostId);
+
+        Assert.Equal([1, 2], kept);
+        Assert.Equal(10L, removedId);
+    }
+
+    [Fact]
+    public void ExtremeGridWithSegmentAtLimitIsPreserved()
+    {
+        // Ровно порог: краевой сегмент 3000 мм — ось остаётся.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(3000, 20, isGrid: false),
+            Face(4000, 30, isGrid: false),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1, 2], kept);
+    }
+
+    [Fact]
+    public void ExtremeGridAtEndWithSegmentOverLimitIsRemoved()
+    {
+        // Wall at 0 mm, Wall at 1000 mm, Grid at 4500 mm — краевой сегмент 3500 мм.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: false),
+            Face(1000, 20, isGrid: false),
+            Face(4500, 30, isGrid: true),
+        };
+
+        long removedId = 0;
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            (removed, _) => removedId = removed.HostId);
+
+        Assert.Equal([0, 1], kept);
+        Assert.Equal(30L, removedId);
+    }
+
+    [Fact]
+    public void EdgeAuxiliaryWallWithSegmentOverLimitIsPreserved()
+    {
+        // Не-Grid Auxiliary на краю: длинный краевой сегмент снимает только ось Grid.
+        var witnesses = new[]
+        {
+            Face(0, 10, weight: BoundaryWeight.Auxiliary),
+            Face(3500, 20, weight: BoundaryWeight.Brickwork),
+            Face(4500, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1, 2], kept);
+    }
+
+    [Fact]
+    public void RemovedEdgeGridMakesNextGridEdgeWithAcceptableSegment()
+    {
+        // Grid at 0 mm снимается (сегмент 3500), Grid at 3500 mm становится краем: сегмент 500 — остаётся.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(3500, 20, isGrid: true),
+            Face(4000, 30, isGrid: false),
+        };
+
+        var removedIds = new List<long>();
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            (removed, _) => removedIds.Add(removed.HostId));
+
+        Assert.Equal([10L], removedIds);
+        Assert.Equal([1, 2], kept);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(-1)]
@@ -138,7 +247,7 @@ public sealed class ShortAuxiliaryRemovalTests
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            removed => removedId = removed.HostId);
+            (removed, _) => removedId = removed.HostId);
 
         Assert.Equal([0, 2], kept);
         Assert.Equal(20L, removedId);
@@ -161,7 +270,7 @@ public sealed class ShortAuxiliaryRemovalTests
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            removed => removedId = removed.HostId);
+            (removed, _) => removedId = removed.HostId);
 
         Assert.Equal([0, 2], kept);
         Assert.Equal(20L, removedId);
@@ -205,7 +314,7 @@ public sealed class ShortAuxiliaryRemovalTests
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            removed => removedIds.Add(removed.HostId));
+            (removed, _) => removedIds.Add(removed.HostId));
 
         Assert.Single(removedIds);
         Assert.Equal(20L, removedIds[0]);
@@ -228,7 +337,7 @@ public sealed class ShortAuxiliaryRemovalTests
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            removed => removedId = removed.HostId);
+            (removed, _) => removedId = removed.HostId);
 
         Assert.Equal([0, 2], kept);
         Assert.Equal(20L, removedId);
@@ -252,7 +361,7 @@ public sealed class ShortAuxiliaryRemovalTests
             _ => DummyLabelWidthFt,
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
-            removed => removedIds.Add(removed.HostId));
+            (removed, _) => removedIds.Add(removed.HostId));
 
         Assert.Equal([0, 3], kept);
         Assert.Equal([20L], removedIds);
