@@ -14,8 +14,13 @@ internal sealed record PreparedDimensionReferences(
     List<PlanLineDimensioner.PickedFace> Faces,
     Dictionary<long, string> Miss);
 
-internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout, PlanViewRun Run, DimLineContext Scoring, Dictionary<int, PreparedDimensionReferences> Prepared)
+internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout, PlanViewRun Run, DimLineContext Scoring, FaceTable Faces)
 {
+    internal List<PlanLineDimensioner.PickedFace> FacesOf(DimLine line) => Faces.Resolve(line.ReferenceKeys);
+
+    internal PreparedDimensionReferences ReferencesOf(DimLine line)
+        => new(FacesOf(line), line.ReferenceMiss.ToDictionary(static pair => pair.Key, static pair => pair.Value));
+
     internal Dictionary<LabelObstacles, PlanXyIndex> ObstacleIndexes { get; } = [];
     internal Dictionary<int, double> FineMovedAxes { get; } = [];
 }
@@ -225,7 +230,7 @@ internal static class DimensionPlacement
                 source = source with { TraceId = context.Scoring.TraceIds.Allocate(parent) };
             }
 
-            context.Prepared[source.TraceId] = requests[piece.Chain].References with { Faces = [.. FacesOf(piece)] };
+            source = source with { ReferenceKeys = [.. FacesOf(piece).Select(static face => face.StableKey)], ReferenceMiss = requests[piece.Chain].References.Miss };
             (source.IsPerimeter ? perimeter : rooms).Add(source);
         }
 
@@ -318,8 +323,8 @@ internal static class DimensionPlacement
             for (int index = 0; index < lines.Count; index++)
             {
                 DimLine line = lines[index];
-                if (!context.Prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? prepared)
-                    || prepared.Faces.Count <= 2
+                PreparedDimensionReferences prepared = context.ReferencesOf(line);
+                if (prepared.Faces.Count <= 2
                     || !prepared.Faces.Any(static face => face.Weight == BoundaryWeight.Auxiliary)
                     || context.Run.CreateLine(line) is not Line geometry)
                 {
@@ -357,8 +362,10 @@ internal static class DimensionPlacement
 
                 if (keptIndices.Length != prepared.Faces.Count)
                 {
-                    context.Prepared[line.TraceId] = prepared with { Faces = [.. keptIndices.Select(i => prepared.Faces[i])] };
-                    lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices);
+                    lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices) with
+                    {
+                        ReferenceKeys = [.. keptIndices.Select(i => prepared.Faces[i].StableKey)],
+                    };
                 }
             }
         }
@@ -370,7 +377,7 @@ internal static class DimensionPlacement
         for (int i = 0; i < lines.Count; i++)
         {
             DimLine line = lines[i];
-            lines[i] = CompleteRetainedSource(context, line, context.Prepared[line.TraceId].Faces);
+            lines[i] = CompleteRetainedSource(context, line, context.FacesOf(line));
         }
 
         lines = DimLineCrowding.RecalculateCrowdingAndCrossings(lines, context.Scoring.GapObstacles);
@@ -481,9 +488,9 @@ internal static class DimensionPlacement
                     }
 
                     var options = new List<(DimLine Source, PreparedDimensionReferences References)>();
-                    List<PlanLineDimensioner.PickedFace> faces = [.. context.Prepared[lines[i].TraceId].Faces.Concat(context.Prepared[lines[j].TraceId].Faces)
+                    List<PlanLineDimensioner.PickedFace> faces = [.. context.FacesOf(lines[i]).Concat(context.FacesOf(lines[j]))
                         .GroupBy(static face => face.StableKey, StringComparer.Ordinal).Select(static group => group.First())];
-                    Dictionary<long, string> miss = context.Prepared[lines[i].TraceId].Miss.Concat(context.Prepared[lines[j].TraceId].Miss)
+                    Dictionary<long, string> miss = lines[i].ReferenceMiss.Concat(lines[j].ReferenceMiss)
                         .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value);
                     var references = new PreparedDimensionReferences(faces, miss);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
@@ -547,8 +554,12 @@ internal static class DimensionPlacement
                         continue;
                     }
 
-                    DimLine source = tied[0].Source with { TraceId = context.Scoring.TraceIds.Allocate(lines[i].TraceId, lines[j].TraceId) };
-                    context.Prepared[source.TraceId] = tied[0].References;
+                    DimLine source = tied[0].Source with
+                    {
+                        TraceId = context.Scoring.TraceIds.Allocate(lines[i].TraceId, lines[j].TraceId),
+                        ReferenceKeys = [.. tied[0].References.Faces.Select(static face => face.StableKey)],
+                        ReferenceMiss = tied[0].References.Miss,
+                    };
                     DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{lines[i].TraceId}+#{lines[j].TraceId}->#{source.TraceId} final collinear");
                     lines.RemoveAt(j);
                     lines.RemoveAt(i);
@@ -567,7 +578,7 @@ internal static class DimensionPlacement
         ChainFact CreateFact(DimLine source)
         {
             using Line geometry = context.Run.CreateLine(source)!;
-            var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, context.Prepared[source.TraceId]);
+            var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, context.ReferencesOf(source));
             return CreateChainFact(context, request, 0);
         }
     }
@@ -590,7 +601,7 @@ internal static class DimensionPlacement
                 continue;
             }
 
-            PreparedDimensionReferences selected = context.Prepared[line.TraceId];
+            PreparedDimensionReferences selected = context.ReferencesOf(line);
             XYZ direction = geometry.Direction;
             requests.Add(new DimensionPlacementRequest(
                 geometry,

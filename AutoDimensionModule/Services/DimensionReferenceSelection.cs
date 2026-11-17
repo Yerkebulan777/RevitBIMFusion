@@ -52,6 +52,12 @@ internal static class DimensionReferenceSelection
         var perimeter = new List<DimLine>();
         for (int i = 0; i < lines.Length; i++)
         {
+            string[] keys =
+            [
+                .. lines[i].References.Selected.Faces.Select(index => inputs[i].Faces[index].Key),
+                .. lines[i].TransferredFaces.Select(pair => inputs[pair.SourceLine].Faces[pair.FaceIndex].Key),
+            ];
+            lines[i] = lines[i] with { Line = lines[i].Line with { ReferenceKeys = keys, ReferenceMiss = lines[i].Miss } };
             if (!filterEnabled || lines[i].Removal is null)
             {
                 (i < roomCount ? rooms : perimeter).Add(lines[i].Line);

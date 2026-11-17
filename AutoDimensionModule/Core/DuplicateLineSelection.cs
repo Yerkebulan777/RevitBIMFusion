@@ -15,7 +15,7 @@ internal static class DuplicateLineSelection
 
     private sealed record RescoreInput(
         DimensionReferenceSelection.LineDecision[] Decisions,
-        Dictionary<int, PreparedDimensionReferences> Prepared,
+        FaceTable Faces,
         DimLineContext Context);
 
     /// <summary>Prepares references, removes duplicate room lines when <paramref name="filterEnabled"/>, recalculates winners, logs and takes the stage snapshot.</summary>
@@ -26,7 +26,7 @@ internal static class DuplicateLineSelection
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts,
         PlanViewRun run,
-        Dictionary<int, PreparedDimensionReferences> prepared,
+        FaceTable faces,
         bool filterEnabled,
         DimLineContext context)
     {
@@ -36,11 +36,11 @@ internal static class DuplicateLineSelection
         List<DimLine> scoredPerimeter = [.. scored.Skip(rooms.Count)];
         LogInput(scoredRooms, scoredPerimeter.Count, filterEnabled);
         DimensionReferenceSelection.Batch selection = Evaluate(
-            view, scoredRooms, [], cache, hosts, run, prepared, filterEnabled, context.Own);
+            view, scoredRooms, [], cache, hosts, run, faces, filterEnabled, context.Own);
         DimLine[] lines = [.. selection.Lines.Select(static item => item.Line)];
         if (filterEnabled)
         {
-            (lines, scoredPerimeter) = RescoreWinnersAndCrowding(lines, scoredPerimeter, new RescoreInput(selection.Lines, prepared, context));
+            (lines, scoredPerimeter) = RescoreWinnersAndCrowding(lines, scoredPerimeter, new RescoreInput(selection.Lines, faces, context));
         }
 
         for (int i = 0; i < lines.Length; i++)
@@ -54,7 +54,7 @@ internal static class DuplicateLineSelection
             LogDecision(lines, i, decision, filterEnabled);
         }
 
-        LogUnpairedHoles(lines, selection.Lines, prepared, filterEnabled);
+        LogUnpairedHoles(lines, selection.Lines, faces, filterEnabled);
 
         List<DimLine> survivingRooms = [.. Enumerable.Range(0, lines.Length)
             .Where(i => !filterEnabled || selection.Lines[i].Removal is null)
@@ -79,7 +79,7 @@ internal static class DuplicateLineSelection
             {
                 DimLine weighted = input.Context.ResolveBoundarySources(lines[i]);
                 DimLine axis = input.Context.WithWallAxisGap(weighted);
-                DimLine measured = input.Context.References.MeasureAndScoreLine(axis, input.Prepared[weighted.TraceId].Faces);
+                DimLine measured = input.Context.References.MeasureAndScoreLine(axis, input.Faces.Resolve(weighted.ReferenceKeys));
                 lines[i] = input.Context.CompleteMeasuredScore(measured);
                 changed = true;
             }
@@ -102,7 +102,7 @@ internal static class DuplicateLineSelection
         return (lines, [.. refreshed.Skip(survivingIndices.Count)]);
     }
 
-    /// <summary>Fills <paramref name="prepared"/> for lines created after stage 10 (merged lines); removes and logs nothing.</summary>
+    /// <summary>Fills <paramref name="faces"/> for lines created after stage 10 (merged lines); removes and logs nothing.</summary>
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter) PrepareReferences(
         View view,
         List<DimLine> rooms,
@@ -110,9 +110,9 @@ internal static class DuplicateLineSelection
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts,
         PlanViewRun run,
-        Dictionary<int, PreparedDimensionReferences> prepared)
+        FaceTable faces)
     {
-        DimensionReferenceSelection.Batch selection = Evaluate(view, rooms, perimeter, cache, hosts, run, prepared, filterEnabled: false, selectDuplicates: false);
+        DimensionReferenceSelection.Batch selection = Evaluate(view, rooms, perimeter, cache, hosts, run, faces, filterEnabled: false, selectDuplicates: false);
         return (selection.Rooms, selection.Perimeter);
     }
 
@@ -123,7 +123,7 @@ internal static class DuplicateLineSelection
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts,
         PlanViewRun run,
-        Dictionary<int, PreparedDimensionReferences> prepared,
+        FaceTable faces,
         bool filterEnabled,
         ILookup<long, PlanWallAxes.Axis>? ownWalls = null,
         bool selectDuplicates = true)
@@ -134,12 +134,15 @@ internal static class DuplicateLineSelection
         for (int i = 0; i < selection.Lines.Length; i++)
         {
             DimensionReferenceSelection.LineDecision decision = selection.Lines[i];
-            List<PlanLineDimensioner.PickedFace> selected =
-            [
-                .. decision.References.Selected.Faces.Select(index => collected[i].Faces[index].Face),
-                .. decision.TransferredFaces.Select(pair => collected[pair.SourceLine].Faces[pair.FaceIndex].Face),
-            ];
-            prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss);
+            foreach (int index in decision.References.Selected.Faces)
+            {
+                faces.Add(collected[i].Faces[index].Face);
+            }
+
+            foreach ((int sourceLine, int faceIndex) in decision.TransferredFaces)
+            {
+                faces.Add(collected[sourceLine].Faces[faceIndex].Face);
+            }
         }
 
         return selection;
@@ -199,7 +202,7 @@ internal static class DuplicateLineSelection
     private static void LogUnpairedHoles(
         IReadOnlyList<DimLine> inputLines,
         DimensionReferenceSelection.LineDecision[] decisions,
-        Dictionary<int, PreparedDimensionReferences> prepared,
+        FaceTable faces,
         bool filterEnabled)
     {
         if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
@@ -238,7 +241,7 @@ internal static class DuplicateLineSelection
 
                 string reason = !DuplicateLineFilter.HasMinimumOverlap(overlap, first, second)
                     ? "overlap " + DimLineScore.FormatValue(UnitManager.FootToMm(overlap)) + "<" + DimLineScore.FormatValue(DuplicateLineFilter.MinOverlapMm(first, second))
-                    : "faces differ " + DescribeFaces(prepared, first, first.Direction) + " | " + DescribeFaces(prepared, second, first.Direction);
+                    : "faces differ " + DescribeFaces(faces, first, first.Direction) + " | " + DescribeFaces(faces, second, first.Direction);
                 DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
                     "#" + first.TraceId + " #" + second.TraceId + " holes not paired: perp " + DimLineScore.FormatValue(perpMm) + ", " + reason);
             }
@@ -246,14 +249,9 @@ internal static class DuplicateLineSelection
     }
 
     // Selected non-grid faces as host@position along the first line's axis (absolute mm), so two lines can be compared by eye.
-    private static string DescribeFaces(Dictionary<int, PreparedDimensionReferences> prepared, DimLine line, XYZ axis)
+    private static string DescribeFaces(FaceTable faces, DimLine line, XYZ axis)
     {
-        if (!prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? refs))
-        {
-            return "-";
-        }
-
-        string text = string.Join(" ", refs.Faces
+        string text = string.Join(" ", faces.Resolve(line.ReferenceKeys)
             .Where(static face => face.Host != WitnessHost.Grid)
             .Select(face => face.HostId + "@"
                 + Math.Round(UnitManager.FootToMm(VectorHelper.CalculateCentroid(face.Corners).DotProduct(axis)))));

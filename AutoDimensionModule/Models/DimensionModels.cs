@@ -61,6 +61,14 @@ internal sealed record DimLine(
 
     internal IReadOnlyList<FaceKey> ReferenceFaces { get; init; } = [];
 
+    // Stable keys of the faces the line is dimensioned on, in chain order; the Revit references live in the run's FaceTable.
+    internal IReadOnlyList<string> ReferenceKeys { get; init; } = [];
+
+    // Why candidate hosts of this line have no face (host Id -> reason); diagnostics only.
+    internal IReadOnlyDictionary<long, string> ReferenceMiss { get; init; } = NoMiss;
+
+    private static readonly Dictionary<long, string> NoMiss = [];
+
     internal string? Oppose { get; init; }
 
     internal string OffsetWhy { get; init; } = string.Empty;
