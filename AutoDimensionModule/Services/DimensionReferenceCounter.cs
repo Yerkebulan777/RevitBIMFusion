@@ -15,12 +15,12 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private PlanXyIndex? _foreignIndex;
     private int[] _textCharacters = [];
 
-    internal DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null, bool forMerge = false)
+    internal DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
     {
         using Line? geometry = run.CreateLine(line);
         if (geometry is null)
         {
-            return DimLineMeasurement.MeasureAndScoreLine(line, null, [], DimLineScore.WorstCollisions, forMerge);
+            return DimLineMeasurement.MeasureAndScoreLine(line, null, [], DimLineScore.WorstCollisions);
         }
 
         IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
@@ -29,7 +29,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         XYZ start = geometry.GetEndPoint(0);
         XYZ end = geometry.GetEndPoint(1);
         int collisions = hosts.CountCollisions(start, end, bound) + CountForeignTextHits(line, start, end);
-        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions, forMerge);
+        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions);
     }
 
     // Outline: line length x reference height H, from the line toward ShiftNormal; flipping the side changes the outline, and every rescore re-counts it.

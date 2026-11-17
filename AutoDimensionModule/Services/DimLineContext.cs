@@ -149,28 +149,21 @@ internal sealed class DimLineContext(
     internal DimLine PrepareAndScoreLine(DimLine line)
         => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));
 
-    // Stage 12 score: no text packing; Area, StepDensity and Crowding are not counted. The merge rescores its final lines in full.
-    internal DimLine PrepareAndScoreMergedLine(DimLine line)
-    {
-        DimLine measured = References.MeasureAndScoreLine(WithWallAxisGap(ResolveBoundarySources(line)), forMerge: true);
-        double? ownWall = RoomMergePair.FindFarthestOwnWallGap(measured, Own);
-        return measured with
-        {
-            OwnWall = ownWall,
-            Score = CalculatePositionScore(measured.Score!.Value with { OwnWall = ownWall }, measured),
-        };
-    }
-
     internal DimLineScore CalculateMergeScoreUpperBound(DimLine line)
     {
         DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own));
         DimLineScore cheap = CalculatePositionScore(prepared.WithScore([], 0, forMerge: true).Score!.Value, prepared);
-        // Collision and MeanDensity stay optimistic (+1); Mass is optimistic too (weight share +1): the merged line re-resolves its weight after the merge.
+        // The merge scores its lines in full (DimLineScore.Calculate), so every coefficient the bound does not measure stays optimistic (+1):
+        // Collision, MeanDensity (no faces yet), Area, StepDensity, Crowding; Mass is optimistic too (weight share +1): the merged line re-resolves its weight after the merge.
         return cheap with
         {
             OwnWall = RoomMergePair.FindFarthestOwnWallGap(prepared, Own),
             CollisionCount = 0,
             LineCrossings = 0,
+            Area = 1,
+            DensityStepMm = DimLineScore.BestStepMm,
+            ForMerge = false,
+            Crowding = 1,
             Mass = DimLineScore.MassShareBound(UnitManager.FootToWholeMm(prepared.Length)),
         };
     }

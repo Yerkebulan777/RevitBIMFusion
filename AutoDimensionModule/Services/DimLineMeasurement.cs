@@ -31,11 +31,11 @@ internal static class DimLineMeasurement
             kind);
     }
 
-    internal static DimLine MeasureAndScoreLine(DimLine line, Line? geometry, IReadOnlyList<Face> faces, int collisionCount, bool forMerge = false)
+    internal static DimLine MeasureAndScoreLine(DimLine line, Line? geometry, IReadOnlyList<Face> faces, int collisionCount)
     {
         if (geometry is null)
         {
-            return line.WithScore([], DimLineScore.WorstCollisions, forMerge) with { ReferenceAlongFt = [], ReferenceOwners = [], ReferenceFaces = [] };
+            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [], ReferenceOwners = [], ReferenceFaces = [] };
         }
 
         XYZ origin = geometry.GetEndPoint(0);
@@ -58,6 +58,6 @@ internal static class DimLineMeasurement
         }
 
         Array.Sort(alongFt, owners);
-        return line.WithScore(alongMm, collisionCount, forMerge) with { ReferenceAlongFt = alongFt, ReferenceOwners = owners, ReferenceFaces = [.. keys] };
+        return line.WithScore(alongMm, collisionCount) with { ReferenceAlongFt = alongFt, ReferenceOwners = owners, ReferenceFaces = [.. keys] };
     }
 }

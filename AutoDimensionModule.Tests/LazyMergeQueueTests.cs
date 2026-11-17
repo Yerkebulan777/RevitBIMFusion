@@ -46,7 +46,7 @@ public sealed class LazyMergeQueueTests
         {
             DimLine line = MergeAxisScoreTests.Line(1, offset, length: 4000);
             DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
-            DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
+            DimLineScore actual = context.PrepareAndScoreLine(line).Score!.Value;
             Assert.True(upper.Total >= actual.Total);
             Assert.True(upper.Proportion + upper.Mass >= actual.Proportion + actual.Mass);
         }
@@ -61,7 +61,7 @@ public sealed class LazyMergeQueueTests
         {
             DimLine line = MergeAxisScoreTests.Line(1, offset, length: 4000);
             DimLineScore upper = context.CalculateMergeScoreUpperBound(line);
-            DimLineScore actual = context.PrepareAndScoreMergedLine(line).Score!.Value;
+            DimLineScore actual = context.PrepareAndScoreLine(line).Score!.Value;
             Assert.NotNull(actual.OwnWall);
             // Mass is optimistic (weight share +1): the merged line re-resolves its weight after the merge.
             Assert.True(upper.GateTotal >= actual.GateTotal);
@@ -152,7 +152,7 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void OnlyParentAxesAndMidpointAreEvaluatedWithoutGoldenRatioPosition()
+    public void GapStepMovesOffMidpointWhenProportionPrefersIt()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
         PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
@@ -162,7 +162,9 @@ public sealed class LazyMergeQueueTests
         foreach (DimLine[] order in new[] { lines, lines.AsEnumerable().Reverse().ToArray() })
         {
             DimLine result = Assert.Single(RoomLineMerger.MergeAcrossRooms(order, MergeAxisScoreTests.Context(references, walls)));
-            Assert.Equal(1000, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
+            // The midpoint line gate is below the ceiling, so the ladder keeps going: the 400 mm gap step lands
+            // at y=400, where the golden-ratio Proportion to both walls outscores the centered and parent axes.
+            Assert.Equal(400, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
         }
     }
 

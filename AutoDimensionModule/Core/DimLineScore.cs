@@ -28,7 +28,7 @@ internal readonly record struct DimLineScore(
 
     public double StepDensity => ForMerge ? 0 : 2 * NormalizeRange(DensityStepMm, WorstStepMm, BestStepMm) - 1;
 
-    // Stage 12 only: Area, StepDensity and Crowding are neither measured nor counted. The merge rescores its final lines in full.
+    // Merge upper bound only: the bound keeps unmeasured coefficients optimistic instead of measuring them.
     internal bool ForMerge { get; init; }
 
     public bool IsCritical => CrowdedCount > 0;

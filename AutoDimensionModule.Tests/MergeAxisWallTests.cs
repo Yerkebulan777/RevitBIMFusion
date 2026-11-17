@@ -180,7 +180,8 @@ public sealed class MergeAxisWallTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 160), Line(2, 260), Line(3, 500)], Context(new DimensionReferenceCounter(), [Wall(0, 100)]));
-        Assert.Contains("#1+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
+        // Full scores merge the wider pair first; what the test pins is an ordinary axis winning without a wall shift.
+        Assert.Contains("#3+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
         Assert.DoesNotContain(" shift", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 

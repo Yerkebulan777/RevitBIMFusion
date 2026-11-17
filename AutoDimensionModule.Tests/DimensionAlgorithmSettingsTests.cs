@@ -312,7 +312,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "legacy-caps.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm ScoreVersion="1">
+            <AutoDimensionAlgorithm ScoreVersion="2">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="17.5"/>
                 <Threshold Name="MergeLineMinScore" Value="4.5"/>

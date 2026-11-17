@@ -44,7 +44,9 @@ public sealed class CombinedMergeTests
         DimLineJournal.Lines.Clear();
         var equalPacking = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
         RoomLineMerger.MergeAcrossRooms([Line(1, 0, 4000), Line(2, 4000, 8000, 500), Line(3, 0, 4000, 500)], Context(equalPacking));
-        Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
+        string firstJoin = DimLineJournal.Lines.First(text => text.Contains("→"));
+        // Full scores reorder the head/partner scan; the test pins the merged pair {1, 3}, not the row order.
+        Assert.True(firstJoin.Contains("#1+#3") || firstJoin.Contains("#3+#1"), firstJoin);
     }
 
     [Fact]
@@ -64,17 +66,12 @@ public sealed class CombinedMergeTests
 
 
     [Fact]
-    public void MergeSkipsThreeCoefficientsAndFinalLinesGetFullScore()
+    public void MergeScoresAllCoefficientsAndFinalLinesAreRescored()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100);
-        int packed = 0;
         var references = new DimensionReferenceCounter
         {
-            PackingResult = line =>
-            {
-                packed++;
-                return MergeAxisScoreTests.F(line, 1);
-            },
+            PackingResult = line => MergeAxisScoreTests.F(line, 1),
         };
         DimLine perpendicular = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(300), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1000), [])
         {
@@ -83,13 +80,12 @@ public sealed class CombinedMergeTests
             OwnBoundaryElementIds = [new ElementId(4)],
         };
 
-        // Crowding is not measured during the merge, so a line 300 mm from the label centre no longer refuses it.
+        // Crowding is measured during the merge now, so the pair merges with the full score of the chosen axis.
         DimLineJournal.Lines.Clear();
         List<DimLine> result = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), perpendicular], Context(references));
         Assert.Equal(2, result.Count);
 
-        // Packing ran only for the final lines, which carry the full score for the later stages.
-        Assert.Equal(result.Count, packed);
+        // Final lines are rescored against the final line set and carry no merge-shortcut score.
         Assert.All(result, static line => Assert.False(line.Score!.Value.ForMerge));
         Assert.NotEqual(0, result.First(line => line.TraceId != 4).Score!.Value.Crowding);
     }
@@ -146,8 +142,8 @@ public sealed class CombinedMergeTests
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         // Line 1 at x in [0, 1000], y=0 crosses a vertical line at x=500; Line 2 at x in [1000, 2000], y=500 does not cross it.
-        // The vertical line extends past y=1000 (to y=2000) and an unmergeable opposing line at y=1200 prevents Step 5 from shifting y=500,
-        // so the merged [0, 2000] line keeps Line 2's axis (y=500) due to fewer initial crossings.
+        // Every merged position crosses the vertical equally, so the axes compare on the full score; the midpoint
+        // axis y=250 wins it in both input orders (parent-axis totals no longer clear the early-accept bar).
         DimLine crossingVertical = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(-500), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-500), [])
         {
             TraceId = 3,
@@ -170,8 +166,8 @@ public sealed class CombinedMergeTests
 
         DimLine mergedForward = Assert.Single(forward, static line => line.OwnBoundaryElementIds.Any(id => id.Value == 1));
         DimLine mergedReverse = Assert.Single(reverse, static line => line.OwnBoundaryElementIds.Any(id => id.Value == 1));
-        Assert.Equal(500, UnitManager.FootToWholeMm(mergedForward.PerpOffset));
-        Assert.Equal(500, UnitManager.FootToWholeMm(mergedReverse.PerpOffset));
+        Assert.Equal(250, UnitManager.FootToWholeMm(mergedForward.PerpOffset));
+        Assert.Equal(250, UnitManager.FootToWholeMm(mergedReverse.PerpOffset));
     }
 
     [Fact]

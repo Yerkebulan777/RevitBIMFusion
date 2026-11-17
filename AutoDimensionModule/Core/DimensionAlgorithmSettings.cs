@@ -18,7 +18,7 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
-    private const string ScoreVersion = "1";
+    private const string ScoreVersion = "2";
 
     private const string MergeThresholdVersion = "1";
 

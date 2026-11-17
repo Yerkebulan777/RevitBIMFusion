@@ -12,7 +12,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class MergeAxisStepRuleTests
 {
     [Fact]
-    public void Step1And2KeepMidpointWhenTotalIsAtLeastFiveWithoutEvaluatingParentAxis()
+    public void Step1And2KeepMidpointWhenLineScoreReachesCeilingWithoutEvaluatingParentAxis()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         var measuredOffsetsMm = new List<double>();
@@ -28,11 +28,28 @@ public sealed class MergeAxisStepRuleTests
                 return [];
             },
         };
-        // Midpoint is 500 mm; total score at 500 mm is >= 5, so parent axis (0 mm) must not be evaluated.
-        DimLine first = Line(1, 0, length: 4000);
-        DimLine second = Line(2, 1000, length: 4000) with { AlongMin = Mm(4000), AlongMax = Mm(8000) };
+        // Midpoint is 500 mm; its line gate reaches the 7-of-8 ceiling: roomless, Insulation, 12000 mm,
+        // own wall under the midpoint, walls ahead/behind at the golden-ratio depths (own walls stay out of crowd probes),
+        // so parent axes (0 mm and 1000 mm) must not be evaluated.
+        DimLine first = Line(1, 0, length: 6000) with
+        {
+            Rooms = [],
+            Weight = BoundaryWeight.Insulation,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [1] = new(BoundaryWeight.Insulation, "прослойка") },
+        };
+        DimLine second = Line(2, 1000, length: 6000) with
+        {
+            Rooms = [],
+            AlongMin = Mm(6000),
+            AlongMax = Mm(12000),
+            Weight = BoundaryWeight.Insulation,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [2] = new(BoundaryWeight.Insulation, "прослойка") },
+        };
+        PlanWallAxes.Axis frontWall = new(new XYZ(0, Mm(5000), 0), XYZ.BasisX, Mm(20000), 0, 100);
+        PlanWallAxes.Axis backWall = new(new XYZ(0, Mm(-2273), 0), XYZ.BasisX, Mm(20000), 0, 101);
+        PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(20000), 0, 1);
 
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references)));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references, [frontWall, backWall], [ownWall])));
 
         Assert.Equal(500, Position(merged));
         // Only midpoint (500 mm) during merge + final RecalculateScore at 500 mm; never 0 mm or 1000 mm.
@@ -236,16 +253,17 @@ public sealed class MergeAxisStepRuleTests
         {
             // Line 1 (y=0) is bestParent (Line 2 at y=40 has dense faces).
             // Front wall at y=950 (<1000 mm ahead) forbids Step 5 shifting.
-            // Case A: OwnWall at y=320 makes midpoint (y=20) slightly higher Total (~0.009 < TieShare 0.05) than parent (y=0) -> midpoint 20 wins.
+            // Case A: OwnWall at y=320 — midpoint (y=20, gap 300 mm -> +1) outscores parent (y=0, gap 320 mm -> 0.6)
+            // under the steep penalty ramp, and the higher exact total keeps midpoint 20.
             DimensionThresholds.PairOwnWallBestGapMm = 300;
-            DimensionThresholds.PairOwnWallPenaltyGapMm = 2000;
+            DimensionThresholds.PairOwnWallPenaltyGapMm = 400;
             DimLineMeasurement.Face[] denseFaces =
             [
                 .. Enumerable.Range(0, 5).Select(i => new DimLineMeasurement.Face([new XYZ(Mm(i * 150), 0, 0)], 100 + i, WitnessHost.Crossing)),
             ];
             PlanWallAxes.Axis frontWall = new(new XYZ(0, Mm(950), 0), XYZ.BasisX, Mm(5000), 0, 100);
             PlanWallAxes.Axis ownWallAt320 = new(new XYZ(0, Mm(320), 0), XYZ.BasisX, Mm(5000), 0, 1);
-            // Different weights (ShiftShare 0) keep both options below the >=5 shortcut so the exact total decides; Brickwork on line 1 keeps it bestParent.
+            // Different weights keep the pair Shift factor neutral; Brickwork on line 1 keeps it bestParent.
             DimLine bestParent = Line(1, 0, length: 900) with
             {
                 Weight = BoundaryWeight.Brickwork,
@@ -269,7 +287,8 @@ public sealed class MergeAxisStepRuleTests
             DimLine midWins = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], Context(references, [frontWall], [ownWallAt320])));
             Assert.Equal(20, Position(midWins));
 
-            // Case B: OwnWall at y=0 makes parent (y=0) slightly higher Total than midpoint (y=20) -> parent 0 wins.
+            // Case B: OwnWall at y=0 gives both axes +1, and the front wall crowds the midpoint (y=20) a little more,
+            // so parent (y=0) has the higher Total -> parent 0 wins.
             PlanWallAxes.Axis ownWallAt0 = new(XYZ.Zero, XYZ.BasisX, Mm(5000), 0, 1);
             DimLine parentWins = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], Context(references, [frontWall], [ownWallAt0])));
             Assert.Equal(0, Position(parentWins));
@@ -339,38 +358,25 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Theory]
-    [InlineData(2000, -5000, -1)]
-    [InlineData(5000, -2000, 1)]
-    public void DifferingShiftNormalsDetermineResultNormalWhenMidpointExceedsFive(int upWallMm, int downWallMm, int expectedNormalY)
+    [InlineData(2000, -5000, -1, -400)]
+    [InlineData(5000, -2000, 1, 500)]
+    public void DifferingShiftNormalsAndGapStepFollowTheLargerFrontGap(int upWallMm, int downWallMm, int expectedNormalY, int expectedWorldYMm)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
-        var measuredWorldYMm = new List<double>();
-        var references = new DimensionReferenceCounter
-        {
-            Faces = line =>
-            {
-                if (line.OwnBoundaryElementIds.Count > 1)
-                {
-                    measuredWorldYMm.Add(UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
-                }
-
-                return [];
-            },
-        };
         PlanWallAxes.Axis[] walls =
         [
             new(new XYZ(0, Mm(upWallMm), 0), XYZ.BasisX, Mm(8000), 0, 100),
             new(new XYZ(0, Mm(downWallMm), 0), XYZ.BasisX, Mm(8000), 0, 101),
         ];
-        // Midpoint world Y is +100 mm with Total >= 5, so Step 1-2 returns immediately and still sets normal by parallel wall distance.
+        // The midpoint line gate stays below the ceiling, so the ladder explores: the gap step moves the merge
+        // toward the larger front gap, and the result normal follows the same wall-driven side.
         DimLine first = Line(1, 0, sign: 1, length: 4000);
         DimLine second = Line(2, -200, sign: -1, length: 4000) with { AlongMin = Mm(2000), AlongMax = Mm(6000) };
 
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references, walls)));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter(), walls)));
 
-        Assert.Equal(100, UnitManager.FootToWholeMm(merged.PerpOffset * merged.ShiftNormal.Y));
         Assert.Equal(expectedNormalY, merged.ShiftNormal.Y, 9);
-        Assert.All(measuredWorldYMm, static y => Assert.Equal(100, y));
+        Assert.Equal(expectedWorldYMm, UnitManager.FootToWholeMm(merged.PerpOffset * merged.ShiftNormal.Y));
     }
 
     [Fact]
