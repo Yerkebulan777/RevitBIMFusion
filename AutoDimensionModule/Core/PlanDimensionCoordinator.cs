@@ -411,7 +411,7 @@ public static class PlanDimensionCoordinator
                 PlanVerification.Verdict verdict = DimensionRunProfile.MeasureDuration(
                     "Verify measurements",
                     () => PlanVerification.Judge(planForecast, creationCheck, placementExpected,
-                        new(confirmedChains, unreadMeasurements, solved.UnresolvedCount, factConflicts.Pairs.Length, new(confirmedU, confirmedC, unreadText, false)),
+                        new(confirmedChains, unreadMeasurements, solved.UnresolvedCount, factConflicts.Pairs.Length, new(confirmedU, confirmedC, unreadText)),
                         new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting), traceIds));
                 PlanVerification.Measurements measurements = verdict.Measurements;
                 _logger.LogInformation(

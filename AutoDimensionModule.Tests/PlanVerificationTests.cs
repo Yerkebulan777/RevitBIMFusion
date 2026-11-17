@@ -35,10 +35,9 @@ public sealed class PlanVerificationTests
     {
         var forecast = new PlanVerification.Forecast(new PlanKey(1, 1, 0, 0), 0, [], ConflictReport.Empty);
         Assert.True(PlanVerification.CompareCreation(forecast, [], new LabelLayoutResult([], 0), ConflictReport.Empty).Regressed);
-        Assert.False(PlanVerification.CompareApply(forecast.Key, new PlanVerification.Applied(0, 0, 2, true)).Regressed);
-        var applied = PlanVerification.CompareApply(forecast.Key, new PlanVerification.Applied(2, 1, 3, true));
+        Assert.False(PlanVerification.CompareApply(forecast.Key, new PlanVerification.Applied(0, 0, 2)).Regressed);
+        var applied = PlanVerification.CompareApply(forecast.Key, new PlanVerification.Applied(2, 1, 3));
         Assert.True(applied.Regressed);
-        Assert.True(applied.Cancelled);
         Assert.Equal(3, applied.Unread);
     }
 
@@ -50,7 +49,7 @@ public sealed class PlanVerificationTests
         PlanVerification.Creation created = PlanVerification.CompareCreation(forecast, [], new LabelLayoutResult([], 0), conflicts);
         Assert.False(created.Regressed);
         Assert.Single(created.OnlyFact);
-        Assert.True(PlanVerification.CompareApply(forecast.Key, new PlanVerification.Applied(0, 1, 0, false)).Regressed);
+        Assert.True(PlanVerification.CompareApply(forecast.Key, new PlanVerification.Applied(0, 1, 0)).Regressed);
     }
 
     [Fact]

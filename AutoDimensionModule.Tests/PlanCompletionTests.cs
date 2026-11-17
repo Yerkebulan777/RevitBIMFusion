@@ -50,7 +50,7 @@ public sealed class PlanCompletionTests
     public void NonRegressingApplyStillRequiresNoUnresolvedConflictsOrUnreadText(int unresolved, int conflicts, int unread)
     {
         var completion = Complete(
-            actual: new(unresolved, conflicts, unread, false),
+            actual: new(unresolved, conflicts, unread),
             baseline: new PlanKey(2, 2, 0, 0));
 
         Assert.False(completion.QualityComplete);

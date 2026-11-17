@@ -450,7 +450,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int coverage = R0.Count(measures.Contains);
         _ledger.Stop();
         double shift = chains.Select((chain, i) => chain.CalculateShiftRows(axes[i])).Sum();
-        var key = new PlanKey(0, 0, coverage, crossings, M: shift, D: duplicateFaces == 0 ? 1 : -1)
+        var key = new PlanKey(0, 0, coverage, crossings, M: shift, D: PlanKey.DuplicateRank(duplicateFaces))
         {
             HasDepthViolation = HasInsufficientDepth(axes),
             HasNewDuplicates = segments.Count > 0 && FaceDuplicates.HasNewSegments(_duplicateBaseline, segments, traceIds),
