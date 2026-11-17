@@ -1195,7 +1195,8 @@ internal static class RoomLineMerger
         RoomLineCornerJoin.AxisSpan axis = chosen.ShiftNormal.DotProduct(preferred.ShiftNormal) < 0 ? chosen.Reversed : chosen;
 
         DimLine merged = WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
-        return smallRoom ? context.RecalculateScore(merged) : merged;
+        // Gap only, no ResolveBoundarySources: the merged line keeps its sticky weight (Docs/AutoDimension-Model.md); a new line has no gap measured yet.
+        return smallRoom ? context.RecalculateScore(context.WithWallAxisGap(merged)) : merged;
     }
 
     private static DimLine WithPerimeterWallAxes(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
