@@ -164,81 +164,50 @@ internal static class DimensionPlacement
         var qualityTime = new System.Diagnostics.Stopwatch();
         int qualityLayouts = 0;
         int crowding = 0;
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(facts, ScorePieces, pieces => quality.Evaluate(pieces, () =>
-        {
-            qualityTime.Start();
-            try
+        var hostWeights = new Dictionary<long, BoundaryWeight>();
+        ReferenceLedger.SegmentRemoval removal = ReferenceLedger.RemoveDuplicateSegments(
+            facts,
+            [.. requests.Select(static request => request.Source.Length)],
+            ScorePieces,
+            pieces => quality.Evaluate(pieces, () =>
             {
-                (PlanKey? key, int layouts) = EvaluateSegmentQuality(context, requests, facts, pieces);
-                qualityLayouts += layouts;
-                if (layouts > 0 && qualityLayouts % 10 == 0)
+                qualityTime.Start();
+                try
                 {
-                    string currentQuality = key is PlanKey measured ? DimensionPlan.DescribePlanKey(measured) : "unknown";
-                    CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Information, nameof(DimensionPlacement),
-                        $"Segments quality: layouts {qualityLayouts}, reused {quality.Reused}, elapsed {qualityTime.Elapsed.TotalMilliseconds:0.##} ms; current {currentQuality}.", null);
+                    (PlanKey? key, int layouts) = EvaluateSegmentQuality(context, requests, facts, pieces);
+                    qualityLayouts += layouts;
+                    if (layouts > 0 && qualityLayouts % 10 == 0)
+                    {
+                        string currentQuality = key is PlanKey measured ? DimensionPlan.DescribePlanKey(measured) : "unknown";
+                        CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Information, nameof(DimensionPlacement),
+                            $"Segments quality: layouts {qualityLayouts}, reused {quality.Reused}, elapsed {qualityTime.Elapsed.TotalMilliseconds:0.##} ms; current {currentQuality}.", null);
+                    }
+                    return key;
                 }
-                return key;
-            }
-            finally
-            {
-                qualityTime.Stop();
-            }
-        }), line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line), IsShortenedBelowMinimum);
-
-        for (int chain = 0; chain < facts.Length; chain++)
-        {
-            if (!plan.Pieces.Any(piece => piece.Chain == chain))
-            {
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + facts[chain].TraceId + " no pieces left: witnesses " + facts[chain].Witnesses.Count);
-            }
-        }
+                finally
+                {
+                    qualityTime.Stop();
+                }
+            }),
+            piece => HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights),
+            line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line));
+        ReferenceLedger.SegmentPlan plan = removal.Plan;
+        PlanVerification.Measurements audit = removal.Audit;
+        ChainFact[] retained = removal.Retained;
 
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
-        var hostWeights = new Dictionary<long, BoundaryWeight>();
-        var kept = new List<ReferenceLedger.LedgerPiece>();
-        int droppedShort = 0;
-        int droppedAuxiliary = 0;
-        foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
+        foreach (ReferenceLedger.KeptPiece kept in removal.Kept)
         {
-            if (IsShortenedBelowMinimum(piece))
+            DimLine source = kept.Source with
             {
-                droppedShort++;
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[piece.Chain].Source.TraceId + " dropped: shortened line below minimum length");
-            }
-            else if (HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights))
-            {
-                droppedAuxiliary++;
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[piece.Chain].Source.TraceId + " dropped: only Auxiliary faces left (" + piece.References.Length + " refs)");
-            }
-            else
-            {
-                kept.Add(piece);
-            }
-        }
-
-        foreach (ReferenceLedger.LedgerPiece piece in kept)
-        {
-            if (piece.Source is not DimLine source)
-            {
-                throw new InvalidOperationException($"Не удалось пересчитать оставшиеся грани цепочки #{requests[piece.Chain].Source.TraceId}.");
-            }
-
-            int parent = requests[piece.Chain].Source.TraceId;
-            if (kept.Count(other => other.Chain == piece.Chain) > 1)
-            {
-                source = source with { TraceId = context.Scoring.TraceIds.Allocate(parent) };
-            }
-
-            source = source with { ReferenceKeys = [.. FacesOf(piece).Select(static face => face.StableKey)], ReferenceMiss = requests[piece.Chain].References.Miss };
+                ReferenceKeys = [.. FacesOf(kept.Piece).Select(static face => face.StableKey)],
+                ReferenceMiss = requests[kept.Piece.Chain].References.Miss,
+            };
             (source.IsPerimeter ? perimeter : rooms).Add(source);
         }
 
-        // Audit stays on plan.Pieces: deliberate drops must not roll the view back.
-        (ChainFact[] retained, PlanVerification.Measurements audit) = plan.Audit(facts);
-        int requiredBefore = PlanCoverage.CollectMeasuredPairs(facts).Count;
-        int requiredAfter = PlanCoverage.CollectMeasuredPairs(retained).Count;
-        string message = $"Segments: removed faces {plan.RemovedFaces}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, dropped short {droppedShort}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
+        string message = $"Segments: removed faces {plan.RemovedFaces}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {removal.DroppedAuxiliary}, dropped short {removal.DroppedShort}, unresolved {plan.Issues.Length}; before13 required {removal.RequiredBefore}, retained {removal.RequiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
         DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, message);
         if (plan.Issues.Length > 0)
         {
@@ -257,9 +226,6 @@ internal static class DimensionPlacement
 
         IEnumerable<PlanLineDimensioner.PickedFace> FacesOf(ReferenceLedger.LedgerPiece piece)
             => piece.References.Select(index => requests[piece.Chain].References.Faces[index]);
-
-        bool IsShortenedBelowMinimum(ReferenceLedger.LedgerPiece piece)
-            => piece.Source is DimLine source && ReferenceLedger.IsShortenedBelowMinimum(requests[piece.Chain].Source.Length, source.Length);
 
         DimLine?[] ScorePieces(IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
         {

@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Core;
 
 // Дубли граней соседних цепочек: грань остаётся у цепочки-победителя, у проигравшей её снимают, только если она крайняя (линия укорачивается).
 // Не крайняя грань проигравшей остаётся — цепочку не режем. Сегменты (замеры между соседними гранями) в выборе не участвуют.
-internal static class ReferenceLedger
+internal static partial class ReferenceLedger
 {
     internal sealed record LedgerPiece(int Chain, int[] References)
     {
