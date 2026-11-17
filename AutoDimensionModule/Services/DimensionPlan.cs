@@ -11,8 +11,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimensionPlan
 {
-    private const double BodyEndMarginMm = 50;
-    private const double BodyHalfThicknessMm = 1;
     private const double ObstacleCellFt = 5;
 
     private sealed record Chain(DimLine Line, PlanEvaluation.Chain Prepared, IReadOnlyList<PlanWallAxes.Axis> Obstacles, IReadOnlyList<DimLine> DimensionLines);
@@ -173,11 +171,7 @@ internal static class DimensionPlan
             LabelObstacles obstacles = context.TextLayout.GetObstaclesForDirection(new XYZ(fact.Dx, fact.Dy, 0));
             if (!indexes.TryGetValue(obstacles, out PlanXyIndex? index))
             {
-                index = new PlanXyIndex(ObstacleCellFt);
-                for (int k = 0; k < obstacles.Frames.Count; k++)
-                {
-                    index.Add(k, obstacles.Frames[k].Bounds);
-                }
+                index = PlanXyIndex.FromQuads(obstacles.Frames, ObstacleCellFt);
                 indexes.Add(obstacles, index);
             }
 
@@ -409,8 +403,9 @@ internal static class DimensionPlan
             }
         }
 
-        int baseHits = CountAxisObstacleHits(chain, p0);
-        if (CountAxisObstacleHits(chain, p) is var hits && hits > baseHits)
+        // Base count only when the shifted outline hits something: same verdict, half the work on clear axes.
+        int hits = PlanEvaluation.CountOutlineObstacleHits(chain.Prepared, p);
+        if (hits > 0 && PlanEvaluation.CountOutlineObstacleHits(chain.Prepared, p0) is var baseHits && hits > baseHits)
         {
             return $"body - obstacles {hits} > {baseHits}";
         }
@@ -453,21 +448,6 @@ internal static class DimensionPlan
 
     private static LabelPoint GetPointAt(ChainFact fact, double alongMm, double perpMm) =>
         (new LabelPoint(fact.Dx, fact.Dy) * UnitManager.MmToFoot(alongMm)) + (new LabelPoint(-fact.Dy, fact.Dx) * UnitManager.MmToFoot(perpMm));
-
-    private static int CountAxisObstacleHits(Chain chain, double perpMm)
-    {
-        ChainFact fact = chain.Prepared.Fact;
-        double halfMm = (fact.LengthMm / 2) - BodyEndMarginMm;
-        if (halfMm <= 0)
-        {
-            return 0;
-        }
-
-        var axis = new LabelQuad(GetAxisMidpoint(fact, perpMm), new LabelPoint(fact.Dx, fact.Dy), UnitManager.MmToFoot(halfMm), UnitManager.MmToFoot(BodyHalfThicknessMm));
-        int hits = 0;
-        chain.Prepared.ObstacleIndex.Visit(axis.Bounds, k => hits += axis.Intersects(chain.Prepared.Obstacles.Frames[k]) ? 1 : 0);
-        return hits;
-    }
 
 
     internal static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} R{key.R} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");

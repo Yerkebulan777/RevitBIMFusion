@@ -205,7 +205,7 @@ public static class PlanDimensionCoordinator
                         }
                     }
 
-                    var references = new DimensionReferenceCounter(view, geometry, hosts, run);
+                    var references = new DimensionReferenceCounter(view, geometry, hosts, run, lockedOutlines);
                     List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(
                         view, hosts.CutElevation, algorithm.IsEnabled(DimStep.Planning) ? run.CutZ : null, out clearance);
                     var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds)

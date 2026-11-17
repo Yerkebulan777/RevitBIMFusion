@@ -50,6 +50,17 @@ internal sealed class PlanXyIndex(double cellSize)
 
     internal int OversizedCount => _oversized.Count;
 
+    internal static PlanXyIndex FromQuads(IReadOnlyList<TextLayout.LabelQuad> quads, double cellSize)
+    {
+        var index = new PlanXyIndex(cellSize);
+        for (int k = 0; k < quads.Count; k++)
+        {
+            index.Add(k, quads[k].Bounds);
+        }
+
+        return index;
+    }
+
     internal void Add(int id, XyBox box)
     {
         EnsureSeen(id);

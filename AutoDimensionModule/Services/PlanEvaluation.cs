@@ -8,6 +8,8 @@ namespace AutoDimensionModule.Services;
 
 internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains, Func<ChainFact, LabelMetrics, LabelPoint, List<LayoutLabel>> prepareLabels, IReadOnlyList<PlanEvaluation.Chain>? depthBaseline = null, TraceIds? traceIds = null)
 {
+    private const double OutlineEndTrimMm = 1;
+
     internal sealed record Chain(ChainFact Fact, LabelMetrics Metrics, LabelPoint Normal, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
         internal DimLine? Source { get; init; }
@@ -677,6 +679,22 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             .Select(item => $"{DescribeChainAxis(item.Key)} labels {item.Value.Count} <- {(item.Value.Blockers.Count == 0 ? "none" : string.Join(", ", item.Value.Blockers.Select(DescribeChainAxis)))}")];
 
         string DescribeChainAxis(int chain) => $"#{chains[chain].Fact.TraceId} (axis +{FormatNumber(chains[chain].CalculateShiftRows(axes[chain]))} of +{FormatNumber(chains[chain].CalculateShiftRows(chains[chain].AxesMm.Length - 1))})";
+    }
+
+    // Outline: line length x reference height H, from the axis at perpMm toward the shift-normal (Sign) side only.
+    internal static int CountOutlineObstacleHits(Chain chain, double perpMm)
+    {
+        ChainFact fact = chain.Fact;
+        // 1 mm trim keeps a face at the line end from counting as a hit through float noise.
+        if (fact.LengthMm / 2 <= OutlineEndTrimMm)
+        {
+            return 0;
+        }
+
+        double heightFt = chain.Metrics.Height;
+        double centerPerpMm = perpMm + (chain.Sign * UnitManager.FootToMm(heightFt) / 2);
+        LabelQuad outline = LabelGeometry.CreateDimensionLineQuad(fact.AlongMinMm, fact.AlongMaxMm, centerPerpMm, fact.Dx, fact.Dy, -OutlineEndTrimMm) with { HalfHeight = heightFt / 2 };
+        return CountObstacleHits(chain, outline);
     }
 
     private static int CountObstacleHits(Chain owner, LabelQuad frame)

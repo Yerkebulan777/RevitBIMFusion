@@ -5,11 +5,14 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
+internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run, IReadOnlyList<TextOutline> foreignText)
 {
+    private const double ForeignCellFt = 5;
     private readonly Dictionary<(ElementId Type, double Length), int> _formattedCharacters = [];
     private LabelMetrics? _horizontalMetrics;
     private LabelMetrics? _verticalMetrics;
+    private readonly LabelQuad[] _foreignQuads = [.. foreignText.Select(static text => text.ToQuad())];
+    private PlanXyIndex? _foreignIndex;
     private int[] _textCharacters = [];
 
     internal DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null, bool forMerge = false)
@@ -23,8 +26,31 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
         faces ??= PlanLineDimensioner.CollectReferences(view, geometry, bound, cache);
         DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host, face.Weight))];
-        int collisions = hosts.CountCollisions(geometry.GetEndPoint(0), geometry.GetEndPoint(1), bound);
+        XYZ start = geometry.GetEndPoint(0);
+        XYZ end = geometry.GetEndPoint(1);
+        int collisions = hosts.CountCollisions(start, end, bound) + CountForeignTextHits(line, start, end);
         return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions, forMerge);
+    }
+
+    // Outline: line length x reference height H, from the line toward ShiftNormal; flipping the side changes the outline, and every rescore re-counts it.
+    private int CountForeignTextHits(DimLine line, XYZ start, XYZ end)
+    {
+        if (_foreignQuads.Length == 0 || line.ShiftNormal.IsZeroLength())
+        {
+            return 0;
+        }
+
+        double halfHeight = GetPackingMetrics(run.GetDimensionType(line.Direction)).Height / 2;
+        XYZ center = ((start + end) * 0.5) + (line.ShiftNormal.Normalize() * halfHeight);
+        var outline = new LabelQuad(
+            new LabelPoint(center.X, center.Y),
+            new LabelPoint(line.Direction.X, line.Direction.Y),
+            start.DistanceTo(end) / 2,
+            halfHeight);
+        PlanXyIndex index = _foreignIndex ??= PlanXyIndex.FromQuads(_foreignQuads, ForeignCellFt);
+        int hits = 0;
+        index.Visit(outline.Bounds, k => hits += outline.Intersects(_foreignQuads[k]) ? 1 : 0);
+        return hits;
     }
 
     internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
@@ -35,10 +61,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         }
 
         DimensionType type = run.GetDimensionType(line.Direction);
-        bool horizontal = type.Id == run.HorizontalType.Id;
-        LabelMetrics metrics = horizontal
-            ? (_horizontalMetrics ??= CreatePackingMetrics(type))
-            : (_verticalMetrics ??= CreatePackingMetrics(type));
+        LabelMetrics metrics = GetPackingMetrics(type);
         PrepareTextCharacterCounts(line.ReferenceAlongFt, type);
         var frame = new PairTextPacking.Frame(
             new(line.Direction.X, line.Direction.Y),
@@ -46,6 +69,10 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             line.PerpOffset);
         return scorer.PackTextRows(line.ReferenceAlongFt, frame, metrics, _textCharacters);
     }
+
+    private LabelMetrics GetPackingMetrics(DimensionType type) => type.Id == run.HorizontalType.Id
+        ? (_horizontalMetrics ??= CreatePackingMetrics(type))
+        : (_verticalMetrics ??= CreatePackingMetrics(type));
 
     private LabelMetrics CreatePackingMetrics(DimensionType type)
     {
