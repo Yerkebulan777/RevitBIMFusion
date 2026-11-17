@@ -1,11 +1,36 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
 internal static class RoomHoleTargetCollector
 {
+    /// <summary>The wall and obstacle axis sets of one run, named as in the glossary.</summary>
+    /// <param name="WallAxes">Wall axes: non-thin, non-curtain walls at the room cut plane.</param>
+    /// <param name="GapObstacles">Gap obstacles: gap walls plus column edges.</param>
+    /// <param name="ShiftObstacles">Shift obstacles: gap walls plus the axes of existing dimensions.</param>
+    /// <param name="ClearanceWalls">Clearance walls: walls crossing the stage 14 cut plane plus existing dimension axes; empty when stage 14 is off.</param>
+    internal sealed record RunWallSets(
+        List<PlanWallAxes.Axis> WallAxes,
+        List<PlanWallAxes.Axis> GapObstacles,
+        List<PlanWallAxes.Axis> ShiftObstacles,
+        List<PlanWallAxes.Axis> ClearanceWalls);
+
+    /// <param name="gapWalls">Gap walls: <see cref="CollectThickWallAxes"/>, collected once per run.</param>
+    internal static RunWallSets CollectRunWallSets(
+        View view, double roomCutZ, double cutZ, IReadOnlyList<PlanWallAxes.Axis> gapWalls, IReadOnlyList<PlanWallAxes.Axis> dimensionAxes, bool planning)
+    {
+        List<PlanWallAxes.Axis> wallAxes = CollectWallAxes(view, roomCutZ, planning ? cutZ : null, out List<PlanWallAxes.Axis> clearance);
+        if (planning)
+        {
+            clearance.AddRange(dimensionAxes);
+        }
+
+        return new RunWallSets(wallAxes, [.. gapWalls, .. CollectColumnEdges(view, cutZ)], [.. gapWalls, .. dimensionAxes], clearance);
+    }
+
     public static List<PlanWallAxes.Axis> CollectGridAxes(View view, double cutZ)
     {
         var grids = new List<PlanWallAxes.Axis>();
@@ -76,6 +101,47 @@ internal static class RoomHoleTargetCollector
         }
 
         return edges;
+    }
+
+    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, double? clearanceCutZ, out List<PlanWallAxes.Axis> clearance)
+    {
+        var axes = new List<PlanWallAxes.Axis>();
+        clearance = [];
+        double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
+
+        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
+        {
+            if (element is not Wall wall || wall.Location is not LocationCurve { Curve: Curve curve })
+            {
+                continue;
+            }
+
+            bool includeAxis = !BoundaryWeightResolver.IsCurtain(wall) && !BoundaryWeightResolver.IsThinWall(wall);
+            BoundingBoxXYZ? box = clearanceCutZ.HasValue ? wall.get_BoundingBox(view) : null;
+            bool includeClearance = box is not null && clearanceCutZ >= box.Min.Z && clearanceCutZ <= box.Max.Z;
+            if (!includeAxis && !includeClearance)
+            {
+                continue;
+            }
+            double halfWidth = includeAxis ? wall.Width / 2.0 : 0;
+
+            foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
+            {
+                using var segment = Line.CreateBound(start, end);
+                if (includeAxis && TryCreate(
+                    segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target))
+                {
+                    axes.Add(target);
+                }
+                if (includeClearance && TryCreate(
+                    segment, 0, clearanceCutZ!.Value, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis obstacle))
+                {
+                    clearance.Add(obstacle);
+                }
+            }
+        }
+
+        return axes;
     }
 
     internal static bool TryCreate(Line axis, double halfWidth, double cutZ, long hostId, out PlanWallAxes.Axis target)

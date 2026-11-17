@@ -191,7 +191,7 @@ public static class PlanDimensionCoordinator
                     logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
                     existingDimensionLines: existingLines);
                 DimensionRunContext placementContext;
-                List<PlanWallAxes.Axis> clearance = [];
+                IReadOnlyList<PlanWallAxes.Axis> clearance = [];
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
                 {
                     gridNotes = geometry.GridNotes;
@@ -206,12 +206,13 @@ public static class PlanDimensionCoordinator
                     }
 
                     var references = new DimensionReferenceCounter(view, geometry, hosts, run, lockedOutlines);
-                    List<PlanWallAxes.Axis> wallAxes = RoomLineWallExtender.CollectWallAxes(
-                        view, hosts.CutElevation, algorithm.IsEnabled(DimStep.Planning) ? run.CutZ : null, out clearance);
-                    var scoring = new DimLineContext(view, references, wallAxes, thickWalls, traceIds)
+                    RoomHoleTargetCollector.RunWallSets wallSets = RoomHoleTargetCollector.CollectRunWallSets(
+                        view, hosts.CutElevation, run.CutZ, thickWalls, dimensionAxes, algorithm.IsEnabled(DimStep.Planning));
+                    clearance = wallSets.ClearanceWalls;
+                    var scoring = new DimLineContext(view, references, wallSets.WallAxes, thickWalls, traceIds)
                     {
-                        ShiftObstacles = [.. thickWalls, .. dimensionAxes],
-                        GapObstacles = [.. thickWalls, .. RoomHoleTargetCollector.CollectColumnEdges(view, run.CutZ)],
+                        ShiftObstacles = wallSets.ShiftObstacles,
+                        GapObstacles = wallSets.GapObstacles,
                     };
                     placementContext = new DimensionRunContext(session, run, scoring, faceTable);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
@@ -283,11 +284,6 @@ public static class PlanDimensionCoordinator
                     {
                         noLines = true;
                         return false;
-                    }
-
-                    if (algorithm.IsEnabled(DimStep.Planning))
-                    {
-                        clearance.AddRange(dimensionAxes);
                     }
                 }
                 hosts.DropSolids();

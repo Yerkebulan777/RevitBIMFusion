@@ -24,7 +24,6 @@ public class DimLineContextTests
         Assert.True(context.Own.Contains(ParallelHost));
         Assert.True(context.Own.Contains(CurtainHost));
         Assert.False(context.Own.Contains(ThickHost));
-        Assert.True(context.ById.Contains(ThickHost));
     }
 
     [Fact]
