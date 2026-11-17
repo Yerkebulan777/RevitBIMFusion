@@ -400,7 +400,7 @@ internal static partial class ReferenceLedger
             return false;
         }
 
-        // Похожий сегмент другой цепочки: та же длина и то же место (±допуск).
+        // Похожий сегмент другой цепочки: тоже между гранями Corner/Cross, та же длина и то же место (±допуск).
         string? FindSimilarSegment(int piece, int witness, int neighbour, double length)
         {
             ChainFact fact = facts[piece];
@@ -416,7 +416,8 @@ internal static partial class ReferenceLedger
                 {
                     double other = Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm);
                     double otherLow = Math.Min(facts[j].Witnesses[k].AlongMm, facts[j].Witnesses[k - 1].AlongMm);
-                    if (Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm
+                    if (FacePriority(facts[j], k) <= FaceRank.Cross && FacePriority(facts[j], k - 1) <= FaceRank.Cross
+                        && Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm
                         && Math.Abs(otherLow - low) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
                     {
                         return "similar #" + chains[pieces[j].Chain].TraceId + " " + FormatWitness(facts[j].Witnesses[k - 1]) + ".." + FormatWitness(facts[j].Witnesses[k]) + " " + FormatMillimeters(other);
