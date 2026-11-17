@@ -85,6 +85,7 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionResult.cs" Link="Core\DimensionResult.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionThresholds.cs" Link="Core\DimensionThresholds.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionSettingsCatalog.cs" Link="Core\DimensionSettingsCatalog.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\DimLineStyleNames.cs" Link="Core\DimLineStyleNames.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAlgorithmSettings.cs" Link="Core\DimensionAlgorithmSettings.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferencePairs.cs" Link="Core\DimensionReferencePairs.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionCategoryVisibility.cs" Link="Core\DimensionCategoryVisibility.cs" />

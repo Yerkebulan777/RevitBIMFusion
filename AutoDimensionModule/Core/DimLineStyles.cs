@@ -4,42 +4,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-public static class DimLineStyles
+public static partial class DimLineStyles
 {
-    public const string Contour = "01 DIM Contour";
-    public const string Perim = "02 DIM Perim";
-    public const string Finish = "04 DIM Finish";
-    public const string CornerJoin = "05 DIM CornerJoin";
-    public const string Weight = "06 DIM Weight";
-    public const string Offset = "07 DIM Offset";
-    public const string RoomMerge = "08 DIM RoomMerge";
-    public const string Extend = "11 DIM Extend";
-    public const string SmallRoom = "09 DIM SmallRoom";
-    public const string Faces = "03 DIM Faces";
-    public const string DupRef = "10 DIM LineSelection";
-    public const string CrossMerge = "12 DIM CrossMerge";
-    public const string Planning = "14 DIM Placement";
-    public const string References = "13 DIM References";
-    public const string Creation = "15 DIM Creation";
-    public const string Text = "15 DIM Text";
-
-    internal static readonly string[] LineSnapshots =
-    [
-        Contour,
-        Perim,
-        Faces,
-        Finish,
-        CornerJoin,
-        Weight,
-        Offset,
-        RoomMerge,
-        SmallRoom,
-        DupRef,
-        Extend,
-        CrossMerge,
-        References,
-        Planning,
-    ];
+    internal static readonly string[] LineSnapshots = [.. DimensionSettingsCatalog.OrderedStages.Where(static stage => stage.Step != DimStep.Creation).Select(static stage => stage.LayerName)];
 
     public static readonly string[] All = [.. LineSnapshots, Text];
 
@@ -153,26 +120,7 @@ public static class DimLineStyles
         }
     }
 
-    internal static string GetLayerName(DimStep step)
-        => step switch
-        {
-            DimStep.Contour => Contour,
-            DimStep.Perim => Perim,
-            DimStep.Finish => Finish,
-            DimStep.CornerJoin => CornerJoin,
-            DimStep.Weight => Weight,
-            DimStep.RoomMerge => RoomMerge,
-            DimStep.Offset => Offset,
-            DimStep.SmallRoom => SmallRoom,
-            DimStep.Faces => Faces,
-            DimStep.CrossMerge => CrossMerge,
-            DimStep.Extend => Extend,
-            DimStep.DupRef => DupRef,
-            DimStep.Planning => Planning,
-            DimStep.Dimensions => References,
-            DimStep.Creation => Text,
-            _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг без слоя."),
-        };
+    internal static string GetLayerName(DimStep step) => DimensionSettingsCatalog.GetStage(step).LayerName;
 
     internal static bool TryGetStep(string style, out DimStep step)
     {

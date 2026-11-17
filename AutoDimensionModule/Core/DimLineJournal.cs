@@ -21,24 +21,7 @@ internal static class DimLineJournal
     private static readonly Dictionary<string, Dictionary<int, long>> _drawn = [];
     private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
 
-    private static readonly DimStep[] AllStepsInOrder =
-    [
-        DimStep.Contour,
-        DimStep.Perim,
-        DimStep.Faces,
-        DimStep.Finish,
-        DimStep.CornerJoin,
-        DimStep.Weight,
-        DimStep.Offset,
-        DimStep.RoomMerge,
-        DimStep.SmallRoom,
-        DimStep.DupRef,
-        DimStep.Extend,
-        DimStep.CrossMerge,
-        DimStep.Dimensions,
-        DimStep.Planning,
-        DimStep.Creation,
-    ];
+    private static readonly DimStep[] AllStepsInOrder = [.. DimensionSettingsCatalog.OrderedStages.Select(static stage => stage.Step)];
 
     private static IReadOnlyDictionary<DimStep, bool>? _debugEnabled;
     private static TraceIds? _traceIds;

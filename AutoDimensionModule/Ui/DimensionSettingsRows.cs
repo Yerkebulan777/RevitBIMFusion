@@ -45,7 +45,7 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string Description => DimensionSettingsCatalog.GetStage(Step).Description;
 
-    public bool CanToggleExecution => Step is DimStep.CrossMerge or DimStep.Extend or DimStep.DupRef or DimStep.Dimensions or DimStep.Planning;
+    public bool CanToggleExecution => DimensionSettingsCatalog.GetStage(Step).Optional;
 
     public string ExecutionTip => CanToggleExecution ? "Выполнять этап" : "Выполнение управляется группой этапов";
 
