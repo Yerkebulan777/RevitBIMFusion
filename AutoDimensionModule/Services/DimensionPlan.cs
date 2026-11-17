@@ -14,15 +14,15 @@ internal static class DimensionPlan
     private const double ObstacleCellFt = 5;
 
     private sealed record Chain(DimLine Line, PlanEvaluation.Chain Prepared, IReadOnlyList<PlanWallAxes.Axis> Obstacles, IReadOnlyList<DimLine> DimensionLines);
-    private sealed record PlanContext(Document Document, DimensionRunContext Context, List<DimLine> PerimeterLines, List<DimLine> RoomLines);
+    private sealed record PlanContext(Document Document, DimensionRunContext Context, RunLines Lines);
     private readonly record struct AxisRejectionOptions(double? MinSpaceMm = null, double PriorShiftMm = 0);
 
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter) OptimizeLinePositions(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, IReadOnlyList<PlanWallAxes.Axis> clearance)
+    internal static RunLines OptimizeLinePositions(Document document, DimensionRunContext context, RunLines lines, IReadOnlyList<PlanWallAxes.Axis> clearance)
     {
-        (roomLines, perimeterLines, List<Chain> chains, PlanGridRemoval.Result grids, PlanEvaluation simulator, PlanKey viewBefore, int gridLayouts) =
-            RemoveReferences(context, document, perimeterLines, roomLines);
+        (lines, List<Chain> chains, PlanGridRemoval.Result grids, PlanEvaluation simulator, PlanKey viewBefore, int gridLayouts) =
+            RemoveReferences(context, document, lines);
         int[] all = [.. Enumerable.Range(0, chains.Count)];
-        var plan = new PlanContext(document, context, perimeterLines, roomLines);
+        var plan = new PlanContext(document, context, lines);
         (Dictionary<int, double> fineMoved, List<Chain> searchChains, PlanEvaluation searchSimulator, PlanKey searchBefore, int fineLayouts) =
             ShiftBlockingNeighborLines(plan, chains, simulator, viewBefore);
         gridLayouts += fineLayouts;
@@ -59,10 +59,9 @@ internal static class DimensionPlan
             }
         }
 
-        List<DimLine> selectedRooms = ApplyAxisShifts(roomLines, moved, context.Scoring);
-        List<DimLine> selectedPerimeter = ApplyAxisShifts(perimeterLines, moved, context.Scoring);
-        DimensionChainRequests.RefreshPlacementScores(context, selectedPerimeter, selectedRooms);
-        Dictionary<int, DimLine> selectedLines = selectedPerimeter.Concat(selectedRooms).ToDictionary(static line => line.TraceId);
+        RunLines selected = ApplyAxisShifts(lines, moved, context.Scoring);
+        DimensionChainRequests.RefreshPlacementScores(context, selected);
+        Dictionary<int, DimLine> selectedLines = selected.PerimeterFirst.ToDictionary(static line => line.TraceId);
         PlanEvaluation.Chain[] depthBaseline = [.. searchChains.Select((chain, i) => chain.Prepared with
         {
             Source = selectedLines[chain.Line.TraceId],
@@ -70,22 +69,21 @@ internal static class DimensionPlan
         })];
         ChainFact[] original = grids.Required;
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
-        WarnNewNeighbourFaces(context, selectedPerimeter, selectedRooms, original);
-        (List<DimLine> mergedRooms, List<DimLine> mergedPerimeter) = MergeFinalCollinear(context, selectedRooms, selectedPerimeter, original, clearance);
-        DimensionChainRequests.RefreshPlacementScores(context, mergedPerimeter, mergedRooms);
-        var final = ForecastFixed(document, context, mergedPerimeter, mergedRooms, depthBaseline);
+        WarnNewNeighbourFaces(context, selected, original);
+        RunLines merged = MergeFinalCollinear(context, selected, original, clearance);
+        DimensionChainRequests.RefreshPlacementScores(context, merged);
+        var final = ForecastFixed(document, context, merged, depthBaseline);
         int finalLayouts = final.FullLayouts;
         PlanKey rawSelected = result.Choice.Any(static axis => axis != 0) ? result.Key : searchBefore;
         PlanKey selectedKey = rawSelected with { M = rawSelected.M + CalculateFineShiftRows(chains, fineMoved) };
-        PlanKey key = final.Key with { H = CountRetained(final.Facts), M = final.Key.M + CalculateTotalShift(chains, [.. mergedPerimeter, .. mergedRooms], context.Scoring.TraceIds) };
+        PlanKey key = final.Key with { H = CountRetained(final.Facts), M = final.Key.M + CalculateTotalShift(chains, merged.PerimeterFirst, context.Scoring.TraceIds) };
         if (!key.AcceptsFinalMerge(viewBefore, selectedKey))
         {
             DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"Final collinear: view reject {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, selected axes retained");
-            mergedRooms = selectedRooms;
-            mergedPerimeter = selectedPerimeter;
-            final = ForecastFixed(document, context, mergedPerimeter, mergedRooms, depthBaseline);
+            merged = selected;
+            final = ForecastFixed(document, context, merged, depthBaseline);
             finalLayouts += final.FullLayouts;
-            key = final.Key with { H = CountRetained(final.Facts), M = final.Key.M + CalculateTotalShift(chains, [.. mergedPerimeter, .. mergedRooms], context.Scoring.TraceIds) };
+            key = final.Key with { H = CountRetained(final.Facts), M = final.Key.M + CalculateTotalShift(chains, merged.PerimeterFirst, context.Scoring.TraceIds) };
         }
 
         foreach (KeyValuePair<int, double> move in moved)
@@ -99,16 +97,16 @@ internal static class DimensionPlan
             $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(key)}, labels {final.Labels}, stop {result.Stop}; key time, ms: {searchSimulator.Times}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         context.TextLayout.SetForecast(new PlanVerification.Forecast(key, final.Labels, original, final.Conflicts), final.Layout, final.Facts);
-        return (mergedRooms, mergedPerimeter);
+        return merged;
 
         int CountRetained(ChainFact[] actual) => required.Count(PlanCoverage.CollectMeasuredPairs(actual).Contains);
     }
 
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter, List<Chain> Chains, PlanGridRemoval.Result Removal, PlanEvaluation Evaluation, PlanKey Key, int Layouts) RemoveReferences(
-        DimensionRunContext context, Document document, List<DimLine> perimeterLines, List<DimLine> roomLines)
+    private static (RunLines Lines, List<Chain> Chains, PlanGridRemoval.Result Removal, PlanEvaluation Evaluation, PlanKey Key, int Layouts) RemoveReferences(
+        DimensionRunContext context, Document document, RunLines lines)
     {
         _ = document;
-        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, perimeterLines, roomLines);
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
         List<Chain> chains = PrepareChains(context, requests, facts, candidates: false);
         PlanGridRemoval.Result removal = PlanGridRemoval.Run([.. chains.Select(static chain => chain.Prepared)], TextLayoutPreparation<ElementId>.Forecast, PrepareTrial,
             message => DimLineJournal.LogStageMessage(DimLineStyles.Planning, message));
@@ -122,15 +120,16 @@ internal static class DimensionPlan
                 ReferenceKeys = [.. removal.References[i].Select(k => requests[i].References.Faces[k].StableKey)],
             })];
             Dictionary<int, DimLine> retained = context.Scoring.RefreshCrowding(remaining).ToDictionary(static line => line.TraceId);
-            roomLines = [.. roomLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
-            perimeterLines = [.. perimeterLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
+            lines = new RunLines(
+                [.. lines.Rooms.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)],
+                [.. lines.Perimeter.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)]);
             int[] all = [.. Enumerable.Range(0, chains.Count)];
-            chains = PrepareChains(context, perimeterLines, roomLines, candidates: false);
+            chains = PrepareChains(context, lines, candidates: false);
             layouts = removal.Layouts;
             simulator = new PlanEvaluation([.. chains.Select(static chain => chain.Prepared)], TextLayoutPreparation<ElementId>.Forecast) { CaptureLayout = true };
             key = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
         }
-        return (roomLines, perimeterLines, chains, removal, simulator, key, layouts);
+        return (lines, chains, removal, simulator, key, layouts);
 
         PlanEvaluation.Chain? PrepareTrial(int chain, int[] references, IReadOnlyList<PlanEvaluation.Chain> current)
         {
@@ -147,9 +146,9 @@ internal static class DimensionPlan
         }
     }
 
-    private static List<Chain> PrepareChains(DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, bool candidates)
+    private static List<Chain> PrepareChains(DimensionRunContext context, RunLines lines, bool candidates)
     {
-        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, perimeterLines, roomLines);
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
         return PrepareChains(context, requests, facts, candidates);
     }
 
@@ -198,10 +197,10 @@ internal static class DimensionPlan
         return (key, simulator.LayoutEvaluations);
     }
 
-    private static (PlanKey Key, int Labels, ConflictReport Conflicts, ChainFact[] Facts, int FullLayouts, (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout) ForecastFixed(Document document, DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, IReadOnlyList<PlanEvaluation.Chain> depthBaseline)
+    private static (PlanKey Key, int Labels, ConflictReport Conflicts, ChainFact[] Facts, int FullLayouts, (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout) ForecastFixed(Document document, DimensionRunContext context, RunLines lines, IReadOnlyList<PlanEvaluation.Chain> depthBaseline)
     {
         _ = document;
-        List<Chain> chains = PrepareChains(context, perimeterLines, roomLines, candidates: false);
+        List<Chain> chains = PrepareChains(context, lines, candidates: false);
         int[] order = DimensionAnalysis.PlacementOrder([.. chains.Select(static chain => chain.Prepared.Fact)]);
         chains = [.. order.Select(index => chains[index])];
         var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), TextLayoutPreparation<ElementId>.Forecast, depthBaseline, context.Scoring.TraceIds) { CaptureLayout = true };
@@ -210,9 +209,9 @@ internal static class DimensionPlan
         return (key, simulator.LastLabels, simulator.LastConflicts, [.. chains.Select(static chain => chain.Prepared.Fact)], simulator.LayoutEvaluations, simulator.LastLayout);
     }
 
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeFinalCollinear(DimensionRunContext context, List<DimLine> roomLines, List<DimLine> perimeterLines, ChainFact[] required, IReadOnlyList<PlanWallAxes.Axis> clearance)
+    private static RunLines MergeFinalCollinear(DimensionRunContext context, RunLines input, ChainFact[] required, IReadOnlyList<PlanWallAxes.Axis> clearance)
     {
-        List<DimLine> lines = [.. perimeterLines, .. roomLines];
+        List<DimLine> lines = input.PerimeterFirst;
         int accepted = 0;
         var rejected = new SortedDictionary<string, int>(StringComparer.Ordinal);
         bool changed;
@@ -313,7 +312,7 @@ internal static class DimensionPlan
         } while (changed);
 
         DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"Final collinear: accepted {accepted}; skipped {string.Join(", ", rejected.Select(static pair => pair.Key + " " + pair.Value))}");
-        return ([.. lines.Where(static line => !line.IsPerimeter)], [.. lines.Where(static line => line.IsPerimeter)]);
+        return new RunLines([.. lines.Where(static line => !line.IsPerimeter)], [.. lines.Where(static line => line.IsPerimeter)]);
 
         void Reject(string reason) => rejected[reason] = rejected.TryGetValue(reason, out int count) ? count + 1 : 1;
 
@@ -342,9 +341,9 @@ internal static class DimensionPlan
         bool DescendsFrom(int child, int parent) => child == parent || (traceIds.TryGetParents(child, out int[] ancestors) && ancestors.Any(ancestor => DescendsFrom(ancestor, parent)));
     }
 
-    private static void WarnNewNeighbourFaces(DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines, ChainFact[] original)
+    private static void WarnNewNeighbourFaces(DimensionRunContext context, RunLines lines, ChainFact[] original)
     {
-        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, perimeterLines, roomLines);
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
         var before = original.ToDictionary(static fact => fact.TraceId);
         for (int i = 0; i < facts.Length; i++)
         {
@@ -362,6 +361,9 @@ internal static class DimensionPlan
             }
         }
     }
+
+    private static RunLines ApplyAxisShifts(RunLines lines, Dictionary<int, double> moved, DimLineContext scoring)
+        => new(ApplyAxisShifts(lines.Rooms, moved, scoring), ApplyAxisShifts(lines.Perimeter, moved, scoring));
 
     private static List<DimLine> ApplyAxisShifts(List<DimLine> lines, Dictionary<int, double> moved, DimLineContext scoring) =>
         [.. lines.Select(line => moved.TryGetValue(line.TraceId, out double shiftMm)
@@ -422,9 +424,7 @@ internal static class DimensionPlan
                     fineMoved[neighbor.Line.TraceId] = shiftMm;
                     plan.Context.FineMovedAxes[neighbor.Line.TraceId] = shiftMm;
                     blockedBefore = blockedAfter;
-                    List<DimLine> shiftedRooms = ApplyAxisShifts(plan.RoomLines, fineMoved, plan.Context.Scoring);
-                    List<DimLine> shiftedPerimeter = ApplyAxisShifts(plan.PerimeterLines, fineMoved, plan.Context.Scoring);
-                    currentChains = PrepareChains(plan.Context, shiftedPerimeter, shiftedRooms, candidates: false);
+                    currentChains = PrepareChains(plan.Context, ApplyAxisShifts(plan.Lines, fineMoved, plan.Context.Scoring), candidates: false);
                     currentEval = new PlanEvaluation([.. currentChains.Select(static c => c.Prepared)], TextLayoutPreparation<ElementId>.Forecast) { CaptureLayout = true };
                     currentKey = currentEval.EvaluatePlan(all, new int[currentChains.Count], layout: true);
                     layouts += currentEval.LayoutEvaluations;
@@ -436,9 +436,7 @@ internal static class DimensionPlan
 
         if (fineMoved.Count > 0)
         {
-            List<DimLine> shiftedRooms = ApplyAxisShifts(plan.RoomLines, fineMoved, plan.Context.Scoring);
-            List<DimLine> shiftedPerimeter = ApplyAxisShifts(plan.PerimeterLines, fineMoved, plan.Context.Scoring);
-            currentChains = PrepareChains(plan.Context, shiftedPerimeter, shiftedRooms, candidates: true);
+            currentChains = PrepareChains(plan.Context, ApplyAxisShifts(plan.Lines, fineMoved, plan.Context.Scoring), candidates: true);
             currentEval = new PlanEvaluation([.. currentChains.Select(static c => c.Prepared)], TextLayoutPreparation<ElementId>.Forecast) { CaptureLayout = true };
             currentKey = currentEval.EvaluatePlan(all, new int[currentChains.Count], layout: true);
             layouts += currentEval.LayoutEvaluations;

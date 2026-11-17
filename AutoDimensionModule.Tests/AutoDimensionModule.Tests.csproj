@@ -61,6 +61,7 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionCopyTextLayout.cs" Link="Services\DimensionCopyTextLayout.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionCopyDuplicateDetector.cs" Link="Services\DimensionCopyDuplicateDetector.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomOutline.cs" Link="Models\RoomOutline.cs" />
+        <Compile Include="..\AutoDimensionModule\Models\RunLines.cs" Link="Models\RunLines.cs" />
         <Compile Include="..\RevitUtils\Helpers\ElementIdHelper.cs" Link="RevitUtils\ElementIdHelper.cs" />
         <Compile Include="..\RevitUtils\Helpers\CanonicalLineBuilder.cs" Link="RevitUtils\CanonicalLineBuilder.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionLineIds.cs" Link="Services\DimensionLineIds.cs" />

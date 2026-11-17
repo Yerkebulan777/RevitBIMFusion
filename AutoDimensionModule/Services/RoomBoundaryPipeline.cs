@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Services;
 internal static class RoomBoundaryPipeline
 {
     /// <summary>Room and perimeter lines through the room stages (04–09), scored.</summary>
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) BuildBoundaryLines(
+    public static RunLines BuildBoundaryLines(
         ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
     {
         if (!settings.RoomsEnabled)
@@ -16,21 +16,23 @@ internal static class RoomBoundaryPipeline
             RoomBoundaryCollector.PrepareRoomGeometry(view, hosts, context);
         }
 
-        (List<DimLine> lines, List<DimLine> perimeter) = settings.RoomsEnabled
+        RunLines collected = settings.RoomsEnabled
             ? DimensionRunProfile.MeasureDuration(
                 "Room bounds",
                 () => RoomBoundaryCollector.CollectBoundaryLines(
                     RoomBoundaryCollector.GetRoomsOnLevel(view), view, hosts,
                     [.. settings.GetStepsInGroup(StageGroup.Room)], [.. perimeterLines], context))
-            : ([], [.. perimeterLines]);
+            : new RunLines([], [.. perimeterLines]);
 
-        return (Score(lines, context), Score(perimeter, context));
+        return new RunLines(Score(collected.Rooms, context), Score(collected.Perimeter, context));
     }
 
     /// <summary>Plan stages after duplicate selection (Extend on room lines, then CrossMerge), then Id attachment; returns scored lines.</summary>
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeAcrossPlan(
-        PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, List<DimLine> lines, List<DimLine> perimeter, DimLineContext context)
+    public static RunLines MergeAcrossPlan(
+        PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, RunLines input, DimLineContext context)
     {
+        List<DimLine> lines = input.Rooms;
+        List<DimLine> perimeter = input.Perimeter;
         foreach (DimStepState step in settings.GetStepsInGroup(StageGroup.Plan))
         {
             if (!step.Enabled)
@@ -56,7 +58,7 @@ internal static class RoomBoundaryPipeline
             "Faces to lines",
             () => RoomLineDimensionIdCollector.AttachNearbyElementIds(lines, hosts));
         LogBoundIdsChangedByAttach(lines, roomLines);
-        return (Score(roomLines, context), Score(perimeter, context));
+        return new RunLines(Score(roomLines, context), Score(perimeter, context));
     }
 
     // Attach re-filters the ids of perpendicular-only lines, but EnsureScored keeps their Score. ResolveBoundarySources has already filtered them, so the expected count is 0; a nonzero count means stage 13 reads stale scores.

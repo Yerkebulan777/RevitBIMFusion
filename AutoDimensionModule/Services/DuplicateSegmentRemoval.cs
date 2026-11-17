@@ -10,9 +10,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class DuplicateSegmentRemoval
 {
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter) RemoveDuplicateSegments(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    internal static RunLines RemoveDuplicateSegments(DimensionRunContext context, RunLines lines)
     {
-        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, perimeterLines, roomLines);
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
         var measurements = new RetainedLineScoreCache();
         var quality = new RetainedPlanQualityCache();
         var qualityTime = new System.Diagnostics.Stopwatch();
@@ -76,7 +76,7 @@ internal static class DuplicateSegmentRemoval
             throw new InvalidOperationException($"Удаление дублей граней потеряло измерение {audit.Lost[0]}. Изменения вида отменены.");
         }
 
-        return (rooms, perimeter);
+        return new RunLines(rooms, perimeter);
 
         IEnumerable<PlanLineDimensioner.PickedFace> FacesOf(ReferenceLedger.LedgerPiece piece)
             => piece.References.Select(index => requests[piece.Chain].References.Faces[index]);
@@ -131,11 +131,11 @@ internal static class DuplicateSegmentRemoval
         return any;
     }
 
-    internal static int RemoveShortAuxiliaryReferences(DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines)
+    internal static int RemoveShortAuxiliaryReferences(DimensionRunContext context, RunLines runLines)
     {
         int totalRemoved = 0;
-        ProcessLines(perimeterLines);
-        ProcessLines(roomLines);
+        ProcessLines(runLines.Perimeter);
+        ProcessLines(runLines.Rooms);
         return totalRemoved;
 
         void ProcessLines(List<DimLine> lines)

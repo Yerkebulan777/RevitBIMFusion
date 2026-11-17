@@ -19,10 +19,9 @@ internal static class DuplicateLineSelection
         DimLineContext Context);
 
     /// <summary>Prepares references, removes duplicate room lines when <paramref name="filterEnabled"/>, recalculates winners, logs and takes the stage snapshot.</summary>
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter) Select(
+    internal static RunLines Select(
         View view,
-        List<DimLine> rooms,
-        List<DimLine> perimeter,
+        RunLines input,
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts,
         PlanViewRun run,
@@ -30,6 +29,8 @@ internal static class DuplicateLineSelection
         bool filterEnabled,
         DimLineContext context)
     {
+        List<DimLine> rooms = input.Rooms;
+        List<DimLine> perimeter = input.Perimeter;
         // Refresh Crowding and LineCrossings against the combined set entering stage 10; perimeter lines do not enter duplicate selection.
         List<DimLine> scored = context.RefreshCrowding([.. rooms, .. perimeter]);
         List<DimLine> scoredRooms = [.. scored.Take(rooms.Count)];
@@ -60,7 +61,7 @@ internal static class DuplicateLineSelection
             .Where(i => !filterEnabled || selection.Lines[i].Removal is null)
             .Select(i => lines[i])];
         DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, survivingRooms, scoredPerimeter);
-        return (survivingRooms, scoredPerimeter);
+        return new RunLines(survivingRooms, scoredPerimeter);
     }
 
     private static (DimLine[] Lines, List<DimLine> Perimeter) RescoreWinnersAndCrowding(DimLine[] lines, List<DimLine> perimeter, RescoreInput input)
@@ -104,17 +105,16 @@ internal static class DuplicateLineSelection
     }
 
     /// <summary>Fills <paramref name="faces"/> for lines created after stage 10 (merged lines); removes and logs nothing.</summary>
-    internal static (List<DimLine> Rooms, List<DimLine> Perimeter) PrepareReferences(
+    internal static RunLines PrepareReferences(
         View view,
-        List<DimLine> rooms,
-        List<DimLine> perimeter,
+        RunLines input,
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts,
         PlanViewRun run,
         FaceTable faces)
     {
-        DimensionReferenceSelection.Batch selection = Evaluate(view, rooms, perimeter, cache, hosts, run, faces, filterEnabled: false, selectDuplicates: false);
-        return (selection.Rooms, selection.Perimeter);
+        DimensionReferenceSelection.Batch selection = Evaluate(view, input.Rooms, input.Perimeter, cache, hosts, run, faces, filterEnabled: false, selectDuplicates: false);
+        return new RunLines(selection.Rooms, selection.Perimeter);
     }
 
     private static DimensionReferenceSelection.Batch Evaluate(

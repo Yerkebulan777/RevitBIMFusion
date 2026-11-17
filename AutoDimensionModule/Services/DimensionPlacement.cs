@@ -20,12 +20,12 @@ internal sealed record DimensionPlacementResult(
 
 internal static class DimensionPlacement
 {
-    internal static DimensionPlacementResult CreateDimensionsInOrder(ViewPlan view, DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    internal static DimensionPlacementResult CreateDimensionsInOrder(ViewPlan view, DimensionRunContext context, RunLines lines)
     {
         DimensionTextLayoutSession textLayout = context.TextLayout;
         PlanViewRun run = context.Run;
         DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (FacePickMm), ends=both ends, ledger=given to another chain");
-        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, perimeterLines, roomLines);
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
         ChainFact[] expected = [.. facts.Select((fact, i) => fact with { TraceId = requests[i].Source.TraceId }).Where(static fact => fact.Witnesses.Count >= 2)];
 
         var created = new List<(DimLine Source, Dimension Dimension)>();
