@@ -13,9 +13,8 @@ namespace AutoDimensionModule.Tests;
 public sealed class WallBetweenScoreTests
 {
     [Theory]
-    [InlineData(1000, 0.5)]
-    [InlineData(2000, 0)]
-    [InlineData(4000, -1)]
+    [InlineData(2000, 1)]
+    [InlineData(4000, 0)]
     public void WallBetweenPenalizesButDoesNotForbidMerge(int overlapMm, double penalty)
     {
         using var pairMin = new PairMinScoreScope();
@@ -39,19 +38,23 @@ public sealed class WallBetweenScoreTests
         {
             DimensionThresholds.MergePairMinScore = 6.25;
             DimLineJournal.Lines.Clear();
-            PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
+            PlanWallAxes.Axis[] walls =
+            [
+                new(new XYZ(0, Mm(400), 0), XYZ.BasisX, Mm(overlapMm), 0, 100),
+                new(new XYZ(0, Mm(600), 0), XYZ.BasisX, Mm(overlapMm), 0, 101),
+            ];
             var references = new DimensionReferenceCounter
             {
                 PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1),
                 Faces = _ => [new([new XYZ(12, 7, 4)], 42, WitnessHost.Crossing)],
             };
 
-            int count = RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, [wall])).Count;
+            int count = RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, walls)).Count;
             Assert.True(expectedCount == count, string.Join("\n", DimLineJournal.Lines));
             if (expectedCount == 2)
             {
                 Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + WallBetween=-1")
-                    && text.Contains("WallBetween(ids 100, covered 4000/4000 mm of the shorter)"));
+                    && text.Contains("WallBetween(ids 100,101, count 2)"));
             }
         }
         finally
@@ -69,7 +72,7 @@ public sealed class WallBetweenScoreTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
         string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Factors"));
-        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "Unique=", "Overlap=", "Shift=", "mass=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
+        foreach (string label in new[] { "gap=", "own=", "meanDens=", "clash=", "Rooms=", "prop=", "EndGap=", "Overlap=", "Shift=", "mass=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
         {
             Assert.Contains(label, legend);
         }
@@ -91,7 +94,7 @@ public sealed class WallBetweenScoreTests
         {
             second = second with { ShiftNormal = XYZ.BasisY.Negate(), PerpOffset = -second.PerpOffset };
         }
-        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(1500), 0, 100);
+        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(3000), 0, 100);
         if (vertical)
         {
             first = first with { Direction = XYZ.BasisY, ShiftNormal = XYZ.BasisX };
@@ -101,12 +104,12 @@ public sealed class WallBetweenScoreTests
         DimLineJournal.Lines.Clear();
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
         RoomLineMerger.MergeAcrossRooms(reverse ? [second, first] : [first, second], Context(references, [wall]));
-        Assert.True(LogsWallBetween(-1), string.Join("\n", DimLineJournal.Lines));
+        Assert.True(LogsWallBetween(0), string.Join("\n", DimLineJournal.Lines));
     }
 
     [Theory]
-    [InlineData(600, 0.25)]
-    [InlineData(1100, 0)]
+    [InlineData(2000, 1)]
+    [InlineData(3100, 0)]
     public void CoverageUsesUnion(int secondLength, double expected)
     {
         PlanWallAxes.Axis[] walls =

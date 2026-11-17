@@ -957,17 +957,160 @@ internal static partial class LabelBatchLayout
         return false;
     }
 
+    private readonly record struct LowerRowAnchor(int Index, LabelCandidate Anchor, double Shift, double DefaultDist, double ProbeDist, int MaxRow);
+
+    private readonly record struct DeferredLowerRowAnchor(int ProbeRow, int ProbeSide, LowerRowAnchor Match);
+
+    private sealed class ColumnProbeState(Batch batch, int labelIndex)
+    {
+        private readonly Batch _batch = batch;
+        private readonly int _labelIndex = labelIndex;
+        private readonly Dictionary<(int Index, int Side), int> _maxTriedRow = [];
+        private readonly List<DeferredLowerRowAnchor> _deferred = [];
+        private int _prevRow;
+        private int _prevSide;
+
+        internal bool ShouldFlush(LabelCandidate candidate)
+        {
+            if (_prevRow == 0)
+            {
+                return false;
+            }
+
+            // Flush Row 1 deferred non-overlapping anchors only after both Side +1 and Side -1 of Row 1 are tried.
+            return _prevRow == 1 ? candidate.Row != 1 : candidate.Row != _prevRow || candidate.Side != _prevSide;
+        }
+
+        internal void TrackCandidate(LabelCandidate candidate)
+        {
+            _prevRow = candidate.Row;
+            _prevSide = candidate.Side;
+        }
+
+        internal List<LowerRowAnchor> FindPriorityAnchors(LabelCandidate probe)
+        {
+            LayoutLabel label = _batch.Labels[_labelIndex];
+            int chainId = label.ChainId;
+            double maxDist = LabelLayoutConfig.StackMaxAlongDistance(label.Height) + LabelLayoutConfig.GeometryTolerance;
+            var matches = new List<LowerRowAnchor>();
+            for (int j = 0; j < _batch.Labels.Count; j++)
+            {
+                if (j == _labelIndex || _batch.Labels[j].ChainId != chainId)
+                {
+                    continue;
+                }
+
+                if (_batch.Placements[j] is not { } anchor || anchor.Row >= probe.Row)
+                {
+                    continue;
+                }
+
+                if (anchor.Row == 0 && Math.Abs(anchor.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
+                {
+                    continue;
+                }
+
+                if (anchor.Row > 0 && anchor.Side != probe.Side)
+                {
+                    continue;
+                }
+
+                double probeDist = Math.Abs((anchor.Position - probe.Position).Dot(label.Along));
+                if (probeDist > maxDist)
+                {
+                    continue;
+                }
+
+                double shift = (anchor.Position - label.DefaultPosition).Dot(label.Along);
+                if (anchor.Row == 0 && Math.Abs(shift) <= LabelLayoutConfig.GeometryTolerance)
+                {
+                    continue;
+                }
+
+                bool overlapsProbe = probeDist < (label.Width * 0.5) + anchor.Frame.HalfWidth - LabelLayoutConfig.GeometryTolerance;
+                bool closerThanProbe = Math.Abs(shift) <= Math.Abs(probe.AlongShift) + LabelLayoutConfig.GeometryTolerance;
+                bool overlapsAdjacentStep1 = probe.Step == 1 && overlapsProbe && anchor.Row == probe.Row - 1;
+                bool isPriority = closerThanProbe || overlapsAdjacentStep1;
+                int maxRow = overlapsAdjacentStep1 ? LabelLayoutConfig.MaxRows : probe.Row;
+                if (_maxTriedRow.TryGetValue((j, probe.Side), out int triedRow) && triedRow >= maxRow)
+                {
+                    continue;
+                }
+
+                var match = new LowerRowAnchor(j, anchor, shift, Math.Abs(shift), probeDist, maxRow);
+                if (isPriority)
+                {
+                    matches.Add(match);
+                }
+                else
+                {
+                    _deferred.Add(new DeferredLowerRowAnchor(probe.Row, probe.Side, match));
+                }
+            }
+
+            matches.Sort(CompareLowerRowAnchors);
+            return matches;
+        }
+
+        internal DeferredLowerRowAnchor[] DrainDeferredAnchors()
+        {
+            if (_deferred.Count == 0)
+            {
+                return [];
+            }
+
+            _deferred.Sort(static (left, right) =>
+            {
+                int side = right.ProbeSide.CompareTo(left.ProbeSide);
+                if (side != 0)
+                {
+                    return side;
+                }
+
+                int anchor = CompareLowerRowAnchors(left.Match, right.Match);
+                return anchor != 0 ? anchor : left.ProbeRow.CompareTo(right.ProbeRow);
+            });
+            DeferredLowerRowAnchor[] drained = [.. _deferred];
+            _deferred.Clear();
+            return drained;
+        }
+
+        internal (LabelCandidate TargetAnchor, int StartRow)? PrepareTarget(int probeRow, int probeSide, LowerRowAnchor match)
+        {
+            if (_maxTriedRow.TryGetValue((match.Index, probeSide), out int prevMaxRow) && prevMaxRow >= match.MaxRow)
+            {
+                return null;
+            }
+
+            int startRow = Math.Max(probeRow, match.Anchor.Row + 1);
+            if (prevMaxRow > 0)
+            {
+                startRow = Math.Max(startRow, prevMaxRow + 1);
+            }
+
+            _maxTriedRow[(match.Index, probeSide)] = Math.Max(prevMaxRow, match.MaxRow);
+            int targetSide = match.Anchor.Row == 0 ? probeSide : match.Anchor.Side;
+            LabelCandidate targetAnchor = match.Anchor with { Side = targetSide, AlongShift = match.Shift };
+            return (targetAnchor, startRow);
+        }
+    }
+
     private static bool PlaceLabel(Batch batch, int i, PlanXyIndex placed)
     {
         LayoutLabel label = batch.Labels[i];
         bool isFit = batch.Roles[i].IsFit;
         bool raisedStarted = false;
         bool swapTried = false;
-        HashSet<(int Index, int Side)>? triedAnchors = null;
+        var probeState = new ColumnProbeState(batch, i);
         IEnumerable<LabelCandidate> own = batch.Candidates[i] ?? LabelCandidates.EnumerateCandidates(label, batch.Roles[i], batch.Created[i]);
 
         foreach (LabelCandidate candidate in own)
         {
+            if (probeState.ShouldFlush(candidate) && FlushDeferredAnchors(batch, i, placed, probeState))
+            {
+                return false;
+            }
+
             if (candidate.Row != 0)
             {
                 if (!raisedStarted)
@@ -988,12 +1131,13 @@ internal static partial class LabelBatchLayout
                     }
                 }
 
-                triedAnchors ??= [];
-                if (TryPlaceNearLowerRowColumn(batch, i, candidate, placed, triedAnchors))
+                if (TryPlacePriorityAnchors(batch, i, placed, probeState, candidate))
                 {
                     return false;
                 }
             }
+
+            probeState.TrackCandidate(candidate);
 
             if (IsWithinAdjacentSegments(batch, i, candidate) && TryAcceptCandidate(batch, i, candidate, placed))
             {
@@ -1002,12 +1146,44 @@ internal static partial class LabelBatchLayout
             }
         }
 
+        if (FlushDeferredAnchors(batch, i, placed, probeState))
+        {
+            return false;
+        }
+
         if (!raisedStarted && TryTransitionToRaised(batch, i, placed, isFit))
         {
             return false;
         }
 
         return !swapTried && (TrySwapColumn(batch, i, placed) || TrySwapNeighbor(batch, i, placed));
+    }
+
+    private static bool FlushDeferredAnchors(Batch batch, int i, PlanXyIndex placed, ColumnProbeState state)
+    {
+        foreach (DeferredLowerRowAnchor item in state.DrainDeferredAnchors())
+        {
+            if (TryPlaceAnchorColumn(batch, i, placed, state, item))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryPlacePriorityAnchors(Batch batch, int i, PlanXyIndex placed, ColumnProbeState state, LabelCandidate probe)
+    {
+        foreach (LowerRowAnchor match in state.FindPriorityAnchors(probe))
+        {
+            var item = new DeferredLowerRowAnchor(probe.Row, probe.Side, match);
+            if (TryPlaceAnchorColumn(batch, i, placed, state, item))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool TryTransitionToRaised(Batch batch, int i, PlanXyIndex placed, bool isFit)
@@ -1063,118 +1239,74 @@ internal static partial class LabelBatchLayout
         return best;
     }
 
-    private static List<(int Index, LabelCandidate Anchor, double Shift)> FindNearLowerRowAnchors(Batch batch, int i, LabelCandidate probe, HashSet<(int Index, int Side)>? triedAnchors = null)
+    private static int CompareLowerRowAnchors(LowerRowAnchor left, LowerRowAnchor right)
     {
-        LayoutLabel label = batch.Labels[i];
-        int chainId = label.ChainId;
-        double maxDist = LabelLayoutConfig.StackMaxAlongDistance(label.Height) + LabelLayoutConfig.GeometryTolerance;
-        var matches = new List<(int Index, LabelCandidate Anchor, double Shift, double DefaultDist, double ProbeDist)>();
-        for (int j = 0; j < batch.Labels.Count; j++)
+        int defaultDist = left.DefaultDist.CompareTo(right.DefaultDist);
+        if (defaultDist != 0)
         {
-            if (j == i || batch.Labels[j].ChainId != chainId || (triedAnchors is not null && triedAnchors.Contains((j, probe.Side))))
-            {
-                continue;
-            }
-
-            if (batch.Placements[j] is not { } anchor || anchor.Row >= probe.Row)
-            {
-                continue;
-            }
-
-            if (anchor.Row == 0 && Math.Abs(anchor.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
-            {
-                continue;
-            }
-
-            if (anchor.Row > 0 && anchor.Side != probe.Side)
-            {
-                continue;
-            }
-
-            double probeDist = Math.Abs((anchor.Position - probe.Position).Dot(label.Along));
-            if (probeDist > maxDist)
-            {
-                continue;
-            }
-
-            double shift = (anchor.Position - label.DefaultPosition).Dot(label.Along);
-            if (anchor.Row > 0 || Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
-            {
-                matches.Add((j, anchor, shift, Math.Abs(shift), probeDist));
-            }
+            return defaultDist;
         }
 
-        matches.Sort((left, right) =>
+        int probeDist = left.ProbeDist.CompareTo(right.ProbeDist);
+        if (probeDist != 0)
         {
-            int defaultDist = left.DefaultDist.CompareTo(right.DefaultDist);
-            if (defaultDist != 0)
-            {
-                return defaultDist;
-            }
+            return probeDist;
+        }
 
-            int probeDist = left.ProbeDist.CompareTo(right.ProbeDist);
-            if (probeDist != 0)
-            {
-                return probeDist;
-            }
-
-            int row = left.Anchor.Row.CompareTo(right.Anchor.Row);
-            return row != 0 ? row : left.Index.CompareTo(right.Index);
-        });
-        return matches.ConvertAll(static m => (m.Index, m.Anchor, m.Shift));
+        int row = left.Anchor.Row.CompareTo(right.Anchor.Row);
+        return row != 0 ? row : left.Index.CompareTo(right.Index);
     }
 
-    private static bool TryPlaceNearLowerRowColumn(Batch batch, int i, LabelCandidate probe, PlanXyIndex placed, HashSet<(int Index, int Side)> triedAnchors)
+    private static bool TryPlaceAnchorColumn(Batch batch, int i, PlanXyIndex placed, ColumnProbeState state, DeferredLowerRowAnchor item)
     {
-        LayoutLabel label = batch.Labels[i];
-        foreach ((int anchorIndex, LabelCandidate anchor, double shift) in FindNearLowerRowAnchors(batch, i, probe, triedAnchors))
+        if (state.PrepareTarget(item.ProbeRow, item.ProbeSide, item.Match) is not { } target)
         {
-            triedAnchors.Add((anchorIndex, probe.Side));
-            int targetSide = anchor.Row == 0 ? probe.Side : anchor.Side;
-            LabelCandidate targetAnchor = anchor with { Side = targetSide, AlongShift = shift };
-            int startRow = Math.Max(probe.Row, anchor.Row + 1);
+            return false;
+        }
 
-            if (Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
+        LayoutLabel label = batch.Labels[i];
+        int anchorIndex = item.Match.Index;
+        double shift = item.Match.Shift;
+        if (Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
+        {
+            for (int row = target.StartRow; row <= item.Match.MaxRow; row++)
             {
-                for (int row = startRow; row <= LabelLayoutConfig.MaxRows; row++)
+                LabelCandidate col = LabelCandidates.CreateColumnCandidate(label, target.TargetAnchor, row, shift);
+                if (TryAcceptCandidate(batch, i, col, placed))
                 {
-                    LabelCandidate col = LabelCandidates.CreateColumnCandidate(label, targetAnchor, row, shift);
-                    if (TryAcceptCandidate(batch, i, col, placed))
-                    {
-                        RecordStackAnchor(batch, anchorIndex, i);
-                        return true;
-                    }
-
-                    if (!IsBlockedByOwnChainText(batch, i, col, placed))
-                    {
-                        break;
-                    }
-                }
-            }
-
-            for (int row = startRow; row <= LabelLayoutConfig.MaxRows; row++)
-            {
-                bool anyOwnBlocked = false;
-                foreach (LabelCandidate hb in LabelCandidates.EnumerateHerringboneCandidates(label, targetAnchor, row, shift).Skip(1))
-                {
-                    if (Math.Abs(hb.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
-                    {
-                        continue;
-                    }
-
-                    if (TryAcceptCandidate(batch, i, hb, placed))
-                    {
-                        RecordStackAnchor(batch, anchorIndex, i);
-                        return true;
-                    }
-
-                    anyOwnBlocked |= IsBlockedByOwnChainText(batch, i, hb, placed);
+                    RecordStackAnchor(batch, anchorIndex, i);
+                    return true;
                 }
 
-                if (!anyOwnBlocked)
+                if (!IsBlockedByOwnChainText(batch, i, col, placed))
                 {
                     break;
                 }
+            }
+        }
+
+        for (int row = target.StartRow; row <= item.Match.MaxRow; row++)
+        {
+            bool anyOwnBlocked = false;
+            foreach (LabelCandidate hb in LabelCandidates.EnumerateHerringboneCandidates(label, target.TargetAnchor, row, shift).Skip(1))
+            {
+                if (Math.Abs(hb.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
+                {
+                    continue;
+                }
+
+                if (TryAcceptCandidate(batch, i, hb, placed))
+                {
+                    RecordStackAnchor(batch, anchorIndex, i);
+                    return true;
+                }
+
+                anyOwnBlocked |= IsBlockedByOwnChainText(batch, i, hb, placed);
+            }
+
+            if (!anyOwnBlocked)
+            {
+                break;
             }
         }
 
@@ -1191,31 +1323,29 @@ internal static partial class LabelBatchLayout
         followers.Add(followerIndex);
     }
 
-    private static IEnumerable<LabelCandidate> EnumerateProbeStackCandidates(Batch batch, int i, LabelCandidate probe, HashSet<(int Index, int Side)> triedAnchors)
+    private static IEnumerable<LabelCandidate> EnumerateAnchorStackCandidates(LayoutLabel label, ColumnProbeState state, DeferredLowerRowAnchor item)
     {
-        LayoutLabel label = batch.Labels[i];
-        foreach ((int anchorIndex, LabelCandidate anchor, double shift) in FindNearLowerRowAnchors(batch, i, probe, triedAnchors))
+        if (state.PrepareTarget(item.ProbeRow, item.ProbeSide, item.Match) is not { } target)
         {
-            triedAnchors.Add((anchorIndex, probe.Side));
-            int targetSide = anchor.Row == 0 ? probe.Side : anchor.Side;
-            LabelCandidate targetAnchor = anchor with { Side = targetSide, AlongShift = shift };
-            int startRow = Math.Max(probe.Row, anchor.Row + 1);
-            if (Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
-            {
-                for (int row = startRow; row <= LabelLayoutConfig.MaxRows; row++)
-                {
-                    yield return LabelCandidates.CreateColumnCandidate(label, targetAnchor, row, shift);
-                }
-            }
+            yield break;
+        }
 
-            for (int row = startRow; row <= LabelLayoutConfig.MaxRows; row++)
+        double shift = item.Match.Shift;
+        if (Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
+        {
+            for (int row = target.StartRow; row <= item.Match.MaxRow; row++)
             {
-                foreach (LabelCandidate hb in LabelCandidates.EnumerateHerringboneCandidates(label, targetAnchor, row, shift).Skip(1))
+                yield return LabelCandidates.CreateColumnCandidate(label, target.TargetAnchor, row, shift);
+            }
+        }
+
+        for (int row = target.StartRow; row <= item.Match.MaxRow; row++)
+        {
+            foreach (LabelCandidate hb in LabelCandidates.EnumerateHerringboneCandidates(label, target.TargetAnchor, row, shift).Skip(1))
+            {
+                if (Math.Abs(hb.AlongShift) > LabelLayoutConfig.GeometryTolerance)
                 {
-                    if (Math.Abs(hb.AlongShift) > LabelLayoutConfig.GeometryTolerance)
-                    {
-                        yield return hb;
-                    }
+                    yield return hb;
                 }
             }
         }
@@ -1251,21 +1381,45 @@ internal static partial class LabelBatchLayout
     {
         LayoutLabel label = batch.Labels[i];
         IEnumerable<LabelCandidate> own = batch.Candidates[i] ?? LabelCandidates.EnumerateCandidates(label, batch.Roles[i], cache ? batch.Created[i] : null);
-        HashSet<(int Index, int Side)>? triedAnchors = null;
+        var probeState = new ColumnProbeState(batch, i);
         foreach (LabelCandidate candidate in own)
         {
-            if (candidate.Row != 0)
+            if (probeState.ShouldFlush(candidate))
             {
-                triedAnchors ??= [];
-                foreach (LabelCandidate stacked in EnumerateProbeStackCandidates(batch, i, candidate, triedAnchors))
+                foreach (DeferredLowerRowAnchor item in probeState.DrainDeferredAnchors())
                 {
-                    yield return (stacked, true);
+                    foreach (LabelCandidate stacked in EnumerateAnchorStackCandidates(label, probeState, item))
+                    {
+                        yield return (stacked, true);
+                    }
                 }
             }
+
+            if (candidate.Row != 0)
+            {
+                foreach (LowerRowAnchor match in probeState.FindPriorityAnchors(candidate))
+                {
+                    var item = new DeferredLowerRowAnchor(candidate.Row, candidate.Side, match);
+                    foreach (LabelCandidate stacked in EnumerateAnchorStackCandidates(label, probeState, item))
+                    {
+                        yield return (stacked, true);
+                    }
+                }
+            }
+
+            probeState.TrackCandidate(candidate);
 
             if (IsWithinAdjacentSegments(batch, i, candidate))
             {
                 yield return (candidate, false);
+            }
+        }
+
+        foreach (DeferredLowerRowAnchor item in probeState.DrainDeferredAnchors())
+        {
+            foreach (LabelCandidate stacked in EnumerateAnchorStackCandidates(label, probeState, item))
+            {
+                yield return (stacked, true);
             }
         }
     }

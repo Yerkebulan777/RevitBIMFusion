@@ -170,79 +170,257 @@ internal static class PlanWallAxes
         return blocking;
     }
 
-    internal readonly record struct WallCoverage(double Score, double CoveredFt, double LengthFt, IReadOnlyList<long> Ids)
+    internal readonly record struct WallCoverage(double Score, int Count, IReadOnlyList<long> Ids)
     {
-        internal string Describe() => "ids " + string.Join(",", Ids)
-            + ", covered " + UnitManager.FootToWholeMm(CoveredFt) + "/" + UnitManager.FootToWholeMm(LengthFt) + " mm of the shorter";
+        internal string Describe() => "ids " + string.Join(",", Ids) + ", count " + Count;
     }
 
     internal static double CalculateWallSeparationScore(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
         => MeasureWallsBetween(first, second, walls).Score;
 
-    // Линейно: 1 без стен, 0 когда стены закрывают половину более короткой линии, -1 когда закрывают её целиком.
-    // Считаются только стены в пределах длины этой линии: стена с тем же смещением в другом месте плана не «между».
+    // Количество видимых стен (параллельных, перпендикулярных или диагональных), полностью разделяющих две линии:
+    // 0 стен -> +1, 1 стена -> 0, 2 и более -> -1. Коллинеарные участки на одной оси объединяются в одну стену.
     internal static WallCoverage MeasureWallsBetween(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
     {
-        double firstLength = first.AlongMax - first.AlongMin;
-        double secondLength = second.AlongMax - second.AlongMin;
-        if (Math.Abs(firstLength - secondLength) > 1e-9)
+        if (walls.Count == 0)
         {
-            return firstLength < secondLength ? MeasureAgainstShorter(first, second, walls) : MeasureAgainstShorter(second, first, walls);
+            return new(1, 0, []);
         }
 
-        // Равные длины: порядок аргументов не должен менять оценку, берём худшую из двух.
-        WallCoverage byFirst = MeasureAgainstShorter(first, second, walls);
-        WallCoverage bySecond = MeasureAgainstShorter(second, first, walls);
-        return bySecond.Score < byFirst.Score ? bySecond : byFirst;
-    }
+        double a0x = (first.Direction.X * first.AlongMin) + (first.ShiftNormal.X * first.PerpOffset);
+        double a0y = (first.Direction.Y * first.AlongMin) + (first.ShiftNormal.Y * first.PerpOffset);
+        double a1x = (first.Direction.X * first.AlongMax) + (first.ShiftNormal.X * first.PerpOffset);
+        double a1y = (first.Direction.Y * first.AlongMax) + (first.ShiftNormal.Y * first.PerpOffset);
+        double b0x = (second.Direction.X * second.AlongMin) + (second.ShiftNormal.X * second.PerpOffset);
+        double b0y = (second.Direction.Y * second.AlongMin) + (second.ShiftNormal.Y * second.PerpOffset);
+        double b1x = (second.Direction.X * second.AlongMax) + (second.ShiftNormal.X * second.PerpOffset);
+        double b1y = (second.Direction.Y * second.AlongMax) + (second.ShiftNormal.Y * second.PerpOffset);
 
-    private static WallCoverage MeasureAgainstShorter(RoomLineCornerJoin.AxisSpan shorter, RoomLineCornerJoin.AxisSpan other, IReadOnlyList<Axis> walls)
-    {
-        List<(Axis Wall, double Min, double Max)> between = [.. EnumerateWallsBetween(shorter, other, walls)
-            .Where(w => OverlapsAlong(shorter, w.Min, w.Max))];
-        double length = shorter.AlongMax - shorter.AlongMin;
-        double covered = CalculateCoveredLength(shorter, between.Select(static w => (w.Min, w.Max)));
-        double score = length > 0 ? Math.Max(-1, Math.Min(1, 1 - 2 * covered / length)) : 1;
-        return new(score, covered, length, [.. between.Select(static w => w.Wall.HostId).Distinct()]);
-    }
+        double boxMinX = Math.Min(Math.Min(a0x, a1x), Math.Min(b0x, b1x));
+        double boxMaxX = Math.Max(Math.Max(a0x, a1x), Math.Max(b0x, b1x));
+        double boxMinY = Math.Min(Math.Min(a0y, a1y), Math.Min(b0y, b1y));
+        double boxMaxY = Math.Max(Math.Max(a0y, a1y), Math.Max(b0y, b1y));
 
-    private static IEnumerable<(Axis Wall, double Min, double Max)> EnumerateWallsBetween(
-        RoomLineCornerJoin.AxisSpan a, RoomLineCornerJoin.AxisSpan b, IReadOnlyList<Axis> walls)
-    {
-        double lo = Math.Min(a.PerpOffset, b.PerpOffset);
-        double hi = Math.Max(a.PerpOffset, b.PerpOffset);
+        const double coverTol = 1e-4;
+        Dictionary<(long AngleKey, long OffsetKey), CollinearWallGroup>? groups = null;
+        HashSet<(long AngleKey, long OffsetKey)>? fullLines = null;
+        List<long>? fullIds = null;
+
         foreach (Axis wall in walls)
         {
-            if (!SegmentMergePredicate.ArePerpendicular(a.ShiftNormal, wall.Direction))
+            if (wall.Length <= coverTol)
             {
                 continue;
             }
 
-            double wallPerp = wall.Start.DotProduct(a.ShiftNormal);
-            if (UnitManager.FootToWholeMm(wallPerp - lo) > 0 && UnitManager.FootToWholeMm(hi - wallPerp) > 0)
+            double dirLen = Math.Sqrt((wall.Direction.X * wall.Direction.X) + (wall.Direction.Y * wall.Direction.Y));
+            if (dirLen <= 1e-9)
             {
-                (double min, double max) = ProjectWallAlongLine(a, wall);
-                yield return (wall, min, max);
+                continue;
+            }
+
+            double dx = wall.Direction.X / dirLen;
+            double dy = wall.Direction.Y / dirLen;
+            double w0x = wall.Start.X;
+            double w0y = wall.Start.Y;
+            double w1x = w0x + (dx * wall.Length);
+            double w1y = w0y + (dy * wall.Length);
+
+            if (Math.Max(w0x, w1x) < boxMinX - coverTol
+                || Math.Min(w0x, w1x) > boxMaxX + coverTol
+                || Math.Max(w0y, w1y) < boxMinY - coverTol
+                || Math.Min(w0y, w1y) > boxMaxY + coverTol)
+            {
+                continue;
+            }
+
+            // Каноническое направление оси стены: одинаковое для соосных участков независимо от порядка концов.
+            if (dx < -1e-9 || (Math.Abs(dx) <= 1e-9 && dy < 0))
+            {
+                dx = -dx;
+                dy = -dy;
+            }
+
+            double nx = -dy;
+            double ny = dx;
+            double lineOffset = (w0x * nx) + (w0y * ny);
+
+            double sa0 = (a0x * nx) + (a0y * ny) - lineOffset;
+            double sa1 = (a1x * nx) + (a1y * ny) - lineOffset;
+            double sb0 = (b0x * nx) + (b0y * ny) - lineOffset;
+            double sb1 = (b1x * nx) + (b1y * ny) - lineOffset;
+
+            double aMin = Math.Min(sa0, sa1);
+            double aMax = Math.Max(sa0, sa1);
+            double bMin = Math.Min(sb0, sb1);
+            double bMax = Math.Max(sb0, sb1);
+
+            bool opposite = (UnitManager.FootToWholeMm(aMin) > 0 && UnitManager.FootToWholeMm(-bMax) > 0)
+                || (UnitManager.FootToWholeMm(-aMax) > 0 && UnitManager.FootToWholeMm(bMin) > 0);
+            if (!opposite)
+            {
+                continue;
+            }
+
+            double ua0 = (a0x * dx) + (a0y * dy);
+            double ua1 = (a1x * dx) + (a1y * dy);
+            double ub0 = (b0x * dx) + (b0y * dy);
+            double ub1 = (b1x * dx) + (b1y * dy);
+
+            double c00 = CrossAlong(ua0, sa0, ub0, sb0);
+            double c01 = CrossAlong(ua0, sa0, ub1, sb1);
+            double c10 = CrossAlong(ua1, sa1, ub0, sb0);
+            double c11 = CrossAlong(ua1, sa1, ub1, sb1);
+            double reqMin = Math.Min(Math.Min(c00, c01), Math.Min(c10, c11));
+            double reqMax = Math.Max(Math.Max(c00, c01), Math.Max(c10, c11));
+
+            double p0 = (w0x * dx) + (w0y * dy);
+            double p1 = (w1x * dx) + (w1y * dy);
+            double segMin = Math.Min(p0, p1);
+            double segMax = Math.Max(p0, p1);
+
+            if (segMax < reqMin - coverTol || segMin > reqMax + coverTol)
+            {
+                continue;
+            }
+
+            long angleKey = (long)Math.Round(Math.Atan2(dy, dx) * 10000.0);
+            long offsetKey = (long)Math.Round(UnitManager.FootToMm(lineOffset));
+            // Склеиваем границу ветвления ±π/2, чтобы вертикальные соосные стены с микронаклоном попадали в одну группу.
+            if (angleKey == -15708)
+            {
+                angleKey = 15708;
+                offsetKey = -offsetKey;
+            }
+
+            (long AngleKey, long OffsetKey) key = (angleKey, offsetKey);
+
+            if (fullLines is not null && fullLines.Contains(key))
+            {
+                continue;
+            }
+
+            if (segMin <= reqMin + coverTol && segMax >= reqMax - coverTol)
+            {
+                fullLines ??= [];
+                fullLines.Add(key);
+                groups?.Remove(key);
+                fullIds ??= [];
+                if (!fullIds.Contains(wall.HostId))
+                {
+                    fullIds.Add(wall.HostId);
+                }
+
+                continue;
+            }
+
+            groups ??= [];
+            if (!groups.TryGetValue(key, out CollinearWallGroup? group))
+            {
+                group = new CollinearWallGroup(reqMin, reqMax);
+                groups[key] = group;
+            }
+
+            group.Segments.Add((segMin, segMax, wall.HostId));
+        }
+
+        int count = fullLines?.Count ?? 0;
+        if (groups is not null)
+        {
+            foreach (KeyValuePair<(long AngleKey, long OffsetKey), CollinearWallGroup> entry in groups)
+            {
+                if (fullLines is not null && fullLines.Contains(entry.Key))
+                {
+                    continue;
+                }
+
+                if (entry.Value.Covers(coverTol, out List<long>? usedIds))
+                {
+                    count++;
+                    fullIds ??= [];
+                    foreach (long id in usedIds)
+                    {
+                        if (!fullIds.Contains(id))
+                        {
+                            fullIds.Add(id);
+                        }
+                    }
+                }
             }
         }
+
+        double score = Math.Max(-1.0, 1.0 - count);
+        return new(score, count, fullIds ?? (IReadOnlyList<long>)[]);
     }
 
-    private static double CalculateCoveredLength(RoomLineCornerJoin.AxisSpan line, IEnumerable<(double Min, double Max)> walls)
+    private static double CrossAlong(double ua, double sa, double ub, double sb)
     {
-        double covered = 0;
-        double reached = line.AlongMin;
-        foreach ((double min, double max) in walls.OrderBy(static w => w.Min))
-        {
-            double start = Math.Max(Math.Max(min, line.AlongMin), reached);
-            double end = Math.Min(max, line.AlongMax);
-            if (end > start)
-            {
-                covered += end - start;
-                reached = end;
-            }
-        }
+        double absA = Math.Abs(sa);
+        double absB = Math.Abs(sb);
+        return ((absB * ua) + (absA * ub)) / (absA + absB);
+    }
 
-        return covered;
+    private sealed class CollinearWallGroup(double reqMin, double reqMax)
+    {
+        internal List<(double Min, double Max, long HostId)> Segments { get; } = [];
+
+        internal bool Covers(double tol, out List<long> usedIds)
+        {
+            usedIds = [];
+            if (Segments.Count < 2)
+            {
+                return false;
+            }
+
+            Segments.Sort(static (left, right) => left.Min.CompareTo(right.Min));
+            double reached = double.NegativeInfinity;
+            bool started = false;
+            foreach ((double min, double max, long hostId) in Segments)
+            {
+                if (!started)
+                {
+                    if (min > reqMin + tol)
+                    {
+                        return false;
+                    }
+
+                    started = true;
+                    reached = max;
+                    if (!usedIds.Contains(hostId))
+                    {
+                        usedIds.Add(hostId);
+                    }
+
+                    if (reached >= reqMax - tol)
+                    {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                if (min > reached + tol)
+                {
+                    return false;
+                }
+
+                if (max > reached)
+                {
+                    reached = max;
+                    if (!usedIds.Contains(hostId))
+                    {
+                        usedIds.Add(hostId);
+                    }
+
+                    if (reached >= reqMax - tol)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return started && reached >= reqMax - tol;
+        }
     }
 
     private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)

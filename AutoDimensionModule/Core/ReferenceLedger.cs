@@ -27,9 +27,17 @@ internal static class ReferenceLedger
                 Witnesses = [.. piece.References.Select(index => original[piece.Chain].Witnesses[index])],
             })];
             PlanVerification.Measurements measurements = PlanVerification.VerifyMeasurements(original, retained, unread: 0);
+            return (retained, FilterExcusedMeasurements(original, measurements, Removed));
+        }
+
+        internal static PlanVerification.Measurements FilterExcusedMeasurements(
+            ChainFact[] original,
+            PlanVerification.Measurements measurements,
+            IEnumerable<(int Chain, int Witness)> removed)
+        {
             // Осознанно потерян только замер между снятой гранью и другой гранью той же цепочки; потери других цепочек в той же точке остаются потерями.
             HashSet<((long, long), (long, long))> excused = [];
-            foreach ((int chain, int witness) in Removed)
+            foreach ((int chain, int witness) in removed)
             {
                 WitnessFact[] witnesses = [.. original[chain].Witnesses];
                 for (int i = 0; i < witnesses.Length; i++)
@@ -43,7 +51,7 @@ internal static class ReferenceLedger
             }
 
             bool Kept(PlanMeasure measure) => !excused.Contains(((measure.HostA, measure.AlongA), (measure.HostB, measure.AlongB)));
-            return (retained, measurements with { Lost = [.. measurements.Lost.Where(Kept)], ExactLost = [.. measurements.ExactLost.Where(Kept)] });
+            return measurements with { Lost = [.. measurements.Lost.Where(Kept)], ExactLost = [.. measurements.ExactLost.Where(Kept)] };
 
             static (long, long) Key(WitnessFact witness) => (witness.HostId, (long)Math.Round(witness.AlongMm));
         }
@@ -137,10 +145,12 @@ internal static class ReferenceLedger
     // Приоритет грани: вес грани, затем счёт линии со счётом грани, затем направление сдвига; при равенстве решает качество результата (U/C/X/D/M).
     internal static SegmentPlan BuildSegments(IReadOnlyList<ChainFact> chains, Func<IReadOnlyList<LedgerPiece>, DimLine?[]> scorePieces, Func<IReadOnlyList<LedgerPiece>, PlanKey?>? evaluateResult = null, Action<string>? log = null, Func<LedgerPiece, bool>? isDiscarded = null)
     {
+        ChainFact[] original = chains as ChainFact[] ?? [.. chains];
         int[][] order = [.. chains.Select(chain => Enumerable.Range(0, chain.Witnesses.Count).OrderBy(i => chain.Witnesses[i].AlongMm).ToArray())];
         int[] start = new int[chains.Count];
         int[] end = [.. order.Select(static indices => indices.Length - 1)];
         var removed = new List<Face>();
+        var keptAsWinner = new HashSet<Face>();
         var blocked = new HashSet<Face>();
         var issues = new List<(int Chain, int Other, string Reason)>();
         int qualityEvaluations = 0;
@@ -183,6 +193,8 @@ internal static class ReferenceLedger
                 {
                     appliedCount++;
                     removed.Add(removal.Loser);
+                    keptAsWinner.Remove(removal.Loser);
+                    keptAsWinner.Add(removal.Winner);
                     log?.Invoke("face " + FormatWitness(chains[removal.Loser.Chain].Witnesses[removal.Loser.Witness]) + " removed from #" + chains[removal.Loser.Chain].TraceId
                         + ", kept on #" + chains[removal.Winner.Chain].TraceId);
                 }
@@ -291,8 +303,55 @@ internal static class ReferenceLedger
                 winners.Add(removal.Winner);
             }
 
-            // После конфликтов у цепочки остаётся 0 граней (линия исчезает) или не меньше 2: одна оставшаяся грань — не размер, средняя грань пропала бы.
-            return [.. applied.Where(removal => end[removal.Loser.Chain] - start[removal.Loser.Chain] + 1 - applied.Count(other => other.Loser.Chain == removal.Loser.Chain) != 1)];
+            // Нельзя удалить цепочку до 1 грани, если эта единственная грань принята как победитель от другой цепочки.
+            while (true)
+            {
+                int cancelIndex = FindProtectedSingleSurvivorRemoval(applied);
+                if (cancelIndex < 0)
+                {
+                    break;
+                }
+
+                applied.RemoveAt(cancelIndex);
+            }
+
+            // Если после снятий у цепочки остаётся ≤ 1 грани, BuildPieces() удаляет всю линию целиком.
+            return applied;
+        }
+
+        int FindProtectedSingleSurvivorRemoval(IReadOnlyList<Removal> appliedForRun)
+        {
+            for (int chain = 0; chain < chains.Count; chain++)
+            {
+                int remaining = end[chain] - start[chain] + 1 - appliedForRun.Count(other => other.Loser.Chain == chain);
+                if (remaining != 1)
+                {
+                    continue;
+                }
+
+                bool hasAppliedStart = appliedForRun.Any(other => other.Loser.Chain == chain && other.FromStart);
+                bool hasAppliedEnd = appliedForRun.Any(other => other.Loser.Chain == chain && !other.FromStart);
+                int lo = start[chain] + (hasAppliedStart ? 1 : 0);
+                int hi = end[chain] - (hasAppliedEnd ? 1 : 0);
+                if (lo != hi)
+                {
+                    continue;
+                }
+
+                Face surviving = new(chain, order[chain][lo]);
+                if (keptAsWinner.Contains(surviving) || appliedForRun.Any(other => other.Winner == surviving))
+                {
+                    for (int i = appliedForRun.Count - 1; i >= 0; i--)
+                    {
+                        if (appliedForRun[i].Loser.Chain == chain)
+                        {
+                            return i;
+                        }
+                    }
+                }
+            }
+
+            return -1;
         }
 
         // Снять можно только крайнюю грань; не крайнюю оставляем как есть.
@@ -377,7 +436,17 @@ internal static class ReferenceLedger
                 qualityEvaluations++;
                 LedgerPiece[] trial = BuildPieces();
                 LedgerPiece[] retained = isDiscarded is null ? trial : [.. trial.Where(piece => !isDiscarded(piece))];
-                return BuildFacts(retained).Any(static fact => fact.Score is null) ? null : evaluateResult!(retained);
+                ChainFact[] retainedFacts = BuildFacts(retained);
+                if (retainedFacts.Any(static fact => fact.Score is null))
+                {
+                    return null;
+                }
+
+                PlanVerification.Measurements audit = SegmentPlan.FilterExcusedMeasurements(
+                    original,
+                    PlanVerification.VerifyMeasurements(original, retainedFacts, unread: 0),
+                    [.. removed.Select(static face => (face.Chain, face.Witness)), (loser.Chain, loser.Witness)]);
+                return audit.MustRollback ? null : evaluateResult!(retained);
             }
             finally
             {

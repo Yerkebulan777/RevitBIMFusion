@@ -348,18 +348,23 @@ public sealed class MergeInsideRoomTests
     }
 
     [Theory]
-    [InlineData(400, "0.2", 1)]
-    [InlineData(1000, "-1", 2)]
-    public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallLengthMm, string score, int expectedCount)
+    [InlineData(1, "0", 1)]
+    [InlineData(2, "-1", 2)]
+    public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallCount, string score, int expectedCount)
     {
-        // Segments here share no faces, so Duplicates = -1; the minimum is one lower to keep the test about WallBetween only.
-        using var pairMin = new PairMinScoreScope(pairMin: 2.0);
+        // Segments here share no faces (Duplicates = -1) and touch end to end (EndGap = +1); the minimum keeps the test about WallBetween only.
+        using var pairMin = new PairMinScoreScope(pairMin: 3.0);
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
-        PlanWallAxes.Axis wall = new(new XYZ(Mm(3000), 0, 0), new XYZ(1, 0, 0), Mm(wallLengthMm), 0, 1);
+        PlanWallAxes.Axis[] walls = wallCount == 1
+            ? [new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(4000), 0, 1)]
+            : [
+                new(new XYZ(0, Mm(50), 0), new XYZ(1, 0, 0), Mm(4000), 0, 1),
+                new(new XYZ(0, Mm(-50), 0), new XYZ(1, 0, 0), Mm(4000), 0, 2),
+              ];
 
         DimLineJournal.Lines.Clear();
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly(wall));
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly(walls));
 
         Assert.Equal(expectedCount, merged.Count);
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
@@ -573,6 +578,21 @@ public sealed class MergeInsideRoomTests
             Weight = BoundaryWeight.Brickwork,
             TraceId = trace,
         };
+    }
+
+    [Theory]
+    [InlineData(2500, 3500, "EndGap=0.43")]
+    [InlineData(1000, 3000, "EndGap=1")]
+    public void EndGapScoresNearestEndsOfParentsInMillimeters(double along0, double along1, string expected)
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        DimLine first = Segment(1, along0: 0, along1: 2000, yMm: 250, normalY: 1);
+        DimLine second = Segment(2, along0: along0, along1: along1, yMm: 250, normalY: 1);
+
+        DimLineJournal.Lines.Clear();
+        RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly([]));
+
+        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" score ") && text.Contains(" + " + expected + " + "));
     }
 
     private static DimLine Segment(int trace, double along0, double along1, double yMm = 0, int normalY = 1)

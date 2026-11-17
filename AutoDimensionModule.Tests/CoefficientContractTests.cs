@@ -134,26 +134,14 @@ public sealed class CoefficientContractTests
     }
 
     [Theory]
-    [InlineData(0, -1)]
-    [InlineData(1, -0.5)]
-    [InlineData(2, 0)]
-    [InlineData(3, 0.5)]
-    [InlineData(4, 1)]
-    public void UniqueShareExcludesBothParentsAndTracksOtherLiveLines(int unique, double expected)
-    {
-        FaceKey[] faces = [new(1, 0, 0, 0), new(2, 0, 0, 0), new(3, 0, 0, 0), new(4, 0, 0, 0)];
-        FaceKey[] left = [faces[0], faces[1]], right = [faces[1], faces[2], faces[3]];
-        FaceKey[] other = faces.Skip(unique).ToArray();
-        var usage = new FaceUsage();
-        usage.Add(left);
-        usage.Add(right);
-        usage.Add(other);
-
-        Assert.Equal(expected, usage.CalculateUniqueShare(faces, left, right));
-        Assert.Equal(expected, usage.CalculateUniqueShare(Enumerable.Reverse(faces).ToArray(), right, left));
-        usage.Remove(other);
-        Assert.Equal(1, usage.CalculateUniqueShare(faces, left, right));
-    }
+    [InlineData(0, 1)]
+    [InlineData(300, 1)]
+    [InlineData(475, 0.5)]
+    [InlineData(650, 0)]
+    [InlineData(1000, -1)]
+    [InlineData(5000, -1)]
+    public void EndGapIsLinearBetweenNearestEndGapBounds(double gapMm, double expected)
+        => Assert.Equal(expected, DimPairScore.EndGapShare(gapMm), 9);
 
     [Theory]
     [InlineData(0, 0, 0)]
@@ -177,17 +165,17 @@ public sealed class CoefficientContractTests
 
 
     [Theory]
-    [InlineData(0, 750, 600, 0.5)]
-    [InlineData(0, 1500, 600, 0)]
-    [InlineData(0, 4000, 600, -1)]
+    [InlineData(0, 750, 600, 1)]
+    [InlineData(0, 1500, 600, 1)]
+    [InlineData(0, 4000, 600, 0)]
     [InlineData(10000, 4000, 600, 1)]
     [InlineData(0, 4000, 0, 1)]
     [InlineData(0, 4000, 1200, 1)]
     [InlineData(0, 4000, -1, 1)]
     [InlineData(0, 4000, 1201, 1)]
     [InlineData(0, 4000, 0.49, 1)]
-    [InlineData(0, 4000, 0.51, -1)]
-    [InlineData(0, 4000, 1199.49, -1)]
+    [InlineData(0, 4000, 0.51, 0)]
+    [InlineData(0, 4000, 1199.49, 0)]
     [InlineData(0, 4000, 1199.51, 1)]
     public void WallBetweenUsesStrictRoundedStripAndIsIndependentOfParentOrderAndRotation(
         double startMm, double lengthMm, double offsetMm, double expected)
@@ -206,8 +194,8 @@ public sealed class CoefficientContractTests
     }
 
     [Theory]
-    [InlineData(600, 1.0 / 3)]
-    [InlineData(1100, 0)]
+    [InlineData(1000, 1)]
+    [InlineData(2600, 0)]
     public void WallBetweenUnionsOverlapsAndDoesNotCountDuplicateWalls(int secondLengthMm, double expected)
     {
         var first = new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 3000 / 304.8, 0);

@@ -9,19 +9,15 @@ public class RoomOffsetTests
 {
     [Theory]
     [InlineData(4.9, 6000, 0)]
-    [InlineData(5, 1600, 0)]
-    [InlineData(5.1, 1500, 0)]
-    [InlineData(5.1, 1501, 50)]
-    [InlineData(10, 4000, 50)]
-    [InlineData(10.1, 3000, 50)]
-    [InlineData(10.1, 3001, 100)]
-    [InlineData(15, 6000, 100)]
-    [InlineData(15.1, 5000, 100)]
-    [InlineData(15.1, 5001, 150)]
+    [InlineData(5, 6000, 0)]
+    [InlineData(5.1, 1499, 0)]
+    [InlineData(5.1, 1500, 75)]
+    [InlineData(10, 3000, 150)]
+    [InlineData(20, 10000, 500)]
     [InlineData(20, int.MaxValue, 0)]
-    public void GapCorrectionTakesHighestTierWhenAreaAndGapBothExceed(double areaM2, int wallGapMm, double expectedMm)
+    public void ExtraShiftIsFivePercentOfGapAboveMinAreaAndGap(double areaM2, int wallGapMm, double expectedMm)
     {
-        Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(areaM2, wallGapMm));
+        Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetExtraMm(areaM2, wallGapMm));
     }
 
     [Theory]
@@ -59,9 +55,9 @@ public class RoomOffsetTests
     [Fact]
     public void OffsetReasonNamesBaseAndNonZeroCorrections()
     {
-        Assert.Equal("(base250)", DimLineLogText.FormatOffsetReason(250, 0, 0, 0));
-        Assert.Equal("(base500+gap150+shape100)", DimLineLogText.FormatOffsetReason(500, 150, 100, 0));
-        Assert.Equal("(base250+gap50-short150)", DimLineLogText.FormatOffsetReason(250, 50, 0, -150));
+        Assert.Equal("(base250)", DimLineLogText.FormatOffsetReason(250, 0, 0));
+        Assert.Equal("(base500+gap150)", DimLineLogText.FormatOffsetReason(500, 150, 0));
+        Assert.Equal("(base250+gap50-short150)", DimLineLogText.FormatOffsetReason(250, 50, -150));
     }
 
     [Fact]

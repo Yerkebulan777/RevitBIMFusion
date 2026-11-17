@@ -22,7 +22,7 @@ public sealed class LedgerSegmentationTests
     [Fact]
     public void EdgeDuplicateShortensTheLoserOnly()
     {
-        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000), Chain(1, 500, 1, 0, 1000)];
+        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000), Chain(1, 500, 1, 0, 500)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
         Assert.Equal([1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
         Assert.Equal([0, 1], plan.Pieces.Single(piece => piece.Chain == 1).References);
@@ -31,21 +31,23 @@ public sealed class LedgerSegmentationTests
     }
 
     [Fact]
-    public void ShorteningStopsBeforeLeavingASingleUniqueFace()
+    public void ShorteningDownToSingleFaceRemovesEntireLine()
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000), Chain(1, 500, 1, 0, 1000, 1500)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
-        Assert.Equal([1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
-        Assert.Equal(1, plan.RemovedFaces);
+        Assert.Equal(1, Assert.Single(plan.Pieces).Chain);
+        Assert.Equal(2, plan.RemovedFaces);
+        Assert.False(plan.Audit(chains).Measurements.MustRollback);
     }
 
     [Fact]
-    public void ThreeFaceChainNeverLeavesASingleFaceAfterBothEdgesLose()
+    public void ThreeFaceChainIsRemovedWhenBothEdgesLoseLeavingOneFace()
     {
         ChainFact[] chains = [Chain(0, 0, 0, 0, 1000, 2000), Chain(1, 500, 1, 0, 2000)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
-        Assert.Equal([0, 1, 2], plan.Pieces.Single(piece => piece.Chain == 0).References);
-        Assert.Equal(0, plan.RemovedFaces);
+        Assert.Equal(1, Assert.Single(plan.Pieces).Chain);
+        Assert.Equal(2, plan.RemovedFaces);
+        Assert.False(plan.Audit(chains).Measurements.MustRollback);
     }
 
     [Fact]
@@ -58,13 +60,77 @@ public sealed class LedgerSegmentationTests
     }
 
     [Fact]
-    public void SharedFaceAtDifferentMeasurementsIsStillOneDuplicate()
+    public void TwoFaceChainLosingOneDuplicateFaceRemovesEntireLine()
     {
-        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 1, 1000, 2000)];
+        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 1, 500, 1000)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
-        Assert.Equal(2, plan.Pieces.Length);
-        Assert.All(plan.Pieces, piece => Assert.Equal([0, 1], piece.References));
-        Assert.Equal(0, plan.RemovedFaces);
+        Assert.Equal(1, Assert.Single(plan.Pieces).Chain);
+        Assert.Equal(1, plan.RemovedFaces);
+        Assert.False(plan.Audit(chains).Measurements.MustRollback);
+    }
+
+    [Fact]
+    public void ThreeFaceChainLosingOppositeEdgesAcrossRoundsRemovesEntireLine()
+    {
+        // Round 1: #0 [0, 1000, 2000] (score 1.0) loses edge 0 to #1 [0, 500] (score 2.0), leaving [1000, 2000].
+        // Round 2: #0 [1000, 2000] loses opposite edge 2000 to #2 [1500, 2000] (score 2.0), leaving 1 face -> deleted.
+        ChainFact[] chains =
+        [
+            Chain(0, 0, 0, 0, 1000, 2000),
+            Chain(1, 500, 1, 0, 500),
+            Chain(2, 1000, 1, 1500, 2000),
+        ];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
+        Assert.Equal([1, 2], plan.Pieces.Select(static piece => piece.Chain).OrderBy(static chain => chain));
+        Assert.Equal(2, plan.RemovedFaces);
+        Assert.False(plan.Audit(chains).Measurements.MustRollback);
+    }
+
+    [Fact]
+    public void TwoFaceChainWinningOneFaceCannotLoseItsOtherFaceInSameRound()
+    {
+        // #1 [1000, 2500] (1.0), #0 [1000, 2000] (2.0), #2 [500, 2000] (3.0): face 1000 must stay on at least one piece.
+        ChainFact[] chains =
+        [
+            Chain(0, 0, 1, 1000, 2000),
+            Chain(1, 500, 0, 1000, 2500),
+            Chain(2, 1000, 2, 500, 2000),
+        ];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
+        Assert.Contains(plan.Pieces, piece => piece.References.Any(index => Math.Abs(chains[piece.Chain].Witnesses[index].AlongMm - 1000) < 1));
+        Assert.False(plan.Audit(chains).Measurements.MustRollback);
+    }
+
+    [Fact]
+    public void TwoFaceChainWinningOneFaceCannotLoseItsOtherFaceInLaterRound()
+    {
+        // Round 1: #0 [1000, 2000, 3000] (2.0) wins 1000 from #1 [1000, 2500] (1.0) and loses 3000 to #3 [2500, 3000] (3.0).
+        // Round 2: #0 [1000, 2000] (drops below avg) must not lose 2000 to #2 [500, 2000, 2200] (3.0), because 1000 was kept as winner from #1.
+        ChainFact[] chains =
+        [
+            Chain(0, 0, 1, 1000, 2000, 3000),
+            Chain(1, 500, 0, 1000, 2500),
+            Chain(2, 1000, 2, 500, 2000, 2200),
+            Chain(3, 1500, 2, 2500, 3000),
+        ];
+        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(
+            chains,
+            pieces => ScorePieces(chains, pieces, (chain, refs, _) => chain == 0 && refs.Length < 3
+                ? new DimLineScore(0.5, 0.5, 1000) { MeanDensity = 0 }
+                : chains[chain].Score));
+        Assert.Contains(plan.Pieces, piece => piece.Chain == 0 && piece.References.Any(index => Math.Abs(chains[0].Witnesses[index].AlongMm - 1000) < 1));
+        Assert.False(plan.Audit(chains).Measurements.MustRollback);
+    }
+
+    [Fact]
+    public void TwoFaceChainTieReachesQualityEvaluationWithoutFalseRollback()
+    {
+        ChainFact[] chains = [Chain(0, 0, 0, 0, 1000), Chain(1, 500, 0, 0, 500)];
+        ReferenceLedger.SegmentPlan plan = BuildSegments(chains, pieces => new PlanKey(pieces.Any(piece => piece.Chain == 0) ? 1 : 0, 0, 0, 0));
+        Assert.Equal(1, Assert.Single(plan.Pieces).Chain);
+        Assert.True(plan.QualityEvaluations > 0);
+        Assert.Empty(plan.Issues);
+        Assert.False(plan.Audit(chains).Measurements.MustRollback);
     }
 
     [Fact]
@@ -162,7 +228,7 @@ public sealed class LedgerSegmentationTests
     [Fact]
     public void ShorteningThatWouldDropTheOtherFacesOfAShortLineIsVetoed()
     {
-        ChainFact[] chains = [Chain(0, 0, 0, 0, 100, 5000), Chain(1, 500, 1, 0, 100)];
+        ChainFact[] chains = [Chain(0, 0, 0, 0, 100, 5000), Chain(1, 500, 1, 0, 60)];
         bool Discard(ReferenceLedger.LedgerPiece piece) => piece.Chain == 0 && piece.References.Length == 2;
         int scoreCalls = 0;
         ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(chains,

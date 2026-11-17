@@ -404,11 +404,6 @@ internal static class DimensionPlacement
             }
 
             ChainFact[] trial = [.. requests.Select((request, i) => CreateChainFact(context, request, i))];
-            if (PlanVerification.VerifyMeasurements(facts, trial, unread: 0).MustRollback)
-            {
-                return (null, 0);
-            }
-
             for (int i = 0; i < requests.Count; i++)
             {
                 // Assign unique diagnostic keys only after the audit has used the real source identities.

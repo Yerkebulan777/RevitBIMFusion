@@ -202,17 +202,54 @@ public class DimLineScoreTests
     public void RoomsShareByPairRooms(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double expected) =>
         Assert.Equal(expected, DimPairScore.RoomsShare(leftHasRoom, rightHasRoom, sharesRoom));
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1000, 1)]
+    [InlineData(5500, 0)]
+    [InlineData(10000, -1)]
+    [InlineData(25000, -1)]
+    public void RoomsShareOfDifferentRoomsFollowsCenterDistance(double distanceMm, double expected) =>
+        Assert.Equal(expected, DimPairScore.RoomsShare(true, true, false, distanceMm), 9);
+
+    private static DimLine LineWithRooms(params RoomRef[] rooms) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 1, 0, rooms);
+
+    private static RoomRef RoomAt(int id, double xMm) => new(new ElementId(id), 10) { Center = new XYZ(UnitManager.MmToFoot(xMm), 0, 0) };
+
+    [Fact]
+    public void RoomCenterDistanceIsMinimumOverRoomPairs()
+    {
+        DimLine left = LineWithRooms(RoomAt(1, 0), RoomAt(2, 8000));
+        DimLine right = LineWithRooms(RoomAt(3, 10000));
+        Assert.Equal(2000, RoomLineMerger.MeasureRoomCenterDistanceMm(left, right));
+    }
+
+    [Fact]
+    public void RoomCenterDistanceIsNullWhenAnyCenterIsMissing()
+    {
+        DimLine left = LineWithRooms(RoomAt(1, 0), new RoomRef(new ElementId(2), 10));
+        DimLine right = LineWithRooms(RoomAt(3, 1000));
+        Assert.Null(RoomLineMerger.MeasureRoomCenterDistanceMm(left, right));
+    }
+
+    [Fact]
+    public void RoomsShareIgnoresCenterDistanceForSharedOrMissingRooms()
+    {
+        Assert.Equal(1, DimPairScore.RoomsShare(true, true, true, 50000));
+        Assert.Equal(0, DimPairScore.RoomsShare(true, false, false, 50000));
+        Assert.Equal(-1, DimPairScore.RoomsShare(false, false, false, 50000));
+    }
+
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
         DimPairScore pair = DimPairScore.Calculate(rooms: 1, shift: 1);
         Assert.Equal(2, pair.Total, 9);
-        Assert.Equal("2 (Rooms=1 + Overlap=0 + Shift=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
+        Assert.Equal("2 (Rooms=1 + Overlap=0 + Shift=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
     }
 
     [Theory]
     [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + stepDens=0 + meanDens=0 + clash=0 + prop=0 + mass=0; rows=0 (not in total) short 0.01")]
-    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Collinearity=3.49 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + Unique=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
+    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Collinearity=3.49 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]
     public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
@@ -310,26 +347,6 @@ public class DimLineScoreTests
     {
         Assert.Equal(0.847213595, DimLineScore.ProportionShare(1.5 * scale, scale), 9);
         Assert.Equal(-0.847213595, DimLineScore.ProportionShare(scale, 1.5 * scale), 9);
-    }
-
-    [Fact]
-    public void FaceUsageIgnoresParentsAndCountsOnlyLiveOtherLines()
-    {
-        FaceKey a = new(1, 0, 0, 0), b = new(2, 1, 0, 0), c = new(3, 2, 0, 0), d = new(4, 3, 0, 0);
-        var usage = new FaceUsage();
-        FaceKey[] head = [a, b], partner = [b], third = [a, c, d];
-        usage.Add(head);
-        usage.Add(partner);
-        usage.Add(third);
-        Assert.Equal(0, usage.CalculateUniqueShare([a, b], head, partner));
-        Assert.Equal(-1, usage.CalculateUniqueShare([a], head, partner));
-        Assert.Equal(0, usage.CalculateUniqueShare([c, new(9, 0, 0, 0)], head, partner));
-        Assert.Equal(1, usage.CalculateUniqueShare([new(9, 0, 0, 0)], head, partner));
-        Assert.Equal(0, usage.CalculateUniqueShare([], head, partner));
-        Assert.Equal(0.5, usage.CalculateUniqueShare([a, b, new(9, 0, 0, 0), new(10, 0, 0, 0)], head, partner));
-        Assert.Equal(-0.5, usage.CalculateUniqueShare([a, c, d, new(9, 0, 0, 0)], head, partner));
-        usage.Remove(third);
-        Assert.Equal(1, usage.CalculateUniqueShare([a, b], head, partner));
     }
 
     [Fact]

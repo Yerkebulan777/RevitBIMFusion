@@ -6,25 +6,23 @@ namespace AutoDimensionModule.Services;
 
 internal static partial class RoomOffsetLineBuilder
 {
-    public static List<DimLine> ApplyOffset(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
+    public static List<DimLine> ApplyOffset(IReadOnlyList<DimLine> lines, DimLineContext context)
     {
         var shifted = new List<DimLine>(lines.Count);
         foreach (DimLine line in lines)
         {
-            DimLine measured = line with { WallAxisGapMm = PlanWallAxes.MeasureShiftDepthMm(line, walls, lines) };
+            DimLine measured = context.WithWallAxisGap(line);
             double baseMm = DimensionThresholds.ResolveRoomOffsetMm(measured.ShiftNormal.X, measured.ShiftNormal.Y);
-            double gapMm = DimensionThresholds.ResolveRoomOffsetGapCorrectionMm(
+            double gapMm = DimensionThresholds.ResolveRoomOffsetExtraMm(
                 UnitManager.FootSqToMeterSq(measured.Rooms.Max(static room => room.IsoperimetricAreaFtSq)), measured.WallAxisGapMm);
-            double shapeMm = measured.Rooms.Max(room => DimensionThresholds.ResolveRoomOffsetShapeCorrectionMm(
-                UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq), measured.WallAxisGapMm, room.ShapeComplexity));
             double shortMm = DimensionThresholds.ResolveRoomOffsetShortLineMm(UnitManager.FootToWholeMm(measured.Length));
             shifted.Add(measured with
             {
-                PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(baseMm + gapMm + shapeMm + shortMm),
-                OffsetWhy = DimLineLogText.FormatOffsetReason(baseMm, gapMm, shapeMm, shortMm),
+                PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(baseMm + gapMm + shortMm),
+                OffsetWhy = DimLineLogText.FormatOffsetReason(baseMm, gapMm, shortMm),
             });
         }
 
-        return [.. shifted.Select(line => line with { WallAxisGapMm = PlanWallAxes.MeasureShiftDepthMm(line, walls, shifted) })];
+        return [.. shifted.Select(context.WithWallAxisGap)];
     }
 }

@@ -132,6 +132,138 @@ public sealed class LabelSegmentBoundaryTests
         LabelLayoutTestKit.AssertClear(result);
     }
 
+    [Fact]
+    public void ShortNextToMediumFitDoesNotJumpOverFitIntoFarEdgeColumn()
+    {
+        // Mirrors 7045050[10..12]: FitMedium(1000) | 200 | 300 | 650 | 80.
+        // 300 prefers Positive toward 650 and 80; 80 slides +293 mm (+1133 mm from 300),
+        // within 3H of 300's +439 mm probe, yet 300 must take its own Row 1 slot above 650 instead of jumping across 650.
+        LayoutLabel[] chain = BuildContiguousChain([1000, 200, 300, 650, 80], widthMm: 439, heightMm: 330);
+        chain[4] = chain[4] with { Width = UnitManager.MmToFoot(293) };
+
+        LabelLayoutResult result = LabelLayoutTestKit.Run(chain);
+
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate threeHundred = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        LabelCandidate sixFifty = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        LabelCandidate eighty = Assert.IsType<LabelCandidate>(result.Placements[4]);
+        Assert.Equal(0, sixFifty.Row);
+        Assert.Equal(0, eighty.Row);
+        Assert.Equal(1, threeHundred.Row);
+        Assert.Equal(UnitManager.MmToFoot(439), threeHundred.AlongShift, 4);
+        LabelLayoutTestKit.AssertClear(result);
+    }
+
+    [Fact]
+    public void BlockedRow1AboveMediumFitPrefersCloserDeferredAnchorOverFarEdge()
+    {
+        // 80(0) | 650(1) | 300(2) | 750(3) | 80(4):
+        // Both 80(0) (-1133 mm) and 80(4) (+1233 mm) stay on Row 0, and 300(2) probes Row 2 (+439 mm then -439 mm)
+        // because Row 1 is blocked. Since anchor.Row (0) < probe.Row - 1 (1), neither enters as a priority anchor;
+        // both enter deferredAnchors (+1233 first, -1133 second), and DrainDeferredAnchors must choose closer 80(0).
+        LayoutLabel[] chain = BuildContiguousChain([80, 650, 300, 750, 80], widthMm: 439, heightMm: 330);
+        chain[0] = chain[0] with { Width = UnitManager.MmToFoot(293) };
+        chain[4] = chain[4] with { Width = UnitManager.MmToFoot(293) };
+        double center2 = chain[2].DefaultPosition.X;
+        LabelQuad blockRow1BothSides = LabelQuad.FromBox(new XyBox(
+            center2 - UnitManager.MmToFoot(2000), -UnitManager.MmToFoot(750),
+            center2 + UnitManager.MmToFoot(2000), UnitManager.MmToFoot(750)));
+        LabelQuad blockRow2Middle = LabelQuad.FromBox(new XyBox(
+            center2 - UnitManager.MmToFoot(900), UnitManager.MmToFoot(700),
+            center2 + UnitManager.MmToFoot(900), UnitManager.MmToFoot(1250)));
+
+        IReadOnlyList<LabelQuad>[] obstacles = [[], [], [blockRow1BothSides, blockRow2Middle], [], []];
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, obstacles);
+
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate leftEdge = Assert.IsType<LabelCandidate>(result.Placements[0]);
+        LabelCandidate rightEdge = Assert.IsType<LabelCandidate>(result.Placements[4]);
+        LabelCandidate threeHundred = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        Assert.Equal(0, leftEdge.Row);
+        Assert.Equal(0, rightEdge.Row);
+        Assert.Equal(2, threeHundred.Row);
+        Assert.Equal(leftEdge.Position.X, threeHundred.Position.X, 6);
+        LabelLayoutTestKit.AssertClear(result);
+    }
+
+    [Fact]
+    public void BlockedRow1OnOwnSideTriesOppositeSideBeforeEscalatingToRow2OverFarAnchor()
+    {
+        // Mirrors 7044985[4..8]: Fit(1153) | 122 | 100 | 1625 | 100.
+        // Crossing line blocks Row 1 Side +1 (+439..+769) near 100(2); 1625(3) shifts +470 (+1333 from 100(2)),
+        // and 100(4) occupies Row 1 above 1625(3). With Side -1 free on Row 1, 100(2) must take Side -1 Row 1
+        // instead of escalating to Row 2 at +1333 mm over 100(4).
+        LayoutLabel[] chain = BuildContiguousChain([1153, 122, 100, 1625, 100], widthMm: 439, heightMm: 330);
+        chain[0] = chain[0] with { Width = UnitManager.MmToFoot(585) };
+        chain[3] = chain[3] with { Width = UnitManager.MmToFoot(585) };
+        double center2 = chain[2].DefaultPosition.X;
+        double center3 = chain[3].DefaultPosition.X;
+        double center4 = chain[4].DefaultPosition.X;
+        LabelQuad blockFit3Center = LabelQuad.FromBox(new XyBox(
+            center3 - UnitManager.MmToFoot(750), -50,
+            center3 + UnitManager.MmToFoot(100), UnitManager.MmToFoot(250)));
+        LabelQuad blockEdge4Outward = LabelQuad.FromBox(new XyBox(
+            center4, -50,
+            center4 + UnitManager.MmToFoot(3000), UnitManager.MmToFoot(250)));
+        LabelQuad blockSide1Near2 = LabelQuad.FromBox(new XyBox(
+            center2 + UnitManager.MmToFoot(200), UnitManager.MmToFoot(200),
+            center2 + UnitManager.MmToFoot(900), UnitManager.MmToFoot(700)));
+
+        IReadOnlyList<LabelQuad>[] obstacles = [[], [], [blockSide1Near2], [blockFit3Center], [blockEdge4Outward]];
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, obstacles);
+
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate fit1625 = Assert.IsType<LabelCandidate>(result.Placements[3]);
+        LabelCandidate edge100 = Assert.IsType<LabelCandidate>(result.Placements[4]);
+        LabelCandidate hundred = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        Assert.Equal(0, fit1625.Row);
+        Assert.True(fit1625.AlongShift > 0);
+        Assert.Equal(1, edge100.Row);
+        Assert.Equal(1, hundred.Row);
+        Assert.Equal(-1, hundred.Side);
+        Assert.Equal(UnitManager.MmToFoot(439), hundred.AlongShift, 4);
+        LabelLayoutTestKit.AssertClear(result);
+    }
+
+    [Fact]
+    public void BlockedRow1EverywherePlacesCloserOnRow2BeforeFarColumn()
+    {
+        // Same 7044985[4..8] layout, with a crossing dimension line at +500 mm (blocking Row 1..2 up to +604 mm)
+        // and its Row 1 text blocking Row 1 up to +830 mm, plus wall blocking Row 1 Side -1 (+).
+        // 100(2) must not jump +1333 mm to Row 2 over 100(4); it takes Row 2 Step 3 (+769 mm).
+        LayoutLabel[] chain = BuildContiguousChain([1153, 122, 100, 1625, 100], widthMm: 439, heightMm: 330);
+        chain[0] = chain[0] with { Width = UnitManager.MmToFoot(585) };
+        chain[3] = chain[3] with { Width = UnitManager.MmToFoot(585) };
+        double center2 = chain[2].DefaultPosition.X;
+        double center3 = chain[3].DefaultPosition.X;
+        double center4 = chain[4].DefaultPosition.X;
+        LabelQuad blockFit3Center = LabelQuad.FromBox(new XyBox(
+            center3 - UnitManager.MmToFoot(750), -50,
+            center3 + UnitManager.MmToFoot(100), UnitManager.MmToFoot(250)));
+        LabelQuad blockEdge4Outward = LabelQuad.FromBox(new XyBox(
+            center4, -50,
+            center4 + UnitManager.MmToFoot(3000), UnitManager.MmToFoot(250)));
+        LabelQuad crossingLine = LabelQuad.FromBox(new XyBox(
+            center2 + UnitManager.MmToFoot(499), UnitManager.MmToFoot(200),
+            center2 + UnitManager.MmToFoot(501), UnitManager.MmToFoot(1200)));
+        LabelQuad crossingRow1Text = LabelQuad.FromBox(new XyBox(
+            center2 + UnitManager.MmToFoot(500), UnitManager.MmToFoot(200),
+            center2 + UnitManager.MmToFoot(830), UnitManager.MmToFoot(650)));
+        LabelQuad wallOppositeSide = LabelQuad.FromBox(new XyBox(
+            center2 + UnitManager.MmToFoot(50), -UnitManager.MmToFoot(700),
+            center2 + UnitManager.MmToFoot(1700), -UnitManager.MmToFoot(200)));
+
+        IReadOnlyList<LabelQuad>[] obstacles = [[], [], [crossingLine, crossingRow1Text, wallOppositeSide], [blockFit3Center], [blockEdge4Outward]];
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, obstacles);
+
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelCandidate hundred = Assert.IsType<LabelCandidate>(result.Placements[2]);
+        Assert.Equal(2, hundred.Row);
+        Assert.Equal(1, hundred.Side);
+        Assert.Equal(UnitManager.MmToFoot(769), hundred.AlongShift, 4);
+        LabelLayoutTestKit.AssertClear(result);
+    }
+
     private static LayoutLabel[] BuildContiguousChain(double[] lengthsMm, double widthMm, double heightMm)
     {
         var chain = new LayoutLabel[lengthsMm.Length];

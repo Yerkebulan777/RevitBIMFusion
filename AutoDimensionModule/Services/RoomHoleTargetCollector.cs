@@ -29,7 +29,8 @@ internal static class RoomHoleTargetCollector
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
             if (element is not Wall wall
-                || wall.Location is not LocationCurve { Curve: Line axis })
+                || wall.Location is not LocationCurve { Curve: Line axis }
+                || !view.IsElementVisibleInView(wall))
             {
                 continue;
             }

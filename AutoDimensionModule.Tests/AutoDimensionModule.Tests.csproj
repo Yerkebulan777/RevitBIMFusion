@@ -95,7 +95,6 @@
         <Compile Include="..\AutoDimensionModule\Core\DimPairScore.cs" Link="Core\DimPairScore.cs" />
         <Compile Include="..\AutoDimensionModule\Core\FaceDuplicateRule.cs" Link="Core\FaceDuplicateRule.cs" />
         <Compile Include="..\AutoDimensionModule\Core\FaceDuplicates.cs" Link="Core\FaceDuplicates.cs" />
-        <Compile Include="..\AutoDimensionModule\Core\FaceUsage.cs" Link="Core\FaceUsage.cs" />
         <Compile Include="..\AutoDimensionModule\Core\SupportUsage.cs" Link="Core\SupportUsage.cs" />
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferenceDensity.cs" Link="Core\DimensionReferenceDensity.cs" />

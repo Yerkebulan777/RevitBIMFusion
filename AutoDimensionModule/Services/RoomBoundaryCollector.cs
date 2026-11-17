@@ -138,7 +138,7 @@ internal static class RoomBoundaryCollector
                     DimensionThresholds.ContourCollinearPerpMm,
                     DimensionThresholds.ContourCollinearPerpMm);
             case DimStep.Offset:
-                return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context.ShiftObstacles);
+                return RoomOffsetLineBuilder.ApplyOffset(lines, state.Context);
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step, "Шаг не из группы комнаты.");
         }
@@ -201,6 +201,7 @@ internal static class RoomBoundaryCollector
             RoomIsoperimetricArea.Calculate(room.Area, room.Perimeter))
         {
             ShapeComplexity = RoomShapeComplexity.From([.. loopBuffers.Select(static loop => loop.Polygon)]),
+            Center = loopBuffers.Count > 0 && loopBuffers[outerIndex].Polygon.Count >= 3 ? PlanarMath.Centroid(loopBuffers[outerIndex].Polygon) : null,
         };
 
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];

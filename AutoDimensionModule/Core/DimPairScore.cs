@@ -8,6 +8,7 @@ internal readonly record struct DimPairScore(
 {
     private const double CollinearityBestPerpGapMm = 150;
     private const double CollinearityMaxPerpGapMm = 1500;
+    private const double BestEndGapMm = 300;
     private const double BestCenterMm = 1000;
     private const double MaxCenterMm = 10000;
 
@@ -19,8 +20,8 @@ internal readonly record struct DimPairScore(
 
     internal string? CommonDetails { get; init; }
 
-    // Как и Common, считает грани: считается сразу после него.
-    internal double Unique { get; init; }
+    // Ближайшие концы линий: +1 при ≤ 300 мм, −1 при зазоре, равном порогу склейки (CollinearGapMm, 1000 мм), линейно между ними.
+    internal double EndGap { get; init; }
 
     internal double WallBetween { get; init; }
 
@@ -32,7 +33,10 @@ internal readonly record struct DimPairScore(
 
     internal double Center { get; init; }
 
-    public double Total => Rooms + Shift + Overlap + Collinearity + Common + WallBetween + Unique + Duplicates + Center;
+    public double Total => Rooms + Shift + Overlap + Collinearity + Common + WallBetween + EndGap + Duplicates + Center;
+
+    internal static double EndGapShare(double endGapMm)
+        => 1 - 2 * DimLineScore.NormalizeRange(endGapMm, BestEndGapMm, Math.Max(DimensionThresholds.CollinearGapMm, BestEndGapMm + 1));
 
     internal static double CommonShare(double facesShare, double supportsShare) => Math.Max(facesShare, supportsShare);
 
@@ -69,10 +73,14 @@ internal readonly record struct DimPairScore(
     internal static DimPairScore Calculate(double rooms, double shift)
         => new(rooms, shift);
 
-    internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom)
+    // Разные помещения у обеих линий: +1 при расстоянии между центрами ≤ 1 м, −1 при ≥ 10 м, линейно между ними.
+    // Расстояние неизвестно (null) — прежние 0,5.
+    internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double? roomCenterDistanceMm = null)
         => !leftHasRoom && !rightHasRoom ? -1
             : !leftHasRoom || !rightHasRoom ? 0
-            : sharesRoom ? 1 : 0.5;
+            : sharesRoom ? 1
+            : roomCenterDistanceMm is double distance ? 1 - 2 * DimLineScore.NormalizeRange(distance, BestCenterMm, MaxCenterMm)
+            : 0.5;
 
     // Доля дублей меньшей линии на шкале -1…1: нет дублей — штраф, все повторены — максимум. Нет граней — нейтрально 0.
     internal static double DuplicatesShare(IReadOnlyList<FaceDuplicates.Placed> left, IReadOnlyList<FaceDuplicates.Placed> right)
@@ -90,7 +98,7 @@ internal readonly record struct DimPairScore(
             + " + Shift=" + DimLineScore.FormatValue(Shift)
             + " + Collinearity=" + DimLineScore.FormatValue(Collinearity)
             + " + Common=" + DimLineScore.FormatValue(Common) + " " + (CommonDetails ?? "faces=0 bonus=0 supports=[] evidence=0")
-            + " + Unique=" + DimLineScore.FormatValue(Unique)
+            + " + EndGap=" + DimLineScore.FormatValue(EndGap)
             + " + WallBetween=" + DimLineScore.FormatValue(WallBetween)
             + " + Duplicates=" + DimLineScore.FormatValue(Duplicates)
             + " + Center=" + DimLineScore.FormatValue(Center);

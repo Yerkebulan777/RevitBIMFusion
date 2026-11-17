@@ -50,18 +50,6 @@ public class RoomShapeComplexityTests
         Assert.Equal(0, RoomShapeComplexity.From([[new(0, 0, 0), new(1, 0, 0), new(2, 0, 0)]]));
     }
 
-    [Theory]
-    [InlineData(5, 1500, 0.25, 0)]
-    [InlineData(5.01, 1499, 0.25, 0)]
-    [InlineData(5.01, 1500, 0.049, 0)]
-    [InlineData(5.01, 1500, 0.05, 100)]
-    [InlineData(5.01, 1501, 0.25, 100)]
-    [InlineData(20, int.MaxValue, 0.25, 0)]
-    public void ShapeCorrectionRequiresAreaGapAndComplexity(double area, int gap, double complexity, double expected)
-    {
-        Assert.Equal(expected, DimensionThresholds.ResolveRoomOffsetShapeCorrectionMm(area, gap, complexity));
-    }
-
     private static XYZ[] Transform(XYZ[] points, double angle, double origin)
         => points.Select(point => new XYZ(origin + point.X * Math.Cos(angle) - point.Y * Math.Sin(angle),
             origin + point.X * Math.Sin(angle) + point.Y * Math.Cos(angle), 0)).ToArray();

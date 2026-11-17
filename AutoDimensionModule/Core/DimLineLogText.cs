@@ -68,17 +68,12 @@ internal static class DimLineLogText
 
     internal static string FormatMillimeters(double mm) => mm.ToString("0", CultureInfo.InvariantCulture);
 
-    internal static string FormatOffsetReason(double baseMm, double gapMm, double shapeMm, double shortMm)
+    internal static string FormatOffsetReason(double baseMm, double gapMm, double shortMm)
     {
         string why = "base" + FormatMillimeters(baseMm);
         if (gapMm != 0)
         {
             why += "+gap" + FormatMillimeters(gapMm);
-        }
-
-        if (shapeMm != 0)
-        {
-            why += "+shape" + FormatMillimeters(shapeMm);
         }
 
         if (shortMm != 0)

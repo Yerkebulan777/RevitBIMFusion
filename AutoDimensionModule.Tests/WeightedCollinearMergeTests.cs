@@ -112,8 +112,8 @@ public sealed class WeightedCollinearMergeTests : IDisposable
 
     [Theory]
     [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, 3.0, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, 3.0, 2)]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, 2.0, 2)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, 4.0, 2)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, 3.0, 2)]
     [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, 2.0, 1)]
     public void MixedWeightZeroShiftAffectsPairScoreThreshold(int leftWeight, int rightWeight, int secondNormal, double pairMinScore, int expectedCount)
     {

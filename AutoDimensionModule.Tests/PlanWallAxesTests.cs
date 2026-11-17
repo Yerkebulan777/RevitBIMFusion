@@ -382,17 +382,18 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void WallBetweenAxisAndMovedLinePenalizesFarFromAxis()
+    public void WallBetweenAxisAndMovedLineCountsOneFullWallAsZero()
     {
-        Assert.Equal(-1.0 / 3, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(600)]), 9);
+        Assert.Equal(0, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [LongParallelWall(600)]), 9);
     }
 
     [Fact]
-    public void WallBetweenIgnoresWallBesideOrWithoutOverlapOrUnmovedLine()
+    public void WallBetweenIgnoresWallBesideOrPartialOrUnmovedLine()
     {
         Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [ParallelWall(-300)]));
         Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(2600, 5000, 1200), [ParallelWall(600)]));
         Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 0), [ParallelWall(0)]));
+        Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 1500, 600)]));
     }
 
     [Fact]
@@ -410,68 +411,99 @@ public class PlanWallAxesTests
     }
 
     [Fact]
-    public void WallBetweenReportsIdsAndCoveredLengthOfTheShorterLine()
+    public void WallBetweenReportsIdsAndCountOfFullSeparatingWalls()
     {
-        PlanWallAxes.WallCoverage coverage = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 600, 600)]);
+        PlanWallAxes.WallCoverage one = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 3000, 600)]);
 
-        Assert.Equal(0.6, coverage.Score, 9);
-        Assert.Equal([7L], coverage.Ids);
-        Assert.Equal(600, UnitManager.FootToWholeMm(coverage.CoveredFt));
-        Assert.Equal(3000, UnitManager.FootToWholeMm(coverage.LengthFt));
-        Assert.Equal("ids 7, covered 600/3000 mm of the shorter", coverage.Describe());
+        Assert.Equal(0, one.Score, 9);
+        Assert.Equal(1, one.Count);
+        Assert.Equal([7L], one.Ids);
+        Assert.Equal("ids 7, count 1", one.Describe());
+
+        PlanWallAxes.WallCoverage two = PlanWallAxes.MeasureWallsBetween(
+            Span(0, 3000, 0),
+            Span(0, 3000, 1200),
+            [Wall(0, 3000, 400), Wall(-500, 4000, 800) with { HostId = 8 }]);
+
+        Assert.Equal(-1, two.Score, 9);
+        Assert.Equal(2, two.Count);
+        Assert.Equal([7L, 8L], two.Ids);
     }
 
     [Fact]
-    public void WallBetweenWithoutOverlapHasNoIdsAndNoCoverage()
+    public void WallBetweenWithoutFullSeparationHasNoIdsAndZeroCount()
     {
-        PlanWallAxes.WallCoverage coverage = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(5000, 600, 600)]);
+        PlanWallAxes.WallCoverage outside = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(5000, 600, 600)]);
+        Assert.Equal(1, outside.Score);
+        Assert.Empty(outside.Ids);
+        Assert.Equal(0, outside.Count);
 
-        Assert.Equal(1, coverage.Score);
-        Assert.Empty(coverage.Ids);
-        Assert.Equal(0, coverage.CoveredFt);
+        PlanWallAxes.WallCoverage partial = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, 2900, 600)]);
+        Assert.Equal(1, partial.Score);
+        Assert.Empty(partial.Ids);
+        Assert.Equal(0, partial.Count);
     }
 
     [Fact]
-    public void WallBetweenClampsWallExtendingBeyondTheLineEnds()
+    public void WallBetweenClampsCountAtTwoWalls()
     {
-        PlanWallAxes.WallCoverage coverage = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(-1000, 8000, 600)]);
+        PlanWallAxes.WallCoverage three = PlanWallAxes.MeasureWallsBetween(
+            Span(0, 3000, 0),
+            Span(0, 3000, 1200),
+            [Wall(0, 3000, 300), Wall(0, 3000, 600) with { HostId = 8 }, Wall(0, 3000, 900) with { HostId = 9 }]);
 
-        Assert.Equal(-1, coverage.Score);
-        Assert.Equal(3000, UnitManager.FootToWholeMm(coverage.CoveredFt));
+        Assert.Equal(-1, three.Score);
+        Assert.Equal(3, three.Count);
     }
 
     [Fact]
-    public void WallBetweenSumsWallsOnBothSidesAndAtDifferentOffsets()
+    public void WallBetweenSupportsPerpendicularAndDiagonalWalls()
     {
-        PlanWallAxes.Axis[] bothSides = [Wall(0, 600, 600), Wall(2400, 600, 600) with { HostId = 8 }];
-        PlanWallAxes.WallCoverage sides = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), bothSides);
-        Assert.Equal(0.2, sides.Score, 9);
-        Assert.Equal([7L, 8L], sides.Ids);
+        // Два коллинеарных (или со сдвигом) отрезка x=[0..2000], y=0 и x=[3000..5000], y=500.
+        RoomLineCornerJoin.AxisSpan left = Span(0, 2000, 0);
+        RoomLineCornerJoin.AxisSpan right = Span(3000, 5000, 500);
+        PlanWallAxes.Axis perpendicular = new(new XYZ(UnitManager.MmToFoot(2500), UnitManager.MmToFoot(-100), 0), XYZ.BasisY, UnitManager.MmToFoot(700), 0, 10);
+        PlanWallAxes.Axis diagonal = new(new XYZ(UnitManager.MmToFoot(2200), UnitManager.MmToFoot(-200), 0), new XYZ(0.6, 0.8, 0), UnitManager.MmToFoot(1200), 0, 11);
 
-        PlanWallAxes.Axis[] offsets = [Wall(0, 1000, 300), Wall(500, 1000, 900) with { HostId = 8 }];
-        PlanWallAxes.WallCoverage stacked = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), offsets);
-        Assert.Equal(0, stacked.Score, 9);
-        Assert.Equal([7L, 8L], stacked.Ids);
+        Assert.Equal(0, PlanWallAxes.CalculateWallSeparationScore(left, right, [perpendicular]), 9);
+        Assert.Equal(0, PlanWallAxes.CalculateWallSeparationScore(left, right, [diagonal]), 9);
+        Assert.Equal(-1, PlanWallAxes.CalculateWallSeparationScore(left, right, [perpendicular, diagonal]), 9);
+
+        // Короткая перпендикулярная стена, не доходящая до y=500, не перекрывает полностью.
+        PlanWallAxes.Axis shortPerp = new(new XYZ(UnitManager.MmToFoot(2500), 0, 0), XYZ.BasisY, UnitManager.MmToFoot(300), 0, 12);
+        Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(left, right, [shortPerp]), 9);
     }
 
     [Fact]
-    public void WallBetweenOfEqualLengthLinesDoesNotDependOnArgumentOrder()
+    public void WallBetweenUnionsCollinearWallSegmentsOnSameAxis()
     {
-        RoomLineCornerJoin.AxisSpan first = Span(0, 3000, 0);
+        PlanWallAxes.Axis[] split =
+        [
+            Wall(0, 1500, 600) with { HostId = 10 },
+            Wall(1500, 1500, 600) with { HostId = 11 },
+        ];
+        PlanWallAxes.WallCoverage joined = PlanWallAxes.MeasureWallsBetween(Span(0, 3000, 0), Span(0, 3000, 1200), split);
+        Assert.Equal(0, joined.Score, 9);
+        Assert.Equal(1, joined.Count);
+
+        // Разрыв 100 мм не перекрывает линии целиком.
+        PlanWallAxes.Axis[] gapped =
+        [
+            Wall(0, 1400, 600) with { HostId = 10 },
+            Wall(1500, 1500, 600) with { HostId = 11 },
+        ];
+        Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), gapped), 9);
+    }
+
+    [Fact]
+    public void WallBetweenDoesNotDependOnArgumentOrder()
+    {
+        RoomLineCornerJoin.AxisSpan first = Span(0, 2000, 0);
         RoomLineCornerJoin.AxisSpan second = Span(1000, 4000, 1200);
-        PlanWallAxes.Axis[] walls = [Wall(0, 1500, 600)];
+        PlanWallAxes.Axis[] walls = [Wall(500, 2500, 600)];
 
         Assert.Equal(0, PlanWallAxes.CalculateWallSeparationScore(first, second, walls), 9);
         Assert.Equal(0, PlanWallAxes.CalculateWallSeparationScore(second, first, walls), 9);
-    }
-
-    [Fact]
-    public void WallBetweenOfZeroLengthLineIsOne()
-    {
-        PlanWallAxes.WallCoverage coverage = PlanWallAxes.MeasureWallsBetween(Span(0, 0, 0), Span(0, 3000, 1200), [Wall(0, 600, 600)]);
-
-        Assert.Equal(1, coverage.Score);
-        Assert.Empty(coverage.Ids);
     }
 
     [Fact]
@@ -479,10 +511,10 @@ public class PlanWallAxesTests
         Assert.Equal(1, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(5000, 600, 600)]));
 
     [Theory]
-    [InlineData(600, 0.6)]
-    [InlineData(1500, 0)]
-    [InlineData(3000, -1)]
-    public void WallBetweenShareIsLinearInCoveredLength(double wallLengthMm, double expected) =>
+    [InlineData(600, 1)]
+    [InlineData(1500, 1)]
+    [InlineData(3000, 0)]
+    public void WallBetweenRequiresFullCoverage(double wallLengthMm, double expected) =>
         Assert.Equal(expected, PlanWallAxes.CalculateWallSeparationScore(Span(0, 3000, 0), Span(0, 3000, 1200), [Wall(0, wallLengthMm, 600)]), 9);
 
     [Fact]

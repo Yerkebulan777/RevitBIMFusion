@@ -87,19 +87,11 @@ internal static class DimensionThresholds
 
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
-    public static double RoomOffsetSmallAreaM2 { get; set; } = 5.0;
-    public static double RoomOffsetMediumAreaM2 { get; set; } = 10.0;
-    public static double RoomOffsetLargeAreaM2 { get; set; } = 15.0;
-    public static double RoomOffsetSmallAxisGapMm { get; set; } = 1500.0;
-    public static double RoomOffsetSmallAxisGapCorrectionMm { get; set; } = 50.0;
-    public static double RoomOffsetMediumAxisGapMm { get; set; } = 3000.0;
-    public static double RoomOffsetMediumAxisGapCorrectionMm { get; set; } = 100.0;
-    public static double RoomOffsetLargeAxisGapMm { get; set; } = 5000.0;
-    public static double RoomOffsetLargeAxisGapCorrectionMm { get; set; } = 150.0;
+    public static double RoomOffsetExtraAreaM2 { get; set; } = 5.0;
+    public static double RoomOffsetExtraMinGapMm { get; set; } = 1500.0;
+    public static double RoomOffsetExtraGapShare { get; set; } = 0.05;
     public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
-    public static double RoomOffsetShapeComplexityMin { get; set; } = 0.05;
-    public static double RoomOffsetShapeCorrectionMm { get; set; } = 100.0;
     public static double WallMinWidthMm { get; set; } = 30.0;
     public static double AlongProbeStepMm { get; set; } = 1000.0;
 
@@ -113,37 +105,11 @@ internal static class DimensionThresholds
     public static double ResolveRoomOffsetShortLineMm(double lengthMm)
         => lengthMm < RoomOffsetShortLineMm ? -RoomOffsetShortLineCorrectionMm : 0;
 
-    public static double ResolveRoomOffsetShapeCorrectionMm(double isoperimetricAreaM2, int wallAxisGapMm, double shapeComplexity)
+    public static double ResolveRoomOffsetExtraMm(double isoperimetricAreaM2, int wallAxisGapMm)
         => wallAxisGapMm != int.MaxValue
-            && isoperimetricAreaM2 > RoomOffsetSmallAreaM2
-            && wallAxisGapMm >= RoomOffsetSmallAxisGapMm
-            && shapeComplexity >= RoomOffsetShapeComplexityMin
-                ? RoomOffsetShapeCorrectionMm : 0;
-
-    public static double ResolveRoomOffsetGapCorrectionMm(double isoperimetricAreaM2, int wallAxisGapMm)
-    {
-        if (wallAxisGapMm == int.MaxValue)
-        {
-            return 0;
-        }
-
-        if (isoperimetricAreaM2 > RoomOffsetLargeAreaM2 && wallAxisGapMm > RoomOffsetLargeAxisGapMm)
-        {
-            return RoomOffsetLargeAxisGapCorrectionMm;
-        }
-
-        if (isoperimetricAreaM2 > RoomOffsetMediumAreaM2 && wallAxisGapMm > RoomOffsetMediumAxisGapMm)
-        {
-            return RoomOffsetMediumAxisGapCorrectionMm;
-        }
-
-        if (isoperimetricAreaM2 > RoomOffsetSmallAreaM2 && wallAxisGapMm > RoomOffsetSmallAxisGapMm)
-        {
-            return RoomOffsetSmallAxisGapCorrectionMm;
-        }
-
-        return 0;
-    }
+            && isoperimetricAreaM2 > RoomOffsetExtraAreaM2
+            && wallAxisGapMm >= RoomOffsetExtraMinGapMm
+                ? Math.Round(wallAxisGapMm * RoomOffsetExtraGapShare) : 0;
 
     public static double ReachMaxMm { get; set; } = 3000.0;
     public static double ReachToWallMaxMm { get; set; } = 1500.0;

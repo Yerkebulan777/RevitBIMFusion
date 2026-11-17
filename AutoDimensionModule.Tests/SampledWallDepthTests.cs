@@ -163,19 +163,14 @@ public sealed class SampledWallDepthTests
     }
 
     [Fact]
-    public void NeighborDimensionChangesTheActualRoomOffset()
+    public void ExtraOffsetIsShareOfCommonWallGap()
     {
         RoomRef room = new(new ElementId(1), 250);
         DimLine source = Line(3000) with { TraceId = 1, Rooms = [room] };
-        DimLine other = source with { TraceId = 2, PerpOffset = UnitManager.MmToFoot(1000) };
-        PlanWallAxes.Axis[] walls = [Wall(0, 3000, 6000)];
 
-        DimLine alone = Assert.Single(RoomOffsetLineBuilder.ApplyOffset([source], walls));
-        DimLine beside = RoomOffsetLineBuilder.ApplyOffset([source, other], walls)[0];
+        DimLine shifted = Assert.Single(RoomOffsetLineBuilder.ApplyOffset([source], Scoring([Wall(0, 3000, 6000)])));
 
-        Assert.Equal(400, UnitManager.FootToWholeMm(alone.PerpOffset));
-        Assert.Equal(250, UnitManager.FootToWholeMm(beside.PerpOffset));
-        Assert.Equal(1100, beside.WallAxisGapMm);
+        Assert.Equal(550, UnitManager.FootToWholeMm(shifted.PerpOffset));
     }
 
     [Fact]

@@ -147,7 +147,7 @@ public sealed class DimLineMeasurementTests
     }
 
     [Fact]
-    public void MeasuredFaceSetsFeedSharedBonusAndLiveUniqueness()
+    public void MeasuredFaceSetsFeedSharedBonus()
     {
         var counter = new DimensionReferenceCounter
         {
@@ -160,14 +160,8 @@ public sealed class DimLineMeasurementTests
         };
         DimLine left = counter.MeasureAndScoreLine(Line() with { TraceId = 1 });
         DimLine right = counter.MeasureAndScoreLine(Line() with { TraceId = 2 });
-        var usage = new FaceUsage();
-        usage.Add(left.ReferenceFaces);
-        usage.Add(right.ReferenceFaces);
 
         Assert.Equal(0, DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces));
-        Assert.Equal(0, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
-        usage.Remove(right.ReferenceFaces);
-        Assert.Equal(1, usage.CalculateUniqueShare(left.ReferenceFaces, left.ReferenceFaces, []));
     }
 
     private static DimLine Line() => new(XYZ.BasisX, XYZ.BasisY, 10, 15, 7, []);

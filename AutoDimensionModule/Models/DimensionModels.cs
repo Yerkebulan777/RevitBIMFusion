@@ -11,6 +11,9 @@ internal readonly record struct FaceKey(long HostId, double X, double Y, double 
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq)
 {
     public double ShapeComplexity { get; init; }
+
+    // Центроид внешнего контура в плане; null — неизвестен (Rooms у разных помещений тогда без поправки на расстояние).
+    public XYZ? Center { get; init; }
 }
 
 internal sealed record DimLine(
