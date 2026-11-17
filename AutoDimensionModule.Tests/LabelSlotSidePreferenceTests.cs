@@ -96,7 +96,7 @@ public sealed class LabelSlotSidePreferenceTests
             Fit(3, 5.0, 10),
         ];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        Assert.Equal(LabelKind.ChainEndShort, roles[0].Kind);
+        Assert.Equal(LabelKind.EdgeShort, roles[0].Kind);
         Assert.Equal(AlongDirection.Negative, roles[0].Directions);
         Assert.Equal(LabelKind.RowShort, roles[1].Kind);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);

@@ -52,7 +52,7 @@ internal static class LabelCandidates
         }
 
         IEnumerable<LabelCandidate> rest = role.IsFit ? EnumerateFitCandidates(pool)
-            : role.Kind == LabelKind.ChainEndShort ? EnumerateChainEndCandidates(pool)
+            : role.Kind == LabelKind.EdgeShort ? EnumerateChainEndCandidates(pool)
             : EnumerateShortCandidates(pool);
         foreach (LabelCandidate candidate in rest)
         {

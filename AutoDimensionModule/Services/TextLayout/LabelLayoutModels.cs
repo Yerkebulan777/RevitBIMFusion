@@ -47,7 +47,7 @@ internal enum LabelKind
 {
     FitLong,
     FitMedium,
-    ChainEndShort,
+    EdgeShort,
     IsolatedShort,
     RowShort,
 }

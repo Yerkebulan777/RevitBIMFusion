@@ -146,7 +146,7 @@ public sealed class LabelLayoutMetricsTests
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(UnitManager.MmToFoot(2.5 * 100));
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, metrics.BottomPad);
-        List<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.ChainEndShort, AlongDirection.Positive)).ToList();
+        List<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.EdgeShort, AlongDirection.Positive)).ToList();
         int inner = slots.FindIndex(candidate => candidate.Row == 1 && candidate.Side > 0 && candidate.AlongShift < 0);
         int outerSecond = slots.FindIndex(candidate => candidate.Row == 2 && candidate.Side > 0 && candidate.AlongShift > 0);
         Assert.True(inner >= 0, "row 1 inner slot missing");
@@ -166,7 +166,7 @@ public sealed class LabelLayoutMetricsTests
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), metrics.Width, metrics.Height, metrics.BottomPad);
         Assert.Equal(0.5 * metrics.Height, label.AlongPitch, 9);
         Assert.Equal(1.5 * metrics.Height, label.RowPitch, 9);
-        var terminalRole = new LabelRole(LabelKind.ChainEndShort, AlongDirection.Positive);
+        var terminalRole = new LabelRole(LabelKind.EdgeShort, AlongDirection.Positive);
         IReadOnlyList<LabelCandidate> terminals = LabelCandidates.BuildCandidates(label, terminalRole);
         LabelCandidate staff = Assert.Single(terminals, candidate => candidate.Row == 0 && candidate.Step == 1);
         LabelCandidate raised = Assert.Single(terminals, candidate => candidate.Row == 1 && candidate.Step == 1 && candidate.Side > 0 && candidate.AlongShift > 0);

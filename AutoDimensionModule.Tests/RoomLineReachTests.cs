@@ -23,8 +23,9 @@ public class RoomLineReachTests
     private static RoomLineReach.Reach MaxEndReach(
         RoomLineReach.ReachTargets targets,
         double maxReach = double.PositiveInfinity,
-        double? wallMaxReach = null) =>
-        RoomLineReach.FindEndTargets(Line(), targets, Limits(maxReach, wallMaxReach ?? maxReach)).Max;
+        double? wallMaxReach = null,
+        BoundaryWeight weight = BoundaryWeight.RoomHole) =>
+        RoomLineReach.FindEndTargets(Line(), weight, targets, Limits(maxReach, wallMaxReach ?? maxReach)).Max;
 
     private static RoomLineReach.Limits Limits(double maxReach, double wallMaxReach) => new(
         MinHalfWidth: MinHalf, MaxReach: maxReach, WallMaxReach: wallMaxReach,
@@ -135,7 +136,7 @@ public class RoomLineReachTests
         RoomLineCornerJoin.AxisSpan line = Line(perpOffset: 2);
 
         RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
-            line, new RoomLineReach.ReachTargets([VerticalAxis(12)], []), Limits(double.PositiveInfinity, double.PositiveInfinity)).Max;
+            line, BoundaryWeight.RoomHole, new RoomLineReach.ReachTargets([VerticalAxis(12)], []), Limits(double.PositiveInfinity, double.PositiveInfinity)).Max;
 
         Assert.Equal(2.0, reach.Distance, 6);
     }
@@ -145,6 +146,7 @@ public class RoomLineReachTests
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
+            BoundaryWeight.RoomHole,
             new RoomLineReach.ReachTargets([VerticalAxis(2), VerticalAxis(14)], []),
             Limits(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -163,7 +165,7 @@ public class RoomLineReachTests
     {
         XYZ direction = vertical ? XYZ.BasisY : XYZ.BasisX;
         XYZ normal = vertical ? XYZ.BasisX : XYZ.BasisY;
-        var line = new DimLine(direction, normal, 0, 10, 0, []);
+        var line = new DimLine(direction, normal, 0, 10, 0, []) { Weight = BoundaryWeight.RoomHole };
         var inside = new PlanWallAxes.Axis(direction * (minEnd ? 1 : 9) - normal * 20, normal, 40, 0, 41);
         var outside = new PlanWallAxes.Axis(direction * (minEnd ? -4 : 14) - normal * 20, normal, 40, 0, 42);
 
@@ -181,7 +183,7 @@ public class RoomLineReachTests
     [InlineData(6.0)]
     public void EqualOrFartherCrossingGridKeepsForwardTarget(double insideX)
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Weight = BoundaryWeight.RoomHole };
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(insideX, hostId: 41), VerticalAxis(12, hostId: 42)], []),
@@ -196,21 +198,22 @@ public class RoomLineReachTests
     [Fact]
     public void WallTargetStillBeatsCloserCrossingGrid()
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Weight = BoundaryWeight.RoomHole };
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
-            line, new([VerticalAxis(9, hostId: 41), VerticalAxis(14, hostId: 42)], [ThickWall(12, hostId: 7)]),
+            line,
+            new([VerticalAxis(9, hostId: 41), VerticalAxis(14, hostId: 42)], [ThickWall(-1, hostId: 8), ThickWall(12, hostId: 7)]),
             Limits(5, 5));
 
-        Assert.Equal(0, moved.AlongMin);
+        Assert.Equal(-1.5, moved.AlongMin);
         Assert.Equal(12.5, moved.AlongMax);
-        Assert.Equal(new[] { 7L }, hosts);
+        Assert.Equal(new[] { 8L, 7L }, hosts);
     }
 
     [Fact]
     public void BothEndsAdoptSameCrossingGridOnce()
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Weight = BoundaryWeight.RoomHole };
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(5, hostId: 41), VerticalAxis(-6, hostId: 42), VerticalAxis(16, hostId: 43)], []),
@@ -224,17 +227,19 @@ public class RoomLineReachTests
     [InlineData(0.0, 9.0, true)]
     [InlineData(20.0, 9.0, true)]
     [InlineData(0.0, 5.0, true)]
-    [InlineData(0.0, 4.9, false)]
-    public void CrossingGridWithoutForwardTargetRespectsReachLimit(double forwardX, double insideX, bool expected)
+    [InlineData(0.0, 0.5, true)]
+    [InlineData(0.0, 0.0, true)]
+    [InlineData(0.0, -0.1, false)]
+    public void CrossingGridWithoutForwardTargetIgnoresReachDistanceLimit(double forwardX, double insideX, bool expected)
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Weight = BoundaryWeight.RoomHole };
         var grids = new List<PlanWallAxes.Axis> { VerticalAxis(insideX, hostId: 41) };
         if (forwardX != 0)
         {
             grids.Add(VerticalAxis(forwardX, hostId: 42));
         }
 
-        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(line.Span, new(grids, []), Limits(5, 5)).Max;
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(line.Span, line.Weight, new(grids, []), Limits(5, 5)).Max;
 
         Assert.Equal(0, reach.Distance);
         Assert.Equal(expected ? RoomLineReach.ReachTarget.CrossingGrid : RoomLineReach.ReachTarget.None, reach.Target);
@@ -251,6 +256,7 @@ public class RoomLineReachTests
 
         RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
             Line(alongMax: length),
+            BoundaryWeight.RoomHole,
             new([VerticalAxis(length + 2, hostId: 41)], []),
             RoomLineReach.Limits.FromThresholds()).Max;
 
@@ -261,7 +267,7 @@ public class RoomLineReachTests
     [Fact]
     public void LongLineKeepsEndsAndSkipsForwardGrid()
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3500), 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3500), 0, []) { Weight = BoundaryWeight.RoomHole };
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(line.AlongMax + 2, hostId: 41)], []), RoomLineReach.Limits.FromThresholds());
@@ -273,7 +279,7 @@ public class RoomLineReachTests
     [Fact]
     public void LongLineStillAdoptsCrossingGrid()
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Weight = BoundaryWeight.RoomHole };
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([VerticalAxis(5, hostId: 41)], []), Limits(5, 5));
@@ -285,7 +291,7 @@ public class RoomLineReachTests
     [Fact]
     public void LongLineStillReachesWall()
     {
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3500), 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(3500), 0, []) { Weight = BoundaryWeight.RoomHole };
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([], [ThickWall(line.AlongMax + 1, hostId: 7)]), RoomLineReach.Limits.FromThresholds());
@@ -294,11 +300,169 @@ public class RoomLineReachTests
         Assert.Equal([7L], hosts);
     }
 
+    [Theory]
+    [InlineData((int)BoundaryWeight.RoomHole, 3000.0, true)]
+    [InlineData((int)BoundaryWeight.RoomHole, 3000.1, false)]
+    [InlineData((int)BoundaryWeight.Brickwork, 1500.0, true)]
+    [InlineData((int)BoundaryWeight.Brickwork, 1500.1, false)]
+    [InlineData((int)BoundaryWeight.Insulation, 500.0, false)]
+    [InlineData((int)BoundaryWeight.Auxiliary, 500.0, false)]
+    [InlineData((int)BoundaryWeight.Invisible, 500.0, false)]
+    public void ForwardGridRespectsWeightDistanceLimit(int weightValue, double distanceMm, bool reaches)
+    {
+        var weight = (BoundaryWeight)weightValue;
+        double length = UnitManager.MmToFoot(1000);
+        double gridX = length + UnitManager.MmToFoot(distanceMm);
+
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
+            Line(alongMax: length),
+            weight,
+            new([VerticalAxis(gridX, hostId: 41)], []),
+            RoomLineReach.Limits.FromThresholds()).Max;
+
+        Assert.Equal(reaches ? RoomLineReach.ReachTarget.Grid : RoomLineReach.ReachTarget.None, reach.Target);
+        Assert.Equal(reaches ? UnitManager.MmToFoot(distanceMm) : 0.0, reach.Distance, 6);
+    }
+
+    [Theory]
+    [InlineData(2999.0, true)]
+    [InlineData(3000.0, false)]
+    public void ForwardGridForBrickworkStillRequiresLineShorterThanReachMaxMm(double lengthMm, bool reaches)
+    {
+        double length = UnitManager.MmToFoot(lengthMm);
+
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
+            Line(alongMax: length),
+            BoundaryWeight.Brickwork,
+            new([VerticalAxis(length + UnitManager.MmToFoot(1000), hostId: 41)], []),
+            RoomLineReach.Limits.FromThresholds()).Max;
+
+        Assert.Equal(reaches ? RoomLineReach.ReachTarget.Grid : RoomLineReach.ReachTarget.None, reach.Target);
+    }
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.RoomHole, 3500.0)]
+    [InlineData((int)BoundaryWeight.Brickwork, 2000.0)]
+    public void ForwardGridLimitByWeightDoesNotExpandWithHigherReachMaxMm(int weightValue, double gridDistanceMm)
+    {
+        var weight = (BoundaryWeight)weightValue;
+        double length = UnitManager.MmToFoot(2000);
+        double gridDistance = UnitManager.MmToFoot(gridDistanceMm);
+
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
+            Line(alongMax: length),
+            weight,
+            new([VerticalAxis(length + gridDistance, hostId: 41)], []),
+            Limits(UnitManager.MmToFoot(5000), UnitManager.MmToFoot(1500))).Max;
+
+        Assert.Equal(RoomLineReach.ReachTarget.None, reach.Target);
+        Assert.Equal(0.0, reach.Distance, 6);
+    }
+
+    [Theory]
+    [InlineData(2000.0, true)]
+    [InlineData(3500.0, false)]
+    public void GridAtEndpointFollowsLineLengthGate(double lengthMm, bool expectForwardGrid)
+    {
+        double length = UnitManager.MmToFoot(lengthMm);
+
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
+            Line(alongMax: length),
+            BoundaryWeight.RoomHole,
+            new([VerticalAxis(length, hostId: 41)], []),
+            RoomLineReach.Limits.FromThresholds()).Max;
+
+        Assert.Equal(expectForwardGrid ? RoomLineReach.ReachTarget.Grid : RoomLineReach.ReachTarget.CrossingGrid, reach.Target);
+        Assert.Equal(0.0, reach.Distance, 6);
+        Assert.Equal(41, reach.HostId);
+    }
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.RoomHole, true, true)]
+    [InlineData((int)BoundaryWeight.Brickwork, true, true)]
+    [InlineData((int)BoundaryWeight.Insulation, true, true)]
+    [InlineData((int)BoundaryWeight.Auxiliary, true, true)]
+    [InlineData((int)BoundaryWeight.Invisible, true, false)]
+    [InlineData((int)BoundaryWeight.Invisible, false, true)]
+    public void CanExtendByWeightAndPerimeter(int weightValue, bool hasRooms, bool expected)
+    {
+        var rooms = hasRooms ? new[] { Room(1) } : Array.Empty<RoomRef>();
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, rooms) { Weight = (BoundaryWeight)weightValue };
+
+        Assert.Equal(expected, RoomLineReach.CanExtend(line));
+    }
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.Insulation)]
+    [InlineData((int)BoundaryWeight.Auxiliary)]
+    public void NonGridWeightsStillReachWall(int weightValue)
+    {
+        var weight = (BoundaryWeight)weightValue;
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(1000), 0, []) { Weight = weight };
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line,
+            new([VerticalAxis(line.AlongMax + UnitManager.MmToFoot(300), hostId: 41)], [ThickWall(line.AlongMax + UnitManager.MmToFoot(800), hostId: 7)]),
+            RoomLineReach.Limits.FromThresholds());
+
+        Assert.Equal(line.AlongMax + UnitManager.MmToFoot(800 + 150), moved.AlongMax, 6);
+        Assert.Equal([7L], hosts);
+    }
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.RoomHole)]
+    [InlineData((int)BoundaryWeight.Brickwork)]
+    public void CrossingGridAdoptedForRoomHoleAndBrickworkOnLongLineWithoutDistanceCap(int weightValue)
+    {
+        var weight = (BoundaryWeight)weightValue;
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(15000), 0, []) { Weight = weight };
+        PlanWallAxes.Axis centerGrid = VerticalAxis(UnitManager.MmToFoot(7500), hostId: 41);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([centerGrid], []), RoomLineReach.Limits.FromThresholds());
+
+        Assert.Equal(line, moved);
+        Assert.Equal([41L], hosts);
+    }
+
+    [Fact]
+    public void CrossingGridAdoptsWhenForwardGridExceedsWeightLimit()
+    {
+        double length = UnitManager.MmToFoot(2500);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, length, 0, []) { Weight = BoundaryWeight.Brickwork };
+        // Forward grid at 2000 mm (> 1500 mm Brickwork cap -> not a valid forward target); crossing grid at 2200 mm from max end.
+        PlanWallAxes.Axis forwardOutOfRange = VerticalAxis(length + UnitManager.MmToFoot(2000), hostId: 42);
+        PlanWallAxes.Axis crossing = VerticalAxis(length - UnitManager.MmToFoot(2200), hostId: 41);
+
+        RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
+            line.Span, line.Weight, new([forwardOutOfRange, crossing], []), RoomLineReach.Limits.FromThresholds()).Max;
+
+        Assert.Equal(RoomLineReach.ReachTarget.CrossingGrid, reach.Target);
+        Assert.Equal(41, reach.HostId);
+    }
+
+    [Theory]
+    [InlineData((int)BoundaryWeight.Insulation)]
+    [InlineData((int)BoundaryWeight.Auxiliary)]
+    [InlineData((int)BoundaryWeight.Invisible)]
+    public void CrossingGridSkippedForOtherWeights(int weightValue)
+    {
+        var weight = (BoundaryWeight)weightValue;
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(2000), 0, []) { Weight = weight };
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([VerticalAxis(UnitManager.MmToFoot(1000), hostId: 41)], []), RoomLineReach.Limits.FromThresholds());
+
+        Assert.Equal(line, moved);
+        Assert.Empty(hosts);
+    }
+
     [Fact]
     public void InteriorGridDoesNotBlockEnds()
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
+            BoundaryWeight.RoomHole,
             new RoomLineReach.ReachTargets([VerticalAxis(5), VerticalAxis(-2), VerticalAxis(14)], []),
             Limits(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -313,6 +477,7 @@ public class RoomLineReachTests
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
+            BoundaryWeight.RoomHole,
             new RoomLineReach.ReachTargets([VerticalAxis(-2), VerticalAxis(12)], []),
             Limits(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -327,6 +492,7 @@ public class RoomLineReachTests
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
+            BoundaryWeight.RoomHole,
             new RoomLineReach.ReachTargets([VerticalAxis(-4), VerticalAxis(12)], []),
             Limits(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -341,6 +507,7 @@ public class RoomLineReachTests
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
+            BoundaryWeight.RoomHole,
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-1, hostId: 7)]),
             Limits(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -355,6 +522,7 @@ public class RoomLineReachTests
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
+            BoundaryWeight.RoomHole,
             new RoomLineReach.ReachTargets([VerticalAxis(11, hostId: 41)], [ThickWall(-4, hostId: 7)]),
             Limits(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -370,6 +538,7 @@ public class RoomLineReachTests
     {
         (RoomLineReach.Reach min, RoomLineReach.Reach max) = RoomLineReach.FindEndTargets(
             Line(),
+            BoundaryWeight.RoomHole,
             new RoomLineReach.ReachTargets([], [ThickWall(-2, hostId: 7), ThickWall(14, hostId: 8)]),
             Limits(double.PositiveInfinity, double.PositiveInfinity));
 

@@ -11,13 +11,13 @@ public sealed class LabelCandidatePrecisionTests
     [InlineData("FitMedium", 0)]
     [InlineData("RowShort", 0)]
     [InlineData("RowShort", 45)]
-    [InlineData("ChainEndShort", 0)]
-    [InlineData("ChainEndShort", 90)]
+    [InlineData("EdgeShort", 0)]
+    [InlineData("EdgeShort", 90)]
     [InlineData("IsolatedShort", 0)]
     public void TranslationPreservesSemanticCandidateOrder(string kind, double angle)
     {
         LayoutLabel label = Label(angle);
-        var role = new LabelRole(Enum.Parse<LabelKind>(kind), kind == "ChainEndShort" ? AlongDirection.Both : AlongDirection.None);
+        var role = new LabelRole(Enum.Parse<LabelKind>(kind), kind == "EdgeShort" ? AlongDirection.Both : AlongDirection.None);
         var expected = SemanticOrder(label, role);
         for (int i = 0; i < 200; i++)
         {

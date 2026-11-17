@@ -30,7 +30,7 @@ public sealed class LabelFiveCategoryLayoutTests
         Assert.Equal(LabelKind.FitLong, roles[3].Kind);
         Assert.Equal(LabelKind.RowShort, roles[4].Kind);
         Assert.Equal(LabelKind.RowShort, roles[5].Kind);
-        Assert.Equal(LabelKind.ChainEndShort, roles[6].Kind);
+        Assert.Equal(LabelKind.EdgeShort, roles[6].Kind);
 
         LabelLayoutResult result = LabelLayoutTestKit.Run(chain);
         Assert.Equal(0, result.UnresolvedCount);
@@ -124,7 +124,7 @@ public sealed class LabelFiveCategoryLayoutTests
     }
 
     [Fact]
-    public void ChainEndShortCandidateOrderMatchesOutwardInwardAndRows()
+    public void EdgeShortCandidateOrderMatchesOutwardInwardAndRows()
     {
         LayoutLabel[] chain =
         [
@@ -132,7 +132,7 @@ public sealed class LabelFiveCategoryLayoutTests
             MakeLabel(1, 1, 8, UnitManager.MmToFoot(3200)),
         ];
         LabelRole edgeRole = LabelClassifier.ClassifyLabels(chain)[0];
-        Assert.Equal(LabelKind.ChainEndShort, edgeRole.Kind);
+        Assert.Equal(LabelKind.EdgeShort, edgeRole.Kind);
         Assert.Equal(AlongDirection.Positive, edgeRole.LineDirections);
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(chain[0], edgeRole);
@@ -268,12 +268,13 @@ public sealed class LabelFiveCategoryLayoutTests
         };
         LabelQuad row0Block = LabelQuad.FromBox(new XyBox(-15, -0.1, 15, UnitManager.MmToFoot(220)));
         LabelQuad anchorLeftBlock = LabelQuad.FromBox(new XyBox(-15, UnitManager.MmToFoot(220), -UnitManager.MmToFoot(250), 15));
+        LabelQuad anchorRow3Block = LabelQuad.FromBox(new XyBox(-15, UnitManager.MmToFoot(700), 15, 15));
         LabelQuad upperRow1Block = LabelQuad.FromBox(new XyBox(-15, UnitManager.MmToFoot(220), 15, UnitManager.MmToFoot(450)));
         LabelQuad belowBlock = LabelQuad.FromBox(new XyBox(-15, -15, 15, -0.2));
 
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(
             [anchor, upper],
-            [[row0Block, anchorLeftBlock, belowBlock], [row0Block, upperRow1Block, belowBlock]]);
+            [[row0Block, anchorLeftBlock, anchorRow3Block, belowBlock], [row0Block, upperRow1Block, belowBlock]]);
 
         Assert.Equal(0, result.UnresolvedCount);
         Assert.Equal(1, result.Placements[0]!.Row);

@@ -50,7 +50,7 @@ public sealed class LabelRaisedStepTests
             new(-20, 1.1, 1.45, 20),
         ];
 
-        var role = new LabelRole(LabelKind.ChainEndShort, AlongDirection.Both);
+        var role = new LabelRole(LabelKind.EdgeShort, AlongDirection.Both);
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, role);
         LabelCandidate farOwn = Assert.Single(candidates, candidate => candidate.Row == 1 && candidate.Side == 1 && candidate.Step == LabelLayoutConfig.MaxAlongSteps && candidate.AlongShift > 0);
         Assert.All(obstacles, obstacle => Assert.False(farOwn.Box.Intersects(obstacle)));
@@ -69,7 +69,7 @@ public sealed class LabelRaisedStepTests
     {
         var origin = new LabelPoint(0, 0);
         var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
-        LabelKind kind = terminal ? LabelKind.ChainEndShort : LabelKind.RowShort;
+        LabelKind kind = terminal ? LabelKind.EdgeShort : LabelKind.RowShort;
         var role = new LabelRole(kind, AlongDirection.Both);
 
         IReadOnlyList<LabelCandidate> candidates = LabelCandidates.BuildCandidates(label, role);

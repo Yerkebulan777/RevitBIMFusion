@@ -67,18 +67,18 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void AlongWallFaceOfSimilarLoserDoesNotCoverOtherLines()
+    public void AlongWallFaceOfSimilarLoserTransfersAndProtectsWinnerFromCoverage()
     {
         DimLine far = TestLine with { AlongMin = -3, AlongMax = 7 };
         DimLine other = TestLine with { AlongMin = 3, AlongMax = 13 };
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 3, "a", "aa", "b", "bb", "c", "cc"), Line(2, 2, "a", "aa", "b", "bb", "u", "uu") with { AlongFaces = ["u", "uu"] }, At(3, 4, far, "a", "aa", "x", "xx", "y", "yy", "z", "zz"), At(4, 4, other, "b", "bb", "c", "cc", "v", "vv", "w", "ww")];
+            [Line(1, 3, "a", "aa", "b", "bb", "c", "cc"), Line(2, 2, "a", "aa", "b", "bb", "u", "uu"), At(3, 4, far, "a", "aa", "x", "xx", "y", "yy", "z", "zz"), At(4, 4, other, "b", "bb", "c", "cc", "v", "vv", "w", "ww")];
 
         var result = Select(candidates);
 
-        // "u", "uu" never reaches the winner, so only a, b, c count: lines 3 and 4 cover them and the winner can go too.
+        // "u", "uu" transfer to winner (line 1), so lines 3 and 4 no longer cover all of winner's faces.
         Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).Similar);
-        Assert.NotNull(result[0].Removal);
+        Assert.Null(result[0].Removal);
     }
 
     [Fact]

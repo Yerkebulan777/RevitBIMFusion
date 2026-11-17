@@ -194,7 +194,7 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(0, result.UnresolvedCount);
         LabelCandidate leader = result.Placements[neighbor]!;
         LabelCandidate stacked = result.Placements[2]!;
-        Assert.Equal(leader.AlongShift, stacked.AlongShift, 9);
+        Assert.Equal(leader.Position.X, stacked.Position.X, 9);
         Assert.True(stacked.Row > leader.Row);
     }
 
@@ -225,7 +225,7 @@ public sealed class LabelAlongPreferenceTests
         AlongDirection toEdge = groupAtEnd ? AlongDirection.Positive : AlongDirection.Negative;
         Assert.Equal(toFit, roles[towardFit].AlongPreference);
         Assert.Equal(toEdge, roles[middle].AlongPreference);
-        Assert.Equal(LabelKind.ChainEndShort, roles[groupAtEnd ? 3 : 0].Kind);
+        Assert.Equal(LabelKind.EdgeShort, roles[groupAtEnd ? 3 : 0].Kind);
         Assert.Equal(0, roles[towardFit].StackGroupId);
 
         LabelLayoutResult result = Run(chain);
@@ -249,7 +249,7 @@ public sealed class LabelAlongPreferenceTests
         Assert.Equal(AlongDirection.None, roles[1].Directions);
         Assert.Equal(AlongDirection.Negative, roles[1].AlongPreference);
         Assert.Equal(AlongDirection.Positive, roles[2].AlongPreference);
-        Assert.Equal(LabelKind.ChainEndShort, roles[3].Kind);
+        Assert.Equal(LabelKind.EdgeShort, roles[3].Kind);
         Assert.Equal(0, roles[1].StackGroupId);
         Assert.Equal(0, roles[2].StackGroupId);
         Assert.Equal(0, roles[3].StackGroupId);

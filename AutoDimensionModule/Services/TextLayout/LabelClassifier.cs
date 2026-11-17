@@ -71,7 +71,7 @@ internal static class LabelClassifier
 
                 if (pos == chainFirst || pos == chainLast - 1)
                 {
-                    roles[idx] = ClassifyChainEndShort(labels, order, chain, pos);
+                    roles[idx] = ClassifyEdgeShort(labels, order, chain, pos);
                     pos++;
                     continue;
                 }
@@ -118,11 +118,11 @@ internal static class LabelClassifier
         };
     }
 
-    private static LabelRole ClassifyChainEndShort(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
+    private static LabelRole ClassifyEdgeShort(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
     {
         if (chain.Count == 1)
         {
-            return new LabelRole(LabelKind.ChainEndShort, AlongDirection.Both, AlongDirection.Negative)
+            return new LabelRole(LabelKind.EdgeShort, AlongDirection.Both, AlongDirection.Negative)
             {
                 LineDirections = AlongDirection.None,
             };
@@ -132,7 +132,7 @@ internal static class LabelClassifier
         AlongDirection inward = Reverse(outward);
         int neighborIdx = order[pos == chain.First ? pos + 1 : pos - 1];
         bool neighborLongFit = IsLongFit(labels[neighborIdx]);
-        return new LabelRole(LabelKind.ChainEndShort, outward, outward)
+        return new LabelRole(LabelKind.EdgeShort, outward, outward)
         {
             LineDirections = neighborLongFit ? inward : AlongDirection.None,
             NegativeLineNeighborIndex = neighborLongFit && outward == AlongDirection.Positive ? neighborIdx : -1,

@@ -54,7 +54,7 @@ public sealed class LabelGroupEdgeTests
     {
         LayoutLabel[] chain = [Label(0, 10, 0.7), Label(1, 10.7, 0.9), Label(2, 20, 5)];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        Assert.Equal(LabelKind.ChainEndShort, roles[0].Kind);
+        Assert.Equal(LabelKind.EdgeShort, roles[0].Kind);
         Assert.Equal(LabelKind.IsolatedShort, roles[1].Kind);
 
         IReadOnlyList<LabelQuad> wall = [LabelQuad.FromBox(new XyBox(11.5, -100, 1000, 100))];

@@ -181,7 +181,7 @@ public sealed class DuplicateLineGeometryTests
     }
 
     [Fact]
-    public void SimilarLineWithAlongFaceBeyondLimitIsRemoved()
+    public void SimilarLineWithAlongFaceBeyondLimitIsNotRemoved()
     {
         var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
         {
@@ -190,7 +190,22 @@ public sealed class DuplicateLineGeometryTests
         double offsetFt = UnitManager.MmToFoot(2900);
         var second = Line(2, 1, 2000, 2900, [0, 500, 1500]) with
         {
-            AlongFaces = ["2:2"],
+            FaceCenters = [new XYZ(0, offsetFt, 0), new XYZ(UnitManager.MmToFoot(500), offsetFt, 0), new XYZ(UnitManager.MmToFoot(1500), offsetFt, 0)]
+        };
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineWithAlongFaceWithinLimitIsRemoved()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceCenters = [new XYZ(0, 0, 0), new XYZ(UnitManager.MmToFoot(500), 0, 0), new XYZ(UnitManager.MmToFoot(1000), 0, 0)]
+        };
+        double offsetFt = UnitManager.MmToFoot(1200);
+        var second = Line(2, 1, 2000, 1200, [0, 500, 1500]) with
+        {
             FaceCenters = [new XYZ(0, offsetFt, 0), new XYZ(UnitManager.MmToFoot(500), offsetFt, 0), new XYZ(UnitManager.MmToFoot(1500), offsetFt, 0)]
         };
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);

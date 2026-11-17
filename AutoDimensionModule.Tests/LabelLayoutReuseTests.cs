@@ -95,7 +95,7 @@ public sealed class LabelLayoutReuseTests
     public void NeighborGapCheckRejectsTextPassingItsNeighbor()
     {
         LayoutLabel[] labels = [Label("a", 0), Label("a", 1)];
-        LabelRole[] roles = [new LabelRole(LabelKind.ChainEndShort, AlongDirection.Positive) { PositiveLineNeighborIndex = 1, LineDirections = AlongDirection.Positive }, new LabelRole(LabelKind.FitMedium, AlongDirection.None)];
+        LabelRole[] roles = [new LabelRole(LabelKind.EdgeShort, AlongDirection.Positive) { PositiveLineNeighborIndex = 1, LineDirections = AlongDirection.Positive }, new LabelRole(LabelKind.FitMedium, AlongDirection.None)];
         LabelCandidate a = LabelCandidates.CreateDefaultCandidate(labels[0]);
         LabelCandidate b = LabelCandidates.CreateDefaultCandidate(labels[1]);
         LabelCandidate?[] placed = [a, b];

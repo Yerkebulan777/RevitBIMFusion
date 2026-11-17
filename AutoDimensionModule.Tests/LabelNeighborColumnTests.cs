@@ -5,7 +5,7 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class LabelNeighborColumnTests
 {
-    // 45|250|50 case: the middle short is pushed toward its left neighbour; they form a column, not one row.
+    // 45|250|50 case: 45 moves left onto the fit segment without jumping over 250|50; 250 stacks in a column above it.
     [Fact]
     public void ShortStacksOverNeighbourMovedTowardIt()
     {
@@ -35,7 +35,6 @@ public sealed class LabelNeighborColumnTests
         }
 
         Assert.Equal(left.Frame.Center.X, middle.Frame.Center.X, 9);
-        Assert.Equal(2, result.Traces![1].SwappedWith);
         LabelLayoutTestKit.AssertClear(result);
     }
 

@@ -47,9 +47,6 @@ internal static class DuplicateLineFilter
 
         internal string[] CrossingFaces { get; init; } = [];
         internal string[] CornerFaces { get; init; } = [];
-
-        // Faces of walls along the line: they leave with a removed line and are never taken by the winner.
-        internal string[] AlongFaces { get; init; } = [];
     }
 
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines)
@@ -160,7 +157,7 @@ internal static class DuplicateLineFilter
         HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
         for (int i = 0; i < loser.Faces.Length; i++)
         {
-            if (loser.Faces[i].Length == 0 || matched.Contains(i) || loser.AlongFaces.Contains(loser.Faces[i]))
+            if (loser.Faces[i].Length == 0 || matched.Contains(i))
             {
                 continue;
             }
@@ -366,7 +363,7 @@ internal static class DuplicateLineFilter
     private static Candidate AdoptFaces(Candidate winner, Candidate loser)
     {
         HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
-        int[] taken = [.. Enumerable.Range(0, loser.Faces.Length).Where(i => !matched.Contains(i) && !loser.AlongFaces.Contains(loser.Faces[i]))];
+        int[] taken = [.. Enumerable.Range(0, loser.Faces.Length).Where(i => !matched.Contains(i))];
         double[] projected = loser.Line.ProjectFacePositionsMm(loser.FaceAlongMm, winner.Line.Direction);
         double start = UnitManager.FootToMm(winner.Line.AlongMin);
         XYZ[] adoptedCenters = winner.FaceCenters.Length == winner.Faces.Length && loser.FaceCenters.Length == loser.Faces.Length

@@ -13,7 +13,12 @@ internal static class DuplicateLineSelection
         DimensionReferenceSelection.Input Input,
         List<PlanLineDimensioner.FaceCandidate> Faces);
 
-    /// <summary>Prepares references, removes duplicate lines when <paramref name="filterEnabled"/>, logs and takes the stage snapshot.</summary>
+    private sealed record RescoreInput(
+        DimensionReferenceSelection.LineDecision[] Decisions,
+        Dictionary<int, PreparedDimensionReferences> Prepared,
+        DimLineContext Context);
+
+    /// <summary>Prepares references, removes duplicate room lines when <paramref name="filterEnabled"/>, recalculates winners, logs and takes the stage snapshot.</summary>
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter) Select(
         View view,
         List<DimLine> rooms,
@@ -23,15 +28,21 @@ internal static class DuplicateLineSelection
         PlanViewRun run,
         Dictionary<int, PreparedDimensionReferences> prepared,
         bool filterEnabled,
-        IReadOnlyList<PlanWallAxes.Axis> gapWalls,
-        ILookup<long, PlanWallAxes.Axis>? ownWalls = null)
+        DimLineContext context)
     {
-        // Refresh Crowding and LineCrossings against the combined set entering stage 10.
-        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapWalls);
-        LogInput(scored, rooms.Count, filterEnabled);
+        // Refresh Crowding and LineCrossings against the combined set entering stage 10; perimeter lines do not enter duplicate selection.
+        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], context.GapObstacles);
+        List<DimLine> scoredRooms = [.. scored.Take(rooms.Count)];
+        List<DimLine> scoredPerimeter = [.. scored.Skip(rooms.Count)];
+        LogInput(scoredRooms, scoredPerimeter.Count, filterEnabled);
         DimensionReferenceSelection.Batch selection = Evaluate(
-            view, [.. scored.Take(rooms.Count)], [.. scored.Skip(rooms.Count)], cache, hosts, run, prepared, filterEnabled, ownWalls);
+            view, scoredRooms, [], cache, hosts, run, prepared, filterEnabled, context.Own);
         DimLine[] lines = [.. selection.Lines.Select(static item => item.Line)];
+        if (filterEnabled)
+        {
+            (lines, scoredPerimeter) = RescoreWinnersAndCrowding(lines, scoredPerimeter, new RescoreInput(selection.Lines, prepared, context));
+        }
+
         for (int i = 0; i < lines.Length; i++)
         {
             DimensionReferenceSelection.LineDecision decision = selection.Lines[i];
@@ -43,10 +54,52 @@ internal static class DuplicateLineSelection
             LogDecision(lines, i, decision, filterEnabled);
         }
 
-        LogUnpairedHoles(scored, selection.Lines, prepared, filterEnabled);
+        LogUnpairedHoles(lines, selection.Lines, prepared, filterEnabled);
 
-        DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, selection.Rooms, selection.Perimeter);
-        return (selection.Rooms, selection.Perimeter);
+        List<DimLine> survivingRooms = [.. Enumerable.Range(0, lines.Length)
+            .Where(i => !filterEnabled || selection.Lines[i].Removal is null)
+            .Select(i => lines[i])];
+        DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, survivingRooms, scoredPerimeter);
+        return (survivingRooms, scoredPerimeter);
+    }
+
+    private static (DimLine[] Lines, List<DimLine> Perimeter) RescoreWinnersAndCrowding(DimLine[] lines, List<DimLine> perimeter, RescoreInput input)
+    {
+        bool changed = false;
+        var survivingIndices = new List<int>(lines.Length);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (input.Decisions[i].Removal is not null)
+            {
+                changed = true;
+                continue;
+            }
+
+            if (input.Decisions[i].AdoptedFromDuplicate)
+            {
+                DimLine weighted = input.Context.ResolveBoundarySources(lines[i]);
+                DimLine axis = input.Context.WithWallAxisGap(weighted);
+                DimLine measured = input.Context.References.MeasureAndScoreLine(axis, input.Prepared[weighted.TraceId].Faces);
+                lines[i] = input.Context.CompleteMeasuredScore(measured);
+                changed = true;
+            }
+
+            survivingIndices.Add(i);
+        }
+
+        if (!changed)
+        {
+            return (lines, perimeter);
+        }
+
+        List<DimLine> combined = [.. survivingIndices.Select(i => lines[i]), .. perimeter];
+        List<DimLine> refreshed = DimLineCrowding.RecalculateCrowdingAndCrossings(combined, input.Context.GapObstacles);
+        for (int k = 0; k < survivingIndices.Count; k++)
+        {
+            lines[survivingIndices[k]] = refreshed[k];
+        }
+
+        return (lines, [.. refreshed.Skip(survivingIndices.Count)]);
     }
 
     /// <summary>Fills <paramref name="prepared"/> for lines created after stage 10 (merged lines); removes and logs nothing.</summary>
@@ -81,7 +134,11 @@ internal static class DuplicateLineSelection
         for (int i = 0; i < selection.Lines.Length; i++)
         {
             DimensionReferenceSelection.LineDecision decision = selection.Lines[i];
-            List<PlanLineDimensioner.PickedFace> selected = [.. decision.References.Selected.Faces.Select(index => collected[i].Faces[index].Face)];
+            List<PlanLineDimensioner.PickedFace> selected =
+            [
+                .. decision.References.Selected.Faces.Select(index => collected[i].Faces[index].Face),
+                .. decision.TransferredFaces.Select(pair => collected[pair.SourceLine].Faces[pair.FaceIndex].Face),
+            ];
             prepared[decision.Line.TraceId] = new PreparedDimensionReferences(selected, decision.Miss);
         }
 
@@ -126,16 +183,16 @@ internal static class DuplicateLineSelection
     }
 
     // Input of stage 10: lines that were not listed here were removed before stage 10 and never reached its selection.
-    private static void LogInput(IReadOnlyList<DimLine> input, int roomCount, bool filterEnabled)
+    private static void LogInput(IReadOnlyList<DimLine> rooms, int perimeterCount, bool filterEnabled)
     {
         if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
         {
             return;
         }
 
-        string ids = string.Join(" ", input.Select(static line => "#" + line.TraceId));
+        string ids = string.Join(" ", rooms.Select(static line => "#" + line.TraceId));
         DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
-            "input rooms " + roomCount + ", perimeter " + (input.Count - roomCount) + ", filter " + (filterEnabled ? "on" : "off") + ": " + ids);
+            "input rooms " + rooms.Count + ", perimeter " + perimeterCount + " (excluded), filter " + (filterEnabled ? "on" : "off") + ": " + ids);
     }
 
     // Parallel RoomHole lines within the neighbour distance that did not become partners: short overlap, or the faces differ.

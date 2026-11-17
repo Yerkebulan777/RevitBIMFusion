@@ -273,7 +273,7 @@ public sealed class DimensionReferenceSelectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void BatchKeepsRemovedLinesInSnapshotAndPreparesBothGroups(bool filterEnabled)
+    public void BatchExcludesPerimeterFromDuplicateSelectionAndPreparesBothGroups(bool filterEnabled)
     {
         var room = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -290,15 +290,43 @@ public sealed class DimensionReferenceSelectionTests
         var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 1, filterEnabled);
 
         Assert.Equal([20, 10], batch.Lines.Select(item => item.Line.TraceId));
-        Assert.Equal(filterEnabled ? [] : new[] { 20 }, batch.Rooms.Select(line => line.TraceId));
+        Assert.Equal([20], batch.Rooms.Select(line => line.TraceId));
         Assert.Equal([10], batch.Perimeter.Select(line => line.TraceId));
         Assert.All(batch.Lines, item =>
         {
             Assert.Equal([0, 1], item.References.Selected.Faces);
-            Assert.Equal(2, item.Line.DuplicateFaces);
+            Assert.Null(item.Removal);
+            Assert.Equal(0, item.Line.DuplicateFaces);
+            Assert.Empty(item.Line.DuplicateWith);
         });
+    }
+
+    [Fact]
+    public void PerimeterDoesNotParticipateInStage10DuplicateSelectionWhileRoomsDeduplicate()
+    {
+        var loserRoom = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var winnerRoom = loserRoom with { TraceId = 21, Score = new DimLineScore(1, 0, 1000) };
+        var perimeter = loserRoom with { TraceId = 10, Score = new DimLineScore(5, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loserRoom, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(winnerRoom, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(perimeter, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 2, filterEnabled: true);
+
         Assert.NotNull(batch.Lines[0].Removal);
-        Assert.Equal([10], batch.Lines[0].Line.DuplicateWith);
+        Assert.Null(batch.Lines[1].Removal);
+        Assert.Null(batch.Lines[2].Removal);
+        Assert.Equal([21], batch.Rooms.Select(line => line.TraceId));
+        Assert.Equal([10], batch.Perimeter.Select(line => line.TraceId));
+        Assert.Equal([21], batch.Lines[0].Line.DuplicateWith);
+        Assert.Empty(batch.Lines[2].Line.DuplicateWith);
     }
 
     [Theory]
@@ -351,26 +379,247 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void WinnerTakesCrossingHostButNotWallAlongLine(bool crossing, bool taken)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WinnerTakesBothCrossingAndAlongFacesAndIds(bool along)
     {
+        WitnessHost host = along ? WitnessHost.Along : WitnessHost.Crossing;
         var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
             TraceId = 20,
             Score = new DimLineScore(0, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(1), new ElementId(2), new ElementId(3)],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>
+            {
+                [3] = new(BoundaryWeight.Insulation, "insulation"),
+            },
         };
-        var winner = loser with { TraceId = 10, Score = new DimLineScore(1, 0, 1000) };
+        var winner = loser with
+        {
+            TraceId = 10,
+            Score = new DimLineScore(1, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)],
+            Weight = BoundaryWeight.Auxiliary,
+            HostId = 1,
+            PerpendicularOnly = true,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>
+            {
+                [1] = new(BoundaryWeight.Auxiliary, "aux"),
+            },
+        };
         DimensionReferenceSelection.Input[] inputs =
         [
-            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, 2000, host: crossing ? WitnessHost.Crossing : WitnessHost.Along)]),
+            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, 2000, host: host)]),
             new(winner, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
         ];
 
         var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 2, filterEnabled: true);
 
         Assert.NotNull(batch.Lines[0].Removal);
-        Assert.Equal(taken, batch.Lines[1].Line.Adopted.ContainsKey(3));
+        Assert.True(batch.Lines[1].AdoptedFromDuplicate);
+        Assert.Equal([(0, 2)], batch.Lines[1].TransferredFaces);
+        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(3));
+        Assert.Equal("dup", batch.Lines[1].Line.Adopted[3]);
+        Assert.False(batch.Lines[1].Line.PerpendicularOnly);
+        Assert.Equal(BoundaryWeight.Insulation, batch.Lines[1].Line.Weight);
+        Assert.Equal(3, batch.Lines[1].Line.HostId);
+    }
+
+    [Fact]
+    public void SameFacesDuplicateTransfersBoundaryIdsVotesAndWeightToWinner()
+    {
+        RoomRef[] sharedRoom = [new RoomRef(new ElementId(100), 10)];
+        var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, sharedRoom)
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(11), new ElementId(12)],
+            Weight = BoundaryWeight.Insulation,
+            HostId = 11,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>
+            {
+                [11] = new(BoundaryWeight.Insulation, "ins"),
+                [12] = new(BoundaryWeight.Insulation, "ins"),
+            },
+        };
+        var winner = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, sharedRoom)
+        {
+            TraceId = 10,
+            Score = new DimLineScore(1, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(1)],
+            Weight = BoundaryWeight.Auxiliary,
+            HostId = 1,
+            PerpendicularOnly = true,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>
+            {
+                [1] = new(BoundaryWeight.Auxiliary, "aux"),
+            },
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser, [11, 12], [Candidate("l1", 11, 0), Candidate("l2", 12, 1000)]),
+            new(winner, [1, 2], [Candidate("w1", 1, 0), Candidate("w2", 2, 1000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 2, filterEnabled: true);
+
+        Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(batch.Lines[0].Removal).SameFaces);
+        Assert.True(batch.Lines[1].AdoptedFromDuplicate);
+        Assert.Empty(batch.Lines[1].TransferredFaces);
+        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(11));
+        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(12));
+        Assert.False(batch.Lines[1].Line.PerpendicularOnly);
+        Assert.Equal(BoundaryWeight.Insulation, batch.Lines[1].Line.Weight);
+        Assert.Equal(11, batch.Lines[1].Line.HostId);
+    }
+
+    [Fact]
+    public void MultipleSimilarLosersDoNotDuplicateTransferredFaceOnWinner()
+    {
+        var loser1 = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var loser2 = loser1 with { TraceId = 21 };
+        var winner = loser1 with { TraceId = 10, Score = new DimLineScore(1, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser1, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u1", 3, 2000, host: WitnessHost.Along)]),
+            new(loser2, [1, 2, 4], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u2", 4, 2000, host: WitnessHost.Along)]),
+            new(winner, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 3, filterEnabled: true);
+
+        Assert.NotNull(batch.Lines[0].Removal);
+        Assert.NotNull(batch.Lines[1].Removal);
+        Assert.Null(batch.Lines[2].Removal);
+        Assert.Single(batch.Lines[2].TransferredFaces);
+        Assert.True(batch.Lines[2].Line.Adopted.ContainsKey(3));
+        Assert.True(batch.Lines[2].Line.Adopted.ContainsKey(4));
+    }
+
+    [Fact]
+    public void MultiSupporterCoverageTransfersIdsVotesAndWeightToCoveringLines()
+    {
+        RoomRef[] sharedRoom = [new RoomRef(new ElementId(100), 10)];
+        double end = UnitManager.MmToFoot(4000);
+        var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, end, 0, sharedRoom)
+        {
+            TraceId = 10,
+            Score = new DimLineScore(1, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(101), new ElementId(102), new ElementId(103)],
+            Weight = BoundaryWeight.Insulation,
+            HostId = 101,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>
+            {
+                [101] = new(BoundaryWeight.Insulation, "ins"),
+                [102] = new(BoundaryWeight.Insulation, "ins"),
+                [103] = new(BoundaryWeight.Insulation, "ins"),
+            },
+        };
+        var leftSupporter = new DimLine(XYZ.BasisX, XYZ.BasisY, UnitManager.MmToFoot(-1000), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(100), sharedRoom)
+        {
+            TraceId = 20,
+            Score = new DimLineScore(2, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(201)],
+            Weight = BoundaryWeight.Auxiliary,
+            HostId = 201,
+            PerpendicularOnly = true,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [201] = new(BoundaryWeight.Auxiliary, "aux") },
+        };
+        var rightSupporter = new DimLine(XYZ.BasisX, XYZ.BasisY, UnitManager.MmToFoot(1500), UnitManager.MmToFoot(5000), UnitManager.MmToFoot(300), sharedRoom)
+        {
+            TraceId = 30,
+            Score = new DimLineScore(2, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(301)],
+            Weight = BoundaryWeight.Auxiliary,
+            HostId = 301,
+            PerpendicularOnly = true,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [301] = new(BoundaryWeight.Auxiliary, "aux") },
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser, [101, 102, 103], [Candidate("l0", 101, 0), Candidate("l1", 102, 4000)]),
+            new(leftSupporter, [201, 202], [Candidate("w0", 201, 1000), Candidate("w1", 202, 500)]),
+            new(rightSupporter, [301, 302], [Candidate("e0", 301, 2500), Candidate("e1", 302, 3500)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 3, filterEnabled: true);
+
+        Assert.Equal([1, 2], Assert.IsType<DuplicateLineFilter.Removal>(batch.Lines[0].Removal).CoveringLines);
+        Assert.Null(batch.Lines[1].Removal);
+        Assert.Null(batch.Lines[2].Removal);
+        Assert.True(batch.Lines[1].AdoptedFromDuplicate);
+        Assert.True(batch.Lines[2].AdoptedFromDuplicate);
+        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(101));
+        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(103));
+        Assert.True(batch.Lines[2].Line.Adopted.ContainsKey(102));
+        Assert.False(batch.Lines[1].Line.PerpendicularOnly);
+        Assert.False(batch.Lines[2].Line.PerpendicularOnly);
+        Assert.Equal(BoundaryWeight.Insulation, batch.Lines[1].Line.Weight);
+        Assert.Equal(BoundaryWeight.Insulation, batch.Lines[2].Line.Weight);
+    }
+
+    [Fact]
+    public void CascadingCoverageRemovalTransfersIdsToSurvivingSupporters()
+    {
+        RoomRef[] sharedRoom = [new RoomRef(new ElementId(100), 10)];
+        // Line E (index 0) is ordered BEFORE Line A (index 1).
+        // E covers A together with C, and then E itself is covered by C and D.
+        // All IDs from both E and A must land on surviving C/D rather than on removed E.
+        var lineE = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(5000), 0, sharedRoom)
+        {
+            TraceId = 1,
+            Score = new DimLineScore(5, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(10)],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [10] = new(BoundaryWeight.Brickwork, "brk") },
+        };
+        var lineA = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(4000), UnitManager.MmToFoot(100), sharedRoom)
+        {
+            TraceId = 2,
+            Score = new DimLineScore(10, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(20), new ElementId(21)],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>
+            {
+                [20] = new(BoundaryWeight.Insulation, "ins"),
+                [21] = new(BoundaryWeight.Insulation, "ins"),
+            },
+        };
+        var lineC = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(6000), UnitManager.MmToFoot(200), sharedRoom)
+        {
+            TraceId = 3,
+            Score = new DimLineScore(1, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(30)],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [30] = new(BoundaryWeight.Auxiliary, "aux") },
+        };
+        var lineD = new DimLine(XYZ.BasisX, XYZ.BasisY, UnitManager.MmToFoot(1000), UnitManager.MmToFoot(6000), UnitManager.MmToFoot(200), sharedRoom)
+        {
+            TraceId = 4,
+            Score = new DimLineScore(1, 0, 1000),
+            OwnBoundaryElementIds = [new ElementId(40)],
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [40] = new(BoundaryWeight.Auxiliary, "aux") },
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            // E has faces at 0, 2000, 3000; A has faces at 0, 1000, 2000; C has 0, 1000, 5000; D has 1000, 2000, 3000 (from start=1000 -> 0, 1000, 2000)
+            new(lineE, [10], [Candidate("e0", 10, 0), Candidate("e2", 10, 2000), Candidate("e3", 10, 3000)]),
+            new(lineA, [20, 21], [Candidate("a0", 20, 0), Candidate("a1", 21, 1000), Candidate("a2", 20, 2000)]),
+            new(lineC, [30], [Candidate("c0", 30, 0), Candidate("c1", 30, 1000), Candidate("c5", 30, 5000)]),
+            new(lineD, [40], [Candidate("d2", 40, 1000), Candidate("d3", 40, 2000), Candidate("d4", 40, 3000)]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 4, filterEnabled: true);
+
+        Assert.NotNull(batch.Lines[0].Removal);
+        Assert.NotNull(batch.Lines[1].Removal);
+        Assert.Null(batch.Lines[2].Removal);
+        Assert.Null(batch.Lines[3].Removal);
+        HashSet<long> survivingAdopted = [.. batch.Lines[2].Line.Adopted.Keys, .. batch.Lines[3].Line.Adopted.Keys];
+        Assert.Contains(10L, survivingAdopted);
+        Assert.Contains(20L, survivingAdopted);
+        Assert.Contains(21L, survivingAdopted);
     }
 
     [Fact]

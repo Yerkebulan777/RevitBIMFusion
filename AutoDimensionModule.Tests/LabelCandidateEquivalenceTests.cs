@@ -121,7 +121,7 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
             yield break;
         }
 
-        if (role.Kind == LabelKind.ChainEndShort)
+        if (role.Kind == LabelKind.EdgeShort)
         {
             foreach (int sign in new[] { -1, 1 })
             {
@@ -179,7 +179,7 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
     {
         0 => new(LabelKind.FitLong, AlongDirection.None),
         1 => new(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive),
-        2 => new(LabelKind.ChainEndShort, AlongDirection.Both, AlongDirection.Negative),
+        2 => new(LabelKind.EdgeShort, AlongDirection.Both, AlongDirection.Negative),
         _ => new(LabelKind.IsolatedShort, AlongDirection.None, AlongDirection.Positive) { LineDirections = AlongDirection.Positive },
     };
 }

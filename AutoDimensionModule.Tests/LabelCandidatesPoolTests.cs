@@ -38,9 +38,9 @@ public sealed class LabelCandidatesPoolTests
     [Theory]
     [InlineData("FitLong", 0)]
     [InlineData("FitMedium", 0)]
-    [InlineData("ChainEndShort", 1)]
-    [InlineData("ChainEndShort", 2)]
-    [InlineData("ChainEndShort", 3)]
+    [InlineData("EdgeShort", 1)]
+    [InlineData("EdgeShort", 2)]
+    [InlineData("EdgeShort", 3)]
     [InlineData("IsolatedShort", 0)]
     [InlineData("RowShort", 0)]
     public void BuildIsSortedByPreference(string kindName, int escapeValue)
@@ -72,8 +72,8 @@ public sealed class LabelCandidatesPoolTests
     [Fact]
     public void OppositeSideHasConfiguredRows()
     {
-        var role = new LabelRole(LabelKind.ChainEndShort, AlongDirection.Both);
-        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(Label(LabelKind.ChainEndShort), role);
+        var role = new LabelRole(LabelKind.EdgeShort, AlongDirection.Both);
+        IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(Label(LabelKind.EdgeShort), role);
         Assert.Equal(3 * LabelLayoutConfig.MaxAlongSteps * 2, pool.Count(candidate => candidate.Side == -1));
         Assert.Equal(3, pool.Max(candidate => candidate.Row));
         Assert.True(LabelLayoutConfig.MaxStandaloneRows < LabelLayoutConfig.MaxRows);
@@ -82,8 +82,8 @@ public sealed class LabelCandidatesPoolTests
     [Fact]
     public void EnumerateReusesCreatedCache()
     {
-        LayoutLabel label = Label(LabelKind.ChainEndShort);
-        var role = new LabelRole(LabelKind.ChainEndShort, AlongDirection.Both);
+        LayoutLabel label = Label(LabelKind.EdgeShort);
+        var role = new LabelRole(LabelKind.EdgeShort, AlongDirection.Both);
         var cache = new Dictionary<LabelSlotKey, LabelCandidate>();
         LabelCandidate[] first = [.. LabelCandidates.EnumerateCandidates(label, role, cache).Take(7)];
         Assert.Equal(7, cache.Count);
