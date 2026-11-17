@@ -1,10 +1,9 @@
 # CommonUtils
 
-Revit-free: логи, файлы, диагностика.
+Без Revit API: логи, файлы, диагностика.
 
 - `HandlerRegistry` — `SetResolver` / `Resolve<T>`.
 - Пути: `DirectoryLocator` (секции PDF/DWG/NWC/IFC/DATA + `{relative}`), `PathNormalizer.SanitizeForLog`.
 - Файлы: `FileCleaner` — best-effort, команду не валит; `FileValidator.VerifyFileWithRetry`; `OutputFreshness`.
-- Markdown: `MarkdownTable` — строки с экранированием `\|` (экспорт DATA и отчёт `DimensionBatch`).
-- Ошибки: `ErrorFormatter` — `{path}: {category} — {reason}`.
-- Логи: `LogManager`, `AppLogger`, `LoggerFactory`; путь лога — [корень](../AGENTS.md#projects). `LogManager.MinimumLevel` — порог записи (по умолчанию `Information`: INF/WRN/ERR/FTL; опустить до `Debug`, чтобы писать DBG). `Shutdown` сохраняет лог и сбрасывает порог.
+- `MarkdownTable` — экранирует `\|` (экспорт DATA, отчёт `DimensionBatch`). `ErrorFormatter` — `{path}: {category} — {reason}`.
+- Логи: `LogManager`, `AppLogger`, `LoggerFactory`; путь — [корень](../AGENTS.md#logs). `LogManager.MinimumLevel` по умолчанию `Information` (INF/WRN/ERR/FTL); `Debug` включает DBG. `Shutdown` сохраняет лог и сбрасывает порог.
