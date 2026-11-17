@@ -365,8 +365,8 @@ internal static partial class ReferenceLedger
             }
         }
 
-        // Грань и её сосед образуют уникальный сегмент 1500..3000 мм между стенами (обе Corner/Cross) — такую грань не снимают.
-        // Уникальный: у сравнимых цепочек нет другого сегмента той же длины ±500 мм (сегменты на дубле этой грани не считаются).
+        // Грань не снимают, если от неё вглубь идёт непрерывный ряд граней Corner/Cross, в котором есть уникальный сегмент 1500..3000 мм
+        // (короткие Corner/Cross-грани перед ним тоже остаются, остальные снимаются как раньше). Уникальный: у сравнимых цепочек нет сегмента той же длины и места ±500 мм.
         bool IsUniqueConnector(Face face)
         {
             int piece = Array.FindIndex(pieces, candidate => candidate.Chain == face.Chain);
@@ -377,26 +377,34 @@ internal static partial class ReferenceLedger
             }
 
             ChainFact fact = facts[piece];
-            int neighbour = witness == 0 ? 1 : witness - 1;
-            FaceRank own = FacePriority(fact, witness);
-            if (own > FaceRank.Cross)
+            int step = witness == 0 ? 1 : -1;
+            for (int from = witness; FacePriority(fact, from) <= FaceRank.Cross; from += step)
             {
-                return false;
+                int to = from + step;
+                if (to < 0 || to >= fact.Witnesses.Count || FacePriority(fact, to) > FaceRank.Cross)
+                {
+                    break;
+                }
+
+                double length = Math.Abs(fact.Witnesses[to].AlongMm - fact.Witnesses[from].AlongMm);
+                string verdict = length <= DimensionThresholds.LedgerConnectorMinMm || length >= DimensionThresholds.LedgerConnectorMaxMm ? "length out of range"
+                    : FindSimilarSegment(piece, from, to, length) ?? "unique, kept";
+                log?.Invoke("connector " + FormatFace(face) + " segment " + FormatWitness(fact.Witnesses[from]) + ".." + FormatWitness(fact.Witnesses[to]) + " " + FormatMillimeters(length) + ": " + verdict);
+                // Дальше короткого хвоста не идём: первый же сегмент от 1500 мм решает судьбу грани.
+                if (length > DimensionThresholds.LedgerConnectorMinMm)
+                {
+                    return verdict == "unique, kept";
+                }
             }
 
-            FaceRank next = FacePriority(fact, neighbour);
-            double length = Math.Abs(fact.Witnesses[neighbour].AlongMm - fact.Witnesses[witness].AlongMm);
-            string verdict = next > FaceRank.Cross ? "neighbour " + next
-                : length <= DimensionThresholds.LedgerConnectorMinMm || length >= DimensionThresholds.LedgerConnectorMaxMm ? "length out of range"
-                : FindSimilarSegment(piece, witness, length) ?? "unique, kept";
-            log?.Invoke("connector " + FormatFace(face) + " " + own + " next " + FormatWitness(fact.Witnesses[neighbour]) + " " + next + " segment " + FormatMillimeters(length) + ": " + verdict);
-            return verdict == "unique, kept";
+            return false;
         }
 
-        // Похожий сегмент другой цепочки (±допуск); сегменты, опирающиеся на дубль самой грани, — тот же сегмент, не другой.
-        string? FindSimilarSegment(int piece, int witness, double length)
+        // Похожий сегмент другой цепочки: та же длина и то же место (±допуск); сегменты, опирающиеся на дубль самой грани, — тот же сегмент, не другой.
+        string? FindSimilarSegment(int piece, int witness, int neighbour, double length)
         {
             ChainFact fact = facts[piece];
+            double low = Math.Min(fact.Witnesses[witness].AlongMm, fact.Witnesses[neighbour].AlongMm);
             for (int j = 0; j < facts.Length; j++)
             {
                 if (j == piece || !AreComparableChains(fact, facts[j]))
@@ -408,7 +416,10 @@ internal static partial class ReferenceLedger
                 for (int k = 1; k < facts[j].Witnesses.Count; k++)
                 {
                     double other = Math.Abs(facts[j].Witnesses[k].AlongMm - facts[j].Witnesses[k - 1].AlongMm);
-                    if (k - 1 != duplicate && k != duplicate && Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
+                    double otherLow = Math.Min(facts[j].Witnesses[k].AlongMm, facts[j].Witnesses[k - 1].AlongMm);
+                    if (k - 1 != duplicate && k != duplicate
+                        && Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm
+                        && Math.Abs(otherLow - low) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
                     {
                         return "similar #" + chains[pieces[j].Chain].TraceId + " " + FormatWitness(facts[j].Witnesses[k - 1]) + ".." + FormatWitness(facts[j].Witnesses[k]) + " " + FormatMillimeters(other);
                     }

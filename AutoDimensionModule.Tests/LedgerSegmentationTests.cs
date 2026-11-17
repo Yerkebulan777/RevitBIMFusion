@@ -357,7 +357,7 @@ public sealed class LedgerSegmentationTests
     public void CornerEdgeFaceIsRemovedWhenNeighbourHasSimilarSegment()
     {
         // У соседа другой сегмент 500→2300 (1800 мм) в пределах 500 мм от 2000 — не уникален, обычное правило дублей.
-        ChainFact[] chains = [Ranked(Chain(0, 0, 0, 0, 2000, 4000), 1), Ranked(Chain(1, 500, 1, 0, 500, 2300), 1)];
+        ChainFact[] chains = [Ranked(Chain(0, 0, 0, 0, 2000), 1), Ranked(Chain(1, 500, 1, 0, 500, 2300), 1)];
         ReferenceLedger.SegmentPlan plan = BuildSegments(chains);
         Assert.True(plan.RemovedFaces > 0);
     }
