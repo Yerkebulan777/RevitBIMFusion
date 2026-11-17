@@ -117,12 +117,10 @@ internal static class DimensionPlan
         int layouts = removal.Layouts - simulator.LayoutEvaluations;
         if (removal.References.Where((kept, i) => kept.Length != facts[i].Witnesses.Count).Any())
         {
-            for (int i = 0; i < chains.Count; i++)
+            DimLine[] remaining = [.. removal.Chains.Select((chain, i) => chain.Source! with
             {
-                DimLine source = removal.Chains[i].Source!;
-                context.Prepared[source.TraceId] = requests[i].References with { Faces = [.. removal.References[i].Select(k => requests[i].References.Faces[k])] };
-            }
-            DimLine[] remaining = [.. removal.Chains.Select(static chain => chain.Source!)];
+                ReferenceKeys = [.. removal.References[i].Select(k => requests[i].References.Faces[k].StableKey)],
+            })];
             Dictionary<int, DimLine> retained = DimLineCrowding.RecalculateCrowdingAndCrossings(remaining, context.Scoring.GapObstacles).ToDictionary(static line => line.TraceId);
             roomLines = [.. roomLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
             perimeterLines = [.. perimeterLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];

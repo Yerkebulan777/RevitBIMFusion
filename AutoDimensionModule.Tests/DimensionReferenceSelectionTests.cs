@@ -670,6 +670,25 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Equal("noface", miss[1]);
     }
 
+    [Fact]
+    public void SelectedLineOwnsItsFaceKeysAndMissNotes()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var miss = new Dictionary<long, string> { [4] = "thin" };
+        var input = new DimensionReferenceSelection.Input(line, [1, 2, 3, 4],
+            [Candidate("a", 1, 0), Candidate("near", 2, 10), Candidate("b", 3, 1000)]) { Miss = miss };
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences([input], 1, false);
+
+        DimLine owned = Assert.Single(batch.Rooms);
+        Assert.Equal(["a", "b"], owned.ReferenceKeys);
+        Assert.Equal("thin", owned.ReferenceMiss[4]);
+        Assert.Same(owned, batch.Lines[0].Line);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -158,10 +158,10 @@ public static class PlanDimensionCoordinator
                         }));
 
                 List<DimLine> roomLines;
-                var prepared = new Dictionary<int, PreparedDimensionReferences>();
+                var faceTable = new FaceTable();
                 bool CoveredByExisting(DimLine line)
                 {
-                    string[] references = [.. prepared[line.TraceId].Faces.Select(face =>
+                    string[] references = [.. faceTable.Resolve(line.ReferenceKeys).Select(face =>
                         ExistingLinearDimensionPolicy.ReferenceKey(doc, face.Reference))];
                     bool covered = existingPairs!.Covers(references);
                     if (covered)
@@ -213,7 +213,7 @@ public static class PlanDimensionCoordinator
                         ShiftObstacles = [.. thickWalls, .. dimensionAxes],
                         GapObstacles = [.. thickWalls, .. RoomHoleTargetCollector.CollectColumnEdges(view, run.CutZ)],
                     };
-                    placementContext = new DimensionRunContext(session, run, scoring, prepared);
+                    placementContext = new DimensionRunContext(session, run, scoring, faceTable);
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         "Room lines",
                         () => RoomBoundaryPipeline.BuildBoundaryLines(view, hosts, algorithm, perimeterLines, scoring));
@@ -234,7 +234,7 @@ public static class PlanDimensionCoordinator
                                 geometry,
                                 hosts,
                                 run,
-                                prepared,
+                                faceTable,
                                 algorithm.LineSelectionEnabled,
                                 scoring));
 
@@ -255,7 +255,7 @@ public static class PlanDimensionCoordinator
                     // Merged lines are new, so their references are prepared again; removal already ran in stage 10.
                     (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
                         "Reference faces",
-                        () => DuplicateLineSelection.PrepareReferences(view, roomLines, perimeterLines, geometry, hosts, run, prepared));
+                        () => DuplicateLineSelection.PrepareReferences(view, roomLines, perimeterLines, geometry, hosts, run, faceTable));
                     if (existingPairs is not null)
                     {
                         // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.

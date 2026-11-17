@@ -14,8 +14,13 @@ internal sealed record PreparedDimensionReferences(
     List<PlanLineDimensioner.PickedFace> Faces,
     Dictionary<long, string> Miss);
 
-internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout, PlanViewRun Run, DimLineContext Scoring, Dictionary<int, PreparedDimensionReferences> Prepared)
+internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout, PlanViewRun Run, DimLineContext Scoring, FaceTable Faces)
 {
+    internal List<PlanLineDimensioner.PickedFace> FacesOf(DimLine line) => Faces.Resolve(line.ReferenceKeys);
+
+    internal PreparedDimensionReferences ReferencesOf(DimLine line)
+        => new(FacesOf(line), line.ReferenceMiss.ToDictionary(static pair => pair.Key, static pair => pair.Value));
+
     internal Dictionary<LabelObstacles, PlanXyIndex> ObstacleIndexes { get; } = [];
     internal Dictionary<int, double> FineMovedAxes { get; } = [];
 }
@@ -159,81 +164,50 @@ internal static class DimensionPlacement
         var qualityTime = new System.Diagnostics.Stopwatch();
         int qualityLayouts = 0;
         int crowding = 0;
-        ReferenceLedger.SegmentPlan plan = ReferenceLedger.BuildSegments(facts, ScorePieces, pieces => quality.Evaluate(pieces, () =>
-        {
-            qualityTime.Start();
-            try
+        var hostWeights = new Dictionary<long, BoundaryWeight>();
+        ReferenceLedger.SegmentRemoval removal = ReferenceLedger.RemoveDuplicateSegments(
+            facts,
+            [.. requests.Select(static request => request.Source.Length)],
+            ScorePieces,
+            pieces => quality.Evaluate(pieces, () =>
             {
-                (PlanKey? key, int layouts) = EvaluateSegmentQuality(context, requests, facts, pieces);
-                qualityLayouts += layouts;
-                if (layouts > 0 && qualityLayouts % 10 == 0)
+                qualityTime.Start();
+                try
                 {
-                    string currentQuality = key is PlanKey measured ? DimensionPlan.DescribePlanKey(measured) : "unknown";
-                    CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Information, nameof(DimensionPlacement),
-                        $"Segments quality: layouts {qualityLayouts}, reused {quality.Reused}, elapsed {qualityTime.Elapsed.TotalMilliseconds:0.##} ms; current {currentQuality}.", null);
+                    (PlanKey? key, int layouts) = EvaluateSegmentQuality(context, requests, facts, pieces);
+                    qualityLayouts += layouts;
+                    if (layouts > 0 && qualityLayouts % 10 == 0)
+                    {
+                        string currentQuality = key is PlanKey measured ? DimensionPlan.DescribePlanKey(measured) : "unknown";
+                        CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Information, nameof(DimensionPlacement),
+                            $"Segments quality: layouts {qualityLayouts}, reused {quality.Reused}, elapsed {qualityTime.Elapsed.TotalMilliseconds:0.##} ms; current {currentQuality}.", null);
+                    }
+                    return key;
                 }
-                return key;
-            }
-            finally
-            {
-                qualityTime.Stop();
-            }
-        }), line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line), IsShortenedBelowMinimum);
-
-        for (int chain = 0; chain < facts.Length; chain++)
-        {
-            if (!plan.Pieces.Any(piece => piece.Chain == chain))
-            {
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + facts[chain].TraceId + " no pieces left: witnesses " + facts[chain].Witnesses.Count);
-            }
-        }
+                finally
+                {
+                    qualityTime.Stop();
+                }
+            }),
+            piece => HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights),
+            line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line));
+        ReferenceLedger.SegmentPlan plan = removal.Plan;
+        PlanVerification.Measurements audit = removal.Audit;
+        ChainFact[] retained = removal.Retained;
 
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
-        var hostWeights = new Dictionary<long, BoundaryWeight>();
-        var kept = new List<ReferenceLedger.LedgerPiece>();
-        int droppedShort = 0;
-        int droppedAuxiliary = 0;
-        foreach (ReferenceLedger.LedgerPiece piece in plan.Pieces)
+        foreach (ReferenceLedger.KeptPiece kept in removal.Kept)
         {
-            if (IsShortenedBelowMinimum(piece))
+            DimLine source = kept.Source with
             {
-                droppedShort++;
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[piece.Chain].Source.TraceId + " dropped: shortened line below minimum length");
-            }
-            else if (HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights))
-            {
-                droppedAuxiliary++;
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + requests[piece.Chain].Source.TraceId + " dropped: only Auxiliary faces left (" + piece.References.Length + " refs)");
-            }
-            else
-            {
-                kept.Add(piece);
-            }
-        }
-
-        foreach (ReferenceLedger.LedgerPiece piece in kept)
-        {
-            if (piece.Source is not DimLine source)
-            {
-                throw new InvalidOperationException($"Не удалось пересчитать оставшиеся грани цепочки #{requests[piece.Chain].Source.TraceId}.");
-            }
-
-            int parent = requests[piece.Chain].Source.TraceId;
-            if (kept.Count(other => other.Chain == piece.Chain) > 1)
-            {
-                source = source with { TraceId = context.Scoring.TraceIds.Allocate(parent) };
-            }
-
-            context.Prepared[source.TraceId] = requests[piece.Chain].References with { Faces = [.. FacesOf(piece)] };
+                ReferenceKeys = [.. FacesOf(kept.Piece).Select(static face => face.StableKey)],
+                ReferenceMiss = requests[kept.Piece.Chain].References.Miss,
+            };
             (source.IsPerimeter ? perimeter : rooms).Add(source);
         }
 
-        // Audit stays on plan.Pieces: deliberate drops must not roll the view back.
-        (ChainFact[] retained, PlanVerification.Measurements audit) = plan.Audit(facts);
-        int requiredBefore = PlanCoverage.CollectMeasuredPairs(facts).Count;
-        int requiredAfter = PlanCoverage.CollectMeasuredPairs(retained).Count;
-        string message = $"Segments: removed faces {plan.RemovedFaces}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {droppedAuxiliary}, dropped short {droppedShort}, unresolved {plan.Issues.Length}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
+        string message = $"Segments: removed faces {plan.RemovedFaces}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {removal.DroppedAuxiliary}, dropped short {removal.DroppedShort}, unresolved {plan.Issues.Length}; before13 required {removal.RequiredBefore}, retained {removal.RequiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
         DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, message);
         if (plan.Issues.Length > 0)
         {
@@ -252,9 +226,6 @@ internal static class DimensionPlacement
 
         IEnumerable<PlanLineDimensioner.PickedFace> FacesOf(ReferenceLedger.LedgerPiece piece)
             => piece.References.Select(index => requests[piece.Chain].References.Faces[index]);
-
-        bool IsShortenedBelowMinimum(ReferenceLedger.LedgerPiece piece)
-            => piece.Source is DimLine source && ReferenceLedger.IsShortenedBelowMinimum(requests[piece.Chain].Source.Length, source.Length);
 
         DimLine?[] ScorePieces(IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
         {
@@ -318,8 +289,8 @@ internal static class DimensionPlacement
             for (int index = 0; index < lines.Count; index++)
             {
                 DimLine line = lines[index];
-                if (!context.Prepared.TryGetValue(line.TraceId, out PreparedDimensionReferences? prepared)
-                    || prepared.Faces.Count <= 2
+                PreparedDimensionReferences prepared = context.ReferencesOf(line);
+                if (prepared.Faces.Count <= 2
                     || !prepared.Faces.Any(static face => face.Weight == BoundaryWeight.Auxiliary)
                     || context.Run.CreateLine(line) is not Line geometry)
                 {
@@ -357,8 +328,10 @@ internal static class DimensionPlacement
 
                 if (keptIndices.Length != prepared.Faces.Count)
                 {
-                    context.Prepared[line.TraceId] = prepared with { Faces = [.. keptIndices.Select(i => prepared.Faces[i])] };
-                    lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices);
+                    lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices) with
+                    {
+                        ReferenceKeys = [.. keptIndices.Select(i => prepared.Faces[i].StableKey)],
+                    };
                 }
             }
         }
@@ -370,7 +343,7 @@ internal static class DimensionPlacement
         for (int i = 0; i < lines.Count; i++)
         {
             DimLine line = lines[i];
-            lines[i] = CompleteRetainedSource(context, line, context.Prepared[line.TraceId].Faces);
+            lines[i] = CompleteRetainedSource(context, line, context.FacesOf(line));
         }
 
         lines = DimLineCrowding.RecalculateCrowdingAndCrossings(lines, context.Scoring.GapObstacles);
@@ -481,9 +454,9 @@ internal static class DimensionPlacement
                     }
 
                     var options = new List<(DimLine Source, PreparedDimensionReferences References)>();
-                    List<PlanLineDimensioner.PickedFace> faces = [.. context.Prepared[lines[i].TraceId].Faces.Concat(context.Prepared[lines[j].TraceId].Faces)
+                    List<PlanLineDimensioner.PickedFace> faces = [.. context.FacesOf(lines[i]).Concat(context.FacesOf(lines[j]))
                         .GroupBy(static face => face.StableKey, StringComparer.Ordinal).Select(static group => group.First())];
-                    Dictionary<long, string> miss = context.Prepared[lines[i].TraceId].Miss.Concat(context.Prepared[lines[j].TraceId].Miss)
+                    Dictionary<long, string> miss = lines[i].ReferenceMiss.Concat(lines[j].ReferenceMiss)
                         .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value);
                     var references = new PreparedDimensionReferences(faces, miss);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
@@ -547,8 +520,12 @@ internal static class DimensionPlacement
                         continue;
                     }
 
-                    DimLine source = tied[0].Source with { TraceId = context.Scoring.TraceIds.Allocate(lines[i].TraceId, lines[j].TraceId) };
-                    context.Prepared[source.TraceId] = tied[0].References;
+                    DimLine source = tied[0].Source with
+                    {
+                        TraceId = context.Scoring.TraceIds.Allocate(lines[i].TraceId, lines[j].TraceId),
+                        ReferenceKeys = [.. tied[0].References.Faces.Select(static face => face.StableKey)],
+                        ReferenceMiss = tied[0].References.Miss,
+                    };
                     DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{lines[i].TraceId}+#{lines[j].TraceId}->#{source.TraceId} final collinear");
                     lines.RemoveAt(j);
                     lines.RemoveAt(i);
@@ -567,7 +544,7 @@ internal static class DimensionPlacement
         ChainFact CreateFact(DimLine source)
         {
             using Line geometry = context.Run.CreateLine(source)!;
-            var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, context.Prepared[source.TraceId]);
+            var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, context.ReferencesOf(source));
             return CreateChainFact(context, request, 0);
         }
     }
@@ -590,7 +567,7 @@ internal static class DimensionPlacement
                 continue;
             }
 
-            PreparedDimensionReferences selected = context.Prepared[line.TraceId];
+            PreparedDimensionReferences selected = context.ReferencesOf(line);
             XYZ direction = geometry.Direction;
             requests.Add(new DimensionPlacementRequest(
                 geometry,
