@@ -41,7 +41,7 @@ public sealed class ResultScoreTests
         using var minimums = PairMinScoreScope.Legacy();
         var line = new DimLineScore(lineTotal, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5);
         var pair = new DimPairScore(pairTotal, 0);
-        string? why = RoomLineMerger.GetScoreRejectionReason(line, pair);
+        string? why = RoomLineMerger.ScoreRejection(line, pair)?.Text;
         if (rejection is null)
         {
             Assert.Null(why);

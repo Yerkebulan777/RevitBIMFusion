@@ -47,6 +47,7 @@
         <Compile Include="..\AutoDimensionModule\Services\RoomIdHandOff.cs" Link="Services\RoomIdHandOff.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomMergePair.cs" Link="Services\RoomMergePair.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineMerger.cs" Link="Services\RoomLineMerger.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\StayReason.cs" Link="Services\StayReason.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineCrowding.cs" Link="Services\DimLineCrowding.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineContext.cs" Link="Services\DimLineContext.cs" />
         <Compile Include="..\AutoDimensionModule\Services\IDimLineMeasurer.cs" Link="Services\IDimLineMeasurer.cs" />

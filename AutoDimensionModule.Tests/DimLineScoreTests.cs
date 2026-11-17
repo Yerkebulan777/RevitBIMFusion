@@ -259,7 +259,7 @@ public class DimLineScoreTests
         DimPairScore pairScore = Pair(collinearity: pair);
         // line-score дописывает факторы пары; pair-score печатает их сам.
         string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " (clash not counted) pair " + pairScore.FormatFactors();
-        Assert.Equal(expected, RoomLineMerger.GetScoreRejectionReason(score, pairScore));
+        Assert.Equal(expected, RoomLineMerger.ScoreRejection(score, pairScore)?.Text);
     }
 
     private static DimPairScore Pair(double collinearity = 0) => new DimPairScore(0, 0) with { Collinearity = collinearity };

@@ -57,11 +57,11 @@ public sealed class CombinedMergeTests
         var pair = new DimPairScore(1, 1) { Collinearity = 1 };
         DimensionThresholds.MergeLineMinScore = 3;
         DimensionThresholds.MergePairMinScore = 3;
-        Assert.StartsWith("line-score 2.5<3", RoomLineMerger.GetScoreRejectionReason(line, pair));
+        Assert.StartsWith("line-score 2.5<3", RoomLineMerger.ScoreRejection(line, pair)?.Text);
         DimensionThresholds.MergeLineMinScore = 2;
-        Assert.Null(RoomLineMerger.GetScoreRejectionReason(line, pair));
+        Assert.Null(RoomLineMerger.ScoreRejection(line, pair)?.Text);
         DimensionThresholds.MergePairMinScore = 4;
-        Assert.StartsWith("pair-score 3<4", RoomLineMerger.GetScoreRejectionReason(line, pair));
+        Assert.StartsWith("pair-score 3<4", RoomLineMerger.ScoreRejection(line, pair)?.Text);
     }
 
 

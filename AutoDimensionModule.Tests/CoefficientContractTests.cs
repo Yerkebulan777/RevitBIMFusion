@@ -216,6 +216,6 @@ public sealed class CoefficientContractTests
         var line = new DimLineScore(1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1) { Overlap = 1, Collinearity = 1, WallBetween = wallBetween };
         Assert.Equal(4 + wallBetween, pair.Total);
-        Assert.Equal(rejected, RoomLineMerger.GetScoreRejectionReason(line with { Mass = 2.5 }, pair) is not null);
+        Assert.Equal(rejected, RoomLineMerger.ScoreRejection(line with { Mass = 2.5 }, pair)?.Text is not null);
     }
 }

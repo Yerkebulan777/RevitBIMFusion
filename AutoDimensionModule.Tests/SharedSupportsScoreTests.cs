@@ -127,9 +127,9 @@ public sealed class SharedSupportsScoreTests
         DimPairScore enough = below with { Common = 0.5 };
         DimLineScore goodMerge = line with { Mass = 2.5 };
 
-        Assert.StartsWith("pair-score", RoomLineMerger.GetScoreRejectionReason(goodMerge, below));
+        Assert.StartsWith("pair-score", RoomLineMerger.ScoreRejection(goodMerge, below)?.Text);
         Assert.Equal(3.5, enough.Total);
-        Assert.Null(RoomLineMerger.GetScoreRejectionReason(goodMerge, enough));
+        Assert.Null(RoomLineMerger.ScoreRejection(goodMerge, enough)?.Text);
     }
 
     [Fact]
