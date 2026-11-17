@@ -143,12 +143,26 @@ internal static class LabelClassifier
     private static LabelRole ClassifyIsolatedShort(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
     {
         (AlongDirection lineDirs, int negNeighbor, int posNeighbor) = FindLongFitNeighbors(labels, order, chain, pos);
-        return new LabelRole(LabelKind.IsolatedShort, AlongDirection.None, GetDirectionTowardCenter(chain, pos))
+        return new LabelRole(LabelKind.IsolatedShort, AlongDirection.None, GetDirectionTowardLongerFit(labels, order, chain, pos))
         {
             LineDirections = lineDirs,
             NegativeLineNeighborIndex = negNeighbor,
             PositiveLineNeighborIndex = posNeighbor,
         };
+    }
+
+    // Both neighbours fit: go toward the longer one; equal lengths -> toward chain centre.
+    private static AlongDirection GetDirectionTowardLongerFit(IReadOnlyList<LayoutLabel> labels, int[] order, Span chain, int pos)
+    {
+        LayoutLabel prev = labels[order[pos - 1]];
+        LayoutLabel next = labels[order[pos + 1]];
+        double diff = prev.Length - next.Length;
+        if (FitsOnSegment(prev) && FitsOnSegment(next) && Math.Abs(diff) > LabelLayoutConfig.GeometryTolerance)
+        {
+            return diff > 0 ? AlongDirection.Negative : AlongDirection.Positive;
+        }
+
+        return GetDirectionTowardCenter(chain, pos);
     }
 
     private static void ClassifyRowShortGroup(ChainOrder ctx, Span chain, Span group, ref int stackGroup)
