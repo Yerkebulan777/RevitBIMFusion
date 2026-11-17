@@ -62,6 +62,29 @@ public sealed class PlanJudgeTests
         Assert.Equal(complete, verdict.Result!.IsComplete);
     }
 
+    private static ChainFact Horizontal(int trace, double perpMm, params WitnessFact[] witnesses)
+        => new(trace, false, 1, 0, perpMm, witnesses, [], 3000, "", 0, TraceId: trace);
+
+    private static WitnessFact Witness(double alongMm, long host) => new(alongMm, -3000, -1000, host, WitnessHost.Crossing);
+
+    // outer carries the witnesses of both; inner (host 4, 5) crosses the outer chain's witness lines.
+    private static ChainFact Outer() => Horizontal(1, 0, Witness(0, 1), Witness(2000, 2), Witness(4000, 3));
+
+    private static ChainFact Inner() => Horizontal(2, -500, Witness(1000, 4), Witness(3000, 5));
+
+    [Fact]
+    public void WithoutForecastCrossingsMayNotGrowPastWhatPlacementAskedFor()
+    {
+        PlanVerification.Verdict grown = PlanVerification.Judge(null, null, [Outer()], Observed([Outer(), Inner()]), _complete);
+        Assert.Null(grown.RollbackMessage);
+        Assert.True(grown.Measurements.X > 0);
+        Assert.False(grown.QualityComplete);
+
+        PlanVerification.Verdict same = PlanVerification.Judge(null, null, [Outer(), Inner()], Observed([Outer(), Inner()]), _complete);
+        Assert.True(same.Measurements.X > 0);
+        Assert.True(same.QualityComplete);
+    }
+
     [Fact]
     public void QualityProblemsKeepTheDimensionsInsteadOfRollingBack()
     {

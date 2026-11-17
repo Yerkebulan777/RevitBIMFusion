@@ -58,7 +58,9 @@ internal static class PlanVerification
             return new Verdict(measurements, required, message, false, null);
         }
 
-        PlanKey baseline = forecast?.Key ?? new PlanKey(observed.SolvedU, observed.FactC, required, measurements.X, D: PlanKey.DuplicateRank(FaceDuplicates.CountFaces(expected)));
+        // Without a forecast the baseline is what placement asked for: its crossings and duplicates, and the pre-Apply layout (U, C).
+        int expectedCrossings = VerifyMeasurements(expected, expected, unread: 0).X;
+        PlanKey baseline = forecast?.Key ?? new PlanKey(observed.SolvedU, observed.FactC, required, expectedCrossings, D: PlanKey.DuplicateRank(FaceDuplicates.CountFaces(expected)));
         (bool qualityComplete, DimensionResult result) = CompleteRun(creation, baseline, observed.Applied, measurements, state);
         return new Verdict(measurements, required, null, qualityComplete, result);
     }
