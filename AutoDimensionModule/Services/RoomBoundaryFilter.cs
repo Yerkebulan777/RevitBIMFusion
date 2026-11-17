@@ -82,7 +82,7 @@ internal static class RoomBoundaryFilter
             combined.Add(context.PrepareAndScoreLine(line));
         }
 
-        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings(combined, context.GapObstacles);
+        List<DimLine> scored = context.RefreshCrowding(combined);
         if (logToSmallRoom)
         {
             foreach (DimLine line in scored)
@@ -110,9 +110,9 @@ internal static class RoomBoundaryFilter
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter) RefreshCrossPlanCrowding(
         IReadOnlyList<DimLine> rooms,
         IReadOnlyList<DimLine> perimeter,
-        IReadOnlyList<PlanWallAxes.Axis> gapObstacles)
+        DimLineContext context)
     {
-        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], gapObstacles);
+        List<DimLine> scored = context.RefreshCrowding([.. rooms, .. perimeter]);
         return (scored.GetRange(0, rooms.Count), scored.GetRange(rooms.Count, perimeter.Count));
     }
 
@@ -122,7 +122,7 @@ internal static class RoomBoundaryFilter
     {
         IReadOnlyList<DimLine> scored = lines.All(static line => line.Score is not null)
             ? lines
-            : DimLineCrowding.RecalculateCrowdingAndCrossings([.. lines.Select(context.PrepareAndScoreLine)], context.GapObstacles);
+            : context.RefreshCrowding([.. lines.Select(context.PrepareAndScoreLine)]);
         LineFacts[] facts = [.. scored.Select(static line => new LineFacts(line))];
         var drop = new bool[facts.Length];
         IReadOnlyList<int> GetOtherLineIndices(int lineIndex) => [.. Enumerable.Range(0, facts.Length).Where(other => other != lineIndex)];

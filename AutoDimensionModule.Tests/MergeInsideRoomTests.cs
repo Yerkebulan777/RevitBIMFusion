@@ -249,6 +249,20 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 
+    [Fact]
+    public void SmallRoomMergeScoresMergedLineWithItsWallGap()
+    {
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1);
+        PlanWallAxes.Axis farWall = new(new XYZ(0, Mm(-3000), 0), new XYZ(1, 0, 0), 77, 0, 5);
+        DimLineContext context = GapWallsOnly(farWall);
+
+        DimLine merged = Assert.Single(RoomLineMerger.MergeInsideRoom([first, second], context, 1000, 500, smallRoom: true));
+
+        Assert.True(merged.ScoreGapMm > 0);
+        Assert.Equal(context.PrepareAndScoreLine(merged).Score!.Value.Gap, merged.Score!.Value.Gap, 9);
+    }
+
     [Theory]
     [InlineData(500, 1)]
     [InlineData(1000, 1)]

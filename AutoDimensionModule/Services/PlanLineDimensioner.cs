@@ -34,6 +34,8 @@ internal static class PlanLineDimensioner
 
         // Вес грани: важнее из веса хоста и элемента Reference (Grid = Auxiliary); задаётся при сборе граней.
         internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
+
+        internal DimLineMeasurement.Face ToMeasurementFace() => new(Corners, HostId, Host, Weight);
     }
 
     internal readonly record struct FaceCandidate(PickedFace Face, DimensionFacePick Pick, long RawId);

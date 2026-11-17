@@ -565,7 +565,7 @@ public sealed class SmallRoomFilterTests
         double crowdingWithObstacle = Assert.Single(scoredPerimeter).Score!.Value.Crowding;
 
         (List<DimLine> refreshedRooms, List<DimLine> refreshedPerimeter) =
-            RoomBoundaryFilter.RefreshCrossPlanCrowding([], scoredPerimeter, context.GapObstacles);
+            RoomBoundaryFilter.RefreshCrossPlanCrowding([], scoredPerimeter, context);
 
         Assert.Empty(refreshedRooms);
         double crowdingWithoutObstacle = Assert.Single(refreshedPerimeter).Score!.Value.Crowding;

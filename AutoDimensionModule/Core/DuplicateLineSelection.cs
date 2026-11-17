@@ -31,7 +31,7 @@ internal static class DuplicateLineSelection
         DimLineContext context)
     {
         // Refresh Crowding and LineCrossings against the combined set entering stage 10; perimeter lines do not enter duplicate selection.
-        List<DimLine> scored = DimLineCrowding.RecalculateCrowdingAndCrossings([.. rooms, .. perimeter], context.GapObstacles);
+        List<DimLine> scored = context.RefreshCrowding([.. rooms, .. perimeter]);
         List<DimLine> scoredRooms = [.. scored.Take(rooms.Count)];
         List<DimLine> scoredPerimeter = [.. scored.Skip(rooms.Count)];
         LogInput(scoredRooms, scoredPerimeter.Count, filterEnabled);
@@ -77,10 +77,11 @@ internal static class DuplicateLineSelection
 
             if (input.Decisions[i].AdoptedFromDuplicate)
             {
-                DimLine weighted = input.Context.ResolveBoundarySources(lines[i]);
-                DimLine axis = input.Context.WithWallAxisGap(weighted);
-                DimLine measured = input.Context.References.MeasureAndScoreLine(axis, input.Faces.Resolve(weighted.ReferenceKeys));
-                lines[i] = input.Context.CompleteMeasuredScore(measured);
+                // Boundary sources change votes and ids only, never ReferenceKeys: the faces resolve from the line as it stands.
+                lines[i] = input.Context.ScoreWithKnownFaces(
+                    lines[i],
+                    [.. input.Faces.Resolve(lines[i].ReferenceKeys).Select(static face => face.ToMeasurementFace())],
+                    resolveBoundarySources: true);
                 changed = true;
             }
 
@@ -93,7 +94,7 @@ internal static class DuplicateLineSelection
         }
 
         List<DimLine> combined = [.. survivingIndices.Select(i => lines[i]), .. perimeter];
-        List<DimLine> refreshed = DimLineCrowding.RecalculateCrowdingAndCrossings(combined, input.Context.GapObstacles);
+        List<DimLine> refreshed = input.Context.RefreshCrowding(combined);
         for (int k = 0; k < survivingIndices.Count; k++)
         {
             lines[survivingIndices[k]] = refreshed[k];

@@ -121,7 +121,7 @@ internal static class DimensionPlan
             {
                 ReferenceKeys = [.. removal.References[i].Select(k => requests[i].References.Faces[k].StableKey)],
             })];
-            Dictionary<int, DimLine> retained = DimLineCrowding.RecalculateCrowdingAndCrossings(remaining, context.Scoring.GapObstacles).ToDictionary(static line => line.TraceId);
+            Dictionary<int, DimLine> retained = context.Scoring.RefreshCrowding(remaining).ToDictionary(static line => line.TraceId);
             roomLines = [.. roomLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
             perimeterLines = [.. perimeterLines.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)];
             int[] all = [.. Enumerable.Range(0, chains.Count)];

@@ -346,7 +346,7 @@ internal static class DimensionPlacement
             lines[i] = CompleteRetainedSource(context, line, context.FacesOf(line));
         }
 
-        lines = DimLineCrowding.RecalculateCrowdingAndCrossings(lines, context.Scoring.GapObstacles);
+        lines = context.Scoring.RefreshCrowding(lines);
         for (int i = 0; i < perimeterLines.Count; i++)
         {
             perimeterLines[i] = lines[i];
@@ -427,11 +427,10 @@ internal static class DimensionPlacement
         return DimLineCrowding.RecalculateCrowdingAndCrossings(completed, neighbours, context.Scoring.GapObstacles);
     }
 
+    // No ResolveBoundarySources: a retained source keeps the sticky weight of its chain, trimming faces must not re-elect it (Docs/AutoDimension-Model.md, "Липкий" вес).
     internal static DimLine CompleteRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces)
     {
-        DimLine axis = context.Scoring.WithWallAxisGap(source);
-        DimLine measured = context.Scoring.References.MeasureAndScoreLine(axis, faces);
-        return context.Scoring.CompleteMeasuredScore(measured);
+        return context.Scoring.ScoreWithKnownFaces(source, [.. faces.Select(static face => face.ToMeasurementFace())], resolveBoundarySources: false);
     }
 
     internal static (List<DimLine> Rooms, List<DimLine> Perimeter) MergeFinalCollinear(DimensionRunContext context, List<DimLine> roomLines, List<DimLine> perimeterLines, ChainFact[] required, IReadOnlyList<PlanWallAxes.Axis> clearance)

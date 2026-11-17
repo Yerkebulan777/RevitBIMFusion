@@ -5,7 +5,7 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run, IReadOnlyList<TextOutline> foreignText)
+internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run, IReadOnlyList<TextOutline> foreignText) : IDimLineMeasurer
 {
     private const double ForeignCellFt = 5;
     private readonly Dictionary<(ElementId Type, double Length), int> _formattedCharacters = [];
@@ -15,7 +15,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private PlanXyIndex? _foreignIndex;
     private int[] _textCharacters = [];
 
-    internal DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace>? faces = null)
+    public DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<DimLineMeasurement.Face>? faces = null)
     {
         using Line? geometry = run.CreateLine(line);
         if (geometry is null)
@@ -24,8 +24,8 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         }
 
         IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
-        faces ??= PlanLineDimensioner.CollectReferences(view, geometry, bound, cache);
-        DimLineMeasurement.Face[] measuredFaces = [.. faces.Select(face => new DimLineMeasurement.Face(face.Corners, face.HostId, face.Host, face.Weight))];
+        IReadOnlyList<DimLineMeasurement.Face> measuredFaces = faces
+            ?? [.. PlanLineDimensioner.CollectReferences(view, geometry, bound, cache).Select(static face => face.ToMeasurementFace())];
         XYZ start = geometry.GetEndPoint(0);
         XYZ end = geometry.GetEndPoint(1);
         int collisions = hosts.CountCollisions(start, end, bound) + CountForeignTextHits(line, start, end);
@@ -53,7 +53,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         return hits;
     }
 
-    internal PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
+    public PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
     {
         if (line.ReferenceAlongFt.Count < 2)
         {
