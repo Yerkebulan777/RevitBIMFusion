@@ -34,23 +34,23 @@ internal readonly record struct DimensionPlacementRequest(
 
 internal static class DimensionChainRequests
 {
-    internal static void RefreshPlacementScores(DimensionRunContext context, List<DimLine> perimeterLines, List<DimLine> roomLines)
+    internal static void RefreshPlacementScores(DimensionRunContext context, RunLines lines)
     {
-        List<DimLine> lines = [.. perimeterLines, .. roomLines];
-        for (int i = 0; i < lines.Count; i++)
+        List<DimLine> all = lines.PerimeterFirst;
+        for (int i = 0; i < all.Count; i++)
         {
-            DimLine line = lines[i];
-            lines[i] = CompleteRetainedSource(context, line, context.FacesOf(line));
+            DimLine line = all[i];
+            all[i] = CompleteRetainedSource(context, line, context.FacesOf(line));
         }
 
-        lines = context.Scoring.RefreshCrowding(lines);
-        for (int i = 0; i < perimeterLines.Count; i++)
+        all = context.Scoring.RefreshCrowding(all);
+        for (int i = 0; i < lines.Perimeter.Count; i++)
         {
-            perimeterLines[i] = lines[i];
+            lines.Perimeter[i] = all[i];
         }
-        for (int i = 0; i < roomLines.Count; i++)
+        for (int i = 0; i < lines.Rooms.Count; i++)
         {
-            roomLines[i] = lines[perimeterLines.Count + i];
+            lines.Rooms[i] = all[lines.Perimeter.Count + i];
         }
     }
 
@@ -93,17 +93,17 @@ internal static class DimensionChainRequests
         return context.Scoring.ScoreWithKnownFaces(source, [.. faces.Select(static face => face.ToMeasurementFace())], resolveBoundarySources: false);
     }
 
-    internal static (List<DimensionPlacementRequest> Requests, ChainFact[] Facts) PrepareRequestsAndFacts(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    internal static (List<DimensionPlacementRequest> Requests, ChainFact[] Facts) PrepareRequestsAndFacts(DimensionRunContext context, RunLines lines)
     {
-        List<DimensionPlacementRequest> requests = BuildRequests(context, perimeterLines, roomLines);
+        List<DimensionPlacementRequest> requests = BuildRequests(context, lines);
         return (requests, [.. requests.Select((request, index) => CreateChainFact(context, request, index))]);
     }
 
-    private static List<DimensionPlacementRequest> BuildRequests(DimensionRunContext context, IReadOnlyList<DimLine> perimeterLines, IReadOnlyList<DimLine> roomLines)
+    private static List<DimensionPlacementRequest> BuildRequests(DimensionRunContext context, RunLines lines)
     {
-        var requests = new List<DimensionPlacementRequest>(perimeterLines.Count + roomLines.Count);
+        var requests = new List<DimensionPlacementRequest>(lines.Perimeter.Count + lines.Rooms.Count);
 
-        foreach (DimLine line in perimeterLines.Concat(roomLines))
+        foreach (DimLine line in lines.PerimeterFirst)
         {
             if (context.Run.CreateLine(line) is not Line geometry)
             {

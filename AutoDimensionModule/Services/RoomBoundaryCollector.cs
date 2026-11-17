@@ -64,7 +64,7 @@ internal static class RoomBoundaryCollector
     }
 
 
-    public static (List<DimLine> Rooms, List<DimLine> Perimeter) CollectBoundaryLines(
+    public static RunLines CollectBoundaryLines(
         IEnumerable<Room> rooms,
         ViewPlan view,
         PlanHostSnapshot hosts,
@@ -108,7 +108,7 @@ internal static class RoomBoundaryCollector
             RoomBoundaryFilter.ScoreAllLines(preSmallRoom, perimeter, context, logToSmallRoom: smallRoomEnabled);
         if (!smallRoomEnabled)
         {
-            return ([.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);
+            return new RunLines([.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);
         }
 
         List<List<DimLine>> filteredRooms = [.. scoredRooms.Select(roomLines => RoomBoundaryFilter.FilterSmallRoomLines(roomLines, context))];
@@ -119,7 +119,7 @@ internal static class RoomBoundaryCollector
         (List<DimLine> finalRooms, List<DimLine> finalPerimeter) =
             RoomBoundaryFilter.RefreshCrossPlanCrowding(state.Result, handedPerimeter, context);
         DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, finalRooms, finalPerimeter);
-        return (finalRooms, finalPerimeter);
+        return new RunLines(finalRooms, finalPerimeter);
     }
 
     private static List<DimLine> ApplyRoomStage(DimStep step, List<DimLine> lines, CollectState state)

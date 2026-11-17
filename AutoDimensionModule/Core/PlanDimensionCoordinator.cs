@@ -157,7 +157,7 @@ public static class PlanDimensionCoordinator
                                 : algorithm.DimensionsEnabled ? ExistingLinearDimensionPolicy.CollectExistingOutlines(view, run.CutZ) : [];
                         }));
 
-                List<DimLine> roomLines;
+                RunLines lines;
                 var faceTable = new FaceTable();
                 bool CoveredByExisting(DimLine line)
                 {
@@ -215,10 +215,10 @@ public static class PlanDimensionCoordinator
                         GapObstacles = wallSets.GapObstacles,
                     };
                     placementContext = new DimensionRunContext(session, run, scoring, faceTable);
-                    (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
+                    lines = DimensionRunProfile.MeasureDuration(
                         "Room lines",
                         () => RoomBoundaryPipeline.BuildBoundaryLines(view, hosts, algorithm, perimeterLines, scoring));
-                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    if (lines.IsEmpty)
                     {
                         noLines = true;
                         return false;
@@ -226,12 +226,11 @@ public static class PlanDimensionCoordinator
 
                     if (algorithm.LineSelectionEnabled || DimLineJournal.IsDebugEnabled(DimStep.DupRef))
                     {
-                        (List<DimLine> Rooms, List<DimLine> Perimeter) selected = DimensionRunProfile.MeasureDuration(
+                        RunLines selected = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
                             () => DuplicateLineSelection.Select(
                                 view,
-                                roomLines,
-                                perimeterLines,
+                                lines,
                                 geometry,
                                 hosts,
                                 run,
@@ -242,45 +241,44 @@ public static class PlanDimensionCoordinator
                         // Debug alone only records the stage; it must not change the run's scores.
                         if (algorithm.LineSelectionEnabled)
                         {
-                            (roomLines, perimeterLines) = selected;
+                            lines = selected;
                         }
                     }
 
-                    (roomLines, perimeterLines) = RoomBoundaryPipeline.MergeAcrossPlan(hosts, algorithm, roomLines, perimeterLines, scoring);
-                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    lines = RoomBoundaryPipeline.MergeAcrossPlan(hosts, algorithm, lines, scoring);
+                    if (lines.IsEmpty)
                     {
                         noLines = true;
                         return false;
                     }
 
                     // Merged lines are new, so their references are prepared again; removal already ran in stage 10.
-                    (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
+                    lines = DimensionRunProfile.MeasureDuration(
                         "Reference faces",
-                        () => DuplicateLineSelection.PrepareReferences(view, roomLines, perimeterLines, geometry, hosts, run, faceTable));
+                        () => DuplicateLineSelection.PrepareReferences(view, lines, geometry, hosts, run, faceTable));
                     if (existingPairs is not null)
                     {
                         // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.
-                        skippedExisting += roomLines.RemoveAll(CoveredByExisting);
-                        skippedExisting += perimeterLines.RemoveAll(CoveredByExisting);
+                        skippedExisting += lines.RemoveAll(CoveredByExisting);
                         if (skippedExisting > 0)
                         {
                             _logger.LogWarning("Existing dimensions: skipped {Count} chains already covered.", skippedExisting);
                         }
 
-                        if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                        if (lines.IsEmpty)
                         {
                             noLines = true;
                             return false;
                         }
                     }
-                    LogLinesFingerprint(roomLines, perimeterLines);
+                    LogLinesFingerprint(lines.Rooms, lines.Perimeter);
                     if (algorithm.IsEnabled(DimStep.Dimensions))
                     {
-                        (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
+                        lines = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
-                            () => DuplicateSegmentRemoval.RemoveDuplicateSegments(placementContext, perimeterLines, roomLines));
+                            () => DuplicateSegmentRemoval.RemoveDuplicateSegments(placementContext, lines));
                     }
-                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    if (lines.IsEmpty)
                     {
                         noLines = true;
                         return false;
@@ -289,25 +287,25 @@ public static class PlanDimensionCoordinator
                 hosts.DropSolids();
                 if (algorithm.IsEnabled(DimStep.Dimensions))
                 {
-                    DimLineJournal.CaptureSnapshot(DimLineStyles.References, roomLines, perimeterLines);
+                    DimLineJournal.CaptureSnapshot(DimLineStyles.References, lines.Rooms, lines.Perimeter);
                 }
-                DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, perimeterLines, roomLines);
+                DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, lines);
                 if (algorithm.IsEnabled(DimStep.Planning) || algorithm.DimensionsEnabled)
                 {
-                    DimensionChainRequests.RefreshPlacementScores(placementContext, perimeterLines, roomLines);
+                    DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
                 }
                 PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {
-                    (roomLines, perimeterLines) = DimensionRunProfile.MeasureDuration(
+                    lines = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStage(DimStep.Planning).Title,
-                        () => DimensionPlan.OptimizeLinePositions(doc, placementContext, perimeterLines, roomLines, clearance));
-                    DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, roomLines, perimeterLines);
+                        () => DimensionPlan.OptimizeLinePositions(doc, placementContext, lines, clearance));
+                    DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, lines.Rooms, lines.Perimeter);
                 }
 
                 if (existingPairs is not null)
                 {
-                    int skippedAfterPlanning = roomLines.RemoveAll(CoveredByExisting) + perimeterLines.RemoveAll(CoveredByExisting);
+                    int skippedAfterPlanning = lines.RemoveAll(CoveredByExisting);
                     if (skippedAfterPlanning > 0)
                     {
                         skippedExisting += skippedAfterPlanning;
@@ -315,7 +313,7 @@ public static class PlanDimensionCoordinator
                         _logger.LogWarning("Existing dimensions: skipped {Count} chains after planning.", skippedAfterPlanning);
                     }
 
-                    if (roomLines.Count == 0 && perimeterLines.Count == 0)
+                    if (lines.IsEmpty)
                     {
                         noLines = true;
                         return false;
@@ -325,7 +323,7 @@ public static class PlanDimensionCoordinator
                 PlanVerification.Forecast? planForecast = session.PlanForecast;
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
                     {
-                        DimLineJournal.DrawLines(doc, view, roomLines, traceIds, run);
+                        DimLineJournal.DrawLines(doc, view, lines.Rooms, traceIds, run);
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
                     }))
                 {
@@ -349,14 +347,15 @@ public static class PlanDimensionCoordinator
 
                         DimensionPlacementResult placement = DimensionRunProfile.MeasureDuration(
                             "Dimension chains",
-                            () => DimensionPlacement.CreateDimensionsInOrder(view, placementContext, perimeterLines, roomLines));
+                            () => DimensionPlacement.CreateDimensionsInOrder(view, placementContext, lines));
                         placementExpected = placement.Expected;
                         dimensionsComplete = placement.Complete;
                         createdDimensions = placement.Created.Count;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
-                        roomLines = [.. placement.Lines.Where(static line => !line.IsPerimeter)];
-                        perimeterLines = [.. placement.Lines.Where(static line => line.IsPerimeter)];
-                        DimLineJournal.CaptureSnapshot(DimLineStyles.Text, roomLines, perimeterLines);
+                        lines = new RunLines(
+                            [.. placement.Lines.Where(static line => !line.IsPerimeter)],
+                            [.. placement.Lines.Where(static line => line.IsPerimeter)]);
+                        DimLineJournal.CaptureSnapshot(DimLineStyles.Text, lines.Rooms, lines.Perimeter);
                         DimLineJournal.DrawLines(doc, view, [], traceIds, run);
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
                         textCaptured = DimensionRunProfile.MeasureDuration("Read dimension text", session.CaptureTextPositions);
