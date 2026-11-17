@@ -8,17 +8,13 @@ internal sealed class SupportUsage
 {
     private readonly Dictionary<long, List<XYZ>> _directions = [];
 
+    private static IEnumerable<long> DistinctHosts(DimLine line)
+        => line.ReferenceFaces.Select(static face => face.HostId).Distinct();
+
     internal void Add(DimLine line)
     {
-        var seen = new HashSet<long>();
-        for (int i = 0; i < line.ReferenceFaces.Count; i++)
+        foreach (long host in DistinctHosts(line))
         {
-            long host = line.ReferenceFaces[i].HostId;
-            if (!seen.Add(host))
-            {
-                continue;
-            }
-
             if (!_directions.TryGetValue(host, out List<XYZ>? directions))
             {
                 directions = [];
@@ -31,15 +27,8 @@ internal sealed class SupportUsage
 
     internal void Remove(DimLine line)
     {
-        var seen = new HashSet<long>();
-        for (int i = 0; i < line.ReferenceFaces.Count; i++)
+        foreach (long host in DistinctHosts(line))
         {
-            long host = line.ReferenceFaces[i].HostId;
-            if (!seen.Add(host))
-            {
-                continue;
-            }
-
             if (_directions.TryGetValue(host, out List<XYZ>? directions))
             {
                 directions.Remove(line.Direction);
@@ -53,21 +42,7 @@ internal sealed class SupportUsage
 
     internal (double Value, string Details) MeasureSharedSupports(DimLine left, DimLine right)
     {
-        var leftHosts = new HashSet<long>();
-        for (int i = 0; i < left.ReferenceFaces.Count; i++)
-        {
-            leftHosts.Add(left.ReferenceFaces[i].HostId);
-        }
-
-        var shared = new SortedSet<long>();
-        for (int i = 0; i < right.ReferenceFaces.Count; i++)
-        {
-            long host = right.ReferenceFaces[i].HostId;
-            if (leftHosts.Contains(host))
-            {
-                shared.Add(host);
-            }
-        }
+        var shared = new SortedSet<long>(DistinctHosts(right).Intersect(DistinctHosts(left)));
         long evidence = 0;
         var supports = new List<string>();
         foreach (long host in shared)
