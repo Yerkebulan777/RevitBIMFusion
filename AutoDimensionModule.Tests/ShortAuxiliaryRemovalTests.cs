@@ -93,7 +93,7 @@ public sealed class ShortAuxiliaryRemovalTests
     [Fact]
     public void ExtremeGridWithSegmentOverLimitIsRemoved()
     {
-        // Grid at 0 mm (extreme), next face at 3500 mm — краевой сегмент длиннее порога.
+        // Grid at 0 mm (extreme), next face at 3500 mm: the edge segment exceeds the limit.
         var witnesses = new[]
         {
             Face(0, 10, isGrid: true),
@@ -116,7 +116,7 @@ public sealed class ShortAuxiliaryRemovalTests
     [Fact]
     public void ExtremeGridWithSegmentAtLimitIsPreserved()
     {
-        // Ровно порог: краевой сегмент 3000 мм — ось остаётся.
+        // Exactly at the limit: a 3000 mm edge segment keeps the grid.
         var witnesses = new[]
         {
             Face(0, 10, isGrid: true),
@@ -136,7 +136,7 @@ public sealed class ShortAuxiliaryRemovalTests
     [Fact]
     public void ExtremeGridAtEndWithSegmentOverLimitIsRemoved()
     {
-        // Wall at 0 mm, Wall at 1000 mm, Grid at 4500 mm — краевой сегмент 3500 мм.
+        // Wall at 0 mm, Wall at 1000 mm, Grid at 4500 mm: the trailing edge segment is 3500 mm.
         var witnesses = new[]
         {
             Face(0, 10, isGrid: false),
@@ -159,7 +159,7 @@ public sealed class ShortAuxiliaryRemovalTests
     [Fact]
     public void EdgeAuxiliaryWallWithSegmentOverLimitIsPreserved()
     {
-        // Не-Grid Auxiliary на краю: длинный краевой сегмент снимает только ось Grid.
+        // Non-grid Auxiliary at the edge: a long edge segment removes only a grid axis.
         var witnesses = new[]
         {
             Face(0, 10, weight: BoundaryWeight.Auxiliary),
@@ -179,7 +179,7 @@ public sealed class ShortAuxiliaryRemovalTests
     [Fact]
     public void RemovedEdgeGridMakesNextGridEdgeWithAcceptableSegment()
     {
-        // Grid at 0 mm снимается (сегмент 3500), Grid at 3500 mm становится краем: сегмент 500 — остаётся.
+        // Grid at 0 mm is removed (segment 3500); Grid at 3500 mm becomes the edge with segment 500 and stays.
         var witnesses = new[]
         {
             Face(0, 10, isGrid: true),
@@ -197,6 +197,105 @@ public sealed class ShortAuxiliaryRemovalTests
 
         Assert.Equal([10L], removedIds);
         Assert.Equal([1, 2], kept);
+    }
+
+    [Fact]
+    public void GridsAtBothEndsWithOverLimitSegmentsAreRemoved()
+    {
+        // Grid at 0 mm, Wall at 3500 mm, Wall at 4500 mm, Grid at 8000 mm: both edge segments are 3500 mm.
+        // The short-circuit removes one edge per pass, so both grids are gone after two passes.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(3500, 20, isGrid: false),
+            Face(4500, 30, isGrid: false),
+            Face(8000, 40, isGrid: true),
+        };
+
+        var removedIds = new List<long>();
+        var reasons = new List<string>();
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            (removed, reason) =>
+            {
+                removedIds.Add(removed.HostId);
+                reasons.Add(reason);
+            });
+
+        Assert.Equal([1, 2], kept);
+        Assert.Equal([10L, 40L], removedIds);
+        Assert.Equal(["Auxiliary borders segment above 3000 mm", "Auxiliary borders segment above 3000 mm"], reasons);
+    }
+
+    [Fact]
+    public void ThreeFaceChainStopsAfterFirstEdgeRemoval()
+    {
+        // Grid at 0 mm, Wall at 3500 mm, Grid at 7000 mm: the left grid is removed (segment 3500 mm over the limit),
+        // then the <=2-face guard stops the cascade — the right grid stays even though its edge segment is 3500 mm too.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(3500, 20, isGrid: false),
+            Face(7000, 30, isGrid: true),
+        };
+
+        var removedIds = new List<long>();
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            (removed, _) => removedIds.Add(removed.HostId));
+
+        Assert.Equal([1, 2], kept);
+        Assert.Equal([10L], removedIds);
+    }
+
+    [Fact]
+    public void OverLimitSegmentThatDoesNotFitReportsShortSegmentReason()
+    {
+        // Grid at 0 mm with a 3500 mm edge segment that both exceeds the limit and cannot fit its text:
+        // the short-segment reason wins.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: true),
+            Face(3500, 20, isGrid: false),
+            Face(4500, 30, isGrid: false),
+        };
+
+        string reason = string.Empty;
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => Ft(4000),
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1),
+            (removed, text) => reason = text);
+
+        Assert.Equal([1, 2], kept);
+        Assert.Equal("Auxiliary borders short segment", reason);
+    }
+
+    [Fact]
+    public void EdgeGridWithSegmentAtLimitAtEndIsPreserved()
+    {
+        // Wall at 0 mm, Wall at 1000 mm, Grid at 4000 mm: the trailing edge segment is exactly 3000 mm and stays.
+        var witnesses = new[]
+        {
+            Face(0, 10, isGrid: false),
+            Face(1000, 20, isGrid: false),
+            Face(4000, 30, isGrid: true),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => DummyLabelWidthFt,
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1, 2], kept);
     }
 
     [Theory]

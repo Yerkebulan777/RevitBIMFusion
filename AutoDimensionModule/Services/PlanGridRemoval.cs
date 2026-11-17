@@ -265,9 +265,11 @@ internal static class PlanGridRemoval
             // Крайняя ось снимается у короткого крайнего сегмента (текст не помещается) и у сегмента длиннее EdgeGridSegmentMaxMm:
             // цепочка заканчивается на соседней грани, хвост до дальней оси не измеряется.
             // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (EffectiveWeight).
+            double firstSegmentMm = witnesses[order[1]].AlongMm - witnesses[order[0]].AlongMm;
+            double lastSegmentMm = witnesses[order[^1]].AlongMm - witnesses[order[^2]].AlongMm;
             changed = changed
-                || TryRemoveEdgeGrid(order[0], roles[0], witnesses[order[1]].AlongMm - witnesses[order[0]].AlongMm)
-                || TryRemoveEdgeGrid(order[^1], roles[^1], witnesses[order[^1]].AlongMm - witnesses[order[^2]].AlongMm);
+                || TryRemoveEdgeGrid(order[0], roles[0], firstSegmentMm)
+                || TryRemoveEdgeGrid(order[^1], roles[^1], lastSegmentMm);
         } while (changed);
 
         return [.. kept];
@@ -287,7 +289,7 @@ internal static class PlanGridRemoval
 
             onRemoved?.Invoke(witnesses[edge], shortSegment
                 ? "Auxiliary borders short segment"
-                : $"Auxiliary borders segment above {DimensionThresholds.EdgeGridSegmentMaxMm:0} mm");
+                : $"Auxiliary borders segment above {DimensionThresholds.EdgeGridSegmentMaxMm.ToString("0", CultureInfo.InvariantCulture)} mm");
             kept.Remove(edge);
             return true;
         }
