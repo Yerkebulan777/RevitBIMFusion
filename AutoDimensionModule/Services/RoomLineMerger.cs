@@ -86,7 +86,7 @@ internal static class RoomLineMerger
         return
         [
             // Candidate scores were measured against intermediate line sets; final lines are rescored in full against the final set.
-            .. DimLineCrowding.RecalculateCrowdingAndCrossings([.. lines.Select(context.RecalculateScore)], context.GapObstacles),
+            .. context.RefreshCrowding([.. lines.Select(context.RecalculateScore)]),
             .. invisible.Select(context.WithWallAxisGap),
         ];
     }
@@ -94,7 +94,7 @@ internal static class RoomLineMerger
     private static List<DimLine> ScoreInitialLines(IReadOnlyList<DimLine> visible, DimLineContext context)
     {
         // Merged candidates re-measure crowding and crossings against the current set; source lines start with the full set.
-        List<DimLine> lines = DimLineCrowding.RecalculateCrowdingAndCrossings([.. visible.Select(context.PrepareAndScoreLine)], context.GapObstacles);
+        List<DimLine> lines = context.RefreshCrowding([.. visible.Select(context.PrepareAndScoreLine)]);
         lines.Sort(LineScoreComparer);
         return lines;
     }
