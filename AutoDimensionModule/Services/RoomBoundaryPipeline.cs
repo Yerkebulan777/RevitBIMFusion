@@ -44,9 +44,9 @@ internal static class RoomBoundaryPipeline
                 DimensionSettingsCatalog.GetStage(step.Step).Title,
                 () => step.Step switch
                 {
-                    DimStep.Extend => (RoomLineWallExtender.ExtendLinesToWallsAndGrids(
+                    DimStep.Extend => new RunLines(RoomLineWallExtender.ExtendLinesToWallsAndGrids(
                         lines, RoomHoleTargetCollector.CollectGridAxes(context.View, hosts.CutElevation), context), perimeter),
-                    DimStep.CrossMerge => SplitPerimeter(RoomLineMerger.MergeAcrossRooms([.. lines, .. perimeter], context)),
+                    DimStep.CrossMerge => RunLines.FromLines(RoomLineMerger.MergeAcrossRooms([.. lines, .. perimeter], context)),
                     _ => throw new ArgumentOutOfRangeException(nameof(settings), step, "Шаг не из группы плана."),
                 });
             lines = [.. lines.Select(context.ResolveBoundarySources)];
@@ -81,23 +81,4 @@ internal static class RoomBoundaryPipeline
     }
 
     private static List<DimLine> Score(IEnumerable<DimLine> lines, DimLineContext context) => [.. lines.Select(context.EnsureScored)];
-
-    private static (List<DimLine> Rooms, List<DimLine> Perimeter) SplitPerimeter(IEnumerable<DimLine> merged)
-    {
-        var rooms = new List<DimLine>();
-        var keptPerimeter = new List<DimLine>();
-        foreach (DimLine line in merged)
-        {
-            if (line.IsPerimeter)
-            {
-                keptPerimeter.Add(line);
-            }
-            else
-            {
-                rooms.Add(line);
-            }
-        }
-
-        return (rooms, keptPerimeter);
-    }
 }

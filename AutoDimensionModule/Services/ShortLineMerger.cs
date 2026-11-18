@@ -27,8 +27,7 @@ internal static class ShortLineMerger
             return input;
         }
 
-        List<DimLine> scored = context.Scoring.RefreshCrowding(lines);
-        return new RunLines([.. scored.Where(static line => !line.IsPerimeter)], [.. scored.Where(static line => line.IsPerimeter)]);
+        return RunLines.FromLines(context.Scoring.RefreshCrowding(lines));
     }
 
     private readonly record struct PairGeometry(MergeFrame Frame, double DistanceSquared, DimPairScore BaseScore, double FacesShare);
@@ -51,7 +50,7 @@ internal static class ShortLineMerger
                 {
                     double along = Math.Max(0, -frame.AlongOverlap);
                     double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
-                    (DimPairScore score, double facesShare) = RoomLineMerger.CalculateBasePairScore(left, right, Context.Scoring.GapWalls);
+                    (DimPairScore score, double facesShare) = RoomLineMerger.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
                     found = new(frame, along * along + across * across, score, facesShare);
                 }
 

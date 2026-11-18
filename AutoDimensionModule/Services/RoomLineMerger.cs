@@ -538,7 +538,7 @@ internal static class RoomLineMerger
         }
         else
         {
-            (DimPairScore basePair, double facesShare) = CalculateBasePairScore(left, right, context.GapWalls);
+            (DimPairScore basePair, double facesShare) = CalculateBasePairScore(left, right, pair, context.GapWalls);
             bool nested = pair.CoversItem(DimensionThresholds.CollinearGapMm);
             bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
             string kind = nested ? "nest" : merge ? "merge" : "join";
@@ -734,10 +734,8 @@ internal static class RoomLineMerger
         return null;
     }
 
-    internal static (DimPairScore BasePair, double FacesShare) CalculateBasePairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static (DimPairScore BasePair, double FacesShare) CalculateBasePairScore(DimLine left, DimLine right, MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        MergeFrame pair = MergeFrame.Create(left, right);
-
         bool opposingShift = left.HasOpposingShift(right);
         double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
         bool sharesRoom = SharesRoom(left, right);

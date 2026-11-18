@@ -353,9 +353,7 @@ public static class PlanDimensionCoordinator
                         dimensionsComplete = placement.Complete;
                         createdDimensions = placement.Created.Count;
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
-                        lines = new RunLines(
-                            [.. placement.Lines.Where(static line => !line.IsPerimeter)],
-                            [.. placement.Lines.Where(static line => line.IsPerimeter)]);
+                        lines = RunLines.FromLines(placement.Lines);
                         DimLineJournal.CaptureSnapshot(DimLineStyles.Text, lines.Rooms, lines.Perimeter);
                         DimLineJournal.DrawLines(doc, view, [], traceIds, run);
                         DimStyleToggle.ShowLayers(doc, view, algorithm);

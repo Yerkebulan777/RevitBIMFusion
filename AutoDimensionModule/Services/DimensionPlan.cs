@@ -228,7 +228,7 @@ internal static class DimensionPlan
                         continue;
                     }
 
-                    var options = new List<(DimLine Source, PreparedDimensionReferences References)>();
+                    var options = new List<DimLine>();
                     PreparedDimensionReferences references = context.MergeReferences(lines[i], lines[j]);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
                     DimLine[]? neighbours = null;
@@ -271,8 +271,7 @@ internal static class DimensionPlan
                             continue;
                         }
 
-                        DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
-                        options.Add((scored, references));
+                        options.Add(DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours));
                     }
 
                     if (options.Count == 0)
@@ -280,19 +279,18 @@ internal static class DimensionPlan
                         continue;
                     }
 
-                    double best = options.Max(static option => option.Source.Score!.Value.Total);
-                    var tied = options.Where(option => option.Source.Score!.Value.Total == best || best - option.Source.Score!.Value.Total < DimensionThresholds.DimLineScoreTieShare).ToList();
+                    List<DimLine> tied = RoomLineMerger.BestByTotal(options, static option => option.Score!.Value.Total);
                     if (tied.Count != 1)
                     {
                         Reject("ambiguous axis");
                         continue;
                     }
 
-                    DimLine source = tied[0].Source with
+                    DimLine source = tied[0] with
                     {
                         TraceId = context.Scoring.TraceIds.Allocate(lines[i].TraceId, lines[j].TraceId),
-                        ReferenceKeys = [.. tied[0].References.Faces.Select(static face => face.StableKey)],
-                        ReferenceMiss = tied[0].References.Miss,
+                        ReferenceKeys = [.. references.Faces.Select(static face => face.StableKey)],
+                        ReferenceMiss = references.Miss,
                     };
                     DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{lines[i].TraceId}+#{lines[j].TraceId}->#{source.TraceId} final collinear");
                     lines.RemoveAt(j);
@@ -305,7 +303,7 @@ internal static class DimensionPlan
         } while (changed);
 
         DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"Final collinear: accepted {accepted}; skipped {string.Join(", ", rejected.Select(static pair => pair.Key + " " + pair.Value))}");
-        return new RunLines([.. lines.Where(static line => !line.IsPerimeter)], [.. lines.Where(static line => line.IsPerimeter)]);
+        return RunLines.FromLines(lines);
 
         void Reject(string reason) => rejected[reason] = rejected.TryGetValue(reason, out int count) ? count + 1 : 1;
 
