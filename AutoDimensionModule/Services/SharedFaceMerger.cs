@@ -212,7 +212,7 @@ internal static class SharedFaceMerger
             {
                 DimLine right = lines[j];
                 if (right.Weight == BoundaryWeight.Invisible
-                    || !FacesCoincide(faceCenters[i], faceCenters[j]))
+                    || !(FacesCoincide(faceCenters[i], faceCenters[j]) || EndsMeet(left, right)))
                 {
                     continue;
                 }
@@ -399,6 +399,20 @@ internal static class SharedFaceMerger
         }
 
         return false;
+    }
+
+    // Запасной признак пары, когда общей грани нет (грань снята или передана раньше): параллельные линии стыкуются концами,
+    // ближайшие концы вдоль оси различаются не больше чем на FaceGeometryMm. Зазор поперёк и баллы проверяются дальше как обычно.
+    private static bool EndsMeet(DimLine left, DimLine right)
+    {
+        if (!VectorHelper.IsParallel(left.Direction, right.Direction))
+        {
+            return false;
+        }
+
+        MergeFrame frame = MergeFrame.Create(left, right);
+        return FaceDuplicateRule.IsGeometric(UnitManager.FootToMm(frame.ItemAlongMin - frame.Frame.AlongMax))
+            || FaceDuplicateRule.IsGeometric(UnitManager.FootToMm(frame.Frame.AlongMin - frame.ItemAlongMax));
     }
 
     private static bool FaceCoincidesWithAny(XYZ faceCenter, XYZ[] others)
