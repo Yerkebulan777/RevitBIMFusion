@@ -93,7 +93,7 @@ public sealed class LabelClassifierTests
     }
 
     [Fact]
-    public void IsolatedShortHeadsTowardLineCenter()
+    public void IsolatedShortHeadsTowardLongerNeighbor()
     {
         LayoutLabel[] chain =
         [
@@ -103,7 +103,7 @@ public sealed class LabelClassifierTests
             Label(3, sequence: 3, length: 10),
         ];
         Assert.Equal(LabelKind.IsolatedShort, LabelClassifier.ClassifyLabels(chain)[1].Kind);
-        Assert.Equal(AlongDirection.Positive, LabelClassifier.ClassifyLabels(chain)[1].Preferred);
+        Assert.Equal(AlongDirection.Negative, LabelClassifier.ClassifyLabels(chain)[1].Preferred);
     }
 
     [Theory]

@@ -99,7 +99,7 @@ public sealed class LabelAlongPreferenceTests
             Label(2, 2, x + 0.7 + (after * 0.5), after),
         ];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(chain);
-        var expectedRole = new LabelRole(LabelKind.IsolatedShort, AlongDirection.None, AlongDirection.Positive)
+        var expectedRole = new LabelRole(LabelKind.IsolatedShort, AlongDirection.None, expected)
         {
             LineDirections = expected,
             NegativeLineNeighborIndex = expected == AlongDirection.Negative ? 0 : -1,
@@ -135,12 +135,12 @@ public sealed class LabelAlongPreferenceTests
     }
 
     [Fact]
-    public void LoneShortEqualFreeStepsHeadTowardLineCenter()
+    public void LoneShortEqualFreeStepsHeadTowardLongerNeighbor()
     {
         LabelCandidate lone = RunLone(new XyBox(5.2, 0.4, 5.7, 0.6), new XyBox(15.0, 0.4, 15.5, 0.6));
         Assert.Equal(0, lone.Row);
         Assert.Equal(1, lone.Step);
-        Assert.Equal(3.0, lone.AlongShift, 9);
+        Assert.Equal(-3.0, lone.AlongShift, 9);
     }
 
     [Theory]

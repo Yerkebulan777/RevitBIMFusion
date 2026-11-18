@@ -45,13 +45,13 @@ public sealed class LabelInteriorShortTests
     }
 
     [Fact]
-    public void InteriorShortWithTwoLongNeighborsTriesCenterDirectionFirst()
+    public void InteriorShortWithTwoLongNeighborsTriesLongerNeighborFirst()
     {
         LayoutLabel[] chain = Chain(4000, 3000);
         LabelLayoutResult result = Run(chain);
         LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[1]);
         Assert.Equal(0, chosen.Row);
-        Assert.True(chosen.AlongShift > 0);
+        Assert.True(chosen.AlongShift < 0);
         AssertClear(result);
     }
 

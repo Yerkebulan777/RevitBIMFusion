@@ -382,7 +382,7 @@ public sealed class MergeInsideRoomTests
 
         Assert.Equal(expectedCount, merged.Count);
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + WallBetween=" + score + " + "));
+        Assert.Equal(double.Parse(score, System.Globalization.CultureInfo.InvariantCulture), MergePairFactors.Of(first, second, walls).WallBetween, 2);
         if (expectedCount == 2)
         {
             Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + WallBetween=-1"));
@@ -595,18 +595,18 @@ public sealed class MergeInsideRoomTests
     }
 
     [Theory]
-    [InlineData(2500, 3500, "EndGap=0.43")]
-    [InlineData(1000, 3000, "EndGap=1")]
-    public void EndGapScoresNearestEndsOfParentsInMillimeters(double along0, double along1, string expected)
+    [InlineData(2500, 3500, 0.43)]
+    [InlineData(1000, 3000, 1.0)]
+    public void EndGapScoresNearestEndsOfParentsInMillimeters(double along0, double along1, double expected)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine first = Segment(1, along0: 0, along1: 2000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: along0, along1: along1, yMm: 250, normalY: 1);
 
         DimLineJournal.Lines.Clear();
-        RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly([]));
+        Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], GapWallsOnly([])));
 
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" score ") && text.Contains(" + " + expected + " + "));
+        Assert.Equal(expected, MergePairFactors.Of(first, second).EndGap, 2);
     }
 
     private static DimLine Segment(int trace, double along0, double along1, double yMm = 0, int normalY = 1)

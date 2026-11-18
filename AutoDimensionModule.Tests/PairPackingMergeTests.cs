@@ -107,8 +107,8 @@ public class PairPackingMergeTests
         DimLine second = Line(2, lengthMm / 2, lengthMm) with { Direction = direction, ShiftNormal = normal.Negate() };
 
         DimLineJournal.Lines.Clear();
-        Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains("prop=" + expected + " + mass="));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
+        Assert.Equal(expected, DimLineScore.FormatValue(Assert.IsType<DimLineScore>(merged.Score).Proportion));
     }
 
     [Theory]
@@ -133,8 +133,8 @@ public class PairPackingMergeTests
         DimLine second = Line(2, 1000, 2000) with { Direction = direction, ShiftNormal = normal.Negate() };
 
         DimLineJournal.Lines.Clear();
-        Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains("→") && text.Contains(openHalf ? "prop=0.46 + mass=" : "prop=0.69 + mass="));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
+        Assert.Equal(openHalf ? "0.46" : "0.69", DimLineScore.FormatValue(Assert.IsType<DimLineScore>(merged.Score).Proportion));
     }
     private static DimLineContext Context(DimensionReferenceCounter references) => new(new View(), references, [], [], new TraceIds());
 

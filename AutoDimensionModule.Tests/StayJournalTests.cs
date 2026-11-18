@@ -99,13 +99,13 @@ public sealed class StayJournalTests
         ],
         ["perp"] =
         [
-            @"12 DIM CrossMerge stay perp>300 x1: #2+1",
+            @"12 DIM CrossMerge stay perp>300 x1",
             @"12 DIM CrossMerge #2 stay 1: offset 1 (600>300) H n=+Y 0..900/600",
             @"12 DIM CrossMerge #1 stay 1: offset 1 (600>300) H n=+Y 0..900/0",
         ],
         ["along"] =
         [
-            @"12 DIM CrossMerge stay along>1000 x1: #1+2",
+            @"12 DIM CrossMerge stay along>1000 x1",
             @"12 DIM CrossMerge #1 stay 1: gap 1 (1600>1000) H n=+Y 0..900/0",
             @"12 DIM CrossMerge #2 stay 1: gap 1 (1600>1000) H n=+Y 2500..3400/0",
         ],

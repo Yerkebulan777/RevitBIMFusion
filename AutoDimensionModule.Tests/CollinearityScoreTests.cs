@@ -56,7 +56,7 @@ public sealed class CollinearityScoreTests
         };
 
         Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter())));
-        Assert.True(LogsCollinearity(expected), string.Join("\n", DimLineJournal.Lines));
+        Assert.Equal(expected, MergePairFactors.Of(first, second).Collinearity, 2);
     }
 
     [Fact]
@@ -75,8 +75,4 @@ public sealed class CollinearityScoreTests
         Assert.Contains(DimLineJournal.Lines, text =>
             text.Contains("pair-score") && text.Contains("Collinearity(perp 825 mm)") && !text.Contains("along gap"));
     }
-
-    private static bool LogsCollinearity(double expected) => DimLineJournal.Lines.Any(text =>
-        Regex.Match(text, @" \+ Collinearity=(-?\d+(?:[.,]\d+)?) \+ ") is { Success: true } match
-        && Math.Abs(double.Parse(match.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture) - expected) < 0.005);
 }

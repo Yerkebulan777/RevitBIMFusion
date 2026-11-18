@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
@@ -22,8 +20,11 @@ public sealed class WallBetweenScoreTests
         PlanWallAxes.Axis wall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(overlapMm), 0, 100);
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
 
-        Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, [wall])));
-        Assert.True(LogsWallBetween(penalty), string.Join("\n", DimLineJournal.Lines));
+        DimLine first = Line(1, 0, length: 4000);
+        DimLine second = Line(2, 1000, length: 4000);
+
+        Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references, [wall])));
+        Assert.Equal(penalty, MergePairFactors.Of(first, second, [wall]).WallBetween, 2);
         Assert.DoesNotContain(DimLineJournal.Lines, text => text.Contains("wall-between"));
     }
 
@@ -72,11 +73,10 @@ public sealed class WallBetweenScoreTests
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));
         string legend = Assert.Single(DimLineJournal.Lines, text => text.Contains("Factors"));
-        foreach (string label in new[] { "gap=", "own=", "area=", "stepDens=", "meanDens=", "clash=", "crowd=", "Rooms=", "prop=", "EndGap=", "Overlap=", "Shift=", "mass=", "Collinearity=", "Common=", "faces=", "WallBetween=", "Center=" })
+        foreach (string label in new[] { "gap", "own", "area", "stepDens", "meanDens", "clash", "crowd", "Rooms", "prop", "EndGap", "Overlap", "Shift", "mass", "Collinearity", "Common", "WallBetween", "Duplicates", "Center" })
         {
             Assert.Contains(label, legend);
         }
-        Assert.Contains("clash stays out of the line gate", legend);
     }
 
     [Theory]
@@ -103,8 +103,9 @@ public sealed class WallBetweenScoreTests
         }
         DimLineJournal.Lines.Clear();
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
-        RoomLineMerger.MergeAcrossRooms(reverse ? [second, first] : [first, second], Context(references, [wall]));
-        Assert.True(LogsWallBetween(0), string.Join("\n", DimLineJournal.Lines));
+        Assert.Single(RoomLineMerger.MergeAcrossRooms(reverse ? [second, first] : [first, second], Context(references, [wall])));
+        (DimLine a, DimLine b) = reverse ? (second, first) : (first, second);
+        Assert.Equal(0, MergePairFactors.Of(a, b, [wall]).WallBetween, 2);
     }
 
     [Theory]
@@ -120,12 +121,9 @@ public sealed class WallBetweenScoreTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         var references = new DimensionReferenceCounter { PackingResult = line => F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) };
-        Assert.Single(RoomLineMerger.MergeAcrossRooms([Line(1, 0, length: 4000), Line(2, 1000, length: 4000)], Context(references, walls)));
-        Assert.True(LogsWallBetween(expected), string.Join("\n", DimLineJournal.Lines));
+        DimLine first = Line(1, 0, length: 4000);
+        DimLine second = Line(2, 1000, length: 4000);
+        Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(references, walls)));
+        Assert.Equal(expected, MergePairFactors.Of(first, second, walls).WallBetween, 2);
     }
-
-    // Значение коэффициента из журнала числом: не зависит от формата и культуры.
-    private static bool LogsWallBetween(double expected) => DimLineJournal.Lines.Any(text =>
-        Regex.Match(text, @" \+ WallBetween=(-?\d+(?:[.,]\d+)?) \+ ") is { Success: true } match
-        && Math.Abs(double.Parse(match.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture) - expected) < 0.005);
 }

@@ -4,6 +4,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
+[Collection("DimLineJournal")]
 public sealed class DimensionAlgorithmSettingsTests : IDisposable
 {
     [Fact]

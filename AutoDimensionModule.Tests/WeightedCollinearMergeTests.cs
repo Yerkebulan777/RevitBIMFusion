@@ -95,19 +95,19 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     }
 
     [Theory]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, "Shift=1")]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, "Shift=-1")]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, "Shift=0")]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, "Shift=0")]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Insulation, -1, "Shift=0")]
-    public void MixedWeightPairGetsZeroShiftScoreRegardlessOfNormalDirection(int leftWeight, int rightWeight, int secondNormal, string expectedShift)
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, 1.0)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, -1.0)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, 0.0)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, 0.0)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Insulation, -1, 0.0)]
+    public void MixedWeightPairGetsZeroShiftScoreRegardlessOfNormalDirection(int leftWeight, int rightWeight, int secondNormal, double expectedShift)
     {
         DimLineJournal.Lines.Clear();
         DimLine first = Line(1, (BoundaryWeight)leftWeight);
         DimLine second = Line(2, (BoundaryWeight)rightWeight, normal: secondNormal);
 
         Assert.Single(Merge(first, second));
-        Assert.Contains(DimLineJournal.Lines, text => text.Contains(" + " + expectedShift + " + "));
+        Assert.Equal(expectedShift, MergePairFactors.Of(first, second).Shift, 2);
     }
 
     [Theory]

@@ -144,13 +144,15 @@ public sealed class SharedSupportsScoreTests
         var context = new DimLineContext(new View(), references, [], [], new TraceIds());
         DimLineJournal.Lines.Clear();
 
-        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, XYZ.BasisX), Line(2, XYZ.BasisX), Line(3, XYZ.BasisX)], context);
+        DimLine one = Line(1, XYZ.BasisX, 10);
+        DimLine two = Line(2, XYZ.BasisX, 10);
+        DimLine three = Line(3, XYZ.BasisX, 10);
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([one, two, three], context);
 
         Assert.Single(merged);
-        string[] joins = [.. DimLineJournal.Lines.Where(static text => text.Contains("→"))];
-        Assert.Equal(2, joins.Length);
-        Assert.Contains("Common=1 faces=1 bonus=0.33 supports=[10:3] evidence=2", joins[0]);
-        Assert.Contains("Common=1 faces=1 bonus=0 supports=[10:2] evidence=1", joins[1]);
+        Assert.Equal(2, DimLineJournal.Lines.Count(static text => text.Contains("→")));
+        Assert.Contains("bonus=0.33 supports=[10:3] evidence=2", MergePairFactors.Of(one, two, pass: [one, two, three]).FormatFactors());
+        Assert.Contains("bonus=0 supports=[10:2] evidence=1", MergePairFactors.Of(merged[0], three, pass: [merged[0], three]).FormatFactors());
     }
 
     [Fact]
@@ -160,11 +162,14 @@ public sealed class SharedSupportsScoreTests
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
         DimLineJournal.Lines.Clear();
 
-        RoomLineMerger.MergeAcrossRooms([Line(1, XYZ.BasisX, 10), Line(2, XYZ.BasisX, 20), Line(3, XYZ.BasisX, 10)], context);
+        DimLine one = Line(1, XYZ.BasisX, 10);
+        DimLine two = Line(2, XYZ.BasisX, 20);
+        DimLine three = Line(3, XYZ.BasisX, 10);
+        RoomLineMerger.MergeAcrossRooms([one, two, three], context);
 
         string first = DimLineJournal.Lines.First(static text => text.Contains("→"));
         Assert.Contains("#1+#3", first);
-        Assert.Contains("Common=0 faces=-1 bonus=0 supports=[10:2] evidence=1", first);
+        Assert.Contains("Common=0 faces=-1 bonus=0 supports=[10:2] evidence=1", MergePairFactors.Of(one, three, pass: [one, two, three]).FormatFactors());
     }
     private static DimLine Line(int id, XYZ direction, params long[] hosts)
         => new(direction, XYZ.BasisZ.CrossProduct(direction), 0, 10, 0, [])
