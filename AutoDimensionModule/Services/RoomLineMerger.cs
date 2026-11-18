@@ -90,7 +90,8 @@ internal static class RoomLineMerger
             DimLine merged = best.Line with { TraceId = context.TraceIds.Allocate(left.TraceId, right.TraceId) };
             DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
                 "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
-                + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")");
+                + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")"
+                + DescribeSideChoice(left, right, best.Line, lines, context));
             lines.RemoveAt(best.Partner);
             lines.RemoveAt(best.Head);
             InsertSorted(lines, merged);
@@ -365,9 +366,9 @@ internal static class RoomLineMerger
         }
 
         DimLineCrowding.PreparedLine prepared = GetOrScoreMergedLine(state, cached, built, spec);
-        // Square obstacles are framed at Math.Max(ReachFt, line.Length) (DimLineCrowding.BuildSquareObstacles); neighbour lines need the same frame,
-        // or the inscribed-square part of Crowding misses far parallel lines that the final rescoring sees.
-        CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(built.Span, Math.Max(DimLineCrowding.ReachFt, built.Length)), candidate.Head, candidate.Partner);
+        // Square obstacles are framed at DimLineCrowding.ObstaclePadFt (DimLineCrowding.BuildSquareObstacles); neighbour lines need the same frame,
+        // or the depth-rectangle part of Crowding misses far parallel lines that the final rescoring sees.
+        CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(built.Span, DimLineCrowding.ObstaclePadFt(built.Length)), candidate.Head, candidate.Partner);
         DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours);
         if (IsScoreRejected(joined.Score!.Value, candidate.Pair))
         {
@@ -439,18 +440,38 @@ internal static class RoomLineMerger
             : baseAxis;
     }
 
-    private static double MeanSideValue(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, DimLineContext context, IReadOnlyList<DimLine>? neighbours)
+    // Log tail of a merge: parent and result shift normals; for opposing parents also the mean (gap, rectangle depth) in mm of both sides.
+    private static string DescribeSideChoice(DimLine left, DimLine right, DimLine merged, List<DimLine> lines, DimLineContext context)
     {
-        // Smooth in the gap (GapShare saturates at 3000 mm, which would hide a deeper side); no wall in sight counts as the best.
-        int gapMm = context.MeasureGapMm(axis);
-        double gap = gapMm == int.MaxValue ? 1 : (2d * gapMm / (gapMm + 3000)) - 1;
-        if (neighbours is null)
+        string text = $" n[{FormatNormal(left)} {FormatNormal(right)} -> {FormatNormal(merged)}]";
+        if (!left.HasOpposingShift(right))
         {
-            return gap;
+            return text;
         }
 
-        double crowding = DimLineCrowding.Measure(BuildMergedLine(pair, axis), neighbours, context.GapObstacles);
-        return (gap + crowding) / 2;
+        MergeFrame pair = MergeFrame.Create(left, right);
+        RoomLineCornerJoin.AxisSpan axis = pair.CreateSpanAtOffset(merged.ProjectInto(pair.Frame).PerpOffset);
+        var others = lines.Where(line => line.TraceId != left.TraceId && line.TraceId != right.TraceId).ToList();
+        double forward = MeanSideValue(pair, axis, context, others);
+        double reverse = MeanSideValue(pair, axis.Reversed, context, others);
+        return text + $" side-mean-mm {FormatNormal(axis.ShiftNormal)}={forward.ToString("0")} {FormatNormal(axis.Reversed.ShiftNormal)}={reverse.ToString("0")}";
+    }
+
+    private static string FormatNormal(DimLine line) => FormatNormal(line.ShiftNormal);
+
+    private static string FormatNormal(XYZ normal) => $"{normal.X:0.##},{normal.Y:0.##}";
+
+    // Both terms are lengths in mm, capped at MaxDepthMm: the wall gap, and the intersection area of the depth rectangles as the depth of a 1 m wide strip.
+    private static double MeanSideValue(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, DimLineContext context, IReadOnlyList<DimLine>? neighbours)
+    {
+        double gapMm = Math.Min(context.MeasureGapMm(axis), DimLineCrowding.MaxDepthMm);
+        if (neighbours is null)
+        {
+            return gapMm;
+        }
+
+        double depthMm = DimLineCrowding.MeasureRectangleDepthMm(BuildMergedLine(pair, axis), neighbours, context.GapObstacles);
+        return (gapMm + depthMm) / 2;
     }
 
     private static List<DimLine> OtherLines(MergePassState state, MergeCandidate candidate)

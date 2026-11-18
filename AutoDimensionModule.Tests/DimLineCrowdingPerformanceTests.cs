@@ -39,7 +39,7 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
             $"crowding combined lines={count} walls={walls.Length} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms; probes only={probesOnly:F1}ms");
 
         Assert.InRange(sum / count, -1, 1);
-        Assert.Equal(-147.215, sum, 3);
+        Assert.Equal(-145.84, sum, 3);
     }
 
     private static double ProbePass(DimLine[] lines)

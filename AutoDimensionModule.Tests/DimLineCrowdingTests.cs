@@ -211,8 +211,8 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
         PlanWallAxes.Axis face = Wall(OtherHost, yMm: 1500, halfWidthMm: 100);
 
-        // Square side 1350 mm (face at 1400 mm) → 1.8225 m² → 0.058; probes stay free (axis at 1500 mm) → 1.
-        Assert.Equal(0.529, DimLineCrowding.Measure(line, [line], [own, face]), 3);
+        // Both rectangles stop at the face (1400 mm): 1 m × 1.4 m = 1.4 m² → −0.6; probes stay free (axis at 1500 mm) → 1.
+        Assert.Equal(0.2, DimLineCrowding.Measure(line, [line], [own, face]), 3);
     }
 
     [Fact]
@@ -222,8 +222,8 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
         PlanWallAxes.Axis face = Wall(OtherHost, yMm: 800, halfWidthMm: 0);
 
-        // Square side 750 mm → 0.5625 m² → −0.95; probes: axis at 800 mm → −0.12.
-        Assert.Equal(-0.535, DimLineCrowding.Measure(line, [line], [own, face]), 3);
+        // Depth 800 mm, central strip 1 m: 0.8 m² → −0.867; probes: axis at 800 mm → −0.12.
+        Assert.Equal(-0.493, DimLineCrowding.Measure(line, [line], [own, face]), 3);
     }
 
     [Fact]
@@ -239,14 +239,14 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
-    public void SquareDodgesAnObstacleNearTheLineEnd()
+    public void ObstacleAtTheLineEndZeroesTheFullWidthRectangle()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
         PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
         PlanWallAxes.Axis cross = new(new XYZ(Mm(600), 0, 0), XYZ.BasisY, Mm(2000), 0, OtherHost);
 
-        // Probe 500 mm slides left of the wall (side 550 mm → −1), the rest pass over 3350 mm (+1): square 0.5; probes 0.26.
-        Assert.Equal(0.38, DimLineCrowding.Measure(line, [line], [own, cross]), 2);
+        // The wall touches the axis inside the full-width rectangle (depth 0 → area 0 → −1) although the central strip is free; probes 0.26.
+        Assert.Equal(-0.37, DimLineCrowding.Measure(line, [line], [own, cross]), 2);
     }
 
     [Fact]
@@ -270,14 +270,14 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
-    public void SquareSideAlignsToTheStepGrid()
+    public void CentralStripDepthSetsTheArea()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4025, hosts: [OwnHost]);
         PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
         PlanWallAxes.Axis face = Wall(OtherHost, yMm: 800, halfWidthMm: 0);
 
-        // Sides are multiples of 50 mm whatever the line length: 750 mm fits, 800 mm does not.
-        Assert.Equal(-0.535, DimLineCrowding.Measure(line, [line], [own, face]), 3);
+        // Depth 800 mm, central strip 1 m: 0.8 m² → −0.867; probes −0.12.
+        Assert.Equal(-0.493, DimLineCrowding.Measure(line, [line], [own, face]), 3);
     }
 
     private static DimLine Line(
