@@ -398,11 +398,13 @@ internal static class DimensionReferenceSelection
                     continue;
                 }
 
-                // Winner = kept face of another host nearest along the line (the one within FacePickMm that displaced this face).
+                // Neighbours = faces of other hosts within FacePickMm along the line: one of them displaced this face.
                 double along = input.Faces[index].Pick.Along;
-                int winner = reference.Selected.Faces.Where(k => input.Faces[k].RawId != host)
-                    .OrderBy(k => Math.Abs(input.Faces[k].Pick.Along - along)).DefaultIfEmpty(-1).First();
-                miss[host] = tag + "@" + Math.Round(along) + (winner < 0 ? string.Empty : "→" + input.Faces[winner].RawId);
+                string near = string.Join(",", reference.Original.Faces
+                    .Where(k => input.Faces[k].RawId != host && Math.Abs(input.Faces[k].Pick.Along - along) <= DimensionThresholds.FacePickMm)
+                    .Select(k => input.Faces[k].RawId + (reference.Selected.Faces.Contains(k) ? "+" : "-")
+                        + Math.Round(input.Faces[k].Pick.Along - along)));
+                miss[host] = tag + "@" + Math.Round(along) + (near.Length == 0 ? " no neighbour" : " vs " + near);
             }
 
             DimLine marked = input.Line with
