@@ -22,6 +22,8 @@ internal static class DimLineCrowding
     // The depth rectangles stop here when nothing is in front: 1 m wide times this depth already reaches the top of the area scale.
     internal const double MaxDepthMm = 5000;
 
+    // An outline must overlap the strip by at least this much to bound it: walls that only meet the line end do not.
+
     // A parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
     private const double SameAxisPerpMm = 150;
 
@@ -34,7 +36,8 @@ internal static class DimLineCrowding
         int[] Sides,
         double[]?[][] WallFactorsBySide,
         double? MeanOwnAxisFt,
-        SquareObstacle[] SquareObstacles);
+        SquareObstacle[] SquareObstacles,
+        (double X, double Y)[][] Outlines);
 
     // A square obstacle in the line frame: a segment with the element half-width and its projections, prepared once.
     // LeftExtent (XMin − HalfWidth) doubles as the sort key: ordered by it, the fitting scan stops once the window is behind every rest.
@@ -87,7 +90,50 @@ internal static class DimLineCrowding
             sides,
             BuildWallFactors(line, probes, walls, sides),
             ownAxis,
-            ownAxis is null ? [] : BuildSquareObstacles(line, walls, ownAxis.Value));
+            ownAxis is null ? [] : BuildSquareObstacles(line, walls, ownAxis.Value),
+            ownAxis is null ? [] : BuildOutlineObstacles(line, walls, ownAxis.Value));
+    }
+
+    // Visible wall and column outlines in the line frame (x along the line, y depth from the own axis toward the shift); empty without outlines.
+    // The line's own hosts are skipped: the wall the dimension measures never bounds its own free depth.
+    private static (double X, double Y)[][] BuildOutlineObstacles(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
+    {
+        if (walls is not OutlineObstacleSet set)
+        {
+            return [];
+        }
+
+        HashSet<long> own = line.BoundaryRawIds;
+        double maxDepth = UnitManager.MmToFoot(MaxDepthMm);
+        var polygons = new List<(double X, double Y)[]>();
+        foreach ((long hostId, LabelQuad quad) in set.Outlines(line.Direction))
+        {
+            if (own.Contains(hostId))
+            {
+                continue;
+            }
+
+            LabelPoint[] quadCorners = quad.Corners();
+            var corners = new (double X, double Y)[4];
+            double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
+            for (int c = 0; c < 4; c++)
+            {
+                double x = (quadCorners[c].X * line.Direction.X) + (quadCorners[c].Y * line.Direction.Y);
+                double y = (quadCorners[c].X * line.ShiftNormal.X) + (quadCorners[c].Y * line.ShiftNormal.Y) - ownAxis;
+                corners[c] = (x, y);
+                minX = Math.Min(minX, x);
+                maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y);
+                maxY = Math.Max(maxY, y);
+            }
+
+            if (maxX > line.AlongMin && minX < line.AlongMax && maxY >= 0 && minY < maxDepth)
+            {
+                polygons.Add(corners);
+            }
+        }
+
+        return [.. polygons];
     }
 
     /// <summary>
@@ -108,7 +154,7 @@ internal static class DimLineCrowding
             }
         }
 
-        PreparedLine prepared = new(line, [], [], [], ownAxis, BuildSquareObstacles(line, walls, ownAxis));
+        PreparedLine prepared = new(line, [], [], [], ownAxis, BuildSquareObstacles(line, walls, ownAxis), BuildOutlineObstacles(line, walls, ownAxis));
         double areaM2 = UnitManager.FootSqToMeterSq(MeasureIntersectionAreaFt(prepared, candidates, ownAxis));
         return Math.Min(MaxDepthMm, areaM2 * 1000 / (CentralStripWidthMm / 1000));
     }
@@ -223,6 +269,11 @@ internal static class DimLineCrowding
     // Square obstacles are the crowding wall candidates framed against the own axis; nothing is built in the model.
     private static SquareObstacle[] BuildSquareObstacles(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
     {
+        if (walls is OutlineObstacleSet)
+        {
+            return [];
+        }
+
         HashSet<long> own = line.BoundaryRawIds;
         var obstacles = new List<SquareObstacle>();
         double pad = ObstaclePadFt(line.Length);
@@ -275,17 +326,22 @@ internal static class DimLineCrowding
         double half = UnitManager.MmToFoot(CentralStripWidthMm) / 2;
         double stripLow = Math.Max(line.AlongMin, centre - half);
         double stripHigh = Math.Min(line.AlongMax, centre + half);
-        double centralDepth = MeasureDepth(obstacles, stripLow, stripHigh, maxDepth);
-        double fullDepth = MeasureDepth(obstacles, line.AlongMin, line.AlongMax, maxDepth);
+        double centralDepth = MeasureDepth(obstacles, prepared.Outlines, stripLow, stripHigh, maxDepth);
+        double fullDepth = MeasureDepth(obstacles, prepared.Outlines, line.AlongMin, line.AlongMax, maxDepth);
 
         // Both rectangles start on the own axis and the central strip lies inside the line span, so the intersection is the strip times the shallower depth.
         return (stripHigh - stripLow) * Math.Min(centralDepth, fullDepth);
     }
 
     // Depth of the free rectangle over [low, high]: the nearest obstacle outline (segment dilated by its half-width) in front of the own axis, capped by maxDepth.
-    private static double MeasureDepth(List<SquareObstacle> obstacles, double low, double high, double maxDepth)
+    private static double MeasureDepth(List<SquareObstacle> obstacles, (double X, double Y)[][] outlines, double low, double high, double maxDepth)
     {
         double depth = maxDepth;
+        foreach ((double X, double Y)[] polygon in outlines)
+        {
+            depth = Math.Min(depth, PolygonDepth(polygon, low, high));
+        }
+
         for (int i = 0; i < obstacles.Count; i++)
         {
             SquareObstacle obstacle = obstacles[i];
@@ -321,6 +377,57 @@ internal static class DimLineCrowding
         }
 
         return depth;
+    }
+
+    // Depth of a convex outline over the strip [low, high]: its lowest point inside the strip; behind the own axis or barely touching the strip it does not bound the depth.
+    private static double PolygonDepth((double X, double Y)[] polygon, double low, double high)
+    {
+        List<(double X, double Y)> clipped = ClipX(ClipX([.. polygon], low, keepGreater: true), high, keepGreater: false);
+        if (clipped.Count == 0)
+        {
+            return double.PositiveInfinity;
+        }
+
+        double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
+        foreach ((double x, double y) in clipped)
+        {
+            minX = Math.Min(minX, x);
+            maxX = Math.Max(maxX, x);
+            minY = Math.Min(minY, y);
+            maxY = Math.Max(maxY, y);
+        }
+
+        if (maxX - minX < UnitManager.MmToFoot(PlanWallAxes.OutlineOverlapMinMm) || maxY < 0)
+        {
+            return double.PositiveInfinity;
+        }
+
+        return Math.Max(0, minY);
+    }
+
+    // One Sutherland-Hodgman pass against the vertical line x = limit.
+    private static List<(double X, double Y)> ClipX(List<(double X, double Y)> polygon, double limit, bool keepGreater)
+    {
+        var result = new List<(double X, double Y)>(polygon.Count + 2);
+        for (int i = 0; i < polygon.Count; i++)
+        {
+            (double X, double Y) current = polygon[i];
+            (double X, double Y) previous = polygon[(i + polygon.Count - 1) % polygon.Count];
+            bool currentIn = keepGreater ? current.X >= limit : current.X <= limit;
+            bool previousIn = keepGreater ? previous.X >= limit : previous.X <= limit;
+            if (currentIn != previousIn)
+            {
+                double t = (limit - previous.X) / (current.X - previous.X);
+                result.Add((limit, previous.Y + ((current.Y - previous.Y) * t)));
+            }
+
+            if (currentIn)
+            {
+                result.Add(current);
+            }
+        }
+
+        return result;
     }
 
     // Line frame of a square obstacle: x along the line, y depth from the own axis toward the shift.

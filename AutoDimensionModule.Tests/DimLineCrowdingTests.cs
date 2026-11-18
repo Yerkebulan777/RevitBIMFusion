@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
+using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
 using Xunit;
 
@@ -294,6 +295,55 @@ public sealed class DimLineCrowdingTests
             OwnBoundaryElementIds = [.. (hosts ?? []).Select(static host => new ElementId(host))],
             Score = DimLineScore.Calculate(3000, [20], new(double.PositiveInfinity, 0)),
         };
+
+    [Fact]
+    public void OutlinesBoundTheDepthAndOwnHostsAreSkipped()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        LabelQuad Quad(double yMm) => new(new LabelPoint(Mm(2000), Mm(yMm)), new LabelPoint(1, 0), Mm(3000), Mm(100));
+        var set = new OutlineObstacleSet([own], _ => [(OtherHost, Quad(1500)), (OwnHost, Quad(300))]);
+
+        // The footprint at 1500 mm ± 100 stops both rectangles at 1400 mm: 1.4 m² → −0.6; probes free → 1. The own host footprint is ignored.
+        Assert.Equal(0.2, DimLineCrowding.Measure(line, [line], set), 3);
+        Assert.Equal(1400, DimLineCrowding.MeasureRectangleDepthMm(line, [line], set), 3);
+    }
+
+    [Fact]
+    public void OutlineThatOnlyMeetsTheLineEndDoesNotBoundTheDepth()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        var set = new OutlineObstacleSet([own], _ => [(OtherHost, new LabelQuad(new LabelPoint(Mm(4100), Mm(1000)), new LabelPoint(1, 0), Mm(100), Mm(1000)))]);
+
+        Assert.Equal(5000, DimLineCrowding.MeasureRectangleDepthMm(line, [line], set), 3);
+    }
+
+    [Fact]
+    public void GapMeasuresToTheOutlineFaceAndIgnoresTheOutlineUnderTheLine()
+    {
+        var span = new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, Mm(4000), 0);
+        LabelQuad Quad(double yMm, double halfHeightMm) => new(new LabelPoint(Mm(2000), Mm(yMm)), new LabelPoint(1, 0), Mm(3000), Mm(halfHeightMm));
+        var set = new OutlineObstacleSet([], _ => [(OtherHost, Quad(1500, 100)), (OwnHost, Quad(0, 100))]);
+
+        // The face of the wall ahead is at 1400 mm; the footprint the axis passes through bounds nothing.
+        Assert.Equal(1400, PlanWallAxes.MeasureScoreGapMm(span, set));
+    }
+
+    [Fact]
+    public void GapClosesOverAForeignColumnOnTheAxisAndIgnoresASliverOverlap()
+    {
+        var span = new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, Mm(4000), 0);
+        LabelQuad Box(double xMm, double halfWidthMm) => new(new LabelPoint(Mm(xMm), 0), new LabelPoint(1, 0), Mm(halfWidthMm), Mm(halfWidthMm));
+
+        // A 1000 mm column across the axis leaves no gap under it; the mean over the line is cut, not left at the cap.
+        var column = new OutlineObstacleSet([], _ => [(OtherHost, Box(2000, 500))]);
+        Assert.InRange(PlanWallAxes.MeasureScoreGapMm(span, column), 1, 9999);
+
+        // An outline overlapping the line end by 8 mm bounds nothing.
+        var sliver = new OutlineObstacleSet([], _ => [(OtherHost, new LabelQuad(new LabelPoint(Mm(4000 + 92), Mm(1000)), new LabelPoint(1, 0), Mm(100), Mm(100)))]);
+        Assert.Equal(int.MaxValue, PlanWallAxes.MeasureScoreGapMm(span, sliver));
+    }
 
     private static PlanWallAxes.Axis Wall(long hostId, double yMm, double halfWidthMm)
         => new(new XYZ(0, Mm(yMm), 0), XYZ.BasisX, Mm(4000), Mm(halfWidthMm), hostId);

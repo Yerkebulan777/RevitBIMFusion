@@ -21,6 +21,14 @@ internal readonly record struct LabelQuad(LabelPoint Center, LabelPoint Axis, do
 {
     internal LabelPoint Up => Axis.Perp;
 
+    /// <summary>The four corners, counter-clockwise from the (−width, −height) one.</summary>
+    internal LabelPoint[] Corners()
+    {
+        LabelPoint along = Axis * HalfWidth;
+        LabelPoint up = Up * HalfHeight;
+        return [Center - along - up, Center + along - up, Center + along + up, Center - along + up];
+    }
+
     internal XyBox Bounds
     {
         get

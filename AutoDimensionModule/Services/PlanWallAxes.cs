@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -8,6 +9,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class PlanWallAxes
 {
+    // An outline must overlap the line by at least this much to bound the gap.
+    internal const double OutlineOverlapMinMm = 10;
+
     internal const double ParallelEpsilon = 1e-9;
 
     internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0);
@@ -606,9 +610,19 @@ internal static class PlanWallAxes
         }
 
         List<MeanDepthProfile.Span> boundary = [];
-        foreach (Axis wall in walls)
+        if (walls is OutlineObstacleSet outlines)
         {
-            TryAppendDepthSegments(line, wall, crossWalls, boundary);
+            foreach ((_, LabelQuad frame) in outlines.Outlines(line.Direction))
+            {
+                AppendOutlineDepthSegments(line, frame, boundary);
+            }
+        }
+        else
+        {
+            foreach (Axis wall in walls)
+            {
+                TryAppendDepthSegments(line, wall, crossWalls, boundary);
+            }
         }
 
         if (extraObstacles is not null)
@@ -624,6 +638,52 @@ internal static class PlanWallAxes
         var result = MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep);
         double depth = result.Depth;
         return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
+    }
+
+    // The gap to a visible wall or column is the depth to its outline: the four edges in front of the line.
+    // An elongated outline (a wall) the line axis passes through is the host the line sits on or a wall it crosses: it bounds nothing here.
+    // A compact one (a column) on the axis closes the gap to zero over its width. An outline overlapping the line by less than 10 mm is ignored.
+    private static void AppendOutlineDepthSegments(RoomLineCornerJoin.AxisSpan line, LabelQuad frame, List<MeanDepthProfile.Span> boundary)
+    {
+        LabelPoint[] corners = frame.Corners();
+        var points = new XYZ[4];
+        double min = double.MaxValue, max = double.MinValue, minU = double.MaxValue, maxU = double.MinValue;
+        for (int i = 0; i < 4; i++)
+        {
+            points[i] = new XYZ(corners[i].X, corners[i].Y, 0);
+            double v = points[i].DotProduct(line.ShiftNormal) - line.PerpOffset;
+            double u = points[i].DotProduct(line.Direction);
+            min = Math.Min(min, v);
+            max = Math.Max(max, v);
+            minU = Math.Min(minU, u);
+            maxU = Math.Max(maxU, u);
+        }
+
+        double start = Math.Max(line.AlongMin, minU);
+        double finish = Math.Min(line.AlongMax, maxU);
+        if (max <= ParallelEpsilon || finish - start < UnitManager.MmToFoot(OutlineOverlapMinMm))
+        {
+            return;
+        }
+
+        if (min < -ParallelEpsilon)
+        {
+            bool compact = Math.Max(frame.HalfWidth, frame.HalfHeight) < 2 * Math.Min(frame.HalfWidth, frame.HalfHeight);
+            if (compact)
+            {
+                boundary.Add(new(start, finish, 0, 0));
+            }
+
+            return;
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            if (TryClipDepthSegment(line, points[i], points[(i + 1) % 4], out MeanDepthProfile.Span span))
+            {
+                boundary.Add(span);
+            }
+        }
     }
 
     // При boundary != null добавляет отрезки глубины; при boundary == null только проверяет наличие препятствия впереди.

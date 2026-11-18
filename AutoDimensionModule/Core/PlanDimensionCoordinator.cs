@@ -212,7 +212,7 @@ public static class PlanDimensionCoordinator
                     var scoring = new DimLineContext(view, references, wallSets.WallAxes, thickWalls, traceIds)
                     {
                         ShiftObstacles = wallSets.ShiftObstacles,
-                        GapObstacles = wallSets.GapObstacles,
+                        GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectHostFrames),
                     };
                     placementContext = new DimensionRunContext(session, run, scoring, faceTable);
                     lines = DimensionRunProfile.MeasureDuration(

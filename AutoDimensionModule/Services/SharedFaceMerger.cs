@@ -274,11 +274,12 @@ internal static class SharedFaceMerger
         }
 
         ChainFact[] parents = [first, second];
+        DimLine[]? sideNeighbours = left.HasOpposingShift(right) ? neighbours : null;
         DimLine? best = null;
         List<string>? why = null;
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
         {
-            RoomLineCornerJoin.AxisSpan axis = RoomLineMerger.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring);
+            RoomLineCornerJoin.AxisSpan axis = RoomLineMerger.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring, sideNeighbours);
             if (RoomMergePair.GetAxisRejectionReason(frame, frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls, context.Scoring.Own) is { } axisMiss)
             {
                 Reject(axisMiss);

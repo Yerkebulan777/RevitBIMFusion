@@ -282,6 +282,20 @@ internal sealed class PlanHostSnapshot : IDisposable
     internal List<LabelObstacle> CollectObstacles(XYZ dimensionDirection)
     {
         var obstacles = new List<LabelObstacle>();
+        foreach ((Host host, LabelQuad frame) in EnumerateFootprints(dimensionDirection))
+        {
+            obstacles.Add(new LabelObstacle(frame, $"{(host.IsWall ? "wall" : "column")} ElementId={host.Id}"));
+        }
+
+        return obstacles;
+    }
+
+    /// <summary>The same visible wall and column footprints the dimension text collides with, tagged with the raw host id.</summary>
+    internal List<(long HostId, LabelQuad Frame)> CollectHostFrames(XYZ dimensionDirection)
+        => [.. EnumerateFootprints(dimensionDirection).Select(static item => (ElementIdHelper.GetRaw(item.Host.Id), item.Frame))];
+
+    private IEnumerable<(Host Host, LabelQuad Frame)> EnumerateFootprints(XYZ dimensionDirection)
+    {
         for (int i = 0; i < Hosts.Count; i++)
         {
             Host host = Hosts[i];
@@ -291,14 +305,11 @@ internal sealed class PlanHostSnapshot : IDisposable
             }
 
             _footprints[i] ??= GetHostFootprints(i);
-            string source = $"{(host.IsWall ? "wall" : "column")} ElementId={host.Id}";
             foreach (LabelQuad frame in _footprints[i]!)
             {
-                obstacles.Add(new LabelObstacle(frame, source));
+                yield return (host, frame);
             }
         }
-
-        return obstacles;
     }
 
     private LabelQuad[] GetHostFootprints(int index)
