@@ -1,8 +1,3 @@
-using Autodesk.Revit.DB;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
-using RevitUtils.Helpers;
-
 namespace AutoDimensionModule.Core;
 
 internal static class PlanAxisPositions
@@ -31,44 +26,4 @@ internal static class PlanAxisPositions
         double rounded = Math.Round(shiftMm / StepMm) * StepMm;
         return rounded >= 0 && rounded <= MaxShiftMm && Math.Abs(shiftMm - rounded) <= 1e-6;
     }
-
-    internal static bool StaysWithinOriginalAxisCap(DimLine line, ChainFact[] original, TraceIds traceIds, int[] parents, Func<int, double>? fineShiftOf = null)
-    {
-        HashSet<int> ancestors = [];
-        foreach (int parent in parents)
-        {
-            Visit(parent);
-        }
-
-        foreach (ChainFact fact in original.Where(fact => ancestors.Contains(fact.TraceId)))
-        {
-            double fine = fineShiftOf?.Invoke(fact.TraceId) ?? 0;
-            XYZ normal = new(-fact.Dy, fact.Dx, 0);
-            double alignment = fact.ShiftNormal.X * normal.X + fact.ShiftNormal.Y * normal.Y;
-            double sign = alignment < 0 ? -1 : 1;
-            foreach (double along in new[] { line.AlongMin, line.AlongMax })
-            {
-                XYZ point = line.Direction * along + line.ShiftNormal * line.PerpOffset;
-                double shiftMm = (UnitManager.FootToMm(point.DotProduct(normal)) - fact.PerpMm) * sign;
-                if (shiftMm > MaxShiftMm + 1e-6 || !IsAllowedShift(shiftMm - fine))
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-
-        void Visit(int id)
-        {
-            if (ancestors.Add(id) && traceIds.TryGetParents(id, out int[] source))
-            {
-                foreach (int parent in source)
-                {
-                    Visit(parent);
-                }
-            }
-        }
-    }
-
 }

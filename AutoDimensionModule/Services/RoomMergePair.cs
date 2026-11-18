@@ -74,8 +74,6 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
 
 internal static class RoomMergePair
 {
-    internal const double CollinearSameLineMm = 50;
-
     internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair)
     {
         double lower = Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
@@ -118,11 +116,6 @@ internal static class RoomMergePair
         ILookup<long, PlanWallAxes.Axis> own,
         bool allowShift)
     {
-        if (pair.AreParallelWithinGap(CollinearSameLineMm))
-        {
-            return (preferred, false, string.Empty);
-        }
-
         if (GetOwnWallRejectionReason(pair, preferred.PerpOffset, own) is string ownMiss)
         {
             return (null, false, ownMiss);
@@ -192,12 +185,6 @@ internal static class RoomMergePair
         return (shifted, null);
     }
 
-    internal static string? GetPlanAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis,
-        IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own, bool checkCollinearOwnWalls = false)
-        => pair.AreParallelWithinGap(CollinearSameLineMm)
-            ? (checkCollinearOwnWalls ? GetOwnWallRejectionReason(pair, axis.PerpOffset, own) : null)
-            : GetAxisRejectionReason(pair, axis, walls, own);
-
     internal static bool PassesSharedMergeScore(double score, double minimum) => score > 1 && score >= minimum;
 
     internal static bool PassesShortMergeScore(double score, double minimum) => PassesSharedMergeScore(score, minimum);
@@ -217,7 +204,7 @@ internal static class RoomMergePair
             }
 
             (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = TryShiftAwayFromWall(pair, block, walls, own, side);
-            if (shifted is RoomLineCornerJoin.AxisSpan axis && GetPlanAxisRejectionReason(pair, axis, walls, own) is null)
+            if (shifted is RoomLineCornerJoin.AxisSpan axis && GetAxisRejectionReason(pair, axis, walls, own) is null)
             {
                 return (axis, null);
             }
@@ -336,7 +323,7 @@ internal static class RoomMergePair
         return PlanWallAxes.MeasureScoreGapMm(middle.Reversed, walls) > PlanWallAxes.MeasureScoreGapMm(middle, walls) ? -1 : 1;
     }
 
-    private static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
+    internal static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own)
     {
         if (GetOwnWallRejectionReason(pair, axis.PerpOffset, own) is string ownMiss)
         {

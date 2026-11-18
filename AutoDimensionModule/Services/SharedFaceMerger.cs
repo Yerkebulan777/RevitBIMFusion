@@ -119,14 +119,14 @@ internal static class SharedFaceMerger
         private readonly Dictionary<DimLine, DimLineCrowding.PreparedLine> _crowding = [];
         private readonly Dictionary<DimLine, XYZ[]> _pairingFaceCenters = [];
 
-        private readonly HashSet<string> _skipped = [];
+        private readonly HashSet<(int Left, int Right, string Reason)> _skipped = [];
 
         internal DimensionRunContext Context { get; } = context;
 
         // Pairs with coinciding faces that were not merged: one journal line per pair and reason.
         internal void Skip(DimLine left, DimLine right, string reason)
         {
-            if (_skipped.Add($"{left.TraceId}|{right.TraceId}|{reason}"))
+            if (_skipped.Add((left.TraceId, right.TraceId, reason)))
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.References, $"#{left.TraceId}+#{right.TraceId} merge skipped: {reason}");
             }
@@ -147,7 +147,7 @@ internal static class SharedFaceMerger
                 }
                 else
                 {
-                    Skip(left, right, $"gap: {gapMiss} (max perp {DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right))} mm)");
+                    Skip(left, right, $"gap: {gapMiss} (max perp {maxPerpMm} mm)");
                 }
 
                 _pairs.Add((left, right), found);
@@ -274,24 +274,27 @@ internal static class SharedFaceMerger
     {
         DimensionRunContext context = cache.Context;
         PreparedDimensionReferences references = context.MergeReferences(left, right);
-        if (references.Faces.Count < 2
-            || cache.GetFact(left) is not ChainFact first
-            || cache.GetFact(right) is not ChainFact second)
+        if (references.Faces.Count < 2)
         {
-            cache.Skip(left, right, "fewer than 2 reference faces or no chain fact");
+            cache.Skip(left, right, "fewer than 2 reference faces");
+            return null;
+        }
+
+        if (cache.GetFact(left) is not ChainFact first || cache.GetFact(right) is not ChainFact second)
+        {
+            cache.Skip(left, right, "no chain fact for a parent");
             return null;
         }
 
         ChainFact[] parents = [first, second];
         DimLine? best = null;
-        var why = new List<string>();
+        List<string>? why = null;
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
         {
-            string at = $"axis {DimLineScore.FormatValue(UnitManager.FootToMm(offset))}: ";
             RoomLineCornerJoin.AxisSpan axis = RoomLineMerger.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring);
-            if (RoomMergePair.GetPlanAxisRejectionReason(frame, frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls, context.Scoring.Own, checkCollinearOwnWalls: true) is { } axisMiss)
+            if (RoomMergePair.GetAxisRejectionReason(frame, frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls, context.Scoring.Own) is { } axisMiss)
             {
-                why.Add(at + axisMiss);
+                Reject(axisMiss);
                 continue;
             }
 
@@ -299,21 +302,10 @@ internal static class SharedFaceMerger
             {
                 ReferenceMiss = references.Miss,
             };
-            if (DimensionChainRequests.CreateRetainedChainFact(context, joined, references) is not ChainFact fact)
+            (ChainFact? fact, string? joinMiss) = RoomLineMerger.GetJoinRejection(context, joined, references, parents);
+            if (joinMiss is not null)
             {
-                why.Add(at + "short geometry");
-                continue;
-            }
-
-            if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FacePickMm))
-            {
-                why.Add(at + "faces closer than FacePickMm");
-                continue;
-            }
-
-            if (!RoomLineMerger.PreservesFinalMeasurements(parents, fact))
-            {
-                why.Add(at + "required aggregate or segment would disappear");
+                Reject(joinMiss);
                 continue;
             }
 
@@ -321,32 +313,35 @@ internal static class SharedFaceMerger
             DimLineScore score = scored.Score!.Value;
             if (!RoomMergePair.PassesSharedMergeScore(score.GateTotal, DimensionThresholds.MergeLineMinScore))
             {
-                why.Add($"{at}line gate score {DimLineScore.FormatValue(score.GateTotal)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
+                Reject($"line gate score {DimLineScore.FormatValue(score.GateTotal)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
             }
             else if (score.Total < average)
             {
-                why.Add($"{at}line score {DimLineScore.FormatValue(score.Total)} below parents average {DimLineScore.FormatValue(average)}");
+                Reject($"line score {DimLineScore.FormatValue(score.Total)} below parents average {DimLineScore.FormatValue(average)}");
             }
             else if (best is not null && score.Total <= best.Score!.Value.Total)
             {
-                why.Add(at + "another axis scores higher");
+                Reject("not better than the best axis so far");
             }
-            else if (AddsDuplicateSegments(cache, first, second, fact, neighbours))
+            else if (AddsDuplicateSegments(cache, first, second, fact!, neighbours))
             {
-                why.Add(at + "adds duplicate segments");
+                Reject("adds duplicate segments");
             }
             else
             {
                 best = scored with
                 {
-                    ReferenceKeys = [.. fact.Witnesses.OrderBy(static witness => witness.AlongMm).Select(static witness => witness.ReferenceKey)],
+                    ReferenceKeys = [.. fact!.Witnesses.OrderBy(static witness => witness.AlongMm).Select(static witness => witness.ReferenceKey)],
                 };
             }
+
+            // The text is built only for a rejected axis, so accepted pairs pay nothing for the journal.
+            void Reject(string reason) => (why ??= []).Add($"axis {DimLineScore.FormatValue(UnitManager.FootToMm(offset))}: {reason}");
         }
 
         if (best is null)
         {
-            cache.Skip(left, right, string.Join("; ", why));
+            cache.Skip(left, right, string.Join("; ", why ?? []));
         }
 
         return best;

@@ -558,7 +558,8 @@ internal static class PlanWallAxes
             return true;
         }
         DimLine toward = shift < 0 ? before with { ShiftNormal = before.ShiftNormal.Negate(), PerpOffset = -before.PerpOffset } : before;
-        return HasPlacementClearance(toward, walls, dimensionLines);
+        // A move longer than the usual 1000 mm needs that much free space ahead, otherwise the line could jump across an obstacle.
+        return HasPlacementClearance(toward, walls, dimensionLines, Math.Max(1000, UnitManager.FootToMm(Math.Abs(shift))));
     }
 
     internal static int MeasureShiftDepthMm(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double shiftMm = 0)

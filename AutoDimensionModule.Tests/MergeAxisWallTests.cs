@@ -93,22 +93,22 @@ public sealed class MergeAxisWallTests
     }
 
     [Theory]
-    [InlineData(50, 1)]
+    [InlineData(0, 2)]
+    [InlineData(50, 2)]
     [InlineData(51, 2)]
-    public void FiftyMillimetreExceptionSkipsOwnWallRuleOnlyWithinBoundary(int gap, int count)
+    public void OwnWallRuleAppliesAtAnyPerpGap(int gap, int count)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100);
         Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, gap)], Context(new DimensionReferenceCounter(), own: [Wall(-10000, 1)])).Count);
     }
 
     [Fact]
-    public void SharedMergeChecksOwnWallsEvenWithinCollinearityTolerance()
+    public void SharedMergeChecksOwnWallsAtAnyPerpGap()
     {
         MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 50));
         var own = new[] { Wall(-10000, 1) }.ToLookup(static wall => wall.HostId);
 
-        Assert.Null(RoomMergePair.GetPlanAxisRejectionReason(pair, pair.Frame.Span, [], own));
-        Assert.NotNull(RoomMergePair.GetPlanAxisRejectionReason(pair, pair.Frame.Span, [], own, checkCollinearOwnWalls: true));
+        Assert.NotNull(RoomMergePair.GetAxisRejectionReason(pair, pair.Frame.Span, [], own));
     }
 
     [Theory]
@@ -153,7 +153,7 @@ public sealed class MergeAxisWallTests
     {
         PlanWallAxes.Axis[] walls = [Wall(0, 100)];
         MergeFrame pair = MergeFrame.Create(Line(1, 150), Line(2, 250) with { AlongMin = Mm(1000), AlongMax = Mm(2000) });
-        string? reason = RoomMergePair.GetPlanAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(targetMm)), walls,
+        string? reason = RoomMergePair.GetAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(targetMm)), walls,
             Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId));
         Assert.Equal(allowed, reason is null);
     }

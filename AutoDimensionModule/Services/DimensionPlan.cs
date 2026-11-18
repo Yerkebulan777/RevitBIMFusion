@@ -70,7 +70,7 @@ internal static class DimensionPlan
         ChainFact[] original = grids.Required;
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
         WarnNewNeighbourFaces(context, selected, original);
-        RunLines merged = MergeFinalCollinear(context, selected, original, clearance);
+        RunLines merged = MergeFinalCollinear(context, selected, clearance);
         DimensionChainRequests.RefreshPlacementScores(context, merged);
         var final = ForecastFixed(document, context, merged, depthBaseline);
         int finalLayouts = final.FullLayouts;
@@ -209,7 +209,7 @@ internal static class DimensionPlan
         return (key, simulator.LastLabels, simulator.LastConflicts, [.. chains.Select(static chain => chain.Prepared.Fact)], simulator.LayoutEvaluations, simulator.LastLayout);
     }
 
-    private static RunLines MergeFinalCollinear(DimensionRunContext context, RunLines input, ChainFact[] required, IReadOnlyList<PlanWallAxes.Axis> clearance)
+    private static RunLines MergeFinalCollinear(DimensionRunContext context, RunLines input, IReadOnlyList<PlanWallAxes.Axis> clearance)
     {
         List<DimLine> lines = input.PerimeterFirst;
         int accepted = 0;
@@ -223,70 +223,41 @@ internal static class DimensionPlan
                 for (int j = i + 1; j < lines.Count && !changed; j++)
                 {
                     MergeFrame frame = MergeFrame.Create(lines[i], lines[j]);
-                    if (!frame.HaveSameShiftWithinGap(RoomMergePair.CollinearSameLineMm) || !frame.AreAlongRangesConnected(UnitManager.MmToFoot(300)))
+                    if (!frame.HaveSameShiftWithinGap(DimensionThresholds.MergeMaxPerpMm) || !frame.AreAlongRangesConnected(UnitManager.MmToFoot(300)))
                     {
                         continue;
                     }
 
-                    var options = new List<DimLine>();
+                    // The merged line takes the axis of the winner (the longer line); no 250 mm step rule.
+                    RoomLineCornerJoin.AxisSpan span = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
+                    if (RoomLineMerger.BuildFinalCollinearLine(lines[i], lines[j], span, context.Scoring.GapWalls) is not DimLine joined)
+                    {
+                        continue;
+                    }
+
+                    if (RoomMergePair.GetAxisRejectionReason(frame, span, context.Scoring.GapWalls, context.Scoring.Own) is not null)
+                    {
+                        Reject("own or nearby wall on the winner axis");
+                        continue;
+                    }
+
+                    DimLine[] neighbours = [.. lines.Where((_, k) => k != i && k != j)];
+                    if (!PlanWallAxes.HasMovementClearance(lines[i], joined, clearance, neighbours)
+                        || !PlanWallAxes.HasMovementClearance(lines[j], joined, clearance, neighbours))
+                    {
+                        Reject("clearance below max(1000 mm, shift)");
+                        continue;
+                    }
+
                     PreparedDimensionReferences references = context.MergeReferences(lines[i], lines[j]);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
-                    DimLine[]? neighbours = null;
-                    foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
+                    if (RoomLineMerger.GetJoinRejection(context, joined, references, parents).Why is { } joinMiss)
                     {
-                        if (RoomLineMerger.BuildFinalCollinearLine(lines[i], lines[j], frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls) is not DimLine joined)
-                        {
-                            break;
-                        }
-
-                        neighbours ??= [.. lines.Where((_, k) => k != i && k != j)];
-                        if (!PlanWallAxes.HasMovementClearance(lines[i], joined, clearance, neighbours)
-                            || !PlanWallAxes.HasMovementClearance(lines[j], joined, clearance, neighbours))
-                        {
-                            Reject("clearance below 1000 mm");
-                            continue;
-                        }
-
-                        if (!PlanAxisPositions.StaysWithinOriginalAxisCap(joined, required, context.Scoring.TraceIds, [lines[i].TraceId, lines[j].TraceId], id => context.FineMovedAxes.TryGetValue(id, out double fine) ? fine : 0))
-                        {
-                            Reject("shift outside forward 250 mm steps");
-                            continue;
-                        }
-
-                        if (DimensionChainRequests.CreateRetainedChainFact(context, joined, references) is not ChainFact fact)
-                        {
-                            Reject("short geometry");
-                            continue;
-                        }
-
-                        if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FacePickMm))
-                        {
-                            Reject("faces closer than FacePickMm");
-                            continue;
-                        }
-
-                        if (!RoomLineMerger.PreservesFinalMeasurements(parents, fact))
-                        {
-                            Reject("required aggregate or segment would disappear");
-                            continue;
-                        }
-
-                        options.Add(DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours));
-                    }
-
-                    if (options.Count == 0)
-                    {
+                        Reject(joinMiss);
                         continue;
                     }
 
-                    List<DimLine> tied = RoomLineMerger.BestByTotal(options, static option => option.Score!.Value.Total);
-                    if (tied.Count != 1)
-                    {
-                        Reject("ambiguous axis");
-                        continue;
-                    }
-
-                    DimLine source = tied[0] with
+                    DimLine source = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours) with
                     {
                         TraceId = context.Scoring.TraceIds.Allocate(lines[i].TraceId, lines[j].TraceId),
                         ReferenceKeys = [.. references.Faces.Select(static face => face.StableKey)],

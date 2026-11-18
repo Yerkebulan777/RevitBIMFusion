@@ -36,7 +36,7 @@ internal static class RoomLineMerger
     internal static DimLine? BuildFinalCollinearLine(DimLine left, DimLine right, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Create(left, right);
-        if (!pair.HaveSameShiftWithinGap(RoomMergePair.CollinearSameLineMm)
+        if (!pair.HaveSameShiftWithinGap(DimensionThresholds.MergeMaxPerpMm)
             || !pair.AreAlongRangesConnected(UnitManager.MmToFoot(300))
             || PlanWallAxes.CalculateWallSeparationScore(pair.Frame.Span, pair.ItemSpan, walls) < 1)
         {
@@ -44,6 +44,24 @@ internal static class RoomLineMerger
         }
 
         return WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
+    }
+
+    // Checks shared by every merge of two chains into one: the joined line still resolves faces, keeps them apart and keeps the parents' measurements.
+    internal static (ChainFact? Fact, string? Why) GetJoinRejection(DimensionRunContext context, DimLine joined, PreparedDimensionReferences references, ChainFact[] parents)
+    {
+        if (DimensionChainRequests.CreateRetainedChainFact(context, joined, references) is not ChainFact fact)
+        {
+            return (null, "short geometry");
+        }
+
+        if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FacePickMm))
+        {
+            return (null, "faces closer than FacePickMm");
+        }
+
+        return PreservesFinalMeasurements(parents, fact)
+            ? (fact, null)
+            : (null, "required aggregate or segment would disappear");
     }
 
     internal static bool PreservesFinalMeasurements(ChainFact[] parents, ChainFact joined)
@@ -177,8 +195,11 @@ internal static class RoomLineMerger
         DimLine bestParent = LineScoreComparer.Compare(left, right) <= 0 ? left : right;
         double bestParentPerp = ReferenceEquals(bestParent, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
 
+        // The shift normal is chosen once on the midpoint axis; the parent probe and the shift reuse it, so every score is measured on one valid normal.
+        XYZ shiftNormal = ChoosePlanMergeAxis(pair, pair.MidPerpOffset, left, right, state.Context).ShiftNormal;
+
         // Steps 1-2: midpoint axis; keep immediately if its line score is near the ceiling.
-        AxisAttempt mid = EvaluateAxis(state, candidate, bestParent, new(pair.MidPerpOffset, null, cached.Kind, collectStays));
+        AxisAttempt mid = EvaluateAxis(state, candidate, bestParent, new(pair.MidPerpOffset, shiftNormal, cached.Kind, collectStays));
         if (mid.Option is { } midOption && midOption.Score.GateTotal >= SufficientMergeScore)
         {
             rejectWhy = null;
@@ -189,7 +210,7 @@ internal static class RoomLineMerger
         bool sameAsMid = Math.Abs(bestParentPerp - pair.MidPerpOffset) <= SegmentMergePredicate.AlmostEqualTolerance;
         AxisAttempt parent = sameAsMid
             ? mid
-            : EvaluateAxis(state, candidate, bestParent, new(bestParentPerp, null, cached.Kind, collectStays));
+            : EvaluateAxis(state, candidate, bestParent, new(bestParentPerp, shiftNormal, cached.Kind, collectStays));
         if (!sameAsMid && parent.Option is { } parentOption && parentOption.Score.GateTotal >= SufficientMergeScore)
         {
             rejectWhy = null;
@@ -200,7 +221,7 @@ internal static class RoomLineMerger
         bool parentsDiffer = DimLineScore.Compare(left.Score!.Value, right.Score!.Value) != 0;
         JoinOption? baseline = PickBetterOption(mid.Option, parent.Option, preferParentOnTie: parentsDiffer);
 
-        // Step 5: shift along ShiftNormal by 100..500 mm from the stronger wall-valid baseline axis based on Gap distance.
+        // Step 5: shift along the shift normal by 100..500 mm from the stronger wall-valid baseline axis based on Gap distance.
         RoomLineCornerJoin.AxisSpan? stepBase = baseline is { } bestBaseline
             ? (ReferenceEquals(bestBaseline.Line, mid.Option?.Line) ? mid.Axis : parent.Axis)
             : (parent.Axis ?? mid.Axis);
@@ -318,7 +339,7 @@ internal static class RoomLineMerger
         CachedPair cached = candidate.Cached;
         MergeFrame pair = cached.Pair;
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(spec.PerpInFrame);
-        if (RoomMergePair.GetPlanAxisRejectionReason(pair, frameAxis, state.Context.GapWalls, state.Context.Own) is string wallMiss)
+        if (RoomMergePair.GetAxisRejectionReason(pair, frameAxis, state.Context.GapWalls, state.Context.Own) is string wallMiss)
         {
             StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), wallMiss) : null;
             return new(null, null, why);

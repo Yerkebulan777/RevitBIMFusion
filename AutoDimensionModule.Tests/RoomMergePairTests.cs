@@ -26,7 +26,7 @@ public sealed class RoomMergePairTests
         Assert.False(shifted);
         Assert.Equal(250, UnitManager.FootToWholeMm(axis.Value.PerpOffset));
         Assert.Empty(why);
-        Assert.Null(RoomMergePair.GetPlanAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(500)), [wall], NoOwn()));
+        Assert.Null(RoomMergePair.GetAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(500)), [wall], NoOwn()));
     }
 
     [Fact]

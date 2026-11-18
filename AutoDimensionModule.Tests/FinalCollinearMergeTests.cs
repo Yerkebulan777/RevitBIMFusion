@@ -11,10 +11,19 @@ public sealed class FinalCollinearMergeTests
 {
     [Theory]
     [InlineData(50, 300, 1, true)]
-    [InlineData(51, 300, 1, false)]
+    [InlineData(560, 300, 1, true)]
     [InlineData(50, 301, 1, false)]
     [InlineData(50, 300, -1, false)]
     public void FinalJoinUsesCollinearGeometryAndSameNormal(double perp, double gap, int normal, bool accepted)
+        => AssertFinalJoin(perp, gap, normal, accepted);
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void FinalJoinPerpLimitIsTheMergePairTolerance(double beyondLimitMm, bool accepted)
+        => AssertFinalJoin(DimensionThresholds.MergeMaxPerpMm + beyondLimitMm, 300, 1, accepted);
+
+    private static void AssertFinalJoin(double perp, double gap, int normal, bool accepted)
     {
         DimLine left = MergeAxisScoreTests.Line(1, 0, length: 2000);
         DimLine right = MergeAxisScoreTests.Line(2, perp * normal, normal, length: 2000) with
