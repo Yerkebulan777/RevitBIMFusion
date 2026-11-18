@@ -50,6 +50,14 @@ internal static class DimensionThresholds
     public const double LedgerConnectorMaxMm = 3000.0;
     public const double LedgerUniqueSegmentToleranceMm = 500.0;
     public const int MinAlongDepthProbeCount = 3;
+
+    // Stage 07 extra shift: only short light-weight lines in a big room with a large gap; capped and snapped to 50 mm.
+    // Length bounds are fixed policy, not settings: strictly inside (RoomOffsetExtraLineMinMm, max by weight).
+    private const double RoomOffsetExtraLineMinMm = 500.0;
+    private const double RoomOffsetExtraLineMaxMm = 3000.0;
+    private const double RoomOffsetExtraAuxiliaryMaxMm = 1500.0;
+    private const double RoomOffsetExtraRoundStepMm = 50.0;
+
     public static double ElementSearchMm { get; set; } = 150.0;
     public static double RoomSquareMm { get; set; } = 300.0;
     public static double PerimeterSquareMm { get; set; } = 300.0;
@@ -114,22 +122,15 @@ internal static class DimensionThresholds
     public static double ResolveRoomOffsetShortLineMm(double lengthMm)
         => lengthMm < RoomOffsetShortLineMm ? -RoomOffsetShortLineCorrectionMm : 0;
 
-    // Extra shift: only short light-weight lines in a big room with a large gap; capped and snapped to 50 mm.
-    // Line length bounds are fixed policy, not settings: strictly inside (ExtraLineMinMm, max by weight).
-    private const double ExtraLineMinMm = 500.0;
-    private const double ExtraLineMaxMm = 3000.0;
-    private const double ExtraAuxiliaryLineMaxMm = 1500.0;
-    private const double ExtraRoundStepMm = 50.0;
-
     public static double ResolveRoomOffsetExtraMm(BoundaryWeight weight, double lengthMm, double isoperimetricAreaM2, int wallAxisGapMm)
     {
         double maxLengthMm = weight switch
         {
-            BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork => ExtraLineMaxMm,
-            BoundaryWeight.Auxiliary => ExtraAuxiliaryLineMaxMm,
+            BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork => RoomOffsetExtraLineMaxMm,
+            BoundaryWeight.Auxiliary => RoomOffsetExtraAuxiliaryMaxMm,
             _ => 0,
         };
-        if (lengthMm <= ExtraLineMinMm || lengthMm >= maxLengthMm
+        if (lengthMm <= RoomOffsetExtraLineMinMm || lengthMm >= maxLengthMm
             || wallAxisGapMm == int.MaxValue
             || isoperimetricAreaM2 <= RoomOffsetExtraAreaM2
             || wallAxisGapMm < RoomOffsetExtraMinGapMm)
@@ -138,8 +139,11 @@ internal static class DimensionThresholds
         }
 
         double shiftMm = Math.Min(wallAxisGapMm * RoomOffsetExtraGapShare, RoomOffsetExtraMaxMm);
-        return Math.Round(shiftMm / ExtraRoundStepMm, MidpointRounding.AwayFromZero) * ExtraRoundStepMm;
+        return Math.Min(SnapExtraMm(shiftMm), RoomOffsetExtraMaxMm);
     }
+
+    internal static double SnapExtraMm(double shiftMm)
+        => Math.Round(shiftMm / RoomOffsetExtraRoundStepMm, MidpointRounding.AwayFromZero) * RoomOffsetExtraRoundStepMm;
 
     public static double ReachMaxMm { get; set; } = 3000.0;
     public static double ReachToWallMaxMm { get; set; } = 1500.0;

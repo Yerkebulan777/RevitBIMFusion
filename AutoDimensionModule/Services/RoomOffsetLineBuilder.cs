@@ -13,10 +13,10 @@ internal static partial class RoomOffsetLineBuilder
         {
             DimLine measured = context.WithWallAxisGap(line);
             double baseMm = DimensionThresholds.ResolveRoomOffsetMm(measured.ShiftNormal.X, measured.ShiftNormal.Y);
+            double lengthMm = UnitManager.FootToWholeMm(measured.Length);
             double gapMm = DimensionThresholds.ResolveRoomOffsetExtraMm(
-                measured.Weight, UnitManager.FootToWholeMm(measured.Length),
-                UnitManager.FootSqToMeterSq(measured.Rooms.Max(static room => room.IsoperimetricAreaFtSq)), measured.WallAxisGapMm);
-            double shortMm = DimensionThresholds.ResolveRoomOffsetShortLineMm(UnitManager.FootToWholeMm(measured.Length));
+                measured.Weight, lengthMm, UnitManager.FootSqToMeterSq(measured.Rooms.Max(static room => room.IsoperimetricAreaFtSq)), measured.WallAxisGapMm);
+            double shortMm = DimensionThresholds.ResolveRoomOffsetShortLineMm(lengthMm);
             shifted.Add(measured with
             {
                 PerpOffset = measured.PerpOffset + UnitManager.MmToFoot(baseMm + gapMm + shortMm),

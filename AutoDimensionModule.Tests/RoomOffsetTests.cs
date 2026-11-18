@@ -13,6 +13,8 @@ public class RoomOffsetTests
     [InlineData((int)BoundaryWeight.Insulation, 501, 300)]
     [InlineData((int)BoundaryWeight.Insulation, 2999, 300)]
     [InlineData((int)BoundaryWeight.Insulation, 3000, 0)]
+    [InlineData((int)BoundaryWeight.RoomHole, 2000, 300)]
+    [InlineData((int)BoundaryWeight.Brickwork, 2000, 300)]
     [InlineData((int)BoundaryWeight.Auxiliary, 1499, 300)]
     [InlineData((int)BoundaryWeight.Auxiliary, 1500, 0)]
     [InlineData((int)BoundaryWeight.Invisible, 2000, 0)]
@@ -33,6 +35,13 @@ public class RoomOffsetTests
     public void ExtraShiftIsTenPercentOfGapCappedAndRoundedTo50(double areaM2, int wallGapMm, double expectedMm)
     {
         Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetExtraMm(BoundaryWeight.Insulation, lengthMm: 2000, areaM2, wallGapMm));
+    }
+
+    [Fact]
+    public void ExtraShiftSnapIsAwayFromZero()
+    {
+        // Binary-exact midpoint pins the mode: 325 → 6.5 steps → 350 away-from-zero, 300 banker's.
+        Assert.Equal(350, DimensionThresholds.SnapExtraMm(325));
     }
 
     [Theory]
