@@ -700,7 +700,7 @@ public sealed class DimensionReferenceSelectionTests
 
         DimensionReferenceSelection.UpdateMissing(hosts, [0], dropped, miss, static id => id);
 
-        Assert.False(miss.ContainsKey(1));
+        Assert.Equal("face-ends", miss[1]);
         Assert.Equal("ends", miss[2]);
         Assert.Equal("gone", miss[3]);
         Assert.Equal("thin", miss[4]);

@@ -389,6 +389,22 @@ internal static class DimensionReferenceSelection
             Dictionary<long, string> miss = input.Miss is null ? [] : input.Miss
                 .Where(pair => reference.Selected.Ids.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
             UpdateMissing(input.Faces, reference.Selected.Faces, reference.Dropped, miss, static face => face.RawId);
+            for (int index = 0; index < input.Faces.Length; index++)
+            {
+                long host = input.Faces[index].RawId;
+                string? why = reference.Dropped.Length > index ? reference.Dropped[index] : null;
+                if (why is null || !miss.TryGetValue(host, out string? tag) || !tag.StartsWith(PartialMissPrefix, StringComparison.Ordinal) || tag.Contains('@'))
+                {
+                    continue;
+                }
+
+                // Winner = kept face of another host nearest along the line (the one within FacePickMm that displaced this face).
+                double along = input.Faces[index].Pick.Along;
+                int winner = reference.Selected.Faces.Where(k => input.Faces[k].RawId != host)
+                    .OrderBy(k => Math.Abs(input.Faces[k].Pick.Along - along)).DefaultIfEmpty(-1).First();
+                miss[host] = tag + "@" + Math.Round(along) + (winner < 0 ? string.Empty : "→" + input.Faces[winner].RawId);
+            }
+
             DimLine marked = input.Line with
             {
                 Score = scores[i],

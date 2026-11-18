@@ -133,7 +133,7 @@ public sealed class CornerBoundaryIdsTests
     }
 
     [Fact]
-    public void CornerProbeJournalListsCandidatesOnItsOwnStage()
+    public void CornerProbeJournalLogsOnlyEmptyProbesOnItsOwnStage()
     {
         DimLineJournal.Lines.Clear();
         DimLineJournal.CornerJoinDebugEnabled = true;
@@ -141,13 +141,16 @@ public sealed class CornerBoundaryIdsTests
         {
             _ = RoomLineCornerJoin.AttachIds([Line(1, XYZ.Zero, Corner), Angled(2, 90, Corner)], 0,
                 (_, _) => [new ElementId(99), new ElementId(2), new ElementId(1)]);
+            Assert.Empty(DimLineJournal.Lines);
+
+            _ = RoomLineCornerJoin.AttachIds([Line(1, XYZ.Zero, Corner), Angled(2, 90, Corner)], 0, (_, _) => []);
 
             Assert.Equal(2, DimLineJournal.Lines.Count);
             Assert.All(DimLineJournal.Lines, static row =>
             {
                 Assert.StartsWith("05 DIM CornerJoin ", row);
                 Assert.Contains("corner-probe point=", row);
-                Assert.Contains("hits=1,2,99", row);
+                Assert.Contains("no hits", row);
             });
         }
         finally
