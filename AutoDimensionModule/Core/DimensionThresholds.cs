@@ -1,3 +1,4 @@
+using AutoDimensionModule.Models;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -96,7 +97,11 @@ internal static class DimensionThresholds
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
     public static double RoomOffsetExtraAreaM2 { get; set; } = 5.0;
     public static double RoomOffsetExtraMinGapMm { get; set; } = 1500.0;
-    public static double RoomOffsetExtraGapShare { get; set; } = 0.05;
+    public static double RoomOffsetExtraGapShare { get; set; } = 0.10;
+    public static double RoomOffsetExtraMaxMm { get; set; } = 500.0;
+    public static double RoomOffsetExtraLineMinMm { get; set; } = 500.0;
+    public static double RoomOffsetExtraLineMaxMm { get; set; } = 3000.0;
+    public static double RoomOffsetExtraAuxiliaryLineMaxMm { get; set; } = 1500.0;
     public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
     public static double WallMinWidthMm { get; set; } = 30.0;
@@ -112,11 +117,28 @@ internal static class DimensionThresholds
     public static double ResolveRoomOffsetShortLineMm(double lengthMm)
         => lengthMm < RoomOffsetShortLineMm ? -RoomOffsetShortLineCorrectionMm : 0;
 
-    public static double ResolveRoomOffsetExtraMm(double isoperimetricAreaM2, int wallAxisGapMm)
-        => wallAxisGapMm != int.MaxValue
-            && isoperimetricAreaM2 > RoomOffsetExtraAreaM2
-            && wallAxisGapMm >= RoomOffsetExtraMinGapMm
-                ? Math.Round(wallAxisGapMm * RoomOffsetExtraGapShare) : 0;
+    private const double ExtraRoundStepMm = 50.0;
+
+    // Extra shift: only short lines of light weights in a big room with a large gap; capped and snapped to ExtraRoundStepMm.
+    public static double ResolveRoomOffsetExtraMm(BoundaryWeight weight, double lengthMm, double isoperimetricAreaM2, int wallAxisGapMm)
+    {
+        bool eligible = lengthMm > RoomOffsetExtraLineMinMm && weight switch
+        {
+            BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork => lengthMm < RoomOffsetExtraLineMaxMm,
+            BoundaryWeight.Auxiliary => lengthMm < RoomOffsetExtraAuxiliaryLineMaxMm,
+            _ => false,
+        };
+        if (!eligible
+            || wallAxisGapMm == int.MaxValue
+            || isoperimetricAreaM2 <= RoomOffsetExtraAreaM2
+            || wallAxisGapMm < RoomOffsetExtraMinGapMm)
+        {
+            return 0;
+        }
+
+        double shiftMm = Math.Min(wallAxisGapMm * RoomOffsetExtraGapShare, RoomOffsetExtraMaxMm);
+        return Math.Round(shiftMm / ExtraRoundStepMm, MidpointRounding.AwayFromZero) * ExtraRoundStepMm;
+    }
 
     public static double ReachMaxMm { get; set; } = 3000.0;
     public static double ReachToWallMaxMm { get; set; } = 1500.0;

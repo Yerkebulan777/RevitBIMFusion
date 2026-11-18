@@ -59,7 +59,7 @@ public sealed class ThresholdSliderTests
     [InlineData(nameof(DimensionThresholds.ContourMinTurnSin), new double[] { 0.3, 0.4, 0.5, 0.6, 0.7 })]
     [InlineData(nameof(DimensionThresholds.MergeLineMinScore), new double[] { 0.4, 0.7, 1, 1.3, 1.6 })]
     [InlineData(nameof(DimensionThresholds.MergePairMinScore), new double[] { 0.4, 0.7, 1, 1.3, 1.6 })]
-    [InlineData(nameof(DimensionThresholds.RoomOffsetExtraGapShare), new double[] { 0.03, 0.04, 0.05, 0.06, 0.07 })]
+    [InlineData(nameof(DimensionThresholds.RoomOffsetExtraGapShare), new double[] { 0.04, 0.07, 0.1, 0.13, 0.16 })]
     [InlineData(nameof(DimensionThresholds.ReachToWallMaxMm), new double[] { 500, 1000, 1500, 2000, 2500 })]
     [InlineData(nameof(DimensionThresholds.ContourFacadeExtendMaxMm), new double[] { 3000, 4000, 5000, 6000, 7000 })]
     [InlineData(nameof(DimensionThresholds.ReachMaxMm), new double[] { 1000, 2000, 3000, 4000, 5000 })]

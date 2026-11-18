@@ -162,10 +162,11 @@
 | Правая или нижняя | X > 1e-5 или Y < −1e-5 (допуск `SegmentMergePredicate.AlmostEqualTolerance`) | `RoomOffsetBaseRightOrBelowMm` (500 мм) |
 | Левая или верхняя | иначе                                                                        | `RoomOffsetBaseLeftOrAboveMm` (250 мм)  |
 
-**Доп. сдвиг** = `RoomOffsetExtraGapShare` (5 %) от зазора, округляется до мм. Даётся, если одновременно:
+**Доп. сдвиг** даётся не всем линиям, а только допущенным по весу и длине, и равен `RoomOffsetExtraGapShare` (10 %) от зазора с пределом `RoomOffsetExtraMaxMm` (500 мм), округляется до 50 мм. Даётся, если одновременно:
 
+- вес и длина: `Insulation`, `RoomHole` или `Brickwork` длиннее `RoomOffsetExtraLineMinMm` (500 мм) и короче `RoomOffsetExtraLineMaxMm` (3000 мм); `Auxiliary` — в тех же границах снизу, но короче `RoomOffsetExtraAuxiliaryLineMaxMm` (1500 мм). Границы строгие: ровно порог доп. сдвига не даёт;
 - наибольшая изопериметрическая площадь среди помещений линии > `RoomOffsetExtraAreaM2` (5 м²);
-- зазор ≥ `RoomOffsetExtraMinGapMm` (1500 мм) — ровно 1500 мм доп. сдвиг даёт (75 мм).
+- зазор ≥ `RoomOffsetExtraMinGapMm` (1500 мм) — ровно 1500 мм доп. сдвиг даёт (150 мм).
 
 Стены нет — доп. сдвига нет. Форма помещения (`ShapeComplexity`) на сдвиг не влияет. Пороги настраиваются в Settings.
 

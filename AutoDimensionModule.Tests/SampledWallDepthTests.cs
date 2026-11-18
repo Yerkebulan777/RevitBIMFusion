@@ -166,9 +166,9 @@ public sealed class SampledWallDepthTests
     public void ExtraOffsetIsShareOfCommonWallGap()
     {
         RoomRef room = new(new ElementId(1), 250);
-        DimLine source = Line(3000) with { TraceId = 1, Rooms = [room] };
+        DimLine source = Line(2500) with { TraceId = 1, Weight = BoundaryWeight.Brickwork, Rooms = [room] };
 
-        DimLine shifted = Assert.Single(RoomOffsetLineBuilder.ApplyOffset([source], Scoring([Wall(0, 3000, 6000)])));
+        DimLine shifted = Assert.Single(RoomOffsetLineBuilder.ApplyOffset([source], Scoring([Wall(0, 3000, 3000)])));
 
         Assert.Equal(550, UnitManager.FootToWholeMm(shifted.PerpOffset));
     }

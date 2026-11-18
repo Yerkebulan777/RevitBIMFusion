@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
 using GeometryUtils;
 using Xunit;
 
@@ -8,16 +9,36 @@ namespace AutoDimensionModule.Tests;
 public class RoomOffsetTests
 {
     [Theory]
+    [InlineData((int)BoundaryWeight.Insulation, 500, 0)]
+    [InlineData((int)BoundaryWeight.Insulation, 501, 300)]
+    [InlineData((int)BoundaryWeight.Insulation, 2999, 300)]
+    [InlineData((int)BoundaryWeight.Insulation, 3000, 0)]
+    [InlineData((int)BoundaryWeight.RoomHole, 2000, 300)]
+    [InlineData((int)BoundaryWeight.Brickwork, 2000, 300)]
+    [InlineData((int)BoundaryWeight.Auxiliary, 1499, 300)]
+    [InlineData((int)BoundaryWeight.Auxiliary, 1500, 0)]
+    [InlineData((int)BoundaryWeight.Invisible, 2000, 0)]
+    public void ExtraShiftOnlyForEligibleWeightsAndLengths(int weightValue, double lengthMm, double expectedMm)
+    {
+        var weight = (BoundaryWeight)weightValue;
+        Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetExtraMm(weight, lengthMm, isoperimetricAreaM2: 10, wallAxisGapMm: 3000));
+    }
+
+    [Theory]
     [InlineData(4.9, 6000, 0)]
     [InlineData(5, 6000, 0)]
     [InlineData(5.1, 1499, 0)]
-    [InlineData(5.1, 1500, 75)]
-    [InlineData(10, 3000, 150)]
+    [InlineData(5.1, 1500, 150)]
+    [InlineData(10, 1540, 150)]
+    [InlineData(10, 1600, 150)]
+    [InlineData(10, 1750, 200)]
+    [InlineData(10, 3000, 300)]
+    [InlineData(10, 5000, 500)]
     [InlineData(20, 10000, 500)]
     [InlineData(20, int.MaxValue, 0)]
-    public void ExtraShiftIsFivePercentOfGapAboveMinAreaAndGap(double areaM2, int wallGapMm, double expectedMm)
+    public void ExtraShiftIsTenPercentOfGapCappedAndRoundedTo50(double areaM2, int wallGapMm, double expectedMm)
     {
-        Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetExtraMm(areaM2, wallGapMm));
+        Assert.Equal(expectedMm, DimensionThresholds.ResolveRoomOffsetExtraMm(BoundaryWeight.Insulation, lengthMm: 2000, areaM2, wallGapMm));
     }
 
     [Theory]
