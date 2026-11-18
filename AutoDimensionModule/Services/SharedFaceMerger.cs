@@ -73,15 +73,9 @@ internal static class SharedFaceMerger
                 continue;
             }
 
+            // Счёт пары не отсекает кандидата: пара уже отобрана по совпадению граней или стыку концов. Он только упорядочивает и пишется в журнал.
             double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, left, right, support).Total;
-            if (RoomMergePair.PassesSharedMergeScore(score, DimensionThresholds.MergePairMinScore))
-            {
-                candidates.Add((leftIndex, rightIndex, geometry.Frame, geometry.DistanceSquared, score));
-            }
-            else
-            {
-                cache.Skip(left, right, PairScoreReason(score));
-            }
+            candidates.Add((leftIndex, rightIndex, geometry.Frame, geometry.DistanceSquared, score));
         }
 
         if (FindBestCandidate(cache, lines, candidates) is not { } next)
@@ -143,13 +137,6 @@ internal static class SharedFaceMerger
                     double along = Math.Max(0, -frame.AlongOverlap);
                     double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
                     (DimPairScore score, double facesShare) = RoomLineMerger.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
-
-                    // Стык концов в пределах FaceGeometryMm заменяет общую грань в балле пары: линии продолжают одна другую.
-                    if (VectorHelper.IsParallel(left.Direction, right.Direction) && FaceDuplicateRule.IsGeometric(EndsGapMm(frame)))
-                    {
-                        facesShare = 1;
-                    }
-
                     found = new(frame, along * along + across * across, score, facesShare);
                 }
                 else
@@ -230,14 +217,7 @@ internal static class SharedFaceMerger
                 }
 
                 double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, left, right, support).Total;
-                if (RoomMergePair.PassesSharedMergeScore(score, DimensionThresholds.MergePairMinScore))
-                {
-                    candidates.Add((i, j, geometry.Frame, geometry.DistanceSquared, score));
-                }
-                else
-                {
-                    cache.Skip(left, right, PairScoreReason(score));
-                }
+                candidates.Add((i, j, geometry.Frame, geometry.DistanceSquared, score));
             }
         }
 
@@ -353,9 +333,6 @@ internal static class SharedFaceMerger
 
         return best;
     }
-
-    private static string PairScoreReason(double score)
-        => $"pair score {DimLineScore.FormatValue(score)} (needs >1 and >= {DimLineScore.FormatValue(DimensionThresholds.MergePairMinScore)})";
 
     private static bool AddsDuplicateSegments(MergeCache cache, ChainFact first, ChainFact second, ChainFact joined, DimLine[] neighbours)
     {
