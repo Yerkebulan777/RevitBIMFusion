@@ -196,7 +196,7 @@ internal static class RoomLineMerger
         double bestParentPerp = ReferenceEquals(bestParent, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
 
         // The shift normal is chosen once on the midpoint axis; the parent probe and the shift reuse it, so every score is measured on one valid normal.
-        XYZ shiftNormal = ChoosePlanMergeAxis(pair, pair.MidPerpOffset, left, right, state.Context).ShiftNormal;
+        XYZ shiftNormal = ChoosePlanMergeAxis(pair, pair.MidPerpOffset, left, right, state.Context, left.HasOpposingShift(right) ? OtherLines(state, candidate) : null).ShiftNormal;
 
         // Steps 1-2: midpoint axis; keep immediately if its line score is near the ceiling.
         AxisAttempt mid = EvaluateAxis(state, candidate, bestParent, new(pair.MidPerpOffset, shiftNormal, cached.Kind, collectStays));
@@ -349,7 +349,7 @@ internal static class RoomLineMerger
         DimLine right = state.Lines[candidate.Partner];
         RoomLineCornerJoin.AxisSpan chosenAxis = spec.FixedNormal is XYZ normal
             ? (frameAxis.ShiftNormal.DotProduct(normal) < 0 ? frameAxis.Reversed : frameAxis)
-            : ChoosePlanMergeAxis(pair, spec.PerpInFrame, left, right, state.Context);
+            : ChoosePlanMergeAxis(pair, spec.PerpInFrame, left, right, state.Context, left.HasOpposingShift(right) ? OtherLines(state, candidate) : null);
 
         DimLine built = WithPerimeterWallAxes(BuildMergedLine(pair, chosenAxis), state.Context.GapWalls);
         if (!state.Counts.Exhaustive)
@@ -417,7 +417,8 @@ internal static class RoomLineMerger
         return prepared;
     }
 
-    internal static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context)
+    // Opposing parents: the side with the larger mean of gap share and crowding wins (crowding only when neighbours are given); equal means fall back to the shift direction.
+    internal static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context, IReadOnlyList<DimLine>? neighbours = null)
     {
         RoomLineCornerJoin.AxisSpan baseAxis = pair.CreateSpanAtOffset(perpOffset);
         if (left.ShiftNormal.DotProduct(right.ShiftNormal) >= 0)
@@ -425,17 +426,45 @@ internal static class RoomLineMerger
             return baseAxis.ShiftNormal.DotProduct(left.ShiftNormal) < 0 ? baseAxis.Reversed : baseAxis;
         }
 
-        int forwardGapMm = context.MeasureGapMm(baseAxis);
-        int reverseGapMm = context.MeasureGapMm(baseAxis.Reversed);
-        if (reverseGapMm != forwardGapMm)
+        double forwardMean = MeanSideValue(pair, baseAxis, context, neighbours);
+        double reverseMean = MeanSideValue(pair, baseAxis.Reversed, context, neighbours);
+        if (Math.Abs(reverseMean - forwardMean) > 1e-9)
         {
-            return reverseGapMm > forwardGapMm ? baseAxis.Reversed : baseAxis;
+            return reverseMean > forwardMean ? baseAxis.Reversed : baseAxis;
         }
 
         return DimLine.ShiftDirectionScore(baseAxis.Reversed.ShiftNormal.X, baseAxis.Reversed.ShiftNormal.Y)
             > DimLine.ShiftDirectionScore(baseAxis.ShiftNormal.X, baseAxis.ShiftNormal.Y)
             ? baseAxis.Reversed
             : baseAxis;
+    }
+
+    private static double MeanSideValue(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, DimLineContext context, IReadOnlyList<DimLine>? neighbours)
+    {
+        // Smooth in the gap (GapShare saturates at 3000 mm, which would hide a deeper side); no wall in sight counts as the best.
+        int gapMm = context.MeasureGapMm(axis);
+        double gap = gapMm == int.MaxValue ? 1 : (2d * gapMm / (gapMm + 3000)) - 1;
+        if (neighbours is null)
+        {
+            return gap;
+        }
+
+        double crowding = DimLineCrowding.Measure(BuildMergedLine(pair, axis), neighbours, context.GapObstacles);
+        return (gap + crowding) / 2;
+    }
+
+    private static List<DimLine> OtherLines(MergePassState state, MergeCandidate candidate)
+    {
+        var others = new List<DimLine>(state.Lines.Count);
+        for (int k = 0; k < state.Lines.Count; k++)
+        {
+            if (k != candidate.Head && k != candidate.Partner)
+            {
+                others.Add(state.Lines[k]);
+            }
+        }
+
+        return others;
     }
 
     private static int MeasureObstacleStepMm(RoomLineCornerJoin.AxisSpan axis, MergePassState state, MergeCandidate candidate)
