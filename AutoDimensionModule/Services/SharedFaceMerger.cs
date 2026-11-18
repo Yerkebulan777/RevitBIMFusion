@@ -78,6 +78,10 @@ internal static class SharedFaceMerger
             {
                 candidates.Add((leftIndex, rightIndex, geometry.Frame, geometry.DistanceSquared, score));
             }
+            else
+            {
+                cache.Skip(left, right, PairScoreReason(score));
+            }
         }
 
         if (FindBestCandidate(cache, lines, candidates) is not { } next)
@@ -115,7 +119,18 @@ internal static class SharedFaceMerger
         private readonly Dictionary<DimLine, DimLineCrowding.PreparedLine> _crowding = [];
         private readonly Dictionary<DimLine, XYZ[]> _pairingFaceCenters = [];
 
+        private readonly HashSet<string> _skipped = [];
+
         internal DimensionRunContext Context { get; } = context;
+
+        // Pairs with coinciding faces that were not merged: one journal line per pair and reason.
+        internal void Skip(DimLine left, DimLine right, string reason)
+        {
+            if (_skipped.Add($"{left.TraceId}|{right.TraceId}|{reason}"))
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.References, $"#{left.TraceId}+#{right.TraceId} merge skipped: {reason}");
+            }
+        }
 
         internal PairGeometry? GetPair(DimLine left, DimLine right)
         {
@@ -123,12 +138,16 @@ internal static class SharedFaceMerger
             {
                 MergeFrame frame = MergeFrame.Create(left, right);
                 double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right));
-                if (RoomLineMerger.GetGapRejectionReason(frame, maxPerpMm) is null)
+                if (RoomLineMerger.GetGapRejectionReason(frame, maxPerpMm) is not { } gapMiss)
                 {
                     double along = Math.Max(0, -frame.AlongOverlap);
                     double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
                     (DimPairScore score, double facesShare) = RoomLineMerger.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
                     found = new(frame, along * along + across * across, score, facesShare);
+                }
+                else
+                {
+                    Skip(left, right, $"gap: {gapMiss} (max perp {DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right))} mm)");
                 }
 
                 _pairs.Add((left, right), found);
@@ -208,6 +227,10 @@ internal static class SharedFaceMerger
                 {
                     candidates.Add((i, j, geometry.Frame, geometry.DistanceSquared, score));
                 }
+                else
+                {
+                    cache.Skip(left, right, PairScoreReason(score));
+                }
             }
         }
 
@@ -255,16 +278,20 @@ internal static class SharedFaceMerger
             || cache.GetFact(left) is not ChainFact first
             || cache.GetFact(right) is not ChainFact second)
         {
+            cache.Skip(left, right, "fewer than 2 reference faces or no chain fact");
             return null;
         }
 
         ChainFact[] parents = [first, second];
         DimLine? best = null;
+        var why = new List<string>();
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
         {
+            string at = $"axis {DimLineScore.FormatValue(UnitManager.FootToMm(offset))}: ";
             RoomLineCornerJoin.AxisSpan axis = RoomLineMerger.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring);
-            if (RoomMergePair.GetPlanAxisRejectionReason(frame, frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls, context.Scoring.Own, checkCollinearOwnWalls: true) is not null)
+            if (RoomMergePair.GetPlanAxisRejectionReason(frame, frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls, context.Scoring.Own, checkCollinearOwnWalls: true) is { } axisMiss)
             {
+                why.Add(at + axisMiss);
                 continue;
             }
 
@@ -272,19 +299,43 @@ internal static class SharedFaceMerger
             {
                 ReferenceMiss = references.Miss,
             };
-            if (DimensionChainRequests.CreateRetainedChainFact(context, joined, references) is not ChainFact fact
-                || DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FacePickMm)
-                || !RoomLineMerger.PreservesFinalMeasurements(parents, fact))
+            if (DimensionChainRequests.CreateRetainedChainFact(context, joined, references) is not ChainFact fact)
             {
+                why.Add(at + "short geometry");
+                continue;
+            }
+
+            if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FacePickMm))
+            {
+                why.Add(at + "faces closer than FacePickMm");
+                continue;
+            }
+
+            if (!RoomLineMerger.PreservesFinalMeasurements(parents, fact))
+            {
+                why.Add(at + "required aggregate or segment would disappear");
                 continue;
             }
 
             DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
             DimLineScore score = scored.Score!.Value;
-            if (RoomMergePair.PassesSharedMergeScore(score.GateTotal, DimensionThresholds.MergeLineMinScore)
-                && score.Total >= average
-                && (best is null || score.Total > best.Score!.Value.Total)
-                && !AddsDuplicateSegments(cache, first, second, fact, neighbours))
+            if (!RoomMergePair.PassesSharedMergeScore(score.GateTotal, DimensionThresholds.MergeLineMinScore))
+            {
+                why.Add($"{at}line gate score {DimLineScore.FormatValue(score.GateTotal)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
+            }
+            else if (score.Total < average)
+            {
+                why.Add($"{at}line score {DimLineScore.FormatValue(score.Total)} below parents average {DimLineScore.FormatValue(average)}");
+            }
+            else if (best is not null && score.Total <= best.Score!.Value.Total)
+            {
+                why.Add(at + "another axis scores higher");
+            }
+            else if (AddsDuplicateSegments(cache, first, second, fact, neighbours))
+            {
+                why.Add(at + "adds duplicate segments");
+            }
+            else
             {
                 best = scored with
                 {
@@ -293,8 +344,16 @@ internal static class SharedFaceMerger
             }
         }
 
+        if (best is null)
+        {
+            cache.Skip(left, right, string.Join("; ", why));
+        }
+
         return best;
     }
+
+    private static string PairScoreReason(double score)
+        => $"pair score {DimLineScore.FormatValue(score)} (needs >1 and >= {DimLineScore.FormatValue(DimensionThresholds.MergePairMinScore)})";
 
     private static bool AddsDuplicateSegments(MergeCache cache, ChainFact first, ChainFact second, ChainFact joined, DimLine[] neighbours)
     {
