@@ -162,13 +162,14 @@
 | Правая или нижняя | X > 1e-5 или Y < −1e-5 (допуск `SegmentMergePredicate.AlmostEqualTolerance`) | `RoomOffsetBaseRightOrBelowMm` (500 мм) |
 | Левая или верхняя | иначе                                                                        | `RoomOffsetBaseLeftOrAboveMm` (250 мм)  |
 
-**Доп. сдвиг** даётся не всем линиям, а только допущенным по весу и длине, и равен `RoomOffsetExtraGapShare` (10 %) от зазора с пределом `RoomOffsetExtraMaxMm` (500 мм), округляется до 50 мм. Даётся, если одновременно:
+**Доп. сдвиг** = зазор × `RoomOffsetExtraGapShare` (10 %), предел `RoomOffsetExtraMaxMm` (500 мм), округление до 50 мм. Только линиям:
 
-- вес и длина: `Insulation`, `RoomHole` или `Brickwork` длиннее `RoomOffsetExtraLineMinMm` (500 мм) и короче `RoomOffsetExtraLineMaxMm` (3000 мм); `Auxiliary` — в тех же границах снизу, но короче `RoomOffsetExtraAuxiliaryLineMaxMm` (1500 мм). Границы строгие: ровно порог доп. сдвига не даёт;
-- наибольшая изопериметрическая площадь среди помещений линии > `RoomOffsetExtraAreaM2` (5 м²);
-- зазор ≥ `RoomOffsetExtraMinGapMm` (1500 мм) — ровно 1500 мм доп. сдвиг даёт (150 мм).
+| Вес                                   | Длина       |
+| ------------------------------------- | ----------- |
+| `Insulation`, `RoomHole`, `Brickwork` | 500–3000 мм |
+| `Auxiliary`                           | 500–1500 мм |
 
-Стены нет — доп. сдвига нет. Форма помещения (`ShapeComplexity`) на сдвиг не влияет. Пороги настраиваются в Settings.
+Границы строгие — ровно порог не даёт (пороги: `RoomOffsetExtraLineMinMm`, `RoomOffsetExtraLineMaxMm`, `RoomOffsetExtraAuxiliaryLineMaxMm`). Остальные условия прежние: площадь помещения > `RoomOffsetExtraAreaM2` (5 м²), зазор ≥ `RoomOffsetExtraMinGapMm` (1500 мм; ровно 1500 даёт 150). Стены нет — доп. сдвига нет. Форма помещения (`ShapeComplexity`) на сдвиг не влияет. Пороги настраиваются в Settings.
 
 **Короткая линия.** При длине < `RoomOffsetShortLineMm` (1000 мм) вычитается `RoomOffsetShortLineCorrectionMm` (150 мм). Ровно 1000 мм — без вычитания. Правило действует независимо от площади, зазора и формы.
 
