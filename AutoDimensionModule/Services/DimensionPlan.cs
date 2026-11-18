@@ -368,7 +368,7 @@ internal static class DimensionPlan
         (int blockedBefore, List<int> blockers) = FindBlockedFits(simulator.LastLayout, simulator.LastChainRanks);
         if (blockedBefore == 0 || blockers.Count == 0)
         {
-            return (fineMoved, WithCandidateAxes(preparation, chains), simulator, viewBefore, 0);
+            return WithCandidateSimulator(fineMoved, WithCandidateAxes(preparation, chains));
         }
 
         List<Chain> currentChains = chains;
@@ -430,7 +430,17 @@ internal static class DimensionPlan
             return (fineMoved, currentChains, currentEval, currentKey, layouts);
         }
 
-        return (fineMoved, WithCandidateAxes(preparation, currentChains), currentEval, currentKey, layouts);
+        var (moved, candidateChains, candidateEval, candidateKey, candidateLayouts) = WithCandidateSimulator(fineMoved, WithCandidateAxes(preparation, currentChains));
+        return (moved, candidateChains, candidateEval, candidateKey, layouts + candidateLayouts);
+    }
+
+    // The simulator must index the same candidate AxesMm that the search chains expose, otherwise choice indexes overrun AxesMm.
+    private static (Dictionary<int, double> Moved, List<Chain> Chains, PlanEvaluation Simulator, PlanKey Key, int Layouts) WithCandidateSimulator(
+        Dictionary<int, double> moved, List<Chain> chains)
+    {
+        var evaluation = new PlanEvaluation([.. chains.Select(static c => c.Prepared)], TextLayoutPreparation<ElementId>.Forecast) { CaptureLayout = true };
+        PlanKey key = evaluation.EvaluatePlan([.. Enumerable.Range(0, chains.Count)], new int[chains.Count], layout: true);
+        return (moved, chains, evaluation, key, evaluation.LayoutEvaluations);
     }
 
     private static List<Chain> WithCandidateAxes(TextLayoutPreparation<ElementId> preparation, List<Chain> chains) =>
