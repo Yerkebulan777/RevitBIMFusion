@@ -56,13 +56,27 @@ internal static class DuplicateSegmentRemoval
         PlanVerification.Measurements audit = removal.Audit;
         ChainFact[] retained = removal.Retained;
 
+        // Faces stage 13 removed from a chain stay known to stage 14 pairing: chain keys before 13 minus keys kept on the chain's surviving pieces.
+        var keptByChain = new Dictionary<int, HashSet<string>>();
+        foreach (ReferenceLedger.KeptPiece kept in removal.Kept)
+        {
+            if (!keptByChain.TryGetValue(kept.Piece.Chain, out HashSet<string>? chainKeys))
+            {
+                keptByChain[kept.Piece.Chain] = chainKeys = [];
+            }
+
+            chainKeys.UnionWith(FacesOf(kept.Piece).Select(static face => face.StableKey));
+        }
+
         var rooms = new List<DimLine>();
         var perimeter = new List<DimLine>();
         foreach (ReferenceLedger.KeptPiece kept in removal.Kept)
         {
+            HashSet<string> retainedKeys = keptByChain[kept.Piece.Chain];
             DimLine source = kept.Source with
             {
                 ReferenceKeys = [.. FacesOf(kept.Piece).Select(static face => face.StableKey)],
+                RemovedReferenceKeys = [.. requests[kept.Piece.Chain].Source.ReferenceKeys.Where(key => !retainedKeys.Contains(key))],
                 ReferenceMiss = requests[kept.Piece.Chain].References.Miss,
             };
             (source.IsPerimeter ? perimeter : rooms).Add(source);
@@ -202,9 +216,12 @@ internal static class DuplicateSegmentRemoval
 
                 if (keptIndices.Length != prepared.Faces.Count)
                 {
+                    HashSet<int> keptSet = [.. keptIndices];
                     lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices) with
                     {
                         ReferenceKeys = [.. keptIndices.Select(i => prepared.Faces[i].StableKey)],
+                        RemovedReferenceKeys = [.. line.RemovedReferenceKeys
+                            .Concat(prepared.Faces.Where((_, i) => !keptSet.Contains(i)).Select(static face => face.StableKey))],
                     };
                 }
             }

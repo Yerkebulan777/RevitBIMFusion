@@ -1,5 +1,7 @@
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -14,7 +16,11 @@ internal static class SharedFaceMerger
         {
             DimLine left = lines[next.Left];
             DimLine right = lines[next.Right];
-            DimLine joined = next.Line with { TraceId = context.Scoring.TraceIds.Allocate(left.TraceId, right.TraceId) };
+            DimLine joined = next.Line with
+            {
+                TraceId = context.Scoring.TraceIds.Allocate(left.TraceId, right.TraceId),
+                RemovedReferenceKeys = [.. left.RemovedReferenceKeys.Union(right.RemovedReferenceKeys, StringComparer.Ordinal)],
+            };
             DimLineJournal.LogStageMessage(DimLineStyles.SharedMerge,
                 $"#{left.TraceId}+#{right.TraceId}->#{joined.TraceId} pair {DimLineScore.FormatValue(next.PairScore)}, line {DimLineScore.FormatValue(joined.Score!.Value.Total)}");
             lines.RemoveAt(next.Right);
@@ -85,10 +91,7 @@ internal static class SharedFaceMerger
 
     private static (int Left, int Right, DimLine Line, double PairScore)? FindMerge(MergeCache cache, List<DimLine> lines)
     {
-        string[][] keys = [.. lines.Select(line => cache.Context.FacesOf(line)
-            .Where(static face => face.Host != WitnessHost.Grid).Select(static face => face.StableKey).ToArray())];
-        ILookup<string, int> byFace = keys.SelectMany((faces, index) => faces.Select(key => (Key: key, Index: index)))
-            .ToLookup(static entry => entry.Key, static entry => entry.Index, StringComparer.Ordinal);
+        XYZ[][] faceCenters = [.. lines.Select(line => PairingFaceCenters(cache.Context, line))];
         var support = new SupportUsage();
         foreach (DimLine line in lines)
         {
@@ -104,15 +107,11 @@ internal static class SharedFaceMerger
                 continue;
             }
 
-            foreach (int j in keys[i].SelectMany(key => byFace[key]).Distinct())
+            for (int j = i + 1; j < lines.Count; j++)
             {
-                if (j <= i)
-                {
-                    continue;
-                }
-
                 DimLine right = lines[j];
-                if (right.Weight == BoundaryWeight.Invisible)
+                if (right.Weight == BoundaryWeight.Invisible
+                    || !FacesCoincide(faceCenters[i], faceCenters[j]))
                 {
                     continue;
                 }
@@ -225,6 +224,34 @@ internal static class SharedFaceMerger
             if (FaceDuplicates.HasNewSegments(before, after))
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Грани линии для подбора пар склейки 14: текущие не-Grid грани плюс снятые этапом 13 (RemovedReferenceKeys), по центрам в плане.
+    private static XYZ[] PairingFaceCenters(DimensionRunContext context, DimLine line)
+    {
+        List<PlanLineDimensioner.PickedFace> faces = context.FacesOf(line);
+        HashSet<string> retained = [.. faces.Select(static face => face.StableKey)];
+        return [.. faces
+            .Concat(context.Faces.Resolve(line.RemovedReferenceKeys).Where(face => !retained.Contains(face.StableKey)))
+            .Where(static face => face.Host != WitnessHost.Grid)
+            .Select(static face => VectorHelper.CalculateCentroid(face.Corners))];
+    }
+
+    // Совпадение граней — только геометрическое: план центров двух граней ближе FaceGeometryMm (любой элемент, любой Id).
+    private static bool FacesCoincide(XYZ[] left, XYZ[] right)
+    {
+        foreach (XYZ first in left)
+        {
+            foreach (XYZ second in right)
+            {
+                if (FaceDuplicateRule.IsGeometric(UnitManager.FootToMm(PlanarMath.DistanceXy(first, second))))
+                {
+                    return true;
+                }
             }
         }
 

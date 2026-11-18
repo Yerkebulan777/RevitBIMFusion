@@ -64,6 +64,9 @@ internal sealed record DimLine(
     // Stable keys of the faces the line is dimensioned on, in chain order; the Revit references live in the run's FaceTable.
     internal IReadOnlyList<string> ReferenceKeys { get; init; } = [];
 
+    // Stable keys of faces stage 13 removed from this line; stage 14 pairing still counts them as coinciding faces.
+    internal IReadOnlyList<string> RemovedReferenceKeys { get; init; } = [];
+
     // Why candidate hosts of this line have no face (host Id -> reason); diagnostics only.
     internal IReadOnlyDictionary<long, string> ReferenceMiss { get; init; } = NoMiss;
 

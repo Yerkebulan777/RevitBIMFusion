@@ -26,6 +26,53 @@ public sealed class SharedFaceMergerTests
         Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [first, second]), Measures(context, result.Rooms)));
     }
 
+    [Fact]
+    public void MergesThroughAFaceStageThirteenRemovedAsDuplicate()
+    {
+        DimensionRunContext context = CreateContext([]);
+        // Stage 13 removed "B" from the first chain as a duplicate of "C"; the faces still coincide geometrically, but no stable key is shared.
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]) with
+        {
+            ReferenceKeys = ["A"],
+            RemovedReferenceKeys = ["B"],
+            ReferenceAlongFt = [Mm(0)],
+            ReferenceOwners = [new FaceDuplicates.Owner('A', BoundaryWeight.Brickwork)],
+            ReferenceFaces = [new FaceKey('A', Mm(0), 0, 0)],
+        };
+        DimLine second = Chain(context, 12, 100, 600, 2000, ["C", "D"]);
+
+        RunLines result = SharedFaceMerger.Merge(context, new RunLines([first, second], []));
+
+        DimLine joined = Assert.Single(result.Rooms);
+        Assert.Equal(["A", "C", "D"], joined.ReferenceKeys);
+        Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [first, second]), Measures(context, result.Rooms)));
+    }
+
+    [Theory]
+    [InlineData(650, true)]
+    [InlineData(700, false)]
+    public void PairsRemovedFacesByGeometryWithinFaceGeometryMmOnly(double secondStart, bool merges)
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]) with
+        {
+            ReferenceKeys = ["A"],
+            RemovedReferenceKeys = ["B"],
+            ReferenceAlongFt = [Mm(0)],
+            ReferenceOwners = [new FaceDuplicates.Owner('A', BoundaryWeight.Brickwork)],
+            ReferenceFaces = [new FaceKey('A', Mm(0), 0, 0)],
+        };
+        DimLine second = Chain(context, 12, 100, secondStart, secondStart + 1400, ["C", "D"]);
+
+        RunLines result = SharedFaceMerger.Merge(context, new RunLines([first, second], []));
+
+        Assert.Equal(merges ? 1 : 2, result.Rooms.Count);
+        if (merges)
+        {
+            Assert.Equal(["A", "C", "D"], Assert.Single(result.Rooms).ReferenceKeys);
+        }
+    }
+
     [Theory]
     [InlineData(3300, false)]
     [InlineData(2600, true)]
