@@ -212,7 +212,7 @@ internal static class SharedFaceMerger
             {
                 DimLine right = lines[j];
                 if (right.Weight == BoundaryWeight.Invisible
-                    || !(FacesCoincide(faceCenters[i], faceCenters[j]) || EndsMeet(left, right)))
+                    || !(FacesCoincide(faceCenters[i], faceCenters[j]) || EndsMeet(cache, left, right)))
                 {
                     continue;
                 }
@@ -403,7 +403,7 @@ internal static class SharedFaceMerger
 
     // Запасной признак пары, когда общей грани нет (грань снята или передана раньше): параллельные линии стыкуются концами,
     // ближайшие концы вдоль оси различаются не больше чем на FaceGeometryMm. Зазор поперёк и баллы проверяются дальше как обычно.
-    private static bool EndsMeet(DimLine left, DimLine right)
+    private static bool EndsMeet(MergeCache cache, DimLine left, DimLine right)
     {
         if (!VectorHelper.IsParallel(left.Direction, right.Direction))
         {
@@ -411,8 +411,22 @@ internal static class SharedFaceMerger
         }
 
         MergeFrame frame = MergeFrame.Create(left, right);
-        return FaceDuplicateRule.IsGeometric(UnitManager.FootToMm(frame.ItemAlongMin - frame.Frame.AlongMax))
-            || FaceDuplicateRule.IsGeometric(UnitManager.FootToMm(frame.Frame.AlongMin - frame.ItemAlongMax));
+        double gapMm = Math.Min(
+            Math.Abs(UnitManager.FootToMm(frame.ItemAlongMin - frame.Frame.AlongMax)),
+            Math.Abs(UnitManager.FootToMm(frame.Frame.AlongMin - frame.ItemAlongMax)));
+        if (FaceDuplicateRule.IsGeometric(gapMm))
+        {
+            return true;
+        }
+
+        // Близкая пара без общей грани и без стыка концов: одна строка журнала, чтобы видеть, почему она не рассматривалась.
+        if (gapMm <= DimensionThresholds.NearMissEndsMm
+            && UnitManager.WholeMmWithin(frame.Frame.PerpOffset, frame.ItemPerpOffset, DimensionThresholds.NearMissEndsMm))
+        {
+            cache.Skip(left, right, $"no shared face, ends {DimLineScore.FormatValue(gapMm)} mm apart (needs <= {DimensionThresholds.FaceGeometryMm} mm)");
+        }
+
+        return false;
     }
 
     private static bool FaceCoincidesWithAny(XYZ faceCenter, XYZ[] others)

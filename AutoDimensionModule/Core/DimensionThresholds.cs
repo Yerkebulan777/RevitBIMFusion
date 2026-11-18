@@ -42,6 +42,9 @@ internal static class DimensionThresholds
     public const double FaceGeometryMm = 50.0;
     public const double FaceHostMm = 30.0;
 
+    // Stage 14 journals a line pair without a shared face when its ends are this close along and across; diagnostics only.
+    public const double NearMissEndsMm = 1500.0;
+
     public const double CornerJoinMm = 30.0;
 
     // Stage 13: an edge Corner/Cross face is kept when the first segment past the short Corner/Cross tail is in this range and unique.
