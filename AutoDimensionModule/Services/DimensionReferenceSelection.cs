@@ -404,7 +404,13 @@ internal static class DimensionReferenceSelection
                     .Where(k => input.Faces[k].RawId != host && Math.Abs(input.Faces[k].Pick.Along - along) <= DimensionThresholds.FacePickMm)
                     .Select(k => input.Faces[k].RawId + (reference.Selected.Faces.Contains(k) ? "+" : "-")
                         + Math.Round(input.Faces[k].Pick.Along - along)));
-                miss[host] = tag + "@" + Math.Round(along) + (near.Length == 0 ? " no neighbour" : " vs " + near);
+                // Same-host siblings matter too: SelectUsableFaces also drops a face closer than the wall thickness (notch rule).
+                string own = string.Join(",", reference.Original.Faces
+                    .Where(k => k != index && input.Faces[k].RawId == host)
+                    .Select(k => (reference.Selected.Faces.Contains(k) ? "+" : "-") + Math.Round(input.Faces[k].Pick.Along - along)
+                        + "/t" + Math.Round(input.Faces[k].Pick.Thickness)));
+                miss[host] = tag + "@" + Math.Round(along) + "/t" + Math.Round(input.Faces[index].Pick.Thickness)
+                    + (near.Length == 0 ? " no neighbour" : " vs " + near) + (own.Length == 0 ? string.Empty : " own " + own);
             }
 
             DimLine marked = input.Line with
