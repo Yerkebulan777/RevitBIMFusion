@@ -143,6 +143,13 @@ internal static class SharedFaceMerger
                     double along = Math.Max(0, -frame.AlongOverlap);
                     double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
                     (DimPairScore score, double facesShare) = RoomLineMerger.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
+
+                    // Стык концов в пределах FaceGeometryMm заменяет общую грань в балле пары: линии продолжают одна другую.
+                    if (VectorHelper.IsParallel(left.Direction, right.Direction) && FaceDuplicateRule.IsGeometric(EndsGapMm(frame)))
+                    {
+                        facesShare = 1;
+                    }
+
                     found = new(frame, along * along + across * across, score, facesShare);
                 }
                 else
@@ -403,6 +410,11 @@ internal static class SharedFaceMerger
 
     // Запасной признак пары, когда общей грани нет (грань снята или передана раньше): параллельные линии стыкуются концами,
     // ближайшие концы вдоль оси различаются не больше чем на FaceGeometryMm. Зазор поперёк и баллы проверяются дальше как обычно.
+    // Расстояние между ближайшими концами двух линий вдоль оси рамки, мм; при перекрытии линий это расстояние между концом одной и началом другой.
+    private static double EndsGapMm(MergeFrame frame) => Math.Min(
+        Math.Abs(UnitManager.FootToMm(frame.ItemAlongMin - frame.Frame.AlongMax)),
+        Math.Abs(UnitManager.FootToMm(frame.Frame.AlongMin - frame.ItemAlongMax)));
+
     private static bool EndsMeet(MergeCache cache, DimLine left, DimLine right)
     {
         if (!VectorHelper.IsParallel(left.Direction, right.Direction))
@@ -411,9 +423,7 @@ internal static class SharedFaceMerger
         }
 
         MergeFrame frame = MergeFrame.Create(left, right);
-        double gapMm = Math.Min(
-            Math.Abs(UnitManager.FootToMm(frame.ItemAlongMin - frame.Frame.AlongMax)),
-            Math.Abs(UnitManager.FootToMm(frame.Frame.AlongMin - frame.ItemAlongMax)));
+        double gapMm = EndsGapMm(frame);
         if (FaceDuplicateRule.IsGeometric(gapMm))
         {
             return true;
