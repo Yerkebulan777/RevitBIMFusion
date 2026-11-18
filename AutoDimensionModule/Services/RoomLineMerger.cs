@@ -62,9 +62,8 @@ internal static class RoomLineMerger
         (List<DimLine> visible, List<DimLine> invisible) = SeparateInvisible(rawLines);
         List<DimLine> lines = ScoreInitialLines(visible, context);
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-            "Factors (higher is better): line gap=front gap own=own wall area=room size stepDens=short-step density meanDens=mean face density clash=collisions prop=clearance ratio mass=length+weight crowd=tightness (clash stays out of the line gate); "
-            + "pair Rooms=rooms Overlap=overlap Shift=normals and weights Collinearity=transverse gap Common=shared supports, max(faces=shared face share, bonus=shared elements) EndGap=gap between nearest line ends WallBetween=walls between Duplicates=duplicate faces and segments (included once) Center=midpoint distance; best total first, upper bounds optimistic; "
-            + "stay reasons: offset=distance between parallel lines over limit, gap=ends further apart than limit, wall=no shared wall axis, pair-score/line-score=score below minimum, upper-bound=pruned by optimistic bound; a line row shows count per reason and the nearest miss");
+            "Factors (higher is better): line gap own area stepDens meanDens clash prop mass crowd; pair Rooms Overlap Shift Collinearity Common EndGap WallBetween Duplicates Center; "
+            + "stay reasons: offset, gap, wall, pair-score, line-score, upper-bound; a line row shows count per reason and the nearest miss; factor detail of rejected pairs is in the stay rows");
         var counts = new MergeCounts(exhaustive);
         while (FindBestMerge(lines, context, counts) is JoinOption best)
         {
@@ -73,7 +72,7 @@ internal static class RoomLineMerger
             DimLine merged = best.Line with { TraceId = context.TraceIds.Allocate(left.TraceId, right.TraceId) };
             DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
                 "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
-                + " score " + DimLineScore.FormatValue(best.Total) + " (" + best.Score + " + " + best.Pair + ")");
+                + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")");
             lines.RemoveAt(best.Partner);
             lines.RemoveAt(best.Head);
             InsertSorted(lines, merged);
@@ -639,19 +638,13 @@ internal static class RoomLineMerger
     // Only the last pass survives the loop, so log its refusals once and summarize the outcome per line.
     private static void LogFinalStays(List<DimLine> lines, MergeCounts counts)
     {
-        // Plain perp/along threshold misses differ only in pair and value: one row per limit instead of a row per pair.
-        var thresholdStays = new Dictionary<string, List<string>>();
+        // Plain perp/along threshold misses differ only in pair and value: one count per limit, pairs are in the line rows below.
+        var thresholdStays = new Dictionary<string, int>();
         foreach ((int first, int second, StayReason why) in counts.Stays)
         {
             if (why.ThresholdKey is { } code)
             {
-                if (!thresholdStays.TryGetValue(code, out List<string>? pairs))
-                {
-                    pairs = [];
-                    thresholdStays[code] = pairs;
-                }
-
-                pairs.Add("#" + first + "+" + second);
+                thresholdStays[code] = thresholdStays.TryGetValue(code, out int seen) ? seen + 1 : 1;
                 continue;
             }
 
@@ -659,12 +652,11 @@ internal static class RoomLineMerger
                 DimLineStyles.CrossMerge, "#" + first + "+" + second + " stay " + why.Text);
         }
 
-        foreach (KeyValuePair<string, List<string>> stay in thresholdStays
-            .OrderByDescending(static pair => pair.Value.Count)
+        foreach (KeyValuePair<string, int> stay in thresholdStays
+            .OrderByDescending(static pair => pair.Value)
             .ThenBy(static pair => pair.Key, StringComparer.Ordinal))
         {
-            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-                "stay " + stay.Key + " x" + stay.Value.Count + ": " + string.Join(", ", stay.Value));
+            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge, "stay " + stay.Key + " x" + stay.Value);
         }
 
         var tallies = new Dictionary<int, Dictionary<string, StayTally>>();

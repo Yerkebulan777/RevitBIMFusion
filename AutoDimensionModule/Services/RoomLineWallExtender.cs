@@ -27,14 +27,15 @@ internal static class RoomLineWallExtender
 
             (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, limits);
             (moved, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, moved, context.RoomOutlines);
-            string outcome = hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id));
-            if (entered.Count > 0)
+            if (hosts.Count == 0 || entered.Count > 0)
             {
-                // One row per line: the reach outcome and the rooms the tail entered.
-                outcome += " room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id)));
+                // Only the lines that need a look: no target found, or the tail entered a room.
+                // Adopted hosts of successful reaches are already visible as "+id:reach" in the snapshot Δids rows.
+                string outcome = hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id))
+                    + (entered.Count == 0 ? string.Empty : " room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+                LogExtension(line, outcome);
             }
 
-            LogExtension(line, outcome);
             extended.Add(context.PrepareAndScoreLine(WithReachHosts(moved, hosts)));
         }
 

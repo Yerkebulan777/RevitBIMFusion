@@ -35,7 +35,7 @@ internal static class DuplicateLineSelection
         List<DimLine> scored = context.RefreshCrowding([.. rooms, .. perimeter]);
         List<DimLine> scoredRooms = [.. scored.Take(rooms.Count)];
         List<DimLine> scoredPerimeter = [.. scored.Skip(rooms.Count)];
-        LogInput(scoredRooms, scoredPerimeter.Count, filterEnabled);
+        LogInput(scoredRooms.Count, scoredPerimeter.Count, filterEnabled);
         DimensionReferenceSelection.Batch selection = Evaluate(
             view, scoredRooms, [], cache, hosts, run, faces, filterEnabled, context.Own);
         DimLine[] lines = [.. selection.Lines.Select(static item => item.Line)];
@@ -186,17 +186,16 @@ internal static class DuplicateLineSelection
         return collected;
     }
 
-    // Input of stage 10: lines that were not listed here were removed before stage 10 and never reached its selection.
-    private static void LogInput(IReadOnlyList<DimLine> rooms, int perimeterCount, bool filterEnabled)
+    // Lines removed before stage 10 never reach its selection; their ids are in the previous stage's snapshot.
+    private static void LogInput(int roomCount, int perimeterCount, bool filterEnabled)
     {
         if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
         {
             return;
         }
 
-        string ids = string.Join(" ", rooms.Select(static line => "#" + line.TraceId));
         DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
-            "input rooms " + rooms.Count + ", perimeter " + perimeterCount + " (excluded), filter " + (filterEnabled ? "on" : "off") + ": " + ids);
+            "input rooms " + roomCount + ", perimeter " + perimeterCount + " (excluded), filter " + (filterEnabled ? "on" : "off"));
     }
 
     // Parallel RoomHole lines within the neighbour distance that did not become partners: short overlap, or the faces differ.
@@ -259,7 +258,7 @@ internal static class DuplicateLineSelection
         return text.Length > 0 ? text : "-";
     }
 
-    // One row per line, so a line can be followed through stage 10: kept or removed, with the reason and its winners.
+    // One row per notable line, so it can be followed through stage 10: removed with the reason and winners, or kept without any references.
     private static void LogDecision(DimLine[] lines, int index, DimensionReferenceSelection.LineDecision decision, bool filterEnabled)
     {
         if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
@@ -269,8 +268,9 @@ internal static class DuplicateLineSelection
 
         DimLine line = lines[index];
         bool removed = filterEnabled && decision.Removal is not null;
-        // Kept lines are logged only when something needs a look: duplicates or unmatched faces.
-        if (!removed && line.DuplicateFaces == 0 && decision.Miss.Count == 0)
+        // Kept lines with references are visible in the snapshot dup rows; per-face miss codes are ubiquitous and stay out of the log.
+        bool referenceless = decision.References.Selected.Faces.Count == 0 && decision.TransferredFaces.Count == 0;
+        if (!removed && !referenceless)
         {
             return;
         }
@@ -282,7 +282,7 @@ internal static class DuplicateLineSelection
         string miss = decision.Miss.Count == 0 ? string.Empty : " miss " + string.Join("; ", decision.Miss.Values.Distinct());
         string winners = removed
             ? " by " + string.Join(" ", decision.Removal!.Value.CoveringLines.Select(other => "#" + lines[other].TraceId))
-            : string.Empty;
+            : " no references";
         DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + line.TraceId + " " + state + " " + total + miss + winners);
     }
 }

@@ -19,6 +19,8 @@ internal static class DuplicateSegmentRemoval
         int qualityLayouts = 0;
         int crowding = 0;
         var hostWeights = new Dictionary<long, BoundaryWeight>();
+        // Later rounds re-evaluate the same faces and re-emit the same connector verdicts: one row per distinct line.
+        var ledgerRows = new HashSet<string>(StringComparer.Ordinal);
         ReferenceLedger.SegmentRemoval removal = ReferenceLedger.RemoveDuplicateSegments(
             facts,
             [.. requests.Select(static request => request.Source.Length)],
@@ -44,7 +46,12 @@ internal static class DuplicateSegmentRemoval
                 }
             }),
             piece => HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights),
-            line => DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line));
+            line => {
+                if (ledgerRows.Add(line))
+                {
+                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line);
+                }
+            });
         ReferenceLedger.SegmentPlan plan = removal.Plan;
         PlanVerification.Measurements audit = removal.Audit;
         ChainFact[] retained = removal.Retained;
@@ -134,8 +141,15 @@ internal static class DuplicateSegmentRemoval
     internal static int RemoveShortAuxiliaryReferences(DimensionRunContext context, RunLines runLines)
     {
         int totalRemoved = 0;
+        // Faces of one line share the row: "#id Grid 1, Grid 2 removed: <reason>" instead of a row per face.
+        var removedByLine = new Dictionary<(int TraceId, string Reason), List<string>>();
         ProcessLines(runLines.Perimeter);
         ProcessLines(runLines.Rooms);
+        foreach (KeyValuePair<(int TraceId, string Reason), List<string>> removed in removedByLine)
+        {
+            DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{removed.Key.TraceId} {string.Join(", ", removed.Value)} removed: {removed.Key.Reason}");
+        }
+
         return totalRemoved;
 
         void ProcessLines(List<DimLine> lines)
@@ -177,7 +191,13 @@ internal static class DuplicateSegmentRemoval
                     (removed, reason) =>
                     {
                         totalRemoved++;
-                        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, $"#{line.TraceId} {removed.Host} {removed.HostId} removed: {reason}");
+                        var key = (line.TraceId, reason);
+                        if (!removedByLine.TryGetValue(key, out List<string>? faces))
+                        {
+                            removedByLine[key] = faces = [];
+                        }
+
+                        faces.Add($"{removed.Host} {removed.HostId}");
                     });
 
                 if (keptIndices.Length != prepared.Faces.Count)
