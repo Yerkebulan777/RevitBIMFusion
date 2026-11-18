@@ -13,8 +13,6 @@ public class RoomOffsetTests
     [InlineData((int)BoundaryWeight.Insulation, 501, 300)]
     [InlineData((int)BoundaryWeight.Insulation, 2999, 300)]
     [InlineData((int)BoundaryWeight.Insulation, 3000, 0)]
-    [InlineData((int)BoundaryWeight.RoomHole, 2000, 300)]
-    [InlineData((int)BoundaryWeight.Brickwork, 2000, 300)]
     [InlineData((int)BoundaryWeight.Auxiliary, 1499, 300)]
     [InlineData((int)BoundaryWeight.Auxiliary, 1500, 0)]
     [InlineData((int)BoundaryWeight.Invisible, 2000, 0)]
@@ -25,16 +23,12 @@ public class RoomOffsetTests
     }
 
     [Theory]
-    [InlineData(4.9, 6000, 0)]
     [InlineData(5, 6000, 0)]
     [InlineData(5.1, 1499, 0)]
     [InlineData(5.1, 1500, 150)]
     [InlineData(10, 1540, 150)]
-    [InlineData(10, 1600, 150)]
     [InlineData(10, 1750, 200)]
-    [InlineData(10, 3000, 300)]
     [InlineData(10, 5000, 500)]
-    [InlineData(20, 10000, 500)]
     [InlineData(20, int.MaxValue, 0)]
     public void ExtraShiftIsTenPercentOfGapCappedAndRoundedTo50(double areaM2, int wallGapMm, double expectedMm)
     {

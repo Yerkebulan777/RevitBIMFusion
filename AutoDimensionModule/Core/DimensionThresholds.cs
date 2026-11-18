@@ -99,9 +99,6 @@ internal static class DimensionThresholds
     public static double RoomOffsetExtraMinGapMm { get; set; } = 1500.0;
     public static double RoomOffsetExtraGapShare { get; set; } = 0.10;
     public static double RoomOffsetExtraMaxMm { get; set; } = 500.0;
-    public static double RoomOffsetExtraLineMinMm { get; set; } = 500.0;
-    public static double RoomOffsetExtraLineMaxMm { get; set; } = 3000.0;
-    public static double RoomOffsetExtraAuxiliaryLineMaxMm { get; set; } = 1500.0;
     public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
     public static double WallMinWidthMm { get; set; } = 30.0;
@@ -117,18 +114,22 @@ internal static class DimensionThresholds
     public static double ResolveRoomOffsetShortLineMm(double lengthMm)
         => lengthMm < RoomOffsetShortLineMm ? -RoomOffsetShortLineCorrectionMm : 0;
 
+    // Extra shift: only short light-weight lines in a big room with a large gap; capped and snapped to 50 mm.
+    // Line length bounds are fixed policy, not settings: strictly inside (ExtraLineMinMm, max by weight).
+    private const double ExtraLineMinMm = 500.0;
+    private const double ExtraLineMaxMm = 3000.0;
+    private const double ExtraAuxiliaryLineMaxMm = 1500.0;
     private const double ExtraRoundStepMm = 50.0;
 
-    // Extra shift: only short lines of light weights in a big room with a large gap; capped and snapped to ExtraRoundStepMm.
     public static double ResolveRoomOffsetExtraMm(BoundaryWeight weight, double lengthMm, double isoperimetricAreaM2, int wallAxisGapMm)
     {
-        bool eligible = lengthMm > RoomOffsetExtraLineMinMm && weight switch
+        double maxLengthMm = weight switch
         {
-            BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork => lengthMm < RoomOffsetExtraLineMaxMm,
-            BoundaryWeight.Auxiliary => lengthMm < RoomOffsetExtraAuxiliaryLineMaxMm,
-            _ => false,
+            BoundaryWeight.Insulation or BoundaryWeight.RoomHole or BoundaryWeight.Brickwork => ExtraLineMaxMm,
+            BoundaryWeight.Auxiliary => ExtraAuxiliaryLineMaxMm,
+            _ => 0,
         };
-        if (!eligible
+        if (lengthMm <= ExtraLineMinMm || lengthMm >= maxLengthMm
             || wallAxisGapMm == int.MaxValue
             || isoperimetricAreaM2 <= RoomOffsetExtraAreaM2
             || wallAxisGapMm < RoomOffsetExtraMinGapMm)
