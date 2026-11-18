@@ -396,7 +396,7 @@ internal static class RoomLineMerger
         return prepared;
     }
 
-    private static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context)
+    internal static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context)
     {
         RoomLineCornerJoin.AxisSpan baseAxis = pair.CreateSpanAtOffset(perpOffset);
         if (left.ShiftNormal.DotProduct(right.ShiftNormal) >= 0)
@@ -734,7 +734,7 @@ internal static class RoomLineMerger
         return null;
     }
 
-    private static (DimPairScore BasePair, double FacesShare) CalculateBasePairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static (DimPairScore BasePair, double FacesShare) CalculateBasePairScore(DimLine left, DimLine right, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         MergeFrame pair = MergeFrame.Create(left, right);
 
@@ -763,7 +763,7 @@ internal static class RoomLineMerger
         return (basePair, facesShare);
     }
 
-    private static DimPairScore CompletePairScore(DimPairScore basePair, double facesShare, DimLine left, DimLine right, SupportUsage supportUsage)
+    internal static DimPairScore CompletePairScore(DimPairScore basePair, double facesShare, DimLine left, DimLine right, SupportUsage supportUsage)
     {
         (double supportShare, string supportDetails) = supportUsage.MeasureSharedSupports(left, right);
         return basePair with
@@ -1042,7 +1042,7 @@ internal static class RoomLineMerger
     }
 
 
-    private static StayReason? GetGapRejectionReason(MergeFrame pair, double perpMm)
+    internal static StayReason? GetGapRejectionReason(MergeFrame pair, double perpMm)
     {
         double gapMm = DimensionThresholds.CollinearGapMm;
         if (!pair.AreParallelWithinGap(perpMm))
@@ -1131,13 +1131,13 @@ internal static class RoomLineMerger
         return smallRoom ? context.RecalculateScore(context.WithWallAxisGap(merged)) : merged;
     }
 
-    private static DimLine WithPerimeterWallAxes(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static DimLine WithPerimeterWallAxes(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         DimLine bare = line with { WallAxes = null };
         return line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
     }
 
-    private static DimLine BuildMergedLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan target)
+    internal static DimLine BuildMergedLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan target)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;

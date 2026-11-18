@@ -285,15 +285,16 @@ public static class PlanDimensionCoordinator
                     }
                 }
                 hosts.DropSolids();
+                DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, lines);
                 if (algorithm.IsEnabled(DimStep.Dimensions))
                 {
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, lines.Rooms, lines.Perimeter);
                 }
-                DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, lines);
-                if (algorithm.IsEnabled(DimStep.Planning) || algorithm.DimensionsEnabled)
-                {
-                    DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
-                }
+                DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
+                lines = DimensionRunProfile.MeasureDuration(
+                    DimensionSettingsCatalog.GetStage(DimStep.ShortMerge).Title,
+                    () => ShortLineMerger.Merge(placementContext, lines));
+                DimLineJournal.CaptureSnapshot(DimLineStyles.ShortMerge, lines.Rooms, lines.Perimeter);
                 PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {

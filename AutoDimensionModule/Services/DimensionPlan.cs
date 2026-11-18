@@ -229,11 +229,7 @@ internal static class DimensionPlan
                     }
 
                     var options = new List<(DimLine Source, PreparedDimensionReferences References)>();
-                    List<PlanLineDimensioner.PickedFace> faces = [.. context.FacesOf(lines[i]).Concat(context.FacesOf(lines[j]))
-                        .GroupBy(static face => face.StableKey, StringComparer.Ordinal).Select(static group => group.First())];
-                    Dictionary<long, string> miss = lines[i].ReferenceMiss.Concat(lines[j].ReferenceMiss)
-                        .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value);
-                    var references = new PreparedDimensionReferences(faces, miss);
+                    PreparedDimensionReferences references = context.MergeReferences(lines[i], lines[j]);
                     ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
                     DimLine[]? neighbours = null;
                     foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
@@ -257,15 +253,12 @@ internal static class DimensionPlan
                             continue;
                         }
 
-                        using Line? geometry = context.Run.CreateLine(joined);
-                        if (geometry is null)
+                        if (DimensionChainRequests.CreateRetainedChainFact(context, joined, references) is not ChainFact fact)
                         {
                             Reject("short geometry");
                             continue;
                         }
 
-                        var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(joined.Direction), new(joined.Direction, joined.ShiftNormal), joined, references);
-                        ChainFact fact = DimensionChainRequests.CreateChainFact(context, request, 0);
                         if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FacePickMm))
                         {
                             Reject("faces closer than FacePickMm");
@@ -278,7 +271,7 @@ internal static class DimensionPlan
                             continue;
                         }
 
-                        DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, faces, neighbours);
+                        DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
                         options.Add((scored, references));
                     }
 
@@ -317,11 +310,7 @@ internal static class DimensionPlan
         void Reject(string reason) => rejected[reason] = rejected.TryGetValue(reason, out int count) ? count + 1 : 1;
 
         ChainFact CreateFact(DimLine source)
-        {
-            using Line geometry = context.Run.CreateLine(source)!;
-            var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, context.ReferencesOf(source));
-            return DimensionChainRequests.CreateChainFact(context, request, 0);
-        }
+            => DimensionChainRequests.CreateRetainedChainFact(context, source, context.ReferencesOf(source))!;
     }
 
     private static double CalculateTotalShift(List<Chain> original, List<DimLine> final, TraceIds traceIds)

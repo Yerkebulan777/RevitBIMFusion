@@ -116,7 +116,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Creation] = true;
         settings.PlanningEnabled = true;
 
-        Assert.Equal("Settings: disabled 12; debug 13,15; visible 15.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 12; debug 13,16; visible 16.", settings.DescribeSettings());
     }
 
     [Fact]

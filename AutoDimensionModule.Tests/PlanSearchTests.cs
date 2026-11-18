@@ -28,7 +28,7 @@ public class PlanSearchTests
         Assert.Equal(0, result.Choice[0]);
         Assert.Contains("0,0", simulated);
     }
-    // Stage 14 revert rule: viewBefore is the whole-view baseline, selected is the key of the axes chosen before the final merge.
+    // Placement revert rule: viewBefore is the whole-view baseline, selected is the key of the axes chosen before the final merge.
     private static readonly PlanKey ViewBefore = new(U: 2, C: 1, H: 5, X: 1);
 
     [Fact]

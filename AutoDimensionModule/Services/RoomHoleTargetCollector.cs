@@ -11,7 +11,7 @@ internal static class RoomHoleTargetCollector
     /// <param name="WallAxes">Wall axes: non-thin, non-curtain walls at the room cut plane.</param>
     /// <param name="GapObstacles">Gap obstacles: gap walls plus column edges.</param>
     /// <param name="ShiftObstacles">Shift obstacles: gap walls plus the axes of existing dimensions.</param>
-    /// <param name="ClearanceWalls">Clearance walls: walls crossing the stage 14 cut plane plus existing dimension axes; empty when stage 14 is off.</param>
+    /// <param name="ClearanceWalls">Clearance walls: walls crossing the placement cut plane plus existing dimension axes; empty when placement is off.</param>
     internal sealed record RunWallSets(
         List<PlanWallAxes.Axis> WallAxes,
         List<PlanWallAxes.Axis> GapObstacles,

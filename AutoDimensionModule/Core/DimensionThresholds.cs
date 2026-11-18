@@ -33,7 +33,7 @@ internal static class DimensionThresholds
 
     public const double FaceMatchMm = 15.0;
 
-    // Stage 14: faces of one chain not farther than FacePickMm collapse to one, so no segment is shorter.
+    // Faces of one chain not farther than FacePickMm collapse to one, so no segment is shorter.
     // The notch and end-face rules inside one wall still use FaceMatchMm.
     public const double FacePickMm = 50.0;
 

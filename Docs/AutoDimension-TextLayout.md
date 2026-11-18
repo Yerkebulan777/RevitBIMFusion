@@ -46,7 +46,7 @@
 1. **Вдоль своего сегмента (`Row 0`):** полосами `1…3`, `4…5`, `6…7`, `8…9` (предпочитаемая сторона — к центру цепочки). Зазор до засечек: `50 мм` (`1…5`, `FitNearAlongEndGapMm`), `100 мм` (`6…7`, `FitMidAlongEndGapMm`), `150 мм` (`8…9`, `FitFarAlongEndGapMm`).
 2. **Край сегмента (`Row 0`):** если в сторону не влез даже шаг `1`, пробуется слот у засечки с зазором `50 мм` (при успехе подтягивается ближе бисекцией `TightenSegmentEnd`).
 3. **На соседа `FitLong ≥ 3000 мм` (`Row 0`):** шаги `1…3` (`NeighborFitAlongSteps`), если не проверялись на своём сегменте.
-4. **Перед уходом в ряды:** ремонт на `Row 0`; если на исходном месте мешает **только** размерная линия (`IsBlockedOnlyByDimensionLines`), подпись остаётся на месте, а оптимизатор [этапа 14](AutoDimension-Planning.md#оценка-всего-вида) пытается сдвинуть цепочку (если же `Fit*` ушла со своей линии из-за другой цепочки, этап 14 пробует [мелкий сдвиг мешающей линии](AutoDimension-Planning.md#мелкий-сдвиг-мешающей-соседней-линии) `25…300 мм`).
+4. **Перед уходом в ряды:** ремонт на `Row 0`; если на исходном месте мешает **только** размерная линия (`IsBlockedOnlyByDimensionLines`), подпись остаётся на месте, а оптимизатор [этапа 15](AutoDimension-Planning.md#оценка-всего-вида) пытается сдвинуть цепочку (если же `Fit*` ушла со своей линии из-за другой цепочки, этап 15 пробует [мелкий сдвиг мешающей линии](AutoDimension-Planning.md#мелкий-сдвиг-мешающей-соседней-линии) `25…300 мм`).
 5. **Ряды:** по очереди `+1`, `-1`, `+2`, `-2`, `+3`, `-3` (в каждом ряду полосы `1…3`, затем `4…5`; к центру цепочки, затем от центра).
 
 #### 2. `FitMedium`
@@ -138,7 +138,7 @@
 
 ## Поиск и запись в Revit
 
-Прогноз при планировании (этап 14) и фактическая раскладка после создания размеров (этап 15) используют один и тот же решатель `LabelBatchLayout` и одинаковую сортировку линий периметра/помещений по полному счёту `DimLineScore`.
+Прогноз при планировании (этап 15) и фактическая раскладка после создания размеров (этап 16) используют один и тот же решатель `LabelBatchLayout` и одинаковую сортировку линий периметра/помещений по полному счёту `DimLineScore`.
 
 1. **Повторное использование прогноза:** после создания размеров `LabelLayoutReuse.TryReuseForecast` проверяет, совпадают ли подписи, препятствия, порядок `TraceId` и фактически принятые ссылки Revit (`witnesses`). Если всё сходится (допускаются лишь геометрические погрешности в пределах `GeometryTolerance`), позиции пересчитываются без повторного запуска решателя (`reused verified forecast`). При любом расхождении раскладка считается заново по фактическим данным Revit.
 2. **Применение (`LabelApply`):** `DimensionTextLayoutSession` читает исходные позиции (`CaptureTextPositions`), применяет план (`ApplyTextPositions`) и проверяет результат по фактически прочитанным координатам (`MeasureAppliedLayout`, метрики `U`, `C`, `Unread`).
@@ -160,6 +160,6 @@
 | [`LabelLayoutReuse`](../AutoDimensionModule/Services/TextLayout/LabelLayoutReuse.cs)           | Проверка совпадения прогноза и фактических данных Revit для переиспользования раскладки          |
 | [`LabelApply`](../AutoDimensionModule/Services/TextLayout/LabelApply.cs)                       | Запись позиций в Revit и итоговая проверка `U/C/Unread`                                          |
 | [`LabelForecast`](../AutoDimensionModule/Services/TextLayout/LabelForecast.cs)                 | Построение итоговых рамок прогноза без записи в Revit                                            |
-| [`TextLayoutPreparation`](../AutoDimensionModule/Services/TextLayout/TextLayoutPreparation.cs) | Общая подготовка подписей факта и прогноза; `RoomPointIndex` (для проверки оси на этапе 14)      |
+| [`TextLayoutPreparation`](../AutoDimensionModule/Services/TextLayout/TextLayoutPreparation.cs) | Общая подготовка подписей факта и прогноза; `RoomPointIndex` (для проверки оси на этапе 15)      |
 | [`DimensionTextLayoutSession`](../AutoDimensionModule/Services/DimensionTextLayoutSession.cs)  | Чтение сегментов/препятствий из Revit, применение сдвигов, отладочные рамки и журнал             |
 | [`DimensionTextMetrics`](../AutoDimensionModule/Services/DimensionTextMetrics.cs)              | Кэш метрик текстового стиля (H/V) на масштаб вида                                                |

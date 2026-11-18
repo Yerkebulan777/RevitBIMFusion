@@ -102,6 +102,25 @@ public sealed class MergeAxisWallTests
     }
 
     [Fact]
+    public void ShortMergeChecksOwnWallsEvenWithinCollinearityTolerance()
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 50));
+        var own = new[] { Wall(-10000, 1) }.ToLookup(static wall => wall.HostId);
+
+        Assert.Null(RoomMergePair.GetPlanAxisRejectionReason(pair, pair.Frame.Span, [], own));
+        Assert.NotNull(RoomMergePair.GetPlanAxisRejectionReason(pair, pair.Frame.Span, [], own, checkCollinearOwnWalls: true));
+    }
+
+    [Theory]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(1.01, 1, true)]
+    [InlineData(1.99, 2, false)]
+    [InlineData(2, 2, true)]
+    public void ShortMergeScoreMustExceedOneAndMeetConfiguredMinimum(double score, double minimum, bool expected)
+        => Assert.Equal(expected, RoomMergePair.PassesShortMergeScore(score, minimum));
+
+    [Fact]
     public void FiftyMillimetrePairCanMergeWithWallBetweenPenalty()
     {
         using var pairMin = new PairMinScoreScope();

@@ -21,6 +21,12 @@ internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout
     internal PreparedDimensionReferences ReferencesOf(DimLine line)
         => new(FacesOf(line), line.ReferenceMiss.ToDictionary(static pair => pair.Key, static pair => pair.Value));
 
+    internal PreparedDimensionReferences MergeReferences(DimLine left, DimLine right)
+        => new(
+            Faces.Resolve(left.ReferenceKeys.Union(right.ReferenceKeys, StringComparer.Ordinal)),
+            left.ReferenceMiss.Concat(right.ReferenceMiss)
+                .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value));
+
     internal Dictionary<LabelObstacles, PlanXyIndex> ObstacleIndexes { get; } = [];
     internal Dictionary<int, double> FineMovedAxes { get; } = [];
 }
@@ -122,6 +128,18 @@ internal static class DimensionChainRequests
         }
 
         return requests;
+    }
+
+    internal static ChainFact? CreateRetainedChainFact(DimensionRunContext context, DimLine source, PreparedDimensionReferences references)
+    {
+        using Line? geometry = context.Run.CreateLine(source);
+        if (geometry is null)
+        {
+            return null;
+        }
+
+        var request = new DimensionPlacementRequest(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, references);
+        return CreateChainFact(context, request, 0);
     }
 
     internal static DimensionPlacementRequest? PrepareGridRemovalRequest(DimensionRunContext context, DimensionPlacementRequest original, ChainFact fact, int[] references, IReadOnlyList<DimLine> neighbours)

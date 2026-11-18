@@ -1,6 +1,6 @@
 namespace Autodesk.Revit.DB;
 
-public sealed class Line
+public sealed class Line : IDisposable
 {
     private Line(XYZ start, XYZ end)
     {
@@ -11,6 +11,10 @@ public sealed class Line
     public XYZ Start { get; }
 
     public XYZ End { get; }
+
+    public XYZ Origin => Start;
+
+    public void Dispose() { }
 
     public XYZ Direction => (End - Start).Normalize();
 

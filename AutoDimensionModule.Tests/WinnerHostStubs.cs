@@ -13,6 +13,8 @@ namespace AutoDimensionModule.Core
 {
     internal static class DimLineJournal
     {
+        internal static readonly string Dimensions = DimensionSettingsCatalog.GetStageLogTitle(DimStep.Dimensions);
+
         internal static List<string> Lines { get; } = [];
 
         internal static void LogStageMessage(string section, string line) => Lines.Add(section + " " + line);

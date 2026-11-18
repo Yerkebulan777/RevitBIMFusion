@@ -29,7 +29,7 @@ internal sealed class DimLineContext(
     /// <summary>Gap walls: visible thick walls (a curtain wall has half-width 0); they measure the wall-axis gap and the pair wall tests.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> GapWalls { get; } = gapWalls;
 
-    /// <summary>Shift obstacles: gap walls plus the axes of existing dimensions; stage 14 line shifts stop at them.</summary>
+    /// <summary>Shift obstacles: gap walls plus the axes of existing dimensions; placement shifts stop at them.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = gapWalls;
 
     /// <summary>Gap obstacles: gap walls plus column edges; obstacles for the score Gap, Proportion and Crowding; columns never count for axes or shifts.</summary>
@@ -83,7 +83,7 @@ internal sealed class DimLineContext(
     internal DimLine RecalculateScore(DimLine line)
         => CompleteMeasuredScore(Measurer.MeasureAndScoreLine(line));
 
-    /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. Stage 10 winners resolve boundary sources first; retained sources of stages 13-14 do not.</summary>
+    /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. Stage 10 winners resolve boundary sources first; retained sources of stages 13-15 do not.</summary>
     internal DimLine ScoreWithKnownFaces(DimLine line, IReadOnlyList<DimLineMeasurement.Face> faces, bool resolveBoundarySources)
     {
         DimLine prepared = resolveBoundarySources ? ResolveBoundarySources(line) : line;
