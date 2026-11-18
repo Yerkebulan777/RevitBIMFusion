@@ -25,7 +25,7 @@ public class DimensionStageTableTests
     public void DisplayOrderHasSeparateCornerStageAndContiguousNumbers()
     {
         StageInfo[] ordered = [.. DimensionSettingsCatalog.Stages.OrderBy(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step))];
-        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "SmallRoom", "DupRef", "Extend", "CrossMerge", "Dimensions", "ShortMerge", "Planning", "Creation"];
+        string[] expected = ["Contour", "Perim", "Faces", "Finish", "CornerJoin", "Weight", "Offset", "RoomMerge", "SmallRoom", "DupRef", "Extend", "CrossMerge", "Dimensions", "SharedMerge", "Planning", "Creation"];
 
         Assert.Equal(expected, ordered.Select(static stage => stage.Step.ToString()));
         Assert.Equal(Enumerable.Range(1, 16).Select(static number => number.ToString("00")), ordered.Select(static stage => DimensionSettingsCatalog.GetStageNumber(stage.Step)));
@@ -93,7 +93,7 @@ public class DimensionStageTableTests
         string[] expected =
         [
             "01 DIM Contour", "02 DIM Perim", "03 DIM Faces", "04 DIM Finish", "05 DIM CornerJoin", "06 DIM Weight", "07 DIM Offset", "08 DIM RoomMerge",
-            "09 DIM SmallRoom", "10 DIM LineSelection", "11 DIM Extend", "12 DIM CrossMerge", "13 DIM References", "14 DIM ShortMerge", "15 DIM Placement", "16 DIM Text",
+            "09 DIM SmallRoom", "10 DIM LineSelection", "11 DIM Extend", "12 DIM CrossMerge", "13 DIM References", "14 DIM SharedMerge", "15 DIM Placement", "16 DIM Text",
         ];
 
         Assert.Equal(expected, DimensionSettingsCatalog.OrderedStages.Select(static stage => stage.LayerName));
@@ -105,7 +105,7 @@ public class DimensionStageTableTests
         string[] expected =
         [
             "contour", "perimeter", "faces", "room bounds", "corner join", "weight filter", "room offset", "room merge",
-            "small room", "duplicates", "end extend", "cross merge", "dimensions", "short merge", "placement", "create dimensions",
+            "small room", "duplicates", "end extend", "cross merge", "dimensions", "shared merge", "placement", "create dimensions",
         ];
 
         Assert.Equal(expected, DimensionSettingsCatalog.OrderedStages.Select(static stage => stage.LogTitle));
@@ -132,11 +132,24 @@ public class DimensionStageTableTests
     }
 
     [Fact]
-    public void OnlyFiveProcessingStagesCanBeSwitchedOff()
+    public void SharedMergeStageIsFixedOptionalAndProcessing()
+    {
+        DimStep step = DimStep.SharedMerge;
+        Assert.Equal("14", DimensionSettingsCatalog.GetStageNumber(step));
+        Assert.Equal("Склейка по общим граням", DimensionSettingsCatalog.GetStage(step).Title);
+        Assert.True(DimensionSettingsCatalog.GetStage(step).Optional);
+        Assert.False(DimensionSettingsCatalog.GetStage(step).JournalOnly);
+        Assert.Equal(StageSection.Processing, DimensionSettingsCatalog.GetStage(step).Section);
+        Assert.Equal(StageGroup.Fixed, DimensionSettingsCatalog.GetStage(step).Group);
+        Assert.True(DimensionAlgorithmSettings.CreateDefault().IsEnabled(step));
+    }
+
+    [Fact]
+    public void OnlySixProcessingStagesCanBeSwitchedOff()
     {
         DimStep[] optional = [.. DimensionSettingsCatalog.OrderedStages.Where(static stage => stage.Optional).Select(static stage => stage.Step)];
 
-        Assert.Equal([DimStep.DupRef, DimStep.Extend, DimStep.CrossMerge, DimStep.Dimensions, DimStep.Planning], optional);
+        Assert.Equal([DimStep.DupRef, DimStep.Extend, DimStep.CrossMerge, DimStep.Dimensions, DimStep.SharedMerge, DimStep.Planning], optional);
         Assert.All(optional, static step => Assert.Equal(StageSection.Processing, DimensionSettingsCatalog.GetStage(step).Section));
     }
 

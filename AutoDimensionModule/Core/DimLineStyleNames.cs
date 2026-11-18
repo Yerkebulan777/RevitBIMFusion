@@ -16,7 +16,8 @@ public static partial class DimLineStyles
     public const string DupRef = "10 DIM LineSelection";
     public const string CrossMerge = "12 DIM CrossMerge";
     public const string References = "13 DIM References";
-    public const string ShortMerge = "14 DIM ShortMerge";
+    public const string SharedMerge = "14 DIM SharedMerge";
+    public const string ShortMerge = SharedMerge;
     public const string Planning = "15 DIM Placement";
     public const string Creation = "16 DIM Creation";
     public const string Text = "16 DIM Text";

@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-internal static class ShortLineMerger
+internal static class SharedFaceMerger
 {
     internal static RunLines Merge(DimensionRunContext context, RunLines input)
     {
@@ -15,7 +15,7 @@ internal static class ShortLineMerger
             DimLine left = lines[next.Left];
             DimLine right = lines[next.Right];
             DimLine joined = next.Line with { TraceId = context.Scoring.TraceIds.Allocate(left.TraceId, right.TraceId) };
-            DimLineJournal.LogStageMessage(DimLineStyles.ShortMerge,
+            DimLineJournal.LogStageMessage(DimLineStyles.SharedMerge,
                 $"#{left.TraceId}+#{right.TraceId}->#{joined.TraceId} pair {DimLineScore.FormatValue(next.PairScore)}, line {DimLineScore.FormatValue(joined.Score!.Value.Total)}");
             lines.RemoveAt(next.Right);
             lines.RemoveAt(next.Left);
@@ -85,13 +85,6 @@ internal static class ShortLineMerger
 
     private static (int Left, int Right, DimLine Line, double PairScore)? FindMerge(MergeCache cache, List<DimLine> lines)
     {
-        double shortFt = UnitManager.MmToFoot(DimensionThresholds.RoomOffsetShortLineMm);
-        bool[] shortLines = [.. lines.Select(line => line.Length < shortFt && line.Weight != BoundaryWeight.Invisible)];
-        if (!shortLines.Contains(true))
-        {
-            return null;
-        }
-
         string[][] keys = [.. lines.Select(line => cache.Context.FacesOf(line)
             .Where(static face => face.Host != WitnessHost.Grid).Select(static face => face.StableKey).ToArray())];
         ILookup<string, int> byFace = keys.SelectMany((faces, index) => faces.Select(key => (Key: key, Index: index)))
@@ -105,16 +98,21 @@ internal static class ShortLineMerger
         var candidates = new List<(int Left, int Right, MergeFrame Frame, double DistanceSquared, double Score)>();
         for (int i = 0; i < lines.Count; i++)
         {
-            if (!shortLines[i])
+            DimLine left = lines[i];
+            if (left.Weight == BoundaryWeight.Invisible)
             {
                 continue;
             }
 
-            DimLine left = lines[i];
             foreach (int j in keys[i].SelectMany(key => byFace[key]).Distinct())
             {
+                if (j <= i)
+                {
+                    continue;
+                }
+
                 DimLine right = lines[j];
-                if (i == j || (shortLines[j] && j < i) || right.Weight == BoundaryWeight.Invisible)
+                if (right.Weight == BoundaryWeight.Invisible)
                 {
                     continue;
                 }
@@ -125,9 +123,9 @@ internal static class ShortLineMerger
                 }
 
                 double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, left, right, support).Total;
-                if (RoomMergePair.PassesShortMergeScore(score, DimensionThresholds.MergePairMinScore))
+                if (RoomMergePair.PassesSharedMergeScore(score, DimensionThresholds.MergePairMinScore))
                 {
-                    candidates.Add((Math.Min(i, j), Math.Max(i, j), geometry.Frame, geometry.DistanceSquared, score));
+                    candidates.Add((i, j, geometry.Frame, geometry.DistanceSquared, score));
                 }
             }
         }
@@ -194,7 +192,7 @@ internal static class ShortLineMerger
 
             DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
             DimLineScore score = scored.Score!.Value;
-            if (RoomMergePair.PassesShortMergeScore(score.GateTotal, DimensionThresholds.MergeLineMinScore)
+            if (RoomMergePair.PassesSharedMergeScore(score.GateTotal, DimensionThresholds.MergeLineMinScore)
                 && score.Total >= average
                 && (best is null || score.Total > best.Score!.Value.Total)
                 && !AddsDuplicateSegments(cache, first, second, fact, neighbours))

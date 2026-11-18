@@ -14,6 +14,7 @@ public static partial class DimLineStyles
 
     private static readonly string[] _former =
     [
+        "14 DIM ShortMerge",
         "17 DIM Analysis",
         "13 DIM Placement",
         "14 DIM References",

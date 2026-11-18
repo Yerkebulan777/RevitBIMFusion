@@ -9,11 +9,26 @@ using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 namespace AutoDimensionModule.Tests;
 
 [Collection("DimLineJournal")]
-public sealed class ShortLineMergerTests
+public sealed class SharedFaceMergerTests
 {
+    [Fact]
+    public void MergesChainsEvenWhenBothAreLongerThanLegacyShortThreshold()
+    {
+        DimensionRunContext context = CreateContext([]);
+        // Both chains are longer than 1000 mm: first is 1500 mm, second is 2000 mm.
+        DimLine first = Chain(context, 11, 0, 0, 1500, ["A", "B"]);
+        DimLine second = Chain(context, 12, 100, 1500, 3500, ["B", "C"]);
+
+        RunLines result = SharedFaceMerger.Merge(context, new RunLines([first, second], []));
+
+        DimLine joined = Assert.Single(result.Rooms);
+        Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
+        Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [first, second]), Measures(context, result.Rooms)));
+    }
+
     [Theory]
     [InlineData(3300, false)]
-    [InlineData(2400, true)]
+    [InlineData(2600, true)]
     public void RejectsNewDuplicateButAllowsExistingDuplicate(double neighbourOffset, bool merges)
     {
         var wall = new PlanWallAxes.Axis(new XYZ(0, Mm(1700), 0), XYZ.BasisX, Mm(3000), HalfWidth: 0, HostId: 12);
@@ -22,7 +37,7 @@ public sealed class ShortLineMergerTests
         DimLine second = Chain(context, 12, 1000, 600, 2000, ["B", "C"]);
         DimLine neighbour = Chain(context, 13, neighbourOffset, 0, 600, ["A", "B"]) with { AlongMax = Mm(1100) };
 
-        RunLines result = ShortLineMerger.Merge(context, new RunLines([first, second, neighbour], []));
+        RunLines result = SharedFaceMerger.Merge(context, new RunLines([first, second, neighbour], []));
 
         Assert.Equal(merges ? 2 : 3, result.Rooms.Count);
         Assert.Contains(result.Rooms, line => line.TraceId == neighbour.TraceId);
@@ -46,11 +61,20 @@ public sealed class ShortLineMergerTests
         };
         DimLine far = Chain(context, 14, 750, -1400, 0, ["D", "A"]);
 
-        RunLines result = ShortLineMerger.Merge(context, new RunLines([source, unrelated, near, far], []));
+        RunLines result = SharedFaceMerger.Merge(context, new RunLines([source, unrelated, near, far], []));
 
-        DimLine joined = Assert.Single(result.Rooms, line => line.ReferenceKeys.Count == 3);
-        Assert.Equal(rejectNearest ? ["D", "A", "B"] : ["A", "B", "C"], joined.ReferenceKeys);
-        Assert.Contains(result.Rooms, line => line.TraceId == (rejectNearest ? near.TraceId : far.TraceId));
+        if (rejectNearest)
+        {
+            DimLine joined = Assert.Single(result.Rooms, line => line.ReferenceKeys.Count == 3);
+            Assert.Equal(["D", "A", "B"], joined.ReferenceKeys);
+            Assert.Contains(result.Rooms, line => line.TraceId == near.TraceId);
+        }
+        else
+        {
+            DimLine joined = Assert.Single(result.Rooms, line => line.ReferenceKeys.Count == 4);
+            Assert.Equal(["D", "A", "B", "C"], joined.ReferenceKeys);
+        }
+
         Assert.Contains(result.Rooms, line => line.TraceId == unrelated.TraceId);
         Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [source, unrelated, near, far]), Measures(context, result.Rooms)));
     }

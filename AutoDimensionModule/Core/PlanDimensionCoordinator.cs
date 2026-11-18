@@ -291,10 +291,13 @@ public static class PlanDimensionCoordinator
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, lines.Rooms, lines.Perimeter);
                 }
                 DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
-                lines = DimensionRunProfile.MeasureDuration(
-                    DimensionSettingsCatalog.GetStage(DimStep.ShortMerge).Title,
-                    () => ShortLineMerger.Merge(placementContext, lines));
-                DimLineJournal.CaptureSnapshot(DimLineStyles.ShortMerge, lines.Rooms, lines.Perimeter);
+                if (algorithm.IsEnabled(DimStep.SharedMerge))
+                {
+                    lines = DimensionRunProfile.MeasureDuration(
+                        DimensionSettingsCatalog.GetStage(DimStep.SharedMerge).Title,
+                        () => SharedFaceMerger.Merge(placementContext, lines));
+                    DimLineJournal.CaptureSnapshot(DimLineStyles.SharedMerge, lines.Rooms, lines.Perimeter);
+                }
                 PlanVerification.Creation? creationCheck = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {

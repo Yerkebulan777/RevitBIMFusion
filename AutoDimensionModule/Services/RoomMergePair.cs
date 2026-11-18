@@ -198,7 +198,9 @@ internal static class RoomMergePair
             ? (checkCollinearOwnWalls ? GetOwnWallRejectionReason(pair, axis.PerpOffset, own) : null)
             : GetAxisRejectionReason(pair, axis, walls, own);
 
-    internal static bool PassesShortMergeScore(double score, double minimum) => score > 1 && score >= minimum;
+    internal static bool PassesSharedMergeScore(double score, double minimum) => score > 1 && score >= minimum;
+
+    internal static bool PassesShortMergeScore(double score, double minimum) => PassesSharedMergeScore(score, minimum);
 
     internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) TryShiftPlanAxis(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan middle, IReadOnlyList<PlanWallAxes.Axis> walls,
