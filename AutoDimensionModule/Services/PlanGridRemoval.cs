@@ -130,7 +130,7 @@ internal static class PlanGridRemoval
                 {
                     continue;
                 }
-                BoundaryWeight weight = witness.EffectiveWeight;
+                BoundaryWeight weight = witness.ElementWeight;
                 bool removable = weight.CanRemoveForTextLayout();
                 if (!removable || !IsLowerPriorityEnd(chain, chainRank, witness.AlongMm, weight))
                 {
@@ -163,7 +163,7 @@ internal static class PlanGridRemoval
                 double oppositeAlong = 2 * midpoint - alongMm;
                 foreach (WitnessFact opposite in chains[chain].Fact.Witnesses)
                 {
-                    BoundaryWeight oppositeWeight = opposite.EffectiveWeight;
+                    BoundaryWeight oppositeWeight = opposite.ElementWeight;
                     double gap = Math.Abs(opposite.AlongMm - oppositeAlong);
                     if (gap <= toleranceMm && (int)weight > (int)oppositeWeight)
                     {
@@ -264,7 +264,7 @@ internal static class PlanGridRemoval
 
             // Крайняя ось снимается у короткого крайнего сегмента (текст не помещается) и у сегмента длиннее EdgeGridSegmentMaxMm:
             // цепочка заканчивается на соседней грани, хвост до дальней оси не измеряется.
-            // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (EffectiveWeight).
+            // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (ElementWeight).
             double firstSegmentMm = witnesses[order[1]].AlongMm - witnesses[order[0]].AlongMm;
             double lastSegmentMm = witnesses[order[^1]].AlongMm - witnesses[order[^2]].AlongMm;
             changed = changed
@@ -313,7 +313,7 @@ internal static class PlanGridRemoval
         return line with { AlongMin = Math.Max(line.AlongMin, lineStart), AlongMax = Math.Min(line.AlongMax, lineEnd) };
     }
 
-    private static bool IsAuxiliary(WitnessFact witness) => witness.EffectiveWeight == BoundaryWeight.Auxiliary;
+    private static bool IsAuxiliary(WitnessFact witness) => witness.ElementWeight == BoundaryWeight.Auxiliary;
 
     private static string Format(double value) => value.ToString("0.#########", CultureInfo.InvariantCulture);
 }

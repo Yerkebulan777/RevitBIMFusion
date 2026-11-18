@@ -34,8 +34,8 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Theory]
-    [InlineData(3000, true)]
-    [InlineData(3001, false)]
+    [InlineData(1500, true)]
+    [InlineData(1501, false)]
     public void UnionCoverageRequiresEachSupporterToBeNearby(double gapMm, bool removed)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
@@ -436,9 +436,9 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Theory]
-    [InlineData(2999, true)]
-    [InlineData(3000, true)]
-    [InlineData(3001, false)]
+    [InlineData(1499, true)]
+    [InlineData(1500, true)]
+    [InlineData(1501, false)]
     public void SimilarPerpBoundary(double gapMm, bool expected)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);

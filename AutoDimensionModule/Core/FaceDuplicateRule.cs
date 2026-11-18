@@ -8,10 +8,10 @@ internal static class FaceDuplicateRule
     // Geometric duplicate: the position along the shared axis alone, any host element, any Id, any weight.
     internal static bool IsGeometric(double distanceMm) => Math.Abs(distanceMm) <= DimensionThresholds.FaceGeometryMm + 1e-9;
 
-    // Дубль грани для FaceDuplicates: грани с одинаковым весом выше Auxiliary (Insulation, RoomHole, Brickwork) и хостом сравниваются по Id хоста;
-    // грани с разным весом, Auxiliary (оси Grid тоже) и грань без хоста сравниваются геометрически.
+    // Дубль грани для FaceDuplicates: если обе грани с хостом и весом выше Auxiliary (Insulation, RoomHole, Brickwork) — сравниваются по Id хоста;
+    // если хотя бы у одной грань без хоста или вес Auxiliary и ниже (Grid, Invisible, Unknown) — сравниваются геометрически.
     internal static bool IsDuplicate(FaceDuplicates.Owner first, FaceDuplicates.Owner second, double distanceMm)
-        => first.HostId != 0 && second.HostId != 0 && first.Weight == second.Weight && first.Weight < BoundaryWeight.Auxiliary
+        => first.HostId != 0 && second.HostId != 0 && first.Weight < BoundaryWeight.Auxiliary && second.Weight < BoundaryWeight.Auxiliary
             ? IsSameHost(first.HostId, second.HostId, distanceMm)
             : IsGeometric(distanceMm);
 

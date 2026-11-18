@@ -12,20 +12,8 @@ internal static class SharedFaceMerger
     {
         List<DimLine> lines = input.PerimeterFirst;
         var cache = new MergeCache(context);
-        while (FindMerge(cache, lines) is { } next)
+        while (TryMergeNext(cache, lines, DimLineStyles.References))
         {
-            DimLine left = lines[next.Left];
-            DimLine right = lines[next.Right];
-            DimLine joined = next.Line with
-            {
-                TraceId = context.Scoring.TraceIds.Allocate(left.TraceId, right.TraceId),
-                RemovedReferenceKeys = [.. left.RemovedReferenceKeys.Union(right.RemovedReferenceKeys, StringComparer.Ordinal)],
-            };
-            DimLineJournal.LogStageMessage(DimLineStyles.SharedMerge,
-                $"#{left.TraceId}+#{right.TraceId}->#{joined.TraceId} pair {DimLineScore.FormatValue(next.PairScore)}, line {DimLineScore.FormatValue(joined.Score!.Value.Total)}");
-            lines.RemoveAt(next.Right);
-            lines.RemoveAt(next.Left);
-            lines.Add(joined);
         }
 
         if (lines.Count == input.Rooms.Count + input.Perimeter.Count)
@@ -36,14 +24,96 @@ internal static class SharedFaceMerger
         return RunLines.FromLines(context.Scoring.RefreshCrowding(lines));
     }
 
-    private readonly record struct PairGeometry(MergeFrame Frame, double DistanceSquared, DimPairScore BaseScore, double FacesShare);
+    internal static bool TryMergeNext(MergeCache cache, List<DimLine> lines, string logStyle)
+    {
+        if (FindMerge(cache, lines) is not { } next)
+        {
+            return false;
+        }
+
+        ApplyMerge(cache, lines, next.Left, next.Right, next.Line, next.PairScore, logStyle);
+        return true;
+    }
+
+    internal static bool TryMergeLineAtFace(MergeCache cache, List<DimLine> lines, int lineIndex, XYZ faceCenter, string logStyle)
+    {
+        DimLine source = lines[lineIndex];
+        if (source.Weight == BoundaryWeight.Invisible)
+        {
+            return false;
+        }
+
+        var support = new SupportUsage();
+        foreach (DimLine line in lines)
+        {
+            support.Add(line);
+        }
+
+        var candidates = new List<(int Left, int Right, MergeFrame Frame, double DistanceSquared, double Score)>();
+        for (int j = 0; j < lines.Count; j++)
+        {
+            if (j == lineIndex)
+            {
+                continue;
+            }
+
+            DimLine other = lines[j];
+            if (other.Weight == BoundaryWeight.Invisible
+                || !FaceCoincidesWithAny(faceCenter, cache.GetPairingFaceCenters(other)))
+            {
+                continue;
+            }
+
+            int leftIndex = Math.Min(lineIndex, j);
+            int rightIndex = Math.Max(lineIndex, j);
+            DimLine left = lines[leftIndex];
+            DimLine right = lines[rightIndex];
+            if (cache.GetPair(left, right) is not PairGeometry geometry)
+            {
+                continue;
+            }
+
+            double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, left, right, support).Total;
+            if (RoomMergePair.PassesSharedMergeScore(score, DimensionThresholds.MergePairMinScore))
+            {
+                candidates.Add((leftIndex, rightIndex, geometry.Frame, geometry.DistanceSquared, score));
+            }
+        }
+
+        if (FindBestCandidate(cache, lines, candidates) is not { } next)
+        {
+            return false;
+        }
+
+        ApplyMerge(cache, lines, next.Left, next.Right, next.Line, next.PairScore, logStyle);
+        return true;
+    }
+
+    private static void ApplyMerge(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex, DimLine joinedLine, double pairScore, string logStyle)
+    {
+        DimLine left = lines[leftIndex];
+        DimLine right = lines[rightIndex];
+        DimLine joined = joinedLine with
+        {
+            TraceId = cache.Context.Scoring.TraceIds.Allocate(left.TraceId, right.TraceId),
+            RemovedReferenceKeys = [.. left.RemovedReferenceKeys.Union(right.RemovedReferenceKeys, StringComparer.Ordinal)],
+        };
+        DimLineJournal.LogStageMessage(logStyle,
+            $"#{left.TraceId}+#{right.TraceId}->#{joined.TraceId} pair {DimLineScore.FormatValue(pairScore)}, line {DimLineScore.FormatValue(joined.Score!.Value.Total)}");
+        lines.RemoveAt(rightIndex);
+        lines.RemoveAt(leftIndex);
+        lines.Add(joined);
+    }
+
+    internal readonly record struct PairGeometry(MergeFrame Frame, double DistanceSquared, DimPairScore BaseScore, double FacesShare);
 
     // A surviving line's geometry and retained references stay fixed. Only the live neighbours and support usage change.
-    private sealed class MergeCache(DimensionRunContext context)
+    internal sealed class MergeCache(DimensionRunContext context)
     {
         private readonly Dictionary<(DimLine Left, DimLine Right), PairGeometry?> _pairs = [];
         private readonly Dictionary<DimLine, ChainFact?> _facts = [];
         private readonly Dictionary<DimLine, DimLineCrowding.PreparedLine> _crowding = [];
+        private readonly Dictionary<DimLine, XYZ[]> _pairingFaceCenters = [];
 
         internal DimensionRunContext Context { get; } = context;
 
@@ -52,7 +122,8 @@ internal static class SharedFaceMerger
             if (!_pairs.TryGetValue((left, right), out PairGeometry? found))
             {
                 MergeFrame frame = MergeFrame.Create(left, right);
-                if (RoomLineMerger.GetGapRejectionReason(frame, DimensionThresholds.MergeMaxPerpMm) is null)
+                double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right));
+                if (RoomLineMerger.GetGapRejectionReason(frame, maxPerpMm) is null)
                 {
                     double along = Math.Max(0, -frame.AlongOverlap);
                     double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
@@ -77,6 +148,17 @@ internal static class SharedFaceMerger
             return fact;
         }
 
+        internal XYZ[] GetPairingFaceCenters(DimLine line)
+        {
+            if (!_pairingFaceCenters.TryGetValue(line, out XYZ[]? centers))
+            {
+                centers = PairingFaceCenters(Context, line);
+                _pairingFaceCenters.Add(line, centers);
+            }
+
+            return centers;
+        }
+
         internal double CurrentTotal(DimLine line, IReadOnlyList<DimLine> lines)
         {
             if (!_crowding.TryGetValue(line, out DimLineCrowding.PreparedLine prepared))
@@ -91,7 +173,7 @@ internal static class SharedFaceMerger
 
     private static (int Left, int Right, DimLine Line, double PairScore)? FindMerge(MergeCache cache, List<DimLine> lines)
     {
-        XYZ[][] faceCenters = [.. lines.Select(line => PairingFaceCenters(cache.Context, line))];
+        XYZ[][] faceCenters = [.. lines.Select(cache.GetPairingFaceCenters)];
         var support = new SupportUsage();
         foreach (DimLine line in lines)
         {
@@ -129,6 +211,14 @@ internal static class SharedFaceMerger
             }
         }
 
+        return FindBestCandidate(cache, lines, candidates);
+    }
+
+    private static (int Left, int Right, DimLine Line, double PairScore)? FindBestCandidate(
+        MergeCache cache,
+        List<DimLine> lines,
+        List<(int Left, int Right, MergeFrame Frame, double DistanceSquared, double Score)> candidates)
+    {
         var totals = new Dictionary<DimLine, double>();
         foreach (var candidate in candidates.OrderBy(static pair => pair.DistanceSquared).ThenByDescending(static pair => pair.Score)
                      .ThenBy(static pair => pair.Left).ThenBy(static pair => pair.Right))
@@ -230,28 +320,41 @@ internal static class SharedFaceMerger
         return false;
     }
 
-    // Грани линии для подбора пар склейки 14: текущие не-Grid грани плюс снятые этапом 13 (RemovedReferenceKeys), по центрам в плане.
+    // Грани линии для подбора пар склейки этапа 13: текущие не-Grid грани плюс снятые дубли (RemovedReferenceKeys), по центрам в плане.
     private static XYZ[] PairingFaceCenters(DimensionRunContext context, DimLine line)
     {
         List<PlanLineDimensioner.PickedFace> faces = context.FacesOf(line);
         HashSet<string> retained = [.. faces.Select(static face => face.StableKey)];
-        return [.. faces
-            .Concat(context.Faces.Resolve(line.RemovedReferenceKeys).Where(face => !retained.Contains(face.StableKey)))
+        List<PlanLineDimensioner.PickedFace> removed = context.Faces.Resolve(line.RemovedReferenceKeys)
+            .Where(face => !retained.Contains(face.StableKey)).ToList();
+        return [.. faces.Concat(removed)
             .Where(static face => face.Host != WitnessHost.Grid)
             .Select(static face => VectorHelper.CalculateCentroid(face.Corners))];
     }
 
-    // Совпадение граней — только геометрическое: план центров двух граней ближе FaceGeometryMm (любой элемент, любой Id).
+    // Совпадение граней — только геометрическое: центры двух граней в плане не дальше FaceGeometryMm, элемент, Id и вес не учитываются.
+    // Отличие от дублей 10/13 (отступ вдоль общей оси): сравнивается полное положение грани в плане, вдоль и поперёк сразу.
     private static bool FacesCoincide(XYZ[] left, XYZ[] right)
     {
         foreach (XYZ first in left)
         {
-            foreach (XYZ second in right)
+            if (FaceCoincidesWithAny(first, right))
             {
-                if (FaceDuplicateRule.IsGeometric(UnitManager.FootToMm(PlanarMath.DistanceXy(first, second))))
-                {
-                    return true;
-                }
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool FaceCoincidesWithAny(XYZ faceCenter, XYZ[] others)
+    {
+        foreach (XYZ other in others)
+        {
+            double distanceMm = UnitManager.FootToMm(PlanarMath.DistanceXy(faceCenter, other));
+            if (FaceDuplicateRule.IsGeometric(distanceMm))
+            {
+                return true;
             }
         }
 

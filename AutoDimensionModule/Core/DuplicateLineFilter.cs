@@ -242,8 +242,9 @@ internal static class DuplicateLineFilter
         }
 
         double overlap = Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin);
+        double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(first, second));
         return HasMinimumOverlap(overlap, first, second)
-            && UnitManager.FootToMm(Math.Abs(first.PerpOffset - perp)) <= DimensionAnalysis.AdjacentPerpMm + MmEpsilon;
+            && UnitManager.FootToMm(Math.Abs(first.PerpOffset - perp)) <= maxPerpMm + MmEpsilon;
     }
 
     private static void RemoveCoveredLines(

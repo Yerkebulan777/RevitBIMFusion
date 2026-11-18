@@ -12,125 +12,11 @@ internal static class DuplicateSegmentRemoval
 {
     internal static RunLines RemoveDuplicateSegments(DimensionRunContext context, RunLines lines)
     {
-        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
-        var measurements = new RetainedLineScoreCache();
-        var quality = new RetainedPlanQualityCache();
-        var qualityTime = new System.Diagnostics.Stopwatch();
-        int qualityLayouts = 0;
-        int crowding = 0;
         var hostWeights = new Dictionary<long, BoundaryWeight>();
-        // Later rounds re-evaluate the same faces and re-emit the same connector verdicts: one row per distinct line.
-        var ledgerRows = new HashSet<string>(StringComparer.Ordinal);
-        ReferenceLedger.SegmentRemoval removal = ReferenceLedger.RemoveDuplicateSegments(
-            facts,
-            [.. requests.Select(static request => request.Source.Length)],
-            ScorePieces,
-            pieces => quality.Evaluate(pieces, () =>
-            {
-                qualityTime.Start();
-                try
-                {
-                    (PlanKey? key, int layouts) = EvaluateSegmentQuality(context, requests, facts, pieces);
-                    qualityLayouts += layouts;
-                    if (layouts > 0 && qualityLayouts % 10 == 0)
-                    {
-                        string currentQuality = key is PlanKey measured ? DimensionPlan.DescribePlanKey(measured) : "unknown";
-                        CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Information, nameof(DuplicateSegmentRemoval),
-                            $"Segments quality: layouts {qualityLayouts}, reused {quality.Reused}, elapsed {qualityTime.Elapsed.TotalMilliseconds:0.##} ms; current {currentQuality}.", null);
-                    }
-                    return key;
-                }
-                finally
-                {
-                    qualityTime.Stop();
-                }
-            }),
-            piece => HasOnlyAuxiliaryFaces(FacesOf(piece), context.Scoring.View, hostWeights),
-            line => {
-                if (ledgerRows.Add(line))
-                {
-                    DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, line);
-                }
-            });
-        ReferenceLedger.SegmentPlan plan = removal.Plan;
-        PlanVerification.Measurements audit = removal.Audit;
-        ChainFact[] retained = removal.Retained;
-
-        // Faces stage 13 removed from a chain stay known to stage 14 pairing: chain keys before 13 minus keys kept on the chain's surviving pieces.
-        var keptByChain = new Dictionary<int, HashSet<string>>();
-        foreach (ReferenceLedger.KeptPiece kept in removal.Kept)
-        {
-            if (!keptByChain.TryGetValue(kept.Piece.Chain, out HashSet<string>? chainKeys))
-            {
-                keptByChain[kept.Piece.Chain] = chainKeys = [];
-            }
-
-            chainKeys.UnionWith(FacesOf(kept.Piece).Select(static face => face.StableKey));
-        }
-
-        var rooms = new List<DimLine>();
-        var perimeter = new List<DimLine>();
-        foreach (ReferenceLedger.KeptPiece kept in removal.Kept)
-        {
-            HashSet<string> retainedKeys = keptByChain[kept.Piece.Chain];
-            DimLine source = kept.Source with
-            {
-                ReferenceKeys = [.. FacesOf(kept.Piece).Select(static face => face.StableKey)],
-                RemovedReferenceKeys = [.. requests[kept.Piece.Chain].Source.ReferenceKeys.Where(key => !retainedKeys.Contains(key))],
-                ReferenceMiss = requests[kept.Piece.Chain].References.Miss,
-            };
-            (source.IsPerimeter ? perimeter : rooms).Add(source);
-        }
-
-        string message = $"Segments: removed faces {plan.RemovedFaces}, pieces {plan.Pieces.Length}, dropped Auxiliary-only {removal.DroppedAuxiliary}, dropped short {removal.DroppedShort}, unresolved {plan.Issues.Length}; before13 required {removal.RequiredBefore}, retained {removal.RequiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; full {measurements.Full}, reused {measurements.Reused}, crowding recalculated {crowding}; quality proposals {plan.QualityEvaluations}, full {qualityLayouts}, reused {quality.Reused}, time {qualityTime.Elapsed.TotalMilliseconds:0.##} ms.";
-        DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, message);
-        if (plan.Issues.Length > 0)
-        {
-            string details = string.Join(Environment.NewLine, plan.Issues.Select(issue => $"#{requests[issue.Chain].Source.TraceId}/#{requests[issue.Other].Source.TraceId}: {issue.Reason}"));
-            CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Warning, nameof(DuplicateSegmentRemoval), message + Environment.NewLine + details, null);
-        }
-
-        if (audit.MustRollback)
-        {
-            string details = string.Join(Environment.NewLine, audit.Lost.Select(measure => PlanCoverage.DescribeLostMeasure(measure, facts, retained)));
-            CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Error, nameof(DuplicateSegmentRemoval), "Segments: required measurements lost before placement:" + Environment.NewLine + details, null);
-            throw new InvalidOperationException($"Удаление дублей граней потеряло измерение {audit.Lost[0]}. Изменения вида отменены.");
-        }
-
-        return new RunLines(rooms, perimeter);
-
-        IEnumerable<PlanLineDimensioner.PickedFace> FacesOf(ReferenceLedger.LedgerPiece piece)
-            => piece.References.Select(index => requests[piece.Chain].References.Faces[index]);
-
-        DimLine?[] ScorePieces(IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
-        {
-            var sources = new DimLine?[pieces.Count];
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                ReferenceLedger.LedgerPiece piece = pieces[i];
-                sources[i] = measurements.GetOrMeasure(piece.Chain, piece.References, () =>
-                {
-                    return DimensionChainRequests.PrepareRetainedSource(requests[piece.Chain], facts[piece.Chain], piece.References) is DimLine source
-                        ? DimensionChainRequests.CompleteRetainedSource(context, source, [.. FacesOf(piece)])
-                        : null;
-                });
-            }
-
-            DimLine[] neighbours = sources.OfType<DimLine>().ToArray();
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                if (sources[i] is not DimLine completed)
-                {
-                    continue;
-                }
-
-                ReferenceLedger.LedgerPiece piece = pieces[i];
-                sources[i] = measurements.CompleteCrowding(piece.Chain, piece.References, completed, neighbours, context.Scoring.GapObstacles);
-                crowding++;
-            }
-
-            return sources;
-        }
+        return UnifiedDuplicateMerge.Resolve(
+            context,
+            lines,
+            faces => HasOnlyAuxiliaryFaces(faces, context.Scoring.View, hostWeights));
     }
 
     // Grid faces are ignored; a line with no non-Grid face is not "Auxiliary-only" and stays.
@@ -221,46 +107,9 @@ internal static class DuplicateSegmentRemoval
                     {
                         ReferenceKeys = [.. keptIndices.Select(i => prepared.Faces[i].StableKey)],
                         RemovedReferenceKeys = [.. line.RemovedReferenceKeys
-                            .Concat(prepared.Faces.Where((_, i) => !keptSet.Contains(i)).Select(static face => face.StableKey))],
+                            .Union(prepared.Faces.Where((_, i) => !keptSet.Contains(i)).Select(static face => face.StableKey), StringComparer.Ordinal)],
                     };
                 }
-            }
-        }
-    }
-
-    private static (PlanKey? Key, int Layouts) EvaluateSegmentQuality(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> original, ChainFact[] facts, IReadOnlyList<ReferenceLedger.LedgerPiece> pieces)
-    {
-        var requests = new List<DimensionPlacementRequest>(pieces.Count);
-        try
-        {
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                ReferenceLedger.LedgerPiece piece = pieces[i];
-                if (DimensionChainRequests.PrepareRetainedSource(original[piece.Chain], facts[piece.Chain], piece.References) is not DimLine source
-                    || context.Run.CreateLine(source) is not Line geometry)
-                {
-                    return (null, 0);
-                }
-
-                List<PlanLineDimensioner.PickedFace> faces = [.. piece.References.Select(index => original[piece.Chain].References.Faces[index])];
-                PreparedDimensionReferences retained = original[piece.Chain].References with { Faces = faces };
-                requests.Add(new(geometry, context.Run.GetDimensionType(source.Direction), new(source.Direction, source.ShiftNormal), source, retained));
-            }
-
-            ChainFact[] trial = [.. requests.Select((request, i) => DimensionChainRequests.CreateChainFact(context, request, i))];
-            for (int i = 0; i < requests.Count; i++)
-            {
-                // Assign unique diagnostic keys only after the audit has used the real source identities.
-                requests[i] = requests[i] with { Source = requests[i].Source with { TraceId = i + 1 } };
-                trial[i] = trial[i] with { TraceId = i + 1 };
-            }
-            return DimensionPlan.EvaluateFixedRequests(context, requests, trial);
-        }
-        finally
-        {
-            foreach (DimensionPlacementRequest request in requests)
-            {
-                request.Line.Dispose();
             }
         }
     }

@@ -243,8 +243,8 @@ public sealed class LedgerSegmentationTests
     }
 
     [Theory]
-    [InlineData(0, 3000, 1)]
-    [InlineData(0, 3000.0001, 2)]
+    [InlineData(0, 1500, 1)]
+    [InlineData(0, 1500.0001, 2)]
     [InlineData(29.999, 500, 1)]
     [InlineData(30, 500, 1)]
     [InlineData(30.001, 500, 2)]
@@ -257,8 +257,8 @@ public sealed class LedgerSegmentationTests
     [Theory]
     [InlineData(true, false, 1)]
     [InlineData(false, true, 1)]
-    [InlineData(false, false, 2)]
-    public void DuplicateFacesCompeteOnlyWhenChainsShareRoomOrHost(bool sharedRoom, bool sharedHost, int expectedPieces)
+    [InlineData(false, false, 1)]
+    public void DuplicateFacesCompeteWithoutSharedRoomOrHost(bool sharedRoom, bool sharedHost, int expectedPieces)
     {
         ChainFact first = Chain(0, 0, 0, 0, 1000) with { RoomIds = [1], ReferenceElementIds = [10] };
         ChainFact second = Chain(1, 500, 1, 0, 1000) with

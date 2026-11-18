@@ -10,7 +10,7 @@ public sealed class DimensionStepRowTests
     [Theory]
     [InlineData("CrossMerge")]
     [InlineData("DupRef")]
-    [InlineData("SharedMerge")]
+    [InlineData("Dimensions")]
     [InlineData("Planning")]
     public void LockedStageKeepsDebugAndVisibility(string name)
     {
@@ -21,19 +21,19 @@ public sealed class DimensionStepRowTests
     }
 
     [Fact]
-    public void SharedMergeStageCanToggleExecutionInUi()
+    public void DimensionsStageCanToggleExecutionInUi()
     {
-        var row = new StepRow(DimStep.SharedMerge, string.Empty);
+        var row = new StepRow(DimStep.Dimensions, string.Empty);
         Assert.True(row.CanToggleExecution);
         Assert.Equal("Выполнять этап", row.ExecutionTip);
-        Assert.Equal("Показывать линии после склейки по общим граням", row.ShownTip);
+        Assert.Equal("Показывать оставшиеся линии после отбора граней и склейки", row.ShownTip);
     }
 
     [Fact]
     public void UiNumbersFollowExecutionOrderAndKeepStepKeys()
     {
-        DimStep[] steps = [DimStep.DupRef, DimStep.Dimensions, DimStep.SharedMerge, DimStep.Planning, DimStep.Creation];
-        Assert.Equal(new[] { "10", "13", "14", "15", "16" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
+        DimStep[] steps = [DimStep.DupRef, DimStep.Dimensions, DimStep.Planning, DimStep.Creation];
+        Assert.Equal(new[] { "10", "13", "14", "15" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
         Assert.Equal(12, (int)DimStep.Dimensions);
     }
 

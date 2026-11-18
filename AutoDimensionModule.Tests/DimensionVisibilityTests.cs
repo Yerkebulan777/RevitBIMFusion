@@ -39,7 +39,7 @@ public sealed class DimensionVisibilityTests
         foreach (DimStep step in Enum.GetValues<DimStep>())
         {
             var row = new StepRow(step, string.Empty);
-            Assert.Equal(step is DimStep.CrossMerge or DimStep.Extend or DimStep.DupRef or DimStep.Dimensions or DimStep.SharedMerge or DimStep.Planning, row.CanToggleExecution);
+            Assert.Equal(step is DimStep.CrossMerge or DimStep.Extend or DimStep.DupRef or DimStep.Dimensions or DimStep.Planning, row.CanToggleExecution);
         }
     }
 

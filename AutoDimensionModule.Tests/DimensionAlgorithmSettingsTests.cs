@@ -117,46 +117,39 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Creation] = true;
         settings.PlanningEnabled = true;
 
-        Assert.Equal("Settings: disabled 12; debug 13,16; visible 16.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 12; debug 13,15; visible 15.", settings.DescribeSettings());
     }
 
     [Fact]
-    public void SharedMergeCanBeDisabledAndPersistedToXml()
+    public void DimensionsStageCanBeDisabledAndPersistedToXml()
     {
-        string path = Path.Combine(_temp.Create(), "shared-merge.xml");
+        string path = Path.Combine(_temp.Create(), "dimensions.xml");
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
-        Assert.True(settings.IsEnabled(DimStep.SharedMerge));
-        Assert.True(settings.SharedMergeEnabled);
+        Assert.True(settings.IsEnabled(DimStep.Dimensions));
+        Assert.True(settings.ReferenceDeduplicationEnabled);
 
-        settings.SetOptionalStageEnabled(DimStep.SharedMerge, false);
-        Assert.False(settings.IsEnabled(DimStep.SharedMerge));
-        Assert.False(settings.SharedMergeEnabled);
-        Assert.Contains("disabled 14", settings.DescribeSettings());
+        settings.SetOptionalStageEnabled(DimStep.Dimensions, false);
+        Assert.False(settings.IsEnabled(DimStep.Dimensions));
+        Assert.False(settings.ReferenceDeduplicationEnabled);
+        Assert.Contains("disabled 13", settings.DescribeSettings());
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.False(loaded.IsEnabled(DimStep.SharedMerge));
-        Assert.False(loaded.SharedMergeEnabled);
+        Assert.False(loaded.IsEnabled(DimStep.Dimensions));
+        Assert.False(loaded.ReferenceDeduplicationEnabled);
 
-        loaded.SetOptionalStageEnabled(DimStep.SharedMerge, true);
-        loaded.DebugEnabled[DimStep.SharedMerge] = true;
-        loaded.Shown[DimStep.SharedMerge] = true;
-        Assert.True(loaded.IsEnabled(DimStep.SharedMerge));
-        Assert.Contains("debug 14", loaded.DescribeSettings());
-        Assert.Contains("visible 14", loaded.DescribeSettings());
+        loaded.SetOptionalStageEnabled(DimStep.Dimensions, true);
+        loaded.DebugEnabled[DimStep.Dimensions] = true;
+        loaded.Shown[DimStep.Dimensions] = true;
+        Assert.True(loaded.IsEnabled(DimStep.Dimensions));
+        Assert.Contains("debug 13", loaded.DescribeSettings());
+        Assert.Contains("visible 13", loaded.DescribeSettings());
         Assert.True(loaded.TrySave(path));
 
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(reloaded.IsEnabled(DimStep.SharedMerge));
-        Assert.True(reloaded.DebugEnabled[DimStep.SharedMerge]);
-        Assert.True(reloaded.Shown[DimStep.SharedMerge]);
-
-        // Backwards compatibility with legacy ShortMerge tag in XML
-        string legacyPath = Path.Combine(_temp.Create(), "legacy-short-merge.xml");
-        File.WriteAllText(legacyPath, "<AutoDimensionAlgorithm><ShortMerge Enabled=\"false\"/></AutoDimensionAlgorithm>");
-        DimensionAlgorithmSettings legacy = DimensionAlgorithmSettings.Load(legacyPath);
-        Assert.False(legacy.IsEnabled(DimStep.SharedMerge));
-        Assert.False(legacy.SharedMergeEnabled);
+        Assert.True(reloaded.IsEnabled(DimStep.Dimensions));
+        Assert.True(reloaded.DebugEnabled[DimStep.Dimensions]);
+        Assert.True(reloaded.Shown[DimStep.Dimensions]);
     }
 
     [Fact]

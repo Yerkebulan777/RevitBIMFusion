@@ -65,21 +65,12 @@ internal sealed class DimensionAlgorithmSettings
 
     public bool ReferenceDeduplicationEnabled { get; set; } = true;
 
-    public bool SharedMergeEnabled { get; set; } = true;
-
-    public bool ShortMergeEnabled
-    {
-        get => SharedMergeEnabled;
-        set => SharedMergeEnabled = value;
-    }
-
     public bool PlanningEnabled { get; set; } = true;
 
     internal bool IsEnabled(DimStep step) => step switch
     {
         DimStep.DupRef => LineSelectionEnabled,
         DimStep.Dimensions => ReferenceDeduplicationEnabled,
-        DimStep.SharedMerge => SharedMergeEnabled,
         DimStep.Planning => PlanningEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
@@ -96,9 +87,6 @@ internal sealed class DimensionAlgorithmSettings
                 break;
             case DimStep.Dimensions:
                 ReferenceDeduplicationEnabled = enabled;
-                break;
-            case DimStep.SharedMerge:
-                SharedMergeEnabled = enabled;
                 break;
             case DimStep.Planning:
                 PlanningEnabled = enabled;
@@ -234,7 +222,6 @@ internal sealed class DimensionAlgorithmSettings
         }
         settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
         settings.ReferenceDeduplicationEnabled = root.Element("DeduplicateReferences") is not { } deduplication || IsXmlFlagEnabled(deduplication, "Enabled");
-        settings.SharedMergeEnabled = (root.Element(nameof(DimStep.SharedMerge)) ?? root.Element("ShortMerge")) is not { } sharedMerge || IsXmlFlagEnabled(sharedMerge, "Enabled");
         if (root.Element(PlanningElement) is { } planning)
         {
             settings.PlanningEnabled = IsXmlFlagEnabled(planning, "Enabled");
@@ -300,10 +287,6 @@ internal sealed class DimensionAlgorithmSettings
         if (!ReferenceDeduplicationEnabled)
         {
             root.Add(new XElement("DeduplicateReferences", new XAttribute("Enabled", false)));
-        }
-        if (!SharedMergeEnabled)
-        {
-            root.Add(new XElement(nameof(DimStep.SharedMerge), new XAttribute("Enabled", false)));
         }
         root.Add(new XElement(PlanningElement, new XAttribute("Enabled", PlanningEnabled)));
         if (steps.HasElements)
@@ -384,9 +367,9 @@ internal sealed class DimensionAlgorithmSettings
             {
                 name = nameof(DimStep.DupRef);
             }
-            if (name == "ShortMerge")
+            if (name == "ShortMerge" || name == "SharedMerge")
             {
-                name = nameof(DimStep.SharedMerge);
+                name = nameof(DimStep.Dimensions);
             }
             if (Enum.TryParse(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
             {
@@ -419,9 +402,9 @@ internal sealed class DimensionAlgorithmSettings
             {
                 raw = nameof(DimStep.DupRef);
             }
-            if (raw == "ShortMerge" || raw == "14 DIM ShortMerge")
+            if (raw == "ShortMerge" || raw == "14 DIM ShortMerge" || raw == "SharedMerge" || raw == "14 DIM SharedMerge")
             {
-                raw = nameof(DimStep.SharedMerge);
+                raw = nameof(DimStep.Dimensions);
             }
             if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {

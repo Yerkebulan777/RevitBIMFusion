@@ -11,7 +11,7 @@ internal static class RoomLineMerger
 {
     private static double MergeEnvelopeFt => UnitManager.MmToFoot(Math.Max(
         DimensionThresholds.CollinearGapMm,
-        DimensionThresholds.MergeMaxPerpMm) + 1);
+        DimensionThresholds.MergeMaxPerpMm * 2) + 1);
 
     public static List<DimLine> MergeInsideRoom(
         IReadOnlyList<DimLine> roomLines,
@@ -532,7 +532,7 @@ internal static class RoomLineMerger
             StayReason why = StayReason.NotParallel((Math.Acos(cos) * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture));
             created = new(default, 0, pair, string.Empty, why, 0, 0, []);
         }
-        else if (GetGapRejectionReason(pair, DimensionThresholds.MergeMaxPerpMm) is { } pairMiss)
+        else if (GetGapRejectionReason(pair, DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right))) is { } pairMiss)
         {
             created = new(default, 0, pair, string.Empty, pairMiss, 0, 0, []);
         }

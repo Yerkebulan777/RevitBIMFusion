@@ -82,7 +82,11 @@ public sealed class SharedFaceMergerTests
         DimensionRunContext context = CreateContext([wall]);
         DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
         DimLine second = Chain(context, 12, 1000, 600, 2000, ["B", "C"]);
-        DimLine neighbour = Chain(context, 13, neighbourOffset, 0, 600, ["A", "B"]) with { AlongMax = Mm(1100) };
+        DimLine neighbour = Chain(context, 13, neighbourOffset, 0, 600, ["A", "B"]) with
+        {
+            AlongMax = Mm(1100),
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
 
         RunLines result = SharedFaceMerger.Merge(context, new RunLines([first, second, neighbour], []));
 

@@ -125,7 +125,7 @@ public sealed class PlanVerificationTests
     [InlineData(10, 3000.1, true)]
     public void RepresentativeRequiresAdjacentMatchingEndsWithinNeighbourLimits(double shift, double distance, bool lost)
     {
-        ChainFact baseline = Chain(1, 2);
+        ChainFact baseline = Chain(1, 2) with { RoomIds = [100] };
         ChainFact replacement = baseline with
         {
             PerpMm = distance,

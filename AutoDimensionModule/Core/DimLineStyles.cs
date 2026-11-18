@@ -14,13 +14,15 @@ public static partial class DimLineStyles
 
     private static readonly string[] _former =
     [
+        "14 DIM SharedMerge",
         "14 DIM ShortMerge",
+        "15 DIM Placement",
+        "16 DIM Text",
+        "16 DIM Creation",
         "17 DIM Analysis",
         "13 DIM Placement",
         "14 DIM References",
-        "14 DIM Placement",
         "15 DIM Creation",
-        "15 DIM Text",
         Creation,
         "16 DIM Analysis",
         "05 DIM Weight",
@@ -167,7 +169,6 @@ public static partial class DimLineStyles
             DupRef => new Color(40, 90, 140),
             Planning => new Color(100, 70, 200),
             References => new Color(150, 80, 20),
-            ShortMerge => new Color(180, 110, 0),
             CrossMerge => new Color(190, 0, 120),
             SmallRoom => new Color(70, 130, 180),
             Text => new Color(0, 170, 220),

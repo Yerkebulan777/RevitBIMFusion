@@ -234,7 +234,8 @@ internal static class DuplicateLineSelection
                 var projected = second.ProjectInto(first);
                 double perpMm = UnitManager.FootToMm(Math.Abs(first.PerpOffset - projected.PerpOffset));
                 double overlap = Math.Min(first.AlongMax, projected.AlongMax) - Math.Max(first.AlongMin, projected.AlongMin);
-                if (perpMm > DimensionAnalysis.AdjacentPerpMm + DuplicateLineFilter.MmEpsilon || overlap <= 0)
+                double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(first, second));
+                if (perpMm > maxPerpMm + DuplicateLineFilter.MmEpsilon || overlap <= 0)
                 {
                     continue;
                 }

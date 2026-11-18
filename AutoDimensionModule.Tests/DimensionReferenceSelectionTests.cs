@@ -10,10 +10,10 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionReferenceSelectionTests
 {
     [Theory]
-    [InlineData(3000, 0, true)]
-    [InlineData(-3000, 0, true)]
-    [InlineData(3001, 0, false)]
-    [InlineData(-3001, 0, false)]
+    [InlineData(1500, 0, true)]
+    [InlineData(-1500, 0, true)]
+    [InlineData(1501, 0, false)]
+    [InlineData(-1501, 0, false)]
     [InlineData(0, 2000, true)]
     [InlineData(0, 2001, false)]
     [InlineData(0, 3699, false)]
@@ -50,8 +50,8 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Theory]
-    [InlineData(3000)]
-    [InlineData(3001)]
+    [InlineData(1500)]
+    [InlineData(1501)]
     public void CrossingMetadataNeverStripsAnotherLinesFaces(double gapMm)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
@@ -70,8 +70,8 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Empty(decisions[0].References.ExcludedFaces);
         Assert.Equal(2, decisions[0].References.Selected.Faces.Count);
-        // Neighbouring lines (3000 mm) share one host face: a host duplicate; beyond that they are not neighbours.
-        Assert.Equal(gapMm == 3000 ? 1 : 0, decisions[0].Line.DuplicateFaces);
+        // Neighbouring lines without a shared room (1500 mm) share one host face: a host duplicate; beyond that they are not neighbours.
+        Assert.Equal(gapMm == 1500 ? 1 : 0, decisions[0].Line.DuplicateFaces);
     }
 
     [Fact]

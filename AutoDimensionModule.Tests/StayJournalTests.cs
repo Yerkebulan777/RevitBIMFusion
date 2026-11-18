@@ -58,7 +58,7 @@ public sealed class StayJournalTests
             case "perp":
                 using (new PairMinScoreScope(maxPerp: 300))
                 {
-                    return StayRows([Line(1, 0), Line(2, 600)], Context(Refs()));
+                    return StayRows([Line(1, 0), Line(2, 600) with { Rooms = [new(new ElementId(200), 200)] }], Context(Refs()));
                 }
             case "along":
                 using (new PairMinScoreScope())

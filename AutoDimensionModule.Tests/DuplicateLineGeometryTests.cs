@@ -153,9 +153,13 @@ public sealed class DuplicateLineGeometryTests
     [Fact]
     public void SameFacesCandidateBeyondLimitIsRemoved()
     {
-        var first = Line(1, 2, 2000, 0, [0, 500]);
-        var second = Line(2, 1, 2000, 2500, [0, 500]) with
+        RoomRef room = new(new ElementId(100), 100);
+        DuplicateLineFilter.Candidate first = Line(1, 2, 2000, 0, [0, 500]);
+        first = first with { Line = first.Line with { Rooms = [room] } };
+        DuplicateLineFilter.Candidate second = Line(2, 1, 2000, 2500, [0, 500]);
+        second = second with
         {
+            Line = second.Line with { Rooms = [room] },
             Faces = first.Faces,
             FaceAlongMm = first.FaceAlongMm
         };

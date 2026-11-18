@@ -123,7 +123,7 @@ internal static class FaceDuplicates
     // Грань с позицией вдоль общей оси, мм.
     internal readonly record struct Placed(double Mm, Owner Owner);
 
-    private static Placed PlaceOf(WitnessFact witness) => new(witness.AlongMm, new Owner(witness.HostId, witness.EffectiveWeight));
+    private static Placed PlaceOf(WitnessFact witness) => new(witness.AlongMm, new Owner(witness.HostId, witness.ElementWeight));
 
     internal static int FindMatch(IReadOnlyList<WitnessFact> chain, int face, IReadOnlyList<WitnessFact> other)
         => FindMatch(chain, face, other, PlaceOf);

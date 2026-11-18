@@ -48,11 +48,13 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         => Assert.Equal(count, Merge(Line(1, (BoundaryWeight)weightValue), Line(2, (BoundaryWeight)weightValue, offsetMm, normal)).Count);
 
     [Theory]
-    [InlineData(1500, 1, 1)]
-    [InlineData(1501, 1, 2)]
-    [InlineData(1500, -1, 1)]
-    [InlineData(1501, -1, 2)]
-    public void SharedRoomDoesNotAlterUnifiedMergeLimit(double offsetMm, int normal, int count)
+    [InlineData(1501, 1, 1)]
+    [InlineData(3000, 1, 1)]
+    [InlineData(3001, 1, 2)]
+    [InlineData(1501, -1, 1)]
+    [InlineData(3000, -1, 1)]
+    [InlineData(3001, -1, 2)]
+    public void SharedRoomDoublesUnifiedMergeLimit(double offsetMm, int normal, int count)
     {
         RoomRef room = new(new ElementId(101), 100);
         Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [room] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [room] }).Count);

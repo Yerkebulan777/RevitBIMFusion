@@ -21,7 +21,7 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
     internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
 
     // Ось Grid считается весом Auxiliary.
-    internal BoundaryWeight EffectiveWeight => Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : Weight.NormalizeUnknown();
+    internal BoundaryWeight ElementWeight => Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : Weight.NormalizeUnknown();
 }
 
 internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved);
@@ -68,15 +68,71 @@ internal enum DuplicateKind
 
 internal static class DimensionAnalysis
 {
-    internal const double AdjacentPerpMm = 3000;
-
     internal const double ParallelSin = 0.00175;
+
+    internal static double MaxCandidatePerpMm(bool shareRoom)
+        => shareRoom ? DimensionThresholds.MergeMaxPerpMm * 2 : DimensionThresholds.MergeMaxPerpMm;
+
+    internal static bool ShareRoom(ChainFact first, ChainFact second)
+    {
+        for (int i = 0; i < first.RoomIds.Count; i++)
+        {
+            if (second.RoomIds.Contains(first.RoomIds[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool ShareRoom(DimLine first, DimLine second)
+    {
+        for (int i = 0; i < first.Rooms.Count; i++)
+        {
+            if (HasRoom(second, ElementIdHelper.GetRaw(first.Rooms[i].Id)))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < first.EnteredRooms.Count; i++)
+        {
+            if (HasRoom(second, ElementIdHelper.GetRaw(first.EnteredRooms[i].Id)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool HasRoom(DimLine line, long id)
+        {
+            for (int i = 0; i < line.Rooms.Count; i++)
+            {
+                if (ElementIdHelper.GetRaw(line.Rooms[i].Id) == id)
+                {
+                    return true;
+                }
+            }
+
+            for (int i = 0; i < line.EnteredRooms.Count; i++)
+            {
+                if (ElementIdHelper.GetRaw(line.EnteredRooms[i].Id) == id)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     internal static int[] PlacementOrder(IReadOnlyList<ChainFact> chains)
         => [.. Enumerable.Range(0, chains.Count).OrderBy(i => chains[i].Score?.Total ?? 0)];
 
     internal static bool AreNeighboringChains(ChainFact chain, ChainFact other)
-        => Math.Abs(chain.PerpMm - other.PerpMm) <= AdjacentPerpMm
+        => Math.Abs(chain.PerpMm - other.PerpMm) <= MaxCandidatePerpMm(ShareRoom(chain, other))
             && IsParallel(chain, other)
             && CalculateAlongOverlapMm(chain, other) > DimensionThresholds.CornerJoinMm;
 
@@ -91,7 +147,7 @@ internal static class DimensionAnalysis
         double perpMm = UnitManager.FootToMm(Math.Abs(chain.PerpOffset - projected.PerpOffset));
         double overlapMm = UnitManager.FootToMm(Math.Min(chain.AlongMax, projected.AlongMax))
             - UnitManager.FootToMm(Math.Max(chain.AlongMin, projected.AlongMin));
-        return perpMm <= AdjacentPerpMm && overlapMm > DimensionThresholds.CornerJoinMm;
+        return perpMm <= MaxCandidatePerpMm(ShareRoom(chain, other)) && overlapMm > DimensionThresholds.CornerJoinMm;
     }
 
     internal static (int Count, DuplicateKind Kind)? FindDuplicateWitnesses(ChainFact chain, ChainFact other)
