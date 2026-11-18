@@ -240,11 +240,15 @@ internal static class RoomLineCornerJoin
 
             candidates = probe(point, [segments[line].Start, segments[line].End]);
             probed[key] = candidates;
+            // Only empty probes are logged: hits are already summarised by the Δids=+…:corner rows.
             if (log)
             {
                 string hits = string.Join(",", candidates.Where(static id => id != ElementId.InvalidElementId).Select(ElementIdHelper.GetRaw).OrderBy(static id => id));
-                DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin,
-                    FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={FormatPoint(point)} hits={hits}"));
+                if (hits.Length == 0)
+                {
+                    DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin,
+                        FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={FormatPoint(point)} no hits"));
+                }
             }
             return candidates;
         }

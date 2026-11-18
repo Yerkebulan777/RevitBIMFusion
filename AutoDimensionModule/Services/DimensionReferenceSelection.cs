@@ -403,6 +403,8 @@ internal static class DimensionReferenceSelection
         return result;
     }
 
+    internal const string PartialMissPrefix = "face-";
+
     internal static void UpdateMissing<T>(IReadOnlyList<T> candidates, IReadOnlyList<int> kept, string?[]? dropped, Dictionary<long, string> miss, Func<T, long> rawIdOf)
     {
         var keptHosts = new HashSet<long>();
@@ -416,12 +418,18 @@ internal static class DimensionReferenceSelection
         for (int index = 0; index < candidates.Count; index++)
         {
             long rawId = rawIdOf(candidates[index]);
+            string? reason = dropped?[index];
             if (keptHosts.Contains(rawId))
             {
+                // One face of a kept host was lost: "face-near" etc. so the dimension row shows it.
+                if (reason is not null && !miss.ContainsKey(rawId))
+                {
+                    miss[rawId] = PartialMissPrefix + reason;
+                }
+
                 continue;
             }
 
-            string? reason = dropped?[index];
             if (reason is not null && (!miss.TryGetValue(rawId, out string? previous) || (reason == "ends" && previous != "ends")))
             {
                 miss[rawId] = reason;

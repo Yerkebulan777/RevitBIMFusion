@@ -24,7 +24,7 @@ internal static class DimensionPlacement
     {
         DimensionTextLayoutSession textLayout = context.TextLayout;
         PlanViewRun run = context.Run;
-        DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (FacePickMm), ends=both ends, ledger=given to another chain");
+        DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (FacePickMm), ends=both ends, ledger=given to another chain, face-X=host kept but one of its faces lost for reason X");
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
         ChainFact[] expected = [.. facts.Select((fact, i) => fact with { TraceId = requests[i].Source.TraceId }).Where(static fact => fact.Witnesses.Count >= 2)];
 
@@ -166,7 +166,10 @@ internal static class DimensionPlacement
             if (keep[index])
             {
                 _ = keptHosts.Add(hostId);
-                _ = parts.Remove(hostId);
+                if (parts.TryGetValue(hostId, out string? why) && !why.StartsWith(DimensionReferenceSelection.PartialMissPrefix, StringComparison.Ordinal))
+                {
+                    _ = parts.Remove(hostId);
+                }
             }
             else if (!keptHosts.Contains(hostId) && !parts.ContainsKey(hostId))
             {
