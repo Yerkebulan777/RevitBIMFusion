@@ -59,7 +59,7 @@ internal static class SharedFaceMerger
 
             DimLine other = lines[j];
             if (other.Weight == BoundaryWeight.Invisible
-                || !FaceCoincidesWithAny(faceCenter, cache.GetPairingFaceCenters(other)))
+                || !(FaceCoincidesWithAny(faceCenter, cache.GetPairingFaceCenters(other)) || EndsMeet(cache, source, other)))
             {
                 continue;
             }
