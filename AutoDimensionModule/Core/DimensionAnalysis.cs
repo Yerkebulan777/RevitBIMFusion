@@ -18,6 +18,7 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
     internal string ReferenceKey { get; init; } = string.Empty;
     internal bool CrossesLine { get; init; }
     internal bool IsCorner { get; init; }
+    internal double ThicknessMm { get; init; }
     internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
 
     // Ось Grid считается весом Auxiliary.
@@ -180,11 +181,19 @@ internal static class DimensionAnalysis
     internal static bool IsEnd(WitnessFact witness, double alongMinMm, double alongMaxMm)
         => witness.AlongMm - alongMinMm <= DimensionThresholds.CornerJoinMm || alongMaxMm - witness.AlongMm <= DimensionThresholds.CornerJoinMm;
 
-    // Соседние грани цепочки не дальше maxGapMm: сегмент короче порога (вплоть до 0 мм).
+    // Соседние грани цепочки ближе maxGapMm (в целых мм, как в SelectUsableFaces): сегмент короче порога (вплоть до 0 мм).
+    // Две стороны одной стены (зазор = её толщина) — настоящий сегмент, как в SelectUsableFaces.
     internal static bool HasNearWitnesses(ChainFact chain, double maxGapMm)
     {
-        double[] along = [.. chain.Witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
-        return along.Skip(1).Where((value, i) => value - along[i] <= maxGapMm).Any();
+        WitnessFact[] ordered = [.. chain.Witnesses.OrderBy(static witness => witness.AlongMm)];
+        return ordered.Skip(1).Where((witness, i) =>
+        {
+            WitnessFact previous = ordered[i];
+            double gap = witness.AlongMm - previous.AlongMm;
+            bool wallSides = witness.HostId != 0 && witness.HostId == previous.HostId
+                && DimensionThresholds.IsWallSideGap(gap, Math.Max(witness.ThicknessMm, previous.ThicknessMm));
+            return !wallSides && DimensionThresholds.RoundMm(gap) < maxGapMm;
+        }).Any();
     }
 
     internal static int FindDuplicateIndex(ChainFact chain, int witness, ChainFact other)

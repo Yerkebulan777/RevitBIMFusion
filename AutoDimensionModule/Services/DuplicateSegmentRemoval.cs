@@ -76,7 +76,7 @@ internal static class DuplicateSegmentRemoval
                 for (int i = 0; i < prepared.Faces.Count; i++)
                 {
                     PlanLineDimensioner.PickedFace face = prepared.Faces[i];
-                    witnesses[i] = DimLineMeasurement.CreateWitnessFact(face.Corners, alongXyz, normalXyz, face.HostId, face.Host) with { Weight = face.Weight };
+                    witnesses[i] = DimLineMeasurement.CreateWitnessFact(face.Corners, alongXyz, normalXyz, face.HostId, face.Host) with { Weight = face.Weight, ThicknessMm = face.ThicknessMm };
                 }
 
                 int[] keptIndices = PlanGridRemoval.FilterShortAuxiliaryIndices(

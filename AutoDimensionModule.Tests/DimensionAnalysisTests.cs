@@ -32,11 +32,24 @@ public class DimensionAnalysisTests
 
     [Theory]
     [InlineData(0, true)]
-    [InlineData(30, true)]
+    [InlineData(29.4, true)]
+    [InlineData(30, false)]
     [InlineData(31, false)]
-    public void NearWitnessesAreFacesNotFartherThanMaxGap(double gapMm, bool near)
+    public void NearWitnessesAreFacesCloserThanMaxGap(double gapMm, bool near)
     {
         ChainFact chain = Horizontal(1, 0, Labels(1, 500), Jamb(0), Jamb(1000), Jamb(1000 + gapMm), Jamb(3000));
+
+        Assert.Equal(near, DimensionAnalysis.HasNearWitnesses(chain, 30));
+    }
+
+    [Theory]
+    [InlineData(20, 20, false)] // two sides of a 20 mm wall: a real segment
+    [InlineData(20, 10, true)] // gap differs from thickness: faces too close
+    [InlineData(0, 0, true)] // unknown thickness: stays near
+    public void NearWitnessesSkipTwoSidesOfOneThinWall(double thicknessMm, double gapMm, bool near)
+    {
+        ChainFact chain = Horizontal(1, 0, Labels(1, 500), Jamb(0), Jamb(1000) with { ThicknessMm = thicknessMm },
+            Jamb(1000 + gapMm) with { ThicknessMm = thicknessMm }, Jamb(3000));
 
         Assert.Equal(near, DimensionAnalysis.HasNearWitnesses(chain, 30));
     }

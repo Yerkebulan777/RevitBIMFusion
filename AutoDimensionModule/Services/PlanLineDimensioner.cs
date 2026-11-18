@@ -32,6 +32,9 @@ internal static class PlanLineDimensioner
     {
         internal string StableKey { get; init; } = string.Empty;
 
+        // Толщина стены-хоста, мм (0 у оси Grid).
+        internal double ThicknessMm { get; init; }
+
         // Вес грани: важнее из веса хоста и элемента Reference (Grid = Auxiliary); задаётся при сборе граней.
         internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Invisible;
 
@@ -619,7 +622,7 @@ internal static class PlanLineDimensioner
 
         planes.Add((face.Center, face.Normal));
         faces.Add((
-            new PickedFace(face.Reference, face.Corners, face.HostId, host),
+            new PickedFace(face.Reference, face.Corners, face.HostId, host) { ThicknessMm = face.ThicknessMm },
             new DimensionFacePick(
                 face.ThicknessMm,
                 face.LengthMm,

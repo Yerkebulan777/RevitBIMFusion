@@ -55,7 +55,7 @@ public class DimensionFacePickTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(30)]
+    [InlineData(29.4)]
     public void ProtectedFacesCloserThanMaxGapKeepOnlyOne(double gap)
     {
         DimensionFacePick[] faces =
@@ -197,9 +197,11 @@ public class DimensionFacePickTests
     }
 
     [Theory]
-    [InlineData(50, 1)]
-    [InlineData(51, 2)]
-    public void FacesCollapseUpToFacePickMm(double gap, int expectedCount)
+    [InlineData(29, 1)]
+    [InlineData(29.6, 2)] // rounds to 30: a real segment
+    [InlineData(30, 2)]
+    [InlineData(31, 2)]
+    public void FacesCollapseCloserThanFacePickMm(double gap, int expectedCount)
     {
         DimensionFacePick[] faces =
         [
@@ -208,6 +210,76 @@ public class DimensionFacePickTests
         ];
 
         Assert.Equal(expectedCount, DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm).Count);
+    }
+
+    // Wall thinner than FacePickMm: both sides are one segment of its thickness and stay (fails without the wallSides rule).
+    [Theory]
+    [InlineData(20, 20)]
+    [InlineData(20, 20.4)]
+    [InlineData(20, 21)] // one mm of rounding slack
+    public void TwoSidesOfThinWallKeepBothFaces(double thickness, double gap)
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: thickness, FaceLength: 900, Along: 125, HostId: 1),
+            new(Thickness: thickness, FaceLength: 900, Along: 125 + gap, HostId: 1),
+        ];
+
+        Assert.Equal([0, 1], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 20)] // gap 0: a duplicate face, not a wall side
+    [InlineData(10, 1, 20)] // gap differs from thickness: not the two sides
+    [InlineData(20, 2, 20)] // other host: no wall-side exception
+    public void CloseFacesThatAreNotWallSidesCollapse(double gap, int secondHost, double thickness)
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: thickness, FaceLength: 900, Along: 125, HostId: 1),
+            new(Thickness: thickness, FaceLength: 900, Along: 125 + gap, HostId: secondHost),
+        ];
+
+        Assert.Single(DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Fact]
+    public void TwoEndFacesOfThinWallStillGoByEndsRule()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 20, FaceLength: 20, Along: 125, HostId: 1),
+            new(Thickness: 20, FaceLength: 20, Along: 145, HostId: 1),
+        ];
+        var dropped = new string?[faces.Length];
+
+        Assert.Empty(DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm, dropped));
+        Assert.All(dropped, static reason => Assert.Equal("ends", reason));
+    }
+
+    // Notch in one thick wall (gap 30 + 15 < 100), both faces protected: a gap of exactly maxGap is a real segment.
+    [Fact]
+    public void ProtectedNotchFacesAtExactlyMaxGapBothStay()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 100, FaceLength: 1000, Along: 0, HostId: 1),
+            new(Thickness: 100, FaceLength: 1000, Along: 30, HostId: 1),
+        ];
+
+        Assert.Equal([0, 1], DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, protectedFaces: [true, true]));
+    }
+
+    [Fact]
+    public void ProtectedFacesAtExactlyMaxGapBothStay()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 100, FaceLength: 1000, Along: 0, HostId: 1),
+            new(Thickness: 200, FaceLength: 1000, Along: 30, HostId: 2),
+        ];
+
+        Assert.Equal([0, 1], DimensionFacePick.SelectUsableFaces(faces, maxGap: 30, protectedFaces: [true, true]));
     }
 
     // Выемка в толщине стены считается по FaceMatchMm: 55 + 15 < 100 — схлопывается, 55 + 15 > 60 — остаётся.

@@ -45,11 +45,14 @@ internal readonly record struct DimensionFacePick(
         {
             DimensionFacePick first = faces[order[i]];
             DimensionFacePick second = faces[order[i + 1]];
-            double gap = second.Along - first.Along;
+            // Замеры Revit неточны: зазор сравниваем в целых мм.
+            double gap = DimensionThresholds.RoundMm(second.Along - first.Along);
             bool sameHost = first.HostId != 0 && first.HostId == second.HostId;
+            // Две стороны одной стены (зазор = толщина): толщина — измеряемый сегмент, тонкая стена сохраняет обе грани.
             // Выемка в толщине одной стены и торцы считаются по FaceMatchMm, а не по maxGap.
-            bool close = gap <= maxGap
-                || (sameHost && gap + DimensionThresholds.FaceMatchMm < Math.Max(first.Thickness, second.Thickness));
+            bool wallSides = sameHost && IsWallSides(first, second, gap);
+            // Строго меньше maxGap: зазор ровно maxGap — настоящий сегмент.
+            bool close = !wallSides && (gap < maxGap || (sameHost && gap + DimensionThresholds.FaceMatchMm < DimensionThresholds.RoundMm(Math.Max(first.Thickness, second.Thickness))));
             if (!close)
             {
                 i++;
@@ -59,7 +62,7 @@ internal readonly record struct DimensionFacePick(
             bool firstProtected = protectedFaces?[order[i]] == true;
             bool secondProtected = protectedFaces?[order[i + 1]] == true;
             // Две защищённые грани остаются обе, только если между ними сегмент длиннее maxGap.
-            if (firstProtected && secondProtected && gap > maxGap)
+            if (firstProtected && secondProtected && gap >= maxGap)
             {
                 i++;
                 continue;
@@ -100,6 +103,9 @@ internal readonly record struct DimensionFacePick(
             }
         }
     }
+
+    private static bool IsWallSides(DimensionFacePick first, DimensionFacePick second, double gap) =>
+        DimensionThresholds.IsWallSideGap(gap, Math.Max(first.Thickness, second.Thickness)) && !(IsEndFace(first) && IsEndFace(second));
 
     private static bool IsEndFace(DimensionFacePick face) =>
         face.FaceLength <= face.Thickness + DimensionThresholds.FaceMatchMm;

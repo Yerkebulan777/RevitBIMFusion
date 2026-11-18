@@ -389,29 +389,7 @@ internal static class DimensionReferenceSelection
             Dictionary<long, string> miss = input.Miss is null ? [] : input.Miss
                 .Where(pair => reference.Selected.Ids.Contains(pair.Key)).ToDictionary(static pair => pair.Key, static pair => pair.Value);
             UpdateMissing(input.Faces, reference.Selected.Faces, reference.Dropped, miss, static face => face.RawId);
-            for (int index = 0; index < input.Faces.Length; index++)
-            {
-                long host = input.Faces[index].RawId;
-                string? why = reference.Dropped.Length > index ? reference.Dropped[index] : null;
-                if (why is null || !miss.TryGetValue(host, out string? tag) || !tag.StartsWith(PartialMissPrefix, StringComparison.Ordinal) || tag.Contains('@'))
-                {
-                    continue;
-                }
-
-                // Neighbours = faces of other hosts within FacePickMm along the line: one of them displaced this face.
-                double along = input.Faces[index].Pick.Along;
-                string near = string.Join(",", reference.Original.Faces
-                    .Where(k => input.Faces[k].RawId != host && Math.Abs(input.Faces[k].Pick.Along - along) <= DimensionThresholds.FacePickMm)
-                    .Select(k => input.Faces[k].RawId + (reference.Selected.Faces.Contains(k) ? "+" : "-")
-                        + Math.Round(input.Faces[k].Pick.Along - along)));
-                // Same-host siblings matter too: SelectUsableFaces also drops a face closer than the wall thickness (notch rule).
-                string own = string.Join(",", reference.Original.Faces
-                    .Where(k => k != index && input.Faces[k].RawId == host)
-                    .Select(k => (reference.Selected.Faces.Contains(k) ? "+" : "-") + Math.Round(input.Faces[k].Pick.Along - along)
-                        + "/t" + Math.Round(input.Faces[k].Pick.Thickness)));
-                miss[host] = tag + "@" + Math.Round(along) + "/t" + Math.Round(input.Faces[index].Pick.Thickness)
-                    + (near.Length == 0 ? " no neighbour" : " vs " + near) + (own.Length == 0 ? string.Empty : " own " + own);
-            }
+            AnnotatePartialMisses(input.Faces, reference, miss);
 
             DimLine marked = input.Line with
             {
@@ -428,6 +406,34 @@ internal static class DimensionReferenceSelection
     }
 
     internal const string PartialMissPrefix = "face-";
+
+    // Turns "face-near" of a kept host into "face-near@175/t50 vs 5221821+-3 own +-50/t50":
+    // position along the line and thickness of the lost face, neighbours of other hosts within FacePickMm
+    // (+ kept, - dropped, offset in mm) and the host's own other faces (same marks, offset, thickness).
+    internal static void AnnotatePartialMisses(IReadOnlyList<Face> faces, Decision reference, Dictionary<long, string> miss)
+    {
+        var done = new HashSet<long>();
+        for (int index = 0; index < faces.Count; index++)
+        {
+            long host = faces[index].RawId;
+            if (reference.Dropped.Length <= index || reference.Dropped[index] is null
+                || !miss.TryGetValue(host, out string? tag) || !tag.StartsWith(PartialMissPrefix, StringComparison.Ordinal) || !done.Add(host))
+            {
+                continue;
+            }
+
+            double along = faces[index].Pick.Along;
+            string Mark(int k) => (reference.Selected.Faces.Contains(k) ? "+" : "-") + DimensionThresholds.RoundMm(faces[k].Pick.Along - along);
+            string near = string.Join(",", reference.Original.Faces
+                .Where(k => faces[k].RawId != host && DimensionThresholds.RoundMm(Math.Abs(faces[k].Pick.Along - along)) < DimensionThresholds.FacePickMm)
+                .Select(k => faces[k].RawId + Mark(k)));
+            string own = string.Join(",", reference.Original.Faces
+                .Where(k => k != index && faces[k].RawId == host)
+                .Select(k => Mark(k) + "/t" + DimensionThresholds.RoundMm(faces[k].Pick.Thickness)));
+            miss[host] = tag + "@" + DimensionThresholds.RoundMm(along) + "/t" + DimensionThresholds.RoundMm(faces[index].Pick.Thickness)
+                + (near.Length == 0 ? " no neighbour" : " vs " + near) + (own.Length == 0 ? string.Empty : " own " + own);
+        }
+    }
 
     internal static void UpdateMissing<T>(IReadOnlyList<T> candidates, IReadOnlyList<int> kept, string?[]? dropped, Dictionary<long, string> miss, Func<T, long> rawIdOf)
     {

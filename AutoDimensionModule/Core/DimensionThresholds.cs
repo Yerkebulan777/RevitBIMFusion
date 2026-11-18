@@ -8,6 +8,17 @@ internal static class DimensionThresholds
 {
     private const double WidthEpsilon = 1e-9;
 
+    // Revit measurements are noisy: face gaps and thicknesses are compared in whole millimetres.
+    public static double RoundMm(double value) => Math.Round(value, MidpointRounding.AwayFromZero);
+
+    // Gap 0 is a duplicate face; otherwise the gap equals the wall thickness (whole mm, WallSideToleranceMm of slack).
+    public static bool IsWallSideGap(double gapMm, double thicknessMm)
+    {
+        double gap = RoundMm(gapMm);
+        double thickness = RoundMm(thicknessMm);
+        return gap > 0 && thickness > 0 && Math.Abs(gap - thickness) <= WallSideToleranceMm;
+    }
+
     public static double PerimeterGridMarginMm { get; set; } = 1000.0;
     public static double PerimeterGridCellMm { get; set; } = 100.0;
     public static double PerimeterMinFacadeLengthMm { get; set; } = 300.0;
@@ -33,9 +44,13 @@ internal static class DimensionThresholds
 
     public const double FaceMatchMm = 15.0;
 
-    // Faces of one chain not farther than FacePickMm collapse to one, so no segment is shorter.
+    // Faces of one chain closer than FacePickMm (whole mm) collapse to one, so no segment is shorter.
+    // Exception: two sides of one wall (gap = its thickness) stay, so a wall thinner than FacePickMm is still measured.
     // The notch and end-face rules inside one wall still use FaceMatchMm.
-    public const double FacePickMm = 50.0;
+    public const double FacePickMm = 30.0;
+
+    // Two sides of one wall: |gap - thickness| in whole mm; one mm covers the rounding of both values.
+    public const double WallSideToleranceMm = 1.0;
 
     // Duplicate lines: faces of two lines are a geometric duplicate within FaceGeometryMm (position only, any Id)
     // and a host duplicate within FaceHostMm (same wall host Id).

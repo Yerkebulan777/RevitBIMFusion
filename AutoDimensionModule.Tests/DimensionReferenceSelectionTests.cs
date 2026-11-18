@@ -707,6 +707,48 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
+    public void PartialMissNamesLostFaceNeighboursAndOwnSibling()
+    {
+        DimensionReferenceSelection.Face[] faces =
+        [
+            new("a0", 5222099, new DimensionFacePick(50, 900, 125, 5222099), false),
+            new("a1", 5222099, new DimensionFacePick(50, 900, 175.4, 5222099), false),
+            new("b", 5221821, new DimensionFacePick(200, 900, 190, 5221821), false),
+            new("far", 5224096, new DimensionFacePick(200, 900, 900, 5224096), false),
+        ];
+        string?[] dropped = [null, "near", null, null];
+        var selected = new DimensionReferenceSelection.Result([5222099, 5221821, 5224096], [0, 2, 3]);
+        var original = new DimensionReferenceSelection.Result([5222099, 5221821, 5224096], [0, 1, 2, 3]);
+        var decision = new DimensionReferenceSelection.Decision(original, selected, [], [], dropped);
+        var miss = new Dictionary<long, string>();
+
+        DimensionReferenceSelection.UpdateMissing(faces, selected.Faces, dropped, miss, static face => face.RawId);
+        DimensionReferenceSelection.AnnotatePartialMisses(faces, decision, miss);
+
+        Assert.Equal("face-near@175/t50 vs 5221821+15 own +-50/t50", miss[5222099]);
+        Assert.False(miss.ContainsKey(5221821));
+    }
+
+    [Fact]
+    public void PartialMissWithoutNeighbourSaysSo()
+    {
+        DimensionReferenceSelection.Face[] faces =
+        [
+            new("a0", 7, new DimensionFacePick(50, 900, 0, 7), false),
+            new("a1", 7, new DimensionFacePick(50, 900, 50, 7), false),
+        ];
+        string?[] dropped = [null, "near"];
+        var selected = new DimensionReferenceSelection.Result([7], [0]);
+        var decision = new DimensionReferenceSelection.Decision(new DimensionReferenceSelection.Result([7], [0, 1]), selected, [], [], dropped);
+        var miss = new Dictionary<long, string>();
+
+        DimensionReferenceSelection.UpdateMissing(faces, selected.Faces, dropped, miss, static face => face.RawId);
+        DimensionReferenceSelection.AnnotatePartialMisses(faces, decision, miss);
+
+        Assert.Equal("face-near@50/t50 no neighbour own +-50/t50", miss[7]);
+    }
+
+    [Fact]
     public void Stage12KeepsEachLinesOwnFacesAndRetainsCrossingAndCornerMetadata()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])

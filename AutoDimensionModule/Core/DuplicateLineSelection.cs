@@ -280,7 +280,9 @@ internal static class DuplicateLineSelection
             ? "removed " + (decision.Removal!.Value.Similar ? "similar" : decision.Removal.Value.SameFaces ? "same faces" : "covered")
             : "kept";
         string total = "L=" + DimLineScore.FormatValue(line.Score!.Value.Total);
-        string miss = decision.Miss.Count == 0 ? string.Empty : " miss " + string.Join("; ", decision.Miss.Values.Distinct());
+        // Lost faces of kept hosts (face-…) are long and belong to the final dimension row only.
+        string[] reasons = [.. decision.Miss.Values.Where(static reason => !reason.StartsWith(DimensionReferenceSelection.PartialMissPrefix, StringComparison.Ordinal)).Distinct()];
+        string miss = reasons.Length == 0 ? string.Empty : " miss " + string.Join("; ", reasons);
         string winners = removed
             ? " by " + string.Join(" ", decision.Removal!.Value.CoveringLines.Select(other => "#" + lines[other].TraceId))
             : " no references";

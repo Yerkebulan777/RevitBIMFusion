@@ -173,6 +173,7 @@ internal static class DimensionChainRequests
                 CrossesLine = request.Source.CrossingFaceReferences.Contains(key),
                 IsCorner = request.Source.CornerFaceReferences.Contains(key),
                 Weight = face.Weight,
+                ThicknessMm = face.ThicknessMm,
             };
         })];
         LabelMetrics typeMetrics = textLayout.Metrics.GetForType(request.Type);
