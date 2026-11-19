@@ -5,6 +5,21 @@ namespace AutoDimensionModule.Tests;
 
 public class DimensionStageTableTests
 {
+    [Theory]
+    [InlineData("09 DIM SmallRoom", "09")]
+    [InlineData("10 DIM LineSelection", "09")]
+    [InlineData("11 DIM Extend", "10")]
+    [InlineData("12 DIM CrossMerge", "11")]
+    [InlineData("13 DIM References", "12")]
+    [InlineData("14 DIM Placement", "13")]
+    [InlineData("15 DIM Creation", "14")]
+    [InlineData("15 DIM Text", "14")]
+    public void RenumberedLayerUsesItsCurrentStageVisibility(string name, string number)
+    {
+        var layer = Assert.Single(DimLineStyles.RenumberedLayers, layer => layer.Name == name);
+        Assert.Equal(number, DimensionSettingsCatalog.GetStageNumber(layer.Step));
+    }
+
     [Fact]
     public void PlacementStageIsFixedOptionalAndOwnsItsParameters()
     {

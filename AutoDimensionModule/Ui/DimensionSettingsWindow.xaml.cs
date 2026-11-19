@@ -90,7 +90,7 @@ public partial class DimensionSettingsWindow : Window
         DimensionsVisibilityBox.IsChecked = settings.DimensionsEnabled;
         foreach (StepRow step in _steps)
         {
-            step.ExecutionEnabled = settings.IsGroupEnabled(step.Step) && settings.IsEnabled(step.Step);
+            step.ExecutionEnabled = settings.IsGroupEnabled(step.Step) && settings.IsExecutionOptionEnabled(step.Step);
         }
     }
 
@@ -101,7 +101,7 @@ public partial class DimensionSettingsWindow : Window
             : box == RoomVisibilityBox ? RoomSection : DimensionsSection;
         foreach (StepRow step in _steps.Where(step => step.Section == section))
         {
-            step.ExecutionEnabled = box.IsChecked == true && _settings.IsEnabled(step.Step);
+            step.ExecutionEnabled = box.IsChecked == true && _settings.IsExecutionOptionEnabled(step.Step);
         }
     }
 

@@ -31,7 +31,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
-        Assert.False(settings.IsEnabled(DimStep.SmallRoom));
+        Assert.False(settings.IsExecutionOptionEnabled(DimStep.SmallRoom));
         Assert.True(settings.DebugEnabled[DimStep.SmallRoom]);
         Assert.True(settings.Shown[DimStep.SmallRoom]);
         settings.DebugEnabled[DimStep.CrossMerge] = true;
@@ -44,7 +44,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.LineSelectionEnabled = true;
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings enabled = DimensionAlgorithmSettings.Load(path);
-        Assert.True(enabled.IsEnabled(DimStep.SmallRoom));
+        Assert.True(enabled.IsExecutionOptionEnabled(DimStep.SmallRoom));
         Assert.DoesNotContain("<DupRef", File.ReadAllText(path));
     }
 
@@ -117,7 +117,26 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Creation] = true;
         settings.PlanningEnabled = true;
 
-        Assert.Equal("Settings: disabled 11; debug 12,14; visible 14.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 11; debug 12,14; visible 14. Stage 09 room pairs and Id hand-off on, face duplicate selection on.", settings.DescribeSettings());
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void SummaryReportsBothOperationsOfMergedStage09(bool roomsEnabled, bool selectionEnabled)
+    {
+        DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.CreateDefault();
+        settings.RoomsEnabled = roomsEnabled;
+        settings.LineSelectionEnabled = selectionEnabled;
+
+        Assert.Equal(roomsEnabled || selectionEnabled, settings.IsEnabled(DimStep.SmallRoom));
+        Assert.Equal(selectionEnabled, settings.IsExecutionOptionEnabled(DimStep.SmallRoom));
+        string summary = settings.DescribeSettings();
+        string[] disabled = summary.Split(';')[0]["Settings: disabled ".Length..].Split(',');
+        Assert.Equal(!roomsEnabled && !selectionEnabled, disabled.Contains("09"));
+        Assert.Contains($"Stage 09 room pairs and Id hand-off {(roomsEnabled ? "on" : "off")}, face duplicate selection {(selectionEnabled ? "on" : "off")}.", summary);
     }
 
     [Fact]
@@ -522,12 +541,12 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.True(settings.TrySave(path));
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
-        Assert.False(loaded.IsEnabled(step));
+        Assert.False(loaded.IsExecutionOptionEnabled(step));
         loaded.SetOptionalStageEnabled(step, true);
         Assert.True(loaded.TrySave(path));
 
         DimensionAlgorithmSettings restored = DimensionAlgorithmSettings.Load(path);
-        Assert.True(restored.IsEnabled(step));
+        Assert.True(restored.IsExecutionOptionEnabled(step));
         Assert.False(restored.PerimeterEnabled);
         Assert.Equal(750.5, restored.Values[nameof(DimensionThresholds.CollinearGapMm)]);
     }

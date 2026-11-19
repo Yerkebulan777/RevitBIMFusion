@@ -18,7 +18,7 @@ internal static class DuplicateLineSelection
         FaceTable Faces,
         DimLineContext Context);
 
-    /// <summary>Prepares references, removes duplicate room lines, recalculates winners and takes the stage snapshot.</summary>
+    /// <summary>Prepares references, removes duplicate room lines and recalculates winners.</summary>
     internal static RunLines Select(
         View view,
         RunLines input,
@@ -52,7 +52,6 @@ internal static class DuplicateLineSelection
         List<DimLine> survivingRooms = [.. Enumerable.Range(0, lines.Length)
             .Where(i => selection.Lines[i].Removal is null)
             .Select(i => lines[i])];
-        DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, survivingRooms, scoredPerimeter);
         return new RunLines(survivingRooms, scoredPerimeter);
     }
 

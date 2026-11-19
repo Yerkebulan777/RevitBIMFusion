@@ -27,23 +27,24 @@ internal static class RoomBoundaryPipeline
                     [.. settings.GetStepsInGroup(StageGroup.Room)], perimeterLines, scoring));
         }
 
-        if (collected.IsEmpty)
+        if (collected.IsEmpty || !settings.IsEnabled(DimStep.SmallRoom))
         {
             return collected;
         }
 
-        if (!settings.LineSelectionEnabled)
+        RunLines selected = collected;
+        if (settings.LineSelectionEnabled)
         {
-            DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, collected.Rooms, collected.Perimeter);
-            return collected;
+            RunLines input = settings.RoomsEnabled
+                ? collected
+                : collected with { Perimeter = scoring.RefreshCrowding(collected.Perimeter) };
+            selected = DimensionRunProfile.MeasureDuration(
+                DimensionSettingsCatalog.GetStage(DimStep.SmallRoom).Title,
+                () => DuplicateLineSelection.Select(view, input, geometry, hosts, context.Run, context.Faces, scoring));
         }
 
-        RunLines input = settings.RoomsEnabled
-            ? collected
-            : collected with { Perimeter = scoring.RefreshCrowding(collected.Perimeter) };
-        return DimensionRunProfile.MeasureDuration(
-            DimensionSettingsCatalog.GetStage(DimStep.SmallRoom).Title,
-            () => DuplicateLineSelection.Select(view, input, geometry, hosts, context.Run, context.Faces, scoring));
+        DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, selected.Rooms, selected.Perimeter);
+        return selected;
     }
 
     /// <summary>Plan stages after duplicate selection (Extend on room lines, then CrossMerge), then Id attachment; returns scored lines.</summary>

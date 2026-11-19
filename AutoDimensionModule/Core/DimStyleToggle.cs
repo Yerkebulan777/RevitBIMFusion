@@ -33,6 +33,15 @@ public static class DimStyleToggle
             any |= pair.Value;
         }
 
+        foreach ((DimStep step, string name) in DimLineStyles.RenumberedLayers)
+        {
+            if (settings.Shown.TryGetValue(step, out bool shown) && FindLineStyleCategory(doc, name) is { } category)
+            {
+                SetShown(view, category, shown);
+                any |= shown;
+            }
+        }
+
         if (any)
         {
             SetShown(view, GetLinesCategory(doc), true);

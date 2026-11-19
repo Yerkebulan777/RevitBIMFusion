@@ -14,13 +14,6 @@ public static partial class DimLineStyles
 
     private static readonly string[] _former =
     [
-        "09 DIM SmallRoom",
-        "10 DIM LineSelection",
-        "11 DIM Extend",
-        "12 DIM CrossMerge",
-        "13 DIM References",
-        "14 DIM Placement",
-        "15 DIM Text",
         "14 DIM SharedMerge",
         "14 DIM ShortMerge",
         "15 DIM Placement",
@@ -28,7 +21,6 @@ public static partial class DimLineStyles
         "16 DIM Creation",
         "17 DIM Analysis",
         "14 DIM References",
-        "15 DIM Creation",
         Creation,
         "16 DIM Analysis",
         "05 DIM Weight",
@@ -104,7 +96,10 @@ public static partial class DimLineStyles
         "10 DIM SmallRoom",
     ];
 
-    internal static readonly string[] Previous = [.. All, .. _former];
+    internal static readonly string[] Previous;
+
+    static DimLineStyles()
+        => Previous = [.. All, .. RenumberedLayers.Select(static layer => layer.Name), .. _former];
 
     internal static void EnsureAll(Document doc)
     {

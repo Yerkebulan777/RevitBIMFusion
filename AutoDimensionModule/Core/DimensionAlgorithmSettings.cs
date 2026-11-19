@@ -69,11 +69,13 @@ internal sealed class DimensionAlgorithmSettings
 
     internal bool IsEnabled(DimStep step) => step switch
     {
-        DimStep.SmallRoom => LineSelectionEnabled,
+        DimStep.SmallRoom => RoomsEnabled || LineSelectionEnabled,
         DimStep.Dimensions => ReferenceDeduplicationEnabled,
         DimStep.Planning => PlanningEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
     };
+
+    internal bool IsExecutionOptionEnabled(DimStep step) => step == DimStep.SmallRoom ? LineSelectionEnabled : IsEnabled(step);
 
     internal void SetOptionalStageEnabled(DimStep step, bool enabled)
     {
@@ -101,10 +103,10 @@ internal sealed class DimensionAlgorithmSettings
         DimStep[] stages = [.. DimensionSettingsCatalog.Stages.Select(static stage => stage.Step)];
         static string FormatStageNumbers(IEnumerable<DimStep> steps) =>
             string.Join(",", steps.Select(DimensionSettingsCatalog.GetStageNumber).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "none";
-        return $"Settings: disabled {FormatStageNumbers(stages.Where(step => step == DimStep.SmallRoom ? !RoomsEnabled : !IsEnabled(step) || !IsGroupEnabled(step)))}; " +
+        return $"Settings: disabled {FormatStageNumbers(stages.Where(step => !IsEnabled(step) || !IsGroupEnabled(step)))}; " +
             $"debug {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
             $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}." +
-            (LineSelectionEnabled ? string.Empty : " Face duplicate selection in 09 disabled.");
+            $" Stage 09 room pairs and Id hand-off {(RoomsEnabled ? "on" : "off")}, face duplicate selection {(LineSelectionEnabled ? "on" : "off")}.";
     }
 
     public string HorizontalTypeName { get; set; } = string.Empty;

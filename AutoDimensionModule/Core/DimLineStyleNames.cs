@@ -18,4 +18,16 @@ public static partial class DimLineStyles
     public const string Planning = "13 DIM Placement";
     public const string Creation = "14 DIM Creation";
     public const string Text = "14 DIM Text";
+
+    internal static readonly (DimStep Step, string Name)[] RenumberedLayers =
+    [
+        (DimStep.SmallRoom, "09 DIM SmallRoom"),
+        (DimStep.SmallRoom, "10 DIM LineSelection"),
+        (DimStep.Extend, "11 DIM Extend"),
+        (DimStep.CrossMerge, "12 DIM CrossMerge"),
+        (DimStep.Dimensions, "13 DIM References"),
+        (DimStep.Planning, "14 DIM Placement"),
+        (DimStep.Creation, "15 DIM Text"),
+        (DimStep.Creation, "15 DIM Creation"),
+    ];
 }
