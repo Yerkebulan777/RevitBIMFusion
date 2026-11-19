@@ -43,7 +43,7 @@ public class StringHelperTests
         string section = StringHelper.PickProjectSectionValue([("раздел проект", new string('Р', 200))])!;
         string name = StringHelper.BuildSheetExportName(section, "АР-01", "План");
 
-        Assert.Equal(30, section.Length);
+        Assert.Equal(5, section.Length);
         Assert.Contains("АР-01", name);
     }
 

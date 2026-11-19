@@ -13,7 +13,7 @@ public static class StringHelper
 
 
     private const string ProjectSectionParameterName = "BI_штамп_раздел_проекта";
-    private const int MaxSectionLength = 30;
+    private const int MaxSectionLength = 5;
 
     /// <summary>
     /// Значение раздела проекта: сначала параметр с точным именем <see cref="ProjectSectionParameterName"/>, затем любой,
