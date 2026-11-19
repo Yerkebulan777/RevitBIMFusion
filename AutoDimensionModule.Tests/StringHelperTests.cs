@@ -24,6 +24,30 @@ public class StringHelperTests
     }
 
     [Fact]
+    public void PickProjectSectionValuePrefersExactParameterName() =>
+        Assert.Equal("АР", StringHelper.PickProjectSectionValue(
+            [("Annotation раздел проекта", "Описание"), ("BI_штамп_раздел_проекта", "АР")]));
+
+    [Fact]
+    public void PickProjectSectionValueIsStableRegardlessOfInputOrder()
+    {
+        (string, string?)[] parameters = [("Б раздел проект", "2"), ("А раздел проект", "1")];
+
+        Assert.Equal("1", StringHelper.PickProjectSectionValue(parameters));
+        Assert.Equal("1", StringHelper.PickProjectSectionValue(parameters.AsEnumerable().Reverse()));
+    }
+
+    [Fact]
+    public void LongSectionValueKeepsSheetNumberInExportName()
+    {
+        string section = StringHelper.PickProjectSectionValue([("раздел проект", new string('Р', 200))])!;
+        string name = StringHelper.BuildSheetExportName(section, "АР-01", "План");
+
+        Assert.Equal(30, section.Length);
+        Assert.Contains("АР-01", name);
+    }
+
+    [Fact]
     public void PickProjectSectionValueIgnoresCase() =>
         Assert.Equal("КР", StringHelper.PickProjectSectionValue([("РАЗДЕЛ ПРОЕКТА", "КР")]));
 

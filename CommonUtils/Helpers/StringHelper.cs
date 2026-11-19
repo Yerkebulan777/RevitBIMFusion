@@ -12,13 +12,23 @@ public static class StringHelper
         $"Лист-{sectionName}-{sheetNumber} - {sheetName}".GetSafeFileName();
 
 
-    /// <summary>Первое непустое значение параметра, в имени которого есть «раздел» и «проект»; иначе null.</summary>
+    private const string ProjectSectionParameterName = "BI_штамп_раздел_проекта";
+    private const int MaxSectionLength = 30;
+
+    /// <summary>
+    /// Значение раздела проекта: сначала параметр с точным именем <see cref="ProjectSectionParameterName"/>, затем любой,
+    /// в имени которого есть «раздел» и «проект» (по алфавиту имён — порядок не зависит от Revit). Берётся первое непустое,
+    /// длина ограничена <see cref="MaxSectionLength"/>, чтобы не вытеснять номер листа из имени. Иначе null.
+    /// </summary>
     public static string? PickProjectSectionValue(IEnumerable<(string Name, string? Value)> stringParameters) =>
         stringParameters
-            .Where(p => p.Name.Contains("раздел", StringComparison.OrdinalIgnoreCase)
-                     && p.Name.Contains("проект", StringComparison.OrdinalIgnoreCase)
-                     && !string.IsNullOrWhiteSpace(p.Value))
+            .Where(p => !string.IsNullOrWhiteSpace(p.Value)
+                     && p.Name.Contains("раздел", StringComparison.OrdinalIgnoreCase)
+                     && p.Name.Contains("проект", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(p => !p.Name.Equals(ProjectSectionParameterName, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .Select(p => p.Value!.Trim())
+            .Select(value => value.Length > MaxSectionLength ? value[..MaxSectionLength].TrimEnd() : value)
             .FirstOrDefault();
 
 
