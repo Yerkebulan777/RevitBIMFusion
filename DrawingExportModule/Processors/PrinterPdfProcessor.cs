@@ -134,7 +134,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        sheet.ExportName = StringHelper.BuildSheetExportName(sectionName, sheet.SheetNumber, sheet.SheetName);
+        sheet.ExportName = StringHelper.BuildSheetExportName(viewSheet.ResolveSection(sectionName), sheet.SheetNumber, sheet.SheetName);
 
         long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
         string tempFileName = $"sheet-{sheetId}.pdf";

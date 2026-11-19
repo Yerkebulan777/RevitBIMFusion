@@ -12,6 +12,16 @@ public static class StringHelper
         $"Лист-{sectionName}-{sheetNumber} - {sheetName}".GetSafeFileName();
 
 
+    /// <summary>Первое непустое значение параметра, в имени которого есть «раздел» и «проект»; иначе null.</summary>
+    public static string? PickProjectSectionValue(IEnumerable<(string Name, string? Value)> stringParameters) =>
+        stringParameters
+            .Where(p => p.Name.Contains("раздел", StringComparison.OrdinalIgnoreCase)
+                     && p.Name.Contains("проект", StringComparison.OrdinalIgnoreCase)
+                     && !string.IsNullOrWhiteSpace(p.Value))
+            .Select(p => p.Value!.Trim())
+            .FirstOrDefault();
+
+
     public static string TrimUserNameSuffix(this string fileName, string? userName)
     {
         if (!string.IsNullOrWhiteSpace(userName))

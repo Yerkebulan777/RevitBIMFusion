@@ -15,6 +15,27 @@ public class StringHelperTests
     }
 
     [Fact]
+    public void PickProjectSectionValueSkipsBlankDuplicate()
+    {
+        string? value = StringHelper.PickProjectSectionValue(
+            [("BI_штамп_раздел_проекта", " "), ("BI_штамп_раздел_проекта", " АР ")]);
+
+        Assert.Equal("АР", value);
+    }
+
+    [Fact]
+    public void PickProjectSectionValueIgnoresCase() =>
+        Assert.Equal("КР", StringHelper.PickProjectSectionValue([("РАЗДЕЛ ПРОЕКТА", "КР")]));
+
+    [Fact]
+    public void PickProjectSectionValueRequiresBothWords() =>
+        Assert.Null(StringHelper.PickProjectSectionValue([("Имя проекта", "X"), ("Раздел", "Y")]));
+
+    [Fact]
+    public void PickProjectSectionValueReturnsNullWhenNoneFilled() =>
+        Assert.Null(StringHelper.PickProjectSectionValue([("раздел проект", null)]));
+
+    [Fact]
     public void BuildSheetExportNameLimitsResultTo100Characters()
     {
         string name = StringHelper.BuildSheetExportName("ARC", "АР-01", $"{new string('ы', 200)} Конец");

@@ -5,6 +5,7 @@ using CommonUtils.Helpers;
 using DrawingExportModule.Core;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 using RevitUtils.Models;
 
 using Path = System.IO.Path;
@@ -81,7 +82,8 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
     {
         List<ElementId> sheetIds = [sheet.ElementId];
 
-        string sheetExportName = StringHelper.BuildSheetExportName(sectionName, sheet.SheetNumber, sheet.SheetName);
+        string section = doc.GetElement(sheet.ElementId) is ViewSheet viewSheet ? viewSheet.ResolveSection(sectionName) : sectionName;
+        string sheetExportName = StringHelper.BuildSheetExportName(section, sheet.SheetNumber, sheet.SheetName);
 
         string expectedFile = Path.Combine(exportDir, $"{sheetExportName}.dwg");
         // Папка уже очищена; нужно только когда два листа дают одно имя экспорта — второй перезаписывает первый.
