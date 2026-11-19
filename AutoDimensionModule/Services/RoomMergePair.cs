@@ -18,23 +18,6 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
         ? MidPerpOffset
         : Math.Max(Frame.PerpOffset, ItemPerpOffset);
 
-    public (double Perp, RoomLineCornerJoin.AxisSpan Span) GetLowerPriorityAxis()
-    {
-        int order = RoomMergePair.CompareSmallRoomPriority(Frame, Item);
-        bool frameLoses = order > 0;
-        if (frameLoses)
-        {
-            double framePerp = Frame.PerpOffset;
-            RoomLineCornerJoin.AxisSpan frameSpan = CreateSpanAtOffset(framePerp);
-            return (framePerp, frameSpan);
-        }
-
-        double itemPerp = ItemPerpOffset;
-        double flippedPerp = -itemPerp;
-        RoomLineCornerJoin.AxisSpan itemSpan = new(Frame.Direction, Item.ShiftNormal, AlongMin, AlongMax, flippedPerp);
-        return (itemPerp, itemSpan);
-    }
-
     public RoomLineCornerJoin.AxisSpan CreateSpanAtOffset(double perpOffset)
         => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
 
@@ -91,7 +74,7 @@ internal static class RoomMergePair
 
     internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
     {
-        double difference = SmallRoomScore(sibling) - SmallRoomScore(line);
+        double difference = sibling.Score!.Value.Total - line.Score!.Value.Total;
         int byScore = Math.Abs(difference) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(difference);
         if (byScore != 0)
         {
@@ -100,14 +83,6 @@ internal static class RoomMergePair
 
         return DimLine.CompareShiftDirection(line, sibling);
     }
-
-    internal static double SmallRoomScore(DimLine line)
-        => line.Score!.Value.Total + line.ShiftScore;
-
-    internal static RoomLineCornerJoin.AxisSpan GetPreferredInsideAxis(MergeFrame pair)
-        => pair.Item.HasOpposingShift(pair.Frame)
-            ? pair.GetLowerPriorityAxis().Span
-            : pair.CreateSpanAtOffset(pair.AxisPerp);
 
     internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) ChooseWallConstrainedAxis(
         MergeFrame pair,

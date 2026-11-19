@@ -19,6 +19,8 @@ internal sealed class DimLineContext(
 
     internal View View { get; } = view;
 
+    internal XYZ? BuildingCenter { get; init; }
+
     private IDimLineMeasurer Measurer { get; } = measurer;
 
     internal TraceIds TraceIds { get; } = traceIds;
@@ -98,7 +100,12 @@ internal sealed class DimLineContext(
     {
         double? ownWall = RoomMergePair.FindFarthestOwnWallGap(measured, Own);
         DimLineScore score = measured.Score!.Value with { OwnWall = ownWall };
-        return AddTextAndGapScores(measured with { OwnWall = ownWall, Score = score });
+        return AddTextAndGapScores(measured with
+        {
+            OwnWall = ownWall,
+            Score = score,
+            BuildingCenter = BuildingCenter ?? measured.BuildingCenter,
+        });
     }
 
     private DimLine AddTextAndGapScores(DimLine line)

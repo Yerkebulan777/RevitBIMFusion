@@ -25,6 +25,35 @@ public sealed class DuplicateLineGeometryTests
         Assert.Null(result[1].Removal);
     }
 
+    [Theory]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
+    public void RelatedLinesFromDifferentRoomsShareTheThreeMeterLimit(double offset, bool removed)
+    {
+        var first = Line(1, 1, 1000, 0, [0, 500], BoundaryWeight.Brickwork);
+        var second = Line(2, 2, 1000, offset, [0, 500], BoundaryWeight.Brickwork);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+
+        Assert.Equal(removed, result[0].Removal is not null);
+        Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void LargeRoomsBreakTheTieTowardTheirOwnCenter()
+    {
+        var first = Line(1, 5.01, 1000, 0, [0, 500]);
+        var second = Line(2, 5, 1000, 0, [0, 500]);
+        var room = new RoomRef(new ElementId(1), 120) { Center = new XYZ(0, -2, 0) };
+        first = first with { Line = first.Line with { Rooms = [room], BuildingCenter = new XYZ(0, 2, 0) } };
+        second = second with { Line = first.Line with { ShiftNormal = XYZ.BasisY.Negate() } };
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+
+        Assert.NotNull(result[0].Removal);
+        Assert.Null(result[1].Removal);
+    }
+
     [Fact]
     public void ShortLineFullyInsideLongLineStillPairs()
     {

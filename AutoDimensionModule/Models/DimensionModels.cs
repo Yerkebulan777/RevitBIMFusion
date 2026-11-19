@@ -14,6 +14,10 @@ internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFt
 
     // Центроид внешнего контура в плане; null — неизвестен (Rooms у разных помещений тогда без поправки на расстояние).
     public XYZ? Center { get; init; }
+
+    internal XYZ? CenterWithHoles { get; init; }
+
+    internal XYZ? DirectionCenter => CenterWithHoles ?? Center;
 }
 
 internal sealed record DimLine(
@@ -95,7 +99,30 @@ internal sealed record DimLine(
 
     internal bool PerpendicularOnly { get; init; }
 
-    internal int ShiftScore => ShiftDirectionScore(ShiftNormal.X, ShiftNormal.Y);
+    internal XYZ? BuildingCenter { get; init; }
+
+    internal int ShiftScore => ShiftDirectionScore(
+        FindLargestRoomWithCenter()?.DirectionCenter ?? BuildingCenter, ShiftNormal, PerpOffset);
+
+    internal RoomRef? FindLargestRoomWithCenter(RoomRef? largest = null)
+    {
+        foreach (RoomRef room in Rooms)
+        {
+            if (room.DirectionCenter is null || RoomIsoperimetricArea.Classify(UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq)) != RoomSize.Large)
+            {
+                continue;
+            }
+
+            if (largest is not RoomRef current || room.IsoperimetricAreaFtSq > current.IsoperimetricAreaFtSq
+                || (room.IsoperimetricAreaFtSq == current.IsoperimetricAreaFtSq
+                    && ElementIdHelper.GetRaw(room.Id) < ElementIdHelper.GetRaw(current.Id)))
+            {
+                largest = room;
+            }
+        }
+
+        return largest;
+    }
 
     internal IReadOnlyDictionary<long, string> Adopted { get; init; } = _emptyAdopted;
 
@@ -149,10 +176,20 @@ internal sealed record DimLine(
         => SegmentMergePredicate.ProjectInto(
             frame.Direction, frame.ShiftNormal, Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
+    internal DimLine ExtendToCover(DimLine other)
+    {
+        (double min, double max, _) = other.ProjectInto(this);
+        return this with { AlongMin = Math.Min(AlongMin, min), AlongMax = Math.Max(AlongMax, max) };
+    }
+
     // Face positions given from this line's start (mm), re-expressed along another direction (mm).
     internal double[] ProjectFacePositionsMm(double[] fromStartMm, XYZ axis)
-        => [.. fromStartMm.Select(mm => UnitManager.FootToMm(
-            ((Direction * (AlongMin + UnitManager.MmToFoot(mm))) + (ShiftNormal * PerpOffset)).DotProduct(axis)))];
+        => [.. fromStartMm.Select(mm => ProjectFacePositionMm(mm, axis))];
+
+    internal double ProjectFacePositionMm(double fromStartMm, XYZ axis)
+        => UnitManager.FootToMm(
+            (AlongMin + UnitManager.MmToFoot(fromStartMm)) * Direction.DotProduct(axis)
+            + PerpOffset * ShiftNormal.DotProduct(axis));
 
     internal bool HasOpposingShift(DimLine other) => ShiftNormal.DotProduct(other.ShiftNormal) < 0;
 
@@ -317,14 +354,14 @@ internal sealed record DimLine(
     internal static int CompareShiftDirection(DimLine line, DimLine sibling)
         => sibling.ShiftScore.CompareTo(line.ShiftScore);
 
-    internal static int CompareShiftDirection(XYZ line, XYZ sibling)
+    internal static int ShiftDirectionScore(XYZ? center, XYZ normal, double offset)
     {
-        return ShiftDirectionScore(sibling.X, sibling.Y).CompareTo(ShiftDirectionScore(line.X, line.Y));
-    }
+        if (center is null)
+        {
+            return 0;
+        }
 
-    internal static int ShiftDirectionScore(double x, double y)
-    {
-        double value = y - x;
+        double value = center.X * normal.X + center.Y * normal.Y - offset;
         return Math.Abs(value) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(value);
     }
 

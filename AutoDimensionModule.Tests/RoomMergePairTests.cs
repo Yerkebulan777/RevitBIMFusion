@@ -30,80 +30,25 @@ public sealed class RoomMergePairTests
     }
 
     [Fact]
-    public void PreferredInsideUsesLoserAxisWhenNormalsOppose()
+    public void NormalTowardCenterOnlyDecidesWithinScoreTolerance()
     {
-        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 0, normalY: 1);
-        DimLine second = Segment(2, along0: 0, along1: 1000, yMm: -1000, normalY: -1);
-        MergeFrame pair = MergeFrame.Create(first, second);
-        DimLine loser = RoomMergePair.CompareSmallRoomPriority(first, second) > 0 ? first : second;
+        DimLine inward = Segment(1, 0, 3000, normalY: -1) with { BuildingCenter = new XYZ(0, -2, 0) };
+        DimLine outward = Segment(2, 0, 3000, normalY: 1) with { BuildingCenter = inward.BuildingCenter };
 
-        RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.GetPreferredInsideAxis(pair);
-
-        Assert.Equal(loser.ShiftNormal.Y, preferred.ShiftNormal.Y, 6);
-        double loserPosition = loser.ShiftNormal.Y * loser.PerpOffset;
-        double preferredPosition = preferred.ShiftNormal.Y * preferred.PerpOffset;
-        Assert.Equal(loserPosition, preferredPosition, 6);
-    }
-
-    [Fact]
-    public void DirectionBonusCanOvercomeHigherBaseScore()
-    {
-        DimLine up = Segment(1, 0, 3000, normalY: 1);
-        DimLine down = Segment(2, 0, 3000, normalY: -1) with
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(inward, outward) < 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(inward, outward with
         {
-            Score = up.Score!.Value with { Gap = up.Score.Value.Gap + 1 },
-        };
-
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(up, down) < 0);
+            Score = inward.Score!.Value with { Gap = inward.Score.Value.Gap + 0.03 },
+        }) > 0);
     }
-    [Fact]
-    public void HigherBaseScoreCanOvercomeDirectionBonus()
-    {
-        DimLine up = Segment(1, 0, 3000, normalY: 1);
-        DimLine down = Segment(2, 0, 3000, normalY: -1) with
-        {
-            Score = up.Score!.Value with { Gap = up.Score.Value.Gap + 3 },
-        };
 
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(down, up) < 0);
-    }
     [Fact]
-    public void NearlyDiagonalOppositeNormalsDoNotChangeScore()
+    public void CenterOnAxisLeavesOppositeNormalsTied()
     {
-        DimLine first = Segment(1, 0, 3000) with { ShiftNormal = new XYZ(0.70710678, 0.70710679, 0) };
-        DimLine second = first with { ShiftNormal = new XYZ(-0.70710678, -0.70710679, 0) };
+        DimLine first = Segment(1, 0, 3000) with { BuildingCenter = XYZ.Zero };
+        DimLine second = first with { ShiftNormal = first.ShiftNormal.Negate() };
 
-        Assert.Equal(first.Score!.Value.Total, RoomMergePair.SmallRoomScore(first));
-        Assert.Equal(second.Score!.Value.Total, RoomMergePair.SmallRoomScore(second));
         Assert.Equal(0, DimLine.CompareShiftDirection(first, second));
-    }
-
-    [Fact]
-    public void DirectionsWithSameBonusAreTied()
-    {
-        DimLine up = Segment(1, 0, 3000);
-        DimLine diagonal = up with { ShiftNormal = new XYZ(-0.6, 0.8, 0) };
-
-        Assert.Equal(0, DimLine.CompareShiftDirection(up, diagonal));
-    }
-    [Fact]
-    public void ScoreTiePrefersShiftNormalUp()
-    {
-        DimLine down = Segment(1, 0, 3000, normalY: -1);
-        DimLine up = Segment(2, 0, 3000, normalY: 1);
-
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(down, up) > 0);
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(up, down) < 0);
-    }
-
-    [Fact]
-    public void ScoreTiePrefersShiftNormalLeft()
-    {
-        DimLine left = Segment(1, 0, 3000) with { Direction = XYZ.BasisY, ShiftNormal = new XYZ(-1, 0, 0) };
-        DimLine right = left with { TraceId = 2, ShiftNormal = new XYZ(1, 0, 0) };
-
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(left, right) < 0);
-        Assert.True(RoomMergePair.CompareSmallRoomPriority(right, left) > 0);
     }
 
     [Fact]
@@ -119,8 +64,8 @@ public sealed class RoomMergePairTests
     [Fact]
     public void TieBreakPrefersDirectionOverTraceId()
     {
-        DimLine downEarly = Segment(1, 0, 3000, normalY: -1);
-        DimLine upLate = Segment(9, 0, 3000, normalY: 1);
+        DimLine downEarly = Segment(1, 0, 3000, normalY: -1) with { BuildingCenter = new XYZ(0, 2, 0) };
+        DimLine upLate = Segment(9, 0, 3000, normalY: 1) with { BuildingCenter = downEarly.BuildingCenter };
 
         Assert.True(DimLine.CompareShiftDirection(downEarly, upLate) > 0);
         Assert.True(DimLine.CompareShiftDirection(upLate, downEarly) < 0);

@@ -75,6 +75,9 @@ internal static class DimensionReferenceSelection
         bool[] AdoptedFromDuplicate)
     {
         internal Face FaceOf((int SourceLine, int FaceIndex) item) => Inputs[item.SourceLine].Faces[item.FaceIndex];
+
+        internal double PositionOf((int SourceLine, int FaceIndex) item, XYZ axis)
+            => Inputs[item.SourceLine].Line.ProjectFacePositionMm(FaceOf(item).AlongMm, axis);
     }
 
     // Transfers all non-duplicate faces (including longitudinal walls) and element IDs/votes from removed duplicates to winners.
@@ -152,33 +155,36 @@ internal static class DimensionReferenceSelection
     {
         LineDecision[] lines = state.Lines;
         HashSet<string> held = [.. state.ActiveFaces[winner].Select(item => state.FaceOf(item).Key)];
-        double[] heldMm = lines[winner].Line.ProjectFacePositionsMm(
-            [.. state.ActiveFaces[winner].Select(item => state.FaceOf(item).AlongMm)],
-            lines[winner].Line.Direction);
+        DimLine winningLine = lines[winner].Line;
+        XYZ axis = winningLine.Direction;
+        double[] heldMm = [.. state.ActiveFaces[winner].Select(item => state.PositionOf(item, axis))];
         (int SourceLine, int FaceIndex)[] candidates = [.. state.ActiveFaces[loser].Where(item => !held.Contains(state.FaceOf(item).Key))];
-        double[] candidateMm = lines[loser].Line.ProjectFacePositionsMm(
-            [.. candidates.Select(item => state.FaceOf(item).AlongMm)],
-            lines[winner].Line.Direction);
         (int SourceLine, int FaceIndex)[] taken =
         [
-            .. candidates.Where((_, index) => !heldMm.Any(mm => FaceDuplicateRule.IsGeometric(mm - candidateMm[index]))),
+            .. candidates.Where(item =>
+            {
+                double position = state.PositionOf(item, axis);
+                return !heldMm.Any(mm => FaceDuplicateRule.IsGeometric(mm - position));
+            }),
         ];
 
         long[] donorIds = [.. lines[loser].Line.BoundaryRawIds, .. state.ActiveFaces[loser].Select(item => state.FaceOf(item).RawId)];
         DimLine updated = AdoptDuplicateIds(
-            lines[winner].Line,
+            winningLine,
             lines[loser].Line,
             donorIds.Distinct(),
             taken.Any(item => state.FaceOf(item).Host == WitnessHost.Along));
+
+        if (state.Inputs[winner].Line.Length < state.Inputs[loser].Line.Length)
+        {
+            updated = updated.ExtendToCover(lines[loser].Line);
+        }
 
         if (taken.Length > 0)
         {
             state.ActiveFaces[winner].AddRange(taken);
             state.Transferred[winner].AddRange(taken);
-            double[] takenAlongMm = lines[loser].Line.ProjectFacePositionsMm(
-                [.. taken.Select(item => state.FaceOf(item).AlongMm)],
-                updated.Direction);
-            updated = StretchToCover(updated, takenAlongMm);
+            updated = StretchToCover(updated, taken.Select(item => state.PositionOf(item, axis)));
             foreach ((int sourceLine, int faceIndex) in taken)
             {
                 _ = lines[winner].Miss.Remove(state.Inputs[sourceLine].Faces[faceIndex].RawId);
@@ -205,7 +211,7 @@ internal static class DimensionReferenceSelection
         foreach ((int SourceLine, int FaceIndex) item in state.ActiveFaces[loser])
         {
             Face face = state.FaceOf(item);
-            if (FindMatchingSupporter(loser, face, supporters, state) is int supporter)
+            if (FindMatchingSupporter(loser, item, supporters, state) is int supporter)
             {
                 bySupporter[supporter].Add(face.RawId);
                 _ = assignedIds.Add(face.RawId);
@@ -238,23 +244,20 @@ internal static class DimensionReferenceSelection
         }
     }
 
-    private static int? FindMatchingSupporter(int loser, Face face, int[] supporters, TransferState state)
+    private static int? FindMatchingSupporter(int loser, (int SourceLine, int FaceIndex) item, int[] supporters, TransferState state)
     {
-        DimLine loserLine = state.Lines[loser].Line;
-        double loserPosMm = loserLine.ProjectFacePositionsMm([face.AlongMm], loserLine.Direction)[0];
+        Face face = state.FaceOf(item);
+        XYZ axis = state.Lines[loser].Line.Direction;
+        double loserPosMm = state.PositionOf(item, axis);
         int? best = null;
         double bestDelta = double.MaxValue;
         bool bestSameHost = false;
         foreach (int supporter in supporters)
         {
-            DimLine supporterLine = state.Lines[supporter].Line;
-            double[] positions = supporterLine.ProjectFacePositionsMm(
-                [.. state.ActiveFaces[supporter].Select(item => state.FaceOf(item).AlongMm)],
-                loserLine.Direction);
-            for (int k = 0; k < state.ActiveFaces[supporter].Count; k++)
+            foreach (var supportedFace in state.ActiveFaces[supporter])
             {
-                Face candidate = state.FaceOf(state.ActiveFaces[supporter][k]);
-                double delta = Math.Abs(loserPosMm - positions[k]);
+                Face candidate = state.FaceOf(supportedFace);
+                double delta = Math.Abs(loserPosMm - state.PositionOf(supportedFace, axis));
                 bool sameHost = FaceDuplicateRule.IsSameHost(face.RawId, candidate.RawId, delta);
                 bool geometric = FaceDuplicateRule.IsGeometric(delta);
                 if (!sameHost && !geometric)
@@ -347,7 +350,11 @@ internal static class DimensionReferenceSelection
         int activeCount = selectDuplicates ? Math.Max(0, Math.Min(roomCount ?? inputs.Count, inputs.Count)) : inputs.Count;
         var candidates = new DuplicateLineFilter.Candidate[activeCount];
         var scores = new DimLineScore[inputs.Count];
-        var originalCandidates = new DuplicateLineFilter.Candidate[activeCount];
+        bool originalDiffers = !selectDuplicates || references.Take(activeCount).Any(static reference =>
+            !reference.Original.Faces.SequenceEqual(reference.Selected.Faces)
+            || !reference.Original.Ids.SequenceEqual(reference.Selected.Ids));
+        DuplicateLineFilter.Candidate[] originalCandidates = originalDiffers
+            ? new DuplicateLineFilter.Candidate[activeCount] : [];
         for (int i = 0; i < inputs.Count; i++)
         {
             Input input = inputs[i];
@@ -371,16 +378,19 @@ internal static class DimensionReferenceSelection
                 CrossingFaces = reference.CrossingFaces,
                 CornerFaces = reference.CornerFaces,
             };
-            Face[] original = DistinctFaces(input, reference.Original.Faces);
-            originalCandidates[i] = new DuplicateLineFilter.Candidate([.. reference.Original.Ids], [.. original.Select(static face => face.Key)], scores[i].Total, input.Line.TraceId, input.Line)
+            if (originalDiffers)
             {
-                FaceAlongMm = [.. original.Select(static face => face.AlongMm)],
-                FaceHostIds = [.. original.Select(static face => face.RawId)],
-            };
+                Face[] original = DistinctFaces(input, reference.Original.Faces);
+                originalCandidates[i] = new DuplicateLineFilter.Candidate([.. reference.Original.Ids], [.. original.Select(static face => face.Key)], scores[i].Total, input.Line.TraceId, input.Line)
+                {
+                    FaceAlongMm = [.. original.Select(static face => face.AlongMm)],
+                    FaceHostIds = [.. original.Select(static face => face.RawId)],
+                };
+            }
         }
 
         DuplicateLineFilter.CandidateDecision[]? decisions = selectDuplicates ? DuplicateLineFilter.SelectSurvivingLines(candidates, wallAxes) : null;
-        var diagnostics = DuplicateLineFilter.CountGeometricDuplicates(originalCandidates);
+        var diagnostics = originalDiffers ? DuplicateLineFilter.CountGeometricDuplicates(originalCandidates) : default;
         var result = new LineDecision[inputs.Count];
         for (int i = 0; i < inputs.Count; i++)
         {
@@ -391,11 +401,20 @@ internal static class DimensionReferenceSelection
             UpdateMissing(input.Faces, reference.Selected.Faces, reference.Dropped, miss, static face => face.RawId);
             AnnotatePartialMisses(input.Faces, reference, miss);
 
+            int duplicateCount = 0;
+            int[] partners = [];
+            if (i < activeCount)
+            {
+                (duplicateCount, partners) = originalDiffers
+                    ? (diagnostics.Counts![i], diagnostics.Partners![i])
+                    : (decisions![i].DuplicateCount, decisions[i].Partners);
+            }
+
             DimLine marked = input.Line with
             {
                 Score = scores[i],
-                DuplicateFaces = i < activeCount ? diagnostics.Counts[i] : 0,
-                DuplicateWith = i < activeCount ? [.. diagnostics.Partners[i].Select(index => inputs[index].Line.TraceId).OrderBy(static id => id)] : [],
+                DuplicateFaces = duplicateCount,
+                DuplicateWith = [.. partners.Select(index => inputs[index].Line.TraceId).OrderBy(static id => id)],
                 CrossingFaceReferences = references[i].CrossingFaces,
                 CornerFaceReferences = references[i].CornerFaces,
             };

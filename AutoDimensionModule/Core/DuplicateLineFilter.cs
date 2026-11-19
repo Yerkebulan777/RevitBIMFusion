@@ -70,13 +70,14 @@ internal static class DuplicateLineFilter
         var diagnostics = CountGeometricDuplicates(candidates);
         var removals = new Removal?[count];
         double[] scores = [.. candidates.Select(static candidate => candidate.Score)];
+        int[] shiftScores = [.. lines.Select(static line => line.ShiftScore)];
         int[] bands = OppositePass.GetScoreBands(scores, i =>
             [.. diagnostics.Partners[i].Where(partner => HaveSameFaces(candidates[i], candidates[partner])
-                || AreSimilarCandidates(candidates[i], candidates[partner]))]);
+                || HasSimilarGeometry(lines[i], lines[partner]))]);
         int ComparePriority(int first, int second)
         {
             int byScore = bands[first].CompareTo(bands[second]);
-            return byScore != 0 ? byScore : DimLine.CompareShiftDirection(lines[first], lines[second]);
+            return byScore != 0 ? byScore : shiftScores[second].CompareTo(shiftScores[first]);
         }
 
         int[] order = [.. Enumerable.Range(0, count).OrderBy(i => i, Comparer<int>.Create(ComparePriority))];
@@ -96,13 +97,18 @@ internal static class DuplicateLineFilter
                     continue;
                 }
 
-                bool same = HaveSameFaces(candidates[winner], candidates[partner]);
                 int priority = ComparePriority(winner, partner);
+                if (priority > 0)
+                {
+                    continue;
+                }
+
+                bool same = HaveSameFaces(candidates[winner], candidates[partner]);
                 if (same && priority == 0)
                 {
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
-                else if (priority < 0 && (same || (AreSimilarCandidates(candidates[winner], candidates[partner])
+                else if (priority < 0 && (same || (HasSimilarGeometry(lines[winner], lines[partner])
                     && CanAdoptTransferredFaces(heldFaces[winner], candidates[partner], wallAxes))))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
@@ -211,15 +217,11 @@ internal static class DuplicateLineFilter
 
     // Lines are related by a shared Id, a shared room, or both being RoomHole.
     private static bool AreRelated(Candidate first, Candidate second)
-        => new HashSet<long>(first.Ids).Overlaps(second.Ids) || SharesRoom(first.Line, second.Line)
-            || (first.Line.Weight == BoundaryWeight.RoomHole && second.Line.Weight == BoundaryWeight.RoomHole);
+        => (first.Line.Weight == BoundaryWeight.RoomHole && second.Line.Weight == BoundaryWeight.RoomHole)
+            || DimensionAnalysis.ShareRoom(first.Line, second.Line) || new HashSet<long>(first.Ids).Overlaps(second.Ids);
 
     private static HashSet<string> CollectUsableFaceKeys(IEnumerable<string> faces)
         => new(faces.Where(static face => face.Length > 0), StringComparer.Ordinal);
-
-    private static bool SharesRoom(DimLine first, DimLine second)
-        => new HashSet<long>(first.Rooms.Concat(first.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)))
-            .Overlaps(second.Rooms.Concat(second.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id)));
 
     private static bool HasSimilarGeometry(DimLine first, DimLine second)
     {
@@ -228,23 +230,15 @@ internal static class DuplicateLineFilter
             return false;
         }
 
-        (double alongMin, double alongMax, double perp) = second.ProjectInto(first);
+        (double alongMin, double alongMax, _) = second.ProjectInto(first);
         if (UnitManager.FootToMm(Math.Abs((first.AlongMax - first.AlongMin) - (alongMax - alongMin))) > DimensionThresholds.SimilarLineLengthMm + MmEpsilon)
         {
             return false;
         }
 
         double endLimitMm = DimensionThresholds.SimilarLineEndMm + MmEpsilon;
-        if (UnitManager.FootToMm(Math.Abs(first.AlongMin - alongMin)) > endLimitMm
-            || UnitManager.FootToMm(Math.Abs(first.AlongMax - alongMax)) > endLimitMm)
-        {
-            return false;
-        }
-
-        double overlap = Math.Min(first.AlongMax, alongMax) - Math.Max(first.AlongMin, alongMin);
-        double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(first, second));
-        return HasMinimumOverlap(overlap, first, second)
-            && UnitManager.FootToMm(Math.Abs(first.PerpOffset - perp)) <= maxPerpMm + MmEpsilon;
+        return UnitManager.FootToMm(Math.Abs(first.AlongMin - alongMin)) <= endLimitMm
+            && UnitManager.FootToMm(Math.Abs(first.AlongMax - alongMax)) <= endLimitMm;
     }
 
     private static void RemoveCoveredLines(
@@ -387,18 +381,22 @@ internal static class DuplicateLineFilter
     }
 
     private static bool HaveSameFaces(Candidate first, Candidate second)
-        => MatchFaces(first, second).Length == first.Faces.Length && first.Faces.Length == second.Faces.Length;
+        => first.Faces.Length == second.Faces.Length && MatchFaces(first, second).Length == first.Faces.Length;
 
     private static bool IsCandidatePair(Candidate first, Candidate second)
     {
-        if (!AreRelated(first, second) || !DimensionAnalysis.AreNeighboringChains(first.Line, second.Line))
+        if (!SegmentMergePredicate.AreParallel(first.Line.Direction, second.Line.Direction, DimensionAnalysis.ParallelSin))
         {
             return false;
         }
 
         var projected = second.Line.ProjectInto(first.Line);
         double overlap = Math.Min(first.Line.AlongMax, projected.AlongMax) - Math.Max(first.Line.AlongMin, projected.AlongMin);
-        return HasMinimumOverlap(overlap, first.Line, second.Line);
+        double perpMm = UnitManager.FootToMm(Math.Abs(first.Line.PerpOffset - projected.PerpOffset));
+        return perpMm <= DimensionThresholds.SmallRoomCollinearPerpMm + MmEpsilon
+            && UnitManager.FootToMm(overlap) > DimensionThresholds.CornerJoinMm
+            && HasMinimumOverlap(overlap, first.Line, second.Line)
+            && AreRelated(first, second);
     }
 
     // One-to-one matches in two passes: first host duplicates (same wall host Id within FaceHostMm),

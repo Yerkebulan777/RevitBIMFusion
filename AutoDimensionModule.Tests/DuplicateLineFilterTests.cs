@@ -7,7 +7,7 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DuplicateLineFilterTests
 {
-    private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+    private static readonly DimLine TestLine = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { BuildingCenter = new XYZ(0, 3, 0) };
 
     [Fact]
     public void CandidateRetainsFaceCenters()
@@ -34,8 +34,8 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Theory]
-    [InlineData(1500, true)]
-    [InlineData(1501, false)]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
     public void UnionCoverageRequiresEachSupporterToBeNearby(double gapMm, bool removed)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
@@ -198,7 +198,7 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void SimilarScoreTieWithUniqueFacesKeepsUpNormal()
+    public void SimilarScoreTieWithUniqueFacesKeepsNormalTowardCenter()
     {
         DimLine down = TestLine with { ShiftNormal = new XYZ(0, -1, 0) };
 
@@ -436,9 +436,9 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Theory]
-    [InlineData(1499, true)]
-    [InlineData(1500, true)]
-    [InlineData(1501, false)]
+    [InlineData(2999, true)]
+    [InlineData(3000, true)]
+    [InlineData(3001, false)]
     public void SimilarPerpBoundary(double gapMm, bool expected)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);

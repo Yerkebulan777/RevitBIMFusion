@@ -196,12 +196,19 @@ internal static class RoomBoundaryCollector
             }
         }
 
-        var roomRef = new RoomRef(
-            room.Id,
-            RoomIsoperimetricArea.Calculate(room.Area, room.Perimeter))
+        double areaFtSq = RoomIsoperimetricArea.Calculate(room.Area, room.Perimeter);
+        XYZ? center = loopBuffers.Count > 0 && loopBuffers[outerIndex].Polygon.Count >= 3
+            ? PlanarMath.Centroid(loopBuffers[outerIndex].Polygon) : null;
+        XYZ? centerWithHoles = center is not null && loopBuffers.Count > 1
+            && RoomIsoperimetricArea.Classify(UnitManager.FootSqToMeterSq(areaFtSq)) == RoomSize.Large
+            ? RoomOutline.CentroidWithHoles(center, bestArea, loopBuffers.Where((_, i) => i != outerIndex)
+                .Select(static loop => ((IReadOnlyList<XYZ>)loop.Polygon, loop.AbsArea)))
+            : null;
+        var roomRef = new RoomRef(room.Id, areaFtSq)
         {
             ShapeComplexity = RoomShapeComplexity.From([.. loopBuffers.Select(static loop => loop.Polygon)]),
-            Center = loopBuffers.Count > 0 && loopBuffers[outerIndex].Polygon.Count >= 3 ? PlanarMath.Centroid(loopBuffers[outerIndex].Polygon) : null,
+            Center = center,
+            CenterWithHoles = centerWithHoles,
         };
 
         List<List<XYZ>> polygonLoops = [.. loopBuffers.Select(static loop => loop.Polygon).Where(static polygon => polygon.Count >= 3)];

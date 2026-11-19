@@ -10,10 +10,10 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionReferenceSelectionTests
 {
     [Theory]
-    [InlineData(1500, 0, true)]
-    [InlineData(-1500, 0, true)]
-    [InlineData(1501, 0, false)]
-    [InlineData(-1501, 0, false)]
+    [InlineData(3000, 0, true)]
+    [InlineData(-3000, 0, true)]
+    [InlineData(3001, 0, false)]
+    [InlineData(-3001, 0, false)]
     [InlineData(0, 2000, true)]
     [InlineData(0, 2001, false)]
     [InlineData(0, 3699, false)]
@@ -50,8 +50,8 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Theory]
-    [InlineData(1500)]
-    [InlineData(1501)]
+    [InlineData(3000)]
+    [InlineData(3001)]
     public void CrossingMetadataNeverStripsAnotherLinesFaces(double gapMm)
     {
         double gap = RevitUtils.Helpers.UnitManager.MmToFoot(gapMm);
@@ -70,8 +70,8 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Empty(decisions[0].References.ExcludedFaces);
         Assert.Equal(2, decisions[0].References.Selected.Faces.Count);
-        // Neighbouring lines without a shared room (1500 mm) share one host face: a host duplicate; beyond that they are not neighbours.
-        Assert.Equal(gapMm == 1500 ? 1 : 0, decisions[0].Line.DuplicateFaces);
+        // Neighbouring lines within 3000 mm share one host face.
+        Assert.Equal(gapMm == 3000 ? 1 : 0, decisions[0].Line.DuplicateFaces);
     }
 
     [Fact]
@@ -302,6 +302,39 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
+    public void IdenticalFacesExtendTheShorterWinnerOnItsOwnAxis()
+    {
+        double Ft(double mm) => UnitManager.MmToFoot(mm);
+        var winner = new DimLine(XYZ.BasisX, XYZ.BasisY.Negate(), Ft(500), Ft(1500), Ft(-1000), [])
+        {
+            TraceId = 1,
+            Score = new DimLineScore(1, 0, 1000),
+        };
+        var loser = winner with
+        {
+            TraceId = 2,
+            AlongMin = 0,
+            AlongMax = Ft(2000),
+            PerpOffset = Ft(-500),
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(winner, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+            new(loser, [1, 2], [Candidate("a", 1, 500), Candidate("b", 2, 1500)]),
+        ];
+
+        DimLine kept = Assert.Single(DimensionReferenceSelection.SelectLinesAndReferences(inputs, 2, true).Rooms);
+
+        Assert.Equal(1, kept.TraceId);
+        Assert.Equal(Ft(-1000), kept.PerpOffset, 1e-9);
+        Assert.Equal(-1, kept.ShiftNormal.Y);
+        Assert.Equal(0, UnitManager.FootToWholeMm(kept.AlongMin));
+        Assert.Equal(2000, UnitManager.FootToWholeMm(kept.AlongMax));
+        Assert.Equal(["a", "b"], kept.ReferenceKeys);
+    }
+
+    [Fact]
     public void PerimeterDoesNotParticipateInStage10DuplicateSelectionWhileRoomsDeduplicate()
     {
         var loserRoom = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
@@ -354,9 +387,10 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Theory]
-    [InlineData(1900, 1915)]
-    [InlineData(1590, 1600)]
-    public void WinnerIsStretchedOnlyToCoverTakenFaceBeyondItsEnd(double faceMm, double expectedEndMm)
+    [InlineData(2050, 2065)]
+    [InlineData(1900, 2000)]
+    [InlineData(1590, 2000)]
+    public void WinnerCoversLongerDonorAndAnyTransferredFaceBeyondTheCombinedSpan(double faceMm, double expectedEndMm)
     {
         var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, RevitUtils.Helpers.UnitManager.MmToFoot(2000), 0, [])
         {

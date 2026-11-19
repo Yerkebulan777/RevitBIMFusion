@@ -150,11 +150,12 @@ public sealed class MergeInsideRoomTests
     [Theory]
     [InlineData(1, 2)]
     [InlineData(2, 1)]
-    public void OpposingEndMergeKeepsLoserAxis(int firstTrace, int secondTrace)
+    public void OpposingEndMergeKeepsWinnerAxis(int firstTrace, int secondTrace)
     {
         DimLine first = Segment(firstTrace, along0: 0, along1: 1000, yMm: 0, normalY: 1);
         DimLine second = Segment(secondTrace, along0: 0, along1: 1000, yMm: -1000, normalY: -1);
-        DimLine loser = RoomMergePair.CompareSmallRoomPriority(first, second) > 0 ? first : second;
+        first = first with { BuildingCenter = new XYZ(0, Mm(2000), 0) };
+        second = second with { BuildingCenter = first.BuildingCenter };
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeInsideRoom(
             [first, second],
@@ -163,10 +164,10 @@ public sealed class MergeInsideRoomTests
             DimensionThresholds.SmallRoomCollinearPerpMm,
             smallRoom: true));
 
-        double loserPosition = loser.ShiftNormal.Y * loser.PerpOffset;
+        double winnerPosition = first.ShiftNormal.Y * first.PerpOffset;
         double mergedPosition = merged.ShiftNormal.Y * merged.PerpOffset;
-        Assert.Equal(loser.ShiftNormal.Y, merged.ShiftNormal.Y, 6);
-        Assert.Equal(loserPosition, mergedPosition, 6);
+        Assert.Equal(first.ShiftNormal.Y, merged.ShiftNormal.Y, 6);
+        Assert.Equal(winnerPosition, mergedPosition, 6);
     }
 
     [Fact]
@@ -236,10 +237,10 @@ public sealed class MergeInsideRoomTests
     }
 
     [Fact]
-    public void OpposedInsideRoomMergeKeepsLoserNormal()
+    public void OpposedInsideRoomMergeKeepsNormalTowardCenter()
     {
-        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
-        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1);
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1) with { BuildingCenter = new XYZ(0, Mm(-500), 0) };
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1) with { BuildingCenter = first.BuildingCenter };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], GapWallsOnly(nearWall), 1000, 500, smallRoom: true);
@@ -252,8 +253,8 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void SmallRoomMergeScoresMergedLineWithItsWallGap()
     {
-        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
-        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1);
+        DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1) with { BuildingCenter = new XYZ(0, Mm(-500), 0) };
+        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1) with { BuildingCenter = first.BuildingCenter };
         PlanWallAxes.Axis farWall = new(new XYZ(0, Mm(-3000), 0), new XYZ(1, 0, 0), 77, 0, 5);
         DimLineContext context = GapWallsOnly(farWall);
 

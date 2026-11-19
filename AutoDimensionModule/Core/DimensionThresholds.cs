@@ -191,8 +191,6 @@ internal static class DimensionThresholds
 
     public static double MeanDensityWorstFacesPerMeter { get; set; } = 10.0;
 
-    public static double SmallRoomWinnerKeepIdsMaxAreaM2 { get; set; } = 7.0;
-
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;
 
     public static double DimensionLineOverhangMm { get; set; } = 150.0;

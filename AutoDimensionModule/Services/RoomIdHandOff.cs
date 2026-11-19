@@ -33,7 +33,7 @@ internal static class RoomIdHandOff
         for (int roomIndex = 0; roomIndex < result.Length; roomIndex++)
         {
             List<DimLine> roomLines = result[roomIndex];
-            bool small = RoomBoundaryFilter.MaxRoomAreaM2(roomLines) <= DimensionThresholds.SmallRoomWinnerKeepIdsMaxAreaM2;
+            bool small = RoomIsoperimetricArea.Classify(RoomBoundaryFilter.MaxRoomAreaM2(roomLines)) == RoomSize.Small;
             for (int lineIndex = 0; lineIndex < roomLines.Count; lineIndex++)
             {
                 var slot = new Slot(roomLines, lineIndex);

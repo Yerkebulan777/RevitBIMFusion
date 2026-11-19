@@ -200,6 +200,7 @@ internal static class DimensionChainRequests
             RoomIds = ReferenceLedger.CollectRoomIds(request.Source),
             Score = request.Source.Score,
             ShiftNormal = new LabelPoint(request.Source.ShiftNormal.X, request.Source.ShiftNormal.Y),
+            ShiftScore = request.Source.ShiftScore,
         };
     }
 

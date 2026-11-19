@@ -38,7 +38,7 @@ public sealed class MergeAxisWallTests
 
         DimLine first = Line(1, target, length: 9000);
         DimLine second = Line(2, -target, -1, length: 9000) with { AlongMin = Mm(9000), AlongMax = Mm(18000) };
-        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter(), walls)));
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds()) { BuildingCenter = new XYZ(0, Mm(10000), 0) }));
         Assert.Equal(expectedSign, merged.ShiftNormal.Y, 9);
     }
 
@@ -84,7 +84,8 @@ public sealed class MergeAxisWallTests
         DimLine first = Line(1, 0);
         DimLine second = Line(2, -1000, -1) with { AlongMin = Mm(1000), AlongMax = Mm(2000) };
 
-        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([first, second], Context(references, own: [Wall(ownWall, 1)]));
+        var context = new DimLineContext(new View(), references, [Wall(ownWall, 1)], [], new TraceIds()) { BuildingCenter = new XYZ(0, Mm(10000), 0) };
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([first, second], context);
         Assert.Equal(expectedCount, result.Count);
         if (expectedCount == 1)
         {

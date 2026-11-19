@@ -211,38 +211,19 @@ public static class PlanDimensionCoordinator
                     clearance = wallSets.ClearanceWalls;
                     var scoring = new DimLineContext(view, references, wallSets.WallAxes, thickWalls, traceIds)
                     {
+                        BuildingCenter = hosts.VisibleWallCenter,
                         ShiftObstacles = wallSets.ShiftObstacles,
                         GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectHostFrames),
                     };
-                    placementContext = new DimensionRunContext(session, run, scoring, faceTable);
+                    var dimensionContext = new DimensionRunContext(session, run, scoring, faceTable);
+                    placementContext = dimensionContext;
                     lines = DimensionRunProfile.MeasureDuration(
-                        "Room lines",
-                        () => RoomBoundaryPipeline.BuildBoundaryLines(view, hosts, algorithm, perimeterLines, scoring));
+                        "Room lines and duplicate selection",
+                        () => RoomBoundaryPipeline.BuildAndSelectLines(view, hosts, algorithm, perimeterLines, geometry, dimensionContext));
                     if (lines.IsEmpty)
                     {
                         noLines = true;
                         return false;
-                    }
-
-                    if (algorithm.LineSelectionEnabled || DimLineJournal.IsDebugEnabled(DimStep.DupRef))
-                    {
-                        RunLines selected = DimensionRunProfile.MeasureDuration(
-                            DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
-                            () => DuplicateLineSelection.Select(
-                                view,
-                                lines,
-                                geometry,
-                                hosts,
-                                run,
-                                faceTable,
-                                algorithm.LineSelectionEnabled,
-                                scoring));
-
-                        // Debug alone only records the stage; it must not change the run's scores.
-                        if (algorithm.LineSelectionEnabled)
-                        {
-                            lines = selected;
-                        }
                     }
 
                     lines = RoomBoundaryPipeline.MergeAcrossPlan(hosts, algorithm, lines, scoring);

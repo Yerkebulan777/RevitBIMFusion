@@ -29,12 +29,8 @@ internal static class DuplicateLineSelection
         bool filterEnabled,
         DimLineContext context)
     {
-        List<DimLine> rooms = input.Rooms;
-        List<DimLine> perimeter = input.Perimeter;
-        // Refresh Crowding and LineCrossings against the combined set entering stage 10; perimeter lines do not enter duplicate selection.
-        List<DimLine> scored = context.RefreshCrowding([.. rooms, .. perimeter]);
-        List<DimLine> scoredRooms = [.. scored.Take(rooms.Count)];
-        List<DimLine> scoredPerimeter = [.. scored.Skip(rooms.Count)];
+        List<DimLine> scoredRooms = input.Rooms;
+        List<DimLine> scoredPerimeter = input.Perimeter;
         LogInput(scoredRooms.Count, scoredPerimeter.Count, filterEnabled);
         DimensionReferenceSelection.Batch selection = Evaluate(
             view, scoredRooms, [], cache, hosts, run, faces, filterEnabled, context.Own);
@@ -234,7 +230,7 @@ internal static class DuplicateLineSelection
                 var projected = second.ProjectInto(first);
                 double perpMm = UnitManager.FootToMm(Math.Abs(first.PerpOffset - projected.PerpOffset));
                 double overlap = Math.Min(first.AlongMax, projected.AlongMax) - Math.Max(first.AlongMin, projected.AlongMin);
-                double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(first, second));
+                double maxPerpMm = DimensionThresholds.SmallRoomCollinearPerpMm;
                 if (perpMm > maxPerpMm + DuplicateLineFilter.MmEpsilon || overlap <= 0)
                 {
                     continue;

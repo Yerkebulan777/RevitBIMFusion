@@ -22,12 +22,29 @@ public sealed class SmallRoomFilterTests
     private const double BigIsoFtSq = 120;
 
     [Fact]
-    public void OppositePairKeepsWinnerOnLoserAxisWithAllIds()
+    public void HigherScoringShorterLineExtendsOnItsOwnAxisWithoutFlipping()
+    {
+        DimLine winner = Line(WinnerTrace, 1000, -1, 500, 3500, BoundaryWeight.Brickwork, [], SmallIsoFtSq)
+            with { Score = new DimLineScore(0.5, 0, 1000), BuildingCenter = new XYZ(0, Mm(2000), 0) };
+        DimLine loser = Line(LoserTrace, 0, 1, 0, 4000, BoundaryWeight.Brickwork, [], SmallIsoFtSq)
+            with { Score = new DimLineScore(0, 0, 1000), BuildingCenter = winner.BuildingCenter };
+
+        DimLine kept = Assert.Single(SmallRoom(winner, loser));
+
+        Assert.Equal(WinnerTrace, kept.TraceId);
+        Assert.Equal(-Mm(1000), kept.PerpOffset, 1e-9);
+        Assert.Equal(-1, kept.ShiftNormal.Y);
+        Assert.Equal(0, UnitManager.FootToWholeMm(kept.AlongMin));
+        Assert.Equal(4000, UnitManager.FootToWholeMm(kept.AlongMax));
+    }
+
+    [Fact]
+    public void OppositePairKeepsWinnerOnItsAxisWithAllIds()
     {
         DimLineJournal.Lines.Clear();
         DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
 
-        Assert.Equal(LoserTrace, winner.TraceId);
+        Assert.Equal(WinnerTrace, winner.TraceId);
         Assert.False(winner.PerpendicularOnly);
         Assert.Equal(-Mm(1000), winner.PerpOffset, 1e-9);
         Assert.NotNull(winner.Score);
@@ -39,11 +56,11 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void MidAreaWinnerKeepsParallelIdsOnLoserAxis()
+    public void SmallRoomNearFiveSquareMetresKeepsParallelIdsOnWinningAxis()
     {
         DimLine kept = Assert.Single(DropAt(MidIsoFtSq, winnerYMm: 1000));
 
-        Assert.Equal(LoserTrace, kept.TraceId);
+        Assert.Equal(WinnerTrace, kept.TraceId);
         Assert.Equal(-Mm(1000), kept.PerpOffset, 1e-9);
         Assert.False(kept.PerpendicularOnly);
         Assert.Contains(WinnerHost, Ids(kept));
@@ -479,7 +496,7 @@ public sealed class SmallRoomFilterTests
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: -4000, along1: 0, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq, directionX: -1);
         DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: -1, along0: 500, along1: 4600, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
 
-        Assert.Equal(LoserTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
+        Assert.Equal(WinnerTrace, Assert.Single(SmallRoom(loser, winner)).TraceId);
     }
 
     [Fact]

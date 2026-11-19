@@ -32,10 +32,11 @@ internal sealed class PlanHostSnapshot : IDisposable
     private readonly Solid[]?[] _solids;
     private readonly List<GeometryElement> _owned = [];
 
-    private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view)
+    private PlanHostSnapshot(IReadOnlyList<Host> hosts, double cutElevation, PlanXyIndex index, View view, XYZ? visibleWallCenter)
     {
         Hosts = hosts;
         CutElevation = cutElevation;
+        VisibleWallCenter = visibleWallCenter;
         _index = index;
         _view = view;
         _footprints = new LabelQuad[hosts.Count][];
@@ -45,6 +46,8 @@ internal sealed class PlanHostSnapshot : IDisposable
     internal IReadOnlyList<Host> Hosts { get; }
 
     internal double CutElevation { get; }
+
+    internal XYZ? VisibleWallCenter { get; }
 
     public void Dispose()
     {
@@ -58,12 +61,30 @@ internal sealed class PlanHostSnapshot : IDisposable
     {
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
         var hosts = new List<Host>();
+        double minWallX = double.PositiveInfinity;
+        double minWallY = double.PositiveInfinity;
+        double maxWallX = double.NegativeInfinity;
+        double maxWallY = double.NegativeInfinity;
         foreach (Element element in ViewHelper.CollectInView(view, HostCategories))
         {
             BoundingBoxXYZ? viewBox = element.get_BoundingBox(view);
-            if (viewBox is null || (!includeThinWalls && element is Wall thin && BoundaryWeightResolver.IsThinWall(thin)))
+            if (viewBox is null)
             {
                 continue;
+            }
+
+            XYZ min = viewBox.Min;
+            XYZ max = viewBox.Max;
+            if (element is Wall wall)
+            {
+                minWallX = Math.Min(minWallX, min.X);
+                minWallY = Math.Min(minWallY, min.Y);
+                maxWallX = Math.Max(maxWallX, max.X);
+                maxWallY = Math.Max(maxWallY, max.Y);
+                if (!includeThinWalls && BoundaryWeightResolver.IsThinWall(wall))
+                {
+                    continue;
+                }
             }
 
             Curve? locationCurve = (element.Location as LocationCurve)?.Curve;
@@ -74,7 +95,7 @@ internal sealed class PlanHostSnapshot : IDisposable
                 FamilyInstance column => CollectColumnAxes(column, locationCurve, shortCurveTolerance, cutElevation),
                 _ => [],
             };
-            Outline section = PlanOutline.CreateFromBounds(viewBox.Min.X, viewBox.Min.Y, viewBox.Max.X, viewBox.Max.Y, cutElevation);
+            Outline section = PlanOutline.CreateFromBounds(min.X, min.Y, max.X, max.Y, cutElevation);
             hosts.Add(new Host(
                 element.Id,
                 viewBox,
@@ -98,7 +119,9 @@ internal sealed class PlanHostSnapshot : IDisposable
                     section.MaximumPoint.Y));
         }
 
-        var snapshot = new PlanHostSnapshot(hosts, cutElevation, index, view);
+        XYZ? visibleWallCenter = double.IsPositiveInfinity(minWallX)
+            ? null : new XYZ((minWallX + maxWallX) / 2, (minWallY + maxWallY) / 2, cutElevation);
+        var snapshot = new PlanHostSnapshot(hosts, cutElevation, index, view, visibleWallCenter);
         for (int i = 0; i < hosts.Count; i++)
         {
             snapshot._footprints[i] ??= snapshot.GetHostFootprints(i);

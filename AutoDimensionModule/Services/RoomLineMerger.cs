@@ -418,7 +418,7 @@ internal static class RoomLineMerger
         return prepared;
     }
 
-    // Opposing parents: the side with the larger mean of gap share and crowding wins (crowding only when neighbours are given); equal means fall back to the shift direction.
+    // Opposing parents use gap and crowding first, then the direction toward the building center.
     internal static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context, IReadOnlyList<DimLine>? neighbours = null)
     {
         RoomLineCornerJoin.AxisSpan baseAxis = pair.CreateSpanAtOffset(perpOffset);
@@ -434,10 +434,9 @@ internal static class RoomLineMerger
             return reverseMean > forwardMean ? baseAxis.Reversed : baseAxis;
         }
 
-        return DimLine.ShiftDirectionScore(baseAxis.Reversed.ShiftNormal.X, baseAxis.Reversed.ShiftNormal.Y)
-            > DimLine.ShiftDirectionScore(baseAxis.ShiftNormal.X, baseAxis.ShiftNormal.Y)
-            ? baseAxis.Reversed
-            : baseAxis;
+        XYZ? center = right.FindLargestRoomWithCenter(left.FindLargestRoomWithCenter())?.DirectionCenter ?? context.BuildingCenter;
+        return DimLine.ShiftDirectionScore(center, baseAxis.ShiftNormal, baseAxis.PerpOffset) < 0
+            ? baseAxis.Reversed : baseAxis;
     }
 
     // Log tail of a merge: parent and result shift normals; for opposing parents also the mean (gap, rectangle depth) in mm of both sides.
@@ -1179,13 +1178,32 @@ internal static class RoomLineMerger
             return null;
         }
 
-        bool distinctAxes = Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance;
-        if (smallRoom && RoomMergePair.CompareSmallRoomPriority(pair.Frame, pair.Item) == 0 && (distinctAxes || pair.AlongOverlap > 0))
+        if (smallRoom)
         {
-            return null;
+            int priority = RoomMergePair.CompareSmallRoomPriority(pair.Frame, pair.Item);
+            bool distinctAxes = Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance;
+            if (priority == 0 && (distinctAxes || pair.AlongOverlap > 0))
+            {
+                return null;
+            }
+
+            if (priority > 0)
+            {
+                (double min, double max, double perp) = pair.Frame.ProjectInto(pair.Item);
+                pair = new MergeFrame(pair.Item, pair.Frame, min, max, perp);
+            }
+
+            RoomLineCornerJoin.AxisSpan winnerAxis = pair.CreateSpanAtOffset(pair.Frame.PerpOffset);
+            if (RoomMergePair.GetAxisRejectionReason(pair, winnerAxis, walls, context.Own) is not null)
+            {
+                return null;
+            }
+
+            DimLine merged = WithPerimeterWallAxes(BuildMergedLine(pair, winnerAxis, preserveAxis: true), walls);
+            return context.RecalculateScore(context.WithWallAxisGap(merged));
         }
 
-        RoomLineCornerJoin.AxisSpan preferred = RoomMergePair.GetPreferredInsideAxis(pair);
+        RoomLineCornerJoin.AxisSpan preferred = pair.CreateSpanAtOffset(pair.AxisPerp);
         (RoomLineCornerJoin.AxisSpan? walled, _, _) = RoomMergePair.ChooseWallConstrainedAxis(
             pair, preferred, walls, context.Own, allowShift: true);
         if (walled is not RoomLineCornerJoin.AxisSpan chosen)
@@ -1195,9 +1213,7 @@ internal static class RoomLineMerger
 
         RoomLineCornerJoin.AxisSpan axis = chosen.ShiftNormal.DotProduct(preferred.ShiftNormal) < 0 ? chosen.Reversed : chosen;
 
-        DimLine merged = WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
-        // Gap only, no ResolveBoundarySources: the merged line keeps its sticky weight (Docs/AutoDimension-Model.md); a new line has no gap measured yet.
-        return smallRoom ? context.RecalculateScore(context.WithWallAxisGap(merged)) : merged;
+        return WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
     }
 
     internal static DimLine WithPerimeterWallAxes(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -1206,20 +1222,22 @@ internal static class RoomLineMerger
         return line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
     }
 
-    internal static DimLine BuildMergedLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan target)
+    internal static DimLine BuildMergedLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, bool preserveAxis = false)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
-        XYZ direction = VectorHelper.MeanDirection(frame.Direction, item.Direction);
-        XYZ shiftNormal = VectorHelper.ShiftToward(direction, target.ShiftNormal);
-        (double alongMin, double alongMax, double perp) = SegmentMergePredicate.ProjectInto(
-            direction,
-            shiftNormal,
-            target.Direction,
-            target.ShiftNormal,
-            target.AlongMin,
-            target.AlongMax,
-            target.PerpOffset);
+        XYZ direction = preserveAxis ? target.Direction : VectorHelper.MeanDirection(frame.Direction, item.Direction);
+        XYZ shiftNormal = preserveAxis ? target.ShiftNormal : VectorHelper.ShiftToward(direction, target.ShiftNormal);
+        (double alongMin, double alongMax, double perp) = preserveAxis
+            ? (target.AlongMin, target.AlongMax, target.PerpOffset)
+            : SegmentMergePredicate.ProjectInto(
+                direction,
+                shiftNormal,
+                target.Direction,
+                target.ShiftNormal,
+                target.AlongMin,
+                target.AlongMax,
+                target.PerpOffset);
         DimLine[] lines = [frame, item];
         Dictionary<long, BoundaryWeightVote> votes = DimLine.UnionVotes(lines);
         (BoundaryWeight weight, long hostId, string why) = BoundaryWeightExtensions.ElectLineWeight(votes, frame.HostId)
@@ -1236,6 +1254,7 @@ internal static class RoomLineMerger
             Weight = weight,
             HostId = hostId,
             WeightWhy = why,
+            BuildingCenter = frame.BuildingCenter ?? item.BuildingCenter,
             ElementWeights = votes,
             EnteredRooms = DimLine.UnionEnteredRooms(frame, item),
             RoomlessSpans = [.. frame.RetainedRoomlessSpans(), .. item.RetainedRoomlessSpans()],

@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 
@@ -7,24 +6,41 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    /// <summary>Room and perimeter lines through the room stages (04–09), scored.</summary>
-    public static RunLines BuildBoundaryLines(
-        ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, IReadOnlyList<DimLine> perimeterLines, DimLineContext context)
+    /// <summary>Builds and scores the room lines, then uses the final stage 09 Ids for stage 10.</summary>
+    public static RunLines BuildAndSelectLines(
+        ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, List<DimLine> perimeterLines,
+        PlanLineDimensioner.GeometryCache geometry, DimensionRunContext context)
     {
+        DimLineContext scoring = context.Scoring;
+        RunLines collected;
         if (!settings.RoomsEnabled)
         {
-            RoomBoundaryCollector.PrepareRoomGeometry(view, hosts, context);
+            RoomBoundaryCollector.PrepareRoomGeometry(view, hosts, scoring);
+            collected = new RunLines([], Score(perimeterLines, scoring));
         }
-
-        RunLines collected = settings.RoomsEnabled
-            ? DimensionRunProfile.MeasureDuration(
+        else
+        {
+            collected = DimensionRunProfile.MeasureDuration(
                 "Room bounds",
                 () => RoomBoundaryCollector.CollectBoundaryLines(
                     RoomBoundaryCollector.GetRoomsOnLevel(view), view, hosts,
-                    [.. settings.GetStepsInGroup(StageGroup.Room)], [.. perimeterLines], context))
-            : new RunLines([], [.. perimeterLines]);
+                    [.. settings.GetStepsInGroup(StageGroup.Room)], perimeterLines, scoring));
+        }
 
-        return new RunLines(Score(collected.Rooms, context), Score(collected.Perimeter, context));
+        bool filter = settings.LineSelectionEnabled;
+        if (collected.IsEmpty || (!filter && !DimLineJournal.IsDebugEnabled(DimStep.DupRef)))
+        {
+            return collected;
+        }
+
+        RunLines input = settings.RoomsEnabled
+            ? collected
+            : collected with { Perimeter = scoring.RefreshCrowding(collected.Perimeter) };
+        RunLines selected = DimensionRunProfile.MeasureDuration(
+            DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
+            () => DuplicateLineSelection.Select(view, input, geometry, hosts, context.Run, context.Faces, filter, scoring));
+
+        return filter ? selected : collected;
     }
 
     /// <summary>Plan stages after duplicate selection (Extend on room lines, then CrossMerge), then Id attachment; returns scored lines.</summary>
