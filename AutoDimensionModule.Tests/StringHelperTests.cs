@@ -24,9 +24,9 @@ public class StringHelperTests
     }
 
     [Fact]
-    public void PickProjectSectionValuePrefersExactParameterName() =>
+    public void PickProjectSectionValuePrefersStampParameter() =>
         Assert.Equal("АР", StringHelper.PickProjectSectionValue(
-            [("Annotation раздел проекта", "Описание"), ("BI_штамп_раздел_проекта", "АР")]));
+            [("Annotation раздел проекта", "Описание"), ("BI_ШТАМП_раздел_проекта", "АР")]));
 
     [Fact]
     public void PickProjectSectionValueIsStableRegardlessOfInputOrder()
