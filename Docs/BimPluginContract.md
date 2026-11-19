@@ -23,7 +23,7 @@
 | Поле             | Тип     | Обяз. | Описание                                                                                               |
 | ---------------- | ------- | :---: | ------------------------------------------------------------------------------------------------------ |
 | `commandId`      | int     |  нет  | Идентификатор корреляции для оркестратора; воркер не читает                                            |
-| `commandText`    | string  |  да   | Команда: `PDF`, `DWG`, `NWC`, `IFC`, `DATA`, `RESAVE`, `AUTODIM` (регистр не важен)                    |
+| `commandText`    | string  |  да   | Команда: `PDF`, `DWG`, `NWC`, `IFC`, `DATA`, `VRPACK`, `RESAVE`, `AUTODIM` (регистр не важен)          |
 | `filePath`       | string  |  да   | Абсолютный путь к исходному `.rvt`                                                                     |
 | `resultFilePath` | string  |  да   | Целевой абсолютный путь для записи ResultFile                                                          |
 | `options`        | element |  нет  | Для AUTODIM: outputDirectory, replaceForeignDimensions и largestViewOnly; остальные команды игнорируют |
@@ -96,6 +96,7 @@ Add-in не копирует и не сохраняет RVT: модель отк
 | Команда                                | Назначение                                    | Особенности                                                                             |
 | -------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `PDF` / `DWG` / `NWC` / `IFC` / `DATA` | Экспорт формата                               | Fresh skip ≤ 30 дней; `DATA` `outputFiles` = `.md`                                      |
+| `VRPACK`                               | Экспорт 3D-вида в FBX для VR-движков          | Fresh skip ≤ 30 дней; папка `10_VRPACK`; `outputFiles` = `.fbx`                         |
 | `RESAVE`                               | Audit/detach + сжатие по `filePath`           | Без fresh-skip; `Compact`, `MaximumBackups = 25`, `SaveAsCentral` если workshared       |
 | `AUTODIM`                              | Диагностический прогон всех подходящих планов | Без сохранения RVT и fresh-skip; логи/отчёт, строгий полный Apply; [контракт](#autodim) |
 

@@ -42,12 +42,14 @@ public static class AppServices
 
         var dataProcessor = new DataExportProcessor(LoggerFactory.CreateLogger<DataExportProcessor>());
 
+        var vrpackProcessor = new VrpackExportProcessor(LoggerFactory.CreateLogger<VrpackExportProcessor>(), nwcViewService);
+
         var dwgProcessor = new DwgExportProcessor(LoggerFactory.CreateLogger<DwgExportProcessor>(), sheetExportService);
 
         var pdfProcessor = new PrinterPdfProcessor(LoggerFactory.CreateLogger<PrinterPdfProcessor>(), sheetExportService, paperSizeManager);
 
 
-        IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor];
+        IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor, vrpackProcessor];
 
         var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
         _exportCoordinator = exportCoordinator;
@@ -63,6 +65,7 @@ public static class AppServices
             new ExportWorkerCommand(ExportType.Nwc, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
             new ExportWorkerCommand(ExportType.Ifc, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
             new ExportWorkerCommand(ExportType.Data, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
+            new ExportWorkerCommand(ExportType.Vrpack, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
             new ResaveWorkerCommand(documentResaver),
             new AutoDimensionWorkerCommand(LoggerFactory.CreateLogger<AutoDimensionWorkerCommand>()),
         ];

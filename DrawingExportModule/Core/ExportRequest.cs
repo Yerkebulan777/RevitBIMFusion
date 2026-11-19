@@ -61,6 +61,7 @@ public sealed record ExportRequest
         ExportType.Nwc => [".nwc"],
         ExportType.Ifc => [".ifc"],
         ExportType.Data => [".md", DataFopExtension],
+        ExportType.Vrpack => [".fbx"],
         _ => [],
     };
 

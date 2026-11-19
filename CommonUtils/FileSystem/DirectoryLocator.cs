@@ -18,6 +18,7 @@ public static class DirectoryLocator
         ["NWC"] = "05_NWC",
         ["IFC"] = "07_IFC",
         ["DATA"] = "08_DATA",
+        ["VRPACK"] = "10_VRPACK",
     };
 
     public static bool TryGetExportFolderName(string? commandText, out string folderName)

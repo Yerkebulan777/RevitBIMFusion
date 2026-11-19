@@ -15,5 +15,6 @@ public enum ExportType
     Dwg,
     Nwc,
     Data,
-    Ifc
+    Ifc,
+    Vrpack
 }
