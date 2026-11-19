@@ -14,13 +14,19 @@ public static partial class DimLineStyles
 
     private static readonly string[] _former =
     [
+        "09 DIM SmallRoom",
+        "10 DIM LineSelection",
+        "11 DIM Extend",
+        "12 DIM CrossMerge",
+        "13 DIM References",
+        "14 DIM Placement",
+        "15 DIM Text",
         "14 DIM SharedMerge",
         "14 DIM ShortMerge",
         "15 DIM Placement",
         "16 DIM Text",
         "16 DIM Creation",
         "17 DIM Analysis",
-        "13 DIM Placement",
         "14 DIM References",
         "15 DIM Creation",
         Creation,
@@ -31,12 +37,10 @@ public static partial class DimLineStyles
         "08 DIM Extend",
         "10 DIM CrossMerge",
         "11 DIM LineSelection",
-        "12 DIM References",
         "13 DIM Text",
         "14 DIM Analysis",
         "16 DIM Lines",
         "13 DIM Lines",
-        "14 DIM Text",
         "15 DIM Analysis",
         "03 DIM Finish",
         "04 DIM Weight",
@@ -58,7 +62,6 @@ public static partial class DimLineStyles
         "12 DIM Winner",
         "13 DIM DupRef",
         "15 DIM ExtendAfterMerge",
-        "10 DIM Extend",
         "10 DIM Winner",
         "11 DIM DupRef",
         "04 DIM Gap",
@@ -99,7 +102,6 @@ public static partial class DimLineStyles
         "10 DIM LongMerge",
         "12 DIM LineSelection",
         "10 DIM SmallRoom",
-        "11 DIM CrossMerge",
     ];
 
     internal static readonly string[] Previous = [.. All, .. _former];
@@ -166,7 +168,6 @@ public static partial class DimLineStyles
             Offset => new Color(230, 120, 0),
             Faces => new Color(80, 70, 170),
             Extend => new Color(140, 40, 190),
-            DupRef => new Color(40, 90, 140),
             Planning => new Color(100, 70, 200),
             References => new Color(150, 80, 20),
             CrossMerge => new Color(190, 0, 120),

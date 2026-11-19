@@ -118,7 +118,6 @@ internal static class RoomBoundaryCollector
 
         (List<DimLine> finalRooms, List<DimLine> finalPerimeter) =
             RoomBoundaryFilter.RefreshCrossPlanCrowding(state.Result, handedPerimeter, context);
-        DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, finalRooms, finalPerimeter);
         return new RunLines(finalRooms, finalPerimeter);
     }
 

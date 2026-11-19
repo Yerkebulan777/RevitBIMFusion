@@ -6,10 +6,10 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DimensionStepRowTests
 {
-    /// <summary>CrossMerge, DupRef и Planning заблокированы: всегда включены, отладка и показ не сбрасываются.</summary>
+    /// <summary>Переключатель выполнения не сбрасывает отладку и показ в строке.</summary>
     [Theory]
     [InlineData("CrossMerge")]
-    [InlineData("DupRef")]
+    [InlineData("SmallRoom")]
     [InlineData("Dimensions")]
     [InlineData("Planning")]
     public void LockedStageKeepsDebugAndVisibility(string name)
@@ -32,8 +32,8 @@ public sealed class DimensionStepRowTests
     [Fact]
     public void UiNumbersFollowExecutionOrderAndKeepStepKeys()
     {
-        DimStep[] steps = [DimStep.DupRef, DimStep.Dimensions, DimStep.Planning, DimStep.Creation];
-        Assert.Equal(new[] { "10", "13", "14", "15" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
+        DimStep[] steps = [DimStep.SmallRoom, DimStep.Dimensions, DimStep.Planning, DimStep.Creation];
+        Assert.Equal(new[] { "09", "12", "13", "14" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
         Assert.Equal(12, (int)DimStep.Dimensions);
     }
 
@@ -70,9 +70,9 @@ public sealed class DimensionStepRowTests
     }
 
     [Fact]
-    public void DuplicateStageExplainsFullyDuplicatedLinesAndAllowsVisibilityWithDebug()
+    public void CombinedStageExplainsFilteringAndAllowsVisibilityWithDebug()
     {
-        var row = new StepRow(DimStep.DupRef, string.Empty);
+        var row = new StepRow(DimStep.SmallRoom, string.Empty);
 
         Assert.False(row.CanShow);
         row.DebugEnabled = true;
@@ -80,8 +80,8 @@ public sealed class DimensionStepRowTests
         Assert.False(row.Shown);
         row.Shown = true;
         Assert.True(row.Shown);
-        Assert.Contains("все размерные грани", row.DebugTip);
-        Assert.Contains("все размерные грани", row.ShownTip);
+        Assert.Contains("передачу Id", row.DebugTip);
+        Assert.Contains("оставшиеся линии", row.ShownTip);
         Assert.Contains("причины удаления", row.DebugTip);
         Assert.Contains("При равном приоритете обе линии остаются", row.Description);
         Assert.Contains("Отбор работает без отладки", row.Description);

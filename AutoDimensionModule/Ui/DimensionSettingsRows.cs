@@ -29,14 +29,14 @@ public sealed class StepRow : INotifyPropertyChanged
     public string DebugTip => Step switch
     {
         _ when DimensionSettingsCatalog.GetStage(Step).JournalOnly => "Режим отладки этапа: писать подробный лог. Диагностические линии не рисуются",
-        DimStep.DupRef => "Режим отладки этапа: рисовать линии, у которых все размерные грани повторяются у других линий, включая удаляемые, и писать причины удаления. Отбор работает и без отладки",
+        DimStep.SmallRoom => "Записывать пары, передачу Id и причины удаления дублей. Снимок показывает результат отбора.",
         _ => "Режим отладки этапа: рисовать диагностические линии и писать подробный лог независимо от видимости",
     };
 
     public string ShownTip => Step switch
     {
         _ when DimensionSettingsCatalog.GetStage(Step).JournalOnly => "Недоступно: этап пишет только журнал, диагностические линии не рисуются",
-        DimStep.DupRef => "Показывать линии, у которых все размерные грани повторяются у других линий, включая удалённые",
+        DimStep.SmallRoom => "Показывать оставшиеся линии после пар, передачи Id и отбора дублей",
         DimStep.Dimensions => "Показывать оставшиеся линии после отбора граней и склейки",
         DimStep.Planning => "Показывать изменённые линии после подбора положения для текста",
         DimStep.Creation => "Показывать голубые рамки текста в фактических позициях после применения раскладки",
@@ -47,7 +47,9 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public bool CanToggleExecution => DimensionSettingsCatalog.GetStage(Step).Optional;
 
-    public string ExecutionTip => CanToggleExecution ? "Выполнять этап" : "Выполнение управляется группой этапов";
+    public string ExecutionTip => Step == DimStep.SmallRoom
+        ? "Отбирать дубли по граням. Пары, торцы и передача Id выполняются вместе с группой «Помещение»."
+        : CanToggleExecution ? "Выполнять этап" : "Выполнение управляется группой этапов";
 
     public bool CanShow => _visibility.CanShow;
 

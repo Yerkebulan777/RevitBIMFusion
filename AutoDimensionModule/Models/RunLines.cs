@@ -1,6 +1,6 @@
 namespace AutoDimensionModule.Models;
 
-/// <summary>The room lines and the perimeter lines of a run: one value through stages 04-15, so no stage can take them in swapped order.</summary>
+/// <summary>The room lines and the perimeter lines of a run: one value through stages 04-14, so no stage can take them in swapped order.</summary>
 internal sealed record RunLines(List<DimLine> Rooms, List<DimLine> Perimeter)
 {
     internal bool IsEmpty => Rooms.Count == 0 && Perimeter.Count == 0;

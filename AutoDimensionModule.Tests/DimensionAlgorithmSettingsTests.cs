@@ -17,7 +17,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     }
 
     [Fact]
-    public void DisabledStagesClearDependentFlagsOnLoadAndSave()
+    public void DisabledCrossMergeClearsDebugWhileLineSelectionKeepsTheMergedStageDebug()
     {
         string path = Path.Combine(_temp.Create(), "disabled.xml");
         File.WriteAllText(path, """
@@ -31,20 +31,20 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
             """);
 
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(path);
-        Assert.False(settings.IsEnabled(DimStep.DupRef));
-        Assert.All(settings.DebugEnabled.Values, Assert.False);
-        Assert.All(settings.Shown.Values, Assert.False);
+        Assert.False(settings.IsEnabled(DimStep.SmallRoom));
+        Assert.True(settings.DebugEnabled[DimStep.SmallRoom]);
+        Assert.True(settings.Shown[DimStep.SmallRoom]);
         settings.DebugEnabled[DimStep.CrossMerge] = true;
         settings.Shown[DimStep.CrossMerge] = true;
         Assert.True(settings.TrySave(path));
         Assert.False(settings.DebugEnabled[DimStep.CrossMerge]);
         string saved = File.ReadAllText(path);
         Assert.Contains("<DupRef Enabled=\"false\"", saved);
-        Assert.All(DimensionAlgorithmSettings.Load(path).DebugEnabled.Values, Assert.False);
+        Assert.True(DimensionAlgorithmSettings.Load(path).DebugEnabled[DimStep.SmallRoom]);
         settings.LineSelectionEnabled = true;
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings enabled = DimensionAlgorithmSettings.Load(path);
-        Assert.True(enabled.IsEnabled(DimStep.DupRef));
+        Assert.True(enabled.IsEnabled(DimStep.SmallRoom));
         Assert.DoesNotContain("<DupRef", File.ReadAllText(path));
     }
 
@@ -117,7 +117,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Creation] = true;
         settings.PlanningEnabled = true;
 
-        Assert.Equal("Settings: disabled 12; debug 13,15; visible 15.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 11; debug 12,14; visible 14.", settings.DescribeSettings());
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.SetOptionalStageEnabled(DimStep.Dimensions, false);
         Assert.False(settings.IsEnabled(DimStep.Dimensions));
         Assert.False(settings.ReferenceDeduplicationEnabled);
-        Assert.Contains("disabled 13", settings.DescribeSettings());
+        Assert.Contains("disabled 12", settings.DescribeSettings());
 
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
@@ -142,8 +142,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         loaded.DebugEnabled[DimStep.Dimensions] = true;
         loaded.Shown[DimStep.Dimensions] = true;
         Assert.True(loaded.IsEnabled(DimStep.Dimensions));
-        Assert.Contains("debug 13", loaded.DescribeSettings());
-        Assert.Contains("visible 13", loaded.DescribeSettings());
+        Assert.Contains("debug 12", loaded.DescribeSettings());
+        Assert.Contains("visible 12", loaded.DescribeSettings());
         Assert.True(loaded.TrySave(path));
 
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
@@ -177,6 +177,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     [Theory]
     [InlineData("Winner", "DupRef")]
     [InlineData("DupRef", "Winner")]
+    [InlineData("SmallRoom", "DupRef")]
+    [InlineData("DupRef", "SmallRoom")]
     public void LegacyDebugAndShownMergeRegardlessOfElementOrder(string enabled, string disabled)
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
@@ -190,14 +192,13 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
-        Assert.True(loaded.DebugEnabled[DimStep.DupRef]);
-        Assert.True(loaded.Shown[DimStep.DupRef]);
-        Assert.DoesNotContain(loaded.Steps, static state => state.Step == DimStep.DupRef);
+        Assert.True(loaded.DebugEnabled[DimStep.SmallRoom]);
+        Assert.True(loaded.Shown[DimStep.SmallRoom]);
         Assert.True(loaded.TrySave(path));
         Assert.DoesNotContain("Winner", File.ReadAllText(path));
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
-        Assert.True(reloaded.DebugEnabled[DimStep.DupRef]);
-        Assert.True(reloaded.Shown[DimStep.DupRef]);
+        Assert.True(reloaded.DebugEnabled[DimStep.SmallRoom]);
+        Assert.True(reloaded.Shown[DimStep.SmallRoom]);
     }
 
     [Fact]
@@ -507,7 +508,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     [Theory]
     [InlineData("CrossMerge")]
     [InlineData("Extend")]
-    [InlineData("DupRef")]
+    [InlineData("SmallRoom")]
     [InlineData("Dimensions")]
     [InlineData("Planning")]
     public void OptionalStageCanBeReenabledWithoutResettingOtherSettings(string name)
@@ -682,7 +683,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     [Theory]
     [InlineData((int)DimStep.Faces, false)]
     [InlineData((int)DimStep.Creation, true)]
-    [InlineData((int)DimStep.DupRef, true)]
+    [InlineData((int)DimStep.SmallRoom, true)]
     public void StageVisibilityHonorsJournalOnlyWithDebug(int stageNumber, bool expectedShown)
     {
         string path = Path.Combine(_temp.Create(), "AutoDimensionAlgorithm.xml");
@@ -731,14 +732,14 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     [Fact]
     public void LayerShownTreatsNullAsAllVisibleAndMissingKeyAsHidden()
     {
-        Assert.True(DimensionAlgorithmSettings.IsLayerShown(null, DimStep.DupRef));
+        Assert.True(DimensionAlgorithmSettings.IsLayerShown(null, DimStep.SmallRoom));
 
-        var shown = new Dictionary<DimStep, bool> { [DimStep.DupRef] = true };
-        Assert.True(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.DupRef));
+        var shown = new Dictionary<DimStep, bool> { [DimStep.SmallRoom] = true };
+        Assert.True(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.SmallRoom));
         Assert.False(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.Weight));
 
-        shown[DimStep.DupRef] = false;
-        Assert.False(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.DupRef));
+        shown[DimStep.SmallRoom] = false;
+        Assert.False(DimensionAlgorithmSettings.IsLayerShown(shown, DimStep.SmallRoom));
     }
 
     [Fact]
@@ -771,7 +772,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimStep[] expected = [DimStep.Faces, DimStep.CornerJoin, DimStep.Weight, DimStep.Offset, DimStep.RoomMerge, DimStep.SmallRoom, DimStep.Extend, DimStep.CrossMerge];
         Assert.Equal(expected, loaded.Steps.Select(static state => state.Step));
-        Assert.DoesNotContain(loaded.Steps, static state => state.Step == DimStep.DupRef);
         Assert.Equal(12.5, loaded.Values[nameof(DimensionThresholds.PerimeterOffsetMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterGridCellMm)], loaded.Values[nameof(DimensionThresholds.PerimeterGridCellMm)]);
         Assert.Equal(defaults.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)], loaded.Values[nameof(DimensionThresholds.PerimeterFacadeMaxWythes)]);
@@ -890,7 +890,6 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
 
         Assert.Equal(DimensionAlgorithmSettings.CreateDefault().Steps.Select(static state => state.Step), loaded.Steps.Select(static state => state.Step));
-        Assert.DoesNotContain(loaded.Steps, static state => state.Step == DimStep.DupRef);
     }
 
     [Fact]

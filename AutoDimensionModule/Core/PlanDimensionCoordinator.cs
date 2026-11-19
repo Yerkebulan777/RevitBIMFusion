@@ -233,7 +233,7 @@ public static class PlanDimensionCoordinator
                         return false;
                     }
 
-                    // Merged lines are new, so their references are prepared again; removal already ran in stage 10.
+                    // Merged lines are new, so their references are prepared again; removal already ran in stage 09.
                     lines = DimensionRunProfile.MeasureDuration(
                         "Reference faces",
                         () => DuplicateLineSelection.PrepareReferences(view, lines, geometry, hosts, run, faceTable));

@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-/// <summary>Stage 10 (<see cref="DimStep.DupRef"/>): reference faces per line and whole-line duplicate removal.</summary>
+/// <summary>Stage 09 (<see cref="DimStep.SmallRoom"/>): reference faces per line and whole-line duplicate removal.</summary>
 internal static class DuplicateLineSelection
 {
     private sealed record CollectedReferences(
@@ -18,7 +18,7 @@ internal static class DuplicateLineSelection
         FaceTable Faces,
         DimLineContext Context);
 
-    /// <summary>Prepares references, removes duplicate room lines when <paramref name="filterEnabled"/>, recalculates winners, logs and takes the stage snapshot.</summary>
+    /// <summary>Prepares references, removes duplicate room lines, recalculates winners and takes the stage snapshot.</summary>
     internal static RunLines Select(
         View view,
         RunLines input,
@@ -26,37 +26,33 @@ internal static class DuplicateLineSelection
         PlanHostSnapshot hosts,
         PlanViewRun run,
         FaceTable faces,
-        bool filterEnabled,
         DimLineContext context)
     {
         List<DimLine> scoredRooms = input.Rooms;
         List<DimLine> scoredPerimeter = input.Perimeter;
-        LogInput(scoredRooms.Count, scoredPerimeter.Count, filterEnabled);
+        LogInput(scoredRooms.Count, scoredPerimeter.Count);
         DimensionReferenceSelection.Batch selection = Evaluate(
-            view, scoredRooms, [], cache, hosts, run, faces, filterEnabled, context.Own);
+            view, scoredRooms, [], cache, hosts, run, faces, filterEnabled: true, context.Own);
         DimLine[] lines = [.. selection.Lines.Select(static item => item.Line)];
-        if (filterEnabled)
-        {
-            (lines, scoredPerimeter) = RescoreWinnersAndCrowding(lines, scoredPerimeter, new RescoreInput(selection.Lines, faces, context));
-        }
+        (lines, scoredPerimeter) = RescoreWinnersAndCrowding(lines, scoredPerimeter, new RescoreInput(selection.Lines, faces, context));
 
         for (int i = 0; i < lines.Length; i++)
         {
             DimensionReferenceSelection.LineDecision decision = selection.Lines[i];
             if (decision.References.ExcludedFaces.Length > 0)
             {
-                DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + lines[i].TraceId + " crossing: excluded face candidates " + decision.References.ExcludedFaces.Length);
+                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + lines[i].TraceId + " crossing: excluded face candidates " + decision.References.ExcludedFaces.Length);
             }
 
-            LogDecision(lines, i, decision, filterEnabled);
+            LogDecision(lines, i, decision);
         }
 
-        LogUnpairedHoles(lines, selection.Lines, faces, filterEnabled);
+        LogUnpairedHoles(lines, selection.Lines, faces);
 
         List<DimLine> survivingRooms = [.. Enumerable.Range(0, lines.Length)
-            .Where(i => !filterEnabled || selection.Lines[i].Removal is null)
+            .Where(i => selection.Lines[i].Removal is null)
             .Select(i => lines[i])];
-        DimLineJournal.CaptureSnapshot(DimLineStyles.DupRef, survivingRooms, scoredPerimeter);
+        DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, survivingRooms, scoredPerimeter);
         return new RunLines(survivingRooms, scoredPerimeter);
     }
 
@@ -100,7 +96,7 @@ internal static class DuplicateLineSelection
         return (lines, [.. refreshed.Skip(survivingIndices.Count)]);
     }
 
-    /// <summary>Fills <paramref name="faces"/> for lines created after stage 10 (merged lines); removes and logs nothing.</summary>
+    /// <summary>Fills <paramref name="faces"/> for lines created after stage 09 (merged lines); removes and logs nothing.</summary>
     internal static RunLines PrepareReferences(
         View view,
         RunLines input,
@@ -182,26 +178,25 @@ internal static class DuplicateLineSelection
         return collected;
     }
 
-    // Lines removed before stage 10 never reach its selection; their ids are in the previous stage's snapshot.
-    private static void LogInput(int roomCount, int perimeterCount, bool filterEnabled)
+    // Lines removed by the room pair pass do not reach face selection.
+    private static void LogInput(int roomCount, int perimeterCount)
     {
-        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.SmallRoom))
         {
             return;
         }
 
-        DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
-            "input rooms " + roomCount + ", perimeter " + perimeterCount + " (excluded), filter " + (filterEnabled ? "on" : "off"));
+        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom,
+            "duplicate selection input rooms " + roomCount + ", perimeter " + perimeterCount + " (excluded)");
     }
 
     // Parallel RoomHole lines within the neighbour distance that did not become partners: short overlap, or the faces differ.
     private static void LogUnpairedHoles(
         IReadOnlyList<DimLine> inputLines,
         DimensionReferenceSelection.LineDecision[] decisions,
-        FaceTable faces,
-        bool filterEnabled)
+        FaceTable faces)
     {
-        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.SmallRoom))
         {
             return;
         }
@@ -209,7 +204,7 @@ internal static class DuplicateLineSelection
         List<(DimLine Line, IReadOnlyList<int> Partners)> holes = [];
         for (int i = 0; i < inputLines.Count; i++)
         {
-            if (inputLines[i].Weight == BoundaryWeight.RoomHole && (!filterEnabled || decisions[i].Removal is null))
+            if (inputLines[i].Weight == BoundaryWeight.RoomHole && decisions[i].Removal is null)
             {
                 holes.Add((inputLines[i], decisions[i].Line.DuplicateWith));
             }
@@ -239,7 +234,7 @@ internal static class DuplicateLineSelection
                 string reason = !DuplicateLineFilter.HasMinimumOverlap(overlap, first, second)
                     ? "overlap " + DimLineScore.FormatValue(UnitManager.FootToMm(overlap)) + "<" + DimLineScore.FormatValue(DuplicateLineFilter.MinOverlapMm(first, second))
                     : "faces differ " + DescribeFaces(faces, first, first.Direction) + " | " + DescribeFaces(faces, second, first.Direction);
-                DimLineJournal.LogStageMessage(DimLineStyles.DupRef,
+                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom,
                     "#" + first.TraceId + " #" + second.TraceId + " holes not paired: perp " + DimLineScore.FormatValue(perpMm) + ", " + reason);
             }
         }
@@ -255,16 +250,16 @@ internal static class DuplicateLineSelection
         return text.Length > 0 ? text : "-";
     }
 
-    // One row per notable line, so it can be followed through stage 10: removed with the reason and winners, or kept without any references.
-    private static void LogDecision(DimLine[] lines, int index, DimensionReferenceSelection.LineDecision decision, bool filterEnabled)
+    // One row per notable line, so it can be followed through stage 09: removed with the reason and winners, or kept without any references.
+    private static void LogDecision(DimLine[] lines, int index, DimensionReferenceSelection.LineDecision decision)
     {
-        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.DupRef))
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.SmallRoom))
         {
             return;
         }
 
         DimLine line = lines[index];
-        bool removed = filterEnabled && decision.Removal is not null;
+        bool removed = decision.Removal is not null;
         // Kept lines with references are visible in the snapshot dup rows; per-face miss codes are ubiquitous and stay out of the log.
         bool referenceless = decision.References.Selected.Faces.Count == 0 && decision.TransferredFaces.Count == 0;
         if (!removed && !referenceless)
@@ -282,6 +277,6 @@ internal static class DuplicateLineSelection
         string winners = removed
             ? " by " + string.Join(" ", decision.Removal!.Value.CoveringLines.Select(other => "#" + lines[other].TraceId))
             : " no references";
-        DimLineJournal.LogStageMessage(DimLineStyles.DupRef, "#" + line.TraceId + " " + state + " " + total + miss + winners);
+        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + " " + state + " " + total + miss + winners);
     }
 }

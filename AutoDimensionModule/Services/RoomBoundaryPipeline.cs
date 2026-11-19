@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    /// <summary>Builds and scores the room lines, then uses the final stage 09 Ids for stage 10.</summary>
+    /// <summary>Builds and scores room lines, then uses the final room Ids for duplicate selection in stage 09.</summary>
     public static RunLines BuildAndSelectLines(
         ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, List<DimLine> perimeterLines,
         PlanLineDimensioner.GeometryCache geometry, DimensionRunContext context)
@@ -27,20 +27,23 @@ internal static class RoomBoundaryPipeline
                     [.. settings.GetStepsInGroup(StageGroup.Room)], perimeterLines, scoring));
         }
 
-        bool filter = settings.LineSelectionEnabled;
-        if (collected.IsEmpty || (!filter && !DimLineJournal.IsDebugEnabled(DimStep.DupRef)))
+        if (collected.IsEmpty)
         {
+            return collected;
+        }
+
+        if (!settings.LineSelectionEnabled)
+        {
+            DimLineJournal.CaptureSnapshot(DimLineStyles.SmallRoom, collected.Rooms, collected.Perimeter);
             return collected;
         }
 
         RunLines input = settings.RoomsEnabled
             ? collected
             : collected with { Perimeter = scoring.RefreshCrowding(collected.Perimeter) };
-        RunLines selected = DimensionRunProfile.MeasureDuration(
-            DimensionSettingsCatalog.GetStage(DimStep.DupRef).Title,
-            () => DuplicateLineSelection.Select(view, input, geometry, hosts, context.Run, context.Faces, filter, scoring));
-
-        return filter ? selected : collected;
+        return DimensionRunProfile.MeasureDuration(
+            DimensionSettingsCatalog.GetStage(DimStep.SmallRoom).Title,
+            () => DuplicateLineSelection.Select(view, input, geometry, hosts, context.Run, context.Faces, scoring));
     }
 
     /// <summary>Plan stages after duplicate selection (Extend on room lines, then CrossMerge), then Id attachment; returns scored lines.</summary>
@@ -77,7 +80,7 @@ internal static class RoomBoundaryPipeline
         return new RunLines(Score(roomLines, context), Score(perimeter, context));
     }
 
-    // Attach re-filters the ids of perpendicular-only lines, but EnsureScored keeps their Score. ResolveBoundarySources has already filtered them, so the expected count is 0; a nonzero count means stage 13 reads stale scores.
+    // Attach re-filters the ids of perpendicular-only lines, but EnsureScored keeps their Score. ResolveBoundarySources has already filtered them, so the expected count is 0; a nonzero count means stage 12 reads stale scores.
     private static void LogBoundIdsChangedByAttach(IReadOnlyList<DimLine> before, IReadOnlyList<DimLine> after)
     {
         int changed = 0;

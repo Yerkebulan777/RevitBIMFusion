@@ -85,7 +85,7 @@ internal sealed class DimLineContext(
     internal DimLine RecalculateScore(DimLine line)
         => CompleteMeasuredScore(Measurer.MeasureAndScoreLine(line));
 
-    /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. Stage 10 winners resolve boundary sources first; retained sources of stages 13-15 do not.</summary>
+    /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. Stage 09 winners resolve boundary sources first. Stages 12-14 use the retained sources.</summary>
     internal DimLine ScoreWithKnownFaces(DimLine line, IReadOnlyList<DimLineMeasurement.Face> faces, bool resolveBoundarySources)
     {
         DimLine prepared = resolveBoundarySources ? ResolveBoundarySources(line) : line;

@@ -69,7 +69,7 @@ internal sealed class DimensionAlgorithmSettings
 
     internal bool IsEnabled(DimStep step) => step switch
     {
-        DimStep.DupRef => LineSelectionEnabled,
+        DimStep.SmallRoom => LineSelectionEnabled,
         DimStep.Dimensions => ReferenceDeduplicationEnabled,
         DimStep.Planning => PlanningEnabled,
         _ => Steps.All(state => state.Step != step || state.Enabled),
@@ -82,7 +82,7 @@ internal sealed class DimensionAlgorithmSettings
             case DimStep.CrossMerge or DimStep.Extend:
                 Steps = Steps.Select(state => state.Step == step ? state with { Enabled = enabled } : state).ToList().AsReadOnly();
                 break;
-            case DimStep.DupRef:
+            case DimStep.SmallRoom:
                 LineSelectionEnabled = enabled;
                 break;
             case DimStep.Dimensions:
@@ -101,9 +101,10 @@ internal sealed class DimensionAlgorithmSettings
         DimStep[] stages = [.. DimensionSettingsCatalog.Stages.Select(static stage => stage.Step)];
         static string FormatStageNumbers(IEnumerable<DimStep> steps) =>
             string.Join(",", steps.Select(DimensionSettingsCatalog.GetStageNumber).OrderBy(static number => number, StringComparer.Ordinal)) is { Length: > 0 } text ? text : "none";
-        return $"Settings: disabled {FormatStageNumbers(stages.Where(step => !IsEnabled(step) || !IsGroupEnabled(step)))}; " +
+        return $"Settings: disabled {FormatStageNumbers(stages.Where(step => step == DimStep.SmallRoom ? !RoomsEnabled : !IsEnabled(step) || !IsGroupEnabled(step)))}; " +
             $"debug {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
-            $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}.";
+            $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}." +
+            (LineSelectionEnabled ? string.Empty : " Face duplicate selection in 09 disabled.");
     }
 
     public string HorizontalTypeName { get; set; } = string.Empty;
@@ -220,7 +221,7 @@ internal sealed class DimensionAlgorithmSettings
             settings.RoomsEnabled = IsXmlFlagEnabled(groups, "Rooms");
             settings.DimensionsEnabled = IsXmlFlagEnabled(groups, "Dimensions");
         }
-        settings.LineSelectionEnabled = root.Element(nameof(DimStep.DupRef)) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
+        settings.LineSelectionEnabled = root.Element(LineSelectionElement) is not { } selection || IsXmlFlagEnabled(selection, "Enabled");
         settings.ReferenceDeduplicationEnabled = root.Element("DeduplicateReferences") is not { } deduplication || IsXmlFlagEnabled(deduplication, "Enabled");
         if (root.Element(PlanningElement) is { } planning)
         {
@@ -282,7 +283,7 @@ internal sealed class DimensionAlgorithmSettings
         }
         if (!LineSelectionEnabled)
         {
-            root.Add(new XElement(nameof(DimStep.DupRef), new XAttribute("Enabled", false)));
+            root.Add(new XElement(LineSelectionElement, new XAttribute("Enabled", false)));
         }
         if (!ReferenceDeduplicationEnabled)
         {
@@ -344,7 +345,7 @@ internal sealed class DimensionAlgorithmSettings
     {
         foreach (DimStep step in DebugEnabled.Keys.ToArray())
         {
-            DebugEnabled[step] &= IsEnabled(step);
+            DebugEnabled[step] &= step == DimStep.SmallRoom || IsEnabled(step);
         }
 
         foreach (DimStep step in Shown.Keys.ToArray())
@@ -363,9 +364,9 @@ internal sealed class DimensionAlgorithmSettings
             {
                 name = nameof(DimStep.Creation);
             }
-            if (name == "Winner")
+            if (name is "Winner" or LineSelectionElement)
             {
-                name = nameof(DimStep.DupRef);
+                name = nameof(DimStep.SmallRoom);
             }
             if (name == "ShortMerge" || name == "SharedMerge")
             {
@@ -374,7 +375,7 @@ internal sealed class DimensionAlgorithmSettings
             if (Enum.TryParse(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
             {
                 settings.DebugEnabled[step] = IsXmlFlagEnabled(element)
-                    || ((step == DimStep.DupRef || step == DimStep.Creation) && settings.DebugEnabled[step]);
+                    || ((step == DimStep.SmallRoom || step == DimStep.Creation) && settings.DebugEnabled[step]);
                 // Прежняя отладка 14 «Общие грани и размеры» включала и журнал создания размеров.
                 if (step == DimStep.Dimensions && settings.DebugEnabled[step])
                 {
@@ -398,9 +399,9 @@ internal sealed class DimensionAlgorithmSettings
             {
                 raw = nameof(DimStep.Creation);
             }
-            if (raw == "Winner")
+            if (raw is "Winner" or LineSelectionElement)
             {
-                raw = nameof(DimStep.DupRef);
+                raw = nameof(DimStep.SmallRoom);
             }
             if (raw == "ShortMerge" || raw == "14 DIM ShortMerge" || raw == "SharedMerge" || raw == "14 DIM SharedMerge")
             {
@@ -409,12 +410,13 @@ internal sealed class DimensionAlgorithmSettings
             if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
             {
                 settings.Shown[step] = IsXmlFlagEnabled(layer)
-                    || ((step == DimStep.DupRef || step == DimStep.Creation) && settings.Shown[step]);
+                    || ((step == DimStep.SmallRoom || step == DimStep.Creation) && settings.Shown[step]);
             }
         }
     }
 
     private const string PlanningElement = "Planning";
+    private const string LineSelectionElement = "DupRef";
 
     private static bool IsXmlFlagEnabled(XElement element, string attribute = "Value")
         => !string.Equals((string?)element.Attribute(attribute), "false", StringComparison.OrdinalIgnoreCase);

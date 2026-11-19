@@ -2,7 +2,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Core;
 
-// Stage 13 decisions after the ledger has split the chains into pieces: which pieces are dropped, which are split off as new lines, and whether the audit forces a rollback.
+// Stage 12 decisions after the ledger has split the chains into pieces: which pieces are dropped, which are split off as new lines, and whether the audit forces a rollback.
 internal static partial class ReferenceLedger
 {
     internal sealed record KeptPiece(LedgerPiece Piece, DimLine Source);
