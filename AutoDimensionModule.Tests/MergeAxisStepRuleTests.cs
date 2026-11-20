@@ -15,8 +15,9 @@ public sealed class MergeAxisStepRuleTests
     [InlineData(12000, -1600, 0)] // A long dimension line 1100 mm ahead of the 500 mm midpoint: the clear parent axis wins over the ceiling score.
     // A line shorter than MergeFrontLineMinLengthMm is no obstacle: it only lowers Crowding, so the score path keeps the step shift 550 mm short of it.
     [InlineData(400, -1600, 1050)]
+    [InlineData(12000, -1600, 500, 1)] // A line facing the same way as the pair (it could merge with it) is no obstacle.
     [InlineData(12000, 1600, 500)] // The same line behind the axis is no obstacle: the midpoint keeps its ceiling score.
-    public void MidpointYieldsToClearParentAxisWhenDimensionLineIsCloseAhead(int aheadLengthMm, int aheadPerpMm, int expectedMm)
+    public void MidpointYieldsToClearParentAxisWhenDimensionLineIsCloseAhead(int aheadLengthMm, int aheadPerpMm, int expectedMm, int aheadNormalY = -1)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine first = Line(1, 0, length: 6000) with
@@ -33,7 +34,7 @@ public sealed class MergeAxisStepRuleTests
             Weight = BoundaryWeight.Insulation,
             ElementWeights = new Dictionary<long, BoundaryWeightVote> { [2] = new(BoundaryWeight.Insulation, "прослойка") },
         };
-        DimLine ahead = new(XYZ.BasisX, XYZ.BasisY.Negate(), Mm(5000), Mm(5000 + aheadLengthMm), Mm(aheadPerpMm), [])
+        DimLine ahead = new(XYZ.BasisX, new XYZ(0, aheadNormalY, 0), Mm(5000), Mm(5000 + aheadLengthMm), Mm(aheadPerpMm), [])
         {
             TraceId = 3,
             Weight = BoundaryWeight.Brickwork,
