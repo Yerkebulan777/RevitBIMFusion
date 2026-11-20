@@ -147,8 +147,9 @@ public sealed class CombinedMergeTests
             Weight = BoundaryWeight.Brickwork,
             OwnBoundaryElementIds = [new ElementId(3)],
         };
+        // 400 mm long (below MergeFrontLineMinLengthMm) so it only steers the shift normal and is not a front-line obstacle.
         PlanWallAxes.Axis guardOwnWall = new(new XYZ(0, UnitManager.MmToFoot(5000), 0), XYZ.BasisX, UnitManager.MmToFoot(4000), 0, 4);
-        DimLine aheadOpposing = new(new XYZ(1, 0, 0), new XYZ(0, -1, 0), 0, UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-1200), [])
+        DimLine aheadOpposing = new(new XYZ(1, 0, 0), new XYZ(0, -1, 0), 0, UnitManager.MmToFoot(400), UnitManager.MmToFoot(-1200), [])
         {
             TraceId = 4,
             Weight = BoundaryWeight.Brickwork,
