@@ -222,12 +222,9 @@ internal static class RoomLineMerger
             return parentOption with { Rung = DescribeRung("parent", DescribeAxisScore(mid.Option, midFront, frontLimit), DescribeAxisScore(parentOption, parentFront, frontLimit), "not tried") };
         }
 
-        // Neither axis is good enough on its own. When a dimension line ahead blocks one of them, the other parent's axis may be clear, so try it too;
-        // then compare all of them and the step-5 shift.
+        // Neither axis is good enough on its own: also try the other parent's axis, then compare all of them and the step-5 shift.
         double otherPerp = ReferenceEquals(bestParent, pair.Frame) ? pair.ItemPerpOffset : pair.Frame.PerpOffset;
-        bool blocked = (mid.Option is not null && midFront.Distance < frontLimit) || (!sameAsMid && parent.Option is not null && parentFront.Distance < frontLimit);
-        bool otherTried = blocked
-            && Math.Abs(otherPerp - pair.MidPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance
+        bool otherTried = Math.Abs(otherPerp - pair.MidPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance
             && Math.Abs(otherPerp - bestParentPerp) > SegmentMergePredicate.AlmostEqualTolerance;
         AxisAttempt other = otherTried
             ? EvaluateAxis(state, candidate, bestParent, new(otherPerp, shiftNormal, cached.Kind, collectStays))

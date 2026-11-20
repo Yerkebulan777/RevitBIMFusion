@@ -399,8 +399,8 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Theory]
-    [InlineData(2000, -5000, -1, -400)]
-    [InlineData(5000, -2000, 1, 500)]
+    [InlineData(2000, -5000, -1, -500)]
+    [InlineData(5000, -2000, 1, 600)]
     public void DifferingShiftNormalsAndGapStepFollowTheLargerFrontGap(int upWallMm, int downWallMm, int expectedNormalY, int expectedWorldYMm)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
@@ -410,7 +410,7 @@ public sealed class MergeAxisStepRuleTests
             new(new XYZ(0, Mm(downWallMm), 0), XYZ.BasisX, Mm(8000), 0, 101),
         ];
         // The midpoint line gate stays below the ceiling, so the ladder explores: the gap step moves the merge
-        // toward the larger front gap, and the result normal follows the same wall-driven side.
+        // toward the larger front gap (from the best of the midpoint and both parent axes), and the result normal follows the same wall-driven side.
         DimLine first = Line(1, 0, sign: 1, length: 4000);
         DimLine second = Line(2, -200, sign: -1, length: 4000) with { AlongMin = Mm(2000), AlongMax = Mm(6000) };
 
@@ -468,11 +468,11 @@ public sealed class MergeAxisStepRuleTests
         };
 
         // Line 1 (y=0, bestParent) and Line 2 (y=200): mid=100 and parent=0 both violate Line 2's 200 mm gap (< 200 -> near-wall),
-        // so both ordinary axes are rejected and TryEvaluateWallShiftFallback shifts from wall y=0 to 300 (instead of Step 5 shifting 0 -> 500).
+        // so both of them are rejected; the other parent's axis (y=200, Line 2's own) has no new gap violation and wins (no wall shift, no Step 5).
         DimLine shifted = Assert.Single(RoomLineMerger.MergeAcrossRooms(
             [Line(1, 0, length: 900), Line(2, 200, length: 900) with { AlongMin = Mm(1000), AlongMax = Mm(1900) }],
             Context(references, [nearWall])));
-        Assert.Equal(300, Position(shifted));
+        Assert.Equal(200, Position(shifted));
 
         // With a unified 300 mm threshold, Line 3 (y=400, bestParent) passes directly even though Line 4 (y=-100) crosses wall y=0.
         DimLine bandMerged = Assert.Single(RoomLineMerger.MergeAcrossRooms(
@@ -481,7 +481,7 @@ public sealed class MergeAxisStepRuleTests
         Assert.Equal(400, Position(bandMerged));
 
         // Opposing lines at y=-50 (bestParent) and y=400 (in old 300..500 band) across wall y=0:
-        // mid=175 and parent=-50 both fail < 300, so wall fallback shifts to 300 mm from wall y=0.
+        // mid=175 and parent=-50 both fail < 300, so the other parent's axis (y=-400, 400 mm from wall y=0) wins; no wall fallback needed.
         var opposingRefs = new DimensionReferenceCounter
         {
             Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == -400 ? denseFaces : [],
@@ -489,7 +489,7 @@ public sealed class MergeAxisStepRuleTests
         DimLine fallbackMerged = Assert.Single(RoomLineMerger.MergeAcrossRooms(
             [Line(5, -50, length: 2000), Line(6, -400, sign: -1, length: 900) with { AlongMin = Mm(2000), AlongMax = Mm(2900) }],
             Context(opposingRefs, [nearWall])));
-        Assert.Equal(300, Math.Abs(Position(fallbackMerged)));
+        Assert.Equal(400, Math.Abs(Position(fallbackMerged)));
     }
 
     [Fact]

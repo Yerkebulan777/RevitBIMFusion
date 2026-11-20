@@ -43,8 +43,8 @@ public sealed class MergeAxisWallTests
     }
 
     [Theory]
-    [InlineData(-1000, 1)]
-    [InlineData(-1001, 2)]
+    [InlineData(-1500, 1)] // The parent axis at 0 is still within the own-wall maximum, so the pair merges.
+    [InlineData(-1501, 2)] // Every axis (0, midpoint, 1000) is beyond it.
     public void RejectsAxisBeyondOwnWallMaximum(int ownWall, int expectedCount)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
@@ -63,13 +63,13 @@ public sealed class MergeAxisWallTests
         Assert.Equal(expectedCount, result.Count);
         if (expectedCount == 1)
         {
-            Assert.Equal(500, Position(result[0]));
+            Assert.Equal(0, Position(result[0]));
         }
     }
 
     [Theory]
-    [InlineData(-1000, 1)]
-    [InlineData(-1001, 2)]
+    [InlineData(-1500, 1)] // The parent axis at 0 is still within the own-wall maximum, so the pair merges.
+    [InlineData(-1501, 2)] // Every axis (0, midpoint, 1000) is beyond it.
     public void OpposingNormalsUseUniformOwnWallMaximum(int ownWall, int expectedCount)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
@@ -89,7 +89,7 @@ public sealed class MergeAxisWallTests
         Assert.Equal(expectedCount, result.Count);
         if (expectedCount == 1)
         {
-            Assert.Equal(500, UnitManager.FootToWholeMm(result[0].PerpOffset * result[0].ShiftNormal.Y));
+            Assert.Equal(0, UnitManager.FootToWholeMm(result[0].PerpOffset * result[0].ShiftNormal.Y));
         }
     }
 
