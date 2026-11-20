@@ -172,7 +172,8 @@ internal static class DimensionThresholds
     public static double ReachPastWallMm { get; set; } = 150.0;
 
     public static double MergeMaxPerpMm { get; set; } = 1500.0;
-    public static double MergeWallAxisMinMm { get; set; } = 300.0;
+    // Hard ban on a merged axis next to a parallel wall axis or a column centre: the room-shift base distances, 500 mm when the wall lies ahead along the shift normal, 250 mm when behind.
+    internal static double ResolveMergeAxisClearanceMm(bool ahead) => ahead ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
 
     public static double DimLineScoreTieShare { get; set; } = 0.025;
     public static double SimilarLineLengthMm { get; set; } = 500;

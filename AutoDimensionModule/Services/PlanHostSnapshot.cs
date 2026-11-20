@@ -158,30 +158,6 @@ internal sealed class PlanHostSnapshot : IDisposable
         return [.. ids];
     }
 
-    internal int CountCollisions(XYZ start, XYZ end, IReadOnlyList<long> measuredHosts)
-    {
-        double minOverlap = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
-        if (start.DistanceTo(end) <= minOverlap)
-        {
-            return 0;
-        }
-
-        int count = 0;
-        using Line segment = Line.CreateBound(start, end);
-        using var options = new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside };
-        _index.Visit(XyBox.FromUnordered(start.X, start.Y, end.X, end.Y), index =>
-        {
-            Host host = Hosts[index];
-            bool measuredWall = host.IsWall && measuredHosts.Contains(ElementIdHelper.GetRaw(host.Id));
-            if (!measuredWall && IntersectsHostSolids(index, segment, options, minOverlap))
-            {
-                count++;
-            }
-        });
-
-        return count;
-    }
-
     internal HashSet<long> CollectCrossingHostIds(Line segment)
     {
         var ids = new HashSet<long>();

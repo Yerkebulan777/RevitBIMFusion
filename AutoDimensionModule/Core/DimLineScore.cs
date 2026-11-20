@@ -34,16 +34,17 @@ internal readonly record struct DimLineScore(
 
     internal int LineCrossings { get; init; }
 
+    // Height H of the line's Outline (line length x H toward ShiftNormal): the one frame Collision counts walls, columns, texts and other lines' outlines against.
+    internal double OutlineHeightFt { get; init; }
+
     internal double? OwnWall { get; init; }
 
     public double MeanDensity { get; init; }
 
-    public double Total => GateTotal + Collision;
+    // Сумма всех коэффициентов (включая Collision); максимум — Ceiling.
+    internal const double Ceiling = 9;
 
-    // Сумма для порога склейки: все коэффициенты, кроме Collision (clash); максимум — GateCeiling.
-    internal const double GateCeiling = 8;
-
-    internal double GateTotal => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Mass + Crowding;
+    public double Total => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Mass + Crowding + Collision;
 
     internal double Proportion { get; init; }
 

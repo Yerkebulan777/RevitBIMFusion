@@ -298,6 +298,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void BandLineNotFacingWallDoesNotBlockShift()
     {
+        using var scope = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(Mm(1000), 0, 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
@@ -312,6 +313,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void BandLineFacingWallAllowsShift()
     {
+        using var scope = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 400, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
@@ -326,6 +328,7 @@ public sealed class MergeInsideRoomTests
     [Fact]
     public void OpposingShiftSideUsesMinimumGapNotMean()
     {
+        using var scope = new PairMinScoreScope();
         DimLine frame = Segment(1, along0: 0, along1: 6000, normalY: -1);
         DimLine item = Segment(2, along0: 1000, along1: 4000, normalY: 1);
         PlanWallAxes.Axis pier = new(new XYZ(Mm(2000), Mm(200), 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
@@ -352,6 +355,7 @@ public sealed class MergeInsideRoomTests
     [InlineData(600, 1)]
     public void NearWallShiftNeedsThreeHundredFromFacingParallelWall(int otherWallMm, int expectedCount)
     {
+        using var scope = new PairMinScoreScope();
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1);
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 260, normalY: 1);
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);

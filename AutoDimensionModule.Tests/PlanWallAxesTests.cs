@@ -188,6 +188,22 @@ public class PlanWallAxesTests
         Assert.Equal(5, PlanWallAxes.FindNearestParallelAxisOffset(Line(), [beside, under]));
     }
 
+    // The wall axis is at 1000 mm; both parents stand 1000 mm from it, so only the ahead/behind limit decides.
+    // Shift normal +Y (sign 1): the wall is ahead of an axis below it (500 mm limit) and behind an axis above it (250 mm limit).
+    [Theory]
+    [InlineData(501, 1, true)] // 499 mm before the wall, ahead
+    [InlineData(500, 1, false)] // exactly 500 mm before it passes
+    [InlineData(1249, 1, true)] // 249 mm past the wall, behind
+    [InlineData(1250, 1, false)] // exactly 250 mm past it passes
+    [InlineData(1250, -1, true)] // the shift normal reversed: the wall is now ahead, 250 < 500
+    public void WallAheadKeepsFiveHundredAndWallBehindKeepsTwoHundredFifty(int axisPerpMm, int normalSign, bool blocked)
+    {
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
+            Span(0, 3000, axisPerpMm), Span(0, 3000, 0), Span(0, 3000, 0), [ParallelWall(1000)], 500, 250, normalSign);
+
+        Assert.Equal(blocked, block is not null);
+    }
+
     [Fact]
     public void MovingAwayIsAllowedEvenInsideTheLimit()
     {

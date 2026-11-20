@@ -43,6 +43,44 @@ public sealed class MergeAxisWallTests
     }
 
     [Theory]
+    [InlineData(-1000, 500)] // A column 1500 mm from the midpoint axis does not matter.
+    [InlineData(200, 500)] // Exactly 300 mm from the midpoint axis is allowed.
+    [InlineData(201, 1000)] // 299 mm: the midpoint axis is rejected, the parent axis 1000 mm (500 mm from the column) takes the merge.
+    [InlineData(500, 1000)] // The column centre on the midpoint axis.
+    public void ColumnCentreKeepsMergedAxisAtLeast300MmAway(int columnYMm, int expectedMm)
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        DimLine first = Line(1, 0);
+        DimLine second = Line(2, 1000) with { AlongMin = Mm(1000), AlongMax = Mm(2000) };
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds())
+        {
+            ColumnCenters = [new ColumnCenter(7, new XYZ(Mm(1000), Mm(columnYMm), 0))],
+        };
+
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
+
+        Assert.Equal(expectedMm, Position(merged));
+    }
+
+    // Column centre at 1000 mm, both parents 1000 mm from it. Shift normal +Y: the centre is ahead of an axis below it (500 mm) and behind an axis above it (250 mm).
+    [Theory]
+    [InlineData(501, 1, true)]
+    [InlineData(500, 1, false)]
+    [InlineData(1249, 1, true)]
+    [InlineData(1250, 1, false)]
+    [InlineData(1250, -1, true)] // The merged line shifts the other way: the centre is ahead, 250 < 500.
+    public void ColumnCentreAheadKeepsFiveHundredAndBehindKeepsTwoHundredFifty(int axisPerpMm, int normalSign, bool rejected)
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 0) with { AlongMin = Mm(900), AlongMax = Mm(1800) });
+        IReadOnlyList<ColumnCenter> columns = [new ColumnCenter(7, new XYZ(Mm(900), Mm(1000), 0))];
+
+        string? reason = RoomMergePair.GetColumnRejectionReason(pair, pair.CreateSpanAtOffset(Mm(axisPerpMm)), columns, normalSign);
+
+        Assert.Equal(rejected, reason is not null);
+    }
+
+    [Theory]
     [InlineData(-1500, 1)] // The parent axis at 0 is still within the own-wall maximum, so the pair merges.
     [InlineData(-1501, 2)] // Every axis (0, midpoint, 1000) is beyond it.
     public void RejectsAxisBeyondOwnWallMaximum(int ownWall, int expectedCount)
@@ -135,6 +173,7 @@ public sealed class MergeAxisWallTests
     [InlineData(599, 2)]
     public void ShiftAfterThreeWallFailuresIsRechecked(int otherWall, int count)
     {
+        using var scope = new PairMinScoreScope();
         PlanWallAxes.Axis[] walls = otherWall == 0 ? [Wall(0, 100)] : [Wall(0, 100), Wall(otherWall, 101)];
         MergeFrame pair = MergeFrame.Create(Line(1, 160), Line(2, 260));
         var result = RoomMergePair.TryShiftAwayFromWall(pair, new(walls[0], Mm(160), 300), walls,
@@ -152,6 +191,7 @@ public sealed class MergeAxisWallTests
     [InlineData(-300, true)]
     public void CloserPriorSameSideGapStillRequiresFullLimitOnWallCrossing(int targetMm, bool allowed)
     {
+        using var scope = new PairMinScoreScope();
         PlanWallAxes.Axis[] walls = [Wall(0, 100)];
         MergeFrame pair = MergeFrame.Create(Line(1, 150), Line(2, 250) with { AlongMin = Mm(1000), AlongMax = Mm(2000) });
         string? reason = RoomMergePair.GetAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(targetMm)), walls,

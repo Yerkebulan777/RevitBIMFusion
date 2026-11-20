@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
@@ -13,6 +14,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
     private LabelMetrics? _verticalMetrics;
     private readonly LabelQuad[] _foreignQuads = [.. foreignText.Select(static text => text.ToQuad())];
     private PlanXyIndex? _foreignIndex;
+    private readonly Dictionary<LabelPoint, HostFrames> _hostFrames = [];
     private int[] _textCharacters = [];
 
     public DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<DimLineMeasurement.Face>? faces = null)
@@ -28,30 +30,46 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             ?? [.. PlanLineDimensioner.CollectReferences(view, geometry, bound, cache).Select(static face => face.ToMeasurementFace())];
         XYZ start = geometry.GetEndPoint(0);
         XYZ end = geometry.GetEndPoint(1);
-        int collisions = hosts.CountCollisions(start, end, bound) + CountForeignTextHits(line, start, end);
-        return DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions);
-    }
-
-    // Outline: line length x reference height H, from the line toward ShiftNormal; flipping the side changes the outline, and every rescore re-counts it.
-    private int CountForeignTextHits(DimLine line, XYZ start, XYZ end)
-    {
-        if (_foreignQuads.Length == 0 || line.ShiftNormal.IsZeroLength())
+        double height = 0;
+        int collisions = 0;
+        if (!line.ShiftNormal.IsZeroLength())
         {
-            return 0;
+            height = GetPackingMetrics(run.GetDimensionType(line.Direction)).Height;
+            LabelQuad outline = DimLineCrowding.Outline(
+                new LabelPoint(start.X, start.Y),
+                new LabelPoint(end.X, end.Y),
+                new LabelPoint(line.ShiftNormal.X, line.ShiftNormal.Y),
+                height);
+            collisions = CountHostHits(outline, line.Direction, [.. bound]) + CountForeignTextHits(outline);
         }
 
-        double halfHeight = GetPackingMetrics(run.GetDimensionType(line.Direction)).Height / 2;
-        XYZ center = ((start + end) * 0.5) + (line.ShiftNormal.Normalize() * halfHeight);
-        var outline = new LabelQuad(
-            new LabelPoint(center.X, center.Y),
-            new LabelPoint(line.Direction.X, line.Direction.Y),
-            start.DistanceTo(end) / 2,
-            halfHeight);
-        PlanXyIndex index = _foreignIndex ??= PlanXyIndex.FromQuads(_foreignQuads, ForeignCellFt);
-        int hits = 0;
-        index.Visit(outline.Bounds, k => hits += outline.Intersects(_foreignQuads[k]) ? 1 : 0);
-        return hits;
+        DimLine measured = DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions);
+        return measured with { Score = measured.Score!.Value with { OutlineHeightFt = height } };
     }
+
+    // Wall and column footprints the outline overlaps; the measured hosts and a host with several footprints count once.
+    private int CountHostHits(LabelQuad outline, XYZ direction, HashSet<long> bound)
+    {
+        XYZ axis = VectorHelper.CanonicalPlanAxis(direction);
+        var key = new LabelPoint(axis.X, axis.Y);
+        if (!_hostFrames.TryGetValue(key, out HostFrames? frames))
+        {
+            List<(long HostId, LabelQuad Frame)> collected = hosts.CollectHostFrames(axis);
+            LabelQuad[] quads = [.. collected.Select(static item => item.Frame)];
+            frames = new([.. collected.Select(static item => item.HostId)], quads, PlanXyIndex.FromQuads(quads, ForeignCellFt));
+            _hostFrames.Add(key, frames);
+        }
+
+        return DimLineCrowding.CountOutlineHits(outline, frames.Quads, frames.Index, i => bound.Contains(frames.Ids[i]) ? null : frames.Ids[i]);
+    }
+
+    private int CountForeignTextHits(LabelQuad outline)
+    {
+        PlanXyIndex index = _foreignIndex ??= PlanXyIndex.FromQuads(_foreignQuads, ForeignCellFt);
+        return DimLineCrowding.CountOutlineHits(outline, _foreignQuads, index);
+    }
+
+    private sealed record HostFrames(long[] Ids, LabelQuad[] Quads, PlanXyIndex Index);
 
     public PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
     {

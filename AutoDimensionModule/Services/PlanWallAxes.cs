@@ -132,7 +132,9 @@ internal static class PlanWallAxes
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
         IReadOnlyList<Axis> walls,
-        double limitMm)
+        double limitMm,
+        double? behindLimitMm = null,
+        int normalSign = 1)
     {
         bool frameMoved = HasAxisMoved(axis, frame);
         bool itemMoved = HasAxisMoved(axis, item);
@@ -141,7 +143,6 @@ internal static class PlanWallAxes
             return null;
         }
 
-        int limitBound = (int)Math.Round(limitMm, MidpointRounding.AwayFromZero);
         ParallelWallBlock? blocking = null;
         foreach (Axis wall in walls)
         {
@@ -153,6 +154,9 @@ internal static class PlanWallAxes
             double wallPerp = wall.Start.DotProduct(axis.ShiftNormal);
             double gap = Math.Abs(wallPerp - axis.PerpOffset);
             int gapMm = (int)UnitManager.FootToWholeMm(gap);
+            // A wall ahead along the shift normal keeps limitMm; one behind it keeps behindLimitMm (when given).
+            bool ahead = (wallPerp - axis.PerpOffset) * normalSign > 0;
+            int limitBound = (int)Math.Round(ahead ? limitMm : behindLimitMm ?? limitMm, MidpointRounding.AwayFromZero);
             if (gapMm >= limitBound || (blocking is not null && gap >= blocking.Value.Gap))
             {
                 continue;

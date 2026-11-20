@@ -64,7 +64,7 @@ public sealed class LazyMergeQueueTests
             DimLineScore actual = context.PrepareAndScoreLine(line).Score!.Value;
             Assert.NotNull(actual.OwnWall);
             // Mass is optimistic (weight share +1): the merged line re-resolves its weight after the merge.
-            Assert.True(upper.GateTotal >= actual.GateTotal);
+            Assert.True(upper.Total >= actual.Total);
         }
     }
 

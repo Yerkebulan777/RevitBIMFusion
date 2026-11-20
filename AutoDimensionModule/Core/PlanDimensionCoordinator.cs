@@ -214,6 +214,7 @@ public static class PlanDimensionCoordinator
                         BuildingCenter = hosts.VisibleWallCenter,
                         ShiftObstacles = wallSets.ShiftObstacles,
                         GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectHostFrames),
+                        ColumnCenters = RoomHoleTargetCollector.CollectColumnCenters(view),
                     };
                     var dimensionContext = new DimensionRunContext(session, run, scoring, faceTable);
                     placementContext = dimensionContext;

@@ -129,8 +129,8 @@ internal static class RoomLineMerger
         internal List<PlanWallAxes.Axis> OpposingObstacles { get; } = [];
     }
 
-    // Accept the current axis without trying the next step when its line score is within one point of the gate ceiling.
-    private const double SufficientMergeScore = DimLineScore.GateCeiling - 1;
+    // Accept the current axis without trying the next step when its line score is within one point of DimLineScore.Ceiling.
+    private const double SufficientMergeScore = DimLineScore.Ceiling - 1;
 
     private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
     {
@@ -204,7 +204,7 @@ internal static class RoomLineMerger
         double frontLimit = UnitManager.MmToFoot(DimensionThresholds.MergeFrontLineClearanceMm);
         AxisAttempt mid = EvaluateAxis(state, candidate, bestParent, new(pair.MidPerpOffset, shiftNormal, cached.Kind, collectStays));
         FrontLine midFront = FrontClearance(state, candidate, mid.Axis, frontLimit);
-        if (mid.Option is { } midOption && midOption.Score.GateTotal >= SufficientMergeScore && midFront.Distance >= frontLimit)
+        if (mid.Option is { } midOption && midOption.Score.Total >= SufficientMergeScore && midFront.Distance >= frontLimit)
         {
             rejectWhy = null;
             return midOption with { Rung = DescribeRung("mid", DescribeAxisScore(midOption, midFront, frontLimit), "not tried", "not tried") };
@@ -216,7 +216,7 @@ internal static class RoomLineMerger
             ? mid
             : EvaluateAxis(state, candidate, bestParent, new(bestParentPerp, shiftNormal, cached.Kind, collectStays));
         FrontLine parentFront = sameAsMid ? midFront : FrontClearance(state, candidate, parent.Axis, frontLimit);
-        if (!sameAsMid && parent.Option is { } parentOption && parentOption.Score.GateTotal >= SufficientMergeScore && parentFront.Distance >= frontLimit)
+        if (!sameAsMid && parent.Option is { } parentOption && parentOption.Score.Total >= SufficientMergeScore && parentFront.Distance >= frontLimit)
         {
             rejectWhy = null;
             return parentOption with { Rung = DescribeRung("parent", DescribeAxisScore(mid.Option, midFront, frontLimit), DescribeAxisScore(parentOption, parentFront, frontLimit), "not tried") };
@@ -386,9 +386,11 @@ internal static class RoomLineMerger
         CachedPair cached = candidate.Cached;
         MergeFrame pair = cached.Pair;
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(spec.PerpInFrame);
-        if (RoomMergePair.GetAxisRejectionReason(pair, frameAxis, state.Context.GapWalls, state.Context.Own) is string wallMiss)
+        int normalSign = spec.FixedNormal is XYZ intended && frameAxis.ShiftNormal.DotProduct(intended) < 0 ? -1 : 1;
+        if ((RoomMergePair.GetAxisRejectionReason(pair, frameAxis, state.Context.GapWalls, state.Context.Own, normalSign)
+                ?? RoomMergePair.GetColumnRejectionReason(pair, frameAxis, state.Context.ColumnCenters, normalSign)) is string axisMiss)
         {
-            StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), wallMiss) : null;
+            StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), axisMiss) : null;
             return new(null, null, why);
         }
 
@@ -489,7 +491,7 @@ internal static class RoomLineMerger
         => rung + " mid=" + mid + " parent=" + parent + " other=" + other;
 
     private static string DescribeAxisScore(JoinOption? option, FrontLine front, double limit)
-        => (option is { } o ? DimLineScore.FormatValue(o.Score.GateTotal) : "none")
+        => (option is { } o ? DimLineScore.FormatValue(o.Score.Total) : "none")
             + (front.Distance >= limit ? "" : "!" + Math.Round(UnitManager.FootToMm(front.Distance)) + " t" + front.TraceId);
 
     private static string DescribeAxisChoice(DimLine left, DimLine right, DimLine merged, string? rung)
@@ -886,7 +888,7 @@ internal static class RoomLineMerger
             + DimLineLogText.FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
 
     private static bool IsScoreRejected(DimLineScore line, DimPairScore pair)
-        => pair.Total < DimensionThresholds.MergePairMinScore || line.GateTotal < DimensionThresholds.MergeLineMinScore;
+        => pair.Total < DimensionThresholds.MergePairMinScore || line.Total < DimensionThresholds.MergeLineMinScore;
 
     internal static StayReason? ScoreRejection(DimLineScore line, DimPairScore pair)
     {
@@ -899,10 +901,10 @@ internal static class RoomLineMerger
         }
 
         double lineMin = DimensionThresholds.MergeLineMinScore;
-        if (line.GateTotal < lineMin)
+        if (line.Total < lineMin)
         {
-            return StayReason.LineScore(DimLineScore.FormatValue(line.GateTotal), DimLineScore.FormatValue(lineMin),
-                " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.GateTotal) + " (clash not counted) pair " + pair.FormatFactors());
+            return StayReason.LineScore(DimLineScore.FormatValue(line.Total), DimLineScore.FormatValue(lineMin),
+                " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.Total) + " pair " + pair.FormatFactors());
         }
 
         return null;

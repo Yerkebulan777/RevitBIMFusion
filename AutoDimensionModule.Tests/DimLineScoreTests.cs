@@ -258,7 +258,7 @@ public class DimLineScoreTests
         DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) with { Mass = length };
         DimPairScore pairScore = Pair(collinearity: pair);
         // line-score дописывает факторы пары; pair-score печатает их сам.
-        string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " (clash not counted) pair " + pairScore.FormatFactors();
+        string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " pair " + pairScore.FormatFactors();
         Assert.Equal(expected, RoomLineMerger.ScoreRejection(score, pairScore)?.Text);
     }
 
@@ -315,7 +315,7 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void GateTotalAndFactorsIncludeProportionAndMass()
+    public void TotalAndFactorsIncludeProportionAndMass()
     {
         DimLineScore merge = new DimLineScore(0, 0, double.PositiveInfinity) with { Proportion = 0.5, Mass = 0.5 };
         Assert.Equal(3, merge.Total, 9);
@@ -448,6 +448,6 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void MergeUpperBoundReachesTheGateCeilingOnOptimisticCoefficients()
-        => Assert.Equal(DimLineScore.GateCeiling, DimLineScore.MergeUpperBound(1, 1, 1, 1).GateTotal, 9);
+    public void MergeUpperBoundReachesTheCeilingOnOptimisticCoefficients()
+        => Assert.Equal(DimLineScore.Ceiling, DimLineScore.MergeUpperBound(1, 1, 1, 1).Total, 9);
 }

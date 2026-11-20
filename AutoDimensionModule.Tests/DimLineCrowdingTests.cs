@@ -161,6 +161,18 @@ public sealed class DimLineCrowdingTests
         Assert.Equal(1, DimLineCrowding.RecalculateCrowdingAndCrossings(line, [line, crossing], []).Score!.Value.LineCrossings);
     }
 
+    [Fact]
+    public void ParallelLineInsideTheOutlineHeightCountsAsCrossing()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        line = line with { Score = (line.Score ?? default) with { OutlineHeightFt = Mm(400) } };
+        DimLine near = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 300);
+        DimLine far = Line(3, along0Mm: 0, along1Mm: 4000, perpMm: 900);
+
+        Assert.Equal(0, DimLineCrowding.CountCrossings(line, [line, far]));
+        Assert.Equal(1, DimLineCrowding.CountCrossings(line, [line, near, far]));
+    }
+
     [Theory]
     [InlineData(0, 0, 1)]
     [InlineData(1, 0, 0.8)]

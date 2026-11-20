@@ -103,6 +103,21 @@ internal static class RoomHoleTargetCollector
         return edges;
     }
 
+    // shortcut: the centre of the world-aligned view box, so a rotated column counts by its bounding square centre.
+    public static List<ColumnCenter> CollectColumnCenters(View view)
+    {
+        var centers = new List<ColumnCenter>();
+        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_Columns]))
+        {
+            if (element.get_BoundingBox(view) is BoundingBoxXYZ box)
+            {
+                centers.Add(new(ElementIdHelper.GetRaw(element.Id), (box.Min + box.Max) / 2));
+            }
+        }
+
+        return centers;
+    }
+
     internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, double? clearanceCutZ, out List<PlanWallAxes.Axis> clearance)
     {
         var axes = new List<PlanWallAxes.Axis>();

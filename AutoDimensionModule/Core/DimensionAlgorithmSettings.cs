@@ -22,8 +22,6 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string MergeThresholdVersion = "1";
 
-    private const string WallAxisVersion = "1";
-
     private static readonly Dictionary<string, PropertyInfo> _properties = typeof(DimensionThresholds)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)
         .ToDictionary(static property => property.Name, StringComparer.Ordinal);
@@ -179,11 +177,6 @@ internal sealed class DimensionAlgorithmSettings
             {
                 continue;
             }
-            if (name == nameof(DimensionThresholds.MergeWallAxisMinMm)
-                && (string?)root.Attribute(nameof(WallAxisVersion)) != WallAxisVersion)
-            {
-                continue;
-            }
 
             string text = (string?)element.Attribute("Value") ?? string.Empty;
             if (_infos.TryGetValue(name, out ThresholdInfo? info) && info.TryLoad(text, out double value))
@@ -276,8 +269,7 @@ internal sealed class DimensionAlgorithmSettings
         }
 
         var root = new XElement(RootName, new XAttribute(nameof(ScoreVersion), ScoreVersion),
-            new XAttribute(nameof(MergeThresholdVersion), MergeThresholdVersion),
-            new XAttribute(nameof(WallAxisVersion), WallAxisVersion));
+            new XAttribute(nameof(MergeThresholdVersion), MergeThresholdVersion));
         if (!PerimeterEnabled || !RoomsEnabled || !DimensionsEnabled)
         {
             root.Add(new XElement("Groups", new XAttribute("Perimeter", PerimeterEnabled),

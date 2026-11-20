@@ -299,9 +299,9 @@ internal static class SharedFaceMerger
 
             DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
             DimLineScore score = scored.Score!.Value;
-            if (!RoomMergePair.PassesSharedMergeScore(score.GateTotal, DimensionThresholds.MergeLineMinScore))
+            if (!RoomMergePair.PassesSharedMergeScore(score.Total, DimensionThresholds.MergeLineMinScore))
             {
-                Reject($"line gate score {DimLineScore.FormatValue(score.GateTotal)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
+                Reject($"line score{DimLineScore.FormatValue(score.Total)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
             }
             else if (score.Total < average)
             {

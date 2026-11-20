@@ -159,45 +159,75 @@ internal static class DimLineCrowding
         return Math.Min(MaxDepthMm, areaM2 * 1000 / (CentralStripWidthMm / 1000));
     }
 
-    internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines)
+    /// <summary>
+    /// The Outline every Collision count uses: the line length (less the corner tolerance at both ends) by height H, from the line toward the shift normal.
+    /// With H = 0 it is the line segment itself.
+    /// </summary>
+    internal static LabelQuad Outline(LabelPoint start, LabelPoint end, LabelPoint shiftNormal, double height)
     {
-        LabelPoint start = PointAt(line, line.AlongMin);
-        LabelPoint span = PointAt(line, line.AlongMax) - start;
-        double spanLength = span.Length;
+        LabelPoint span = end - start;
+        double length = span.Length;
+        LabelPoint axis = length < 1e-12 ? new LabelPoint(1, 0) : span * (1 / length);
+        LabelPoint normal = shiftNormal * (1 / Math.Max(shiftNormal.Length, 1e-12));
         double tolerance = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
-        int count = 0;
-        for (int i = 0; i < lines.Count; i++)
+        LabelPoint center = ((start + end) * 0.5) + (normal * (height / 2));
+        return new LabelQuad(center, axis, Math.Max(0, (length / 2) - tolerance), height / 2);
+    }
+
+    /// <summary>
+    /// The one Collision count: targets (wall and column footprints, foreign texts, other lines' outlines) that overlap <paramref name="outline"/>.
+    /// <paramref name="owner"/> maps a target to the key it counts under (several targets of one host count once), or null to skip it; by default each target counts itself.
+    /// </summary>
+    internal static int CountOutlineHits(LabelQuad outline, IReadOnlyList<LabelQuad> targets, PlanXyIndex? index = null, Func<int, long?>? owner = null)
+    {
+        var keys = new HashSet<long>();
+        void Check(int i)
         {
-            DimLine other = lines[i];
-            if (other.TraceId == line.TraceId)
+            if (outline.Intersects(targets[i]) && (owner is null ? i : owner(i)) is long key)
             {
-                continue;
-            }
-
-            LabelPoint otherStart = PointAt(other, other.AlongMin);
-            LabelPoint otherSpan = PointAt(other, other.AlongMax) - otherStart;
-            double cross = Cross(span, otherSpan);
-            if (Math.Abs(cross) <= 1e-9)
-            {
-                continue;
-            }
-
-            // Strictly inside both segments: lines meeting end to end at a corner do not cross.
-            LabelPoint offset = otherStart - start;
-            double otherLength = otherSpan.Length;
-            double along = Cross(offset, otherSpan) / cross * spanLength;
-            double otherAlong = Cross(offset, span) / cross * otherLength;
-            if (along > tolerance && along < spanLength - tolerance
-                && otherAlong > tolerance && otherAlong < otherLength - tolerance)
-            {
-                count++;
+                keys.Add(key);
             }
         }
 
-        return count;
+        if (index is null)
+        {
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Check(i);
+            }
+        }
+        else
+        {
+            index.Visit(outline.Bounds, Check);
+        }
+
+        return keys.Count;
     }
 
-    private static double Cross(LabelPoint left, LabelPoint right) => (left.X * right.Y) - (left.Y * right.X);
+    // Other dimension lines count by their own outline; lines sharing an end (a corner) do not collide.
+    internal static int CountCrossings(DimLine line, IReadOnlyList<DimLine> lines)
+    {
+        LabelPoint start = PointAt(line, line.AlongMin);
+        LabelPoint end = PointAt(line, line.AlongMax);
+        double tolerance = UnitManager.MmToFoot(DimensionThresholds.CornerJoinMm);
+        var targets = new LabelQuad[lines.Count];
+        var counted = new bool[lines.Count];
+        for (int i = 0; i < lines.Count; i++)
+        {
+            DimLine other = lines[i];
+            LabelPoint otherStart = PointAt(other, other.AlongMin);
+            LabelPoint otherEnd = PointAt(other, other.AlongMax);
+            targets[i] = LineOutline(other, otherStart, otherEnd);
+            counted[i] = other.TraceId != line.TraceId
+                && (otherStart - start).Length > tolerance && (otherStart - end).Length > tolerance
+                && (otherEnd - start).Length > tolerance && (otherEnd - end).Length > tolerance;
+        }
+
+        return CountOutlineHits(LineOutline(line, start, end), targets, owner: i => counted[i] ? i : null);
+    }
+
+    private static LabelQuad LineOutline(DimLine line, LabelPoint start, LabelPoint end)
+        => Outline(start, end, new LabelPoint(line.ShiftNormal.X, line.ShiftNormal.Y), line.Score?.OutlineHeightFt ?? 0);
 
     internal static double Measure(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
         => Measure(Prepare(line, walls), lines);
