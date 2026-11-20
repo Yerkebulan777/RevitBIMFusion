@@ -11,6 +11,44 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class MergeAxisStepRuleTests
 {
+    [Theory]
+    [InlineData(12000, 0)] // A long dimension line 1100 mm ahead of the 500 mm midpoint: the clear parent axis wins over the ceiling score.
+    // A line shorter than MergeFrontLineMinLengthMm is no obstacle: it only lowers Crowding, so the score path keeps the step shift 550 mm short of it.
+    [InlineData(400, 1050)]
+    public void MidpointYieldsToClearParentAxisWhenDimensionLineIsCloseAhead(int aheadLengthMm, int expectedMm)
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        DimLine first = Line(1, 0, length: 6000) with
+        {
+            Rooms = [],
+            Weight = BoundaryWeight.Insulation,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [1] = new(BoundaryWeight.Insulation, "прослойка") },
+        };
+        DimLine second = Line(2, 1000, length: 6000) with
+        {
+            Rooms = [],
+            AlongMin = Mm(6000),
+            AlongMax = Mm(12000),
+            Weight = BoundaryWeight.Insulation,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [2] = new(BoundaryWeight.Insulation, "прослойка") },
+        };
+        DimLine ahead = new(XYZ.BasisX, XYZ.BasisY.Negate(), Mm(5000), Mm(5000 + aheadLengthMm), Mm(-1600), [])
+        {
+            TraceId = 3,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(3)],
+            ReferenceFaces = [new FaceKey(3, 0, 0, 0)],
+        };
+        PlanWallAxes.Axis frontWall = new(new XYZ(0, Mm(5000), 0), XYZ.BasisX, Mm(20000), 0, 100);
+        PlanWallAxes.Axis backWall = new(new XYZ(0, Mm(-2273), 0), XYZ.BasisX, Mm(20000), 0, 101);
+        PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(500), 0), XYZ.BasisX, Mm(20000), 0, 1);
+
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms([first, second, ahead], Context(new DimensionReferenceCounter(), [frontWall, backWall], [ownWall]));
+
+        DimLine merged = Assert.Single(result, static line => line.OwnBoundaryElementIds.Any(id => id.Value == 1));
+        Assert.Equal(expectedMm, Position(merged));
+    }
+
     [Fact]
     public void Step1And2KeepMidpointWhenLineScoreReachesCeilingWithoutEvaluatingParentAxis()
     {
@@ -95,8 +133,7 @@ public sealed class MergeAxisStepRuleTests
 
     [Theory]
     [InlineData(999, 0)]
-    [InlineData(1000, 0)] // The 100 mm step would leave the wall 900 mm ahead, below MergeMinObstacleClearanceMm.
-    [InlineData(1600, 100)]
+    [InlineData(1000, 100)]
     [InlineData(1999, 100)]
     [InlineData(2000, 200)]
     [InlineData(2999, 200)]
@@ -137,9 +174,10 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Theory]
-    [InlineData(1500, -1, 100)]
+    // A 1500 mm line ahead: any shift would bring it below MergeFrontLineClearanceMm, so the clear baseline stays.
+    [InlineData(1500, -1, 0)]
     [InlineData(2500, -1, 200)]
-    [InlineData(1500, 1, 500)]
+    [InlineData(1500, 1, 0)]
     public void Step5CountsOnlyLinesWithDifferingShiftNormalAsDistanceObstacles(int lineDistanceMm, int otherNormalY, int expectedShiftMm)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
@@ -391,10 +429,9 @@ public sealed class MergeAxisStepRuleTests
             DimensionThresholds.PairOwnWallBestGapMm = 300;
             DimensionThresholds.PairOwnWallPenaltyGapMm = 301;
             // Merged span is 0..2700 mm (probes at 450, 1350, 2250).
-            // Back parallel wall at y=4000 + short column obstacle at y=2000 over 1200..1500 (hits 1 probe) -> Gap = (4000 + 2000 + 4000)/3 = 3333 mm -> step 300;
-            // the column stays 1700 mm ahead of the shifted axis, above MergeMinObstacleClearanceMm.
+            // Back parallel wall at y=4000 + short column obstacle at y=1000 over 1200..1500 (hits 1 probe) -> Gap = (4000 + 1000 + 4000)/3 = 3000 mm -> step 300.
             PlanWallAxes.Axis backWall = new(new XYZ(0, Mm(4000), 0), XYZ.BasisX, Mm(4000), 0, 100);
-            PlanWallAxes.Axis columnEdge = new(new XYZ(Mm(1200), Mm(2000), 0), XYZ.BasisX, Mm(300), 0, 101);
+            PlanWallAxes.Axis columnEdge = new(new XYZ(Mm(1200), Mm(1000), 0), XYZ.BasisX, Mm(300), 0, 101);
             PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(600), 0), XYZ.BasisX, Mm(4000), 0, 1);
             DimLine first = Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
             DimLine second = Line(2, 0, length: 900) with { AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };

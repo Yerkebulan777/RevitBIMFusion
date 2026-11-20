@@ -201,7 +201,8 @@ internal static class RoomLineMerger
 
         // Steps 1-2: midpoint axis; keep immediately if its line score is near the ceiling.
         AxisAttempt mid = EvaluateAxis(state, candidate, bestParent, new(pair.MidPerpOffset, shiftNormal, cached.Kind, collectStays));
-        if (mid.Option is { } midOption && midOption.Score.GateTotal >= SufficientMergeScore)
+        bool midClear = IsFrontClear(state, candidate, mid.Axis);
+        if (mid.Option is { } midOption && midOption.Score.GateTotal >= SufficientMergeScore && midClear)
         {
             rejectWhy = null;
             return midOption;
@@ -212,15 +213,20 @@ internal static class RoomLineMerger
         AxisAttempt parent = sameAsMid
             ? mid
             : EvaluateAxis(state, candidate, bestParent, new(bestParentPerp, shiftNormal, cached.Kind, collectStays));
-        if (!sameAsMid && parent.Option is { } parentOption && parentOption.Score.GateTotal >= SufficientMergeScore)
+        bool parentClear = sameAsMid ? midClear : IsFrontClear(state, candidate, parent.Axis);
+        if (!sameAsMid && parent.Option is { } parentOption && parentOption.Score.GateTotal >= SufficientMergeScore && parentClear)
         {
             rejectWhy = null;
             return parentOption;
         }
 
         // A tie keeps the midpoint axis unless one parent clearly outscores the other; then the merge stays on the better parent's axis.
+        // A dimension line ahead closer than MergeFrontLineClearanceMm outweighs the score: the axis clear of it wins.
         bool parentsDiffer = DimLineScore.Compare(left.Score!.Value, right.Score!.Value) != 0;
-        JoinOption? baseline = PickBetterOption(mid.Option, parent.Option, preferParentOnTie: parentsDiffer);
+        JoinOption? baseline = !sameAsMid && midClear != parentClear && mid.Option is { } clearMid && parent.Option is { } clearParent
+            ? (midClear ? clearMid : clearParent)
+            : PickBetterOption(mid.Option, parent.Option, preferParentOnTie: parentsDiffer);
+        bool baselineClear = baseline is { } chosen && ReferenceEquals(chosen.Line, mid.Option?.Line) ? midClear : parentClear;
 
         // Step 5: shift along the shift normal by 100..500 mm from the stronger wall-valid baseline axis based on Gap distance.
         RoomLineCornerJoin.AxisSpan? stepBase = baseline is { } bestBaseline
@@ -238,7 +244,9 @@ internal static class RoomLineMerger
                     ? -shiftedAxis.PerpOffset
                     : shiftedAxis.PerpOffset;
                 shifted = EvaluateAxis(state, candidate, bestParent, new(shiftedPerp, baseAxis.ShiftNormal, cached.Kind + " shift", collectStays));
-                if (shifted.Option is { } shiftedOption && (baseline is not { } baseOption || shiftedOption.Total > baseOption.Total))
+                // The shift moves toward the front, so it never trades a clear baseline for a line ahead.
+                if (shifted.Option is { } shiftedOption
+                    && (baseline is not { } baseOption || (shiftedOption.Total > baseOption.Total && (!baselineClear || IsFrontClear(state, candidate, shifted.Axis)))))
                 {
                     rejectWhy = null;
                     return shiftedOption;
@@ -351,15 +359,6 @@ internal static class RoomLineMerger
         RoomLineCornerJoin.AxisSpan chosenAxis = spec.FixedNormal is XYZ normal
             ? (frameAxis.ShiftNormal.DotProduct(normal) < 0 ? frameAxis.Reversed : frameAxis)
             : ChoosePlanMergeAxis(pair, spec.PerpInFrame, left, right, state.Context, left.HasOpposingShift(right) ? OtherLines(state, candidate) : null);
-
-        // Score Gap is a mean, so a narrow shaft in front of a long line barely moves it; the nearest obstacle is gated here.
-        if (FindCloserObstacle(state.Context, chosenAxis, left, right) is { } closer)
-        {
-            StayReason? why = spec.CollectStays
-                ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), $"obstacle {closer.Mm}<{DimensionThresholds.MergeMinObstacleClearanceMm} host={closer.HostId} parents={closer.ParentMm}")
-                : null;
-            return new(null, chosenAxis, why);
-        }
 
         DimLine built = WithPerimeterWallAxes(BuildMergedLine(pair, chosenAxis), state.Context.GapWalls);
         if (!state.Counts.Exhaustive)
@@ -482,32 +481,6 @@ internal static class RoomLineMerger
         return (gapMm + depthMm) / 2;
     }
 
-    // The merged axis may not come closer than MergeMinObstacleClearanceMm to an obstacle unless a parent already stood that close to the same obstacle.
-    private static (int Mm, long HostId, int ParentMm)? FindCloserObstacle(DimLineContext context, RoomLineCornerJoin.AxisSpan axis, DimLine left, DimLine right)
-    {
-        Dictionary<long, int>? leftNear = null, rightNear = null;
-        (int Mm, long HostId, int ParentMm)? closest = null;
-        foreach (KeyValuePair<long, int> near in context.MeasureNearestByHostMm(axis))
-        {
-            long hostId = near.Key;
-            int mm = near.Value;
-            if (mm >= DimensionThresholds.MergeMinObstacleClearanceMm || (closest is { } have && mm >= have.Mm))
-            {
-                continue;
-            }
-
-            leftNear ??= context.MeasureNearestByHostMm(left.Span);
-            rightNear ??= context.MeasureNearestByHostMm(right.Span);
-            int parentMm = Math.Min(leftNear.TryGetValue(hostId, out int l) ? l : int.MaxValue, rightNear.TryGetValue(hostId, out int r) ? r : int.MaxValue);
-            if (mm < parentMm)
-            {
-                closest = (mm, hostId, parentMm);
-            }
-        }
-
-        return closest;
-    }
-
     private static List<DimLine> OtherLines(MergePassState state, MergeCandidate candidate)
     {
         var others = new List<DimLine>(state.Lines.Count);
@@ -558,6 +531,38 @@ internal static class RoomLineMerger
             >= 1000 => 100,
             _ => 0,
         };
+    }
+
+    // Only parallel dimension lines of at least MergeFrontLineMinLengthMm, in front of the axis (along its shift normal) and overlapping it along, count;
+    // walls, columns, shorter lines and lines behind do not.
+    private static bool IsFrontClear(MergePassState state, MergeCandidate candidate, RoomLineCornerJoin.AxisSpan? axis)
+    {
+        if (axis is not RoomLineCornerJoin.AxisSpan span)
+        {
+            return true;
+        }
+
+        double limit = UnitManager.MmToFoot(DimensionThresholds.MergeFrontLineClearanceMm);
+        double minLength = UnitManager.MmToFoot(DimensionThresholds.MergeFrontLineMinLengthMm);
+        bool clear = true;
+        state.Index.Visit(RoomLineCornerJoin.CreatePaddedBounds(span, limit), k =>
+        {
+            DimLine other = state.Lines[k];
+            if (!clear || k == candidate.Head || k == candidate.Partner || other.Length < minLength || !VectorHelper.IsParallel(span.Direction, other.Direction))
+            {
+                return;
+            }
+
+            XYZ start = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin);
+            XYZ end = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMax);
+            double u1 = start.DotProduct(span.Direction);
+            double u2 = end.DotProduct(span.Direction);
+            double overlap = Math.Min(span.AlongMax, Math.Max(u1, u2)) - Math.Max(span.AlongMin, Math.Min(u1, u2));
+            double ahead = start.DotProduct(span.ShiftNormal) - span.PerpOffset;
+            clear = !(overlap > SegmentMergePredicate.AlmostEqualTolerance && ahead > SegmentMergePredicate.AlmostEqualTolerance && ahead < limit);
+        });
+
+        return clear;
     }
 
     private static void CollectNeighbours(MergePassState state, XyBox crossingBounds, int head, int partner)
