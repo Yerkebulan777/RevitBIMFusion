@@ -38,8 +38,8 @@ internal static class DimensionLineIds
 
     internal static bool IsCornerAt(BoundSegment own, BoundSegment neighbor, XYZ point, bool perpendicularOnly = true)
     {
-        XYZ ownDelta = own.End - own.Start;
-        XYZ neighborDelta = neighbor.End - neighbor.Start;
+        XYZ ownDelta = new(own.End.X - own.Start.X, own.End.Y - own.Start.Y, 0);
+        XYZ neighborDelta = new(neighbor.End.X - neighbor.Start.X, neighbor.End.Y - neighbor.Start.Y, 0);
         if (ownDelta.IsZeroLength() || neighborDelta.IsZeroLength())
         {
             return false;
@@ -55,7 +55,7 @@ internal static class DimensionLineIds
 
     private static bool IsPointOnSegment(XYZ point, BoundSegment segment)
     {
-        XYZ delta = segment.End - segment.Start;
+        XYZ delta = new(segment.End.X - segment.Start.X, segment.End.Y - segment.Start.Y, 0);
         double length = delta.GetLength();
         if (length <= EndpointJoin)
         {

@@ -9,13 +9,14 @@ internal static class MergePairFactors
 {
     internal static DimPairScore Of(DimLine first, DimLine second, IReadOnlyList<PlanWallAxes.Axis>? walls = null, IEnumerable<DimLine>? pass = null)
     {
-        (DimPairScore basePair, double facesShare) = RoomLineMerger.CalculateBasePairScore(first, second, MergeFrame.Create(first, second), walls ?? []);
+        MergeFrame frame = MergeFrame.Create(first, second);
+        (DimPairScore basePair, double facesShare) = RoomLineMerger.CalculateBasePairScore(first, second, frame, walls ?? []);
         var supports = new SupportUsage();
         foreach (DimLine line in pass ?? [first, second])
         {
             supports.Add(line);
         }
 
-        return RoomLineMerger.CompletePairScore(basePair, facesShare, first, second, supports);
+        return RoomLineMerger.CompletePairScore(basePair, facesShare, frame, first, second, supports);
     }
 }

@@ -668,7 +668,7 @@ internal static class RoomLineMerger
                     state.Counts.Cheap++;
                 }
 
-                DimPairScore pair = CompletePairScore(cachedPair.BasePair, cachedPair.FacesShare, left, right, state.Supports);
+                DimPairScore pair = CompletePairScore(cachedPair.BasePair, cachedPair.FacesShare, cachedPair.Pair, left, right, state.Supports);
                 DimLineScore maxLineUpper = DimLineScore.MergeUpperBound(1, cachedPair.MaxOwnWall, 1, cachedPair.MassShare);
                 if (!state.Counts.Exhaustive && IsScoreRejected(maxLineUpper, pair))
                 {
@@ -937,13 +937,16 @@ internal static class RoomLineMerger
         return (basePair, facesShare);
     }
 
-    internal static DimPairScore CompletePairScore(DimPairScore basePair, double facesShare, DimLine left, DimLine right, SupportUsage supportUsage)
+    internal static DimPairScore CompletePairScore(DimPairScore basePair, double facesShare, MergeFrame pair, DimLine left, DimLine right, SupportUsage supportUsage)
     {
         (double supportShare, string supportDetails) = supportUsage.MeasureSharedSupports(left, right);
+        // Касание торцов — тот же вдоль-осевой признак пары, что и отбор кандидатов на этапе 12 (SharedFaceMerger.EndsMeet): +1 в Common, иначе −1 (нейтрально для максимума).
+        bool endsTouch = VectorHelper.IsParallel(left.Direction, right.Direction) && pair.AreEndsMetMm(DimensionThresholds.CommonEndTouchMm);
         return basePair with
         {
-            Common = DimPairScore.CommonShare(facesShare, supportShare),
-            CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails,
+            Common = DimPairScore.CommonShare(facesShare, supportShare, endsTouch ? 1 : -1),
+            CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails
+                + " geo=" + DimLineLogText.FormatMillimeters(pair.EndsGapMm()) + "mm",
         };
     }
 

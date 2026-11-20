@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -20,9 +21,9 @@ internal static class RoomHoleTargetCollector
 
     /// <param name="gapWalls">Gap walls: <see cref="CollectThickWallAxes"/>, collected once per run.</param>
     internal static RunWallSets CollectRunWallSets(
-        View view, double roomCutZ, double cutZ, IReadOnlyList<PlanWallAxes.Axis> gapWalls, IReadOnlyList<PlanWallAxes.Axis> dimensionAxes, bool planning)
+        View view, double cutZ, IReadOnlyList<PlanWallAxes.Axis> gapWalls, IReadOnlyList<PlanWallAxes.Axis> dimensionAxes, bool planning)
     {
-        List<PlanWallAxes.Axis> wallAxes = CollectWallAxes(view, roomCutZ, planning ? cutZ : null, out List<PlanWallAxes.Axis> clearance);
+        List<PlanWallAxes.Axis> wallAxes = CollectWallAxes(view, cutZ, planning, out List<PlanWallAxes.Axis> clearance);
         if (planning)
         {
             clearance.AddRange(dimensionAxes);
@@ -104,21 +105,22 @@ internal static class RoomHoleTargetCollector
     }
 
     // shortcut: the centre of the world-aligned view box, so a rotated column counts by its bounding square centre.
-    public static List<ColumnCenter> CollectColumnCenters(View view)
+    public static List<ColumnCenter> CollectColumnCenters(View view, double cutZ)
     {
         var centers = new List<ColumnCenter>();
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_Columns]))
         {
             if (element.get_BoundingBox(view) is BoundingBoxXYZ box)
             {
-                centers.Add(new(ElementIdHelper.GetRaw(element.Id), (box.Min + box.Max) / 2));
+                centers.Add(new(ElementIdHelper.GetRaw(element.Id), new XYZ(
+                    (box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, cutZ)));
             }
         }
 
         return centers;
     }
 
-    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, double? clearanceCutZ, out List<PlanWallAxes.Axis> clearance)
+    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, bool collectClearance, out List<PlanWallAxes.Axis> clearance)
     {
         var axes = new List<PlanWallAxes.Axis>();
         clearance = [];
@@ -132,24 +134,29 @@ internal static class RoomHoleTargetCollector
             }
 
             bool includeAxis = !BoundaryWeightResolver.IsCurtain(wall) && !BoundaryWeightResolver.IsThinWall(wall);
-            BoundingBoxXYZ? box = clearanceCutZ.HasValue ? wall.get_BoundingBox(view) : null;
-            bool includeClearance = box is not null && clearanceCutZ >= box.Min.Z && clearanceCutZ <= box.Max.Z;
+            BoundingBoxXYZ? box = collectClearance ? wall.get_BoundingBox(view) : null;
+            bool includeClearance = box is not null && cutZ >= box.Min.Z && cutZ <= box.Max.Z;
             if (!includeAxis && !includeClearance)
             {
                 continue;
             }
             double halfWidth = includeAxis ? wall.Width / 2.0 : 0;
 
-            foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, shortCurveTolerance))
+            foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, minSegmentLength: 0))
             {
-                using var segment = Line.CreateBound(start, end);
+                if (PlanarMath.DistanceXy(start, end) <= shortCurveTolerance)
+                {
+                    continue;
+                }
+
+                using var segment = Line.CreateBound(new XYZ(start.X, start.Y, cutZ), new XYZ(end.X, end.Y, cutZ));
                 if (includeAxis && TryCreate(
                     segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target))
                 {
                     axes.Add(target);
                 }
                 if (includeClearance && TryCreate(
-                    segment, 0, clearanceCutZ!.Value, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis obstacle))
+                    segment, 0, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis obstacle))
                 {
                     clearance.Add(obstacle);
                 }
@@ -162,8 +169,8 @@ internal static class RoomHoleTargetCollector
     internal static bool TryCreate(Line axis, double halfWidth, double cutZ, long hostId, out PlanWallAxes.Axis target)
     {
         XYZ start = axis.GetEndPoint(0);
-        XYZ delta = axis.GetEndPoint(1) - start;
-        var planarDelta = new XYZ(delta.X, delta.Y, 0);
+        XYZ end = axis.GetEndPoint(1);
+        XYZ planarDelta = new(end.X - start.X, end.Y - start.Y, 0);
         if (planarDelta.IsZeroLength())
         {
             target = default;
@@ -171,7 +178,7 @@ internal static class RoomHoleTargetCollector
         }
 
         target = new PlanWallAxes.Axis(
-            new XYZ(start.X, start.Y, cutZ), planarDelta.Normalize(), axis.ApproximateLength, halfWidth, hostId);
+            new XYZ(start.X, start.Y, cutZ), planarDelta.Normalize(), planarDelta.GetLength(), halfWidth, hostId);
         return true;
     }
 }

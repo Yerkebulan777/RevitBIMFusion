@@ -17,11 +17,13 @@ public class RoomBoundaryWallProbeTests
         Assert.Equal(0.3, distance, 6);
     }
 
-    [Fact]
-    public void DistanceIgnoresZDifferenceBetweenProbeAndWall()
+    [Theory]
+    [InlineData(40)]
+    [InlineData(80)]
+    public void DistanceIgnoresZDifferenceBetweenProbeAndWall(double endZ)
     {
         var probe = new RoomBoundaryWallProbe.ProbeSquare(new XYZ(0, 0, 12), new XYZ(1, 0, 0));
-        var wall = new RoomBoundaryWallProbe.WallAxis(new XYZ(-1, 0.3, 40), new XYZ(1, 0.3, 40));
+        var wall = new RoomBoundaryWallProbe.WallAxis(new XYZ(-1, 0.3, 40), new XYZ(1, 0.3, endZ));
 
         bool matches = RoomBoundaryWallProbe.TryWallDistance(probe, wall, out double distance);
 

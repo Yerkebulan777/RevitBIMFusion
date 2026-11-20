@@ -13,11 +13,14 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     private readonly double _savedLine = DimensionThresholds.MergeLineMinScore;
     private readonly double _savedPair = DimensionThresholds.MergePairMinScore;
     private readonly double _savedMergeMaxPerp = DimensionThresholds.MergeMaxPerpMm;
+    private readonly double _savedCommonEndTouch = DimensionThresholds.CommonEndTouchMm;
 
     public WeightedCollinearMergeTests()
     {
         DimensionThresholds.MergeLineMinScore = -10;
         DimensionThresholds.MergePairMinScore = -10;
+        // Границы порогов проверяются без бонуса касания торцов: fixture-линии стыкуются концами, +1 к Common сдвинул бы границы.
+        DimensionThresholds.CommonEndTouchMm = -1;
     }
 
     public void Dispose()
@@ -25,6 +28,7 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         DimensionThresholds.MergeLineMinScore = _savedLine;
         DimensionThresholds.MergePairMinScore = _savedPair;
         DimensionThresholds.MergeMaxPerpMm = _savedMergeMaxPerp;
+        DimensionThresholds.CommonEndTouchMm = _savedCommonEndTouch;
     }
 
     [Theory]
@@ -128,6 +132,28 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         if (expectedCount == 2 && leftWeight != rightWeight)
         {
             Assert.Contains(DimLineJournal.Lines, text => text.Contains("pair-score") && text.Contains(" + Shift=0 + ") && text.Contains("weights=Insulation/Brickwork"));
+        }
+    }
+
+    [Fact]
+    public void GeoTouchBonusPushesBoundaryPairOverTheThreshold()
+    {
+        DimLine first = Line(1, BoundaryWeight.Insulation);
+        DimLine second = Line(2, BoundaryWeight.Brickwork, normal: 1);
+        DimLineJournal.Lines.Clear();
+        DimensionThresholds.MergePairMinScore = 4;
+        Assert.Equal(2, Merge(first, second).Count); // Бонус выключен (ctor): пара 3.5 < 4, линии остаются.
+
+        double savedTouch = DimensionThresholds.CommonEndTouchMm;
+        try
+        {
+            DimensionThresholds.CommonEndTouchMm = 50;
+            DimLineJournal.Lines.Clear();
+            Assert.Single(Merge(first, second)); // Торцы совпадают: касание даёт Common +1, пара 4.5 ≥ 4 — склейка.
+        }
+        finally
+        {
+            DimensionThresholds.CommonEndTouchMm = savedTouch;
         }
     }
 

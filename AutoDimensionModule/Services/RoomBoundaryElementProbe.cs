@@ -16,16 +16,17 @@ internal static class RoomBoundaryElementProbe
 
         internal List<(XYZ Start, XYZ End, ElementId Id)> SplitIntoProbedPieces(XYZ start, XYZ end)
         {
-            double lengthFt = start.DistanceTo(end);
+            double lengthFt = PlanarMath.DistanceXy(start, end);
             int count = DimensionThresholds.CalculateProbePieceCount(
                 UnitManager.FootToMm(lengthFt),
                 DimensionThresholds.AlongProbeStepMm);
             var pieces = new List<(XYZ Start, XYZ End, ElementId Id)>(count);
-            XYZ delta = end - start;
+            XYZ origin = new(start.X, start.Y, _cutElevation);
+            XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
             for (int index = 0; index < count; index++)
             {
-                XYZ pieceStart = start + (delta * (index / (double)count));
-                XYZ pieceEnd = start + (delta * ((index + 1) / (double)count));
+                XYZ pieceStart = origin + (delta * (index / (double)count));
+                XYZ pieceEnd = origin + (delta * ((index + 1) / (double)count));
                 XYZ midpoint = (pieceStart + pieceEnd) * 0.5;
                 pieces.Add((pieceStart, pieceEnd, FindNearestElement(midpoint, [pieceStart, pieceEnd])));
             }
@@ -92,8 +93,7 @@ internal static class RoomBoundaryElementProbe
         square = new RoomBoundaryWallProbe.ProbeSquare(XYZ.Zero, XYZ.BasisX);
         int middle = (points.Count - 1) / 2;
         if (points.Count < 2
-            || points[0].IsAlmostEqualTo(points[^1])
-            || points[middle].IsAlmostEqualTo(points[middle + 1]))
+            || PlanarMath.DistanceXy(points[0], points[^1]) <= 1e-9)
         {
             return false;
         }
@@ -122,14 +122,22 @@ internal static class RoomBoundaryElementProbe
 
     private static double CalculateDistanceToCurveXy(XYZ probe, Curve curve)
     {
-        XYZ onCurve = new(probe.X, probe.Y, curve.GetEndPoint(0).Z);
-        IntersectionResult? projection = curve.Project(onCurve);
-        if (projection is null)
+        IList<XYZ> points = curve.Tessellate();
+        // shortcut: curved locations use Revit tessellation, project analytic curves if chord error matters.
+        double best = double.PositiveInfinity;
+        for (int i = 1; i < points.Count; i++)
         {
-            return double.PositiveInfinity;
+            XYZ start = points[i - 1];
+            XYZ end = points[i];
+            XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
+            double lengthSquared = delta.DotProduct(delta);
+            double fraction = lengthSquared > 0 ? (probe - start).DotProduct(delta) / lengthSquared : 0;
+            double along = Math.Max(0, Math.Min(1, fraction));
+            XYZ closest = new(start.X + (delta.X * along), start.Y + (delta.Y * along), probe.Z);
+            best = Math.Min(best, PlanarMath.DistanceXy(probe, closest));
         }
 
-        return PlanarMath.DistanceXy(projection.XYZPoint, probe);
+        return best;
     }
 
     private static bool IsLowerId(ElementId candidate, ElementId current) =>

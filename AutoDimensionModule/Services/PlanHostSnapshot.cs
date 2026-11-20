@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Services.TextLayout;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -630,7 +631,8 @@ internal sealed class PlanHostSnapshot : IDisposable
             return [];
         }
 
-        return [.. CurveHelper.TessellateSegments(locationCurve, shortCurveTolerance)
+        return [.. CurveHelper.TessellateSegments(locationCurve, minSegmentLength: 0)
+            .Where(segment => PlanarMath.DistanceXy(segment.Start, segment.End) >= shortCurveTolerance)
             .Select(segment => new RoomBoundaryWallProbe.WallAxis(
                 new XYZ(segment.Start.X, segment.Start.Y, cutElevation),
                 new XYZ(segment.End.X, segment.End.Y, cutElevation)))];

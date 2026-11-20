@@ -74,7 +74,7 @@ internal static class SharedFaceMerger
             }
 
             // Счёт пары не отсекает кандидата: пара уже отобрана по совпадению граней или стыку концов. Он только упорядочивает и пишется в журнал.
-            double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, left, right, support).Total;
+            double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
             candidates.Add((leftIndex, rightIndex, geometry.Frame, geometry.DistanceSquared, score));
         }
 
@@ -216,7 +216,7 @@ internal static class SharedFaceMerger
                     continue;
                 }
 
-                double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, left, right, support).Total;
+                double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
                 candidates.Add((i, j, geometry.Frame, geometry.DistanceSquared, score));
             }
         }
@@ -387,12 +387,7 @@ internal static class SharedFaceMerger
     }
 
     // Запасной признак пары, когда общей грани нет (грань снята или передана раньше): параллельные линии стыкуются концами,
-    // ближайшие концы вдоль оси различаются не больше чем на FaceGeometryMm. Зазор поперёк и баллы проверяются дальше как обычно.
-    // Расстояние между ближайшими концами двух линий вдоль оси рамки, мм; при перекрытии линий это расстояние между концом одной и началом другой.
-    private static double EndsGapMm(MergeFrame frame) => Math.Min(
-        Math.Abs(UnitManager.FootToMm(frame.ItemAlongMin - frame.Frame.AlongMax)),
-        Math.Abs(UnitManager.FootToMm(frame.Frame.AlongMin - frame.ItemAlongMax)));
-
+    // ближайшие концы вдоль оси различаются не больше чем на CommonEndTouchMm. Зазор поперёк и баллы проверяются дальше как обычно.
     private static bool EndsMeet(MergeCache cache, DimLine left, DimLine right)
     {
         if (!VectorHelper.IsParallel(left.Direction, right.Direction))
@@ -401,8 +396,8 @@ internal static class SharedFaceMerger
         }
 
         MergeFrame frame = MergeFrame.Create(left, right);
-        double gapMm = EndsGapMm(frame);
-        if (FaceDuplicateRule.IsGeometric(gapMm))
+        double gapMm = frame.EndsGapMm();
+        if (frame.AreEndsMetMm(DimensionThresholds.CommonEndTouchMm))
         {
             return true;
         }
@@ -411,7 +406,7 @@ internal static class SharedFaceMerger
         if (gapMm <= DimensionThresholds.NearMissEndsMm
             && UnitManager.WholeMmWithin(frame.Frame.PerpOffset, frame.ItemPerpOffset, DimensionThresholds.NearMissEndsMm))
         {
-            cache.Skip(left, right, $"no shared face, ends {DimLineScore.FormatValue(gapMm)} mm apart (needs <= {DimensionThresholds.FaceGeometryMm} mm)");
+            cache.Skip(left, right, $"no shared face, ends {DimLineScore.FormatValue(gapMm)} mm apart (needs <= {DimensionThresholds.CommonEndTouchMm} mm)");
         }
 
         return false;

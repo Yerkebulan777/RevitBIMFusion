@@ -174,7 +174,7 @@ internal static class RoomBoundaryCollector
 
             foreach (Curve curve in CloseIfcLoop(curveLoop, state.CutElevation))
             {
-                IList<XYZ> points = curve.Tessellate();
+                IList<XYZ> points = [.. curve.Tessellate().Select(point => new XYZ(point.X, point.Y, state.CutElevation))];
                 AppendPolygonPoints(points, polygon);
                 curves.Add(points);
             }
@@ -259,7 +259,7 @@ internal static class RoomBoundaryCollector
         bool isHole,
         double minChord)
     {
-        if (start.DistanceTo(end) < minChord)
+        if (PlanarMath.DistanceXy(start, end) < minChord)
         {
             return null;
         }

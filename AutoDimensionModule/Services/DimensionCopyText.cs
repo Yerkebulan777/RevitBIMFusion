@@ -146,7 +146,7 @@ internal static class DimensionCopyText
     }
 
     /// <summary>
-    /// Точка копии = середина сегмента копии + XY-смещение источника; Z — текущий у копии (плоскость вида).
+    /// Точка копии = середина сегмента на CutZ целевого вида + XY-смещение источника.
     /// Совпадение с текущей (штатной) позицией в допуске TextFt — запись пропускается, текст остаётся «неперемещённым».
     /// </summary>
     private static (bool Success, string Detail) TrySetPoint(Func<XYZ?> read, Action<XYZ> write, XYZ mid, XYZ? offset, DimensionCopyTolerances tolerances)
@@ -164,7 +164,7 @@ internal static class DimensionCopyText
                 return (false, detail + ": null");
             }
 
-            XYZ wanted = new(mid.X + offset.X, mid.Y + offset.Y, current.Z);
+            XYZ wanted = new(mid.X + offset.X, mid.Y + offset.Y, mid.Z);
             double distance = PlanarMath.DistanceXy(current, wanted);
             detail = "offset " + DimensionCopyTextLog.Point(offset)
                 + ", before " + DimensionCopyTextLog.Point(current)

@@ -207,14 +207,14 @@ public static class PlanDimensionCoordinator
 
                     var references = new DimensionReferenceCounter(view, geometry, hosts, run, lockedOutlines);
                     RoomHoleTargetCollector.RunWallSets wallSets = RoomHoleTargetCollector.CollectRunWallSets(
-                        view, hosts.CutElevation, run.CutZ, thickWalls, dimensionAxes, algorithm.IsEnabled(DimStep.Planning));
+                        view, run.CutZ, thickWalls, dimensionAxes, algorithm.IsEnabled(DimStep.Planning));
                     clearance = wallSets.ClearanceWalls;
                     var scoring = new DimLineContext(view, references, wallSets.WallAxes, thickWalls, traceIds)
                     {
                         BuildingCenter = hosts.VisibleWallCenter,
                         ShiftObstacles = wallSets.ShiftObstacles,
                         GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectHostFrames),
-                        ColumnCenters = RoomHoleTargetCollector.CollectColumnCenters(view),
+                        ColumnCenters = RoomHoleTargetCollector.CollectColumnCenters(view, run.CutZ),
                     };
                     var dimensionContext = new DimensionRunContext(session, run, scoring, faceTable);
                     placementContext = dimensionContext;

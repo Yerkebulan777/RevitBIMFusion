@@ -14,8 +14,11 @@ internal sealed class PairMinScoreScope : IDisposable
 
     private readonly double _savedWallBehind = DimensionThresholds.RoomOffsetBaseLeftOrAboveMm;
 
+    private readonly double _savedCommonEndTouch = DimensionThresholds.CommonEndTouchMm;
+
     // Тесты механики склейки проверяют геометрию и стены при мягких минимумах, а не сами пороги: линия — -5, пара — 0.
     // Стены и колонны: симметричные 300 мм, если тест не задаёт ahead/behind (боевые 500/250 проверяют отдельные тесты).
+    // Касание торцов выключено (-1: совпадение концов не в счёт), иначе бонус Common меняет итоги существующих пар.
     internal PairMinScoreScope(double lineMin = -5, double pairMin = 0, double? maxPerp = null, double wallAhead = 300, double wallBehind = 300)
     {
         DimensionThresholds.RoomOffsetBaseRightOrBelowMm = wallAhead;
@@ -26,6 +29,7 @@ internal sealed class PairMinScoreScope : IDisposable
         }
         DimensionThresholds.MergeLineMinScore = lineMin;
         DimensionThresholds.MergePairMinScore = pairMin;
+        DimensionThresholds.CommonEndTouchMm = -1;
     }
 
     // Минимумы склейки до 2026-10-26 (линия 2,5, пара 3,5): на них написаны тесты границ порогов.
@@ -39,5 +43,6 @@ internal sealed class PairMinScoreScope : IDisposable
         DimensionThresholds.RoomOffsetBaseLeftOrAboveMm = _savedWallBehind;
         DimensionThresholds.MergePairMinScore = _saved;
         DimensionThresholds.MergeLineMinScore = _savedLine;
+        DimensionThresholds.CommonEndTouchMm = _savedCommonEndTouch;
     }
 }

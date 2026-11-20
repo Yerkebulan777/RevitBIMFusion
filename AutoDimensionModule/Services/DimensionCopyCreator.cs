@@ -97,6 +97,7 @@ internal static class DimensionCopyCreator
         DimensionCopyTolerances tolerances,
         ILogger logger)
     {
+        line = line with { Start = new XYZ(line.Start.X, line.Start.Y, cutZ) };
         Document doc = view.Document;
         using SubTransaction sub = new(doc);
         if (sub.Start() != TransactionStatus.Started)
@@ -107,9 +108,7 @@ internal static class DimensionCopyCreator
         Dimension? created;
         try
         {
-            using Line dimensionLine = Line.CreateBound(
-                new XYZ(line.Start.X, line.Start.Y, cutZ),
-                new XYZ(line.End.X, line.End.Y, cutZ));
+            using Line dimensionLine = Line.CreateBound(line.Start, line.End);
             created = DimensionHelper.CreateDimension(view, dimensionLine, references, type);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

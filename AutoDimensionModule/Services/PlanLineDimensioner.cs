@@ -461,7 +461,7 @@ internal static class PlanLineDimensioner
             new PickedFace(reference, ends, gridId, WitnessHost.Grid),
             new DimensionFacePick(
                 Thickness: 0,
-                FaceLength: UnitManager.FootToWholeMm(axis.ApproximateLength),
+                FaceLength: UnitManager.FootToWholeMm(PlanarMath.DistanceXy(ends[0], ends[1])),
                 Along: UnitManager.FootToWholeMm(DimensionFaceClip.GetPickPosition(span, clipLength)),
                 HostId: gridId,
                 IsGrid: true)));

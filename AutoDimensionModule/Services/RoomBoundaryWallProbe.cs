@@ -12,7 +12,7 @@ internal static class RoomBoundaryWallProbe
     internal static bool TryWallDistance(ProbeSquare probe, WallAxis wall, out double distance)
     {
         distance = double.PositiveInfinity;
-        XYZ wallDelta = wall.End - wall.Start;
+        XYZ wallDelta = new(wall.End.X - wall.Start.X, wall.End.Y - wall.Start.Y, 0);
         double wallLength = wallDelta.GetLength();
         if (wallLength <= 1e-9)
         {
@@ -28,7 +28,7 @@ internal static class RoomBoundaryWallProbe
         XYZ fromStart = probe.Center - wall.Start;
         double projectedAlong = fromStart.DotProduct(wallDirection);
         double along = Math.Max(0, Math.Min(projectedAlong, wallLength));
-        XYZ closest = wall.Start + (wallDirection * along);
+        XYZ closest = new(wall.Start.X + (wallDirection.X * along), wall.Start.Y + (wallDirection.Y * along), probe.Center.Z);
         distance = PlanarMath.DistanceXy(probe.Center, closest);
         return true;
     }

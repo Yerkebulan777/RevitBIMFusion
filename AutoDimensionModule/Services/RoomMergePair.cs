@@ -39,6 +39,25 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public bool AreAlongRangesConnected(double gapFt)
         => SegmentMergePredicate.AlongConnected(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, gapFt);
 
+    // При равных длинах берём меньший зазор по двум осям, чтобы порядок пары не влиял на касание.
+    public double EndsGapMm()
+    {
+        double gap = OppositeEndsGap(Frame, ItemAlongMin, ItemAlongMax);
+        if (Frame.Length == Item.Length && PlanarMath.CrossZ(Frame.Direction, Item.Direction) != 0)
+        {
+            (double alongMin, double alongMax, _) = Frame.ProjectInto(Item);
+            gap = Math.Min(gap, OppositeEndsGap(Item, alongMin, alongMax));
+        }
+
+        return UnitManager.FootToMm(gap);
+
+        static double OppositeEndsGap(DimLine axis, double alongMin, double alongMax) =>
+            Math.Min(Math.Abs(alongMin - axis.AlongMax), Math.Abs(axis.AlongMin - alongMax));
+    }
+
+    // Стык концов в пределах допуска: единый признак пары без общей грани для склейки (12) и фактора Common (11).
+    public bool AreEndsMetMm(double toleranceMm) => EndsGapMm() <= toleranceMm + 1e-9;
+
     private static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)
     {
         double overlap = Math.Min(shortAlongMax, wallMax) - Math.Max(shortAlongMin, wallMin);

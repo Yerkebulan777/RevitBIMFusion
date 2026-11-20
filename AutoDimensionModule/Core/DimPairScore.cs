@@ -38,7 +38,8 @@ internal readonly record struct DimPairScore(
     internal static double EndGapShare(double endGapMm)
         => 1 - 2 * DimLineScore.NormalizeRange(endGapMm, BestEndGapMm, Math.Max(DimensionThresholds.CollinearGapMm, BestEndGapMm + 1));
 
-    internal static double CommonShare(double facesShare, double supportsShare) => Math.Max(facesShare, supportsShare);
+    internal static double CommonShare(double facesShare, double supportsShare, double geoTouchShare)
+        => Math.Max(Math.Max(facesShare, supportsShare), geoTouchShare);
 
     internal static double CenterShare(double distanceMm)
         => 1 - 2 * DimLineScore.NormalizeRange(distanceMm, BestCenterMm, MaxCenterMm);
