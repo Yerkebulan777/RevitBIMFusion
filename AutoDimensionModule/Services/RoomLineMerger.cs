@@ -352,6 +352,17 @@ internal static class RoomLineMerger
             ? (frameAxis.ShiftNormal.DotProduct(normal) < 0 ? frameAxis.Reversed : frameAxis)
             : ChoosePlanMergeAxis(pair, spec.PerpInFrame, left, right, state.Context, left.HasOpposingShift(right) ? OtherLines(state, candidate) : null);
 
+        // Score Gap is a mean, so a narrow shaft in front of a long line barely moves it; the nearest obstacle is gated here.
+        int nearestMm = state.Context.MeasureNearestGapMm(chosenAxis);
+        if (nearestMm < DimensionThresholds.MergeMinObstacleClearanceMm
+            && nearestMm < Math.Min(state.Context.MeasureNearestGapMm(left.Span), state.Context.MeasureNearestGapMm(right.Span)))
+        {
+            StayReason? why = spec.CollectStays
+                ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), $"obstacle {nearestMm}<{DimensionThresholds.MergeMinObstacleClearanceMm}")
+                : null;
+            return new(null, chosenAxis, why);
+        }
+
         DimLine built = WithPerimeterWallAxes(BuildMergedLine(pair, chosenAxis), state.Context.GapWalls);
         if (!state.Counts.Exhaustive)
         {

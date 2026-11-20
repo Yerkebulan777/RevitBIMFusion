@@ -602,6 +602,18 @@ internal static class PlanWallAxes
         return Math.Abs(u1 - u2) > 1e-9;
     }
 
+    // Merge gate: the nearest score obstacle in front of the line, over the same boundary as MeasureScoreGapMm but without averaging.
+    internal static int MeasureNearestScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
+    {
+        if (line.Length <= 0)
+        {
+            return int.MaxValue;
+        }
+
+        double nearest = MeanDepthProfile.MeasureNearestDepth(CollectDepthBoundary(line, obstacles, crossWalls: true, null), line.AlongMin, line.AlongMax);
+        return double.IsPositiveInfinity(nearest) ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest);
+    }
+
     private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)
     {
         if (line.Length <= 0)
@@ -609,6 +621,16 @@ internal static class PlanWallAxes
             return int.MaxValue;
         }
 
+        List<MeanDepthProfile.Span> boundary = CollectDepthBoundary(line, walls, crossWalls, extraObstacles);
+        double limit = UnitManager.MmToFoot(MeanGapCapMm);
+        double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
+        var result = MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep);
+        double depth = result.Depth;
+        return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
+    }
+
+    private static List<MeanDepthProfile.Span> CollectDepthBoundary(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles)
+    {
         List<MeanDepthProfile.Span> boundary = [];
         if (walls is OutlineObstacleSet outlines)
         {
@@ -633,11 +655,7 @@ internal static class PlanWallAxes
             }
         }
 
-        double limit = UnitManager.MmToFoot(MeanGapCapMm);
-        double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
-        var result = MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep);
-        double depth = result.Depth;
-        return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
+        return boundary;
     }
 
     // The gap to a visible wall or column is the depth to its outline: the four edges in front of the line.

@@ -95,7 +95,8 @@ public sealed class MergeAxisStepRuleTests
 
     [Theory]
     [InlineData(999, 0)]
-    [InlineData(1000, 100)]
+    [InlineData(1000, 0)] // The 100 mm step would leave the wall 900 mm ahead, below MergeMinObstacleClearanceMm.
+    [InlineData(1600, 100)]
     [InlineData(1999, 100)]
     [InlineData(2000, 200)]
     [InlineData(2999, 200)]
@@ -390,9 +391,10 @@ public sealed class MergeAxisStepRuleTests
             DimensionThresholds.PairOwnWallBestGapMm = 300;
             DimensionThresholds.PairOwnWallPenaltyGapMm = 301;
             // Merged span is 0..2700 mm (probes at 450, 1350, 2250).
-            // Back parallel wall at y=4000 + short column obstacle at y=1000 over 1200..1500 (hits 1 probe) -> Gap = (4000 + 1000 + 4000)/3 = 3000 mm -> step 300.
+            // Back parallel wall at y=4000 + short column obstacle at y=2000 over 1200..1500 (hits 1 probe) -> Gap = (4000 + 2000 + 4000)/3 = 3333 mm -> step 300;
+            // the column stays 1700 mm ahead of the shifted axis, above MergeMinObstacleClearanceMm.
             PlanWallAxes.Axis backWall = new(new XYZ(0, Mm(4000), 0), XYZ.BasisX, Mm(4000), 0, 100);
-            PlanWallAxes.Axis columnEdge = new(new XYZ(Mm(1200), Mm(1000), 0), XYZ.BasisX, Mm(300), 0, 101);
+            PlanWallAxes.Axis columnEdge = new(new XYZ(Mm(1200), Mm(2000), 0), XYZ.BasisX, Mm(300), 0, 101);
             PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(600), 0), XYZ.BasisX, Mm(4000), 0, 1);
             DimLine first = Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
             DimLine second = Line(2, 0, length: 900) with { AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };

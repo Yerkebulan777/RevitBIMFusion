@@ -50,6 +50,19 @@ public sealed class MeanDepthProfileTests
     }
 
     [Fact]
+    public void NearestDepthCatchesNarrowObstacleTheMeanWashesOut()
+    {
+        // 7300 mm line, a 400 mm shaft 1000 mm ahead between the 1000 mm probes, a sloped wall reaching 2000 mm at its clipped end.
+        MeanDepthProfile.Span shaft = new(4100, 4500, 1000, 1000, 1);
+        MeanDepthProfile.Span sloped = new(-1000, 2000, 5000, 2000, 2);
+
+        Assert.True(MeanDepthProfile.MeasureMeanDepth([shaft, sloped], 0, 7300, 10_000, 1000).Depth > 1500);
+        Assert.Equal(1000, MeanDepthProfile.MeasureNearestDepth([shaft, sloped], 0, 7300), 9);
+        Assert.Equal(2000, MeanDepthProfile.MeasureNearestDepth([shaft, sloped], 0, 4000), 9);
+        Assert.Equal(double.PositiveInfinity, MeanDepthProfile.MeasureNearestDepth([], 0, 7300));
+    }
+
+    [Fact]
     public void ProbeAlongSafeWhenCountIsNonPositive()
     {
         Assert.Equal(5, MeanDepthProfile.ProbeAlong(0, 10, 0, 0));

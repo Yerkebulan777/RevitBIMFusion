@@ -69,6 +69,9 @@ internal static class DimensionThresholds
     public const double LedgerUniqueSegmentToleranceMm = 500.0;
     public const int MinAlongDepthProbeCount = 3;
 
+    // Stage 10 merge: an axis with an obstacle ahead closer than this is rejected unless a parent already sat that close.
+    public const int MergeMinObstacleClearanceMm = 1500;
+
     // Stage 07 extra shift: only short light-weight lines in a big room with a large gap; capped and snapped to 50 mm.
     // Length bounds are fixed policy, not settings: strictly inside (RoomOffsetExtraLineMinMm, max by weight).
     private const double RoomOffsetExtraLineMinMm = 500.0;
