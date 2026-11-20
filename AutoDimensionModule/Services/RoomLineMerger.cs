@@ -226,7 +226,6 @@ internal static class RoomLineMerger
         JoinOption? baseline = !sameAsMid && midClear != parentClear && mid.Option is { } clearMid && parent.Option is { } clearParent
             ? (midClear ? clearMid : clearParent)
             : PickBetterOption(mid.Option, parent.Option, preferParentOnTie: parentsDiffer);
-        bool baselineClear = baseline is { } chosen && ReferenceEquals(chosen.Line, mid.Option?.Line) ? midClear : parentClear;
 
         // Step 5: shift along the shift normal by 100..500 mm from the stronger wall-valid baseline axis based on Gap distance.
         RoomLineCornerJoin.AxisSpan? stepBase = baseline is { } bestBaseline
@@ -244,9 +243,9 @@ internal static class RoomLineMerger
                     ? -shiftedAxis.PerpOffset
                     : shiftedAxis.PerpOffset;
                 shifted = EvaluateAxis(state, candidate, bestParent, new(shiftedPerp, baseAxis.ShiftNormal, cached.Kind + " shift", collectStays));
-                // The shift moves toward the front, so it never trades a clear baseline for a line ahead.
+                // The shift moves toward the front, so it only counts when the shifted axis is clear of lines ahead.
                 if (shifted.Option is { } shiftedOption
-                    && (baseline is not { } baseOption || (shiftedOption.Total > baseOption.Total && (!baselineClear || IsFrontClear(state, candidate, shifted.Axis)))))
+                    && (baseline is not { } baseOption || (shiftedOption.Total > baseOption.Total && IsFrontClear(state, candidate, shifted.Axis))))
                 {
                     rejectWhy = null;
                     return shiftedOption;
