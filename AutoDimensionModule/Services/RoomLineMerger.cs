@@ -353,14 +353,18 @@ internal static class RoomLineMerger
             : ChoosePlanMergeAxis(pair, spec.PerpInFrame, left, right, state.Context, left.HasOpposingShift(right) ? OtherLines(state, candidate) : null);
 
         // Score Gap is a mean, so a narrow shaft in front of a long line barely moves it; the nearest obstacle is gated here.
-        int nearestMm = state.Context.MeasureNearestGapMm(chosenAxis);
-        if (nearestMm < DimensionThresholds.MergeMinObstacleClearanceMm
-            && nearestMm < Math.Min(state.Context.MeasureNearestGapMm(left.Span), state.Context.MeasureNearestGapMm(right.Span)))
+        (int nearestMm, long nearestHost) = state.Context.MeasureNearestGapMm(chosenAxis);
+        if (nearestMm < DimensionThresholds.MergeMinObstacleClearanceMm)
         {
-            StayReason? why = spec.CollectStays
-                ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), $"obstacle {nearestMm}<{DimensionThresholds.MergeMinObstacleClearanceMm}")
-                : null;
-            return new(null, chosenAxis, why);
+            int parentsMm = Math.Min(state.Context.MeasureNearestGapMm(left.Span).Mm, state.Context.MeasureNearestGapMm(right.Span).Mm);
+            string obstacleText = $"obstacle {nearestMm}<{DimensionThresholds.MergeMinObstacleClearanceMm} host={nearestHost} parents={parentsMm}";
+            if (nearestMm < parentsMm)
+            {
+                StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), obstacleText) : null;
+                return new(null, chosenAxis, why);
+            }
+
+            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge, $"{DescribePair(left, right)} axis {DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame)} {obstacleText} allowed");
         }
 
         DimLine built = WithPerimeterWallAxes(BuildMergedLine(pair, chosenAxis), state.Context.GapWalls);

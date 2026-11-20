@@ -603,15 +603,15 @@ internal static class PlanWallAxes
     }
 
     // Merge gate: the nearest score obstacle in front of the line, over the same boundary as MeasureScoreGapMm but without averaging.
-    internal static int MeasureNearestScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
+    internal static (int Mm, long HostId) MeasureNearestScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
     {
         if (line.Length <= 0)
         {
-            return int.MaxValue;
+            return (int.MaxValue, -1);
         }
 
-        double nearest = MeanDepthProfile.MeasureNearestDepth(CollectDepthBoundary(line, obstacles, crossWalls: true, null), line.AlongMin, line.AlongMax);
-        return double.IsPositiveInfinity(nearest) ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest);
+        var nearest = MeanDepthProfile.MeasureNearestDepth(CollectDepthBoundary(line, obstacles, crossWalls: true, null), line.AlongMin, line.AlongMax);
+        return (double.IsPositiveInfinity(nearest.Depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Depth), nearest.Obstacle);
     }
 
     private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)
@@ -634,9 +634,9 @@ internal static class PlanWallAxes
         List<MeanDepthProfile.Span> boundary = [];
         if (walls is OutlineObstacleSet outlines)
         {
-            foreach ((_, LabelQuad frame) in outlines.Outlines(line.Direction))
+            foreach ((long hostId, LabelQuad frame) in outlines.Outlines(line.Direction))
             {
-                AppendOutlineDepthSegments(line, frame, boundary);
+                AppendOutlineDepthSegments(line, frame, hostId, boundary);
             }
         }
         else
@@ -661,7 +661,7 @@ internal static class PlanWallAxes
     // The gap to a visible wall or column is the depth to its outline: the four edges in front of the line.
     // An elongated outline (a wall) the line axis passes through is the host the line sits on or a wall it crosses: it bounds nothing here.
     // A compact one (a column) on the axis closes the gap to zero over its width. An outline overlapping the line by less than 10 mm is ignored.
-    private static void AppendOutlineDepthSegments(RoomLineCornerJoin.AxisSpan line, LabelQuad frame, List<MeanDepthProfile.Span> boundary)
+    private static void AppendOutlineDepthSegments(RoomLineCornerJoin.AxisSpan line, LabelQuad frame, long hostId, List<MeanDepthProfile.Span> boundary)
     {
         LabelPoint[] corners = frame.Corners();
         var points = new XYZ[4];
@@ -689,7 +689,7 @@ internal static class PlanWallAxes
             bool compact = Math.Max(frame.HalfWidth, frame.HalfHeight) < 2 * Math.Min(frame.HalfWidth, frame.HalfHeight);
             if (compact)
             {
-                boundary.Add(new(start, finish, 0, 0));
+                boundary.Add(new(start, finish, 0, 0, hostId));
             }
 
             return;
@@ -699,7 +699,7 @@ internal static class PlanWallAxes
         {
             if (TryClipDepthSegment(line, points[i], points[(i + 1) % 4], out MeanDepthProfile.Span span))
             {
-                boundary.Add(span);
+                boundary.Add(span with { Obstacle = hostId });
             }
         }
     }
@@ -721,7 +721,7 @@ internal static class PlanWallAxes
                 return true;
             }
 
-            boundary.Add(axisSpan);
+            boundary.Add(axisSpan with { Obstacle = wall.HostId });
         }
 
         // Any angle: the axis plus the near end face (its thickness); the far face hides behind the wall body.
@@ -736,7 +736,7 @@ internal static class PlanWallAxes
                     return true;
                 }
 
-                boundary.Add(endSpan);
+                boundary.Add(endSpan with { Obstacle = wall.HostId });
             }
         }
 
