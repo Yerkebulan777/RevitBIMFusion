@@ -69,7 +69,7 @@ internal static class DimensionThresholds
     public const double LedgerUniqueSegmentToleranceMm = 500.0;
     public const int MinAlongDepthProbeCount = 3;
 
-    // Stage 10 merge: between the midpoint and the better parent axis, the one with no parallel dimension line this close ahead wins over the score.
+    // Stage 10 merge: between the midpoint and the better parent axis, the one with no parallel dimension line this close ahead wins over the score. Fixed policy, not settings (no catalog row).
     public const int MergeFrontLineClearanceMm = 1500;
     public const int MergeFrontLineMinLengthMm = 500;
 
