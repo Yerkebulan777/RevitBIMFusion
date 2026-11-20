@@ -353,18 +353,12 @@ internal static class RoomLineMerger
             : ChoosePlanMergeAxis(pair, spec.PerpInFrame, left, right, state.Context, left.HasOpposingShift(right) ? OtherLines(state, candidate) : null);
 
         // Score Gap is a mean, so a narrow shaft in front of a long line barely moves it; the nearest obstacle is gated here.
-        (int nearestMm, long nearestHost) = state.Context.MeasureNearestGapMm(chosenAxis);
-        if (nearestMm < DimensionThresholds.MergeMinObstacleClearanceMm)
+        if (FindCloserObstacle(state.Context, chosenAxis, left, right) is { } closer)
         {
-            int parentsMm = Math.Min(state.Context.MeasureNearestGapMm(left.Span).Mm, state.Context.MeasureNearestGapMm(right.Span).Mm);
-            string obstacleText = $"obstacle {nearestMm}<{DimensionThresholds.MergeMinObstacleClearanceMm} host={nearestHost} parents={parentsMm}";
-            if (nearestMm < parentsMm)
-            {
-                StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), obstacleText) : null;
-                return new(null, chosenAxis, why);
-            }
-
-            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge, $"{DescribePair(left, right)} axis {DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame)} {obstacleText} allowed");
+            StayReason? why = spec.CollectStays
+                ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), $"obstacle {closer.Mm}<{DimensionThresholds.MergeMinObstacleClearanceMm} host={closer.HostId} parents={closer.ParentMm}")
+                : null;
+            return new(null, chosenAxis, why);
         }
 
         DimLine built = WithPerimeterWallAxes(BuildMergedLine(pair, chosenAxis), state.Context.GapWalls);
@@ -486,6 +480,32 @@ internal static class RoomLineMerger
 
         double depthMm = DimLineCrowding.MeasureRectangleDepthMm(BuildMergedLine(pair, axis), neighbours, context.GapObstacles);
         return (gapMm + depthMm) / 2;
+    }
+
+    // The merged axis may not come closer than MergeMinObstacleClearanceMm to an obstacle unless a parent already stood that close to the same obstacle.
+    private static (int Mm, long HostId, int ParentMm)? FindCloserObstacle(DimLineContext context, RoomLineCornerJoin.AxisSpan axis, DimLine left, DimLine right)
+    {
+        Dictionary<long, int>? leftNear = null, rightNear = null;
+        (int Mm, long HostId, int ParentMm)? closest = null;
+        foreach (KeyValuePair<long, int> near in context.MeasureNearestByHostMm(axis))
+        {
+            long hostId = near.Key;
+            int mm = near.Value;
+            if (mm >= DimensionThresholds.MergeMinObstacleClearanceMm || (closest is { } have && mm >= have.Mm))
+            {
+                continue;
+            }
+
+            leftNear ??= context.MeasureNearestByHostMm(left.Span);
+            rightNear ??= context.MeasureNearestByHostMm(right.Span);
+            int parentMm = Math.Min(leftNear.TryGetValue(hostId, out int l) ? l : int.MaxValue, rightNear.TryGetValue(hostId, out int r) ? r : int.MaxValue);
+            if (mm < parentMm)
+            {
+                closest = (mm, hostId, parentMm);
+            }
+        }
+
+        return closest;
     }
 
     private static List<DimLine> OtherLines(MergePassState state, MergeCandidate candidate)

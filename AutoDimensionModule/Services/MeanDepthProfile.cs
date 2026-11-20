@@ -18,11 +18,10 @@ internal static class MeanDepthProfile
         return min + (index + 0.5) * (max - min) / safeCount;
     }
 
-    // Exact nearest depth over [min, max], no probes: a narrow obstacle between probes or washed out by the mean still counts.
-    internal static Result MeasureNearestDepth(IReadOnlyList<Span> boundary, double min, double max)
+    // Exact nearest depth per obstacle over [min, max], no probes: a narrow obstacle between probes or washed out by the mean still counts.
+    internal static Dictionary<long, double> MeasureNearestByObstacle(IReadOnlyList<Span> boundary, double min, double max)
     {
-        double nearest = double.PositiveInfinity;
-        long obstacle = -1;
+        var nearest = new Dictionary<long, double>();
         foreach (Span span in boundary)
         {
             double start = Math.Max(min, span.Min);
@@ -34,14 +33,13 @@ internal static class MeanDepthProfile
 
             // Depth is linear along the span, so its minimum is at one of the clipped ends.
             double depth = Math.Max(0, Math.Min(span.InterpolateDepth(start), span.InterpolateDepth(finish)));
-            if (depth < nearest)
+            if (!nearest.TryGetValue(span.Obstacle, out double have) || depth < have)
             {
-                nearest = depth;
-                obstacle = span.Obstacle;
+                nearest[span.Obstacle] = depth;
             }
         }
 
-        return new(nearest, obstacle);
+        return nearest;
     }
 
     internal static Result MeasureMeanDepth(IReadOnlyList<Span> boundary, double min, double max, double limit, double probeStep)

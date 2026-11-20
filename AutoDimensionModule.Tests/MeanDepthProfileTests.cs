@@ -57,10 +57,11 @@ public sealed class MeanDepthProfileTests
         MeanDepthProfile.Span sloped = new(-1000, 2000, 5000, 2000, 2);
 
         Assert.True(MeanDepthProfile.MeasureMeanDepth([shaft, sloped], 0, 7300, 10_000, 1000).Depth > 1500);
-        Assert.Equal(1000, MeanDepthProfile.MeasureNearestDepth([shaft, sloped], 0, 7300).Depth, 9);
-        Assert.Equal(1, MeanDepthProfile.MeasureNearestDepth([shaft, sloped], 0, 7300).Obstacle);
-        Assert.Equal(2000, MeanDepthProfile.MeasureNearestDepth([shaft, sloped], 0, 4000).Depth, 9);
-        Assert.Equal(double.PositiveInfinity, MeanDepthProfile.MeasureNearestDepth([], 0, 7300).Depth);
+        var full = MeanDepthProfile.MeasureNearestByObstacle([shaft, sloped], 0, 7300);
+        Assert.Equal(1000, full[1], 9);
+        Assert.Equal(2000, full[2], 9);
+        Assert.False(MeanDepthProfile.MeasureNearestByObstacle([shaft, sloped], 0, 4000).ContainsKey(1));
+        Assert.Empty(MeanDepthProfile.MeasureNearestByObstacle([], 0, 7300));
     }
 
     [Fact]

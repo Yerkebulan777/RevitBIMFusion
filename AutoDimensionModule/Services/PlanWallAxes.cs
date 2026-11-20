@@ -602,16 +602,17 @@ internal static class PlanWallAxes
         return Math.Abs(u1 - u2) > 1e-9;
     }
 
-    // Merge gate: the nearest score obstacle in front of the line, over the same boundary as MeasureScoreGapMm but without averaging.
-    internal static (int Mm, long HostId) MeasureNearestScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
+    // Merge gate: the nearest depth to each score obstacle (by host id) in front of the line, over the same boundary as MeasureScoreGapMm but without averaging.
+    // shortcut: obstacles without a host id share key 0, upgrade if unnamed obstacles start blocking merges.
+    internal static Dictionary<long, int> MeasureNearestByHostMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
     {
         if (line.Length <= 0)
         {
-            return (int.MaxValue, -1);
+            return [];
         }
 
-        var nearest = MeanDepthProfile.MeasureNearestDepth(CollectDepthBoundary(line, obstacles, crossWalls: true, null), line.AlongMin, line.AlongMax);
-        return (double.IsPositiveInfinity(nearest.Depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(nearest.Depth), nearest.Obstacle);
+        return MeanDepthProfile.MeasureNearestByObstacle(CollectDepthBoundary(line, obstacles, crossWalls: true, null), line.AlongMin, line.AlongMax)
+            .ToDictionary(static pair => pair.Key, static pair => (int)UnitManager.FootToWholeMm(pair.Value));
     }
 
     private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)

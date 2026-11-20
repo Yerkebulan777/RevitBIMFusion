@@ -45,7 +45,7 @@ internal sealed class DimLineContext(
 
     internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span) => MeasureCachedGapMm(span, score: true);
 
-    internal (int Mm, long HostId) MeasureNearestGapMm(RoomLineCornerJoin.AxisSpan span) => PlanWallAxes.MeasureNearestScoreGapMm(span, GapObstacles);
+    internal Dictionary<long, int> MeasureNearestByHostMm(RoomLineCornerJoin.AxisSpan span) => PlanWallAxes.MeasureNearestByHostMm(span, GapObstacles);
 
     // Score-only obstacles (cross walls, columns) never reach WallAxisGapMm: it orders creation and the front gap.
     private int MeasureCachedGapMm(RoomLineCornerJoin.AxisSpan span, bool score)
