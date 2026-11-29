@@ -57,7 +57,6 @@
         <Compile Include="..\AutoDimensionModule\Services\DimLineCrowding.cs" Link="Services\DimLineCrowding.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineContext.cs" Link="Services\DimLineContext.cs" />
         <Compile Include="..\AutoDimensionModule\Services\IDimLineMeasurer.cs" Link="Services\IDimLineMeasurer.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\RetainedPlanCaches.cs" Link="Services\RetainedPlanCaches.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TraceIds.cs" Link="Services\TraceIds.cs" />
         <Compile Include="..\AutoDimensionModule\Models\DimensionModels.cs" Link="Models\DimensionModels.cs" />
         <Compile Include="..\AutoDimensionModule\Models\DimensionCopyModels.cs" Link="Models\DimensionCopyModels.cs" />
@@ -111,7 +110,6 @@
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferenceDensity.cs" Link="Core\DimensionReferenceDensity.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysis.cs" Link="Core\DimensionAnalysis.cs" />
         <Compile Include="..\AutoDimensionModule\Core\ReferenceLedger.cs" Link="Core\ReferenceLedger.cs" />
-        <Compile Include="..\AutoDimensionModule\Core\ReferenceLedger.Removal.cs" Link="Core\ReferenceLedger.Removal.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanSearch.cs" Link="Core\PlanSearch.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanAxisPositions.cs" Link="Core\PlanAxisPositions.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DuplicateLineFilter.cs" Link="Core\DuplicateLineFilter.cs" />
