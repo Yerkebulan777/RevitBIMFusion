@@ -7,6 +7,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
+[Collection("DimLineJournal")]
 public class DimLineScoreTests
 {
     private static readonly DimLineScore Base = new(0.5, 0.5, double.PositiveInfinity);
