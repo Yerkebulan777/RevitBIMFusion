@@ -208,6 +208,82 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Fact]
+    public void TrimThatWouldShortenLineBelowMinimumAndLoseUniqueFacesIsRefused()
+    {
+        DimensionRunContext context = CreateContext([]);
+        // Losing "C2" would leave a 160 mm line whose faces "A2" and "B2" repeat nowhere else.
+        DimLine winner = Chain(context, 11, 0, [1000, 2000], ["W1", "C1"], [201, 102], BoundaryWeight.RoomHole);
+        DimLine loser = Chain(context, 12, 2000, [0, 60, 2000], ["A2", "B2", "C2"], [301, 302, 102], BoundaryWeight.Brickwork);
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
+
+        Assert.Equal(2, result.Rooms.Count);
+        Assert.Contains(result.Rooms, line => line.ReferenceKeys.SequenceEqual(["A2", "B2", "C2"]));
+    }
+
+    [Fact]
+    public void LineShortenedBelowMinimumWithOnlyRepeatedFacesIsDropped()
+    {
+        DimensionRunContext context = CreateContext([]);
+        // "C2" loses to the corner face "C1". The 250 mm rest repeats on the winner, so the trim is accepted and the rest is dropped.
+        // The winner scores above the average and the minimum, so only the loser is processed.
+        DimLine winner = Chain(context, 11, 0, [0, 150, 2000], ["A1", "B1", "C1"], [101, 102, 103], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["C1"],
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
+        DimLine loser = Chain(context, 12, 2000, [0, 150, 2000], ["A2", "B2", "C2"], [101, 102, 103], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A2", "B2"],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
+
+        Assert.Equal(winner.TraceId, Assert.Single(result.Rooms).TraceId);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void SimilarNeighbourSegmentCancelsConnectorProtectionOnlyBetweenConnectorFaces(bool similarEndsOnCorner, bool connectorKept)
+    {
+        DimensionRunContext context = CreateContext([]);
+        // "B2".."C2" is a 2000 mm connector segment; the third chain has 1700 mm at almost the same place.
+        DimLine first = Chain(context, 11, 0, [0, 5500], ["A1", "C1"], [101, 102], BoundaryWeight.RoomHole) with
+        {
+            CornerFaceReferences = ["A1", "C1"],
+        };
+        DimLine second = Chain(context, 12, 2000, [0, 3500, 5500], ["A2", "B2", "C2"], [101, 202, 102], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A2", "B2", "C2"],
+        };
+        DimLine third = Chain(context, 13, 4000, [3200, 4900], ["E1", "E2"], [401, 402], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = similarEndsOnCorner ? ["E1", "E2"] : ["E1"],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([first, second, third], []), _ => false);
+
+        Assert.Equal(connectorKept, result.Rooms.Any(line => line.ReferenceKeys.Contains("C2")));
+    }
+
+    [Fact]
+    public void FaceRankBeatsBetterLineScore()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine corner = Chain(context, 11, 0, 0, 1500, ["A1", "B1"], [101, 102], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A1", "B1"],
+            Score = new DimLineScore(-1, -1, 50, CollisionCount: 1),
+        };
+        DimLine end = Chain(context, 12, 2000, 0, 1500, ["A2", "B2"], [101, 102], BoundaryWeight.Brickwork);
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([corner, end], []), _ => false);
+
+        Assert.Equal(corner.TraceId, Assert.Single(result.Rooms).TraceId);
+    }
+
+    [Fact]
     public void DifferentPriorityWeightsWithSameHostAreDuplicates()
     {
         var roomHoleSameHost = new FaceDuplicates.Owner(101, BoundaryWeight.RoomHole);
