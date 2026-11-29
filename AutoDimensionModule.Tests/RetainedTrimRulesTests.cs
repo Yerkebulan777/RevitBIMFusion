@@ -1,13 +1,13 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public class ReferenceLedgerRulesTests
+public class RetainedTrimRulesTests
 {
-
     [Theory]
     [InlineData(false, true, true, false, 900, 2100)]
     [InlineData(false, true, true, true, 900, 4500)]
@@ -18,7 +18,7 @@ public class ReferenceLedgerRulesTests
     {
         ChainFact chain = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
 
-        var span = ReferenceLedger.FindRetainedExtent(chain, [a, b, c, d], -500, 4500);
+        var span = DimensionChainRequests.FindRetainedExtent(chain, [a, b, c, d], -500, 4500);
 
         Assert.Equal((min, max), span!.Value);
     }
@@ -30,7 +30,7 @@ public class ReferenceLedgerRulesTests
     [InlineData(299, 299, false)]
     public void OnlyShortenedLinesBelowThreeHundredMillimetresAreDropped(double originalMm, double retainedMm, bool dropped)
     {
-        Assert.Equal(dropped, ReferenceLedger.IsShortenedBelowMinimum(
+        Assert.Equal(dropped, FaceKeepRules.IsShortenedBelowMinimum(
             RevitUtils.Helpers.UnitManager.MmToFoot(originalMm), RevitUtils.Helpers.UnitManager.MmToFoot(retainedMm)));
     }
 
@@ -39,7 +39,7 @@ public class ReferenceLedgerRulesTests
     {
         ChainFact chain = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
 
-        Assert.Null(ReferenceLedger.FindRetainedExtent(chain, [false, false], 500, 2500));
+        Assert.Null(DimensionChainRequests.FindRetainedExtent(chain, [false, false], 500, 2500));
     }
 
     private static ChainFact Chain(long id, double perp, double textWidth, int rooms, BoundaryWeight weight, params double[] positions)

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-[Collection("Ledger score thresholds")]
+[Collection("Score tie share")]
 public class PlanSearchTests
 {
     private static PlanChain Chain(int traceId, params double[] axes) => new(traceId, axes, 100);

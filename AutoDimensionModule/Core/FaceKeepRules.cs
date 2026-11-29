@@ -4,10 +4,9 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Дубли граней соседних цепочек: грань остаётся у цепочки-победителя, у проигравшей её снимают (крайнюю или внутреннюю), цепочку не режем.
-internal static class ReferenceLedger
+// Правила этапа 12: какая из двух цепочек оставляет повторённую грань (вес → ранг грани → счёт линии → нормаль сдвига) и когда грань защищена от снятия.
+internal static class FaceKeepRules
 {
-    internal const double TrimTailMm = 100;
     private const double MinimumComparableOverlapMm = 30;
 
     internal static bool IsShortenedBelowMinimum(double originalLength, double retainedLength)
@@ -16,22 +15,6 @@ internal static class ReferenceLedger
     internal static bool AreComparableChains(ChainFact first, ChainFact second)
         => DimensionAnalysis.AreNeighboringChains(first, second)
             && Math.Min(first.AlongMaxMm, second.AlongMaxMm) - Math.Max(first.AlongMinMm, second.AlongMinMm) > MinimumComparableOverlapMm;
-
-    internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
-    {
-        var ids = new HashSet<long>();
-        for (int i = 0; i < line.Rooms.Count; i++)
-        {
-            ids.Add(ElementIdHelper.GetRaw(line.Rooms[i].Id));
-        }
-
-        for (int i = 0; i < line.EnteredRooms.Count; i++)
-        {
-            ids.Add(ElementIdHelper.GetRaw(line.EnteredRooms[i].Id));
-        }
-
-        return [.. ids];
-    }
 
     internal static bool IsUniquePriorityHost(WitnessFact loser, WitnessFact winner)
         => loser.ElementWeight < BoundaryWeight.Auxiliary
@@ -171,43 +154,4 @@ internal static class ReferenceLedger
 
     // Грань с меньшим номером веса важнее (Grid = Auxiliary); остальные свойства грани входят в FacePriority.
     private static int CompareWeight(WitnessFact witness, WitnessFact other) => other.ElementWeight.CompareTo(witness.ElementWeight);
-
-    internal static (double MinMm, double MaxMm)? FindRetainedExtent(ChainFact chain, bool[] keep, double minMm, double maxMm)
-    {
-        double min = double.PositiveInfinity;
-        double max = double.NegativeInfinity;
-        for (int k = 0; k < keep.Length; k++)
-        {
-            if (keep[k])
-            {
-                min = Math.Min(min, chain.Witnesses[k].AlongMm);
-                max = Math.Max(max, chain.Witnesses[k].AlongMm);
-            }
-        }
-
-        if (double.IsPositiveInfinity(min))
-        {
-            return null;
-        }
-
-        double start = min - chain.AlongMinMm > DimensionThresholds.CornerJoinMm ? min - TrimTailMm : minMm;
-        double end = chain.AlongMaxMm - max > DimensionThresholds.CornerJoinMm ? max + TrimTailMm : maxMm;
-        return (start, end);
-    }
-
-    internal static List<LabelFact> BuildSegmentLabels(IReadOnlyList<WitnessFact> witnesses, Func<int, double> widthMm, double heightMm)
-    {
-        double[] along = [.. witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
-        var labels = new List<LabelFact>(Math.Max(0, along.Length - 1));
-        for (int k = 1; k < along.Length; k++)
-        {
-            long value = (long)Math.Round(along[k] - along[k - 1]);
-            if (value > 0)
-            {
-                labels.Add(new LabelFact(widthMm(value.ToString(CultureInfo.InvariantCulture).Length), heightMm, false));
-            }
-        }
-
-        return labels;
-    }
 }

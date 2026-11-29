@@ -40,6 +40,9 @@ internal readonly record struct DimensionPlacementRequest(
 
 internal static class DimensionChainRequests
 {
+    // Припуск за крайней сохранённой гранью укороченной линии.
+    internal const double TrimTailMm = 100;
+
     internal static void RefreshPlacementScores(DimensionRunContext context, RunLines lines)
     {
         List<DimLine> all = lines.PerimeterFirst;
@@ -177,7 +180,7 @@ internal static class DimensionChainRequests
             };
         })];
         LabelMetrics typeMetrics = textLayout.Metrics.GetForType(request.Type);
-        List<LabelFact> labels = ReferenceLedger.BuildSegmentLabels(
+        List<LabelFact> labels = BuildSegmentLabels(
             witnesses,
             chars => UnitManager.FootToMm(typeMetrics.WithVisibleTextWidth(new VisibleText(chars, Overridden: false)).Width),
             UnitManager.FootToMm(typeMetrics.Height));
@@ -197,7 +200,7 @@ internal static class DimensionChainRequests
             Weight = request.Source.Weight,
             RoomCount = request.Source.Rooms.Count,
             ReferenceElementIds = [.. request.References.Faces.Select(static face => face.HostId).Distinct()],
-            RoomIds = ReferenceLedger.CollectRoomIds(request.Source),
+            RoomIds = CollectRoomIds(request.Source),
             Score = request.Source.Score,
             ShiftNormal = new LabelPoint(request.Source.ShiftNormal.X, request.Source.ShiftNormal.Y),
             ShiftScore = request.Source.ShiftScore,
@@ -209,7 +212,7 @@ internal static class DimensionChainRequests
         bool reversed = source.Direction.X * fact.Dx + source.Direction.Y * fact.Dy < 0;
         double min = UnitManager.FootToMm(reversed ? -source.AlongMax : source.AlongMin);
         double max = UnitManager.FootToMm(reversed ? -source.AlongMin : source.AlongMax);
-        if (ReferenceLedger.FindRetainedExtent(fact, keep, min, max) is not { } span)
+        if (FindRetainedExtent(fact, keep, min, max) is not { } span)
         {
             return null;
         }
@@ -221,5 +224,60 @@ internal static class DimensionChainRequests
         double start = newMin == oldMin ? source.AlongMin : UnitManager.MmToFoot(newMin);
         double end = newMax == oldMax ? source.AlongMax : UnitManager.MmToFoot(newMax);
         return source with { AlongMin = start, AlongMax = end };
+    }
+
+    internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
+    {
+        var ids = new HashSet<long>();
+        for (int i = 0; i < line.Rooms.Count; i++)
+        {
+            ids.Add(ElementIdHelper.GetRaw(line.Rooms[i].Id));
+        }
+
+        for (int i = 0; i < line.EnteredRooms.Count; i++)
+        {
+            ids.Add(ElementIdHelper.GetRaw(line.EnteredRooms[i].Id));
+        }
+
+        return [.. ids];
+    }
+
+    internal static (double MinMm, double MaxMm)? FindRetainedExtent(ChainFact chain, bool[] keep, double minMm, double maxMm)
+    {
+        double min = double.PositiveInfinity;
+        double max = double.NegativeInfinity;
+        for (int k = 0; k < keep.Length; k++)
+        {
+            if (keep[k])
+            {
+                min = Math.Min(min, chain.Witnesses[k].AlongMm);
+                max = Math.Max(max, chain.Witnesses[k].AlongMm);
+            }
+        }
+
+        if (double.IsPositiveInfinity(min))
+        {
+            return null;
+        }
+
+        double start = min - chain.AlongMinMm > DimensionThresholds.CornerJoinMm ? min - TrimTailMm : minMm;
+        double end = chain.AlongMaxMm - max > DimensionThresholds.CornerJoinMm ? max + TrimTailMm : maxMm;
+        return (start, end);
+    }
+
+    internal static List<LabelFact> BuildSegmentLabels(IReadOnlyList<WitnessFact> witnesses, Func<int, double> widthMm, double heightMm)
+    {
+        double[] along = [.. witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
+        var labels = new List<LabelFact>(Math.Max(0, along.Length - 1));
+        for (int k = 1; k < along.Length; k++)
+        {
+            long value = (long)Math.Round(along[k] - along[k - 1]);
+            if (value > 0)
+            {
+                labels.Add(new LabelFact(widthMm(value.ToString(CultureInfo.InvariantCulture).Length), heightMm, false));
+            }
+        }
+
+        return labels;
     }
 }

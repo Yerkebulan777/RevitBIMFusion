@@ -109,7 +109,7 @@
         <Compile Include="..\AutoDimensionModule\Core\OppositePass.cs" Link="Core\OppositePass.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionReferenceDensity.cs" Link="Core\DimensionReferenceDensity.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DimensionAnalysis.cs" Link="Core\DimensionAnalysis.cs" />
-        <Compile Include="..\AutoDimensionModule\Core\ReferenceLedger.cs" Link="Core\ReferenceLedger.cs" />
+        <Compile Include="..\AutoDimensionModule\Core\FaceKeepRules.cs" Link="Core\FaceKeepRules.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanSearch.cs" Link="Core\PlanSearch.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanAxisPositions.cs" Link="Core\PlanAxisPositions.cs" />
         <Compile Include="..\AutoDimensionModule\Core\DuplicateLineFilter.cs" Link="Core\DuplicateLineFilter.cs" />

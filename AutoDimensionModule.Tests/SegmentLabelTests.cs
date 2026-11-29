@@ -1,17 +1,18 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Models;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-public class ReferenceLedgerTests
+public class SegmentLabelTests
 {
     private const long CommonWall = 10;
 
     [Fact]
     public void LabelsTakeWidthFromDigitsOfSegmentValue()
     {
-        List<LabelFact> labels = ReferenceLedger.BuildSegmentLabels([Jamb(12400), Jamb(0), Jamb(625), Jamb(625)], Width, 250);
+        List<LabelFact> labels = DimensionChainRequests.BuildSegmentLabels([Jamb(12400), Jamb(0), Jamb(625), Jamb(625)], Width, 250);
 
         Assert.Equal([300.0, 500.0], labels.Select(static label => label.WidthMm));
     }
