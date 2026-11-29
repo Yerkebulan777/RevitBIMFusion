@@ -4,7 +4,7 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
-[Collection("Score tie share")]
+[Collection("DimLineJournal")]
 public class PlanSearchTests
 {
     private static PlanChain Chain(int traceId, params double[] axes) => new(traceId, axes, 100);
