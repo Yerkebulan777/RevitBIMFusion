@@ -369,7 +369,7 @@ internal static class UnifiedDuplicateMerge
                             && FaceKeepRules.IsUniqueConnectorSegment(facts, lineIndex, a, true, LogOnce, lineOrder)
                             || (isEnd || !isStart)
                             && FaceKeepRules.IsUniqueConnectorSegment(facts, lineIndex, a, false, LogOnce, lineOrder);
-                        if (FaceKeepRules.IsUniquePriorityHost(loserFact, winnerFact) || hasUniqueConnector)
+                        if (hasUniqueConnector)
                         {
                             continue;
                         }
