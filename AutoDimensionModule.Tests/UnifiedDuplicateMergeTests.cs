@@ -294,6 +294,55 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.False(FaceDuplicateRule.IsDuplicate(roomHoleSameHost, brickworkOtherHost, 10));
     }
 
+    // Stage 12 asks the guard only about a duplicate that beats the loser. This walks every such pair of faces.
+    [Fact]
+    public void UniqueHostGuardFiresOnlyForWinnerWithoutHostId()
+    {
+        WitnessFact[] faces =
+        [
+            .. from host in new long[] { 0, 101, 202 }
+               from kind in new[] { WitnessHost.Crossing, WitnessHost.Grid }
+               from weight in Enum.GetValues<BoundaryWeight>()
+               from along in new double[] { 0, 30, 31, 50, 51 }
+               select new WitnessFact(along, -100, 100, host, kind) { Weight = weight },
+        ];
+        var guardedWinners = new List<WitnessFact>();
+        foreach (WitnessFact loser in faces)
+        {
+            foreach (WitnessFact winner in faces)
+            {
+                ChainFact own = OneFace(loser);
+                // A corner face wins every tie on weight, so only the weight can still make it lose.
+                ChainFact other = OneFace(winner with { IsCorner = true });
+                if (DimensionAnalysis.FindDuplicateIndex(own, 0, other) == 0
+                    && FaceKeepRules.CompareWitnessPriority(own, 0, other, 0) < 0
+                    && FaceKeepRules.IsUniquePriorityHost(loser, winner))
+                {
+                    guardedWinners.Add(winner);
+                }
+            }
+        }
+
+        Assert.NotEmpty(guardedWinners);
+        Assert.All(guardedWinners, static winner => Assert.Equal(0, winner.HostId));
+    }
+
+    // Views never produce a face with host Id 0 (PickedFace.HostId is a wall or grid element Id): synthetic data only.
+    [Fact]
+    public void UniqueHostGuardKeepsFaceBeatenByStrongerFaceWithoutHostId()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine winner = Chain(context, 11, 0, [0, 500, 1500], ["A1", "X1", "B1"], [101, 102, 0], BoundaryWeight.RoomHole);
+        DimLine loser = Chain(context, 12, 2000, [-500, 500, 1500], ["D", "X2", "B2"], [301, 102, 202], BoundaryWeight.Brickwork);
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
+
+        DimLine trimmed = Assert.Single(result.Rooms, line => line.ReferenceKeys.Contains("D"));
+        Assert.Equal(["D", "B2"], trimmed.ReferenceKeys);
+    }
+
+    private static ChainFact OneFace(WitnessFact face) => new(0, false, 1, 0, 0, [face], [], 0, string.Empty, 0);
+
     private static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)
     {
         DimLineContext scoring = Context(new DimensionReferenceCounter(), own: own);
