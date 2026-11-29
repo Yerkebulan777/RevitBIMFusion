@@ -64,13 +64,7 @@ internal static class ExistingLinearDimensionPolicy
 
     /// <summary>Только размеры, которыми владеет сам вид (без primary view зависимого вида). Только чтение.</summary>
     internal static List<Dimension> CollectOwnedLinearDimensions(View view)
-    {
-        using FilteredElementCollector collector = view.Document.CollectOwnedByView(view);
-        return [.. collector
-            .OfClass(typeof(Dimension))
-            .Cast<Dimension>()
-            .Where(static dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear)];
-    }
+        => [.. EnumerateOwnedLinearDimensions(view)];
 
     internal static List<TextOutline> DeleteReplaceableDimensions(View view, double cutZ)
     {
@@ -158,25 +152,31 @@ internal static class ExistingLinearDimensionPolicy
 
     private static List<Dimension> CollectLinearDimensions(View view)
     {
-        Document doc = view.Document;
-        List<View> owners = [view];
-        if (view.GetPrimaryViewId() is { } primaryId && primaryId != ElementId.InvalidElementId && doc.GetElement(primaryId) is View primary)
-        {
-            owners.Add(primary);
-        }
+        ElementId primaryId = view.GetPrimaryViewId();
+        View? primary = primaryId is not null && primaryId != ElementId.InvalidElementId
+            ? view.Document.GetElement(primaryId) as View
+            : null;
 
-        var dimensions = new List<Dimension>();
-        foreach (View owner in owners)
+        List<Dimension> dimensions = CollectOwnedLinearDimensions(view);
+        if (primary is not null)
         {
-            using FilteredElementCollector collector = doc.CollectOwnedByView(owner);
-            dimensions.AddRange(collector
-                .OfClass(typeof(Dimension))
-                .Cast<Dimension>()
-                .Where(dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear
-                    && (owner.Id == view.Id || IsInsideCrop(dimension, view))));
+            var primaryDimensions = EnumerateOwnedLinearDimensions(primary);
+            dimensions.AddRange(primaryDimensions.Where(dimension => primary.Id == view.Id || IsInsideCrop(dimension, view)));
         }
 
         return dimensions;
+    }
+
+    private static IEnumerable<Dimension> EnumerateOwnedLinearDimensions(View view)
+    {
+        using FilteredElementCollector collector = view.Document.CollectOwnedByView(view);
+        var dimensions = collector.OfClass(typeof(Dimension))
+            .Cast<Dimension>()
+            .Where(static dimension => dimension.DimensionType.StyleType == DimensionStyleType.Linear);
+        foreach (Dimension dimension in dimensions)
+        {
+            yield return dimension;
+        }
     }
 
     private static bool IsInsideCrop(Dimension dimension, View view)
@@ -213,16 +213,15 @@ internal static class ExistingLinearDimensionPolicy
         XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
         LabelMetrics glyphMetrics = metrics.GetForType(dimension.DimensionType);
-        bool anySegment = false;
-        foreach (DimensionSegment segment in dimension.Segments)
-        {
-            anySegment = true;
-            AddOutline(segment);
-        }
-
-        if (!anySegment)
+        DimensionSegmentArray segments = dimension.Segments;
+        if (segments.Size == 0)
         {
             AddOutline(segment: null);
+        }
+
+        foreach (DimensionSegment segment in segments)
+        {
+            AddOutline(segment);
         }
 
         void AddOutline(DimensionSegment? segment)
@@ -241,7 +240,6 @@ internal static class ExistingLinearDimensionPolicy
             XYZ point = new(position.X, position.Y, cutZ);
             outlines.Add(glyphMetrics.WithVisibleTextWidth(text).CreateProxyOutline(point, outlineAlong) with { DimensionId = dimension.Id });
         }
-
     }
 
     private static (int Grid, int Other) CountReferences(Dimension dimension)
