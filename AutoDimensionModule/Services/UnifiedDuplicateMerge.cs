@@ -573,11 +573,7 @@ internal static class UnifiedDuplicateMerge
                 return null;
             }
 
-            // Evaluated before the host rule on purpose: the connector check writes its journal row even for a unique host.
-            bool hasUniqueConnector = IsOnUniqueConnector(pass, a);
-            return FaceKeepRules.IsUniquePriorityHost(loserFact, winnerFact) || hasUniqueConnector
-                ? null
-                : new WinnerMatch(j, b, -priority, winnerFact.ReferenceKey);
+            return IsOnUniqueConnector(pass, a) ? null : new WinnerMatch(j, b, -priority, winnerFact.ReferenceKey);
         }
 
         // An end face is checked towards the inside of the chain, an inner face in both directions.

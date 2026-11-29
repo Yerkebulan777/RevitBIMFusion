@@ -26,25 +26,6 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Fact]
-    public void PriorityTwoKeepsUniqueHostWithWeightAboveAuxiliaryWhenMergeIsRejected()
-    {
-        // Far apart (> MergeMaxPerpMm = 1500 mm, <= AdjacentPerpMm = 3000 mm) so merge is impossible,
-        // but comparable for duplicate removal.
-        DimensionRunContext context = CreateContext([]);
-        // X (host 102 at 500 mm) is an interior face on both chains (cannot be removed, makes chains comparable).
-        // B1 (RoomHole, host 201) vs B2 (Brickwork, host 202) at 1500 mm are edge duplicates:
-        // B2 has lower weight than B1, but host 202 != 201 and weight is Brickwork (< Auxiliary), so B2 must be kept!
-        DimLine first = Chain(context, 11, 0, [0, 500, 1500], ["A", "X", "B1"], [101, 102, 201], BoundaryWeight.RoomHole);
-        DimLine second = Chain(context, 12, 2000, [-500, 500, 1500], ["D", "X2", "B2"], [301, 102, 202], BoundaryWeight.Brickwork);
-
-        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([first, second], []), _ => false);
-
-        Assert.Equal(2, result.Rooms.Count);
-        Assert.Contains(result.Rooms, line => line.ReferenceKeys.Contains("B1"));
-        Assert.Contains(result.Rooms, line => line.ReferenceKeys.Contains("B2"));
-    }
-
-    [Fact]
     public void PriorityThreeRemovesLowerWeightDuplicateFacesFirst()
     {
         DimensionRunContext context = CreateContext([]);

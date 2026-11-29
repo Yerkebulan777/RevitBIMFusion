@@ -16,11 +16,6 @@ internal static class FaceKeepRules
         => DimensionAnalysis.AreNeighboringChains(first, second)
             && Math.Min(first.AlongMaxMm, second.AlongMaxMm) - Math.Max(first.AlongMinMm, second.AlongMinMm) > MinimumComparableOverlapMm;
 
-    internal static bool IsUniquePriorityHost(WitnessFact loser, WitnessFact winner)
-        => loser.ElementWeight < BoundaryWeight.Auxiliary
-            && loser.HostId != 0
-            && winner.HostId != loser.HostId;
-
     internal static bool IsUniqueConnectorSegment(IReadOnlyList<ChainFact> facts, int piece, int from, bool fromStart, Action<string> log, int[] order)
     {
         ChainFact fact = facts[piece];
