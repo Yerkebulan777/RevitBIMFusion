@@ -5,6 +5,7 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Tests
 {
+    // Tests that change static DimensionThresholds (also through PairMinScoreScope) or read DimLineJournal.Lines belong here: nothing runs beside them.
     [Xunit.CollectionDefinition("DimLineJournal", DisableParallelization = true)]
     public sealed class DimLineJournalCollection;
 }
