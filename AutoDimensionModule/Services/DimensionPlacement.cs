@@ -24,7 +24,7 @@ internal static class DimensionPlacement
     {
         DimensionTextLayoutSession textLayout = context.TextLayout;
         PlanViewRun run = context.Run;
-        DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (FacePickMm), ends=both ends, ledger=given to another chain, face-X=host kept but one of its faces lost for reason X");
+        DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "miss: gone=element gone, level=not on GenLevel, skip=not wall or grid, curtain=curtain wall, skew=grid not parallel/perpendicular, grid=grid off, z=face off CutZ, clip=projection off segment, coplanar=same plane, noface=no faces, near=hidden by nearby face (FacePickMm), ends=both ends, face-X=host kept but one of its faces lost for reason X");
         (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(context, lines);
         ChainFact[] expected = [.. facts.Select((fact, i) => fact with { TraceId = requests[i].Source.TraceId }).Where(static fact => fact.Witnesses.Count >= 2)];
 
@@ -39,11 +39,6 @@ internal static class DimensionPlacement
         {
             DimensionPlacementRequest request = requests[index];
             PreparedDimensionReferences chainReferences = request.References;
-            var keep = new bool[chainReferences.Faces.Count];
-            for (int k = 0; k < keep.Length; k++)
-            {
-                keep[k] = true;
-            }
             bool referencesChanged = false;
             var references = new List<Reference>(chainReferences.Faces.Count);
             for (int k = 0; k < chainReferences.Faces.Count; k++)
@@ -51,11 +46,11 @@ internal static class DimensionPlacement
                 references.Add(chainReferences.Faces[k].Reference);
             }
 
-            string miss = DescribeMissingReferences(chainReferences, keep);
-            DimLine? source = DimensionChainRequests.TrimToRetainedReferences(request.Source, facts[index], keep);
-            if (source is null)
+            string miss = DescribeMissingReferences(chainReferences);
+            DimLine source = request.Source;
+            if (facts[index].Witnesses.Count == 0)
             {
-                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + request.Source.TraceId + " no retained faces" + miss);
+                DimLineJournal.LogStageMessage(DimLineJournal.Dimensions, "#" + source.TraceId + " no retained faces" + miss);
                 continue;
             }
 
@@ -65,9 +60,7 @@ internal static class DimensionPlacement
                 continue;
             }
 
-            bool extendStart = source.AlongMin == request.Source.AlongMin;
-            bool extendEnd = source.AlongMax == request.Source.AlongMax;
-            using Line dimensionLine = WithOverhang(geometry, extendStart, extendEnd);
+            using Line dimensionLine = WithOverhang(geometry);
             Dimension? made = PlanLineDimensioner.TryCreateDimension(view, dimensionLine, references, request.Type, source.TraceId, out bool? gridRetryHelped);
             if (references.Count >= 2 && made is null)
             {
@@ -84,20 +77,20 @@ internal static class DimensionPlacement
             // С одной ссылкой размер в Revit не отправляется — ось не запрошена и не отвергнута.
             if (references.Count >= 2)
             {
-                UpdateGridStatistics(chainReferences.Faces, keep, new GridStatistics(accepted, grids));
+                UpdateGridStatistics(chainReferences.Faces, new GridStatistics(accepted, grids));
             }
 
             if (made is Dimension dimension)
             {
                 ExistingLinearDimensionPolicy.MarkAsAutoDimension(dimension);
-                bool[] landed = GetAcceptedReferences(view.Document, chainReferences.Faces, keep, dimension, accepted);
-                bool referencesRejected = !landed.SequenceEqual(keep);
+                bool[] landed = GetAcceptedReferences(view.Document, chainReferences.Faces, dimension, accepted);
+                bool referencesRejected = landed.Contains(false);
                 referencesChanged |= referencesRejected;
                 complete &= !referencesRejected;
                 if (referencesRejected)
                 {
-                    rejectedReferences.Add("#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => keep[k] && !landed[k]));
-                    DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => keep[k] && !landed[k]));
+                    rejectedReferences.Add("#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => !landed[k]));
+                    DimLineJournal.LogStageMessage(DimLineJournal.CreateDimensions, "#" + request.Source.TraceId + " NewDimension rejected " + FormatWitnesses(facts[index], k => !landed[k]));
                 }
 
                 source = DimensionChainRequests.TrimToRetainedReferences(request.Source, facts[index], landed)!;
@@ -134,15 +127,14 @@ internal static class DimensionPlacement
 
     private readonly record struct GridStatistics(HashSet<ElementId> Accepted, SortedDictionary<long, (int Requested, int Accepted)> Grids);
 
-    private static void UpdateGridStatistics(IReadOnlyList<PlanLineDimensioner.PickedFace> faces, bool[] keep, GridStatistics stats)
+    private static void UpdateGridStatistics(IReadOnlyList<PlanLineDimensioner.PickedFace> faces, GridStatistics stats)
     {
-        for (int k = 0; k < keep.Length; k++)
+        foreach (PlanLineDimensioner.PickedFace face in faces)
         {
-            if (keep[k] && faces[k].Host == WitnessHost.Grid)
+            if (face.Host == WitnessHost.Grid)
             {
-                long grid = faces[k].HostId;
-                (int requested, int taken) = stats.Grids.TryGetValue(grid, out var count) ? count : (0, 0);
-                stats.Grids[grid] = (requested + 1, taken + (stats.Accepted.Contains(faces[k].Reference.ElementId) ? 1 : 0));
+                (int requested, int taken) = stats.Grids.TryGetValue(face.HostId, out var count) ? count : (0, 0);
+                stats.Grids[face.HostId] = (requested + 1, taken + (stats.Accepted.Contains(face.Reference.ElementId) ? 1 : 0));
             }
         }
     }
@@ -151,29 +143,15 @@ internal static class DimensionPlacement
         string.Join(", ", Enumerable.Range(0, fact.Witnesses.Count).Where(pick)
             .Select(k => fact.Witnesses[k].HostId + "@" + Math.Round(fact.Witnesses[k].AlongMm).ToString(CultureInfo.InvariantCulture) + (suffix?.Invoke(k) ?? string.Empty)));
 
-    private static string DescribeMissingReferences(PreparedDimensionReferences prepared, bool[] keep)
+    private static string DescribeMissingReferences(PreparedDimensionReferences prepared)
     {
         var parts = new SortedDictionary<long, string>(prepared.Miss);
-        var keptHosts = new HashSet<long>();
-        for (int index = 0; index < prepared.Faces.Count; index++)
+        foreach (PlanLineDimensioner.PickedFace face in prepared.Faces)
         {
-            long hostId = prepared.Faces[index].HostId;
-            if (hostId == 0)
+            // A host with a picked face is not missing, unless only part of its faces were lost.
+            if (face.HostId != 0 && parts.TryGetValue(face.HostId, out string? why) && !why.StartsWith(DimensionReferenceSelection.PartialMissPrefix, StringComparison.Ordinal))
             {
-                continue;
-            }
-
-            if (keep[index])
-            {
-                _ = keptHosts.Add(hostId);
-                if (parts.TryGetValue(hostId, out string? why) && !why.StartsWith(DimensionReferenceSelection.PartialMissPrefix, StringComparison.Ordinal))
-                {
-                    _ = parts.Remove(hostId);
-                }
-            }
-            else if (!keptHosts.Contains(hostId) && !parts.ContainsKey(hostId))
-            {
-                parts[hostId] = "ledger";
+                _ = parts.Remove(face.HostId);
             }
         }
 
@@ -182,19 +160,15 @@ internal static class DimensionPlacement
             : " miss " + string.Join(" ", parts.Select(static pair => pair.Key + "=" + pair.Value));
     }
 
-    private static bool[] GetAcceptedReferences(Document doc, List<PlanLineDimensioner.PickedFace> faces, bool[] keep, Dimension dimension, HashSet<ElementId> accepted)
+    private static bool[] GetAcceptedReferences(Document doc, List<PlanLineDimensioner.PickedFace> faces, Dimension dimension, HashSet<ElementId> accepted)
     {
         HashSet<string> references = [.. dimension.References.Cast<Reference>().Select(reference => reference.ConvertToStableRepresentation(doc))];
-        return [.. faces.Select((face, k) => keep[k] && (references.Contains(face.StableKey) || (face.Host == WitnessHost.Grid && accepted.Contains(face.Reference.ElementId))))];
+        return [.. faces.Select(face => references.Contains(face.StableKey) || (face.Host == WitnessHost.Grid && accepted.Contains(face.Reference.ElementId)))];
     }
 
-    private static Line WithOverhang(Line line, bool extendStart, bool extendEnd)
+    private static Line WithOverhang(Line line)
     {
-        double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
-        XYZ startPoint = line.GetEndPoint(0);
-        XYZ endPoint = line.GetEndPoint(1);
-        XYZ overhangStart = extendStart ? startPoint - line.Direction * overhangFt : startPoint;
-        XYZ overhangEnd = extendEnd ? endPoint + line.Direction * overhangFt : endPoint;
-        return Line.CreateBound(overhangStart, overhangEnd);
+        XYZ overhang = line.Direction * UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
+        return Line.CreateBound(line.GetEndPoint(0) - overhang, line.GetEndPoint(1) + overhang);
     }
 }

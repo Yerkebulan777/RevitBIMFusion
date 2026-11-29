@@ -49,7 +49,7 @@ internal static class UnifiedDuplicateMerge
         var keptAsWinner = new HashSet<(int TraceId, string StableKey)>();
         var blocked = new HashSet<(int TraceId, string StableKey)>();
         var excused = new HashSet<((long, long), (long, long))>();
-        var ledgerRows = new HashSet<string>(StringComparer.Ordinal);
+        var loggedRows = new HashSet<string>(StringComparer.Ordinal);
         var issues = new List<(int Chain, int Other, string Reason)>();
         var attempted = new HashSet<DimLine>();
         int mergedCount = 0;
@@ -87,7 +87,7 @@ internal static class UnifiedDuplicateMerge
         foreach (DimLine line in working)
         {
             if (originalLengthByTraceId.TryGetValue(line.TraceId, out double originalLengthFt)
-                && ReferenceLedger.IsShortenedBelowMinimum(originalLengthFt, line.Length))
+                && FaceKeepRules.IsShortenedBelowMinimum(originalLengthFt, line.Length))
             {
                 droppedShort++;
                 DimLineJournal.LogStageMessage(DimLineStyles.References, $"#{line.TraceId} dropped: shortened line below minimum length");
@@ -148,7 +148,7 @@ internal static class UnifiedDuplicateMerge
 
         void LogOnce(string message)
         {
-            if (ledgerRows.Add(message))
+            if (loggedRows.Add(message))
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.References, message);
             }
@@ -207,7 +207,7 @@ internal static class UnifiedDuplicateMerge
 
             faceIndices.Sort((left, right) =>
             {
-                int rank = ReferenceLedger.FacePriority(fact, left).CompareTo(ReferenceLedger.FacePriority(fact, right));
+                int rank = FaceKeepRules.FacePriority(fact, left).CompareTo(FaceKeepRules.FacePriority(fact, right));
                 if (rank != 0)
                 {
                     return rank;
@@ -298,7 +298,7 @@ internal static class UnifiedDuplicateMerge
                 List<int> faceOrder = [.. Enumerable.Range(0, lineFact.Witnesses.Count)];
                 faceOrder.Sort((left, right) =>
                 {
-                    int rank = ReferenceLedger.FacePriority(lineFact, right).CompareTo(ReferenceLedger.FacePriority(lineFact, left));
+                    int rank = FaceKeepRules.FacePriority(lineFact, right).CompareTo(FaceKeepRules.FacePriority(lineFact, left));
                     if (rank != 0)
                     {
                         return rank;
@@ -330,7 +330,7 @@ internal static class UnifiedDuplicateMerge
                     var winners = new List<WinnerMatch>();
                     for (int j = 0; j < working.Count; j++)
                     {
-                        if (j == lineIndex || !valid[j] || !ReferenceLedger.AreComparableChains(lineFact, facts[j]))
+                        if (j == lineIndex || !valid[j] || !FaceKeepRules.AreComparableChains(lineFact, facts[j]))
                         {
                             continue;
                         }
@@ -343,17 +343,17 @@ internal static class UnifiedDuplicateMerge
 
                         if (lineFact.Score is null || facts[j].Score is null)
                         {
-                            issues.Add((line.TraceId, working[j].TraceId, $"#{line.TraceId} {ReferenceLedger.FormatWitness(loserFact)}: line score unavailable"));
+                            issues.Add((line.TraceId, working[j].TraceId, $"#{line.TraceId} {FaceKeepRules.FormatWitness(loserFact)}: line score unavailable"));
                             blocked.Add((line.TraceId, loserFact.ReferenceKey));
                             blocked.Add((working[j].TraceId, facts[j].Witnesses[b].ReferenceKey));
                             continue;
                         }
 
-                        int priority = ReferenceLedger.CompareWitnessPriority(lineFact, a, facts[j], b);
+                        int priority = FaceKeepRules.CompareWitnessPriority(lineFact, a, facts[j], b);
                         if (priority == 0)
                         {
                             tiesKept++;
-                            LogOnce($"face {ReferenceLedger.FormatWitness(loserFact)} kept on #{line.TraceId}: tie with #{working[j].TraceId} {ReferenceLedger.FormatWitness(facts[j].Witnesses[b])}");
+                            LogOnce($"face {FaceKeepRules.FormatWitness(loserFact)} kept on #{line.TraceId}: tie with #{working[j].TraceId} {FaceKeepRules.FormatWitness(facts[j].Witnesses[b])}");
                             continue;
                         }
 
@@ -366,10 +366,10 @@ internal static class UnifiedDuplicateMerge
                         bool isStart = fromStart;
                         bool isEnd = lineOrder[^1] == a;
                         bool hasUniqueConnector = (isStart || !isEnd)
-                            && ReferenceLedger.IsUniqueConnectorSegment(facts, lineIndex, a, true, LogOnce, lineOrder)
+                            && FaceKeepRules.IsUniqueConnectorSegment(facts, lineIndex, a, true, LogOnce, lineOrder)
                             || (isEnd || !isStart)
-                            && ReferenceLedger.IsUniqueConnectorSegment(facts, lineIndex, a, false, LogOnce, lineOrder);
-                        if (ReferenceLedger.IsUniquePriorityHost(loserFact, winnerFact) || hasUniqueConnector)
+                            && FaceKeepRules.IsUniqueConnectorSegment(facts, lineIndex, a, false, LogOnce, lineOrder);
+                        if (hasUniqueConnector)
                         {
                             continue;
                         }
@@ -397,7 +397,7 @@ internal static class UnifiedDuplicateMerge
                         RecordExcused(lineFact, a);
                         keptAsWinner.Add((winnerLine.TraceId, keptWitness.ReferenceKey));
                         DimLineJournal.LogStageMessage(DimLineStyles.References,
-                            $"face {ReferenceLedger.FormatWitness(loserFact)} removed from #{line.TraceId}, kept on #{winnerLine.TraceId}");
+                            $"face {FaceKeepRules.FormatWitness(loserFact)} removed from #{line.TraceId}, kept on #{winnerLine.TraceId}");
                         DimLineJournal.LogStageMessage(DimLineStyles.References,
                             $"#{line.TraceId} no pieces left: witnesses {lineFact.Witnesses.Count - 1}");
                         working.RemoveAt(lineIndex);
@@ -412,13 +412,13 @@ internal static class UnifiedDuplicateMerge
                     }
 
                     if (originalLengthByTraceId.TryGetValue(line.TraceId, out double origLen)
-                        && ReferenceLedger.IsShortenedBelowMinimum(origLen, trimmed.Length)
+                        && FaceKeepRules.IsShortenedBelowMinimum(origLen, trimmed.Length)
                         && GetFactAndOrder(trimmed).Fact is ChainFact trimmedFact
                         && HasNonDuplicateWitness(trimmedFact, facts, working, lineIndex))
                     {
                         blocked.Add((line.TraceId, loserFact.ReferenceKey));
                         issues.Add((line.TraceId, winnerLine.TraceId,
-                            $"#{line.TraceId} {ReferenceLedger.FormatWitness(loserFact)}: shortened line would drop its other faces"));
+                            $"#{line.TraceId} {FaceKeepRules.FormatWitness(loserFact)}: shortened line would drop its other faces"));
                         continue;
                     }
 
@@ -426,7 +426,7 @@ internal static class UnifiedDuplicateMerge
                     keptAsWinner.Add((winnerLine.TraceId, keptWitness.ReferenceKey));
                     originalLengthByTraceId[trimmed.TraceId] = originalLengthByTraceId.TryGetValue(line.TraceId, out double orig) ? orig : line.Length;
                     DimLineJournal.LogStageMessage(DimLineStyles.References,
-                        $"face {ReferenceLedger.FormatWitness(loserFact)} removed from #{line.TraceId}, kept on #{winnerLine.TraceId}");
+                        $"face {FaceKeepRules.FormatWitness(loserFact)} removed from #{line.TraceId}, kept on #{winnerLine.TraceId}");
                     working[lineIndex] = trimmed;
                     removedFaces++;
                     removedAny = true;
@@ -507,7 +507,7 @@ internal static class UnifiedDuplicateMerge
             for (int j = 0; j < working.Count; j++)
             {
                 if (j != ownIndex && facts[j] is not null
-                    && ReferenceLedger.AreComparableChains(trimmedFact, facts[j])
+                    && FaceKeepRules.AreComparableChains(trimmedFact, facts[j])
                     && DimensionAnalysis.FindDuplicateIndex(trimmedFact, k, facts[j]) >= 0)
                 {
                     hasDuplicate = true;

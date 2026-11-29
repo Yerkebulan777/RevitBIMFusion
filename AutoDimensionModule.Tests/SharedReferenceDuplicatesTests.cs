@@ -1,5 +1,6 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using Autodesk.Revit.DB;
 using Xunit;
 
@@ -16,7 +17,7 @@ public class SharedReferenceDuplicatesTests
     {
         DimLine line = TestLine with { Rooms = [Room(10)], EnteredRooms = [Room(10), Room(20)] };
 
-        IReadOnlyList<long> roomIds = ReferenceLedger.CollectRoomIds(line);
+        IReadOnlyList<long> roomIds = DimensionChainRequests.CollectRoomIds(line);
 
         Assert.Equal([10L, 20L], roomIds);
     }

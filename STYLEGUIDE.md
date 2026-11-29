@@ -89,7 +89,7 @@ Use a traditional constructor only when its body does more than assign fields.
 
 ## Method design
 
-- Keep a method short. A method must not exceed 150 lines; split it before that.
+- Keep a method short: preferably up to 50 lines. This is a guideline, not a hard limit.
 - Do not write overloads for optional behaviour. Use one signature with default values (`bool includeLog = false`). Overload only when parameter types genuinely differ, for example `string` and `Stream`.
 - Use guard clauses: return early instead of nesting.
 

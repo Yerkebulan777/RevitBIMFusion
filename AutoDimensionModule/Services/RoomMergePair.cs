@@ -186,8 +186,6 @@ internal static class RoomMergePair
 
     internal static bool PassesSharedMergeScore(double score, double minimum) => score > 1 && score >= minimum;
 
-    internal static bool PassesShortMergeScore(double score, double minimum) => PassesSharedMergeScore(score, minimum);
-
     internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) TryShiftPlanAxis(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan middle, IReadOnlyList<PlanWallAxes.Axis> walls,
         ILookup<long, PlanWallAxes.Axis> own, int side)

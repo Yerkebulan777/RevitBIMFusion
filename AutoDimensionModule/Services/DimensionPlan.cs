@@ -188,15 +188,6 @@ internal static class DimensionPlan
         return chains;
     }
 
-    internal static (PlanKey? Key, int Layouts) EvaluateFixedRequests(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> requests, ChainFact[] facts)
-    {
-        List<Chain> chains = PrepareChains(context, requests, facts, candidates: false);
-        var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), TextLayoutPreparation<ElementId>.Forecast);
-        int[] all = [.. Enumerable.Range(0, chains.Count)];
-        PlanKey key = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
-        return (key, simulator.LayoutEvaluations);
-    }
-
     private static (PlanKey Key, int Labels, ConflictReport Conflicts, ChainFact[] Facts, int FullLayouts, (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout) ForecastFixed(Document document, DimensionRunContext context, RunLines lines, IReadOnlyList<PlanEvaluation.Chain> depthBaseline)
     {
         _ = document;

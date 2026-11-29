@@ -306,8 +306,8 @@ internal static class PlanGridRemoval
         double keptMin = kept.Min(i => witnesses[i].AlongMm);
         double keptMax = kept.Max(i => witnesses[i].AlongMm);
         double sign = line.Direction.DotProduct(along) < 0 ? -1 : 1;
-        double start = keptMin - allMin > DimensionThresholds.CornerJoinMm ? keptMin - ReferenceLedger.TrimTailMm : double.NegativeInfinity;
-        double end = allMax - keptMax > DimensionThresholds.CornerJoinMm ? keptMax + ReferenceLedger.TrimTailMm : double.PositiveInfinity;
+        double start = keptMin - allMin > DimensionThresholds.CornerJoinMm ? keptMin - DimensionChainRequests.TrimTailMm : double.NegativeInfinity;
+        double end = allMax - keptMax > DimensionThresholds.CornerJoinMm ? keptMax + DimensionChainRequests.TrimTailMm : double.PositiveInfinity;
         double lineStart = UnitManager.MmToFoot(sign > 0 ? start : -end);
         double lineEnd = UnitManager.MmToFoot(sign > 0 ? end : -start);
         return line with { AlongMin = Math.Max(line.AlongMin, lineStart), AlongMax = Math.Min(line.AlongMax, lineEnd) };
