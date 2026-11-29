@@ -142,9 +142,12 @@ internal static class ExistingLinearDimensionPolicy
         var axes = new List<PlanWallAxes.Axis>();
         foreach (Dimension dimension in CollectLinearDimensions(view))
         {
+            // Axes only keep new text off retained lines; a zero-length or unreadable one has nothing to avoid.
             if (DimensionCopySourceReader.ReadPlainLine(dimension) is not { } line)
             {
-                throw new InvalidOperationException($"Retained dimension {dimension.Id}: could not read its line.");
+                LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Warning, nameof(ExistingLinearDimensionPolicy),
+                    $"Retained dimension {dimension.Id}: line not readable, skipped as text obstacle.", null);
+                continue;
             }
 
             axes.Add(new(line.Start, line.Direction, line.Length, 0));
@@ -265,7 +268,10 @@ internal static class ExistingLinearDimensionPolicy
     {
         try
         {
-            return dimension.IsLocked;
+            // Dimension.IsLocked throws on a multi-segment chain; each segment carries its own lock.
+            return dimension.NumberOfSegments > 1
+                ? dimension.Segments.Cast<DimensionSegment>().Any(static segment => segment.IsLocked)
+                : dimension.IsLocked;
         }
         catch (Exception ex) when (ex is InvalidOperationException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {
