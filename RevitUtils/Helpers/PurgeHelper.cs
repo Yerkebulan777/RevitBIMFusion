@@ -1,5 +1,8 @@
 using Autodesk.Revit.DB;
 using Microsoft.Extensions.Logging;
+#if REVIT2019 || REVIT2023
+using System.Reflection;
+#endif
 
 namespace RevitUtils.Helpers;
 
@@ -11,6 +14,9 @@ public static class PurgeHelper
 #if REVIT2019 || REVIT2023
     // Built-in PerformanceAdviser rule "Project contains unused families and types".
     private static readonly Guid UnusedElementsRuleGuid = new("e8c63650-70b7-435a-9010-ec97660c1bda");
+
+    // Internal Document methods: before Revit 2024 there is no public API for unused materials and assets.
+    private static readonly string[] UnusedAssetMethodNames = ["GetUnusedMaterials", "GetUnusedAppearances", "GetUnusedStructures", "GetUnusedThermals"];
 #endif
 
     public static void DeleteUnusedElements(Document doc, ILogger logger)
@@ -42,7 +48,6 @@ public static class PurgeHelper
     private static ICollection<ElementId> CollectUnusedIds(Document doc)
     {
 #if REVIT2019 || REVIT2023
-        // shortcut: the rule covers families and types, not materials or assets; Revit 2024+ API covers them.
         PerformanceAdviser adviser = PerformanceAdviser.GetPerformanceAdviser();
         List<PerformanceAdviserRuleId> ruleIds = adviser.GetAllRuleIds().Where(id => id.Guid == UnusedElementsRuleGuid).ToList();
 
@@ -54,7 +59,17 @@ public static class PurgeHelper
 
         IList<FailureMessage> messages = adviser.ExecuteRules(doc, ruleIds);
 
-        return messages.SelectMany(message => message.GetFailingElements()).ToList();
+        HashSet<ElementId> unusedIds = [.. messages.SelectMany(message => message.GetFailingElements())];
+
+        foreach (string methodName in UnusedAssetMethodNames)
+        {
+            MethodInfo method = typeof(Document).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic)
+                ?? throw new MissingMethodException(nameof(Document), methodName);
+
+            unusedIds.UnionWith((ICollection<ElementId>)method.Invoke(doc, null)!);
+        }
+
+        return unusedIds;
 #else
         return doc.GetUnusedElements(new HashSet<ElementId>());
 #endif
