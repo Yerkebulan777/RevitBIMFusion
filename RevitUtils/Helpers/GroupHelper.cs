@@ -38,31 +38,30 @@ public static class GroupHelper
 
     public static void CleanupUnusedGroupTypes(Document doc, ILogger? logger = null)
     {
-        _ = TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupTypes", () =>
-        {
-            var unusedGroupTypes =
-                new FilteredElementCollector(doc)
-                .OfClass(typeof(GroupType)).OfType<GroupType>()
-                .Where(gt => gt.IsValidObject).ToList();
+        ICollection<ElementId> groupTypeIds = new FilteredElementCollector(doc).OfClass(typeof(GroupType)).ToElementIds();
 
-            foreach (GroupType grt in unusedGroupTypes)
+        foreach (ElementId groupTypeId in groupTypeIds)
+        {
+            // Deleting one group type can remove another (attached detail groups).
+            if (doc.GetElement(groupTypeId) is not GroupType grt || !grt.Groups.IsEmpty || IsAttachedDetailGroupType(grt))
             {
-                try
-                {
-                    // Deleting one group type can remove another (attached detail groups).
-                    if (grt.IsValidObject && grt.Groups.IsEmpty && !IsAttachedDetailGroupType(grt))
-                    {
-                        logger?.LogInformation("Deleting group type {GroupTypeName}", grt.Name);
-                        _ = doc.Delete(grt.Id);
-                    }
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-                {
-                    logger?.LogWarning(ex, "Failed to delete group type {GroupTypeName}", grt.Name);
-                }
+                continue;
             }
 
-        }, logger, rollbackOnError: true);
+            string name = grt.Name;
+
+            try
+            {
+                logger?.LogInformation("Deleting group type {GroupTypeName}", name);
+
+                // A transaction per type: a Revit error rolls back only this deletion.
+                _ = TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupType", () => { _ = doc.Delete(groupTypeId); }, logger, rollbackOnError: true);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger?.LogWarning(ex, "Failed to delete group type {GroupTypeName}", name);
+            }
+        }
     }
 
     // An unplaced attached detail group is prepared annotation of a model group, not garbage.

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
 #if REVIT2019 || REVIT2023
 using System.Reflection;
@@ -27,7 +28,7 @@ public static class PurgeHelper
 
         while (passes < MaxPasses)
         {
-            // A skipped id would reject the next batch again.
+            // A skipped id would fail the next pass again.
             List<ElementId> unusedIds = CollectUnusedIds(doc)
                 .Where(id => !skippedIds.Contains(id) && !GroupHelper.IsAttachedDetailGroupType(doc.GetElement(id)))
                 .ToList();
@@ -44,7 +45,11 @@ public static class PurgeHelper
                 logger.LogInformation("Purging {Id}: {Class} {Category} '{Name}'", id, element?.GetType().Name, element?.Category?.Name, element?.Name);
             }
 
-            int deleted = TransactionHelper.CreateTransaction(doc, "PurgeUnused", () => Delete(doc, unusedIds, skippedIds, logger), logger, rollbackOnError: true);
+            int deleted = BatchSplitter.Apply(unusedIds, ids => TryDelete(doc, ids, logger), id =>
+            {
+                _ = skippedIds.Add(id);
+                logger.LogWarning("Not deleted {Id}", id);
+            });
 
             if (deleted == 0)
             {
@@ -88,39 +93,31 @@ public static class PurgeHelper
 #endif
     }
 
-    private static int Delete(Document doc, ICollection<ElementId> elementIds, HashSet<ElementId> skippedIds, ILogger logger)
+    // Deletes in a transaction of its own; null means Revit refused and nothing changed.
+    private static int? TryDelete(Document doc, IReadOnlyList<ElementId> elementIds, ILogger logger)
     {
-        try
+        // An earlier batch may have removed some of them.
+        List<ElementId> existingIds = elementIds.Where(id => doc.GetElement(id) is not null).ToList();
+
+        if (existingIds.Count == 0)
         {
-            return doc.Delete(elementIds).Count;
-        }
-        catch (Autodesk.Revit.Exceptions.ArgumentException ex)
-        {
-            // One undeletable id rejects the whole batch.
-            logger.LogWarning(ex, "Batch delete rejected -> deleting {Count} elements one by one", elementIds.Count);
+            return 0;
         }
 
-        int deleted = 0;
+        int? deleted = null;
 
-        foreach (ElementId elementId in elementIds)
+        bool committed = TransactionHelper.CreateTransaction(doc, "PurgeUnused", () =>
         {
-            // Already removed together with an earlier element.
-            if (doc.GetElement(elementId) is null)
-            {
-                continue;
-            }
-
             try
             {
-                deleted += doc.Delete(elementId).Count;
+                deleted = doc.Delete(existingIds).Count;
             }
             catch (Autodesk.Revit.Exceptions.ArgumentException ex)
             {
-                _ = skippedIds.Add(elementId);
-                logger.LogWarning("Not deleted {Id}: {Reason}", elementId, ex.Message);
+                logger.LogWarning("Delete of {Count} elements rejected: {Reason}", existingIds.Count, ex.Message);
             }
-        }
+        }, logger, rollbackOnError: true);
 
-        return deleted;
+        return committed ? deleted : null;
     }
 }
