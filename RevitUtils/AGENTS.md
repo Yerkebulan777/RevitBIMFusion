@@ -2,13 +2,14 @@
 
 Stateless Revit API helpers 2019–2026; модули зовут их, не сырой Revit API. Планарная математика — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Перед новым кодом — [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions). Обёртки — [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods).
 
+Код без вызовов в `RevitUtils` сохраняется, он нужен на будущее: метод или класс удаляется только по прямой просьбе пользователя, даже если ревью называет его мёртвым.
+
 ## Frozen zone
 
 Хелпер, который вызывает авторазмер (`AutoDimensionModule`), правится на месте: имя, параметр и формулировка меняются вместе с вызывающим кодом, без `[Obsolete]`. Имя совпадает со словарём [`AutoDimension-Rooms.md`](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline): нормаль сдвига — `ShiftNormal`, не «перпендикуляр» и не «грань».
 
 Остальное заморожено:
 
-- Неиспользуемые **методы** используемых классов удалять можно (raw-name + qualified-call scan).
 - Нельзя: удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/`; трогать классы без внешних вызовов; переименовывать хелпер, который авторазмер не вызывает, без `[Obsolete]` + shim.
 - Unused (bloat-review не применять): `CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`.
 
