@@ -50,9 +50,13 @@ public static class ImportCleanupHelper
             try
             {
                 // A transaction per type: a Revit error rolls back only this deletion.
-                if (TransactionHelper.CreateTransaction(doc, "DeleteImport", () => { _ = doc.Delete(typeId); }, logger, rollbackOnError: true))
+                int elementCount = 0;
+
+                if (TransactionHelper.CreateTransaction(doc, "DeleteImport", () => { elementCount = doc.Delete(typeId).Count; }, logger, rollbackOnError: true))
                 {
                     deletedTypes++;
+                    // The count includes the type itself and everything Revit removed with it.
+                    logger.LogInformation("Deleted '{Name}': {Count} elements", name, elementCount);
                 }
             }
             catch (Autodesk.Revit.Exceptions.ArgumentException ex)
