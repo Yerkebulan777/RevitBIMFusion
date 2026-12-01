@@ -18,6 +18,10 @@ public sealed class DocumentResaver(ILogger<DocumentResaver> logger)
 
         Document document = OpenDetached(application, modelPath, revitFilePath);
 
+        // Group types go first: their removal frees families for the purge.
+        GroupHelper.CleanupUnusedGroupTypes(document, logger);
+        PurgeHelper.DeleteUnusedElements(document, logger);
+
         RevitFileHelper.SaveAs(document, modelPath);
 
         logger.LogInformation("Resaved: {Path}", PathNormalizer.SanitizeForLog(revitFilePath));

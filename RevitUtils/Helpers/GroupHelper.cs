@@ -36,7 +36,7 @@ public static class GroupHelper
         return groupInfos;
     }
 
-    private static void CleanupUnusedGroupTypes(Document doc, ILogger? logger = null)
+    public static void CleanupUnusedGroupTypes(Document doc, ILogger? logger = null)
     {
         _ = TransactionHelper.CreateTransaction(doc, "DeleteUnusedGroupTypes", () =>
         {
@@ -49,7 +49,8 @@ public static class GroupHelper
             {
                 try
                 {
-                    if (grt.Groups.IsEmpty)
+                    // Deleting one group type can remove another (attached detail groups).
+                    if (grt.IsValidObject && grt.Groups.IsEmpty)
                     {
                         _ = doc.Delete(grt.Id);
                     }

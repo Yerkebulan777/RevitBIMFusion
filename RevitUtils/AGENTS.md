@@ -10,7 +10,7 @@ Stateless Revit API helpers 2019–2026; модули зовут их, не сы
 
 - Неиспользуемые **методы** используемых классов удалять можно (raw-name + qualified-call scan).
 - Нельзя: удалять файлы в `Commands/`, `Helpers/`, `Failures/`, `Models/`, `Hosting/`; трогать классы без внешних вызовов; переименовывать хелпер, который авторазмер не вызывает, без `[Obsolete]` + shim.
-- Unused (bloat-review не применять): `CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `GroupHelper`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`.
+- Unused (bloat-review не применять): `CategoryHelper`, `ClashHelper`, `ElementTypeHelper`, `FamilyHelper`, `FamilyLoadOptions`, `ParameterHelper`, `RevitWorksetHelper`, `ScheduleHelper`, `SolidHelper`, `WallFaceReferenceHelper`.
 
 ## Нюансы
 

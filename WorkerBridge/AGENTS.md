@@ -6,7 +6,7 @@ Headless-адаптер `TaskFile`/`ResultFile`; команда — `IWorkerComm
 
 - `WorkerCommandHandler` резолвит `IWorkerCommand` и пишет `ResultFile`.
 - `ExportWorkerCommand`: fresh-skip по исходному `filePath` → `TaskExecutor` (detach, `LinkHelper`, `ExportCoordinator`; RVT не копируется и не сохраняется). `temporaryDirectoryPath` в схеме `ResultFile` устарел и не пишется.
-- `ResaveWorkerCommand` (RESAVE): без fresh-skip, `DocumentResaver` = detach + `RevitFileHelper.SaveAs`, `outputFiles` = исходный `.rvt`.
+- `ResaveWorkerCommand` (RESAVE): без fresh-skip, `DocumentResaver` = detach + `GroupHelper.CleanupUnusedGroupTypes` + `PurgeHelper.DeleteUnusedElements` + `RevitFileHelper.SaveAs`, `outputFiles` = исходный `.rvt`.
 - `AutoDimensionWorkerCommand` (AUTODIM) регистрируется в хосте, чтобы WorkerBridge не зависел от AutoDimensionModule: `DimensionBatch` — все подходящие планы, rollback каждого вида, без Save RVT, логи и отчёт сохраняются ([контракт](../Docs/BimPluginContract.md#autodim)).
 - `ResultFileMapper`: `ExportResult` → `ResultFile` (и лента). `TaskFilePathResolver`: `REVITBIMFUSION_TASK_FILE`.
 
