@@ -1,5 +1,6 @@
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+using ClashWorksModule.Ui;
 using CommonUtils.Commands;
 using CommonUtils.Logging;
 using DrawingExportModule.Services;
@@ -20,6 +21,7 @@ public sealed class Application : ExternalApplication
 {
     private Autodesk.Revit.UI.ExternalEvent? _workerEvent;
     private DateTime? _workerRaiseDeadline;
+    private ClashReviewPane? _clashReviewPane;
 
     public override void OnStartup()
     {
@@ -29,7 +31,13 @@ public sealed class Application : ExternalApplication
         try
         {
             AppServices.Initialize();
-            RibbonPanelBuilder.Create(Application);
+            bool isHeadless = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar));
+            if (!isHeadless)
+            {
+                _clashReviewPane = new ClashReviewPane(Application);
+                Application.RegisterDockablePane(ClashReviewPane.PaneId, "ClashWorks", _clashReviewPane);
+            }
+            RibbonPanelBuilder.Create(Application, showClashReview: !isHeadless);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
@@ -38,7 +46,7 @@ public sealed class Application : ExternalApplication
                 _workerEvent = Autodesk.Revit.UI.ExternalEvent.Create(new WorkerEventHandler());
                 Application.Idling += RaiseWorkerEvent;
             }
-            else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar)))
+            else if (isHeadless)
             {
                 ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
                 logger.LogCritical("REVITBIMFUSION_TASK_FILE is set but cannot be read; closing Revit");
@@ -145,6 +153,7 @@ public sealed class Application : ExternalApplication
 
     public override void OnShutdown()
     {
+        _clashReviewPane?.Dispose();
         Application.Idling -= RaiseWorkerEvent;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
         AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;

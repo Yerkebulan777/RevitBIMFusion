@@ -7,7 +7,7 @@ namespace RevitBIMFusion.Infrastructure.Ui;
 
 internal static class RibbonPanelBuilder
 {
-    public static void Create(UIControlledApplication application)
+    public static void Create(UIControlledApplication application, bool showClashReview)
     {
         if (application is null)
         {
@@ -47,6 +47,13 @@ internal static class RibbonPanelBuilder
         _ = panel.AddPushButton(typeof(ElementInfoCommand), "COPY ID")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Имя класса и Id выбранных элементов — в буфер. Пустое выделение — выбор на виде.");
+
+        if (showClashReview)
+        {
+            _ = panel.AddPushButton(typeof(ClashReviewCommand), "ClashWorks")
+                .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+                .SetToolTip("Загрузить табличный HTML-отчёт Navisworks и просмотреть коллизии в Revit.");
+        }
 
         foreach (RibbonItem item in panel.GetItems())
         {

@@ -90,6 +90,8 @@ public static class AppServices
                 => new AutoDimensionCopyHandler(),
             _ when type == typeof(ElementInfoHandler)
                 => new ElementInfoHandler(),
+            _ when type == typeof(ClashReviewHandler)
+                => new ClashReviewHandler(),
             _ when type == typeof(ExportPdfHandler)
                 => new ExportPdfHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportPdfHandler>()),
             _ when type == typeof(ExportDwgHandler)

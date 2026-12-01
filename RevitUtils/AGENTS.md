@@ -18,7 +18,8 @@ Stateless Revit API helpers 2019–2026; модули зовут их, не сы
 - `RevitApplicationCommand<THandler>` — Revit 2023+: `ResolveHelper.BeginAssemblyResolveScope`; R19: подписка на `ResolveHelper.ResolveAssembly` на время команды (`#if REVIT2019`).
 - `CanonicalLineBuilder`: `direction`/`shiftNormal` единичные, пару вручную не строить; `shiftNormal` — нормаль сдвига `DimLine`. `GeometryHelper.ResolveRoomSideNormal` возвращает нормаль сдвига в комнату: все пробы отказали — знак по `LocationPoint` (WRN); ERR — только без `LocationPoint`.
 - `DimensionHelper`, `TextShiftHelper` — [контракт](../Docs/AutoDimension.md#критично-revit-api-раскладки-текста).
-- `ElementIdHelper`: `int` в R19, `long` с R24.
+- `ElementIdHelper` использует `int` в R19/R23 и `long` начиная с R24. Для Id из внешнего файла используйте `TryCreate` с проверкой диапазона.
+- `ViewHelper.Find3DView` ищет обычный 3D-вид по точному имени. `CreateIsometric3DView` создаёт вид в открытой вызывающим кодом транзакции. `Create3DView` открывает свою транзакцию для экспорта.
 - `RevitDialogMonitor`: 3 с → safe click; ambiguous — оставить.
 - `DebugLineHelper`: `CreateAppearance` раз на прогон → `TryDraw`.
 - `AssemblyResolver` **до** `AppServices.Initialize()`; чужой `AssemblyResolve` сверяет имя со снимком DLL, на диск не ходит. `FindMissingDependencies(requiredAssemblies, lazyAssemblies)` — LoadFrom неподписанных, кроме `lazy`; переданные имена — только по файлу, без загрузки. PDF: `TryLoadBundled` перед печатью, не на старте Revit.

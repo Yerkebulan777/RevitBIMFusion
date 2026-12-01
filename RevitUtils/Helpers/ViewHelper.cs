@@ -8,21 +8,27 @@ namespace RevitUtils.Helpers;
 
 public static class ViewHelper
 {
+    public static View3D? Find3DView(Document document, string viewName)
+    {
+        using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
+        return views.Cast<View3D>().LastOrDefault(view => !view.IsTemplate && string.Equals(view.Name, viewName, StringComparison.Ordinal));
+    }
+
+    /// <summary>Creates and names an isometric view in the caller's active transaction.</summary>
+    public static View3D CreateIsometric3DView(Document document, string viewName)
+    {
+        using FilteredElementCollector viewTypes = document.CollectElements().OfClass<ViewFamilyType>();
+        ViewFamilyType type = viewTypes.Cast<ViewFamilyType>().First(candidate => candidate.ViewFamily == ViewFamily.ThreeDimensional);
+        View3D view = View3D.CreateIsometric(document, type.Id);
+        view.Name = viewName;
+        return view;
+    }
 
     public static View3D Create3DView(Document doc, string viewName, ILogger? logger = null)
     {
         try
         {
-            return TransactionHelper.CreateTransaction(doc, "Create3DView", () =>
-            {
-                ViewFamilyType viewFamly = doc.CollectElements()
-                    .OfClass<ViewFamilyType>().Cast<ViewFamilyType>()
-                    .First(vft => vft.ViewFamily == ViewFamily.ThreeDimensional);
-
-                View3D view3D = View3D.CreateIsometric(doc, viewFamly.Id);
-                view3D.Name = viewName;
-                return view3D;
-            }, logger: null);
+            return TransactionHelper.CreateTransaction(doc, "Create3DView", () => CreateIsometric3DView(doc, viewName), logger: null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

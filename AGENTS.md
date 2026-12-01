@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Revit 2019–2026 add-in: drawing export, WorkerBridge tasks, automatic dimensions (AutoDIM). Composition is manual in `AppServices`; no DI container, no MVVM ([Architecture](Docs/Architecture.md)). Code rules: [STYLEGUIDE.md](STYLEGUIDE.md) (**clear → simple → efficient**). Read a module's `AGENTS.md` before editing it.
+Revit 2019–2026 add-in for drawing export, WorkerBridge tasks, automatic dimensions (AutoDIM), and Navisworks clash review (ClashWorks). Composition is manual in `AppServices` without a DI container or MVVM ([Architecture](Docs/Architecture.md)). [STYLEGUIDE.md](STYLEGUIDE.md) prioritizes clarity, simplicity, and efficiency. Read a module's `AGENTS.md` before editing it.
 
 ## Build
 
@@ -36,6 +36,7 @@ One project, `AutoDimensionModule.Tests` (xUnit, **`net8.0` only**, no `#if REVI
 | [`WorkerBridge`](WorkerBridge/AGENTS.md)               | TaskFile / ResultFile contract for headless tasks · [contract](Docs/BimPluginContract.md) |
 | [`AutoDimensionModule`](AutoDimensionModule/AGENTS.md) | AutoDIM ribbon feature                                                                    |
 | [`ElementInfoModule`](ElementInfoModule/AGENTS.md)     | COPY ID: element class name and Id to the clipboard · [ElementInfo](Docs/ElementInfo.md)  |
+| [`ClashWorksModule`](ClashWorksModule/AGENTS.md)       | Navisworks HTML reports and 3D review · [ClashWorks](Docs/ClashWorks.md)                  |
 | [`Installer`](Installer/AGENTS.md)                     | WiX 4 per-user MSI                                                                        |
 
 ## Logs

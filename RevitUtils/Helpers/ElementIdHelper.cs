@@ -17,4 +17,17 @@ public static class ElementIdHelper
 #else
         new((int)raw);
 #endif
+
+    public static bool TryCreate(long raw, out ElementId id)
+    {
+#if !(NET5_0_OR_GREATER || REVIT2024)
+        if (raw is < int.MinValue or > int.MaxValue)
+        {
+            id = ElementId.InvalidElementId;
+            return false;
+        }
+#endif
+        id = Create(raw);
+        return true;
+    }
 }

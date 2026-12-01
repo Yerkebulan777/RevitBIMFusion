@@ -19,6 +19,7 @@
     <PackageVersion Include="Nice3point.Revit.Api.RevitAPIIFC" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <!-- Logging: ILogger<T> surface (abstractions only, no DI container). -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.14]" />
+    <PackageVersion Include="HtmlAgilityPack" Version="1.12.4" />
     <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
     <PackageVersion Include="iTextSharp" Version="5.5.13.5" />
     <!-- M2.6 follow-up: System.Drawing.Printing (PrinterSettings/PaperSize/KnownPaperSize).

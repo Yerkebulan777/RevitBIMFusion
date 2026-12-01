@@ -50,10 +50,7 @@ public sealed class NwcViewService(ILogger Logger)
 
     private (View3D? view, bool wasCreated) FindOrCreateView(Document doc)
     {
-        View3D? existing = doc.CollectElements()
-            .OfClass<View3D>()
-            .Cast<View3D>()
-            .LastOrDefault(v => !v.IsTemplate && string.Equals(v.Name, ViewName, StringComparison.Ordinal));
+        View3D? existing = ViewHelper.Find3DView(doc, ViewName);
 
         if (existing != null)
         {

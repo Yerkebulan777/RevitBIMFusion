@@ -1,6 +1,6 @@
 # Архитектура решения
 
-Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ElementInfoModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. `Installer/` не в `.sln` — MSI собирает `Release.Rxx` хоста.
+Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ElementInfoModule`, `ClashWorksModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. `Installer/` не в `.sln` — MSI собирает `Release.Rxx` хоста.
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 
@@ -15,6 +15,7 @@ Application.OnStartup()
   ├── AssemblyResolver.Install()
   ├── AbortOnIncompleteDeploy()
   ├── AppServices.Initialize()
+  ├── Interactive? → RegisterDockablePane(ClashWorks)
   ├── RibbonPanelBuilder.Create()
   └── REVITBIMFUSION_TASK_FILE? → ExternalEvent
 ```
@@ -33,6 +34,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 - **`WorkerBridge`** — TaskFile/ResultFile. AUTODIM зарегистрирован в хосте через `AutoDimensionWorkerCommand`: лента и batch используют общий координатор; batch откатывает каждый вид без сохранения RVT. Протокол и запуск — [WorkerBridge AUTODIM](BimPluginContract.md#autodim), [run-autodim](../.agents/skills/run-autodim/SKILL.md).
 - **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**, **Copy to Floors**). Средняя глубина по пробам для сдвига, Proportion и текста использует общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию, предел глубины, шаг и единицы. При сдвиге препятствия включают стены, сохранённые размеры вида и другие новые размерные линии; глубина кандидата измеряется заново в направлении его сдвига. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
 - **`ElementInfoModule`** — кнопка **COPY ID**: имя класса и Id выбранных элементов в буфер. Окно показывает число элементов и классы. Формат: [`ElementInfo.md`](ElementInfo.md).
+- **`ClashWorksModule`** читает табличные HTML-отчёты Navisworks и хранит локальные отметки о решении коллизий. Панель вызывает переход к элементам в 3D через `ExternalEvent`. Модуль делит поиск и создание 3D-видов с экспортом NWC/VRPACK через `ViewHelper` ([`ClashWorks.md`](ClashWorks.md)).
 
 ## Управление связями Worker
 

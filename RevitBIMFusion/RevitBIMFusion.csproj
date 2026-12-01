@@ -45,6 +45,7 @@
         <ProjectReference Include="..\WorkerBridge\WorkerBridge.csproj" />
         <ProjectReference Include="..\AutoDimensionModule\AutoDimensionModule.csproj" />
         <ProjectReference Include="..\ElementInfoModule\ElementInfoModule.csproj" />
+        <ProjectReference Include="..\ClashWorksModule\ClashWorksModule.csproj" />
     </ItemGroup>
 
     <!-- WHY: Revit loads APPDATA and ProgramData Addins; leftover per-machine .addin would dual-load with F5. -->
