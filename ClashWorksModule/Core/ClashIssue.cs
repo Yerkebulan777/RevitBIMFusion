@@ -2,7 +2,28 @@ namespace ClashWorksModule.Core;
 
 internal sealed record ClashTest(string Name, IReadOnlyList<ClashIssue> Issues);
 
-internal sealed record ClashElement(long Id, string? SourceModel);
+internal sealed record ClashElement(long Id, string? SourceModel, string? RevitPath = null, bool HasUnrecognizedPath = false)
+{
+    public bool MatchesProject(string modelName, string modelPath, string? centralPath)
+    {
+        if (HasUnrecognizedPath)
+        {
+            return false;
+        }
+        if (RevitPath is not null)
+        {
+            string sourcePath = RevitPath.Replace('/', '\\');
+            return string.Equals(sourcePath, modelPath.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sourcePath, centralPath?.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+        }
+
+        string? centralName = centralPath is null ? null : ClashReportReader.GetExportModelName(centralPath);
+        return SourceModel is null
+            || string.Equals(SourceModel, modelName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(SourceModel, centralName, StringComparison.OrdinalIgnoreCase);
+
+    }
+}
 
 internal sealed record ClashIssue(
     string Name,

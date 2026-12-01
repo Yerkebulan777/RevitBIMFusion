@@ -8,7 +8,7 @@ public sealed class ClashReviewHandler : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        DockablePane pane = commandData.Application.GetDockablePane(ClashReviewPane.PaneId);
+        using DockablePane pane = commandData.Application.GetDockablePane(ClashReviewPane.PaneId);
         if (!pane.IsShown())
         {
             pane.Show();

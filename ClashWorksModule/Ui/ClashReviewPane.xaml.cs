@@ -30,7 +30,6 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _application = application;
         _focusHandler = new ClashFocusHandler(SetStatus);
         _focusEvent = ExternalEvent.Create(_focusHandler);
-        Statuses.SelectedIndex = 0;
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
     }
@@ -80,7 +79,11 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string historyDirectory = Path.Combine(localData, "RevitBIMFusion", "ClashWorks");
             var history = new ClashHistory(dialog.FileName, historyDirectory);
-            HashSet<string> resolved = history.Read();
+            bool canSaveHistory = history.TryRead(out HashSet<string> resolved, out Exception? historyError);
+            if (!canSaveHistory)
+            {
+                _logger.LogWarning(historyError, "Could not read resolution history for {Path}", dialog.FileName);
+            }
             foreach (ClashTest test in tests)
             {
                 foreach (ClashIssue issue in test.Issues)
@@ -89,12 +92,13 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
                 }
             }
 
-            _history = history;
+            _history = canSaveHistory ? history : null;
             _reportDocument = document;
             Tests.ItemsSource = tests;
             Tests.SelectedIndex = 0;
             int issueCount = tests.Sum(test => test.Issues.Count);
-            SetStatus($"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий: {issueCount}");
+            string summary = $"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий: {issueCount}";
+            SetStatus(canSaveHistory ? summary : summary + "\nЛокальная история недоступна. Сохранение отметок отключено.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -103,35 +107,29 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
     }
 
-    private void RefreshIssues(object? sender = null, SelectionChangedEventArgs? args = null)
+    private void RefreshIssues(object? sender = null, RoutedEventArgs? args = null)
     {
         ClashIssue? selected = Issues.SelectedItem as ClashIssue;
-        string? filter = (Statuses.SelectedItem as ComboBoxItem)?.Tag as string;
-        if (Tests.SelectedItem is not ClashTest test)
-        {
-            Issues.ItemsSource = null;
-        }
-        else if (Enum.TryParse(filter, out ClashStatus status))
-        {
-            Issues.ItemsSource = test.Issues.Where(issue => issue.Status == status).ToArray();
-        }
-        else if (filter == "All")
-        {
-            Issues.ItemsSource = test.Issues.ToArray();
-        }
-        else
-        {
-            Issues.ItemsSource = test.Issues.Where(issue => issue.Status is not ClashStatus.Approved and not ClashStatus.Resolved).ToArray();
-        }
+        Issues.ItemsSource = Tests.SelectedItem is ClashTest test ? test.Issues.Where(IsStatusSelected).ToArray() : null;
         Issues.SelectedItem = selected;
         UpdateActions();
     }
+
+    private bool IsStatusSelected(ClashIssue issue) => issue.Status switch
+    {
+        ClashStatus.New => ShowNew.IsChecked == true,
+        ClashStatus.Active => ShowActive.IsChecked == true,
+        ClashStatus.Reviewed => ShowReviewed.IsChecked == true,
+        ClashStatus.Approved => ShowApproved.IsChecked == true,
+        ClashStatus.Resolved => ShowResolved.IsChecked == true,
+        _ => ShowUnknown.IsChecked == true,
+    };
 
     private void UpdateActions(object? sender = null, SelectionChangedEventArgs? args = null)
     {
         ClashIssue? issue = Issues.SelectedItem as ClashIssue;
         FocusButton.IsEnabled = issue is not null;
-        ResolveButton.IsEnabled = issue is not null && issue.Status != ClashStatus.Resolved;
+        ResolveButton.IsEnabled = _history is not null && issue is not null && issue.Status != ClashStatus.Resolved;
     }
 
     private void FocusIssue(object sender, RoutedEventArgs args)

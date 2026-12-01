@@ -8,7 +8,7 @@ namespace ClashWorksModule.Core;
 internal static class ClashReportReader
 {
     private static readonly Regex _elementId = new(
-        @"(?:Element ID|ID do Elemento|Идентификатор элемента|ИД элемента|Код элемента)\s*:\s*(?<id>[0-9]+)\s*$",
+        @"(?:Element ID|ID объекта|Идентификатор элемента|ИД элемента|Код элемента)\s*:\s*(?<id>[0-9]+)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<ClashTest> Read(string path)
@@ -67,19 +67,16 @@ internal static class ClashReportReader
             {
                 string[] headers = cells.Select(cell => ReadText(cell).ToLowerInvariant()).ToArray();
                 int headerNameColumn = Array.FindIndex(headers, header => header is
-                    "clash name" or "nome do conflito" or "nome da interferência" or "nome"
-                    or "наименование конфликта" or "имя конфликта" or "имя коллизии");
+                    "clash name" or "наименование конфликта" or "имя конфликта" or "имя коллизии");
                 if (headerNameColumn >= 0)
                 {
                     nameColumn = headerNameColumn;
                     statusColumn = Array.FindIndex(headers, header => header is "status" or "статус");
-                    groupColumn = Array.FindIndex(headers, header => header is
-                        "clash group" or "grupo de conflitos" or "grupo de interferências" or "группа конфликтов");
-                    commentColumn = Array.FindIndex(headers, header => header is
-                        "comments" or "comentários" or "comentário" or "комментарии");
+                    groupColumn = Array.FindIndex(headers, header => header is "clash group" or "группа конфликтов");
+                    commentColumn = Array.FindIndex(headers, header => header is "comments" or "комментарии");
                     columnsAfterComment = cells.Count - commentColumn - 1;
-                    idColumns = FindItemColumns(cells, headers, header => header is "item id" or "id do item" or "идентификатор элемента");
-                    pathColumns = FindItemColumns(cells, headers, header => header is "path" or "item path" or "caminho" or "путь");
+                    idColumns = FindItemColumns(cells, headers, header => header is "item id" or "идентификатор элемента" or "id объекта");
+                    pathColumns = FindItemColumns(cells, headers, header => header is "path" or "item path" or "путь");
                     HtmlNode[] headerCells = cells.ToArray();
                     itemStarts[0] = Array.FindIndex(headerCells, cell => cell.HasClass("item1Header"));
                     itemStarts[1] = Array.FindIndex(headerCells, cell => cell.HasClass("item2Header"));
@@ -213,17 +210,23 @@ internal static class ClashReportReader
             return null;
         }
 
+        string path = pathColumn >= 0 ? ReadItemCell(pathColumn) : "";
         string? model = null;
-        if (pathColumn >= 0)
+        string? revitPath = null;
+        foreach (string node in path.Split('>'))
         {
-            string path = ReadItemCell(pathColumn);
-            foreach (string node in path.Split('>'))
+            string file = node.Trim();
+            string? name = GetExportModelName(file);
+            if (name is null)
             {
-                model = GetExportModelName(node.Trim()) ?? model;
+                continue;
             }
+            bool isRevit = file.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase);
+            model = isRevit || file.EndsWith(".nwc", StringComparison.OrdinalIgnoreCase) ? name : null;
+            revitPath = isRevit && Path.IsPathRooted(file) ? file : null;
         }
 
-        return new ClashElement(id, model);
+        return new ClashElement(id, model, revitPath, HasUnrecognizedPath: path.Length > 0 && model is null);
 
         string ReadItemCell(int column)
         {
@@ -250,17 +253,17 @@ internal static class ClashReportReader
 
     private static ClashStatus ReadStatus(string text) => text.ToLowerInvariant() switch
     {
-        "new" or "novo" or "nova" or "новый" or "новая" or "создано" => ClashStatus.New,
-        "active" or "ativo" or "ativa" or "активный" or "активная" or "активно" => ClashStatus.Active,
-        "reviewed" or "revisado" or "revisada" or "проверено" or "проверен" or "проверена" or "рассмотрено" => ClashStatus.Reviewed,
-        "approved" or "aprovado" or "aprovada" or "утверждено" or "утвержден" or "утверждена" or "одобрено" or "подтверждено" => ClashStatus.Approved,
-        "resolved" or "resolvido" or "resolvida" or "разрешено" or "разрешен" or "разрешена" or "решено" or "решен" or "решена" or "устранено" or "устранена" => ClashStatus.Resolved,
+        "new" or "новый" or "новая" or "создано" => ClashStatus.New,
+        "active" or "активный" or "активная" or "активно" or "активн." => ClashStatus.Active,
+        "reviewed" or "проверено" or "проверен" or "проверена" or "рассмотрено" or "проанализировано" => ClashStatus.Reviewed,
+        "approved" or "утверждено" or "утвержден" or "утверждена" or "одобрено" or "подтверждено" => ClashStatus.Approved,
+        "resolved" or "разрешено" or "разрешен" or "разрешена" or "решено" or "решен" or "решена" or "устранено" or "устранена" or "исправлено" => ClashStatus.Resolved,
         _ => ClashStatus.Unknown,
     };
 
     private static string? ReadImagePath(string directory, string source)
     {
-        source = HtmlEntity.DeEntitize(source).Trim();
+        source = Uri.UnescapeDataString(HtmlEntity.DeEntitize(source).Trim());
         string[] parts = source.Split(['/', '\\']);
         char[] invalidCharacters = Path.GetInvalidFileNameChars();
         if (parts.Any(part => part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)

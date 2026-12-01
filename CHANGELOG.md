@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ClashWorks** imports tabular Navisworks HTML reports, focuses clashes in a Revit 3D view, and remembers local resolutions. [ClashWorks](Docs/ClashWorks.md).
 - **RESAVE** deletes imported DWG files and imported JPG, JPEG and BMP images before the purge; linked files stay. [Contract](Docs/BimPluginContract.md#resave).
 - **RESAVE** purges unused elements before saving, including loaded but unplaced families and types; unplaced attached detail group types are not deleted directly, but can go with an unused parent model group type. Deleted items are listed in the task log. Materials and material assets are purged too; Revit 2019–2023 uses internal API methods for them. [Contract](Docs/BimPluginContract.md#resave).
 - **COPY ID** (ribbon command): copies the class name and ElementId of the selected elements to the clipboard (`{ClassName} ElementId: {Id}`). With no selection, it starts a pick. Format: [ElementInfo](Docs/ElementInfo.md).

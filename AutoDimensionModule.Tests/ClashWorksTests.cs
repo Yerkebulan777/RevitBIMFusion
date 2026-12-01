@@ -69,6 +69,52 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void ImportsRussianIdentifiersStatusesAndEscapedImages()
+    {
+        string report = Path.Combine(_directory, "test.html");
+        string screenshot = Path.Combine(_directory, "снимок.jpg");
+        File.WriteAllText(screenshot, "");
+        string escapedImageName = Uri.EscapeDataString(Path.GetFileName(screenshot));
+        File.WriteAllText(report, $$"""
+            <table class="mainTable">
+             <tr class="headerRow"><td>Наименование конфликта</td><td>Статус</td><td>Идентификатор элемента</td><td>Изображение</td></tr>
+             <tr><td>1</td><td>Активн.</td><td><i>ID объекта</i>: 101</td><td><img src="{{escapedImageName}}"></td></tr>
+             <tr><td>2</td><td>Проанализировано</td><td>ID объекта: 102</td><td></td></tr>
+             <tr><td>3</td><td>Исправлено</td><td>ID объекта: 103</td><td></td></tr>
+            </table>
+            """);
+
+        IReadOnlyList<ClashIssue> issues = Assert.Single(ClashReportReader.Read(report)).Issues;
+        Assert.Equal([ClashStatus.Active, ClashStatus.Reviewed, ClashStatus.Resolved], issues.Select(issue => issue.Status));
+        Assert.Equal(new ClashElement(101, null), issues[0].FirstElement);
+        Assert.Equal(screenshot, issues[0].ImagePath);
+    }
+
+    [Fact]
+    public void RequiresMatchingRevitPathWhenReportProvidesOne()
+    {
+        string report = Path.Combine(_directory, "test.html");
+        string linked = Path.Combine(_directory, "linked", "Model.rvt");
+        string active = Path.Combine(_directory, "active", "Model.rvt");
+        string escapedPath = System.Net.WebUtility.HtmlEncode(linked);
+        File.WriteAllText(report, $$"""
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Item ID</td><td>Path</td></tr>
+             <tr><td>Linked</td><td>Element ID: 101</td><td>Report.nwd &gt; {{escapedPath}} &gt; Wall</td></tr>
+             <tr><td>Unrecognized</td><td>Element ID: 101</td><td>Other model &gt; Wall</td></tr>
+             <tr><td>Missing</td><td>Element ID: 101</td><td></td></tr>
+            </table>
+            """);
+
+        IReadOnlyList<ClashIssue> issues = Assert.Single(ClashReportReader.Read(report)).Issues;
+        Assert.Equal(3, issues.Count);
+        Assert.False(issues[0].FirstElement!.MatchesProject("Model", active, centralPath: null));
+        Assert.True(issues[0].FirstElement!.MatchesProject("Model", active, centralPath: linked));
+        Assert.False(issues[1].FirstElement!.MatchesProject("Model", active, centralPath: null));
+        Assert.True(issues[2].FirstElement!.MatchesProject("Model", active, centralPath: null));
+    }
+
+    [Fact]
     public void SavesResolutionAcrossInstancesAndSeparatesSameNamedReports()
     {
         string directory = Path.Combine(_directory, "state");
@@ -83,6 +129,22 @@ public sealed class ClashWorksTests : IDisposable
 
         Assert.Equal(["first", "second"], history.Read().OrderBy(key => key, StringComparer.Ordinal));
         Assert.Empty(new ClashHistory(secondReport, directory).Read());
+    }
+
+    [Fact]
+    public void UnreadableHistoryReportsAnErrorWithoutOverwritingIt()
+    {
+        string directory = Path.Combine(_directory, "state");
+        var history = new ClashHistory(Path.Combine(_directory, "test.html"), directory);
+        history.MarkResolved("first");
+        string historyFile = Assert.Single(Directory.GetFiles(directory, "*.json"));
+        const string corruptJson = "[broken";
+        File.WriteAllText(historyFile, corruptJson);
+
+        Assert.False(history.TryRead(out HashSet<string> resolved, out Exception? error));
+        Assert.Empty(resolved);
+        Assert.NotNull(error);
+        Assert.Equal(corruptJson, File.ReadAllText(historyFile));
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);

@@ -54,13 +54,19 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
 
         string modelName = ClashReportReader.GetExportModelName(document.Title) ?? document.Title;
+        string modelPath = document.PathName;
         string? centralPath = document.IsWorkshared ? FilePathHelper.GetCentralModelPath(document) : null;
-        string? centralName = centralPath is null ? null : ClashReportReader.GetExportModelName(centralPath);
         var elements = new List<Element>();
-        AddElement(issue.FirstElement);
-        AddElement(issue.SecondElement);
+        var skipped = new List<string>();
+        AddElement(issue.FirstElement, itemNumber: 1);
+        AddElement(issue.SecondElement, itemNumber: 2);
 
-        using BoundingBoxXYZ? sectionBox = CreateSectionBox(elements);
+        using BoundingBoxXYZ? sectionBox = CreateSectionBox(elements, skipped);
+        if (skipped.Count > 0)
+        {
+            string reasons = string.Join(", ", skipped);
+            _logger.LogWarning("Clash {Clash} in {Model} has skipped items: {Reasons}", issue.Name, modelName, reasons);
+        }
         if (sectionBox is null)
         {
             return "В активном проекте не найдены элементы коллизии с геометрией.";
@@ -82,34 +88,56 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
         ElementId[] ids = elements.Select(element => element.Id).ToArray();
         uiDocument.Selection.SetElementIds(ids);
-        UIView? window = uiDocument.GetOpenUIViews().FirstOrDefault(openView => openView.ViewId == view.Id);
-        window?.ZoomToFit();
-        return $"{issue.Name} · выбрано элементов: {ids.Length}";
-
-        void AddElement(ClashElement? item)
+        IList<UIView> openViews = uiDocument.GetOpenUIViews();
+        try
         {
-            if (item is null || (item.SourceModel is not null
-                && !string.Equals(item.SourceModel, modelName, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(item.SourceModel, centralName, StringComparison.OrdinalIgnoreCase)))
+            UIView? window = openViews.FirstOrDefault(openView => openView.ViewId == view.Id);
+            window?.ZoomToFit();
+        }
+        finally
+        {
+            foreach (UIView openView in openViews)
             {
+                openView.Dispose();
+            }
+        }
+
+        string summary = $"{issue.Name} · выбрано элементов: {ids.Length}";
+        return skipped.Count == 0 ? summary : summary + " · часть коллизии недоступна в активной модели";
+
+        void AddElement(ClashElement? item, int itemNumber)
+        {
+            if (item is null)
+            {
+                skipped.Add($"item {itemNumber} has no Revit ID");
+                return;
+            }
+            if (!item.MatchesProject(modelName, modelPath, centralPath))
+            {
+                string source = item.RevitPath ?? item.SourceModel ?? "unrecognized model";
+                skipped.Add($"item {itemNumber} ID {item.Id} is from {source}");
                 return;
             }
             if (!ElementIdHelper.TryCreate(item.Id, out ElementId id))
             {
+                skipped.Add($"item {itemNumber} ID {item.Id} is out of range");
                 return;
             }
             Element? element = id.ToElement<Element>(document);
-            if (element is not null and not RevitLinkInstance and not ElementType
-                && !elements.Any(existing => existing.Id == id))
+            if (element is null or RevitLinkInstance or ElementType)
+            {
+                skipped.Add($"item {itemNumber} ID {item.Id} is not a local element instance");
+            }
+            else if (!elements.Any(existing => existing.Id == id))
             {
                 elements.Add(element);
             }
         }
     }
 
-    private static BoundingBoxXYZ? CreateSectionBox(IEnumerable<Element> elements)
+    private static BoundingBoxXYZ? CreateSectionBox(IEnumerable<Element> elements, List<string> skipped)
     {
-        var boxes = elements.Select(element => element.get_BoundingBox(null)).OfType<BoundingBoxXYZ>();
+        var boxes = elements.Select(ReadBox).OfType<BoundingBoxXYZ>();
         using IEnumerator<BoundingBoxXYZ> iterator = boxes.GetEnumerator();
         if (!iterator.MoveNext())
         {
@@ -128,5 +156,16 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
 
         var margin = new XYZ(MarginInFeet, MarginInFeet, MarginInFeet);
         return new BoundingBoxXYZ { Min = bounds.MinimumPoint - margin, Max = bounds.MaximumPoint + margin };
+
+        BoundingBoxXYZ? ReadBox(Element element)
+        {
+            BoundingBoxXYZ? box = element.get_BoundingBox(null);
+            if (box is null)
+            {
+                long id = ElementIdHelper.GetRaw(element.Id);
+                skipped.Add($"element ID {id} has no model bounding box");
+            }
+            return box;
+        }
     }
 }

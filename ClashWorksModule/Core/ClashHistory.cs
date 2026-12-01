@@ -1,9 +1,11 @@
 using CommonUtils.FileSystem;
 using System.Globalization;
 using System.IO;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Xml;
 
 namespace ClashWorksModule.Core;
 
@@ -31,6 +33,22 @@ internal sealed class ClashHistory
         var serializer = new DataContractJsonSerializer(typeof(string[]));
         string[] keys = serializer.ReadObject(file) as string[] ?? [];
         return new HashSet<string>(keys, StringComparer.Ordinal);
+    }
+
+    public bool TryRead(out HashSet<string> keys, out Exception? error)
+    {
+        try
+        {
+            keys = Read();
+            error = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SerializationException or XmlException)
+        {
+            keys = new HashSet<string>(StringComparer.Ordinal);
+            error = ex;
+            return false;
+        }
     }
 
     public void MarkResolved(string key)

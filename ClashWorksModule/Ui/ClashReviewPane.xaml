@@ -14,28 +14,20 @@
 
         <Button Padding="10,5" HorizontalAlignment="Left" Click="LoadReport" Content="Открыть отчёт Navisworks…" />
 
-        <Grid Grid.Row="1" Margin="0,10,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,8,0">
-                <Label Padding="0,0,0,3" Content="Проверка" Target="{Binding ElementName=Tests}" />
-                <ComboBox x:Name="Tests" DisplayMemberPath="Name" SelectionChanged="RefreshIssues" />
-            </StackPanel>
-            <StackPanel Grid.Column="1">
-                <Label Padding="0,0,0,3" Content="Статус" Target="{Binding ElementName=Statuses}" />
-                <ComboBox x:Name="Statuses" MinWidth="110" SelectionChanged="RefreshIssues">
-                    <ComboBoxItem Content="Открытые" Tag="Open" />
-                    <ComboBoxItem Content="Все" Tag="All" />
-                    <ComboBoxItem Content="Новые" Tag="New" />
-                    <ComboBoxItem Content="Активные" Tag="Active" />
-                    <ComboBoxItem Content="Проверенные" Tag="Reviewed" />
-                    <ComboBoxItem Content="Утверждённые" Tag="Approved" />
-                    <ComboBoxItem Content="Решённые" Tag="Resolved" />
-                </ComboBox>
-            </StackPanel>
-        </Grid>
+        <StackPanel Grid.Row="1" Margin="0,10,0,8">
+            <Label Padding="0,0,0,3" Content="Проверка" Target="{Binding ElementName=Tests}" />
+            <ComboBox x:Name="Tests" DisplayMemberPath="Name" SelectionChanged="RefreshIssues" />
+            <Expander Margin="0,6,0,0" Header="Статусы">
+                <WrapPanel Margin="0,4,0,0">
+                    <CheckBox x:Name="ShowNew" Margin="0,0,8,4" IsChecked="True" Content="Новые" Click="RefreshIssues" />
+                    <CheckBox x:Name="ShowActive" Margin="0,0,8,4" IsChecked="True" Content="Активные" Click="RefreshIssues" />
+                    <CheckBox x:Name="ShowReviewed" Margin="0,0,8,4" IsChecked="True" Content="Проверенные" Click="RefreshIssues" />
+                    <CheckBox x:Name="ShowApproved" Margin="0,0,8,4" Content="Утверждённые" Click="RefreshIssues" />
+                    <CheckBox x:Name="ShowResolved" Margin="0,0,8,4" Content="Решённые" Click="RefreshIssues" />
+                    <CheckBox x:Name="ShowUnknown" Margin="0,0,8,4" IsChecked="True" Content="Без статуса" Click="RefreshIssues" />
+                </WrapPanel>
+            </Expander>
+        </StackPanel>
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Single"
