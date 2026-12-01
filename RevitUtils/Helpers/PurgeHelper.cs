@@ -22,17 +22,22 @@ public static class PurgeHelper
     public static void DeleteUnusedElements(Document doc, ILogger logger)
     {
         int total = 0;
+        int passes = 0;
+        HashSet<ElementId> skippedIds = [];
 
-        for (int pass = 0; pass < MaxPasses; pass++)
+        while (passes < MaxPasses)
         {
-            ICollection<ElementId> unusedIds = CollectUnusedIds(doc);
+            // A skipped id would reject the next batch again.
+            List<ElementId> unusedIds = CollectUnusedIds(doc)
+                .Where(id => !skippedIds.Contains(id) && !GroupHelper.IsAttachedDetailGroupType(doc.GetElement(id)))
+                .ToList();
 
             if (unusedIds.Count == 0)
             {
                 break;
             }
 
-            int deleted = TransactionHelper.CreateTransaction(doc, "PurgeUnused", () => Delete(doc, unusedIds, logger), logger);
+            int deleted = TransactionHelper.CreateTransaction(doc, "PurgeUnused", () => Delete(doc, unusedIds, skippedIds, logger), logger);
 
             if (deleted == 0)
             {
@@ -40,9 +45,15 @@ public static class PurgeHelper
             }
 
             total += deleted;
+            passes++;
         }
 
-        logger.LogInformation("Purged unused elements: {Count}", total);
+        if (skippedIds.Count > 0)
+        {
+            logger.LogWarning("Not deleted: {Ids}", string.Join(", ", skippedIds));
+        }
+
+        logger.LogInformation("Purged unused elements: {Count} in {Passes} of {MaxPasses} passes", total, passes, MaxPasses);
     }
 
     private static ICollection<ElementId> CollectUnusedIds(Document doc)
@@ -75,7 +86,7 @@ public static class PurgeHelper
 #endif
     }
 
-    private static int Delete(Document doc, ICollection<ElementId> elementIds, ILogger logger)
+    private static int Delete(Document doc, ICollection<ElementId> elementIds, HashSet<ElementId> skippedIds, ILogger logger)
     {
         try
         {
@@ -88,7 +99,6 @@ public static class PurgeHelper
         }
 
         int deleted = 0;
-        List<ElementId> skippedIds = [];
 
         foreach (ElementId elementId in elementIds)
         {
@@ -104,13 +114,8 @@ public static class PurgeHelper
             }
             catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ArgumentException or Autodesk.Revit.Exceptions.InvalidOperationException)
             {
-                skippedIds.Add(elementId);
+                _ = skippedIds.Add(elementId);
             }
-        }
-
-        if (skippedIds.Count > 0)
-        {
-            logger.LogWarning("Not deleted: {Ids}", string.Join(", ", skippedIds));
         }
 
         return deleted;

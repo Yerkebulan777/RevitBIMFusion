@@ -50,7 +50,7 @@ public static class GroupHelper
                 try
                 {
                     // Deleting one group type can remove another (attached detail groups).
-                    if (grt.IsValidObject && grt.Groups.IsEmpty)
+                    if (grt.IsValidObject && grt.Groups.IsEmpty && !IsAttachedDetailGroupType(grt))
                     {
                         _ = doc.Delete(grt.Id);
                     }
@@ -61,8 +61,12 @@ public static class GroupHelper
                 }
             }
 
-        });
+        }, logger);
     }
+
+    // An unplaced attached detail group is prepared annotation of a model group, not garbage.
+    public static bool IsAttachedDetailGroupType(Element? element) =>
+        element is GroupType { Category: { } category } && category.Id.Equals(new ElementId(BuiltInCategory.OST_IOSAttachedDetailGroups));
 
     public static void RestoreGroups(Document doc, Dictionary<string, List<string>> groupInfos, ILogger? logger = null)
     {
