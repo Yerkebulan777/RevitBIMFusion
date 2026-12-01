@@ -36,7 +36,6 @@ internal static class LabelLayoutConfig
 
     internal const double ReferenceTopPadFactor = 0.05;
     internal const double ReferenceBottomPadFactor = 0.15;
-    internal const double ReferenceHeightFactor = 1 + ReferenceTopPadFactor + ReferenceBottomPadFactor;
 
     internal const double GeometryTolerance = 1e-9;
     internal const double SpatialCellHeightFactor = 8;
@@ -71,7 +70,6 @@ internal static class LabelLayoutConfig
 
     internal const int MaxAlongSteps = 5;
     internal const int MaxRows = 5;
-    internal const int MaxStandaloneRows = 3;
 
     internal static double CalculateDefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 

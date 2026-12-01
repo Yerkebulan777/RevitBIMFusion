@@ -57,7 +57,7 @@ public sealed class PlanEvaluationDimensionLineCollisionTests
     }
 
     private static ChainFact CreateFact(int id, double perp, params double[] along) =>
-        new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing))], [], 3000, "", 0, TraceId: id);
+        new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing))], 3000, TraceId: id);
 
     private static PlanEvaluation.Chain CreatePreparedChain(ChainFact fact, double[] axesMm)
     {

@@ -18,7 +18,7 @@ public sealed class DimensionCategoryVisibilityTests
         var view = new View { Hidden = viewHidden, ViewTemplateId = templateId };
         var template = new View { Hidden = templateHidden };
         view.Document.Elements[templateId] = template;
-        DimensionCategoryVisibility saved = DimensionCategoryVisibility.Capture(view, id);
+        DimensionCategoryVisibility saved = new(view, id);
 
         view.Hidden = false;
         template.Hidden = false;
@@ -32,7 +32,7 @@ public sealed class DimensionCategoryVisibilityTests
     public void RestoreFailureIsPropagatedForTransactionRollback()
     {
         var view = new View { Hidden = true };
-        DimensionCategoryVisibility saved = DimensionCategoryVisibility.Capture(view, new ElementId(1));
+        DimensionCategoryVisibility saved = new(view, new ElementId(1));
         view.Hidden = false;
         view.RejectVisibilityChanges = true;
         Assert.Throws<InvalidOperationException>(saved.Restore);
@@ -42,7 +42,7 @@ public sealed class DimensionCategoryVisibilityTests
     public void UnhideableCategoryDoesNotRequireRestoration()
     {
         var view = new View { CategoryCanBeHidden = false, Hidden = true, RejectVisibilityChanges = true };
-        DimensionCategoryVisibility saved = DimensionCategoryVisibility.Capture(view, new ElementId(1));
+        DimensionCategoryVisibility saved = new(view, new ElementId(1));
         saved.Restore();
         Assert.True(view.Hidden);
     }

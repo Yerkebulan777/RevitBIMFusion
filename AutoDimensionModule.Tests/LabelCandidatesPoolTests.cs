@@ -76,7 +76,6 @@ public sealed class LabelCandidatesPoolTests
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(Label(LabelKind.EdgeShort), role);
         Assert.Equal(3 * LabelLayoutConfig.MaxAlongSteps * 2, pool.Count(candidate => candidate.Side == -1));
         Assert.Equal(3, pool.Max(candidate => candidate.Row));
-        Assert.True(LabelLayoutConfig.MaxStandaloneRows < LabelLayoutConfig.MaxRows);
     }
 
     [Fact]

@@ -275,10 +275,10 @@ public sealed class PlanGridRemovalTests
 
     private static PlanEvaluation.Chain Prepare(int trace, params WitnessFact[] witnesses)
     {
-        var fact = new ChainFact(0, false, 1, 0, 0, witnesses, [], 3000, string.Empty, 0, trace);
+        var fact = new ChainFact(0, false, 1, 0, 0, witnesses, 3000, trace);
         return new(fact, new LabelMetrics(0.1, 0.3), new LabelPoint(0, 1), 100, 1, [0], new LabelObstacles([]), new PlanXyIndex(5));
     }
 
     private static PlanEvaluation.Chain Retain(PlanEvaluation.Chain chain, int[] kept)
-        => chain with { Fact = chain.Fact with { Witnesses = [.. kept.Select(i => chain.Fact.Witnesses[i])], Labels = [] } };
+        => chain with { Fact = chain.Fact with { Witnesses = [.. kept.Select(i => chain.Fact.Witnesses[i])] } };
 }

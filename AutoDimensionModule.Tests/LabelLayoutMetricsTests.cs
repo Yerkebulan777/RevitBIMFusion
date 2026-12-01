@@ -15,7 +15,7 @@ public sealed class LabelLayoutMetricsTests
     {
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 2, widthFactor);
         Assert.Equal(2 * LabelLayoutConfig.FontAspectRatio * 3 * widthFactor, metrics.Width, 9);
-        Assert.Equal(2 * LabelLayoutConfig.ReferenceHeightFactor, metrics.Height, 9);
+        Assert.Equal(2 * 1.2, metrics.Height, 9);
         Assert.Equal(2 * LabelLayoutConfig.ReferenceBottomPadFactor, metrics.BottomPad, 9);
         Assert.Equal(2 * LabelLayoutConfig.ReferenceTopPadFactor, metrics.TopPad, 9);
     }

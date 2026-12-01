@@ -10,7 +10,7 @@ internal sealed class DimensionCategoryVisibility
     private readonly bool? _viewHidden;
     private readonly bool? _templateHidden;
 
-    private DimensionCategoryVisibility(View view, ElementId categoryId)
+    internal DimensionCategoryVisibility(View view, ElementId categoryId)
     {
         _view = view;
         _template = view.Document.GetElement(view.ViewTemplateId) as View;
@@ -18,8 +18,6 @@ internal sealed class DimensionCategoryVisibility
         _viewHidden = Read(view);
         _templateHidden = Read(_template);
     }
-
-    internal static DimensionCategoryVisibility Capture(View view, ElementId categoryId) => new(view, categoryId);
 
     internal void Restore()
     {

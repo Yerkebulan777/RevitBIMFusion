@@ -36,9 +36,6 @@ internal static class BoundaryWeightExtensions
             _ => throw new ArgumentOutOfRangeException(nameof(weight), weight, null),
         };
 
-    public static double GetMinLengthMm(this BoundaryWeight weight, bool cardinal)
-        => weight.GetMinLengthMm();
-
     // Вес линии: у какого веса больше элементов списка, тот и вес; ничья — более приоритетный (меньший номер).
     // Хост — элемент победившего веса: прежний HostId, если он среди них, иначе меньший положительный Id.
     internal static (BoundaryWeight Weight, long HostId, string Why)? ElectLineWeight(

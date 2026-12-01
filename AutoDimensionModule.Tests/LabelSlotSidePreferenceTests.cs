@@ -81,7 +81,7 @@ public sealed class LabelSlotSidePreferenceTests
         IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(label, role);
 
         LabelCandidate ownFar = slots.First(c => c.Side > 0 && c.Row == 1 && c.Step == LabelLayoutConfig.MaxAlongSteps && c.AlongShift > 0);
-        LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == LabelLayoutConfig.MaxStandaloneRows && c.Step == 3 && c.AlongShift > 0);
+        LabelCandidate oppositeHigh = slots.First(c => c.Side < 0 && c.Row == 3 && c.Step == 3 && c.AlongShift > 0);
         Assert.True(LabelCandidates.ComparePreference(ownFar, oppositeHigh) < 0);
     }
 

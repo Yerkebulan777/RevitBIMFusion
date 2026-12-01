@@ -13,7 +13,7 @@ public sealed class TextLayoutPreparationTests
     [Fact]
     public void EquivalentActualAndForecastSegmentsGetSameContext()
     {
-        ChainFact fact = new(1, false, 1, 0, 0, [new WitnessFact(0, 0, 0, 1, WitnessHost.Crossing), new WitnessFact(1000, 0, 0, 2, WitnessHost.Crossing)], [], 3000, "", 0, TraceId: 7);
+        ChainFact fact = new(1, false, 1, 0, 0, [new WitnessFact(0, 0, 0, 1, WitnessHost.Crossing), new WitnessFact(1000, 0, 0, 2, WitnessHost.Crossing)], 3000, TraceId: 7);
         var rooms = new RoomPointIndex<string>();
         rooms.Add("room", [[new LabelPoint(-10, -10), new LabelPoint(10, -10), new LabelPoint(10, 10), new LabelPoint(-10, 10)]]);
         var preparation = new TextLayoutPreparation<string>(rooms);

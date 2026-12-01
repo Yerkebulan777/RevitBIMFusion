@@ -8,22 +8,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class SharedFaceMerger
 {
-    internal static RunLines Merge(DimensionRunContext context, RunLines input)
-    {
-        List<DimLine> lines = input.PerimeterFirst;
-        var cache = new MergeCache(context);
-        while (TryMergeNext(cache, lines, DimLineStyles.References))
-        {
-        }
-
-        if (lines.Count == input.Rooms.Count + input.Perimeter.Count)
-        {
-            return input;
-        }
-
-        return RunLines.FromLines(context.Scoring.RefreshCrowding(lines));
-    }
-
     internal static bool TryMergeNext(MergeCache cache, List<DimLine> lines, string logStyle)
     {
         if (FindMerge(cache, lines) is not { } next)

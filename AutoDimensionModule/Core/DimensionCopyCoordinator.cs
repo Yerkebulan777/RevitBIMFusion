@@ -9,7 +9,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Core;
 
 /// <summary>Строка выбора целевого вида. Только значения: живые Revit-объекты в WPF не попадают.</summary>
-public sealed record DimensionCopyTargetRow(long Id, string Name, string LevelName, double Elevation)
+public sealed record DimensionCopyTargetRow(long Id, string Name, string LevelName)
 {
     public string ViewTypeName { get; init; } = string.Empty;
 }
@@ -107,8 +107,7 @@ public static class DimensionCopyCoordinator
             .Select(static view => new DimensionCopyTargetRow(
                 ElementIdHelper.GetRaw(view.Id),
                 view.Name,
-                view.GenLevel!.Name,
-                view.GenLevel!.ProjectElevation)
+                view.GenLevel!.Name)
             {
                 ViewTypeName = view.Document.GetElement(view.GetTypeId())?.Name ?? "",
             })];

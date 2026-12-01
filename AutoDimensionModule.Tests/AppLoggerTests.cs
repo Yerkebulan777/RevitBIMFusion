@@ -16,7 +16,7 @@ public sealed class AppLoggerTests : IDisposable
     [InlineData(LogLevel.Warning)]
     public void HadErrorIsFalseWithoutError(LogLevel level)
     {
-        using var logger = new AppLogger(TempLogPath());
+        using var logger = new AppLogger(TempLogPath(), null);
         logger.Write(DateTime.UtcNow, level, "T", "ok", null);
         Assert.False(logger.HadError);
     }
@@ -26,7 +26,7 @@ public sealed class AppLoggerTests : IDisposable
     [InlineData(LogLevel.Critical)]
     public void HadErrorIsTrueAfterError(LogLevel level)
     {
-        using var logger = new AppLogger(TempLogPath());
+        using var logger = new AppLogger(TempLogPath(), null);
         logger.Write(DateTime.UtcNow, level, "T", "diag", null);
         Assert.True(logger.HadError);
     }
@@ -39,7 +39,7 @@ public sealed class AppLoggerTests : IDisposable
         try
         {
             LogManager.MinimumLevel = LogLevel.Information;
-            var logger = new AppLogger(path);
+            var logger = new AppLogger(path, null);
             logger.Write(DateTime.UtcNow, LogLevel.Debug, "T", "hidden", null);
             logger.Write(DateTime.UtcNow, LogLevel.Information, "T", "visible", null);
             logger.Dispose();
@@ -61,7 +61,7 @@ public sealed class AppLoggerTests : IDisposable
         try
         {
             LogManager.MinimumLevel = LogLevel.Debug;
-            var logger = new AppLogger(path);
+            var logger = new AppLogger(path, null);
             logger.Write(DateTime.UtcNow, LogLevel.Debug, "T", "detail", null);
             logger.Dispose();
             string text = File.ReadAllText(path);

@@ -292,7 +292,7 @@ public sealed class PlanEvaluationTests
         Assert.True(FaceDuplicates.HasNewSegments([a], [ambiguous, a], ids));
     }
     private static readonly LabelMetrics Glyph = LabelLayoutConfig.CreateMetrics(0.01, 1);
-    private static ChainFact Fact(int id, double perp, params double[] along) => new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing) { Weight = BoundaryWeight.Auxiliary })], [], 3000, "", 0, TraceId: id);
+    private static ChainFact Fact(int id, double perp, params double[] along) => new(id, false, 1, 0, perp, [.. along.Select(value => new WitnessFact(value, -100, 100, (long)value + 1, WitnessHost.Crossing) { Weight = BoundaryWeight.Auxiliary })], 3000, TraceId: id);
     private static PlanEvaluation.Chain Prepared(ChainFact fact, double[] axes, LabelObstacles? obstacles = null)
     {
         obstacles ??= new LabelObstacles([]);
@@ -353,8 +353,8 @@ public sealed class PlanEvaluationTests
             calls.Add((fact.TraceId, fact.Witnesses.Count));
             return TextLayoutPreparation<string>.Forecast(fact, metrics, normal);
         }
-        ChainFact dense = Fact(1, -500, 0, 1000, 2000, 4000) with { Labels = [new LabelFact(10000, 250, false)] };
-        ChainFact sparse = Fact(2, 500, -500, 1000, 2000, 4500) with { Labels = [new LabelFact(10, 250, false)] };
+        ChainFact dense = Fact(1, -500, 0, 1000, 2000, 4000);
+        ChainFact sparse = Fact(2, 500, -500, 1000, 2000, 4500);
         var evaluation = new PlanEvaluation([Prepared(dense, [-500]), Prepared(sparse, [500, 5000])], PrepareLabels);
         evaluation.EvaluatePlan([0, 1], [0, 0], false);
         int baselineLabels = evaluation.LastLabels;
@@ -451,7 +451,7 @@ public sealed class PlanEvaluationTests
     {
         ChainFact oblique = new(2, false, Math.Sqrt(0.5), Math.Sqrt(0.5), -5000,
             [.. new[] { -2000, 3000, 8000 }.Select(along => new WitnessFact(along, 5000, 5000, along + 10000, WitnessHost.Crossing))],
-            [], 3000, "", 0, TraceId: 2);
+            3000, TraceId: 2);
         PlanEvaluation.Chain[] chains = [Prepared(Fact(1, 0, 0, 10000), [0, 1000]), Prepared(oblique, [-5000])];
         var evaluation = new PlanEvaluation(chains, (_, _, _) => []);
         PlanScreen screen = evaluation.ScreenPlan([0], [1]);

@@ -16,7 +16,7 @@ public class RetainedTrimRulesTests
     [InlineData(false, false, true, false, 1900, 2100)]
     public void RemovedEndsTrimToRemainingFaceWithHundredMillimetreTail(bool a, bool b, bool c, bool d, double min, double max)
     {
-        ChainFact chain = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
+        ChainFact chain = Chain(0, -500, BoundaryWeight.Brickwork, 0, 1000, 2000, 4000);
 
         var span = DimensionChainRequests.FindRetainedExtent(chain, [a, b, c, d], -500, 4500);
 
@@ -37,18 +37,17 @@ public class RetainedTrimRulesTests
     [Fact]
     public void EmptyRetainedMaskRemovesLine()
     {
-        ChainFact chain = Chain(0, -500, 10, 1, BoundaryWeight.Brickwork, 1000, 2000);
+        ChainFact chain = Chain(0, -500, BoundaryWeight.Brickwork, 1000, 2000);
 
         Assert.Null(DimensionChainRequests.FindRetainedExtent(chain, [false, false], 500, 2500));
     }
 
-    private static ChainFact Chain(long id, double perp, double textWidth, int rooms, BoundaryWeight weight, params double[] positions)
-        => new(id, rooms == 0, 1, 0, perp,
+    private static ChainFact Chain(long id, double perp, BoundaryWeight weight, params double[] positions)
+        => new(id, false, 1, 0, perp,
             [.. positions.Select(p => new WitnessFact(p, -100, 100, 10, WitnessHost.Along))],
-            [new LabelFact(textWidth, 250, false)], 3000, string.Empty, 0,
+            3000,
             Score: DimLineScore.Calculate(3000, null, DimensionReferenceDensity.MeasureSpacing(positions)))
         {
-            RoomCount = rooms,
             Weight = weight,
         };
 }

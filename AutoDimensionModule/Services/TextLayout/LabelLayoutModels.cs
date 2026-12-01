@@ -102,7 +102,6 @@ internal sealed record LabelCandidate(LabelPoint Position, LabelQuad Frame, Labe
     internal XyBox Envelope => HasLeader
         ? Box.Union(XyBox.FromCorners(Origin.X, Origin.Y, Elbow.X, Elbow.Y)).Union(XyBox.FromCorners(Elbow.X, Elbow.Y, End.X, End.Y))
         : Box;
-    internal double LeaderLength => HasLeader ? (Elbow - Origin).Length + (End - Elbow).Length : 0;
 }
 
 // Структурный ключ кандидата задаёт ровно те же классы равенства, что и строковый CandidateKey,

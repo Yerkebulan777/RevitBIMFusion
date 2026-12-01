@@ -31,13 +31,6 @@
         <!-- Logging: in-house CommonUtils.Logging via LoggerFactory; no DI container. -->
     </ItemGroup>
 
-    <ItemGroup>
-        <None Include="App.config">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <TargetPath>$(TargetFileName).config</TargetPath>
-        </None>
-    </ItemGroup>
-
     <!-- Resources -->
     <ItemGroup>
         <Resource Include="Resources\Icons\RibbonIcon16.png" />

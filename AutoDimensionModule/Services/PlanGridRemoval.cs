@@ -70,7 +70,7 @@ internal static class PlanGridRemoval
         int[][] references = [.. current.References];
         references[candidate.Chain] = kept;
         ChainFact[] required = [.. current.Required];
-        required[candidate.Chain] = original[candidate.Chain].Fact with { Witnesses = expected, Labels = [] };
+        required[candidate.Chain] = original[candidate.Chain].Fact with { Witnesses = expected };
         var evaluation = new PlanEvaluation(chains, prepareLabels, original) { CaptureLayout = true };
         int[] all = [.. Enumerable.Range(0, original.Length)];
         int[] axes = new int[original.Length];

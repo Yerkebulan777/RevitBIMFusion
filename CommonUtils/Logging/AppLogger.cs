@@ -1,4 +1,3 @@
-using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.Text;
@@ -16,14 +15,6 @@ public sealed class AppLogger : IDisposable
     public string FilePath { get; }
 
     internal bool HadError { get; private set; }
-
-    internal AppLogger(string directory)
-    {
-        FilePath = directory ?? throw new ArgumentNullException(nameof(directory));
-        FileCleaner.DeleteExistsFile(directory);
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(directory) ?? string.Empty);
-    }
-
 
     internal AppLogger(string filePath, StreamWriter? writer)
     {

@@ -33,7 +33,7 @@ public sealed class OutlineObstacleSideTests
 
     private static PlanEvaluation.Chain CreateChain(double sign, params LabelQuad[] frames)
     {
-        var fact = new ChainFact(1, false, 1, 0, 0, [new WitnessFact(0, -100, 100, 1, WitnessHost.Crossing), new WitnessFact(2000, -100, 100, 2, WitnessHost.Crossing)], [], 3000, "", 0, TraceId: 1);
+        var fact = new ChainFact(1, false, 1, 0, 0, [new WitnessFact(0, -100, 100, 1, WitnessHost.Crossing), new WitnessFact(2000, -100, 100, 2, WitnessHost.Crossing)], 3000, TraceId: 1);
         var obstacles = new LabelObstacles([.. frames.Select(static frame => new LabelObstacle(frame, "text"))]);
         return new PlanEvaluation.Chain(fact, new LabelMetrics(HeightFt, 0.5), new LabelPoint(0, sign), 100, sign, [0], obstacles, PlanXyIndex.FromQuads(obstacles.Frames, 5));
     }

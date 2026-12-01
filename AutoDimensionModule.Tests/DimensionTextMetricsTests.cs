@@ -19,7 +19,7 @@ public sealed class DimensionTextMetricsTests
         Assert.Equal(first, metrics.GetForType(sameId));
         Assert.Equal(3, type.ParameterReads);
         Assert.Equal(0, sameId.ParameterReads);
-        Assert.Equal(LabelLayoutConfig.ReferenceHeightFactor, first.Height, 9);
+        Assert.Equal(1.2, first.Height, 9);
         Assert.Equal(0.8 * LabelLayoutConfig.FontAspectRatio * LabelLayoutConfig.SampleCharCount, first.Width, 9);
         Assert.Equal(LabelLayoutConfig.GlyphLiftHeightFactor, first.GlyphLift, 9);
     }

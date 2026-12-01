@@ -13,7 +13,7 @@ public sealed class PlanTextForecastTests
     private static ChainFact Vertical(params double[] alongMm) => new(
         1, false, 0, 1, 1000,
         [.. alongMm.Select(static along => new WitnessFact(along, 0, 0, 1, WitnessHost.Crossing))],
-        [], int.MaxValue, string.Empty, 0, TraceId: 7);
+        int.MaxValue, TraceId: 7);
 
     private static LayoutLabel Fact(PlanTextForecast.Label label, double shiftFt = 0) => new(
         0, 0, 0, 1, label.Origin, label.DefaultPosition + new LabelPoint(-1, 0) * shiftFt, new LabelPoint(0, 1), new LabelPoint(-1, 0),

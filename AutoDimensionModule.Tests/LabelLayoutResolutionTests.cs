@@ -80,7 +80,7 @@ public sealed class LabelLayoutResolutionTests
     private static ChainFact Chain() => new(10, false, 1, 0, 0,
         [new WitnessFact(0, -100, 100, 10, WitnessHost.Grid) { ReferenceKey = "grid" },
          new WitnessFact(1000, -100, 100, 11, WitnessHost.Crossing) { ReferenceKey = "wall" }],
-        [], 3000, "", 0, TraceId: 10);
+        3000, TraceId: 10);
 
     private static LayoutLabel Label(string key)
     {

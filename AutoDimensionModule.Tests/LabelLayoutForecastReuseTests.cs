@@ -118,7 +118,7 @@ public sealed class LabelLayoutForecastReuseTests
     public void ReorderedWitnessesAndChangedDimensionMetadataStillReuse()
     {
         var (forecast, actual) = CreateFixture();
-        ChainFact first = forecast.Chains[0] with { DimensionId = 999, Room = "changed metadata", Witnesses = [.. forecast.Chains[0].Witnesses.Reverse()] };
+        ChainFact first = forecast.Chains[0] with { DimensionId = 999, Witnesses = [.. forecast.Chains[0].Witnesses.Reverse()] };
         ChainFact[] accepted = [first, forecast.Chains[1]];
         actual = actual with { ReadMeasurements = () => (accepted, 0) };
 
@@ -219,7 +219,7 @@ public sealed class LabelLayoutForecastReuseTests
         new(trace, false, 1, 0, 0,
             [new WitnessFact(0, -100, 100, trace, WitnessHost.Grid) { ReferenceKey = "grid" },
              new WitnessFact(1000, -100, 100, trace + 1, WitnessHost.Crossing) { ReferenceKey = "wall" }],
-            [], 3000, "", 0, TraceId: trace);
+            3000, TraceId: trace);
 
     private static LayoutLabel Label(string key, int chain)
     {

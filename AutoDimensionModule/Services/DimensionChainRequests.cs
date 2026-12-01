@@ -4,7 +4,6 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services.TextLayout;
 using GeometryUtils;
 using RevitUtils.Helpers;
-using System.Globalization;
 
 namespace AutoDimensionModule.Services;
 
@@ -162,7 +161,6 @@ internal static class DimensionChainRequests
 
     internal static ChainFact CreateChainFact(DimensionRunContext context, DimensionPlacementRequest request, int index)
     {
-        DimensionTextLayoutSession textLayout = context.TextLayout;
         XYZ direction = request.Line.Direction;
         XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
         XYZ normal = XYZ.BasisZ.CrossProduct(along);
@@ -179,11 +177,6 @@ internal static class DimensionChainRequests
                 ThicknessMm = face.ThicknessMm,
             };
         })];
-        LabelMetrics typeMetrics = textLayout.Metrics.GetForType(request.Type);
-        List<LabelFact> labels = BuildSegmentLabels(
-            witnesses,
-            chars => UnitManager.FootToMm(typeMetrics.WithVisibleTextWidth(new VisibleText(chars, Overridden: false)).Width),
-            UnitManager.FootToMm(typeMetrics.Height));
         return new ChainFact(
             index,
             request.Source.IsPerimeter,
@@ -191,15 +184,10 @@ internal static class DimensionChainRequests
             along.Y,
             UnitManager.FootToMm(request.Line.Origin.DotProduct(normal), 9),
             witnesses,
-            labels,
-            request.Source.WallAxisGapMm,
-            Room: string.Empty,
-            RoomAreaM2: 0)
+            request.Source.WallAxisGapMm)
         {
             TraceId = request.Source.TraceId,
             Weight = request.Source.Weight,
-            RoomCount = request.Source.Rooms.Count,
-            ReferenceElementIds = [.. request.References.Faces.Select(static face => face.HostId).Distinct()],
             RoomIds = CollectRoomIds(request.Source),
             Score = request.Source.Score,
             ShiftNormal = new LabelPoint(request.Source.ShiftNormal.X, request.Source.ShiftNormal.Y),
@@ -263,21 +251,5 @@ internal static class DimensionChainRequests
         double start = min - chain.AlongMinMm > DimensionThresholds.CornerJoinMm ? min - TrimTailMm : minMm;
         double end = chain.AlongMaxMm - max > DimensionThresholds.CornerJoinMm ? max + TrimTailMm : maxMm;
         return (start, end);
-    }
-
-    internal static List<LabelFact> BuildSegmentLabels(IReadOnlyList<WitnessFact> witnesses, Func<int, double> widthMm, double heightMm)
-    {
-        double[] along = [.. witnesses.Select(static witness => witness.AlongMm).OrderBy(static value => value)];
-        var labels = new List<LabelFact>(Math.Max(0, along.Length - 1));
-        for (int k = 1; k < along.Length; k++)
-        {
-            long value = (long)Math.Round(along[k] - along[k - 1]);
-            if (value > 0)
-            {
-                labels.Add(new LabelFact(widthMm(value.ToString(CultureInfo.InvariantCulture).Length), heightMm, false));
-            }
-        }
-
-        return labels;
     }
 }

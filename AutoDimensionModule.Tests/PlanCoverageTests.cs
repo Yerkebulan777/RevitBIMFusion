@@ -69,7 +69,7 @@ public class PlanCoverageTests
     }
 
     private static ChainFact Chain(double dx, double dy, params WitnessFact[] witnesses)
-        => new(0, false, dx, dy, 0, witnesses, [], 3000, string.Empty, 0);
+        => new(0, false, dx, dy, 0, witnesses, 3000);
 
     private static WitnessFact Face(double alongMm, long host) => new(alongMm, -100, 100, host, WitnessHost.Crossing);
 }

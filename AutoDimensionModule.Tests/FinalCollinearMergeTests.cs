@@ -69,5 +69,5 @@ public sealed class FinalCollinearMergeTests
     }
 
     private static ChainFact Fact(int id, params double[] along)
-        => new(id, false, 1, 0, 0, along.Select(value => new WitnessFact(value, 0, 0, (long)value + 1, WitnessHost.Crossing)).ToArray(), [], 5000, string.Empty, 0);
+        => new(id, false, 1, 0, 0, along.Select(value => new WitnessFact(value, 0, 0, (long)value + 1, WitnessHost.Crossing)).ToArray(), 5000);
 }

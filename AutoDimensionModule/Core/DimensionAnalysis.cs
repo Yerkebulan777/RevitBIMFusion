@@ -24,8 +24,6 @@ internal readonly record struct WitnessFact(double AlongMm, double PerpMinMm, do
     internal BoundaryWeight ElementWeight => Host == WitnessHost.Grid ? BoundaryWeight.Auxiliary : Weight.NormalizeUnknown();
 }
 
-internal readonly record struct LabelFact(double WidthMm, double HeightMm, bool Unresolved);
-
 internal sealed record ChainFact(
     long DimensionId,
     bool IsPerimeter,
@@ -33,10 +31,7 @@ internal sealed record ChainFact(
     double Dy,
     double PerpMm,
     IReadOnlyList<WitnessFact> Witnesses,
-    IReadOnlyList<LabelFact> Labels,
     int FrontGapMm,
-    string Room,
-    double RoomAreaM2,
     int TraceId = 0,
     DimLineScore? Score = null)
 {
@@ -45,10 +40,6 @@ internal sealed record ChainFact(
     internal LabelPoint ShiftNormal { get; init; }
 
     internal int ShiftScore { get; init; }
-
-    internal int RoomCount { get; init; } = IsPerimeter ? 0 : 1;
-
-    internal IReadOnlyList<long> ReferenceElementIds { get; init; } = [];
 
     internal IReadOnlyList<long> RoomIds { get; init; } = [];
 

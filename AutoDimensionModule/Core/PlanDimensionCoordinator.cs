@@ -315,7 +315,7 @@ public static class PlanDimensionCoordinator
                     return true;
                 }
 
-                DimensionCategoryVisibility categoryVisibility = DimensionCategoryVisibility.Capture(view, DimStyleToggle.GetDimensionsCategory(doc).Id);
+                DimensionCategoryVisibility categoryVisibility = new(view, DimStyleToggle.GetDimensionsCategory(doc).Id);
                 DimensionTextLayoutSession textLayout = DimensionRunProfile.MeasureDuration(
                     "Create dimensions",
                     () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>

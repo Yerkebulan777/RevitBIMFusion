@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PlanVerificationTests
 {
-    private static ChainFact Chain(params long[] hosts) => new(1, false, 1, 0, 0, [.. hosts.Select((host, i) => new WitnessFact(i * 1000, 0, 0, host, WitnessHost.Crossing))], [], 3000, "", 0, TraceId: 1);
+    private static ChainFact Chain(params long[] hosts) => new(1, false, 1, 0, 0, [.. hosts.Select((host, i) => new WitnessFact(i * 1000, 0, 0, host, WitnessHost.Crossing))], 3000, TraceId: 1);
 
     [Fact]
     public void NewDimensionReportsMissingR0AndChangedLabelCount()

@@ -10,7 +10,7 @@ public sealed class PlanJudgeTests
     private static readonly PlanVerification.CompletionState _complete = new(
         LabelApply.SummarizeResults([], abortTransaction: false), true, true, 0, 0);
 
-    private static ChainFact Chain(params long[] hosts) => new(1, false, 1, 0, 0, [.. hosts.Select((host, i) => new WitnessFact(i * 1000, 0, 0, host, WitnessHost.Crossing))], [], 3000, "", 0, TraceId: 1);
+    private static ChainFact Chain(params long[] hosts) => new(1, false, 1, 0, 0, [.. hosts.Select((host, i) => new WitnessFact(i * 1000, 0, 0, host, WitnessHost.Crossing))], 3000, TraceId: 1);
 
     private static PlanVerification.Observed Observed(ChainFact[] chains, int unread = 0, int solvedU = 0, int factC = 0, int appliedU = 0, int appliedC = 0)
         => new(chains, unread, solvedU, factC, new PlanVerification.Applied(appliedU, appliedC, 0));
@@ -63,7 +63,7 @@ public sealed class PlanJudgeTests
     }
 
     private static ChainFact Horizontal(int trace, double perpMm, params WitnessFact[] witnesses)
-        => new(trace, false, 1, 0, perpMm, witnesses, [], 3000, "", 0, TraceId: trace);
+        => new(trace, false, 1, 0, perpMm, witnesses, 3000, TraceId: trace);
 
     private static WitnessFact Witness(double alongMm, long host) => new(alongMm, -3000, -1000, host, WitnessHost.Crossing);
 
