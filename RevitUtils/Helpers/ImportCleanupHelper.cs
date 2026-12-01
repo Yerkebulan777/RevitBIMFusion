@@ -11,7 +11,17 @@ public static class ImportCleanupHelper
     // Deleting a type removes all its instances; imports inside loaded families are not touched.
     public static void DeleteImports(Document doc, ILogger logger)
     {
-        DeleteTypes<CADLinkType>(doc, IsImportedDwg, logger);
+        // A link through an external resource is not an external file reference; its instances still say it is a link.
+        HashSet<ElementId> linkedTypeIds =
+        [
+            .. new FilteredElementCollector(doc)
+                .OfClass(typeof(ImportInstance))
+                .Cast<ImportInstance>()
+                .Where(instance => instance.IsLinked)
+                .Select(instance => instance.GetTypeId()),
+        ];
+
+        DeleteTypes<CADLinkType>(doc, cadType => !linkedTypeIds.Contains(cadType.Id) && IsImportedDwg(cadType), logger);
         DeleteTypes<ImageType>(doc, IsImportedImage, logger);
     }
 
@@ -54,11 +64,15 @@ public static class ImportCleanupHelper
         logger.LogInformation("Deleted {Class}: {Deleted} of {Found}", typeof(T).Name, deletedTypes, typeIds.Count);
     }
 
-    // A linked CAD file is an external file reference; an imported one lives inside the model.
+    // The reference check covers a link type left without instances.
     private static bool IsImportedDwg(CADLinkType cadType) =>
         !cadType.IsExternalFileReference()
         && cadType.Name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsImportedImage(ImageType imageType) =>
+#if !REVIT2019
+        // Skips linked images and renderings saved in the project; Revit 2019 has no image source.
+        imageType.Source == ImageTypeSource.Import &&
+#endif
         Array.Exists(ImageExtensions, extension => imageType.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
 }
