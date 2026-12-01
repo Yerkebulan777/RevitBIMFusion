@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **RESAVE** purges unused elements before saving, including loaded but unplaced families and types; unplaced attached detail group types are kept. Materials and material assets are purged too; Revit 2019–2023 uses internal API methods for them. [Contract](Docs/BimPluginContract.md#resave).
+- **RESAVE** purges unused elements before saving, including loaded but unplaced families and types; unplaced attached detail group types are not deleted directly, but can go with an unused parent model group type. Deleted items are listed in the task log. Materials and material assets are purged too; Revit 2019–2023 uses internal API methods for them. [Contract](Docs/BimPluginContract.md#resave).
 - **COPY ID** (ribbon command): copies the class name and ElementId of the selected elements to the clipboard (`{ClassName} ElementId: {Id}`). With no selection, it starts a pick. Format: [ElementInfo](Docs/ElementInfo.md).
 - **AUTODIM → Settings**: window for room and perimeter thresholds. Stages 12, 13 and 14 can be turned off individually. Only values that differ from the defaults are saved to `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`.
 - **AUTODIM stages**:

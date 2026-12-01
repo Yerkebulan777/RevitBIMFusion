@@ -37,6 +37,13 @@ public static class PurgeHelper
                 break;
             }
 
+            // The only record of what a pass destroys; elements removed along with these are not listed.
+            foreach (ElementId id in unusedIds)
+            {
+                Element? element = doc.GetElement(id);
+                logger.LogInformation("Purging {Id}: {Class} {Category} '{Name}'", id, element?.GetType().Name, element?.Category?.Name, element?.Name);
+            }
+
             int deleted = TransactionHelper.CreateTransaction(doc, "PurgeUnused", () => Delete(doc, unusedIds, skippedIds, logger), logger);
 
             if (deleted == 0)
@@ -46,11 +53,6 @@ public static class PurgeHelper
 
             total += deleted;
             passes++;
-        }
-
-        if (skippedIds.Count > 0)
-        {
-            logger.LogWarning("Not deleted: {Ids}", string.Join(", ", skippedIds));
         }
 
         logger.LogInformation("Purged unused elements: {Count} in {Passes} of {MaxPasses} passes", total, passes, MaxPasses);
@@ -112,9 +114,10 @@ public static class PurgeHelper
             {
                 deleted += doc.Delete(elementId).Count;
             }
-            catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ArgumentException or Autodesk.Revit.Exceptions.InvalidOperationException)
+            catch (Autodesk.Revit.Exceptions.ArgumentException ex)
             {
                 _ = skippedIds.Add(elementId);
+                logger.LogWarning("Not deleted {Id}: {Reason}", elementId, ex.Message);
             }
         }
 
