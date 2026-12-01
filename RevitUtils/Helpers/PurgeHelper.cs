@@ -44,7 +44,7 @@ public static class PurgeHelper
                 logger.LogInformation("Purging {Id}: {Class} {Category} '{Name}'", id, element?.GetType().Name, element?.Category?.Name, element?.Name);
             }
 
-            int deleted = TransactionHelper.CreateTransaction(doc, "PurgeUnused", () => Delete(doc, unusedIds, skippedIds, logger), logger);
+            int deleted = TransactionHelper.CreateTransaction(doc, "PurgeUnused", () => Delete(doc, unusedIds, skippedIds, logger), logger, rollbackOnError: true);
 
             if (deleted == 0)
             {

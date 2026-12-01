@@ -7,8 +7,13 @@ namespace RevitUtils.Failures;
 public sealed class FailurePreprocessor : IFailuresPreprocessor
 {
     private readonly bool _resolveFailures;
+    private readonly bool _rollbackOnError;
 
-    public FailurePreprocessor(bool resolveFailures = true) => _resolveFailures = resolveFailures;
+    public FailurePreprocessor(bool resolveFailures = true, bool rollbackOnError = false)
+    {
+        _resolveFailures = resolveFailures;
+        _rollbackOnError = rollbackOnError;
+    }
 
     public string Output { get; private set; } = string.Empty;
 
@@ -17,7 +22,8 @@ public sealed class FailurePreprocessor : IFailuresPreprocessor
         FailureProcessingResult result = FailureService.ProcessFailures(
             failuresAccessor,
             out string output,
-            _resolveFailures);
+            _resolveFailures,
+            _rollbackOnError);
         Output = output;
         return result;
     }
@@ -78,7 +84,8 @@ public static class FailureService
     public static FailureProcessingResult ProcessFailures(
         FailuresAccessor failuresAccessor,
         out string output,
-        bool resolveFailures = true)
+        bool resolveFailures = true,
+        bool rollbackOnError = false)
     {
         FailureProcessingResult result = FailureProcessingResult.Continue;
         FailureDefinitionRegistry failureRegistry = Autodesk.Revit.ApplicationServices.Application.GetFailureDefinitionRegistry();
@@ -96,6 +103,12 @@ public static class FailureService
                     _ = outputBuilder.AppendLine(ReportFailureWarning(failure, failureRegistry, document));
                     if (!resolveFailures)
                     {
+                        // An unresolved error would open a dialog, and the worker's auto-click could pick a destructive button.
+                        if (rollbackOnError && failure.GetSeverity() is FailureSeverity.Error or FailureSeverity.DocumentCorruption)
+                        {
+                            result = FailureProcessingResult.ProceedWithRollBack;
+                        }
+
                         continue;
                     }
 
@@ -146,9 +159,10 @@ public static class FailureService
     public static FailurePreprocessor SetTransactionFailureOptions(
         Transaction transaction,
         bool resolveFailures = true,
-        bool forcedModalHandling = true)
+        bool forcedModalHandling = true,
+        bool rollbackOnError = false)
     {
-        FailurePreprocessor preprocessor = new(resolveFailures);
+        FailurePreprocessor preprocessor = new(resolveFailures, rollbackOnError);
         FailureHandlingOptions failureOptions = transaction.GetFailureHandlingOptions();
         failureOptions = failureOptions.SetFailuresPreprocessor(preprocessor);
         failureOptions = failureOptions.SetForcedModalHandling(forcedModalHandling);

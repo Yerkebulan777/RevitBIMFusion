@@ -31,7 +31,7 @@ public static class GroupHelper
                 }
             }
 
-        }, logger);
+        }, logger, rollbackOnError: true);
     }
 
     // An unplaced attached detail group is prepared annotation of a model group, not garbage.

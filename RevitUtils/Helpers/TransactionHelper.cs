@@ -6,7 +6,7 @@ namespace RevitUtils.Helpers;
 
 public static class TransactionHelper
 {
-    public static bool CreateTransaction(Document doc, string name, Action action, ILogger? logger = null)
+    public static bool CreateTransaction(Document doc, string name, Action action, ILogger? logger = null, bool rollbackOnError = false)
     {
         if (!CanCreateTransaction(doc))
         {
@@ -15,7 +15,7 @@ public static class TransactionHelper
         }
 
         using Transaction trx = new(doc);
-        FailurePreprocessor preprocessor = AttachFailureLogging(trx);
+        FailurePreprocessor preprocessor = AttachFailureLogging(trx, rollbackOnError);
 
         if (trx.Start(name) != TransactionStatus.Started)
         {
@@ -52,7 +52,7 @@ public static class TransactionHelper
         }
     }
 
-    public static T CreateTransaction<T>(Document doc, string name, Func<T> action, ILogger? logger = null)
+    public static T CreateTransaction<T>(Document doc, string name, Func<T> action, ILogger? logger = null, bool rollbackOnError = false)
     {
         if (action is null)
         {
@@ -65,7 +65,7 @@ public static class TransactionHelper
         }
 
         using Transaction trx = new(doc);
-        FailurePreprocessor preprocessor = AttachFailureLogging(trx);
+        FailurePreprocessor preprocessor = AttachFailureLogging(trx, rollbackOnError);
 
         if (trx.Start(name) != TransactionStatus.Started)
         {
@@ -159,8 +159,8 @@ public static class TransactionHelper
         }
     }
 
-    private static FailurePreprocessor AttachFailureLogging(Transaction transaction) =>
-        FailureService.SetTransactionFailureOptions(transaction, resolveFailures: false, forcedModalHandling: false);
+    private static FailurePreprocessor AttachFailureLogging(Transaction transaction, bool rollbackOnError) =>
+        FailureService.SetTransactionFailureOptions(transaction, resolveFailures: false, forcedModalHandling: false, rollbackOnError);
 
     private static void LogFailures(FailurePreprocessor preprocessor, ILogger? logger)
     {
