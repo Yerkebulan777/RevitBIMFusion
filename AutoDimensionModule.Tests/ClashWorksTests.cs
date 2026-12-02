@@ -521,14 +521,63 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
-    public void BuildsSafeLinkFilterNameFromUsername()
+    public void ComputesFocusSectionBoxFromSolidOverlapAabbOverlapClearanceOrFallback()
     {
-        Assert.Equal("RevitBIMFusion - ClashWorks Link (ivanov)", ClashLinkFilterName.Build("ivanov"));
-        Assert.Equal("RevitBIMFusion - ClashWorks Link (CORPuser1 test)", ClashLinkFilterName.Build("CORP\\user:1 [test]"));
-        Assert.Equal("RevitBIMFusion - ClashWorks Link (user1)", ClashLinkFilterName.Build("user\r\n\t1"));
-        Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build(null));
-        Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build("   "));
-        Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build(":{}[]|;<>?`~\\"));
+        var wall = new Box3D(0, 0, 0, 20, 0.3, 3);
+        var diagonalDuct = new Box3D(8, -2, 1.2, 12, 2.3, 1.8);
+        var exactIntersection = new Box3D(9.8, 0, 1.2, 10.2, 0.3, 1.8);
+
+        Box3D exactFocus = ClashSectionBoxMath.ComputeFocusBox(wall, diagonalDuct, exactIntersection, margin: 1.0, maxClearanceGap: 2.0);
+        AssertBoxEqual(new Box3D(8.8, -1.0, 0.2, 11.2, 1.3, 2.8), exactFocus);
+
+        Box3D aabbOverlapFocus = ClashSectionBoxMath.ComputeFocusBox(wall, diagonalDuct, solidIntersectionBox: null, margin: 1.0, maxClearanceGap: 2.0);
+        AssertBoxEqual(new Box3D(7.0, -1.0, 0.2, 13.0, 1.3, 2.8), aabbOverlapFocus);
+
+        var nearbyPipe = new Box3D(9, 1.3, 1.2, 11, 2.3, 1.8);
+        Box3D clearanceFocus = ClashSectionBoxMath.ComputeFocusBox(wall, nearbyPipe, solidIntersectionBox: null, margin: 1.0, maxClearanceGap: 2.0);
+        AssertBoxEqual(new Box3D(8.0, -0.7, 0.2, 12.0, 2.3, 2.8), clearanceFocus);
+
+        var farPipe = new Box3D(9, 5.0, 1.2, 11, 6.0, 1.8);
+        Box3D fallbackFar = ClashSectionBoxMath.ComputeFocusBox(wall, farPipe, solidIntersectionBox: null, margin: 1.0, maxClearanceGap: 2.0);
+        AssertBoxEqual(wall.Expand(1.0), fallbackFar);
+
+        var touching = new Box3D(20, 0, 1, 22, 0.3, 2);
+        Box3D touchingFocus = ClashSectionBoxMath.ComputeFocusBox(wall, touching, solidIntersectionBox: null, margin: 1.0, maxClearanceGap: 2.0);
+        AssertBoxEqual(new Box3D(19.0, -1.0, 0.0, 21.0, 1.3, 3.0), touchingFocus);
+
+        Box3D singleElement = ClashSectionBoxMath.ComputeFocusBox(wall, secondaryBox: null, solidIntersectionBox: null, margin: 1.0, maxClearanceGap: 2.0);
+        AssertBoxEqual(wall.Expand(1.0), singleElement);
+
+        static void AssertBoxEqual(Box3D expected, Box3D actual)
+        {
+            Assert.Equal(expected.MinX, actual.MinX, precision: 9);
+            Assert.Equal(expected.MinY, actual.MinY, precision: 9);
+            Assert.Equal(expected.MinZ, actual.MinZ, precision: 9);
+            Assert.Equal(expected.MaxX, actual.MaxX, precision: 9);
+            Assert.Equal(expected.MaxY, actual.MaxY, precision: 9);
+            Assert.Equal(expected.MaxZ, actual.MaxZ, precision: 9);
+        }
+    }
+
+    [Fact]
+    public void PicksClosestLinkInstanceBox()
+    {
+        var local = new Box3D(10, 10, 0, 12, 12, 3);
+        Box3D[] farAndNear =
+        [
+            new Box3D(100, 100, 0, 102, 102, 3),
+            new Box3D(11, 13, 0, 13, 15, 3),
+            new Box3D(50, 50, 0, 52, 52, 3),
+        ];
+        Assert.Equal(1, ClashSectionBoxMath.PickClosestBoxIndex(local, farAndNear));
+
+        Box3D[] withOverlap =
+        [
+            new Box3D(15, 10, 0, 17, 12, 3),
+            new Box3D(11, 11, 1, 13, 13, 2),
+        ];
+        Assert.Equal(1, ClashSectionBoxMath.PickClosestBoxIndex(local, withOverlap));
+        Assert.Equal(-1, ClashSectionBoxMath.PickClosestBoxIndex(local, []));
     }
 
     [Fact]
@@ -594,6 +643,49 @@ public sealed class ClashWorksTests : IDisposable
         ClashIssue generalNameIssue = Assert.Single(Assert.Single(ClashReportReader.Read(generalNameReport)).Issues);
         Assert.Equal("", generalNameIssue.FirstElementName);
         Assert.Equal("", generalNameIssue.SecondElementName);
+    }
+
+    [Fact]
+    public void KeepsModelNameWhenPathContainsNestedRfaFamilyNode()
+    {
+        string path = Path.Combine(_directory, "rfa-path.html");
+        File.WriteAllText(path, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td class="item1Header">Item ID</td><td class="item1Header">Path</td>
+              <td class="item2Header">Item ID</td><td class="item2Header">Path</td></tr>
+             <tr><td>Clash 1</td><td>Element ID: 10</td><td>Model.nwd &gt; C:\Models\Link.rvt &gt; Valve.rfa</td>
+              <td>Element ID: 20</td><td>Model.nwd &gt; Link_OV.nwc &gt; Pipes &gt; Valve.rfa &gt; Type</td></tr>
+             <tr><td>Clash 2</td><td>Element ID: 30</td><td>Valve.rfa &gt; Type</td>
+              <td>Element ID: 40</td><td>Model.nwd &gt; Link_OV.nwc &gt; Pipes</td></tr>
+            </table>
+            """);
+
+        IReadOnlyList<ClashIssue> issues = Assert.Single(ClashReportReader.Read(path)).Issues;
+        Assert.Equal(2, issues.Count);
+        Assert.Equal(new ClashElement(10, "Link", @"C:\Models\Link.rvt"), issues[0].FirstElement);
+        Assert.Equal(new ClashElement(20, "Link_OV"), issues[0].SecondElement);
+        Assert.Equal("Link_OV", issues[0].FindLinkFile("Link", @"C:\Models\Link.rvt", null));
+        Assert.Equal(new ClashElement(30, null, null, HasUnrecognizedPath: true), issues[1].FirstElement);
+    }
+
+    [Fact]
+    public void ComputesClosestBridgeAcrossAllAxesAndIntersectionTolerance()
+    {
+        var first = new Box3D(0, 10, 20, 2, 12, 22);
+        var second = new Box3D(5, 3, 25, 7, 6, 28);
+
+        Assert.Equal(new Box3D(2, 6, 22, 5, 10, 25), first.ClosestBridge(second));
+        Assert.Equal(new Box3D(2, 6, 22, 5, 10, 25), second.ClosestBridge(first));
+
+        var gapFirst = new Box3D(0, 0, 0, 1, 2, 2);
+        var gapSecond = new Box3D(1.005, 0.5, 0.5, 2, 1.5, 1.5);
+        Assert.Null(gapFirst.TryIntersect(gapSecond, tolerance: 0.001));
+        Box3D? withinTolerance = gapFirst.TryIntersect(gapSecond, tolerance: 0.01);
+        Assert.NotNull(withinTolerance);
+        Assert.Equal(1.0025, withinTolerance.Value.MinX, precision: 6);
+        Assert.Equal(1.0025, withinTolerance.Value.MaxX, precision: 6);
+        Assert.Equal(0.5, withinTolerance.Value.MinY, precision: 6);
+        Assert.Equal(1.5, withinTolerance.Value.MaxY, precision: 6);
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);

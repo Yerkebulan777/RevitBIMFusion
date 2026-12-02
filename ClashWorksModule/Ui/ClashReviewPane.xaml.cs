@@ -9,6 +9,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using DocumentClosingEventArgs = Autodesk.Revit.DB.Events.DocumentClosingEventArgs;
 using ViewActivatedEventArgs = Autodesk.Revit.UI.Events.ViewActivatedEventArgs;
 
 namespace ClashWorksModule.Ui;
@@ -34,6 +35,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _focusEvent = ExternalEvent.Create(_focusHandler);
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
+        _application.ControlledApplication.DocumentClosing += OnDocumentClosing;
     }
 
     public void SetupDockablePane(DockablePaneProviderData data)
@@ -46,6 +48,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     public void Dispose()
     {
         _application.ViewActivated -= OnViewActivated;
+        _application.ControlledApplication.DocumentClosing -= OnDocumentClosing;
+        _focusHandler.Dispose();
         _focusEvent.Dispose();
     }
 
@@ -53,6 +57,11 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     {
         Document? document = args.CurrentActiveView?.Document;
         _activeDocument = document is { IsValidObject: true, IsFamilyDocument: false } ? document : null;
+    }
+
+    private void OnDocumentClosing(object? sender, DocumentClosingEventArgs args)
+    {
+        _focusHandler.ClearOverlayForDocument(args.Document);
     }
 
     private void LoadReport(object sender, RoutedEventArgs args)
@@ -141,10 +150,15 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private void UpdateActions(object? sender = null, SelectionChangedEventArgs? args = null)
     {
         ClashIssue? issue = Issues.SelectedItem as ClashIssue;
+        ZoomClashZoneButton.IsEnabled = _reportDocument is not null && issue is not null;
         ResolveButton.IsEnabled = _reportPath is not null && issue is { HasStatusCell: true } && issue.Status != ClashStatus.Resolved;
     }
 
-    private void FocusIssue(object sender, RoutedEventArgs args)
+    private void FocusIssue(object sender, RoutedEventArgs args) => RaiseFocus(ClashFocusMode.LocalElement);
+
+    private void FocusClashZone(object sender, RoutedEventArgs args) => RaiseFocus(ClashFocusMode.ClashZone);
+
+    private void RaiseFocus(ClashFocusMode mode)
     {
         if (_reportDocument is null || Issues.SelectedItem is not ClashIssue issue)
         {
@@ -156,7 +170,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
-        _focusHandler.Request = (_reportDocument, issue);
+        _focusHandler.Request = new ClashFocusRequest(_reportDocument, issue, mode);
         ExternalEventRequest status = _focusEvent.Raise();
         if (status is not ExternalEventRequest.Accepted)
         {

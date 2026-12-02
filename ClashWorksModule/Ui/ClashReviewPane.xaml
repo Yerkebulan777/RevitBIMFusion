@@ -81,6 +81,8 @@
         </DockPanel>
 
         <WrapPanel Grid.Row="4" Margin="0,8,0,0">
+            <Button x:Name="ZoomClashZoneButton" Margin="0,0,8,4" Click="FocusClashZone" Content="Зона коллизии"
+                    ToolTip="Приблизить секущую рамку вокруг области пересечения элементов" />
             <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" Content="Отметить решённой" />
         </WrapPanel>
 

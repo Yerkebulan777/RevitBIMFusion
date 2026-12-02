@@ -27,6 +27,22 @@ public static class LinkHelper
         return linkDocuments;
     }
 
+    public static IReadOnlyList<RevitLinkInstance> GetLoadedLinkInstances(Document document)
+    {
+        var instances = new List<RevitLinkInstance>();
+        using FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkInstance>().WhereElementIsNotElementType();
+        foreach (RevitLinkInstance instance in collector.Cast<RevitLinkInstance>())
+        {
+            Document? linkDocument = instance.GetLinkDocument();
+            if (linkDocument is not null && linkDocument.IsValidObject)
+            {
+                instances.Add(instance);
+            }
+        }
+
+        return instances;
+    }
+
     /// <summary>
     /// Checks the link a report names by path or model name against Manage Links and the disk,
     /// and loads it when it is listed but unloaded and its file exists. Must run outside a transaction.

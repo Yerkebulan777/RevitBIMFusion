@@ -585,6 +585,10 @@ internal static class ClashReportReader
         foreach (string node in path.Split('>'))
         {
             string file = node.Trim();
+            if (file.EndsWith(".rfa", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             string? name = GetExportModelName(file);
             if (name is null)
             {
