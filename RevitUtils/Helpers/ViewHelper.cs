@@ -20,6 +20,12 @@ public static class ViewHelper
         return selector(views.Cast<View3D>().Where(view => !view.IsTemplate));
     }
 
+    public static IReadOnlyList<string> Get3DViewNames(Document document)
+    {
+        using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
+        return views.Cast<View3D>().Select(view => view.Name).ToArray();
+    }
+
     public static void ZoomToFit(UIDocument uiDocument, ElementId viewId)
     {
         IList<UIView> openViews = uiDocument.GetOpenUIViews();

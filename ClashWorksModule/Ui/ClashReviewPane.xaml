@@ -36,7 +36,7 @@
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Single"
-                  MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel"
                   SelectionChanged="UpdateActions" AutomationProperties.Name="Коллизии"
                   GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
@@ -58,13 +58,13 @@
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Коллизия" Binding="{Binding Name}" Width="0.7*" MinWidth="75"
+                <DataGridTextColumn Header="Коллизия" Binding="{Binding Name}" Width="0.7*" MinWidth="60"
                                     ElementStyle="{StaticResource WrappedCellText}" />
-                <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="80"
+                <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
-                <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="*" MinWidth="80"
+                <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
-                <DataGridTextColumn Header="Статус" Binding="{Binding StatusText}" Width="Auto" MinWidth="68"
+                <DataGridTextColumn Header="Статус" Binding="{Binding StatusText}" Width="Auto" MinWidth="64"
                                     ElementStyle="{StaticResource CenteredCellText}" />
             </DataGrid.Columns>
         </DataGrid>

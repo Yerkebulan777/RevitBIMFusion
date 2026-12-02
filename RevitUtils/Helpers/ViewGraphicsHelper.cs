@@ -12,7 +12,7 @@ public static class ViewGraphicsHelper
         foreach (FillPatternElement patternElement in collector.Cast<FillPatternElement>())
         {
             using FillPattern pattern = patternElement.GetFillPattern();
-            if (pattern.IsSolidFill)
+            if (pattern.Target == FillPatternTarget.Drafting && pattern.IsSolidFill)
             {
                 return patternElement.Id;
             }
@@ -31,7 +31,7 @@ public static class ViewGraphicsHelper
         _ = settings.SetCutForegroundPatternColor(color);
         _ = settings.SetCutBackgroundPatternColor(color);
 
-        if (solidFillId is not null)
+        if (solidFillId is not null && solidFillId != ElementId.InvalidElementId)
         {
             _ = settings.SetSurfaceForegroundPatternId(solidFillId);
             _ = settings.SetSurfaceBackgroundPatternId(solidFillId);
@@ -79,7 +79,7 @@ public static class ViewGraphicsHelper
     {
         using FilteredElementCollector collector = document.CollectElements().OfClass<ParameterFilterElement>();
         return collector.Cast<ParameterFilterElement>()
-            .FirstOrDefault(item => string.Equals(item.Name, filterName, StringComparison.Ordinal));
+            .FirstOrDefault(item => string.Equals(item.Name, filterName, StringComparison.OrdinalIgnoreCase));
     }
 
     public static ParameterFilterElement CreateOrUpdateParameterFilter(Document document, string filterName, ICollection<ElementId> categoryIds)
@@ -140,7 +140,7 @@ public static class ViewGraphicsHelper
         ParameterFilterRuleFactory.CreateEqualsRule(parameterId, value);
 #endif
 
-    public static bool IsFilterRuleValid(ParameterFilterElement filter, ElementFilter elementFilter) =>
-        filter.ElementFilterIsAcceptableForParameterFilterElement(elementFilter)
-        && filter.AllRuleParametersApplicable(elementFilter);
+    public static bool IsFilterRuleValid(Document document, ISet<ElementId> categoryIds, ElementFilter elementFilter) =>
+        ParameterFilterElement.ElementFilterIsAcceptableForParameterFilterElement(document, categoryIds, elementFilter)
+        && ParameterFilterElement.AllRuleParametersApplicable(document, categoryIds, elementFilter);
 }

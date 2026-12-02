@@ -9,37 +9,50 @@ namespace ClashWorksModule.Revit;
 
 internal sealed class ClashElementColorizer
 {
-    private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashElementColorizer>();
-    private (Document Document, ElementId ViewId, ElementId[] LocalIds)? _previousLocalOverrides;
+    internal readonly record struct ColorizeResult(ElementId ViewId, ElementId[] LocalIds, bool LocalApplied, bool LinkedColorFailed);
 
-    public void Apply(Document document, View3D view, IReadOnlyList<Element> localElements, IReadOnlyList<Element> linkedElements)
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashElementColorizer>();
+    private readonly Dictionary<Document, (ElementId ViewId, ElementId[] LocalIds)> _previousLocalOverrides = [];
+
+    public ColorizeResult Apply(Document document, View3D view, IReadOnlyList<Element> localElements, Element? linkedElement)
     {
         ElementId? solidFillId = ViewGraphicsHelper.FindSolidFillPatternId(document);
         ResetPreviousLocalOverrides(document);
 
+        ElementId[] localIds = [];
+        bool localApplied = false;
         if (localElements.Count > 0)
         {
-            ElementId[] localIds = localElements.Select(element => element.Id).ToArray();
+            localIds = localElements.Select(element => element.Id).ToArray();
             using var green = new Color(0, 180, 0);
             using OverrideGraphicSettings greenOverride = ViewGraphicsHelper.CreateSolidColorOverride(green, solidFillId);
-            if (ViewGraphicsHelper.ApplyElementOverrides(view, localIds, greenOverride))
-            {
-                _previousLocalOverrides = (document, view.Id, localIds);
-            }
+            localApplied = ViewGraphicsHelper.ApplyElementOverrides(view, localIds, greenOverride);
         }
 
-        ApplyLinkedElementFilter(document, view, linkedElements, solidFillId);
+        bool linkedApplied = ApplyLinkedElementFilter(document, view, linkedElement, solidFillId);
+        return new ColorizeResult(view.Id, localIds, localApplied, linkedElement is not null && !linkedApplied);
+    }
+
+    public void CommitApplied(Document document, ColorizeResult result)
+    {
+        foreach (Document stale in _previousLocalOverrides.Keys.Where(doc => !doc.IsValidObject).ToArray())
+        {
+            _ = _previousLocalOverrides.Remove(stale);
+        }
+
+        if (result.LocalApplied && result.LocalIds.Length > 0)
+        {
+            _previousLocalOverrides[document] = (result.ViewId, result.LocalIds);
+        }
+        else
+        {
+            _ = _previousLocalOverrides.Remove(document);
+        }
     }
 
     private void ResetPreviousLocalOverrides(Document document)
     {
-        if (_previousLocalOverrides is not { } previous)
-        {
-            return;
-        }
-
-        _previousLocalOverrides = null;
-        if (!previous.Document.IsValidObject || !previous.Document.Equals(document))
+        if (!_previousLocalOverrides.TryGetValue(document, out var previous))
         {
             return;
         }
@@ -50,44 +63,37 @@ internal sealed class ClashElementColorizer
         }
     }
 
-    private static void ApplyLinkedElementFilter(Document document, View3D view, IReadOnlyList<Element> linkedElements, ElementId? solidFillId)
+    private static bool ApplyLinkedElementFilter(Document document, View3D view, Element? linkedElement, ElementId? solidFillId)
     {
         string filterName = ClashLinkFilterName.Build(document.Application.Username);
-        if (linkedElements.Count == 0)
+        if (linkedElement is null)
         {
-            if (ViewGraphicsHelper.FindParameterFilter(document, filterName) is { } existing)
-            {
-                ViewGraphicsHelper.RemoveFilterIfApplied(view, existing.Id, _logger);
-            }
-            return;
+            RemoveExistingFilter(document, view, filterName);
+            return true;
         }
 
-        Element linkedElement = linkedElements[0];
         if (linkedElement.Category is not { } category
             || !ParameterFilterUtilities.GetAllFilterableCategories().Contains(category.Id))
         {
-            if (ViewGraphicsHelper.FindParameterFilter(document, filterName) is { } existing)
-            {
-                ViewGraphicsHelper.RemoveFilterIfApplied(view, existing.Id, _logger);
-            }
+            RemoveExistingFilter(document, view, filterName);
             _logger.LogWarning("Linked clash element {ElementId} category cannot be filtered on view {ViewName}",
                 ElementIdHelper.GetRaw(linkedElement.Id), view.Name);
-            return;
+            return false;
         }
 
-        ElementId[] categoryIds = [category.Id];
-        ParameterFilterElement filter = ViewGraphicsHelper.CreateOrUpdateParameterFilter(document, filterName, categoryIds);
-        List<ElementFilter> rules = BuildLinkedElementRules(document, filter, linkedElement, categoryIds);
+        var categoryIds = new HashSet<ElementId> { category.Id };
+        List<ElementFilter> rules = BuildLinkedElementRules(document, categoryIds, linkedElement);
         try
         {
             if (rules.Count == 0)
             {
-                ViewGraphicsHelper.RemoveFilterIfApplied(view, filter.Id, _logger);
+                RemoveExistingFilter(document, view, filterName);
                 _logger.LogWarning("No filterable rules found for linked clash element {ElementId} on view {ViewName}",
                     ElementIdHelper.GetRaw(linkedElement.Id), view.Name);
-                return;
+                return false;
             }
 
+            ParameterFilterElement filter = ViewGraphicsHelper.CreateOrUpdateParameterFilter(document, filterName, categoryIds);
             if (rules.Count == 1)
             {
                 filter.SetElementFilter(rules[0]);
@@ -97,6 +103,10 @@ internal sealed class ClashElementColorizer
                 using var combined = new LogicalAndFilter(rules);
                 filter.SetElementFilter(combined);
             }
+
+            using var red = new Color(220, 0, 0);
+            using OverrideGraphicSettings redOverride = ViewGraphicsHelper.CreateSolidColorOverride(red, solidFillId);
+            return ViewGraphicsHelper.ApplyFilterOverrides(view, filter.Id, redOverride, _logger);
         }
         finally
         {
@@ -105,78 +115,127 @@ internal sealed class ClashElementColorizer
                 ruleFilter.Dispose();
             }
         }
-
-        using var red = new Color(220, 0, 0);
-        using OverrideGraphicSettings redOverride = ViewGraphicsHelper.CreateSolidColorOverride(red, solidFillId);
-        _ = ViewGraphicsHelper.ApplyFilterOverrides(view, filter.Id, redOverride, _logger);
     }
 
-    private static List<ElementFilter> BuildLinkedElementRules(Document document, ParameterFilterElement filter, Element linkedElement, ElementId[] categoryIds)
+    private static void RemoveExistingFilter(Document document, View3D view, string filterName)
+    {
+        if (ViewGraphicsHelper.FindParameterFilter(document, filterName) is { } existing)
+        {
+            ViewGraphicsHelper.RemoveFilterIfApplied(view, existing.Id, _logger);
+        }
+    }
+
+    private static List<ElementFilter> BuildLinkedElementRules(Document document, ISet<ElementId> categoryIds, Element linkedElement)
     {
         var rules = new List<ElementFilter>();
-        var filterableParameters = new HashSet<ElementId>(ParameterFilterUtilities.GetFilterableParametersInCommon(document, categoryIds));
+        var addedParameters = new HashSet<ElementId>();
+        ICollection<ElementId> filterableIds = ParameterFilterUtilities.GetFilterableParametersInCommon(document, categoryIds);
+        var filterableParameters = new HashSet<ElementId>(filterableIds);
 
-        if (linkedElement.GetTypeId().ToElement<ElementType>(linkedElement.Document) is { } elementType)
+        try
         {
-            if (!string.IsNullOrEmpty(elementType.Name))
+            if (linkedElement.GetTypeId().ToElement<ElementType>(linkedElement.Document) is { } elementType)
             {
-                TryAddStringRule(filter, new ElementId(BuiltInParameter.ALL_MODEL_TYPE_NAME), elementType.Name, rules);
+                if (!string.IsNullOrEmpty(elementType.Name))
+                {
+                    var typeParamId = new ElementId(BuiltInParameter.ALL_MODEL_TYPE_NAME);
+                    if (addedParameters.Add(typeParamId))
+                    {
+                        using FilterRule typeRule = ViewGraphicsHelper.CreateStringEqualsRule(typeParamId, elementType.Name);
+                        TryAddRule(document, categoryIds, typeRule, rules);
+                    }
+                }
+                if (!string.IsNullOrEmpty(elementType.FamilyName))
+                {
+                    var familyParamId = new ElementId(BuiltInParameter.ALL_MODEL_FAMILY_NAME);
+                    if (addedParameters.Add(familyParamId))
+                    {
+                        using FilterRule familyRule = ViewGraphicsHelper.CreateStringEqualsRule(familyParamId, elementType.FamilyName);
+                        TryAddRule(document, categoryIds, familyRule, rules);
+                    }
+                }
             }
-            if (!string.IsNullOrEmpty(elementType.FamilyName))
-            {
-                TryAddStringRule(filter, new ElementId(BuiltInParameter.ALL_MODEL_FAMILY_NAME), elementType.FamilyName, rules);
-            }
-        }
 
-        foreach (Parameter param in linkedElement.Parameters.Cast<Parameter>())
-        {
-            if (ElementIdHelper.GetRaw(param.Id) >= 0 || !filterableParameters.Contains(param.Id) || !param.HasValue)
+            foreach (Parameter param in linkedElement.Parameters.Cast<Parameter>())
             {
-                continue;
-            }
-
-            if (param.StorageType == StorageType.Double)
-            {
-                double value = param.AsDouble();
-                if (value == 0 || double.IsNaN(value) || double.IsInfinity(value))
+                if (ElementIdHelper.GetRaw(param.Id) >= 0 || !filterableParameters.Contains(param.Id) || !param.HasValue)
                 {
                     continue;
                 }
 
-                double delta = Math.Max(Math.Abs(value / 1000.0), 1e-5);
-                using FilterRule lowerRule = ParameterFilterRuleFactory.CreateGreaterOrEqualRule(param.Id, value - delta, 1e-6);
-                using FilterRule upperRule = ParameterFilterRuleFactory.CreateLessOrEqualRule(param.Id, value + delta, 1e-6);
-                var lowerFilter = new ElementParameterFilter(lowerRule);
-                var upperFilter = new ElementParameterFilter(upperRule);
-                if (ViewGraphicsHelper.IsFilterRuleValid(filter, lowerFilter) && ViewGraphicsHelper.IsFilterRuleValid(filter, upperFilter))
+                if (param.StorageType == StorageType.Double)
                 {
-                    rules.Add(lowerFilter);
-                    rules.Add(upperFilter);
-                }
-                else
-                {
-                    lowerFilter.Dispose();
-                    upperFilter.Dispose();
-                }
-            }
-            else if (param.StorageType == StorageType.String)
-            {
-                string? text = param.AsString();
-                if (!string.IsNullOrEmpty(text))
-                {
-                    TryAddStringRule(filter, param.Id, text, rules);
-                }
-            }
-        }
+                    double value = param.AsDouble();
+                    if (double.IsNaN(value) || double.IsInfinity(value) || !addedParameters.Add(param.Id))
+                    {
+                        continue;
+                    }
 
-        return rules;
+                    double delta = Math.Max(Math.Abs(value / 1000.0), 1e-5);
+                    double lowerBound = value - delta;
+                    double upperBound = value + delta;
+                    using FilterRule lowerRule = ParameterFilterRuleFactory.CreateGreaterOrEqualRule(param.Id, lowerBound, 1e-6);
+                    using FilterRule upperRule = ParameterFilterRuleFactory.CreateLessOrEqualRule(param.Id, upperBound, 1e-6);
+                    ElementParameterFilter? lowerFilter = null;
+                    ElementParameterFilter? upperFilter = null;
+                    try
+                    {
+                        lowerFilter = new ElementParameterFilter(lowerRule);
+                        upperFilter = new ElementParameterFilter(upperRule);
+                        if (ViewGraphicsHelper.IsFilterRuleValid(document, categoryIds, lowerFilter)
+                            && ViewGraphicsHelper.IsFilterRuleValid(document, categoryIds, upperFilter))
+                        {
+                            rules.Add(lowerFilter);
+                            lowerFilter = null;
+                            rules.Add(upperFilter);
+                            upperFilter = null;
+                        }
+                    }
+                    finally
+                    {
+                        lowerFilter?.Dispose();
+                        upperFilter?.Dispose();
+                    }
+                }
+                else if (param.StorageType == StorageType.Integer)
+                {
+                    if (!addedParameters.Add(param.Id))
+                    {
+                        continue;
+                    }
+
+                    using FilterRule intRule = ParameterFilterRuleFactory.CreateEqualsRule(param.Id, param.AsInteger());
+                    TryAddRule(document, categoryIds, intRule, rules);
+                }
+                else if (param.StorageType == StorageType.String)
+                {
+                    string? text = param.AsString();
+                    if (string.IsNullOrEmpty(text) || !addedParameters.Add(param.Id))
+                    {
+                        continue;
+                    }
+
+                    using FilterRule strRule = ViewGraphicsHelper.CreateStringEqualsRule(param.Id, text);
+                    TryAddRule(document, categoryIds, strRule, rules);
+                }
+            }
+
+            return rules;
+        }
+        catch
+        {
+            foreach (ElementFilter ruleFilter in rules)
+            {
+                ruleFilter.Dispose();
+            }
+            throw;
+        }
     }
 
-    private static void TryAddStringRule(ParameterFilterElement filter, ElementId parameterId, string value, List<ElementFilter> rules)
+    private static void TryAddRule(Document document, ISet<ElementId> categoryIds, FilterRule rule, List<ElementFilter> rules)
     {
-        using FilterRule rule = ViewGraphicsHelper.CreateStringEqualsRule(parameterId, value);
         var candidate = new ElementParameterFilter(rule);
-        if (ViewGraphicsHelper.IsFilterRuleValid(filter, candidate))
+        if (ViewGraphicsHelper.IsFilterRuleValid(document, categoryIds, candidate))
         {
             rules.Add(candidate);
         }

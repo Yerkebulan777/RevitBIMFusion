@@ -244,10 +244,14 @@ internal static class ClashReportReader
                 : commentColumn;
             string name = GetCellText(cells, nameColumn);
             string comment = GetCellText(cells, actualCommentColumn);
-            ClashElement? first = ReadElement(cells, idColumns[0], pathColumns[0], standardRow ? itemStarts[0] : -1, itemNumber: 1);
-            ClashElement? second = ReadElement(cells, idColumns[1], pathColumns[1], standardRow ? itemStarts[1] : -1, itemNumber: 2);
-            string firstElementName = ReadItemName(cells, itemNameColumns[0], standardRow ? itemStarts[0] : -1, itemNumber: 1);
-            string secondElementName = ReadItemName(cells, itemNameColumns[1], standardRow ? itemStarts[1] : -1, itemNumber: 2);
+            int item1Start = standardRow ? itemStarts[0] : -1;
+            int item2Start = standardRow ? itemStarts[1] : -1;
+            HtmlNode[]? item1Cells = GetItemCells(cells, item1Start, itemNumber: 1);
+            HtmlNode[]? item2Cells = GetItemCells(cells, item2Start, itemNumber: 2);
+            ClashElement? first = ReadElement(cells, item1Cells, idColumns[0], pathColumns[0], item1Start);
+            ClashElement? second = ReadElement(cells, item2Cells, idColumns[1], pathColumns[1], item2Start);
+            string firstElementName = ReadItemName(cells, item1Cells, itemNameColumns[0], item1Start);
+            string secondElementName = ReadItemName(cells, item2Cells, itemNameColumns[1], item2Start);
             if (row.HasClass("clashGroupRow"))
             {
                 groupName = name;
@@ -373,6 +377,11 @@ internal static class ClashReportReader
             }
 
             HtmlNode cell = cells[index];
+            if (cell.HasClass("generalHeader"))
+            {
+                continue;
+            }
+
             int item;
             if (cell.HasClass("item1Header"))
             {
@@ -404,14 +413,13 @@ internal static class ClashReportReader
         return columns;
     }
 
-    private static ClashElement? ReadElement(HtmlNodeCollection cells, int idColumn, int pathColumn, int itemStart, int itemNumber)
+    private static ClashElement? ReadElement(HtmlNodeCollection cells, HtmlNode[]? itemCells, int idColumn, int pathColumn, int itemStart)
     {
         if (idColumn < 0)
         {
             return null;
         }
 
-        HtmlNode[]? itemCells = GetItemCells(cells, itemStart, itemNumber);
         string text = ReadItemCell(cells, itemCells, idColumn, itemStart);
         Match match = _elementId.Match(text);
         if (!match.Success || !long.TryParse(match.Groups["id"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long id) || id == 0)
@@ -438,16 +446,8 @@ internal static class ClashReportReader
         return new ClashElement(id, model, revitPath, HasUnrecognizedPath: path.Length > 0 && model is null);
     }
 
-    private static string ReadItemName(HtmlNodeCollection cells, int nameColumn, int itemStart, int itemNumber)
-    {
-        if (nameColumn < 0)
-        {
-            return "";
-        }
-
-        HtmlNode[]? itemCells = GetItemCells(cells, itemStart, itemNumber);
-        return ReadItemCell(cells, itemCells, nameColumn, itemStart);
-    }
+    private static string ReadItemName(HtmlNodeCollection cells, HtmlNode[]? itemCells, int nameColumn, int itemStart) =>
+        nameColumn < 0 ? "" : ReadItemCell(cells, itemCells, nameColumn, itemStart);
 
     private static string NormalizeHeader(HtmlNode cell) =>
         string.Join(" ", ReadText(cell).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();

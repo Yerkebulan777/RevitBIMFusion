@@ -366,6 +366,10 @@ public sealed class ClashWorksTests : IDisposable
         Assert.Equal("АР_navisworks_выгрузка", ClashReviewViewSelector.Select(["{3D}", "АР_navisworks_выгрузка", "Navisworks_2"], name => name));
         Assert.Null(ClashReviewViewSelector.Select(["{3D}", "RevitBIMFusion - ClashWorks"], name => name));
         Assert.Null(ClashReviewViewSelector.Select(Array.Empty<string>(), name => name));
+
+        Assert.Equal("3D_Navisworks", ClashReviewViewSelector.GetUniqueDefaultViewName(["{3D}", "Export_Navisworks"]));
+        Assert.Equal("3D_Navisworks (1)", ClashReviewViewSelector.GetUniqueDefaultViewName(["3d_navisworks"]));
+        Assert.Equal("3D_Navisworks (2)", ClashReviewViewSelector.GetUniqueDefaultViewName(["3D_Navisworks", "3d_navisworks (1)"]));
     }
 
     [Fact]
@@ -373,6 +377,7 @@ public sealed class ClashWorksTests : IDisposable
     {
         Assert.Equal("RevitBIMFusion - ClashWorks Link (ivanov)", ClashLinkFilterName.Build("ivanov"));
         Assert.Equal("RevitBIMFusion - ClashWorks Link (CORPuser1 test)", ClashLinkFilterName.Build("CORP\\user:1 [test]"));
+        Assert.Equal("RevitBIMFusion - ClashWorks Link (user1)", ClashLinkFilterName.Build("user\r\n\t1"));
         Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build(null));
         Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build("   "));
         Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build(":{}[]|;<>?`~\\"));
@@ -429,6 +434,30 @@ public sealed class ClashWorksTests : IDisposable
         ClashIssue noNameIssue = Assert.Single(Assert.Single(ClashReportReader.Read(noNameReport)).Issues);
         Assert.Equal("", noNameIssue.FirstElementName);
         Assert.Equal("", noNameIssue.SecondElementName);
+
+        string generalNameReport = Path.Combine(_directory, "general-name.html");
+        File.WriteAllText(generalNameReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td class="generalHeader">Наименование конфликта</td><td class="generalHeader">Имя</td><td class="item1Header">Идентификатор элемента</td></tr>
+             <tr><td>Конфликт 1</td><td>Автор</td><td>Element ID: 10</td></tr>
+            </table>
+            """);
+
+        ClashIssue generalNameIssue = Assert.Single(Assert.Single(ClashReportReader.Read(generalNameReport)).Issues);
+        Assert.Equal("", generalNameIssue.FirstElementName);
+        Assert.Equal("", generalNameIssue.SecondElementName);
+    }
+
+    [Fact]
+    public void HistoryKeyIgnoresElementDisplayNames()
+    {
+        var first = new ClashElement(10, "AR");
+        var second = new ClashElement(20, "OV");
+        var withoutNames = new ClashIssue("Clash 1", "Level 1", ClashStatus.New, "", first, second, null);
+        var withNames = new ClashIssue("Clash 1", "Level 1", ClashStatus.New, "", first, second, null, "Wall A", "Duct B");
+        var test = new ClashTest("AR vs OV", [withoutNames, withNames]);
+
+        Assert.Equal(ClashHistory.GetKey(test, withoutNames), ClashHistory.GetKey(test, withNames));
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);

@@ -91,14 +91,15 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 : $"Коллизия {issue.Name} относится к другой модели: {string.Join(", ", sources)}. Откройте её.";
         }
 
-        View3D view = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
+        (View3D view, ClashElementColorizer.ColorizeResult colorResult) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
         {
             View3D target = FindOrCreateReviewView(document);
             target.IsSectionBoxActive = true;
             target.SetSectionBox(sectionBox);
-            _colorizer.Apply(document, target, localElements, linkedElements);
-            return target;
+            ClashElementColorizer.ColorizeResult applied = _colorizer.Apply(document, target, localElements, linkedElements.FirstOrDefault());
+            return (target, applied);
         });
+        _colorizer.CommitApplied(document, colorResult);
 
         if (uiDocument.ActiveView.Id != view.Id)
         {
@@ -111,6 +112,10 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         string summary = linkedElements.Count > 0
             ? $"{issue.Name} · локальных: {ids.Length}, из связи: {linkedElements.Count}"
             : $"{issue.Name} · выбрано элементов: {ids.Length}";
+        if (colorResult.LinkedColorFailed)
+        {
+            summary += " · не удалось окрасить элемент связи (проверьте шаблон фильтров вида)";
+        }
         return skipped.Count == 0 ? summary : summary + " · часть коллизии недоступна в активной модели";
 
         void AddElement(ClashElement? item, int itemNumber)
@@ -198,9 +203,17 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
     }
 
-    private static View3D FindOrCreateReviewView(Document document) =>
-        ViewHelper.Find3DView(document, views => ClashReviewViewSelector.Select(views, view => view.Name))
-        ?? ViewHelper.CreateIsometric3DView(document, ClashReviewViewSelector.DefaultViewName);
+    private static View3D FindOrCreateReviewView(Document document)
+    {
+        View3D? existing = ViewHelper.Find3DView(document, views => ClashReviewViewSelector.Select(views.Where(view => !view.IsPerspective), view => view.Name));
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        string viewName = ClashReviewViewSelector.GetUniqueDefaultViewName(ViewHelper.Get3DViewNames(document));
+        return ViewHelper.CreateIsometric3DView(document, viewName);
+    }
 
     private static List<LoadedLink> GetLoadedLinks(Document document)
     {
@@ -208,7 +221,8 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         foreach (Document linkDocument in LinkHelper.GetLoadedLinkDocuments(document))
         {
             string linkName = ClashReportReader.GetExportModelName(linkDocument.Title) ?? linkDocument.Title;
-            result.Add(new LoadedLink(linkDocument, linkName, linkDocument.PathName, FilePathHelper.TryGetCentralModelPath(linkDocument, _logger)));
+            string? centralPath = FilePathHelper.TryGetCentralModelPath(linkDocument, _logger);
+            result.Add(new LoadedLink(linkDocument, linkName, linkDocument.PathName, centralPath));
         }
 
         return result;
