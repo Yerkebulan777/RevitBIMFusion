@@ -38,6 +38,10 @@ internal sealed record ClashIssue(
 
     public ClashStatus Status => LocallyResolved ? ClashStatus.Resolved : ReportStatus;
 
+    public bool TouchesProject(string modelName, string modelPath, string? centralPath) =>
+        FirstElement?.MatchesProject(modelName, modelPath, centralPath) == true
+        || SecondElement?.MatchesProject(modelName, modelPath, centralPath) == true;
+
     public string StatusText => Status switch
     {
         ClashStatus.New => "Новая",

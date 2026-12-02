@@ -23,6 +23,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private ClashHistory? _history;
     private Document? _activeDocument;
     private Document? _reportDocument;
+    private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
 
     public ClashReviewPane(UIControlledApplication application)
     {
@@ -94,10 +95,12 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
             _history = canSaveHistory ? history : null;
             _reportDocument = document;
+            _projectKey = ClashFocusHandler.GetProjectKey(document);
             Tests.ItemsSource = tests;
             Tests.SelectedIndex = 0;
             int issueCount = tests.Sum(test => test.Issues.Count);
-            string summary = $"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий: {issueCount}";
+            int projectCount = tests.Sum(test => test.Issues.Count(IsInProject));
+            string summary = $"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {issueCount}";
             SetStatus(canSaveHistory ? summary : summary + "\nЛокальная история недоступна. Сохранение отметок отключено.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -110,10 +113,14 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private void RefreshIssues(object? sender = null, RoutedEventArgs? args = null)
     {
         ClashIssue? selected = Issues.SelectedItem as ClashIssue;
-        Issues.ItemsSource = Tests.SelectedItem is ClashTest test ? test.Issues.Where(IsStatusSelected).ToArray() : null;
+        Issues.ItemsSource = Tests.SelectedItem is ClashTest test ? test.Issues.Where(issue => IsInProject(issue) && IsStatusSelected(issue)).ToArray() : null;
         Issues.SelectedItem = selected;
         UpdateActions();
     }
+
+    // Hides clashes whose elements all belong to other models: the 3D focus cannot reach them.
+    private bool IsInProject(ClashIssue issue) =>
+        _projectKey is var (name, path, central) && issue.TouchesProject(name, path, central);
 
     private bool IsStatusSelected(ClashIssue issue) => issue.Status switch
     {

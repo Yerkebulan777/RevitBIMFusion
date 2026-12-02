@@ -45,6 +45,11 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
     }
 
+    internal static (string ModelName, string ModelPath, string? CentralPath) GetProjectKey(Document document) => (
+        ClashReportReader.GetExportModelName(document.Title) ?? document.Title,
+        document.PathName,
+        document.IsWorkshared ? FilePathHelper.GetCentralModelPath(document) : null);
+
     private static string Focus(UIDocument uiDocument, ClashIssue issue, bool useActiveView)
     {
         Document document = uiDocument.Document;
@@ -53,9 +58,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             return "Для перехода к коллизии нужен редактируемый проект Revit.";
         }
 
-        string modelName = ClashReportReader.GetExportModelName(document.Title) ?? document.Title;
-        string modelPath = document.PathName;
-        string? centralPath = document.IsWorkshared ? FilePathHelper.GetCentralModelPath(document) : null;
+        var (modelName, modelPath, centralPath) = GetProjectKey(document);
         var elements = new List<Element>();
         var skipped = new List<string>();
         AddElement(issue.FirstElement, itemNumber: 1);
@@ -69,7 +72,14 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
         if (sectionBox is null)
         {
-            return "В активном проекте не найдены элементы коллизии с геометрией.";
+            string[] sources = new[] { issue.FirstElement, issue.SecondElement }
+                .Select(item => item?.SourceModel ?? item?.RevitPath)
+                .OfType<string>()
+                .Distinct()
+                .ToArray();
+            return elements.Count > 0 || sources.Length == 0
+                ? "В активном проекте не найдены элементы коллизии с геометрией."
+                : $"Коллизия {issue.Name} относится к другой модели: {string.Join(", ", sources)}. Откройте её.";
         }
 
         View3D view = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
