@@ -89,6 +89,8 @@ internal sealed class ClashElementColorizer
 
         var categoryIds = new HashSet<ElementId> { category.Id };
         List<ElementFilter> rules = BuildLinkedElementRules(document, categoryIds, linkedElement);
+        _logger.LogDebug("Linked clash element {ElementId}: {RuleCount} filter rules for view {ViewName}",
+            ElementIdHelper.GetRaw(linkedElement.Id), rules.Count, view.Name);
         try
         {
             if (rules.Count == 0)

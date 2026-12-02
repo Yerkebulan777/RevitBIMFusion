@@ -79,6 +79,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
             // Read the model identity before any field changes: it throws on a closed document.
             var projectKey = ClashFocusHandler.GetProjectKey(document);
+            foreach (ClashIssue issue in tests.SelectMany(test => test.Issues))
+            {
+                issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+            }
             _reportPath = dialog.FileName;
             _reportDocument = document;
             _projectKey = projectKey;
@@ -87,6 +91,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             int issueCount = tests.Sum(test => test.Issues.Count);
             int projectCount = tests.Sum(test => test.Issues.Count(IsInProject));
             string summary = $"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {issueCount}";
+            _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
+                dialog.FileName, _projectKey.Value.ModelName, tests.Count, issueCount, projectCount);
             if (projectCount == 0)
             {
                 _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", dialog.FileName, _projectKey.Value.ModelName);
@@ -151,6 +157,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         if (status is not ExternalEventRequest.Accepted)
         {
             _focusHandler.Request = null;
+            _logger.LogWarning("Clash {Clash}: focus request was not accepted ({Status})", issue.Name, status);
             SetStatus("Revit занят. Повторите переход к коллизии.");
         }
     }
@@ -167,6 +174,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             ClashReportReader.MarkResolved(_reportPath, test, issue);
             issue.MarkedResolved = true;
             RefreshIssues();
+            _logger.LogInformation("Clash {Clash} marked resolved in {Path}", issue.Name, _reportPath);
             SetStatus($"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(_reportPath)}.");
         }
         catch (InvalidDataException ex)

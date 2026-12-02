@@ -34,6 +34,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             UIDocument? uiDocument = ActiveDocumentHelper.GetActiveDocumentOrNull(application);
             if (uiDocument is null || !focus.Document.IsValidObject || !uiDocument.Document.Equals(focus.Document))
             {
+                _logger.LogWarning("Clash {Clash}: the active document is not the one the report was loaded for", focus.Issue.Name);
                 reportStatus("Откройте модель, для которой загружен этот отчёт.");
                 return;
             }
@@ -57,6 +58,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
+            _logger.LogWarning("Clash {Clash}: document {Model} is read-only or a family", issue.Name, document.Title);
             return "Для перехода к коллизии нужен редактируемый проект Revit.";
         }
 
@@ -68,6 +70,16 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         List<LoadedLink>? loadedLinks = null;
         AddElement(issue.FirstElement, itemNumber: 1);
         AddElement(issue.SecondElement, itemNumber: 2);
+        _logger.LogDebug(
+            "Clash {Clash} in {Model}: local={Local}, linked={Linked}, skipped={Skipped}, missingLinks={Missing}, loadedLinks={LoadedLinks}",
+            issue.Name, modelName, localElements.Count, linkedElements.Count, skipped.Count, missingLinks.Count, loadedLinks?.Count ?? 0);
+
+        // Without the link the clash would be shown half-empty, so stop and name the file to load.
+        if (missingLinks.Count > 0)
+        {
+            _logger.LogWarning("Clash {Clash} in {Model}: links not loaded: {Links}", issue.Name, modelName, string.Join(", ", missingLinks));
+            return $"Связь отсутствует: {string.Join(", ", missingLinks)}. Загрузите её в проект и повторите — коллизия {issue.Name} не показана.";
+        }
 
         using BoundingBoxXYZ? sectionBox = CreateSectionBox(localElements, skipped);
         if (skipped.Count > 0)
@@ -77,11 +89,12 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
         if (sectionBox is null)
         {
+            _logger.LogWarning("Clash {Clash} in {Model}: no element with geometry in the active project (touchesProject={Touches})",
+                issue.Name, modelName, issue.TouchesProject(modelName, modelPath, centralPath));
             // A local element that is gone (often deleted as the fix) must not read as "another model".
             if (issue.TouchesProject(modelName, modelPath, centralPath))
             {
-                string noGeometry = "В активном проекте не найдены элементы коллизии с геометрией.";
-                return missingLinks.Count == 0 ? noGeometry : $"{noGeometry} Загрузите связь: {string.Join(", ", missingLinks)}.";
+                return "В активном проекте не найдены элементы коллизии с геометрией.";
             }
             string[] sources = new[] { issue.FirstElement, issue.SecondElement }
                 .Select(item => item?.RevitPath ?? item?.SourceModel)
@@ -133,10 +146,8 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         {
             summary += " · вид не удалось вписать, повторите";
         }
-        if (missingLinks.Count > 0)
-        {
-            return $"{summary} · элемент из связи недоступен, загрузите связь: {string.Join(", ", missingLinks)}";
-        }
+        _logger.LogInformation("Clash {Clash} shown in {Model}: local={Local}, linked={Linked}, zoomed={Zoomed}, skipped={Skipped}",
+            issue.Name, modelName, ids.Length, linkedElements.Count, zoomed, skipped.Count);
         return skipped.Count == 0 ? summary : summary + " · часть коллизии недоступна в активной модели";
 
         void AddElement(ClashElement? item, int itemNumber)
