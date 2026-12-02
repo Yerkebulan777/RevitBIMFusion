@@ -9,7 +9,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using DocumentClosingEventArgs = Autodesk.Revit.DB.Events.DocumentClosingEventArgs;
+using System.Windows.Media.Imaging;
+using DocumentClosedEventArgs = Autodesk.Revit.DB.Events.DocumentClosedEventArgs;
 using ViewActivatedEventArgs = Autodesk.Revit.UI.Events.ViewActivatedEventArgs;
 
 namespace ClashWorksModule.Ui;
@@ -31,11 +32,15 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     {
         InitializeComponent();
         _application = application;
-        _focusHandler = new ClashFocusHandler(SetStatus);
+        _focusHandler = new ClashFocusHandler(message =>
+        {
+            SetStatus(message);
+            UpdateActions();
+        });
         _focusEvent = ExternalEvent.Create(_focusHandler);
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
-        _application.ControlledApplication.DocumentClosing += OnDocumentClosing;
+        _application.ControlledApplication.DocumentClosed += OnDocumentClosed;
     }
 
     public void SetupDockablePane(DockablePaneProviderData data)
@@ -48,7 +53,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     public void Dispose()
     {
         _application.ViewActivated -= OnViewActivated;
-        _application.ControlledApplication.DocumentClosing -= OnDocumentClosing;
+        _application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
         _focusHandler.Dispose();
         _focusEvent.Dispose();
     }
@@ -57,11 +62,20 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     {
         Document? document = args.CurrentActiveView?.Document;
         _activeDocument = document is { IsValidObject: true, IsFamilyDocument: false } ? document : null;
+        RestoreViewIfPending();
     }
 
-    private void OnDocumentClosing(object? sender, DocumentClosingEventArgs args)
+    private void OnDocumentClosed(object? sender, DocumentClosedEventArgs args)
     {
-        _focusHandler.ClearOverlayForDocument(args.Document);
+        _focusHandler.ClearClosedDocuments();
+    }
+
+    private void RestoreViewIfPending()
+    {
+        if (_activeDocument is { } document && _focusHandler.Request is null && _focusHandler.HasPendingRestore(document))
+        {
+            RaiseViewRequest(new ClashRestoreViewRequest(document), "Коллизия отмечена решённой. Переключите вид, чтобы повторить восстановление.");
+        }
     }
 
     private void LoadReport(object sender, RoutedEventArgs args)
@@ -110,7 +124,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             }
             else
             {
-                summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D.";
+                summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
             }
             SetStatus(summary);
         }
@@ -150,33 +164,76 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private void UpdateActions(object? sender = null, SelectionChangedEventArgs? args = null)
     {
         ClashIssue? issue = Issues.SelectedItem as ClashIssue;
-        ZoomClashZoneButton.IsEnabled = _reportDocument is not null && issue is not null;
-        ResolveButton.IsEnabled = _reportPath is not null && issue is { HasStatusCell: true } && issue.Status != ClashStatus.Resolved;
+        if (args is not null)
+        {
+            ShowPreview(issue?.ImagePath);
+        }
+        // Enabled only for the selected clash that was zoomed to, so a clash is never resolved unseen.
+        ResolveButton.IsEnabled = _reportPath is not null && issue is { HasStatusCell: true } && issue.Status != ClashStatus.Resolved
+            && _reportDocument is { } document && _focusHandler.HasZoomedIssue(document, issue);
     }
 
-    private void FocusIssue(object sender, RoutedEventArgs args) => RaiseFocus(ClashFocusMode.LocalElement);
-
-    private void FocusClashZone(object sender, RoutedEventArgs args) => RaiseFocus(ClashFocusMode.ClashZone);
-
-    private void RaiseFocus(ClashFocusMode mode)
+    // Decoding at thumbnail size (and closing the file) keeps selection changes cheap for large report images.
+    private void ShowPreview(string? path)
     {
-        if (_reportDocument is null || Issues.SelectedItem is not ClashIssue issue)
+        Preview.Source = null;
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.UriSource = new Uri(path);
+            image.DecodePixelWidth = 220;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            Preview.Source = image;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or FormatException or ArgumentException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not load clash preview {Path}", path);
+        }
+    }
+
+    private void FocusIssue(object sender, RoutedEventArgs args)
+    {
+        if (Issues.SelectedItem is not ClashIssue issue)
+        {
+            return;
+        }
+
+        RaiseFocus(issue);
+    }
+
+    // The handler alternates element/clash-zone zoom on repeated requests for the same clash.
+    private void RaiseFocus(ClashIssue issue)
+    {
+        if (_reportDocument is null)
         {
             return;
         }
         if (_focusHandler.Request is not null)
         {
-            SetStatus("Дождитесь завершения перехода к коллизии.");
+            SetStatus("Дождитесь завершения текущей операции ClashWorks.");
             return;
         }
 
-        _focusHandler.Request = new ClashFocusRequest(_reportDocument, issue, mode);
+        RaiseViewRequest(new ClashFocusRequest(_reportDocument, issue), "Revit занят. Повторите переход к коллизии.");
+    }
+
+    private void RaiseViewRequest(ClashViewRequest request, string busyMessage)
+    {
+        _focusHandler.Request = request;
         ExternalEventRequest status = _focusEvent.Raise();
         if (status is not ExternalEventRequest.Accepted)
         {
             _focusHandler.Request = null;
-            _logger.LogWarning("Clash {Clash}: focus request was not accepted ({Status})", issue.Name, status);
-            SetStatus("Revit занят. Повторите переход к коллизии.");
+            _logger.LogWarning("ClashWorks {RequestType} was not accepted ({Status})", request.GetType().Name, status);
+            SetStatus(busyMessage);
         }
     }
 
@@ -194,29 +251,52 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void ResolveIssue(object sender, RoutedEventArgs args)
     {
-        if (_reportPath is null || Tests.SelectedItem is not ClashTest test || Issues.SelectedItem is not ClashIssue issue)
+        if (_reportPath is not { } reportPath || Tests.SelectedItem is not ClashTest test || Issues.SelectedItem is not ClashIssue issue)
         {
             return;
         }
 
+        if (_focusHandler.Request is not null)
+        {
+            SetStatus("Дождитесь завершения текущей операции ClashWorks.");
+            return;
+        }
+
+        if (!TrySaveResolution(reportPath, test, issue))
+        {
+            return;
+        }
+
+        issue.MarkedResolved = true;
+        _logger.LogInformation("Clash {Clash} marked resolved in {Path}", issue.Name, reportPath);
+        SetStatus($"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(reportPath)}.");
+        if (_reportDocument is { } document)
+        {
+            _focusHandler.RequestRestore(document);
+            RestoreViewIfPending();
+        }
+        RefreshIssues();
+    }
+
+    private bool TrySaveResolution(string reportPath, ClashTest test, ClashIssue issue)
+    {
         try
         {
-            ClashReportReader.MarkResolved(_reportPath, test, issue);
-            issue.MarkedResolved = true;
-            RefreshIssues();
-            _logger.LogInformation("Clash {Clash} marked resolved in {Path}", issue.Name, _reportPath);
-            SetStatus($"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(_reportPath)}.");
+            ClashReportReader.MarkResolved(reportPath, test, issue);
+            return true;
         }
         catch (InvalidDataException ex)
         {
-            _logger.LogWarning(ex, "Clash report {Path} changed since import", _reportPath);
+            _logger.LogWarning(ex, "Clash report {Path} changed since import", reportPath);
             SetStatus("Отчёт изменился после загрузки. Загрузите его снова.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogError(ex, "Could not save resolution for clash {Clash} to {Path}", issue.Name, _reportPath);
+            _logger.LogError(ex, "Could not save resolution for clash {Clash} to {Path}", issue.Name, reportPath);
             SetStatus("Не удалось записать статус в отчёт. Проверьте, что файл доступен для записи и не сохраняется другим пользователем, и повторите.");
         }
+
+        return false;
     }
 
     private void SetStatus(string message) => StatusLine.Text = message;

@@ -37,17 +37,13 @@
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Single"
                   MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                  VirtualizingPanel.ScrollUnit="Pixel"
+                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   SelectionChanged="UpdateActions" PreviewKeyDown="FocusIssueOnEnter" AutomationProperties.Name="Коллизии"
                   GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
             <DataGrid.Resources>
                 <Style x:Key="WrappedCellText" TargetType="TextBlock">
                     <Setter Property="TextWrapping" Value="Wrap" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Padding" Value="6,4" />
-                </Style>
-                <Style x:Key="CenteredCellText" TargetType="TextBlock">
                     <Setter Property="VerticalAlignment" Value="Center" />
                     <Setter Property="Padding" Value="6,4" />
                 </Style>
@@ -58,33 +54,26 @@
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Коллизия" Binding="{Binding Name}" Width="0.7*" MinWidth="60"
-                                    ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
-                <DataGridTextColumn Header="Статус" Binding="{Binding StatusText}" Width="Auto" MinWidth="64"
-                                    ElementStyle="{StaticResource CenteredCellText}" />
                 <DataGridTextColumn Header="Файл связи" Binding="{Binding LinkFile}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
             </DataGrid.Columns>
         </DataGrid>
 
         <DockPanel Grid.Row="3" Margin="0,6,0,0">
-            <Image DockPanel.Dock="Left" MaxWidth="110" MaxHeight="80" Stretch="Uniform"
-                   Source="{Binding SelectedItem.ImagePath, ElementName=Issues}" />
+            <Image x:Name="Preview" DockPanel.Dock="Left" MaxWidth="110" MaxHeight="80" Stretch="Uniform" />
             <ScrollViewer MaxHeight="80" VerticalScrollBarVisibility="Auto">
                 <TextBlock Margin="6,0,0,0" TextWrapping="Wrap"
                            Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
             </ScrollViewer>
         </DockPanel>
 
-        <WrapPanel Grid.Row="4" Margin="0,8,0,0">
-            <Button x:Name="ZoomClashZoneButton" Margin="0,0,8,4" Click="FocusClashZone" Content="Зона коллизии"
-                    ToolTip="Приблизить секущую рамку вокруг области пересечения элементов" />
-            <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" Content="Отметить решённой" />
-        </WrapPanel>
+        <Button x:Name="ResolveButton" Grid.Row="4" Margin="0,8,0,0" HorizontalAlignment="Left" Click="ResolveIssue"
+                IsEnabled="False" Content="Пометить решённым"
+                ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
 
         <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" Grid.Row="5" Margin="0,4,0,0" TextWrapping="Wrap"
                    Text="Откройте проект Revit и загрузите табличный отчёт HTML." />

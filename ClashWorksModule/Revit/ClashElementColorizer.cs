@@ -6,21 +6,19 @@ using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
-internal sealed class ClashElementColorizer
+internal static class ClashElementColorizer
 {
-    internal readonly record struct ColorizeResult(ElementId ViewId, ElementId[] LocalIds, bool LocalApplied);
-
     private const string LegacyLinkFilterPrefix = "RevitBIMFusion - ClashWorks Link";
     private const int SurroundingTransparency = 50;
     // Transparency 0 means "not overridden" and would let the category transparency through; 1% looks opaque.
     private const int ClashElementTransparency = 1;
-    private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashElementColorizer>();
-    private readonly Dictionary<Document, (ElementId ViewId, ElementId[] LocalIds)> _previousLocalOverrides = [];
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashElementColorizer));
 
-    public ColorizeResult Apply(Document document, View3D view, IReadOnlyList<Element> localElements)
+    public static void Apply(Document document, View3D view, IReadOnlyList<Element> localElements)
     {
         ElementId? solidFillId = ViewGraphicsHelper.FindSolidFillPatternId(document);
-        ResetPreviousLocalOverrides(document);
+        IList<ElementId> previousHighlights = ClashReviewView.GetHighlightedElements(view);
+        ViewGraphicsHelper.ResetElementOverrides(view, previousHighlights);
         // Category overrides also reach linked elements shown "By host view"; element overrides and DirectContext3D win over them.
         ViewGraphicsHelper.SetModelCategoryTransparency(view, SurroundingTransparency, _logger);
         RemoveLegacyLinkFilters(document, view);
@@ -36,37 +34,7 @@ internal sealed class ClashElementColorizer
             localApplied = ViewGraphicsHelper.ApplyElementOverrides(view, localIds, greenOverride);
         }
 
-        return new ColorizeResult(view.Id, localIds, localApplied);
-    }
-
-    public void CommitApplied(Document document, ColorizeResult result)
-    {
-        foreach (Document stale in _previousLocalOverrides.Keys.Where(doc => !doc.IsValidObject).ToArray())
-        {
-            _ = _previousLocalOverrides.Remove(stale);
-        }
-
-        if (result.LocalApplied && result.LocalIds.Length > 0)
-        {
-            _previousLocalOverrides[document] = (result.ViewId, result.LocalIds);
-        }
-        else
-        {
-            _ = _previousLocalOverrides.Remove(document);
-        }
-    }
-
-    private void ResetPreviousLocalOverrides(Document document)
-    {
-        if (!_previousLocalOverrides.TryGetValue(document, out var previous))
-        {
-            return;
-        }
-
-        if (previous.ViewId.ToElement<View>(document) is { } previousView)
-        {
-            ViewGraphicsHelper.ResetElementOverrides(previousView, previous.LocalIds);
-        }
+        ClashReviewView.SetHighlightedElements(view, localApplied ? localIds : []);
     }
 
     private static void RemoveLegacyLinkFilters(Document document, View3D view)

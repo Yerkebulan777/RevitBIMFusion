@@ -14,7 +14,11 @@ internal enum ClashFocusMode
     ClashZone,
 }
 
-internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, ClashFocusMode Mode);
+internal abstract record ClashViewRequest(Document Document);
+
+internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
+
+internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewRequest(Document);
 
 internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternalEventHandler, IDisposable
 {
@@ -24,46 +28,91 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
 
     private sealed record FocusGeometryResult(Box3D FocusBox, ClashOverlayGeometry? Overlay);
 
+    private sealed record ReviewPreview(ElementId ViewId, OriginalView Original, ClashIssue? ZoomedIssue = null, ClashFocusMode Mode = ClashFocusMode.LocalElement)
+    {
+        public bool RestorePending { get; init; }
+    }
+
+    private sealed record OriginalView(ElementId Id, ElementId[] Selection);
+
     private const double ElementMarginMm = 1000.0;
     private const double ClashZoneMarginMm = 300.0;
     private const double MaxClearanceGapMm = 2000.0;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashFocusHandler>();
-    private readonly ClashElementColorizer _colorizer = new();
     private readonly ClashLinkOverlayServer _overlayServer = new();
+    private readonly Dictionary<Document, ReviewPreview> _previews = [];
 
-    public ClashFocusRequest? Request { get; set; }
+    public ClashViewRequest? Request { get; set; }
 
     public string GetName() => "RevitBIMFusion.ClashWorks";
 
-    public void ClearOverlayForDocument(Document document) => _overlayServer.ClearForDocument(document);
+    public bool HasPendingRestore(Document document) => _previews.TryGetValue(document, out ReviewPreview? preview) && preview.RestorePending;
+
+    public bool HasZoomedIssue(Document document, ClashIssue issue) => _previews.TryGetValue(document, out ReviewPreview? preview)
+        && ReferenceEquals(preview.ZoomedIssue, issue);
+
+    public void RequestRestore(Document document)
+    {
+        if (_previews.TryGetValue(document, out ReviewPreview? preview))
+        {
+            _previews[document] = preview with { RestorePending = true };
+        }
+    }
+
+    public void ClearClosedDocuments()
+    {
+        foreach (Document document in _previews.Keys.Where(document => !document.IsValidObject).ToArray())
+        {
+            _ = _previews.Remove(document);
+            _overlayServer.ClearForDocument(document);
+        }
+    }
 
     public void Dispose() => _overlayServer.Dispose();
 
     public void Execute(UIApplication application)
     {
-        var request = Request;
-        Request = null;
-        if (request is not { } focus)
+        if (Request is not { } request)
         {
             return;
         }
 
+        bool restoring = false;
         try
         {
             UIDocument? uiDocument = ActiveDocumentHelper.GetActiveDocumentOrNull(application);
-            if (uiDocument is null || !focus.Document.IsValidObject || !uiDocument.Document.Equals(focus.Document))
+            if (uiDocument is not null && HasPendingRestore(uiDocument.Document))
             {
-                _logger.LogWarning("Clash {Clash}: the active document is not the one the report was loaded for", focus.Issue.Name);
-                reportStatus("Откройте модель, для которой загружен этот отчёт.");
+                restoring = true;
+                RestoreView(uiDocument);
+                restoring = false;
+            }
+
+            if (uiDocument is null || !request.Document.IsValidObject || !uiDocument.Document.Equals(request.Document))
+            {
+                if (request is ClashFocusRequest focus)
+                {
+                    _logger.LogWarning("Clash {Clash}: the active document is not the one the report was loaded for", focus.Issue.Name);
+                    reportStatus("Откройте модель, для которой загружен этот отчёт.");
+                }
                 return;
             }
 
-            reportStatus(Focus(uiDocument, focus.Issue, focus.Mode));
+            if (request is ClashFocusRequest focusRequest)
+            {
+                reportStatus(Focus(uiDocument, focusRequest.Issue));
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogError(ex, "Could not focus clash {Clash}", focus.Issue.Name);
-            reportStatus("Не удалось показать коллизию. Подробности см. в журнале надстройки.");
+            _logger.LogError(ex, "ClashWorks failed to execute {RequestType}", request.GetType().Name);
+            reportStatus(restoring
+                ? "Коллизия отмечена решённой. Не удалось завершить восстановление вида. Подробности см. в журнале надстройки."
+                : "Не удалось показать коллизию. Подробности см. в журнале надстройки.");
+        }
+        finally
+        {
+            Request = null;
         }
     }
 
@@ -72,7 +121,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         document.PathName,
         FilePathHelper.TryGetCentralModelPath(document, _logger));
 
-    private string Focus(UIDocument uiDocument, ClashIssue issue, ClashFocusMode mode)
+    private string Focus(UIDocument uiDocument, ClashIssue issue)
     {
         Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
@@ -150,6 +199,12 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             }
 
             List<LinkedClashElement> linkedElements = SelectBestLinkedElements(linkedGroups, localBox.Value);
+            ElementId activeViewId = uiDocument.ActiveView.Id;
+            _previews.TryGetValue(document, out ReviewPreview? preview);
+            ReviewPreview? continuingPreview = preview?.ViewId == activeViewId ? preview : null;
+            ClashFocusMode mode = ReferenceEquals(continuingPreview?.ZoomedIssue, issue) && continuingPreview?.Mode == ClashFocusMode.LocalElement
+                ? ClashFocusMode.ClashZone
+                : ClashFocusMode.LocalElement;
             FocusGeometryResult geometry = ComputeFocusGeometry(localElements, linkedElements, localBox.Value, mode);
             RevitLinkInstance[] visibleLinks = linkedElements.Count > 0
                 ? linkedElements.Select(item => item.Instance).Distinct().ToArray()
@@ -161,9 +216,12 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ),
             };
 
-            (View3D view, ClashElementColorizer.ColorizeResult colorResult, ClashVisibilityResult visibility) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
+            OriginalView original = continuingPreview?.Original ?? new OriginalView(activeViewId, uiDocument.Selection.GetElementIds().ToArray());
+            View3D? existingPreview = preview?.ViewId.ToElement<View3D>(document);
+
+            (View3D view, ClashVisibilityResult visibility) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
             {
-                View3D target = FindOrCreateReviewView(document);
+                View3D target = existingPreview ?? ClashReviewView.GetOrCreate(document, original.Id);
                 // A crop left on a reused Navisworks view would cut the clash out of the zoomed section box.
                 if (target.CropBoxActive)
                 {
@@ -185,10 +243,11 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 }
 
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(document, target, localElements, visibleLinks, linkedElementList);
-                ClashElementColorizer.ColorizeResult applied = _colorizer.Apply(document, target, localElements);
-                return (target, applied, ensuredVisibility);
+                ClashElementColorizer.Apply(document, target, localElements);
+                return (target, ensuredVisibility);
             });
-            _colorizer.CommitApplied(document, colorResult);
+            var currentPreview = new ReviewPreview(view.Id, original, continuingPreview?.ZoomedIssue, continuingPreview?.Mode ?? ClashFocusMode.LocalElement);
+            _previews[document] = currentPreview;
 
             if (geometry.Overlay is not null)
             {
@@ -208,7 +267,11 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             ElementId[] ids = localElements.Select(element => element.Id).ToArray();
             uiDocument.Selection.SetElementIds(ids);
             bool zoomed = ViewHelper.ZoomToBox(uiDocument, view, sectionBox);
-            if (!zoomed)
+            if (zoomed)
+            {
+                _previews[document] = currentPreview with { ZoomedIssue = issue, Mode = mode };
+            }
+            else
             {
                 _logger.LogWarning("Clash {Clash}: no open window for view {View}, zoom skipped", issue.Name, view.Name);
             }
@@ -474,16 +537,30 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
     }
 
-    private static View3D FindOrCreateReviewView(Document document)
+    private void RestoreView(UIDocument uiDocument)
     {
-        View3D? existing = ViewHelper.Find3DView(document, views => ClashReviewViewSelector.Select(views.Where(view => !view.IsPerspective), view => view.Name));
-        if (existing is not null)
+        Document document = uiDocument.Document;
+        if (!_previews.TryGetValue(document, out ReviewPreview? preview))
         {
-            return existing;
+            return;
         }
 
-        string viewName = ClashReviewViewSelector.GetUniqueDefaultViewName(ViewHelper.Get3DViewNames(document));
-        return ViewHelper.CreateIsometric3DView(document, viewName);
+        _overlayServer.ClearForDocument(document);
+        if (uiDocument.ActiveView.Id == preview.ViewId)
+        {
+            if (ClashReviewView.FindReturnView(uiDocument, preview.Original.Id, preview.ViewId) is not { } originalView
+                || !ViewHelper.ActivateAndRefresh(uiDocument, originalView, _logger))
+            {
+                throw new InvalidOperationException("The view active before clash review could not be opened.");
+            }
+
+            ElementId[] selection = preview.Original.Selection.Where(id => id.ToElement<Element>(document) is not null).ToArray();
+            uiDocument.Selection.SetElementIds(selection);
+        }
+
+        ClashReviewView.CloseWindow(uiDocument, preview.ViewId);
+        _ = _previews.Remove(document);
+        uiDocument.RefreshActiveView();
     }
 
     private static string Source(ClashElement item) => item.RevitPath ?? item.SourceModel ?? "unrecognized model";
