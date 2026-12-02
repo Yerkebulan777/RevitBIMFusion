@@ -101,6 +101,11 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             int issueCount = tests.Sum(test => test.Issues.Count);
             int projectCount = tests.Sum(test => test.Issues.Count(IsInProject));
             string summary = $"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {issueCount}";
+            if (projectCount == 0)
+            {
+                _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", dialog.FileName, _projectKey.Value.ModelName);
+                summary += $"\nВ отчёте нет коллизий модели {_projectKey.Value.ModelName}. Откройте модель из отчёта и загрузите его снова.";
+            }
             SetStatus(canSaveHistory ? summary : summary + "\nЛокальная история недоступна. Сохранение отметок отключено.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
