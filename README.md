@@ -2,7 +2,7 @@
 
 Revit add-in for Revit 2019–2026. It exports drawings, exchanges tasks with WorkerBridge, and creates automatic dimensions (AutoDIM).
 
-Build for Revit 2023 with `dotnet build -c Debug.R23`. Each Revit year has its own `Debug.Rxx` and `Release.Rxx` configuration (see [AGENTS.md](AGENTS.md#build)). A `Release.Rxx` host build also creates an MSI for that year in `Output/ru-RU/`, for example `dotnet build RevitBIMFusion.sln -c Release.R23`. Disable MSI creation with `-p:BuildMsi=false`. Signing and release steps are in [Contributing](CONTRIBUTING.md#release-versioning--process).
+Build for Revit 2023 with `dotnet build -c Debug.R23`. Each Revit year has its own `Debug.Rxx` and `Release.Rxx` configuration (see [AGENTS.md](AGENTS.md#build)). On Windows, `dotnet build RevitBIMFusion.sln -c Release.R23` also creates the MSI for that year in `Output/ru-RU/` using the WixSharp installer from Nice3point RevitTemplates. Disable MSI creation with `-p:BuildMsi=false`. Signing and release steps are in [Contributing](CONTRIBUTING.md#release-versioning--process).
 
 F5 and the MSI both install the add-in to `%APPDATA%\Autodesk\Revit\Addins\<year>\`, one package per Revit year. Uninstall removes those files and any legacy `%ProgramData%` `.addin`. Cleaning the host project also removes its add-in copy.
 

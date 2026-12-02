@@ -32,7 +32,9 @@ internal sealed record ClashIssue(
     string Comment,
     ClashElement? FirstElement,
     ClashElement? SecondElement,
-    string? ImagePath)
+    string? ImagePath,
+    string FirstElementName = "",
+    string SecondElementName = "")
 {
     public bool LocallyResolved { get; set; }
 

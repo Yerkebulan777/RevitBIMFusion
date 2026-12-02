@@ -357,6 +357,80 @@ public sealed class ClashWorksTests : IDisposable
         Assert.DoesNotContain(logger.Entries, entry => entry.Level >= LogLevel.Warning);
     }
 
+    [Fact]
+    public void SelectsDefaultOrNavisworks3DViewCaseInsensitively()
+    {
+        Assert.Equal("3D_Navisworks", ClashReviewViewSelector.DefaultViewName);
+        Assert.Equal("3d_navisworks", ClashReviewViewSelector.Select(["{3D}", "Export_Navisworks", "3d_navisworks"], name => name));
+        Assert.Equal("3D_Navisworks", ClashReviewViewSelector.Select(["Navisworks_View", "3D_Navisworks"], name => name));
+        Assert.Equal("АР_navisworks_выгрузка", ClashReviewViewSelector.Select(["{3D}", "АР_navisworks_выгрузка", "Navisworks_2"], name => name));
+        Assert.Null(ClashReviewViewSelector.Select(["{3D}", "RevitBIMFusion - ClashWorks"], name => name));
+        Assert.Null(ClashReviewViewSelector.Select(Array.Empty<string>(), name => name));
+    }
+
+    [Fact]
+    public void BuildsSafeLinkFilterNameFromUsername()
+    {
+        Assert.Equal("RevitBIMFusion - ClashWorks Link (ivanov)", ClashLinkFilterName.Build("ivanov"));
+        Assert.Equal("RevitBIMFusion - ClashWorks Link (CORPuser1 test)", ClashLinkFilterName.Build("CORP\\user:1 [test]"));
+        Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build(null));
+        Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build("   "));
+        Assert.Equal("RevitBIMFusion - ClashWorks Link", ClashLinkFilterName.Build(":{}[]|;<>?`~\\"));
+    }
+
+    [Fact]
+    public void ReadsElementNamesForBothItemsIncludingMultilineAndOmittedCells()
+    {
+        string russianReport = Path.Combine(_directory, "names-ru.html");
+        File.WriteAllText(russianReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td class="generalHeader">Наименование конфликта</td><td class="generalHeader">Статус</td>
+              <td class="item1Header">Идентификатор элемента</td><td class="item1Header">Элемент<br>Имя</td>
+              <td class="item2Header">Идентификатор элемента</td><td class="item2Header">Элемент Имя</td></tr>
+             <tr class="contentRow"><td class="contentCell">Конфликт 1</td><td class="contentCell">Активная</td>
+              <td class="элемент1Содержимое">GUID: abc</td><td class="элемент1Содержимое">Стена-01</td>
+              <td class="элемент2Содержимое"><i>ID объекта</i>: 202</td><td class="элемент2Содержимое">Воздуховод-02</td></tr>
+             <tr class="contentRow"><td class="contentCell">Конфликт 2</td><td class="contentCell">Создать</td>
+              <td class="элемент2Содержимое"><i>ID объекта</i>: 303</td><td class="элемент2Содержимое">Труба-03</td></tr>
+            </table>
+            """);
+
+        IReadOnlyList<ClashIssue> russianIssues = Assert.Single(ClashReportReader.Read(russianReport)).Issues;
+        Assert.Collection(russianIssues, first =>
+        {
+            Assert.Equal("Стена-01", first.FirstElementName);
+            Assert.Equal("Воздуховод-02", first.SecondElementName);
+        }, second =>
+        {
+            Assert.Equal("", second.FirstElementName);
+            Assert.Equal("Труба-03", second.SecondElementName);
+        });
+
+        string englishReport = Path.Combine(_directory, "names-en.html");
+        File.WriteAllText(englishReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Item ID</td><td>Item Name</td><td>Item ID</td><td>Item Name</td></tr>
+             <tr><td>Clash 1</td><td>Element ID: 10</td><td>Wall A</td><td>Element ID: 20</td><td>Duct B</td></tr>
+            </table>
+            """);
+
+        ClashIssue englishIssue = Assert.Single(Assert.Single(ClashReportReader.Read(englishReport)).Issues);
+        Assert.Equal("Wall A", englishIssue.FirstElementName);
+        Assert.Equal("Duct B", englishIssue.SecondElementName);
+
+        string noNameReport = Path.Combine(_directory, "no-names.html");
+        File.WriteAllText(noNameReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Item ID</td></tr>
+             <tr><td>Clash 1</td><td>Element ID: 10</td></tr>
+            </table>
+            """);
+
+        ClashIssue noNameIssue = Assert.Single(Assert.Single(ClashReportReader.Read(noNameReport)).Issues);
+        Assert.Equal("", noNameIssue.FirstElementName);
+        Assert.Equal("", noNameIssue.SecondElementName);
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     private sealed class TestLogger : ILogger

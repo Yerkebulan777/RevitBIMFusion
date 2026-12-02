@@ -1,9 +1,28 @@
 using Autodesk.Revit.DB;
+using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
 public static class FilePathHelper
 {
+    public static string? TryGetCentralModelPath(Document document, ILogger? logger = null)
+    {
+        if (!document.IsWorkshared)
+        {
+            return null;
+        }
+
+        try
+        {
+            return GetCentralModelPath(document);
+        }
+        catch (InvalidOperationException ex)
+        {
+            logger?.LogDebug(ex, "Could not resolve central path for {Title}", document.Title);
+            return null;
+        }
+    }
+
     public static string GetCentralModelPath(Document document)
     {
         string path = document.PathName;

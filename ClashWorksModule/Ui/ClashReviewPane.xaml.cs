@@ -162,7 +162,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
-        _focusHandler.Request = (_reportDocument, issue, UseActiveView.IsChecked == true);
+        _focusHandler.Request = (_reportDocument, issue);
         ExternalEventRequest status = _focusEvent.Raise();
         if (status is not ExternalEventRequest.Accepted)
         {

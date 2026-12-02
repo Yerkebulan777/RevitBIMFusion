@@ -14,6 +14,29 @@ public static class ViewHelper
         return views.Cast<View3D>().LastOrDefault(view => !view.IsTemplate && string.Equals(view.Name, viewName, StringComparison.Ordinal));
     }
 
+    public static View3D? Find3DView(Document document, Func<IEnumerable<View3D>, View3D?> selector)
+    {
+        using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
+        return selector(views.Cast<View3D>().Where(view => !view.IsTemplate));
+    }
+
+    public static void ZoomToFit(UIDocument uiDocument, ElementId viewId)
+    {
+        IList<UIView> openViews = uiDocument.GetOpenUIViews();
+        try
+        {
+            UIView? window = openViews.FirstOrDefault(openView => openView.ViewId == viewId);
+            window?.ZoomToFit();
+        }
+        finally
+        {
+            foreach (UIView openView in openViews)
+            {
+                openView.Dispose();
+            }
+        }
+    }
+
     /// <summary>Creates and names an isometric view in the caller's active transaction.</summary>
     public static View3D CreateIsometric3DView(Document document, string viewName)
     {

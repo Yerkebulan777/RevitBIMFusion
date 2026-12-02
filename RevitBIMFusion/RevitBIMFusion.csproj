@@ -56,7 +56,6 @@
                 ContinueOnError="true" />
     </Target>
 
-    <!-- WHY: WiX .wixproj is not in the .sln — VS cannot load it without HeatWave. -->
     <Target Name="BuildMsi"
             AfterTargets="Build"
             Condition="$(Configuration.StartsWith('Release.R')) AND '$(BuildMsi)' == 'true'">

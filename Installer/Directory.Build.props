@@ -9,8 +9,6 @@
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     <NuGetAudit>false</NuGetAudit>
-    <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <VersionSuffixDash Condition="'$(VersionSuffix)' != ''">-$(VersionSuffix)</VersionSuffixDash>
     <ProductDisplayName>RevitBIMFusion $(VersionPrefix)$(VersionSuffixDash)</ProductDisplayName>

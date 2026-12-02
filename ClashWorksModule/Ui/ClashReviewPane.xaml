@@ -14,7 +14,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Button HorizontalAlignment="Left" Click="LoadReport" Content="Открыть отчёт Navisworks…" />
@@ -37,18 +36,36 @@
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Single"
+                  MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  VirtualizingPanel.ScrollUnit="Pixel"
                   SelectionChanged="UpdateActions" AutomationProperties.Name="Коллизии"
                   GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
+            <DataGrid.Resources>
+                <Style x:Key="WrappedCellText" TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Padding" Value="6,4" />
+                </Style>
+                <Style x:Key="CenteredCellText" TargetType="TextBlock">
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Padding" Value="6,4" />
+                </Style>
+            </DataGrid.Resources>
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <EventSetter Event="MouseDoubleClick" Handler="FocusIssue" />
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Коллизия" Binding="{Binding Name}" Width="*" />
-                <DataGridTextColumn Header="Группа" Binding="{Binding Group}" Width="*" />
-                <DataGridTextColumn Header="Статус" Binding="{Binding StatusText}" Width="Auto" />
+                <DataGridTextColumn Header="Коллизия" Binding="{Binding Name}" Width="0.7*" MinWidth="75"
+                                    ElementStyle="{StaticResource WrappedCellText}" />
+                <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="80"
+                                    ElementStyle="{StaticResource WrappedCellText}" />
+                <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="*" MinWidth="80"
+                                    ElementStyle="{StaticResource WrappedCellText}" />
+                <DataGridTextColumn Header="Статус" Binding="{Binding StatusText}" Width="Auto" MinWidth="68"
+                                    ElementStyle="{StaticResource CenteredCellText}" />
             </DataGrid.Columns>
         </DataGrid>
 
@@ -61,14 +78,12 @@
             </ScrollViewer>
         </DockPanel>
 
-        <CheckBox x:Name="UseActiveView" Grid.Row="4" Margin="0,8,0,6" Content="Использовать активный 3D-вид" />
-
-        <WrapPanel Grid.Row="5">
+        <WrapPanel Grid.Row="4" Margin="0,8,0,0">
             <Button x:Name="FocusButton" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Click="FocusIssue" Content="Показать в 3D" />
             <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" Content="Отметить решённой" />
         </WrapPanel>
 
-        <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" Grid.Row="6" Margin="0,4,0,0" TextWrapping="Wrap"
+        <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" Grid.Row="5" Margin="0,4,0,0" TextWrapping="Wrap"
                    Text="Откройте проект Revit и загрузите табличный отчёт HTML." />
     </Grid>
 </UserControl>

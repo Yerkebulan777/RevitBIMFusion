@@ -1,0 +1,30 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Fragment>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="MachineAutodeskFolder" Name="Autodesk">
+        <Directory Id="MachineRevitFolder" Name="Revit">
+          <Directory Id="MachineAddinsFolder" Name="Addins">
+            <Directory Id="MachineAddins$(var.RevitYear)" Name="$(var.RevitYear)" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="ProductRegistry" Directory="RevitAddins">
+      <Component Id="ProductRegistry" Guid="$(var.RegistryGuid)">
+        <RegistryValue Root="HKCU"
+                       Key="Software\RevitBIMFusion\$(var.RevitYear)"
+                       Name="Version"
+                       Type="string"
+                       Value="$(var.ProductVersion)"
+                       KeyPath="yes" />
+        <util:RemoveFolderEx Property="ADDINBINDIR" On="uninstall" />
+        <RemoveFile Id="PurgeMachineManifest"
+                    Directory="MachineAddins$(var.RevitYear)"
+                    Name="RevitBIMFusion.addin"
+                    On="both" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

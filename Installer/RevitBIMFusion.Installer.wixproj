@@ -7,9 +7,8 @@
     <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <Configurations>Release.R19;Release.R23;Release.R24;Release.R25;Release.R26</Configurations>
     <Cultures>ru-RU</Cultures>
-    <!-- ICE61: AllowSameVersionUpgrades treats X.Y.Z.* as one product. Intended.
-         ICE38/ICE64/ICE91: Heat file-keypath payload in %APPDATA% (per-user, same as F5).
-         Uninstall still deletes harvested files; empty shared Addins\<year> is left on purpose. -->
+    <!-- ICE61: AllowSameVersionUpgrades treats X.Y.Z.* as one product.
+         ICE38/ICE64/ICE91: per-user file key paths in shared Revit directories under %APPDATA%. -->
     <SuppressIces>ICE61;ICE38;ICE64;ICE91</SuppressIces>
     <RepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</RepoRoot>
     <SignTimestampUrl Condition="'$(SignTimestampUrl)' == ''">http://timestamp.digicert.com</SignTimestampUrl>
@@ -19,13 +18,10 @@
     <_SignToolArgs Condition="'$(SignThumbprint)' != ''">$(_SignToolArgs) /sha1 $(SignThumbprint)</_SignToolArgs>
     <_SignToolArgs Condition="'$(SignPfxPath)' != ''">$(_SignToolArgs) /f &quot;$(SignPfxPath)&quot;</_SignToolArgs>
     <_SignToolArgs Condition="'$(SignPfxPassword)' != ''">$(_SignToolArgs) /p $(SignPfxPassword)</_SignToolArgs>
-    <HarvestDirectorySuppressCom>true</HarvestDirectorySuppressCom>
-    <HarvestDirectorySuppressRegistry>true</HarvestDirectorySuppressRegistry>
     <OutputPath>$(RepoRoot)Output\</OutputPath>
   </PropertyGroup>
 
-  <!-- UpgradeCode is unique per year (side-by-side). 2026 keeps the old all-years code.
-       RegistryGuid is the HKCU ARP component (new vs the former HKLM per-machine key). -->
+  <!-- Preserve the per-year UpgradeCode and HKCU component GUID for existing installations. -->
   <PropertyGroup>
     <TargetRevitYear Condition="$(Configuration.StartsWith('Release.R'))">20$(Configuration.Substring(9))</TargetRevitYear>
     <UpgradeCode Condition="'$(Configuration)' == 'Release.R19'">E8B3C1A4-7D25-4F6E-9A10-2C4B8D5E7F31</UpgradeCode>
@@ -42,33 +38,24 @@
 
   <PropertyGroup Condition="'$(TargetRevitYear)' != ''">
     <PayloadDirWin>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', 'obj', 'payload', '$(TargetRevitYear)'))</PayloadDirWin>
-    <!-- Forward slashes: WiX preprocessor variables treat backslash as escape. -->
-    <PayloadDir>$(PayloadDirWin.Replace('\', '/'))</PayloadDir>
+    <InstallerSource>$(BaseIntermediateOutputPath)$(Configuration)\Package.generated.wxs</InstallerSource>
     <OutputName>RevitBIMFusion-$(VersionPrefix)$(VersionSuffixDash)-Revit$(TargetRevitYear)</OutputName>
-    <ProductDisplayName>$(ProductDisplayName) (Revit $(TargetRevitYear))</ProductDisplayName>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(PayloadDir)' != ''">
-    <!-- WHY: Heat skips harvest when @(HarvestDirectory) is empty at evaluation, so items must exist here. -->
-    <HarvestDirectory Include="$(PayloadDir)">
-      <ComponentGroupName>Payload</ComponentGroupName>
-      <DirectoryRefId>Addins$(TargetRevitYear)</DirectoryRefId>
-      <PreprocessorVariable>var.PayloadDir</PreprocessorVariable>
-      <SuppressRootDirectory>true</SuppressRootDirectory>
-    </HarvestDirectory>
-    <BindPath Include="$(PayloadDir)" />
+  <ItemGroup Condition="'$(InstallerSource)' != ''">
+    <Compile Include="$(InstallerSource)" />
   </ItemGroup>
 
   <PropertyGroup>
-    <DefineConstants>$(DefineConstants);ProductVersion=$(VersionPrefix);ProductDisplayName=$(ProductDisplayName);RevitYear=$(TargetRevitYear);UpgradeCode=$(UpgradeCode);RegistryGuid=$(RegistryGuid);PayloadDir=$(PayloadDir)</DefineConstants>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(VersionPrefix);RevitYear=$(TargetRevitYear);RegistryGuid=$(RegistryGuid)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="WixToolset.Heat" />
+    <PackageReference Include="WixToolset.UI.wixext" />
     <PackageReference Include="WixToolset.Util.wixext" />
   </ItemGroup>
 
-  <Target Name="PreparePayloads" BeforeTargets="GetHarvestDirectoryContent">
+  <Target Name="PreparePayloads">
     <Error Condition="'$(VersionPrefix)' == ''" Text="VersionPrefix was not read from Directory.Version.props." />
     <Error Condition="'$(TargetRevitYear)' == ''"
            Text="Installer requires a Release.Rxx configuration. Got '$(Configuration)'." />
@@ -76,23 +63,21 @@
     <!-- WHY: MSBuild task forwards this project's TargetFramework=native into the host restore and breaks net8 (R25/R26). Isolated dotnet build keeps Revit TFMs. -->
     <Exec Command="dotnet build &quot;$(RepoRoot)RevitBIMFusion\RevitBIMFusion.csproj&quot; -c $(Configuration) -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false -p:PublishAddin=true -p:BuildMsi=false -p:AddinPublishDir=&quot;$(PayloadDirWin)&quot;"
           WorkingDirectory="$(RepoRoot)" />
-
-    <ItemGroup>
-      <_PayloadJunk Include="$(PayloadDirWin)\**\*.pdb;$(PayloadDirWin)\**\*.xml" />
-    </ItemGroup>
-    <Delete Files="@(_PayloadJunk)" />
-
-    <Error Condition="!Exists('$(PayloadDirWin)\RevitBIMFusion.addin')"
-           Text="Revit $(TargetRevitYear) payload is missing RevitBIMFusion.addin." />
   </Target>
 
-  <Target Name="SignPayloads" AfterTargets="PreparePayloads" Condition="'$(SignOutput)' == 'true'">
+  <Target Name="SignPayloads" Condition="'$(SignOutput)' == 'true'">
     <Error Condition="'$(SignThumbprint)' != '' AND '$(SignPfxPath)' != ''"
            Text="Set either SignThumbprint or SignPfxPath, not both." />
     <ItemGroup>
       <_PayloadSign Include="$(PayloadDirWin)\**\*.dll" />
     </ItemGroup>
     <Exec Command="&quot;$(SignToolExe)&quot; sign $(_SignToolArgs) &quot;%(_PayloadSign.FullPath)&quot;" />
+  </Target>
+
+  <Target Name="GenerateInstallerSource" BeforeTargets="CoreCompile"
+          DependsOnTargets="PreparePayloads;SignPayloads">
+    <Exec Command="dotnet run --project Generator\RevitBIMFusion.Installer.Generator.csproj -c $(Configuration) -p:NuGetAudit=$(NuGetAudit) -- &quot;$(PayloadDirWin)&quot; &quot;$(InstallerSource)&quot; &quot;$(ProductDisplayName)&quot; $(VersionPrefix) $(TargetRevitYear) $(UpgradeCode)"
+          WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 
   <!-- WiX SDK hook (WixToolset.Signing.props SignMsi). InternalSignMsi calls this when SignOutput=true. -->

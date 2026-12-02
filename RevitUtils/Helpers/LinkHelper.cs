@@ -1,12 +1,30 @@
 using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
 
 namespace RevitUtils.Helpers;
 
 public static class LinkHelper
 {
     private const string Unknown = "?";
+
+    public static IReadOnlyList<Document> GetLoadedLinkDocuments(Document document)
+    {
+        var linkDocuments = new List<Document>();
+        var seenDocuments = new HashSet<Document>();
+        using FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkInstance>().WhereElementIsNotElementType();
+        foreach (RevitLinkInstance instance in collector.Cast<RevitLinkInstance>())
+        {
+            Document? linkDocument = instance.GetLinkDocument();
+            if (linkDocument is not null && linkDocument.IsValidObject && seenDocuments.Add(linkDocument))
+            {
+                linkDocuments.Add(linkDocument);
+            }
+        }
+
+        return linkDocuments;
+    }
 
     public static IReadOnlyList<string> ManageDocumentLinks(Document doc, string activeSection, ILogger? logger = null)
     {

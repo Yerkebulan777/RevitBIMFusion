@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`DimLineScore`** has a tenth coefficient, `Crowding`: label density and crossings with other lines. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
 - **AutoDIM log**: each line is logged as `ElementId(tN)`, where `tN` is a trace ID that stays the same across stages. Use `grep "(tN)"` to follow one line.
 - Ribbon **AUTODIM** runs the full plan: H/V dialog, dimensions, and hidden snapshot layers. Previous layers are cleared at the start of each run.
-- WiX 4 per-user MSI installer (`Installer/`): one signed package per Revit year, installed side by side.
+- WixSharp installer from Nice3point RevitTemplates. The Russian-language wizard installs one per-user MSI per Revit year.
 
 ### Changed
 

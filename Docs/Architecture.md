@@ -1,6 +1,6 @@
 # Архитектура решения
 
-Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ElementInfoModule`, `ClashWorksModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. `Installer/` не в `.sln` — MSI собирает `Release.Rxx` хоста.
+Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ElementInfoModule`, `ClashWorksModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. При `Release.Rxx` хост запускает сборку MSI в `Installer/`. WixSharp формирует WiX-разметку установщика, WiX SDK компилирует и подписывает пакет.
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 

@@ -1,19 +1,9 @@
-# Installer — MSI (WiX 4)
+# Installer
 
-> Версия — [`Directory.Version.props`](../Directory.Version.props).
+При сборке хоста в `Release.Rxx` создаётся один русскоязычный per-user MSI для выбранного года Revit в `Output/ru-RU/`. Отключить упаковку можно свойством `-p:BuildMsi=false`. Версия берётся из [Directory.Version.props](../Directory.Version.props).
 
-Per-user MSI, **один пакет на год Revit**, один embedded cab, путь как у F5: `%APPDATA%\Autodesk\Revit\Addins\<year>\`. Проект **не в** `RevitBIMFusion.sln` (VS без HeatWave). MSI собирает `Release.Rxx` хоста (`dotnet build RevitBIMFusion.sln -c Release.R23`; отключить — `-p:BuildMsi=false`). Годы — в `wixproj`, `Package.wxs` их не дублирует.
-
-- Подпись: `SignThumbprint` **или** `SignPfxPath` → `signtool` DLL, затем Authenticode MSI. После подписи MSI не перезаписывать.
-- Установка/удаление снимает leftover `.addin` из `%ProgramData%\…\Addins\<year>\`; `dotnet clean` хоста — APPDATA-копию. Repair выключен.
-- Удаление: `msiexec /x Output\ru-RU\RevitBIMFusion-*-Revit<year>.msi`, Revit закрыт. Старый per-machine из ARP per-user MSI не снимает.
-
-| Инвариант                                                    | Зачем                                             |
-| ------------------------------------------------------------ | ------------------------------------------------- |
-| `UpgradeCode` уникален на год; `ProductCode` новый на сборку | `UpgradeCode` не менять после первого релиза года |
-| Heat `Guid="*"`                                              | `-gg` ломает uninstall                            |
-| `Scope=perUser`                                              | как F5; HKCU `RegistryGuid`                       |
-| Suppress ICE38/64/91                                         | payload в профиле; чужие add-in не трогаем        |
-| `ARPNOMODIFY` / `ARPNOREPAIR`                                | Repair подписанного MSI ломает ARP                |
-| `CloseApplication` Revit.exe                                 | иначе 1603                                        |
-| `AllowSameVersionUpgrades`                                   | тот же X.Y.Z снимает старый продукт года          |
+- [Генератор WixSharp](Generator/Program.cs) адаптирован из [Nice3point RevitTemplates](https://github.com/Nice3point/RevitTemplates/tree/d703757a01e2cde2eb5392cd59666e6b0e78cf6/source/Nice3point.Revit.Templates/Nice3point.Revit.AddIn.Solution/installer). WiX SDK компилирует сгенерированную разметку и [правила обслуживания установки](Maintenance.wxs).
+- Сборка публикует файлы в `obj/payload/<year>/`. В MSI два встроенных CAB: сначала файлы надстройки, затем `.addin`. Путь установки совпадает с F5: `%APPDATA%\Autodesk\Revit\Addins\<year>\`.
+- Сохраняйте `UpgradeCode` и `RegistryGuid` для каждого года. Новый `ProductCode` и `AllowSameVersionUpgrades` позволяют переустановить ту же версию. Автоматические GUID файлов зависят от пути установки.
+- `SignThumbprint` или `SignPfxPath` включает подпись DLL перед упаковкой и подпись готового MSI. Шаги выпуска в [CONTRIBUTING.md](../CONTRIBUTING.md#release-versioning--process).
+- Установка и удаление предлагают закрыть Revit и удаляют прежний манифест RevitBIMFusion из `%ProgramData%\Autodesk\Revit\Addins\<year>\`. Изменение состава и восстановление отключены.
