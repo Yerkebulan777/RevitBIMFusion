@@ -44,16 +44,16 @@ internal static class RibbonPanelBuilder
         _ = dimButton.AddPushButton(typeof(AutoDimensionCopyCommand), "Копировать на этажи")
             .SetToolTip("Копировать размеры с активного плана на планы других этажей.");
 
-        _ = panel.AddPushButton(typeof(ElementInfoCommand), "Копировать\nID")
-            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Скопировать в буфер обмена классы и идентификаторы выбранных элементов.");
-
         if (showClashReview)
         {
             _ = panel.AddPushButton(typeof(ClashReviewCommand), "Коллизии")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
                 .SetToolTip("Загрузить табличный HTML-отчёт Navisworks и просмотреть коллизии в Revit.");
         }
+
+        _ = panel.AddPushButton(typeof(ElementInfoCommand), "Копировать\nID")
+            .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
+            .SetToolTip("Скопировать в буфер обмена классы и идентификаторы выбранных элементов.");
 
         foreach (RibbonItem item in panel.GetItems())
         {
