@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
+using System.IO;
 
 namespace RevitUtils.Helpers;
 
@@ -24,6 +25,68 @@ public static class LinkHelper
         }
 
         return linkDocuments;
+    }
+
+    /// <summary>
+    /// Checks the link a report names by path or model name against Manage Links and the disk,
+    /// and loads it when it is listed but unloaded and its file exists. Must run outside a transaction.
+    /// </summary>
+    public static LinkFileCheck EnsureLinkLoaded(Document document, string? reportPath, string? reportName, ILogger? logger = null)
+    {
+        var linkTypes = new List<RevitLinkType>();
+        var entries = new List<LinkEntry>();
+        using (FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkType>())
+        {
+            // Nested links load only with their parent and never show as top-level link documents.
+            foreach (RevitLinkType linkType in collector.Cast<RevitLinkType>().Where(type => type.IsValidObject && !type.IsNestedLink))
+            {
+                string? path = TryGetExternalFileReference(linkType, out ExternalFileReference? reference) && reference is not null
+                    ? TryReadPath(reference)
+                    : null;
+                linkTypes.Add(linkType);
+                entries.Add(new LinkEntry(path, path ?? linkType.Name, RevitLinkType.IsLoaded(document, linkType.Id)));
+            }
+        }
+
+        // shortcut: File.Exists on a dead network share can block for seconds; it runs only for links not found loaded.
+        (LinkFileRules.Decision decision, int index) = LinkFileRules.Decide(entries, reportPath, reportName, File.Exists);
+        string? linkPath = index >= 0 ? entries[index].Path : null;
+        LinkFileStatus status = decision switch
+        {
+            LinkFileRules.Decision.Loaded => LinkFileStatus.Loaded,
+            LinkFileRules.Decision.NeedsLoad => TryLoad(linkTypes[index], linkPath, logger),
+            LinkFileRules.Decision.PathMismatch => LinkFileStatus.PathMismatch,
+            LinkFileRules.Decision.NotInProject => LinkFileStatus.NotInProject,
+            LinkFileRules.Decision.FileNotFound => LinkFileStatus.FileNotFound,
+            _ => LinkFileStatus.Unidentified,
+        };
+        logger?.LogInformation("Link check: report {ReportPath} / {ReportName} -> {Status} ({LinkPath})",
+            reportPath ?? "-", reportName ?? "-", status, linkPath ?? "-");
+        return new LinkFileCheck(status, linkPath);
+    }
+
+    private static LinkFileStatus TryLoad(RevitLinkType linkType, string? path, ILogger? logger)
+    {
+        try
+        {
+            LinkLoadResult result = linkType.Load();
+            if (LinkLoadResult.IsCodeSuccess(result.LoadResult))
+            {
+                return LinkFileStatus.LoadedNow;
+            }
+            logger?.LogWarning("Link {Path} did not load: {Result}", path ?? SafeLinkName(linkType), result.LoadResult);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogWarning(ex, "Link {Path} could not be loaded", path ?? SafeLinkName(linkType));
+        }
+        return LinkFileStatus.LoadFailed;
+    }
+
+    private static string? TryReadPath(ExternalFileReference reference)
+    {
+        string path = Safe(() => ResolvedPath(reference));
+        return path == Unknown || path.Length == 0 ? null : path;
     }
 
     public static IReadOnlyList<string> ManageDocumentLinks(Document doc, string activeSection, ILogger? logger = null)

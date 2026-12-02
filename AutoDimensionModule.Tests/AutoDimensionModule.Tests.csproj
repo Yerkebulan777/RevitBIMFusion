@@ -37,6 +37,7 @@
         <Compile Include="..\WorkerBridge\Core\XmlIo.cs" Link="WorkerBridge\XmlIo.cs" />
         <Compile Include="..\WorkerBridge\Services\TaskFilePathResolver.cs" Link="WorkerBridge\TaskFilePathResolver.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkRules.cs" Link="RevitUtils\LinkRules.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkFileRules.cs" Link="RevitUtils\LinkFileRules.cs" />
         <Compile Include="..\RevitUtils\Failures\DialogButtonSelector.cs" Link="RevitUtils\DialogButtonSelector.cs" />
         <Compile Include="..\RevitUtils\Failures\DialogModels.cs" Link="RevitUtils\DialogModels.cs" />
         <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />

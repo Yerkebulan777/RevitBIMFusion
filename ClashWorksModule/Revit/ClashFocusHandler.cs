@@ -66,10 +66,23 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         var localElements = new List<Element>();
         var linkedElements = new List<Element>();
         var skipped = new List<string>();
-        var missingLinks = new List<string>();
+        var missingLinks = new List<ClashElement>();
         List<LoadedLink>? loadedLinks = null;
-        AddElement(issue.FirstElement, itemNumber: 1);
-        AddElement(issue.SecondElement, itemNumber: 2);
+        CollectElements();
+        // Each missing link is checked against Manage Links and the disk; listed but unloaded links are loaded here.
+        Dictionary<string, LinkFileCheck> linkChecks = missingLinks.ToDictionary(
+            Source, item => LinkHelper.EnsureLinkLoaded(document, item.RevitPath, item.SourceModel, _logger));
+        int autoLoaded = linkChecks.Values.Count(check => check.Status == LinkFileStatus.LoadedNow);
+        if (autoLoaded > 0)
+        {
+            // A freshly loaded link turns missing elements into linked ones, so collect again.
+            localElements.Clear();
+            linkedElements.Clear();
+            skipped.Clear();
+            missingLinks.Clear();
+            loadedLinks = null;
+            CollectElements();
+        }
         _logger.LogDebug(
             "Clash {Clash} in {Model}: local={Local}, linked={Linked}, skipped={Skipped}, missingLinks={Missing}, loadedLinks={LoadedLinks}",
             issue.Name, modelName, localElements.Count, linkedElements.Count, skipped.Count, missingLinks.Count, loadedLinks?.Count ?? 0);
@@ -77,8 +90,12 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         // Without the link the clash would be shown half-empty, so stop and name the file to load.
         if (missingLinks.Count > 0)
         {
-            _logger.LogWarning("Clash {Clash} in {Model}: links not loaded: {Links}", issue.Name, modelName, string.Join(", ", missingLinks));
-            return $"Связь отсутствует: {string.Join(", ", missingLinks)}. Загрузите её в проект и повторите — коллизия {issue.Name} не показана.";
+            // Loaded paths show at once whether the link is really missing or only has a different path than the report.
+            _logger.LogWarning("Clash {Clash} in {Model}: links not loaded: {Links}; loaded links: {LoadedPaths}",
+                issue.Name, modelName, string.Join(", ", missingLinks.Select(Source)), string.Join(", ", (loadedLinks ?? []).Select(link => link.ModelPath)));
+            string details = string.Join("; ", missingLinks.Select(item =>
+                DescribeMissingLink(item, linkChecks.TryGetValue(Source(item), out LinkFileCheck check) ? check : default)));
+            return $"Связь отсутствует: {details}. Загрузите её в проект и повторите — коллизия {issue.Name} не показана.";
         }
 
         using BoundingBoxXYZ? sectionBox = CreateSectionBox(localElements, skipped);
@@ -146,9 +163,19 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         {
             summary += " · вид не удалось вписать, повторите";
         }
+        if (autoLoaded > 0)
+        {
+            summary += $" · связь загружена автоматически: {autoLoaded}";
+        }
         _logger.LogInformation("Clash {Clash} shown in {Model}: local={Local}, linked={Linked}, zoomed={Zoomed}, skipped={Skipped}",
             issue.Name, modelName, ids.Length, linkedElements.Count, zoomed, skipped.Count);
         return skipped.Count == 0 ? summary : summary + " · часть коллизии недоступна в активной модели";
+
+        void CollectElements()
+        {
+            AddElement(issue.FirstElement, itemNumber: 1);
+            AddElement(issue.SecondElement, itemNumber: 2);
+        }
 
         void AddElement(ClashElement? item, int itemNumber)
         {
@@ -198,12 +225,12 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 }
             }
 
-            string source = item.RevitPath ?? item.SourceModel ?? "unrecognized model";
+            string source = Source(item);
             skipped.Add($"item {itemNumber} ID {item.Id} is from {source}");
             // A loaded link that lacks the element is a deleted element, not a missing link.
-            if (!linkLoaded && (item.RevitPath is not null || item.SourceModel is not null) && !missingLinks.Contains(source))
+            if (!linkLoaded && (item.RevitPath is not null || item.SourceModel is not null) && !missingLinks.Any(missing => Source(missing) == source))
             {
-                missingLinks.Add(source);
+                missingLinks.Add(item);
             }
         }
     }
@@ -253,6 +280,26 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
 
         string viewName = ClashReviewViewSelector.GetUniqueDefaultViewName(ViewHelper.Get3DViewNames(document));
         return ViewHelper.CreateIsometric3DView(document, viewName);
+    }
+
+    private static string Source(ClashElement item) => item.RevitPath ?? item.SourceModel ?? "unrecognized model";
+
+    // Tells the user which step fixes the link: re-export, add, reload or point Manage Links at the report's path.
+    private static string DescribeMissingLink(ClashElement item, LinkFileCheck check)
+    {
+        string source = Source(item);
+        string? reason = check.Status switch
+        {
+            LinkFileStatus.FileNotFound => "файл по этому пути не найден — проверьте путь или переэкспортируйте отчёт",
+            LinkFileStatus.PathMismatch => $"в диспетчере связей эта связь подключена по другому пути: {check.LinkPath}",
+            LinkFileStatus.NotInProject => item.RevitPath is null
+                ? "связи с таким именем нет в диспетчере связей"
+                : "файл найден, но связи нет в диспетчере связей — добавьте её",
+            LinkFileStatus.LoadFailed => "связь есть в диспетчере связей, но Revit не смог её загрузить",
+            LinkFileStatus.Loaded or LinkFileStatus.LoadedNow => "связь загружена, но не совпадает с моделью из отчёта",
+            _ => null,
+        };
+        return reason is null ? source : $"{source} ({reason})";
     }
 
     private static List<LoadedLink> GetLoadedLinks(Document document)
