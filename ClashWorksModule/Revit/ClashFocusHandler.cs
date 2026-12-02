@@ -171,6 +171,19 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 }
                 target.IsSectionBoxActive = true;
                 target.SetSectionBox(sectionBox);
+                ElementId sectionBoxCategoryId = BuiltInCategory.OST_SectionBox.ToElementId();
+                try
+                {
+                    if (target.CanCategoryBeHidden(sectionBoxCategoryId) && !target.GetCategoryHidden(sectionBoxCategoryId))
+                    {
+                        target.SetCategoryHidden(sectionBoxCategoryId, true);
+                    }
+                }
+                catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
+                {
+                    _logger.LogWarning(ex, "Could not hide the section box outline on view {ViewName}", target.Name);
+                }
+
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(document, target, localElements, visibleLinks, linkedElementList);
                 ClashElementColorizer.ColorizeResult applied = _colorizer.Apply(document, target, localElements);
                 return (target, applied, ensuredVisibility);
