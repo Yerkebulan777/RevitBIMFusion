@@ -71,7 +71,8 @@ public static class LinkFileRules
             }
 
             string? path = links[unloaded].Path;
-            return path is null || fileExists(path) ? (Decision.NeedsLoad, unloaded) : (Decision.FileNotFound, unloaded);
+            // A cloud or Revit Server path (BIM 360://...) is not on disk, so only Revit can tell whether it loads.
+            return path is null || !IsDiskPath(path) || fileExists(path) ? (Decision.NeedsLoad, unloaded) : (Decision.FileNotFound, unloaded);
         }
 
         return (Decision.Unidentified, -1);
@@ -84,6 +85,10 @@ public static class LinkFileRules
         name = name.Substring(name.LastIndexOfAny(['\\', '/']) + 1);
         return name.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
     }
+
+    /// <summary>True for "C:\..." and "\\server\..." paths, the only ones File.Exists can answer for.</summary>
+    public static bool IsDiskPath(string path) =>
+        path.StartsWith(@"\\", StringComparison.Ordinal) || (path.Length > 2 && path[1] == ':' && char.IsLetter(path[0]));
 
     public static bool SamePath(string first, string second) =>
         string.Equals(first.Trim().Replace('/', '\\'), second.Trim().Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);

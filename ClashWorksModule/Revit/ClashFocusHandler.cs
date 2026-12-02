@@ -296,7 +296,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 ? "связи с таким именем нет в диспетчере связей"
                 : "файл найден, но связи нет в диспетчере связей — добавьте её",
             LinkFileStatus.LoadFailed => "связь есть в диспетчере связей, но Revit не смог её загрузить",
-            LinkFileStatus.Loaded or LinkFileStatus.LoadedNow => "связь загружена, но не совпадает с моделью из отчёта",
+            LinkFileStatus.Loaded or LinkFileStatus.LoadedNow => "связь загружена, но не размещена в проекте — вставьте её через «Связать модель Revit» или проверьте путь",
             _ => null,
         };
         return reason is null ? source : $"{source} ({reason})";

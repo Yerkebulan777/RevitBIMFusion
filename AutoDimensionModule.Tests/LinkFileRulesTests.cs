@@ -59,6 +59,23 @@ public sealed class LinkFileRulesTests
         Assert.Equal((Decision.Unidentified, -1), Decide(links, " ", null, Exists));
     }
 
+    [Fact]
+    public void CloudLinkWithoutReportPathIsLoadedEvenThoughItIsNotOnDisk()
+    {
+        LinkEntry[] links = [new LinkEntry("BIM 360://proj/AR.rvt", "BIM 360://proj/AR.rvt", false)];
+
+        Assert.Equal((Decision.NeedsLoad, 0), Decide(links, null, "AR", Missing));
+    }
+
+    [Theory]
+    [InlineData(@"C:\a\AR.rvt", true)]
+    [InlineData(@"\\server\a\AR.rvt", true)]
+    [InlineData("BIM 360://proj/AR.rvt", false)]
+    [InlineData("RSN://server/AR.rvt", false)]
+    [InlineData("AR.rvt", false)]
+    public void OnlyDriveAndNetworkSharePathsAreDiskPaths(string path, bool expected) =>
+        Assert.Equal(expected, IsDiskPath(path));
+
     [Theory]
     [InlineData(@"Z:\proj\AR.rvt", "AR")]
     [InlineData("AR.RVT", "AR")]
