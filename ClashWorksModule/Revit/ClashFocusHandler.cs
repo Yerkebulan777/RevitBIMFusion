@@ -94,6 +94,11 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         (View3D view, ClashElementColorizer.ColorizeResult colorResult) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
         {
             View3D target = FindOrCreateReviewView(document);
+            // A crop left on a reused Navisworks view would cut the clash out of the zoomed section box.
+            if (target.CropBoxActive)
+            {
+                target.CropBoxActive = false;
+            }
             target.IsSectionBoxActive = true;
             target.SetSectionBox(sectionBox);
             ClashElementColorizer.ColorizeResult applied = _colorizer.Apply(document, target, localElements, linkedElements.FirstOrDefault());
@@ -107,7 +112,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
         ElementId[] ids = localElements.Select(element => element.Id).ToArray();
         uiDocument.Selection.SetElementIds(ids);
-        ViewHelper.ZoomToFit(uiDocument, view.Id);
+        ViewHelper.ZoomToBox(uiDocument, view, sectionBox);
 
         string summary = linkedElements.Count > 0
             ? $"{issue.Name} · локальных: {ids.Length}, из связи: {linkedElements.Count}"

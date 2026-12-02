@@ -129,37 +129,166 @@ public sealed class ClashWorksTests : IDisposable
         Assert.False(Issue(null, null).TouchesProject("Model", "C:\\Model.rvt", null));
     }
 
-    [Fact]
-    public void SavesResolutionAcrossInstancesAndSeparatesSameNamedReports()
+    [Theory]
+    [InlineData("Status", "Active", "Resolved")]
+    [InlineData("Статус", "Активн.", "Исправлено")]
+    public void MarkResolvedWritesNavisworksStatusIntoItsOwnRow(string statusHeader, string active, string resolved)
     {
-        string directory = Path.Combine(_directory, "state");
-        string firstReport = Path.Combine(_directory, "first", "test.html");
-        string secondReport = Path.Combine(_directory, "second", "test.html");
-        var history = new ClashHistory(firstReport, directory);
-        history.MarkResolved("first");
+        string path = Path.Combine(_directory, "status.html");
+        File.WriteAllText(path, $$"""
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>{{statusHeader}}</td><td>Item ID</td></tr>
+             <tr><td>Clash 1</td><td>{{active}}</td><td>Element ID: 1</td></tr>
+             <tr><td>Clash 2</td><td>{{active}}</td><td>Element ID: 2</td></tr>
+            </table>
+            """, Encoding.UTF8);
 
-        var reopened = new ClashHistory(firstReport, directory);
-        reopened.MarkResolved("second");
-        reopened.MarkResolved("first");
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        ClashReportReader.MarkResolved(path, test, test.Issues[1]);
 
-        Assert.Equal(["first", "second"], history.Read().OrderBy(key => key, StringComparer.Ordinal));
-        Assert.Empty(new ClashHistory(secondReport, directory).Read());
+        IReadOnlyList<ClashIssue> reread = Assert.Single(ClashReportReader.Read(path)).Issues;
+        Assert.Equal([ClashStatus.Active, ClashStatus.Resolved], reread.Select(issue => issue.Status));
+        Assert.Contains($"<td>{resolved}</td>", File.ReadAllText(path));
     }
 
     [Fact]
-    public void UnreadableHistoryReportsAnErrorWithoutOverwritingIt()
+    public void MarkResolvedRefusesARowThatMovedSinceImport()
     {
-        string directory = Path.Combine(_directory, "state");
-        var history = new ClashHistory(Path.Combine(_directory, "test.html"), directory);
-        history.MarkResolved("first");
-        string historyFile = Assert.Single(Directory.GetFiles(directory, "*.json"));
-        const string corruptJson = "[broken";
-        File.WriteAllText(historyFile, corruptJson);
+        string path = Path.Combine(_directory, "moved.html");
+        const string Header = """<tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>""";
+        File.WriteAllText(path, $"""<table class="mainTable">{Header}<tr><td>Clash 1</td><td>Active</td><td>Element ID: 1</td></tr></table>""");
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        string reexported = $"""<table class="mainTable">{Header}<tr><td>Clash 9</td><td>Active</td><td>Element ID: 9</td></tr></table>""";
+        File.WriteAllText(path, reexported);
 
-        Assert.False(history.TryRead(out HashSet<string> resolved, out Exception? error));
-        Assert.Empty(resolved);
-        Assert.NotNull(error);
-        Assert.Equal(corruptJson, File.ReadAllText(historyFile));
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.MarkResolved(path, test, test.Issues[0]));
+        Assert.Equal(reexported, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void StatusAfterOmittedItemCellsIsNotTrustedOrWritten()
+    {
+        string path = Path.Combine(_directory, "omitted.html");
+        string report = """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td class="item1Header">Item ID</td><td>Status</td>
+              <td class="item2Header">Item ID</td><td class="item2Header">Path</td></tr>
+             <tr><td class="contentCell">Clash 1</td><td>Active</td>
+              <td class="item2Content">Element ID: 2</td><td class="item2Content">Link.rvt</td></tr>
+            </table>
+            """;
+        File.WriteAllText(path, report);
+
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        ClashIssue issue = Assert.Single(test.Issues);
+        Assert.Equal(ClashStatus.Unknown, issue.Status);
+        Assert.False(issue.HasStatusCell);
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.MarkResolved(path, test, issue));
+        Assert.Equal(report, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void MarkResolvedRefusesAClashWhoseOtherSideChangedInAReExport()
+    {
+        string path = Path.Combine(_directory, "guid.html");
+        string Report(string guid) => $"""
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Status</td><td class="item1Header">Item ID</td><td class="item2Header">Item ID</td></tr>
+            <tr><td>Clash 1</td><td>Active</td><td>Element ID: 1</td><td>GUID: {guid}</td></tr></table>
+            """;
+        File.WriteAllText(path, Report("aaa"));
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        File.WriteAllText(path, Report("bbb"));
+
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.MarkResolved(path, test, test.Issues[0]));
+        Assert.Equal(Report("bbb"), File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void MarkResolvedKeepsStockNavisworksColspanRowsWritable()
+    {
+        string path = Path.Combine(_directory, "colspan.html");
+        File.WriteAllText(path, """
+            <table class="mainTable"><tr class="headerRow"><td colspan="2">Clash Name</td><td>Status</td><td>Item ID</td></tr>
+            <tr><td colspan="2">Clash 1</td><td>Active</td><td>Element ID: 1</td></tr></table>
+            """);
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        Assert.True(Assert.Single(test.Issues).HasStatusCell);
+
+        ClashReportReader.MarkResolved(path, test, test.Issues[0]);
+
+        ClashIssue reread = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
+        Assert.Equal(ClashStatus.Resolved, reread.Status);
+        Assert.Equal(new ClashElement(1, null), reread.FirstElement);
+    }
+
+    [Fact]
+    public void RowSpanFromAnEarlierRowMakesTheNextRowReadOnly()
+    {
+        string path = Path.Combine(_directory, "rowspan.html");
+        File.WriteAllText(path, """
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+            <tr><td>Clash 1</td><td rowspan="2">Active</td><td>Element ID: 1</td></tr>
+            <tr><td>Clash 2</td><td>junk</td><td>Element ID: 2</td></tr></table>
+            """);
+
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+
+        Assert.Equal(2, test.Issues.Count);
+        Assert.All(test.Issues, issue => Assert.False(issue.HasStatusCell));
+    }
+
+    [Fact]
+    public void ZeroRowSpanAndHugeColSpanDoNotMakeRowsWritableOrBlowUp()
+    {
+        string path = Path.Combine(_directory, "zero.html");
+        File.WriteAllText(path, """
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+            <tr><td>Clash 1</td><td rowspan="0">Active</td><td>Element ID: 1</td></tr>
+            <tr><td>Clash 2</td><td>x</td><td colspan="2147483647">Element ID: 2</td></tr></table>
+            """);
+
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+
+        Assert.All(test.Issues, issue => Assert.False(issue.HasStatusCell));
+    }
+
+    [Fact]
+    public void MarkResolvedLeavesEveryOtherByteOfANonUtf8ReportUntouched()
+    {
+        string path = Path.Combine(_directory, "latin1.html");
+        Encoding latin1 = Encoding.Latin1;
+        string report = """
+            <html><head><meta charset="iso-8859-1"></head><body><p>Café Réservé</p>
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+            <tr><td>Clash 1</td><td>Active</td><td>Element ID: 1</td></tr></table></body></html>
+            """;
+        File.WriteAllBytes(path, latin1.GetBytes(report));
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+
+        ClashReportReader.MarkResolved(path, test, test.Issues[0]);
+
+        Assert.Equal(report.Replace("<td>Active</td>", "<td>Resolved</td>"), latin1.GetString(File.ReadAllBytes(path)));
+    }
+
+    [Fact]
+    public void MarkResolvedWritesTheCurrentStatusColumnAfterColumnsAreReordered()
+    {
+        string path = Path.Combine(_directory, "reordered.html");
+        File.WriteAllText(path, """
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+            <tr><td>Clash 1</td><td>Active</td><td>Element ID: 1</td></tr></table>
+            """);
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        File.WriteAllText(path, """
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Item ID</td><td>Status</td></tr>
+            <tr><td>Clash 1</td><td>Element ID: 1</td><td>Active</td></tr></table>
+            """);
+
+        ClashReportReader.MarkResolved(path, test, test.Issues[0]);
+
+        ClashIssue reread = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
+        Assert.Equal(ClashStatus.Resolved, reread.Status);
+        Assert.Equal(new ClashElement(1, null), reread.FirstElement);
     }
 
     [Fact]
@@ -446,18 +575,6 @@ public sealed class ClashWorksTests : IDisposable
         ClashIssue generalNameIssue = Assert.Single(Assert.Single(ClashReportReader.Read(generalNameReport)).Issues);
         Assert.Equal("", generalNameIssue.FirstElementName);
         Assert.Equal("", generalNameIssue.SecondElementName);
-    }
-
-    [Fact]
-    public void HistoryKeyIgnoresElementDisplayNames()
-    {
-        var first = new ClashElement(10, "AR");
-        var second = new ClashElement(20, "OV");
-        var withoutNames = new ClashIssue("Clash 1", "Level 1", ClashStatus.New, "", first, second, null);
-        var withNames = new ClashIssue("Clash 1", "Level 1", ClashStatus.New, "", first, second, null, "Wall A", "Duct B");
-        var test = new ClashTest("AR vs OV", [withoutNames, withNames]);
-
-        Assert.Equal(ClashHistory.GetKey(test, withoutNames), ClashHistory.GetKey(test, withNames));
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);

@@ -57,6 +57,35 @@ public static class ViewGraphicsHelper
         return true;
     }
 
+    /// <summary>Sets surface transparency on every model category of the view, keeping its other category overrides.</summary>
+    public static void SetModelCategoryTransparency(View view, int transparency, ILogger? logger = null)
+    {
+        try
+        {
+            using Settings documentSettings = view.Document.Settings;
+            using Categories categories = documentSettings.Categories;
+            foreach (Category category in categories)
+            {
+                using Category current = category;
+                if (current.CategoryType != CategoryType.Model || !view.IsCategoryOverridable(current.Id))
+                {
+                    continue;
+                }
+
+                using OverrideGraphicSettings settings = view.GetCategoryOverrides(current.Id);
+                if (settings.Transparency != transparency)
+                {
+                    view.SetCategoryOverrides(current.Id, settings.SetSurfaceTransparency(transparency));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
+        {
+            // Transparency is cosmetic: a view or template that refuses it must not roll back the caller's transaction.
+            logger?.LogWarning(ex, "Could not set category transparency on view {ViewName}", view.Name);
+        }
+    }
+
     public static void ResetElementOverrides(View view, IEnumerable<ElementId> elementIds)
     {
         if (!view.AreGraphicsOverridesAllowed())

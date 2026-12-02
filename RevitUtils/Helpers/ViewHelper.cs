@@ -43,6 +43,56 @@ public static class ViewHelper
         }
     }
 
+    /// <summary>
+    /// Fits a box into the open orthographic view. Unlike UIView.ZoomToFit it does not depend on
+    /// the view's cached extents, which lag behind a section box changed in the same call.
+    /// </summary>
+    public static void ZoomToBox(UIDocument uiDocument, View view, BoundingBoxXYZ box)
+    {
+        IList<UIView> openViews = uiDocument.GetOpenUIViews();
+        try
+        {
+            UIView? window = openViews.FirstOrDefault(openView => openView.ViewId == view.Id);
+            if (window is null)
+            {
+                return;
+            }
+
+            using Transform transform = box.Transform;
+            XYZ min = box.Min;
+            XYZ max = box.Max;
+            XYZ center = transform.OfPoint((min + max) / 2);
+            double minRight = double.MaxValue;
+            double maxRight = double.MinValue;
+            double minUp = double.MaxValue;
+            double maxUp = double.MinValue;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                XYZ offset = transform.OfPoint(new XYZ(
+                    (corner & 1) == 0 ? min.X : max.X,
+                    (corner & 2) == 0 ? min.Y : max.Y,
+                    (corner & 4) == 0 ? min.Z : max.Z)) - center;
+                double right = offset.DotProduct(view.RightDirection);
+                double up = offset.DotProduct(view.UpDirection);
+                minRight = Math.Min(minRight, right);
+                maxRight = Math.Max(maxRight, right);
+                minUp = Math.Min(minUp, up);
+                maxUp = Math.Max(maxUp, up);
+            }
+
+            window.ZoomAndCenterRectangle(
+                center + view.RightDirection * minRight + view.UpDirection * minUp,
+                center + view.RightDirection * maxRight + view.UpDirection * maxUp);
+        }
+        finally
+        {
+            foreach (UIView openView in openViews)
+            {
+                openView.Dispose();
+            }
+        }
+    }
+
     /// <summary>Creates and names an isometric view in the caller's active transaction.</summary>
     public static View3D CreateIsometric3DView(Document document, string viewName)
     {

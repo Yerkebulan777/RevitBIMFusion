@@ -12,12 +12,17 @@ internal sealed class ClashElementColorizer
     internal readonly record struct ColorizeResult(ElementId ViewId, ElementId[] LocalIds, bool LocalApplied, bool LinkedColorFailed);
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashElementColorizer>();
+    private const int SurroundingTransparency = 70;
+    // Transparency 0 means "not overridden" and would let the category transparency through; 1% looks opaque.
+    private const int ClashElementTransparency = 1;
     private readonly Dictionary<Document, (ElementId ViewId, ElementId[] LocalIds)> _previousLocalOverrides = [];
 
     public ColorizeResult Apply(Document document, View3D view, IReadOnlyList<Element> localElements, Element? linkedElement)
     {
         ElementId? solidFillId = ViewGraphicsHelper.FindSolidFillPatternId(document);
         ResetPreviousLocalOverrides(document);
+        // Category overrides also reach linked elements shown "By host view"; element and filter overrides below win over them.
+        ViewGraphicsHelper.SetModelCategoryTransparency(view, SurroundingTransparency, _logger);
 
         ElementId[] localIds = [];
         bool localApplied = false;
@@ -26,6 +31,7 @@ internal sealed class ClashElementColorizer
             localIds = localElements.Select(element => element.Id).ToArray();
             using var green = new Color(0, 180, 0);
             using OverrideGraphicSettings greenOverride = ViewGraphicsHelper.CreateSolidColorOverride(green, solidFillId);
+            _ = greenOverride.SetSurfaceTransparency(ClashElementTransparency);
             localApplied = ViewGraphicsHelper.ApplyElementOverrides(view, localIds, greenOverride);
         }
 
@@ -106,6 +112,7 @@ internal sealed class ClashElementColorizer
 
             using var red = new Color(220, 0, 0);
             using OverrideGraphicSettings redOverride = ViewGraphicsHelper.CreateSolidColorOverride(red, solidFillId);
+            _ = redOverride.SetSurfaceTransparency(ClashElementTransparency);
             return ViewGraphicsHelper.ApplyFilterOverrides(view, filter.Id, redOverride, _logger);
         }
         finally

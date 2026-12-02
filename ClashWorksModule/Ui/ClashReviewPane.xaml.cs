@@ -20,7 +20,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private readonly UIControlledApplication _application;
     private readonly ClashFocusHandler _focusHandler;
     private readonly ExternalEvent _focusEvent;
-    private ClashHistory? _history;
+    private string? _reportPath;
     private Document? _activeDocument;
     private Document? _reportDocument;
     private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
@@ -77,25 +77,9 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
                 return;
             }
 
-            string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string historyDirectory = Path.Combine(localData, "RevitBIMFusion", "ClashWorks");
-            var history = new ClashHistory(dialog.FileName, historyDirectory);
-            bool canSaveHistory = history.TryRead(out HashSet<string> resolved, out Exception? historyError);
-            if (!canSaveHistory)
-            {
-                _logger.LogWarning(historyError, "Could not read resolution history for {Path}", dialog.FileName);
-            }
-            foreach (ClashTest test in tests)
-            {
-                foreach (ClashIssue issue in test.Issues)
-                {
-                    issue.LocallyResolved = resolved.Contains(ClashHistory.GetKey(test, issue));
-                }
-            }
-
             // Read the model identity before any field changes: it throws on a closed document.
             var projectKey = ClashFocusHandler.GetProjectKey(document);
-            _history = canSaveHistory ? history : null;
+            _reportPath = dialog.FileName;
             _reportDocument = document;
             _projectKey = projectKey;
             Tests.ItemsSource = tests;
@@ -108,7 +92,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
                 _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", dialog.FileName, _projectKey.Value.ModelName);
                 summary += $"\nВ отчёте нет коллизий модели {_projectKey.Value.ModelName}. Откройте модель из отчёта и загрузите его снова.";
             }
-            SetStatus(canSaveHistory ? summary : summary + "\nЛокальная история недоступна. Сохранение отметок отключено.");
+            SetStatus(summary);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -147,7 +131,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     {
         ClashIssue? issue = Issues.SelectedItem as ClashIssue;
         FocusButton.IsEnabled = issue is not null;
-        ResolveButton.IsEnabled = _history is not null && issue is not null && issue.Status != ClashStatus.Resolved;
+        ResolveButton.IsEnabled = _reportPath is not null && issue is { HasStatusCell: true } && issue.Status != ClashStatus.Resolved;
     }
 
     private void FocusIssue(object sender, RoutedEventArgs args)
@@ -173,22 +157,27 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void ResolveIssue(object sender, RoutedEventArgs args)
     {
-        if (_history is null || Tests.SelectedItem is not ClashTest test || Issues.SelectedItem is not ClashIssue issue)
+        if (_reportPath is null || Tests.SelectedItem is not ClashTest test || Issues.SelectedItem is not ClashIssue issue)
         {
             return;
         }
 
         try
         {
-            _history.MarkResolved(ClashHistory.GetKey(test, issue));
-            issue.LocallyResolved = true;
+            ClashReportReader.MarkResolved(_reportPath, test, issue);
+            issue.MarkedResolved = true;
             RefreshIssues();
-            SetStatus($"{issue.Name} отмечена решённой.");
+            SetStatus($"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(_reportPath)}.");
+        }
+        catch (InvalidDataException ex)
+        {
+            _logger.LogWarning(ex, "Clash report {Path} changed since import", _reportPath);
+            SetStatus("Отчёт изменился после загрузки. Загрузите его снова.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogError(ex, "Could not save resolution for clash {Clash}", issue.Name);
-            SetStatus("Не удалось сохранить статус. Подробности см. в журнале надстройки.");
+            _logger.LogError(ex, "Could not save resolution for clash {Clash} to {Path}", issue.Name, _reportPath);
+            SetStatus("Не удалось записать статус в отчёт. Проверьте, что файл доступен для записи и не сохраняется другим пользователем, и повторите.");
         }
     }
 

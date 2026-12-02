@@ -34,11 +34,16 @@ internal sealed record ClashIssue(
     ClashElement? SecondElement,
     string? ImagePath,
     string FirstElementName = "",
-    string SecondElementName = "")
+    string SecondElementName = "",
+    string? RowFingerprint = null)
 {
-    public bool LocallyResolved { get; set; }
+    /// <summary>True when the row has exactly the header's cells, so its status cell can be written without guessing.</summary>
+    public bool HasStatusCell => RowFingerprint is not null;
 
-    public ClashStatus Status => LocallyResolved ? ClashStatus.Resolved : ReportStatus;
+    /// <summary>Set after this session wrote "Resolved" into the report file.</summary>
+    public bool MarkedResolved { get; set; }
+
+    public ClashStatus Status => MarkedResolved ? ClashStatus.Resolved : ReportStatus;
 
     public bool TouchesProject(string modelName, string modelPath, string? centralPath) =>
         FirstElement?.MatchesProject(modelName, modelPath, centralPath) == true
