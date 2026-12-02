@@ -64,6 +64,8 @@
                                     ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
+                <DataGridTextColumn Header="Файл связи" Binding="{Binding LinkFilesText}" Width="*" MinWidth="70"
+                                    ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Статус" Binding="{Binding StatusText}" Width="Auto" MinWidth="64"
                                     ElementStyle="{StaticResource CenteredCellText}" />
             </DataGrid.Columns>

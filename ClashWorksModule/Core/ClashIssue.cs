@@ -49,6 +49,12 @@ internal sealed record ClashIssue(
         FirstElement?.MatchesProject(modelName, modelPath, centralPath) == true
         || SecondElement?.MatchesProject(modelName, modelPath, centralPath) == true;
 
+    /// <summary>Model files of both clashing elements; one name when they share a file.</summary>
+    public string LinkFilesText => string.Join(" / ",
+        new[] { FirstElement?.SourceModel, SecondElement?.SourceModel }
+            .Where(name => !string.IsNullOrEmpty(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+
     public string StatusText => Status switch
     {
         ClashStatus.New => "Новая",
