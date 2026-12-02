@@ -9,6 +9,17 @@ public sealed class ClashWorksTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("clashworks-").FullName;
 
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public void RepeatedFocusOnSameClashAlternatesElementAndZone(bool sameClash, bool lastWasZone, bool expectZone)
+    {
+        ClashFocusMode last = lastWasZone ? ClashFocusMode.ClashZone : ClashFocusMode.LocalElement;
+        Assert.Equal(expectZone ? ClashFocusMode.ClashZone : ClashFocusMode.LocalElement, ClashFocusModes.Next(sameClash, last));
+    }
+
     [Fact]
     public void ReadsReorderedRussianColumnsWithGroupsAnd64BitElementIds()
     {

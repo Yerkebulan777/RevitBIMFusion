@@ -8,12 +8,6 @@ using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
-internal enum ClashFocusMode
-{
-    LocalElement,
-    ClashZone,
-}
-
 internal abstract record ClashViewRequest(Document Document);
 
 internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
@@ -48,8 +42,11 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
 
     public bool HasPendingRestore(Document document) => _previews.TryGetValue(document, out ReviewPreview? preview) && preview.RestorePending;
 
-    public bool HasZoomedIssue(Document document, ClashIssue issue) => _previews.TryGetValue(document, out ReviewPreview? preview)
-        && ReferenceEquals(preview.ZoomedIssue, issue);
+    // True only while the review view showing this clash is the active one.
+    public bool HasZoomedIssue(Document document, ClashIssue issue) => document.IsValidObject
+        && _previews.TryGetValue(document, out ReviewPreview? preview)
+        && ReferenceEquals(preview.ZoomedIssue, issue)
+        && document.ActiveView?.Id == preview.ViewId;
 
     public void RequestRestore(Document document)
     {
@@ -202,9 +199,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             ElementId activeViewId = uiDocument.ActiveView.Id;
             _previews.TryGetValue(document, out ReviewPreview? preview);
             ReviewPreview? continuingPreview = preview?.ViewId == activeViewId ? preview : null;
-            ClashFocusMode mode = ReferenceEquals(continuingPreview?.ZoomedIssue, issue) && continuingPreview?.Mode == ClashFocusMode.LocalElement
-                ? ClashFocusMode.ClashZone
-                : ClashFocusMode.LocalElement;
+            ClashFocusMode mode = ClashFocusModes.Next(ReferenceEquals(continuingPreview?.ZoomedIssue, issue), continuingPreview?.Mode ?? ClashFocusMode.LocalElement);
             FocusGeometryResult geometry = ComputeFocusGeometry(localElements, linkedElements, localBox.Value, mode);
             RevitLinkInstance[] visibleLinks = linkedElements.Count > 0
                 ? linkedElements.Select(item => item.Instance).Distinct().ToArray()

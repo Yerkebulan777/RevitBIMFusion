@@ -63,6 +63,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         Document? document = args.CurrentActiveView?.Document;
         _activeDocument = document is { IsValidObject: true, IsFamilyDocument: false } ? document : null;
         RestoreViewIfPending();
+        UpdateActions();
     }
 
     private void OnDocumentClosed(object? sender, DocumentClosedEventArgs args)
@@ -199,20 +200,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
     }
 
+    // The handler alternates element/clash-zone zoom on repeated requests for the same clash.
     private void FocusIssue(object sender, RoutedEventArgs args)
     {
-        if (Issues.SelectedItem is not ClashIssue issue)
-        {
-            return;
-        }
-
-        RaiseFocus(issue);
-    }
-
-    // The handler alternates element/clash-zone zoom on repeated requests for the same clash.
-    private void RaiseFocus(ClashIssue issue)
-    {
-        if (_reportDocument is null)
+        if (_reportDocument is null || Issues.SelectedItem is not ClashIssue issue)
         {
             return;
         }
