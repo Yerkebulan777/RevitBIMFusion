@@ -40,7 +40,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogWarning(ex, "Could not focus clash {Clash}", focus.Issue.Name);
+            _logger.LogError(ex, "Could not focus clash {Clash}", focus.Issue.Name);
             reportStatus("Не удалось показать коллизию. Подробности см. в журнале надстройки.");
         }
     }

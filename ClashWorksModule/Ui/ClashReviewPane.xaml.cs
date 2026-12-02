@@ -69,7 +69,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
         try
         {
-            IReadOnlyList<ClashTest> tests = ClashReportReader.Read(dialog.FileName);
+            IReadOnlyList<ClashTest> tests = ClashReportReader.Read(dialog.FileName, _logger);
             if (tests.Count == 0)
             {
                 SetStatus("Коллизии не найдены. Выберите табличный отчёт HTML с идентификаторами элементов Revit.");
@@ -102,7 +102,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogWarning(ex, "Could not import clash report {Path}", dialog.FileName);
+            _logger.LogError(ex, "Could not import clash report {Path}", dialog.FileName);
             SetStatus("Не удалось загрузить отчёт. Подробности см. в журнале надстройки.");
         }
     }
@@ -169,7 +169,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogWarning(ex, "Could not save resolution for clash {Clash}", issue.Name);
+            _logger.LogError(ex, "Could not save resolution for clash {Clash}", issue.Name);
             SetStatus("Не удалось сохранить статус. Подробности см. в журнале надстройки.");
         }
     }

@@ -1,4 +1,6 @@
 using ClashWorksModule.Core;
+using Microsoft.Extensions.Logging;
+using System.Text;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -147,5 +149,212 @@ public sealed class ClashWorksTests : IDisposable
         Assert.Equal(corruptJson, File.ReadAllText(historyFile));
     }
 
+    [Fact]
+    public void ReadsUtf8WithoutBomRussianNavisworksReportWithCreateStatus()
+    {
+        string report = Path.Combine(_directory, "utf8-nobom.html");
+        File.WriteAllText(report, """
+            <html>
+            <head>
+            <META http-equiv="Content-Type" content="text/html">
+            <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+            </head>
+            <body>
+            <table class="testSummaryTable"><tr><td class="testName">АР Стены/МЕР Воздуховоды</td></tr></table>
+            <table class="mainTable">
+             <tr class="headerRow"><td colspan="2" class="generalHeader">Наименование конфликта</td><td class="generalHeader">Статус</td>
+              <td class="item1Header">Идентификатор элемента</td><td class="item1Header">Путь</td>
+              <td class="item2Header">Идентификатор элемента</td><td class="item2Header">Путь</td></tr>
+             <tr class="contentRow"><td colspan="2" class="contentCell">Конфликт1</td><td class="contentCell">Создать</td>
+              <td class="элемент1Содержимое"><i>ID объекта</i>: 6698696</td><td class="элемент1Содержимое">Файл &gt; AR.nwc &gt; Стены</td>
+              <td class="элемент2Содержимое"><i>ID объекта</i>: 2732697</td><td class="элемент2Содержимое">Файл &gt; OV.nwc &gt; Воздуховоды</td></tr>
+            </table>
+            </body>
+            </html>
+            """, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var logger = new TestLogger();
+        ClashTest test = Assert.Single(ClashReportReader.Read(report, logger));
+        Assert.Equal("АР Стены/МЕР Воздуховоды", test.Name);
+        ClashIssue issue = Assert.Single(test.Issues);
+        Assert.Equal("Конфликт1", issue.Name);
+        Assert.Equal(ClashStatus.New, issue.Status);
+        Assert.Equal(new ClashElement(6698696, "AR"), issue.FirstElement);
+        Assert.Equal(new ClashElement(2732697, "OV"), issue.SecondElement);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public void PreservesUtf16BomOverConflictingMetaCharset()
+    {
+        string report = Path.Combine(_directory, "utf16.html");
+        File.WriteAllText(report, """
+            <html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"></head>
+            <body><table class="mainTable">
+             <tr class="headerRow"><td>Наименование конфликта</td><td>Статус</td><td>Идентификатор элемента</td></tr>
+             <tr><td>Конфликт1</td><td>Создать</td><td>ID объекта: 101</td></tr>
+            </table></body></html>
+            """, Encoding.Unicode);
+
+        ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(report)).Issues);
+        Assert.Equal("Конфликт1", issue.Name);
+        Assert.Equal(ClashStatus.New, issue.Status);
+        Assert.Equal(new ClashElement(101, null), issue.FirstElement);
+    }
+
+    [Fact]
+    public void PreservesUtf8BomOverConflictingMetaCharset()
+    {
+        string report = Path.Combine(_directory, "utf8-bom.html");
+        File.WriteAllText(report, """
+            <html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"></head>
+            <body><table class="mainTable">
+             <tr class="headerRow"><td>Наименование конфликта</td><td>Статус</td><td>Идентификатор элемента</td></tr>
+             <tr><td>Конфликт1</td><td>Создать</td><td>ID объекта: 101</td></tr>
+            </table></body></html>
+            """, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(report)).Issues);
+        Assert.Equal("Конфликт1", issue.Name);
+        Assert.Equal(ClashStatus.New, issue.Status);
+        Assert.Equal(new ClashElement(101, null), issue.FirstElement);
+    }
+
+    [Fact]
+    public void ReloadsWhenMetaDeclaresNonUtf8EncodingWithoutBom()
+    {
+        string report = Path.Combine(_directory, "latin1.html");
+        File.WriteAllText(report, """
+            <html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"></head>
+            <body><table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+             <tr><td>Café</td><td>New</td><td>Element ID: 101</td></tr>
+            </table></body></html>
+            """, Encoding.Latin1);
+
+        var logger = new TestLogger();
+        ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(report, logger)).Issues);
+        Assert.Equal("Café", issue.Name);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Information && entry.Message.Contains("encoding=iso-8859-1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LogsDiagnosticWarningWhenReportHasNoRecognizedClashes()
+    {
+        string noHeadersReport = Path.Combine(_directory, "unknown-headers.html");
+        File.WriteAllText(noHeadersReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Title</td><td>Owner</td></tr>
+             <tr><td>Clash 1</td><td>A</td></tr>
+            </table>
+            """);
+
+        var headerLogger = new TestLogger();
+        Assert.Empty(ClashReportReader.Read(noHeadersReport, headerLogger));
+        var headerWarning = Assert.Single(headerLogger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains(noHeadersReport, headerWarning.Message, StringComparison.Ordinal);
+        Assert.Contains("sampleHeaders=title | owner", headerWarning.Message, StringComparison.Ordinal);
+
+        string noIdsReport = Path.Combine(_directory, "no-ids.html");
+        File.WriteAllText(noIdsReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Item ID</td></tr>
+             <tr><td>Clash 1</td><td>GUID: abc-123</td></tr>
+            </table>
+            """);
+
+        var idLogger = new TestLogger();
+        Assert.Empty(ClashReportReader.Read(noIdsReport, idLogger));
+        var idWarning = Assert.Single(idLogger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("noRevitId=1", idWarning.Message, StringComparison.Ordinal);
+        Assert.Contains("sampleId=GUID: abc-123", idWarning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LogsWarningForMissingImagesAndUnknownStatuses()
+    {
+        string report = Path.Combine(_directory, "warnings.html");
+        File.WriteAllText(report, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td><td>Image</td></tr>
+             <tr><td>Clash 1</td><td>Deferred</td><td>Element ID: 101</td><td><img src="missing_files/cd000001.jpg"></td></tr>
+            </table>
+            """);
+
+        var logger = new TestLogger();
+        IReadOnlyList<ClashTest> tests = ClashReportReader.Read(report, logger);
+        Assert.Single(tests);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Information && entry.Message.Contains("issues=1", StringComparison.Ordinal));
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("missingImages=1", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("missing_files/cd000001.jpg", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("unknownStatuses=Deferred", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LogsColumnHeadersInsteadOfGroupBannerOnTwoRowHeaders()
+    {
+        string missingIdReport = Path.Combine(_directory, "two-row-missing-id.html");
+        File.WriteAllText(missingIdReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td class="item1HeaderGroup">Элемент 1</td><td class="item2HeaderGroup">Элемент 2</td></tr>
+             <tr class="headerRow"><td>Наименование конфликта</td><td>Статус</td><td>Путь</td></tr>
+             <tr><td>Конфликт1</td><td>Создать</td><td>Файл &gt; AR.nwc</td></tr>
+            </table>
+            """);
+
+        var missingIdLogger = new TestLogger();
+        Assert.Empty(ClashReportReader.Read(missingIdReport, missingIdLogger));
+        var missingIdWarning = Assert.Single(missingIdLogger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("noIdCols=1", missingIdWarning.Message, StringComparison.Ordinal);
+        Assert.Contains("sampleHeaders=наименование конфликта | статус | путь", missingIdWarning.Message, StringComparison.Ordinal);
+
+        string unknownHeadersReport = Path.Combine(_directory, "two-row-unknown.html");
+        File.WriteAllText(unknownHeadersReport, """
+            <table class="mainTable">
+             <tr class="headerRow"><td class="item1HeaderGroup">Элемент 1</td><td class="item2HeaderGroup">Элемент 2</td></tr>
+             <tr class="headerRow"><td>Заголовок 1</td><td>Заголовок 2</td><td>Заголовок 3</td><td>Заголовок 4</td></tr>
+             <tr><td>А</td><td>Б</td><td>В</td><td>Г</td></tr>
+            </table>
+            """);
+
+        var unknownLogger = new TestLogger();
+        Assert.Empty(ClashReportReader.Read(unknownHeadersReport, unknownLogger));
+        var unknownWarning = Assert.Single(unknownLogger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("sampleHeaders=заголовок 1 | заголовок 2 | заголовок 3 | заголовок 4", unknownWarning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DiscardedGroupRowDoesNotPolluteDiagnostics()
+    {
+        string report = Path.Combine(_directory, "group-diagnostics.html");
+        File.WriteAllText(report, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Image</td><td>Clash Name</td><td>Status</td><td class="item1Header">Item ID</td></tr>
+             <tr class="clashGroupRow"><td><img src="group_missing.jpg"></td><td class="clashGroupCell">Group 1</td><td>GroupCustom</td><td>Element ID: 100</td></tr>
+             <tr class="childRowLast"><td></td><td class="contentCell">Clash 1</td><td>Active</td><td class="item1Content">Element ID: 202</td></tr>
+            </table>
+            """);
+
+        var logger = new TestLogger();
+        ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(report, logger)).Issues);
+        Assert.Equal("Clash 1", issue.Name);
+        Assert.Equal("Group 1", issue.Group);
+        Assert.Equal(ClashStatus.Active, issue.Status);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private sealed class TestLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Entries.Add((logLevel, formatter(state, exception)));
+    }
 }
