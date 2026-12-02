@@ -117,6 +117,19 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void TouchesProjectWhenEitherElementIsLocal()
+    {
+        var local = new ClashElement(1, "Model");
+        var foreign = new ClashElement(2, "Other");
+        ClashIssue Issue(ClashElement? first, ClashElement? second) =>
+            new("Clash", "", ClashStatus.New, "", first, second, null);
+
+        Assert.True(Issue(foreign, local).TouchesProject("Model", "C:\\Model.rvt", null));
+        Assert.False(Issue(foreign, foreign).TouchesProject("Model", "C:\\Model.rvt", null));
+        Assert.False(Issue(null, null).TouchesProject("Model", "C:\\Model.rvt", null));
+    }
+
+    [Fact]
     public void SavesResolutionAcrossInstancesAndSeparatesSameNamedReports()
     {
         string directory = Path.Combine(_directory, "state");

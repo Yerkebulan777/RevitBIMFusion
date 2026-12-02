@@ -72,12 +72,17 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         }
         if (sectionBox is null)
         {
+            // A local element that is gone (often deleted as the fix) must not read as "another model".
+            if (issue.TouchesProject(modelName, modelPath, centralPath))
+            {
+                return "В активном проекте не найдены элементы коллизии с геометрией.";
+            }
             string[] sources = new[] { issue.FirstElement, issue.SecondElement }
-                .Select(item => item?.SourceModel ?? item?.RevitPath)
+                .Select(item => item?.RevitPath ?? item?.SourceModel)
                 .OfType<string>()
                 .Distinct()
                 .ToArray();
-            return elements.Count > 0 || sources.Length == 0
+            return sources.Length == 0
                 ? "В активном проекте не найдены элементы коллизии с геометрией."
                 : $"Коллизия {issue.Name} относится к другой модели: {string.Join(", ", sources)}. Откройте её.";
         }

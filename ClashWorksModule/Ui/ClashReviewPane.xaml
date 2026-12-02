@@ -32,6 +32,7 @@
                     <CheckBox x:Name="ShowUnknown" Margin="0,0,8,4" IsChecked="True" Content="Без статуса" Click="RefreshIssues" />
                 </WrapPanel>
             </Expander>
+            <TextBlock x:Name="IssueCount" Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap" />
         </StackPanel>
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"

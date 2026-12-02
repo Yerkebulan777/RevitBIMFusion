@@ -93,11 +93,13 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
                 }
             }
 
+            // Read the model identity before any field changes: it throws on a closed document.
+            var projectKey = ClashFocusHandler.GetProjectKey(document);
             _history = canSaveHistory ? history : null;
             _reportDocument = document;
-            _projectKey = ClashFocusHandler.GetProjectKey(document);
+            _projectKey = projectKey;
             Tests.ItemsSource = tests;
-            Tests.SelectedIndex = 0;
+            Tests.SelectedItem = tests.FirstOrDefault(test => test.Issues.Any(IsInProject)) ?? tests[0];
             int issueCount = tests.Sum(test => test.Issues.Count);
             int projectCount = tests.Sum(test => test.Issues.Count(IsInProject));
             string summary = $"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {issueCount}";
@@ -118,8 +120,12 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private void RefreshIssues(object? sender = null, RoutedEventArgs? args = null)
     {
         ClashIssue? selected = Issues.SelectedItem as ClashIssue;
-        Issues.ItemsSource = Tests.SelectedItem is ClashTest test ? test.Issues.Where(issue => IsInProject(issue) && IsStatusSelected(issue)).ToArray() : null;
+        ClashIssue[] project = Tests.SelectedItem is ClashTest test ? test.Issues.Where(IsInProject).ToArray() : [];
+        ClashIssue[] shown = project.Where(IsStatusSelected).ToArray();
+        Issues.ItemsSource = Tests.SelectedItem is null ? null : shown;
         Issues.SelectedItem = selected;
+        int open = project.Count(issue => issue.Status != ClashStatus.Resolved);
+        IssueCount.Text = Tests.SelectedItem is null ? "" : $"Нерешённых коллизий: {open} из {project.Length} · в списке: {shown.Length}";
         UpdateActions();
     }
 
