@@ -28,15 +28,15 @@ public sealed class StepRow : INotifyPropertyChanged
 
     public string DebugTip => Step switch
     {
-        _ when DimensionSettingsCatalog.GetStage(Step).JournalOnly => "Режим отладки этапа: писать подробный лог. Диагностические линии не рисуются",
-        DimStep.SmallRoom => "Записывать пары, передачу Id и причины удаления дублей. Снимок показывает результат отбора.",
-        _ => "Режим отладки этапа: рисовать диагностические линии и писать подробный лог независимо от видимости",
+        _ when DimensionSettingsCatalog.GetStage(Step).JournalOnly => "Режим отладки этапа: вести подробный журнал. Диагностические линии не рисуются",
+        DimStep.SmallRoom => "Записывать подобранные пары, перенос привязок и причины удаления повторяющихся линий. Снимок показывает результат отбора.",
+        _ => "Режим отладки этапа: рисовать диагностические линии и вести подробный журнал независимо от видимости",
     };
 
     public string ShownTip => Step switch
     {
         _ when DimensionSettingsCatalog.GetStage(Step).JournalOnly => "Недоступно: этап пишет только журнал, диагностические линии не рисуются",
-        DimStep.SmallRoom => "Показывать оставшиеся линии после пар, передачи Id и отбора дублей",
+        DimStep.SmallRoom => "Показывать оставшиеся линии после подбора пар, переноса привязок и удаления повторяющихся линий",
         DimStep.Dimensions => "Показывать оставшиеся линии после отбора граней и склейки",
         DimStep.Planning => "Показывать изменённые линии после подбора положения для текста",
         DimStep.Creation => "Показывать голубые рамки текста в фактических позициях после применения раскладки",
@@ -48,7 +48,7 @@ public sealed class StepRow : INotifyPropertyChanged
     public bool CanToggleExecution => DimensionSettingsCatalog.GetStage(Step).Optional;
 
     public string ExecutionTip => Step == DimStep.SmallRoom
-        ? "Отбирать дубли по граням. Пары, торцы и передача Id выполняются вместе с группой «Помещение»."
+        ? "Удалять повторяющиеся линии по общим граням. Подбор пар, соединение концов и перенос привязок входят в группу «Помещения»."
         : CanToggleExecution ? "Выполнять этап" : "Выполнение управляется группой этапов";
 
     public bool CanShow => _visibility.CanShow;

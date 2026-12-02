@@ -71,7 +71,7 @@ public static class DimensionCopyCoordinator
         source = null!;
         if (view is not ViewPlan plan)
         {
-            message = view is null ? "ActiveView: null." : $"ActiveView: {view.ViewType}";
+            message = "Откройте план этажа с размерами для копирования.";
             return false;
         }
 
@@ -84,7 +84,7 @@ public static class DimensionCopyCoordinator
 
         if (plan.GetPrimaryViewId() != ElementId.InvalidElementId)
         {
-            message = "Dependent view: source must be a primary floor plan.";
+            message = "Откройте основной план этажа. Копирование с зависимого вида недоступно.";
             return false;
         }
 

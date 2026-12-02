@@ -1,25 +1,11 @@
 <Window x:Class="AutoDimensionModule.Ui.DimensionCopyWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AUTODIM — копирование размеров на этажи" WindowStartupLocation="CenterScreen"
+        Title="Копирование размеров на этажи" WindowStartupLocation="CenterScreen"
         Width="720" Height="640" MinWidth="560" MinHeight="440" ResizeMode="CanResizeWithGrip"
-        FontFamily="Segoe UI" FontSize="12" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        Background="White">
+        Style="{DynamicResource PluginSurface}">
   <Window.Resources>
-    <SolidColorBrush x:Key="LineBrush" Color="#D6D6D6"/>
-    <SolidColorBrush x:Key="MutedBrush" Color="#6E6E6E"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#1F5FAD"/>
-    <SolidColorBrush x:Key="PanelBrush" Color="#F7F7F7"/>
-
-    <Style TargetType="Button">
-      <Setter Property="MinWidth" Value="96"/>
-      <Setter Property="Height" Value="28"/>
-      <Setter Property="Padding" Value="12,0"/>
-    </Style>
-    <Style x:Key="Caption" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-      <Setter Property="FontSize" Value="11"/>
-    </Style>
+    <ResourceDictionary Source="PluginStyles.xaml"/>
   </Window.Resources>
 
   <Grid Margin="16">
@@ -31,9 +17,9 @@
     </Grid.RowDefinitions>
 
     <StackPanel Grid.Row="0">
-      <TextBlock x:Name="SourceLabel" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="SourceLabel" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"/>
       <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"
-                 Text="Выберите целевые планы этажей. Размеры создаются новыми привязками по геометрии исходного вида: XY линии, состав, порядок и значения сегментов. Цепочка, у которой не найдена хотя бы одна привязка или грани неоднозначны, пропускается целиком. Существующие размеры не удаляются и не изменяются."/>
+                 Text="Выберите планы этажей. Размеры будут созданы по геометрии выбранных планов. Если привязку нельзя определить однозначно, вся цепочка будет пропущена. Существующие размеры сохранятся."/>
     </StackPanel>
 
     <Grid Grid.Row="1" Margin="0,12,0,8">
@@ -47,11 +33,11 @@
       </Grid.RowDefinitions>
       <TextBlock Text="Тип вида" VerticalAlignment="Center" Margin="0,0,8,0"
                  Foreground="{StaticResource MutedBrush}"/>
-      <ComboBox x:Name="ViewTypeBox" Grid.Column="1" Height="26"/>
-      <TextBlock Grid.Row="1" Text="Поиск" VerticalAlignment="Center" Margin="0,8,8,0"
+      <ComboBox x:Name="ViewTypeBox" Grid.Column="1"/>
+      <TextBlock Grid.Row="1" Text="Имя вида" VerticalAlignment="Center" Margin="0,8,8,0"
                  Foreground="{StaticResource MutedBrush}"/>
-      <TextBox x:Name="SearchBox" Grid.Row="1" Grid.Column="1" Height="26" Margin="0,8,0,0" VerticalContentAlignment="Center" Padding="6,0"
-               TextChanged="Search_TextChanged" ToolTip="Фильтр по имени вида"/>
+      <TextBox x:Name="SearchBox" Grid.Row="1" Grid.Column="1" Margin="0,8,0,0"
+               TextChanged="Search_TextChanged" ToolTip="Введите часть имени вида"/>
     </Grid>
 
     <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
@@ -87,9 +73,9 @@
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <TextBlock x:Name="CountText" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
-        <Button x:Name="ButtonApply" Grid.Column="1" Content="Далее" Click="Apply_Click"
-                FontWeight="SemiBold" BorderBrush="{StaticResource AccentBrush}"
-                ToolTip="Показать preflight и подтвердить создание"/>
+        <Button x:Name="ButtonApply" Grid.Column="1" Content="Копировать" Click="Apply_Click"
+                Style="{StaticResource PrimaryButton}"
+                ToolTip="Проверить выбранные виды и скопировать размеры"/>
         <Button Grid.Column="2" Content="Отмена" IsCancel="True" Margin="8,0,0,0"/>
       </Grid>
     </Border>

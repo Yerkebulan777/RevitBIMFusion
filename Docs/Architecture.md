@@ -32,9 +32,13 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 
 - **`DrawingExportModule`** — PDF/DWG/NWC/IFC/DATA. Алгоритм: [`Export.md`](Export.md).
 - **`WorkerBridge`** — TaskFile/ResultFile. AUTODIM зарегистрирован в хосте через `AutoDimensionWorkerCommand`: лента и batch используют общий координатор; batch откатывает каждый вид без сохранения RVT. Протокол и запуск — [WorkerBridge AUTODIM](BimPluginContract.md#autodim), [run-autodim](../.agents/skills/run-autodim/SKILL.md).
-- **`AutoDimensionModule`** — лента AUTODIM (**Run**, **Settings**, **Copy to Floors**). Средняя глубина по пробам для сдвига, Proportion и текста использует общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию, предел глубины, шаг и единицы. При сдвиге препятствия включают стены, сохранённые размеры вида и другие новые размерные линии; глубина кандидата измеряется заново в направлении его сдвига. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
-- **`ElementInfoModule`** — кнопка **COPY ID**: имя класса и Id выбранных элементов в буфер. Окно показывает число элементов и классы. Формат: [`ElementInfo.md`](ElementInfo.md).
+- **`AutoDimensionModule`** — меню **Размеры** (**Построить**, **Настройки**, **Копировать на этажи**). Средняя глубина по пробам для сдвига, Proportion и текста использует общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию, предел глубины, шаг и единицы. При сдвиге препятствия включают стены, сохранённые размеры вида и другие новые размерные линии; глубина кандидата измеряется заново в направлении его сдвига. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
+- **`ElementInfoModule`** — кнопка **Копировать ID**: имя класса и Id выбранных элементов в буфер. Окно показывает число элементов и классы. Формат: [`ElementInfo.md`](ElementInfo.md).
 - **`ClashWorksModule`** читает табличные HTML-отчёты Navisworks и хранит локальные отметки о решении коллизий. Панель вызывает переход к элементам в 3D через `ExternalEvent`. Модуль делит поиск и создание 3D-видов с экспортом NWC/VRPACK через `ViewHelper` ([`ClashWorks.md`](ClashWorks.md)).
+
+## Оформление окон надстройки
+
+`Ui/PluginStyles.xaml` задаёт фон, типографику и оформление стандартных элементов WPF. AutoDIM и ClashWorks включают словарь как связанный ресурс и подключают его на уровне каждого окна или панели. Системные диалоги оформляются Windows и Revit.
 
 ## Управление связями Worker
 

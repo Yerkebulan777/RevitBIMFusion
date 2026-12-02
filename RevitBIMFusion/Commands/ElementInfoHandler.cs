@@ -15,7 +15,7 @@ public sealed class ElementInfoHandler : IApplicationCommandHandler
         UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
         if (uidoc is null)
         {
-            message = "ActiveUIDocument: null.";
+            message = "Откройте проект Revit.";
             return Result.Failed;
         }
 
@@ -52,12 +52,12 @@ public sealed class ElementInfoHandler : IApplicationCommandHandler
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            message = ex.Message;
+            message = "Не удалось скопировать сведения об элементах в буфер обмена.";
             return Result.Failed;
         }
 
         message = "";
-        TaskDialog.Show("COPY ID", ElementInfoText.Summary(records));
+        TaskDialog.Show("Идентификаторы элементов", ElementInfoText.Summary(records));
         return Result.Succeeded;
     }
 }

@@ -23,27 +23,27 @@ public static class DimensionBatch
     {
         if (view.IsTemplate)
         {
-            return "View template.";
+            return "Откройте план этажа. Шаблон вида не подходит.";
         }
         if (view is not ViewPlan plan)
         {
-            return $"ActiveView: {view.ViewType}";
+            return "Откройте план этажа.";
         }
         if (plan.GenLevel is null)
         {
-            return "Level: null.";
+            return "Выберите план этажа, связанный с уровнем.";
         }
         if (plan.ViewType != ViewType.FloorPlan)
         {
-            return $"ActiveView: {plan.ViewType}.";
+            return "Выберите вид типа «План этажа».";
         }
         if (plan.Discipline != ViewDiscipline.Architectural)
         {
-            return $"Discipline: {plan.Discipline}.";
+            return "Установите дисциплину вида «Архитектура».";
         }
         Parameter orientation = plan.get_Parameter(BuiltInParameter.PLAN_VIEW_NORTH);
         return orientation is null || !orientation.HasValue || orientation.AsInteger() != 0
-            ? "Orientation: Требуется Project North." : null;
+            ? "Установите ориентацию вида «Условный север»." : null;
     }
 
     public static DimensionResult Run(UIDocument uidoc, string outputDirectory, bool replaceForeignDimensions, bool largestViewOnly = false)

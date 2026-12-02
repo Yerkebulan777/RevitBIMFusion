@@ -15,8 +15,8 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
     {
         if (!ActiveDocumentHelper.TryGetSavedActiveDocument(commandData.Application, out UIDocument uidoc, out string failureReason))
         {
-            message = $"{exportType} export skipped: {failureReason}.";
-            logger.LogWarning(message);
+            logger.LogWarning("{ExportType} export skipped: {Reason}", exportType, failureReason);
+            message = "Откройте и сохраните проект Revit перед экспортом.";
             return Result.Failed;
         }
 
@@ -40,12 +40,12 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
             string dialogBody = outcome.WarningMessage is null
                 ? outcome.OutputFiles ?? string.Empty
                 : $"{outcome.OutputFiles}\n\n{outcome.WarningMessage}";
-            _ = TaskDialog.Show($"Экспорт {exportType.ToString().ToUpperInvariant()}", dialogBody);
+            _ = TaskDialog.Show(exportType == ExportType.Data ? "Экспорт данных" : $"Экспорт {exportType.ToString().ToUpperInvariant()}", dialogBody);
             return (Result.Succeeded, string.Empty);
         }
 
         logger.LogWarning("{ExportType} export failed: {Message}", exportType, outcome.ErrorMessage);
-        return (Result.Failed, outcome.ErrorMessage ?? string.Empty);
+        return (Result.Failed, "Не удалось завершить экспорт. Подробности см. в журнале надстройки.");
     }
 }
 

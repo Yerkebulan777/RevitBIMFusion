@@ -35,7 +35,7 @@ public sealed class Application : ExternalApplication
             if (!isHeadless)
             {
                 _clashReviewPane = new ClashReviewPane(Application);
-                Application.RegisterDockablePane(ClashReviewPane.PaneId, "ClashWorks", _clashReviewPane);
+                Application.RegisterDockablePane(ClashReviewPane.PaneId, "Коллизии", _clashReviewPane);
             }
             RibbonPanelBuilder.Create(Application, showClashReview: !isHeadless);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;

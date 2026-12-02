@@ -14,18 +14,18 @@ internal static class RibbonPanelBuilder
             throw new ArgumentNullException(nameof(application));
         }
 
-        RibbonPanel panel = application.CreatePanel("Commands", "RevitBIMFusion");
+        RibbonPanel panel = application.CreatePanel("Команды", "RevitBIMFusion");
 
-        PulldownButton exportButton = panel.AddPullDownButton("Export", "EXPORT");
+        PulldownButton exportButton = panel.AddPullDownButton("Export", "Экспорт");
         _ = exportButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
 
         (Type Command, string Text, string ToolTip)[] exportFormats =
         [
-            (typeof(ExportPdfCommand), "PDF", "Export the active document's sheets to a merged PDF file."),
-            (typeof(ExportDwgCommand), "DWG", "Export the active document's sheets to DWG files."),
-            (typeof(ExportNwcCommand), "NWC", "Export the active document to a Navisworks NWC file."),
-            (typeof(ExportIfcCommand), "IFC", "Export the active document to an IFC file."),
-            (typeof(ExportDataCommand), "DATA", "Export shared parameters (FOP) and element data of the active document."),
+            (typeof(ExportPdfCommand), "PDF", "Объединить листы текущего проекта в один файл PDF."),
+            (typeof(ExportDwgCommand), "DWG", "Экспортировать листы текущего проекта в файлы DWG."),
+            (typeof(ExportNwcCommand), "NWC", "Экспортировать текущий проект в файл NWC для Navisworks."),
+            (typeof(ExportIfcCommand), "IFC", "Экспортировать текущий проект в файл IFC."),
+            (typeof(ExportDataCommand), "Данные", "Экспортировать общие параметры и данные элементов текущего проекта."),
         ];
 
         foreach ((Type command, string text, string toolTip) in exportFormats)
@@ -35,22 +35,22 @@ internal static class RibbonPanelBuilder
                 .SetToolTip(toolTip);
         }
 
-        PulldownButton dimButton = panel.AddPullDownButton("AutoDim", "AUTODIM");
+        PulldownButton dimButton = panel.AddPullDownButton("AutoDim", "Размеры");
         _ = dimButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
-        _ = dimButton.AddPushButton(typeof(AutoDimensionCommand), "Run")
-            .SetToolTip("Полный прогон: размеры и снимки линий каждого шага. Слои сначала скрыты.");
-        _ = dimButton.AddPushButton(typeof(AutoDimensionSettingsCommand), "Settings")
-            .SetToolTip("Порядок, включение шагов 03, 05–10 и пороги. Cross склеивает разрывы и поглощает вложенную. Применить: изменён алгоритм — Run заново; только видимость — сразу на виде.");
-        _ = dimButton.AddPushButton(typeof(AutoDimensionCopyCommand), "Copy to Floors")
-            .SetToolTip("Копировать размеры на этажи: новые размеры по геометрии исходного плана. Цепочки с неоднозначной привязкой пропускаются. Существующие размеры не изменяются.");
+        _ = dimButton.AddPushButton(typeof(AutoDimensionCommand), "Построить")
+            .SetToolTip("Построить размеры на активном плане этажа.");
+        _ = dimButton.AddPushButton(typeof(AutoDimensionSettingsCommand), "Настройки")
+            .SetToolTip("Настроить типы размеров, этапы построения и видимость диагностических линий.");
+        _ = dimButton.AddPushButton(typeof(AutoDimensionCopyCommand), "Копировать на этажи")
+            .SetToolTip("Копировать размеры с активного плана на планы других этажей.");
 
-        _ = panel.AddPushButton(typeof(ElementInfoCommand), "COPY ID")
+        _ = panel.AddPushButton(typeof(ElementInfoCommand), "Копировать\nID")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
-            .SetToolTip("Имя класса и Id выбранных элементов — в буфер. Пустое выделение — выбор на виде.");
+            .SetToolTip("Скопировать в буфер обмена классы и идентификаторы выбранных элементов.");
 
         if (showClashReview)
         {
-            _ = panel.AddPushButton(typeof(ClashReviewCommand), "ClashWorks")
+            _ = panel.AddPushButton(typeof(ClashReviewCommand), "Коллизии")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
                 .SetToolTip("Загрузить табличный HTML-отчёт Navisworks и просмотреть коллизии в Revit.");
         }

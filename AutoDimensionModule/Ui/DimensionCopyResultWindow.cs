@@ -1,10 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace AutoDimensionModule.Ui;
 
-/// <summary>Окно итогов копирования: простой чёрный текст, тип строки назван словом («пропуск», «ошибка»).</summary>
+/// <summary>Окно итогов копирования с причинами пропусков и ошибок.</summary>
 public sealed class DimensionCopyResultWindow : Window
 {
     public DimensionCopyResultWindow(string title, IEnumerable<string> lines)
@@ -15,9 +14,11 @@ public sealed class DimensionCopyResultWindow : Window
         Height = 420;
         MinWidth = 420;
         MinHeight = 240;
-        FontFamily = new FontFamily("Segoe UI");
-        FontSize = 15;
-        Background = Brushes.White;
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/AutoDimensionModule;component/Ui/PluginStyles.xaml", UriKind.Relative),
+        });
+        SetResourceReference(StyleProperty, "PluginSurface");
 
         var panel = new StackPanel { Margin = new Thickness(16) };
         foreach (string line in lines)
@@ -26,28 +27,36 @@ public sealed class DimensionCopyResultWindow : Window
             {
                 Text = line.Length == 0 ? " " : line,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = Brushes.Black,
             });
         }
 
         var ok = new Button
         {
-            Content = "OK",
-            Width = 96,
-            Height = 28,
-            Margin = new Thickness(16, 0, 16, 16),
+            Content = "Закрыть",
             HorizontalAlignment = HorizontalAlignment.Right,
             IsDefault = true,
             IsCancel = true,
         };
 
-        var root = new Grid();
+        ok.SetResourceReference(StyleProperty, "PrimaryButton");
+        var footer = new Border
+        {
+            Child = ok,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Margin = new Thickness(0, 12, 0, 0),
+            Padding = new Thickness(0, 12, 0, 0),
+        };
+        footer.SetResourceReference(BorderBrushProperty, "LineBrush");
+
+        var root = new Grid { Margin = new Thickness(16) };
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel };
-        Grid.SetRow(ok, 1);
+        scroll.SetResourceReference(BackgroundProperty, SystemColors.WindowBrushKey);
+        scroll.SetResourceReference(ForegroundProperty, SystemColors.WindowTextBrushKey);
+        Grid.SetRow(footer, 1);
         root.Children.Add(scroll);
-        root.Children.Add(ok);
+        root.Children.Add(footer);
         Content = root;
     }
 }

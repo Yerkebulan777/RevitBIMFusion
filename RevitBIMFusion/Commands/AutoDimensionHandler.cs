@@ -17,12 +17,12 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
 
         if (uidoc is null)
         {
-            message = "ActiveUIDocument: null.";
+            message = "Откройте проект Revit.";
             return Result.Failed;
         }
 
         View? view = uidoc.ActiveView;
-        string? validation = view is null ? "ActiveView: null." : DimensionBatch.GetViewValidationError(view);
+        string? validation = view is null ? "Откройте план этажа." : DimensionBatch.GetViewValidationError(view);
         if (validation is not null)
         {
             message = validation;
@@ -30,7 +30,7 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
         }
         if (view is ViewPlan viewPlan)
         {
-            message = "Floor Plan Discipline: Architectural, Orientation: Project North.";
+            message = string.Empty;
 
             LogManager.Initialize(uidoc.Document.Title, "DIM");
             DimensionResult result = PlanDimensionCoordinator.DimensionPlanView(viewPlan);
@@ -39,7 +39,7 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
             {
                 if (!result.IsComplete && !string.IsNullOrEmpty(result.Message))
                 {
-                    TaskDialog.Show("AUTODIM", result.Message);
+                    TaskDialog.Show("Построение размеров", result.Message);
                 }
 
                 return Result.Succeeded;
@@ -49,7 +49,7 @@ public sealed class AutoDimensionHandler : IApplicationCommandHandler
             return Result.Failed;
         }
 
-        message = $"ActiveView: {view?.ViewType}";
+        message = "Откройте план этажа.";
         return Result.Failed;
     }
 }

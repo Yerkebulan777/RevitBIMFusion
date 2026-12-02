@@ -29,13 +29,13 @@ public static class PlanDimensionCoordinator
 
         if (dimensionTypes.Count == 0)
         {
-            return ReportFailure("No linear dimension type found.");
+            return ReportFailure("В проекте нет типов линейных размеров.", "No linear dimension type found.");
         }
 
         DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(settingsSnapshotPath ?? DimensionAlgorithmSettings.FilePath);
         if (FindSavedTypes(dimensionTypes, algorithm) is not (DimensionType horizontalType, DimensionType verticalType))
         {
-            return ReportFailure("Choose dimension types: AUTODIM > Settings.");
+            return ReportFailure("Выберите типы размеров в меню «Размеры → Настройки».", "No saved linear dimension types selected.");
         }
 
         var run = new PlanViewRun(
@@ -56,7 +56,7 @@ public static class PlanDimensionCoordinator
         }
         catch (InvalidOperationException ex)
         {
-            return ReportFailure(ex.Message, ex);
+            return ReportFailure("Не удалось построить размеры. Подробности см. в журнале надстройки.", ex.Message, ex);
         }
         finally
         {
@@ -121,10 +121,10 @@ public static class PlanDimensionCoordinator
             : [];
         if (algorithm.PerimeterEnabled && perimeterLines.Count == 0)
         {
-            return ReportFailure("No outer perimeter found.");
+            return ReportFailure("Не удалось определить наружный контур здания.", "No outer perimeter found.");
         }
 
-        string failure = "Could not commit the dimension transaction.";
+        string failure = "Не удалось сохранить размеры. Изменения вида отменены.";
         LabelViewApplyResult textResult = LabelApply.SummarizeResults([], abortTransaction: false);
         int textContourLineCount = 0;
         int createdDimensions = 0;
@@ -139,7 +139,7 @@ public static class PlanDimensionCoordinator
         int foreign = algorithm.ReplaceExistingDimensions ? ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view) : 0;
         if (foreign > 0 && !(replaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
         {
-            return ReportFailure($"Cancelled: {foreign} linear dimensions on the view are not from AUTODIM.");
+            return ReportFailure("Построение отменено. Существующие размеры сохранены.", $"Replacement of {foreign} existing linear dimensions declined.");
         }
 
         if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
@@ -306,7 +306,7 @@ public static class PlanDimensionCoordinator
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
                     }))
                 {
-                    failure = "Could not commit stage lines.";
+                    failure = "Не удалось сохранить диагностические линии. Изменения вида отменены.";
                     return false;
                 }
 
@@ -480,19 +480,19 @@ public static class PlanDimensionCoordinator
 
     private static bool ConfirmForeignDimensionDeletion(int count)
     {
-        var dialog = new Autodesk.Revit.UI.TaskDialog("AUTODIM")
+        var dialog = new Autodesk.Revit.UI.TaskDialog("Замена размеров")
         {
-            MainInstruction = $"Удалить {count} линейных размеров, созданных не AUTODIM?",
-            MainContent = "Размеры вида (на зависимом виде — в его рамке), кроме заблокированных и по осям, будут заменены новыми. Отменить можно через Undo.",
+            MainInstruction = $"Заменить существующие линейные размеры ({count})?",
+            MainContent = "На зависимом виде замена затронет только размеры в его границах. Заблокированные размеры и размеры по осям сохранятся. Для отмены используйте команду Revit «Отменить».",
             CommonButtons = Autodesk.Revit.UI.TaskDialogCommonButtons.Yes | Autodesk.Revit.UI.TaskDialogCommonButtons.No,
             DefaultButton = Autodesk.Revit.UI.TaskDialogResult.No,
         };
         return dialog.Show() == Autodesk.Revit.UI.TaskDialogResult.Yes;
     }
 
-    private static DimensionResult ReportFailure(string message, Exception? exception = null)
+    private static DimensionResult ReportFailure(string message, string? detail = null, Exception? exception = null)
     {
-        _logger.LogError(exception, "{Reason}", message);
+        _logger.LogError(exception, "{Reason}", detail ?? message);
         return new DimensionResult(false, message);
     }
 

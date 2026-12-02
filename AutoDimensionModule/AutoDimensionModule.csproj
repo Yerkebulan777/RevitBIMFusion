@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <!-- WPF: окно Settings. -->
         <UseWPF>true</UseWPF>
     </PropertyGroup>
+
+    <ItemGroup>
+        <Page Include="..\Ui\PluginStyles.xaml" Link="Ui\PluginStyles.xaml" />
+    </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All"/>

@@ -1,44 +1,36 @@
 <Window x:Class="AutoDimensionModule.Ui.DimensionSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AUTODIM — настройки алгоритма" WindowStartupLocation="CenterScreen"
+        Title="Настройки автоматических размеров" WindowStartupLocation="CenterScreen"
         Width="1120" Height="880" MinWidth="980" MinHeight="640" ResizeMode="CanResizeWithGrip"
-        FontFamily="Segoe UI" FontSize="12" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        Background="White" KeyDown="Window_KeyDown">
+        Style="{DynamicResource PluginSurface}" KeyDown="Window_KeyDown">
   <Window.Resources>
-    <SolidColorBrush x:Key="LineBrush" Color="#D6D6D6"/>
-    <SolidColorBrush x:Key="MutedBrush" Color="#6E6E6E"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#1F5FAD"/>
-    <SolidColorBrush x:Key="ErrorBrush" Color="#C62828"/>
-    <SolidColorBrush x:Key="PanelBrush" Color="#F7F7F7"/>
-    <BooleanToVisibilityConverter x:Key="Visible"/>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="PluginStyles.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
 
-    <Style TargetType="Button">
-      <Setter Property="MinWidth" Value="88"/>
-      <Setter Property="Height" Value="28"/>
-      <Setter Property="Padding" Value="12,0"/>
-    </Style>
-    <Style x:Key="ResetButton" TargetType="Button">
-      <Setter Property="Width" Value="24"/>
-      <Setter Property="Height" Value="22"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="ToolTip" Value="Вернуть значение по умолчанию"/>
-    </Style>
-    <Style x:Key="Caption" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-      <Setter Property="FontSize" Value="11"/>
-    </Style>
+      <SolidColorBrush x:Key="ErrorBrush" Color="#C62828"/>
+      <BooleanToVisibilityConverter x:Key="Visible"/>
 
-    <CollectionViewSource x:Key="StepsView">
-      <CollectionViewSource.GroupDescriptions>
-        <PropertyGroupDescription PropertyName="Section"/>
-      </CollectionViewSource.GroupDescriptions>
-    </CollectionViewSource>
+      <Style x:Key="ResetButton" TargetType="Button">
+        <Setter Property="Width" Value="24"/>
+        <Setter Property="Height" Value="22"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="ToolTip" Value="Вернуть значение по умолчанию"/>
+      </Style>
+
+      <CollectionViewSource x:Key="StepsView">
+        <CollectionViewSource.GroupDescriptions>
+          <PropertyGroupDescription PropertyName="Section"/>
+        </CollectionViewSource.GroupDescriptions>
+      </CollectionViewSource>
+    </ResourceDictionary>
   </Window.Resources>
 
   <Grid Margin="16">
@@ -59,7 +51,7 @@
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <TextBlock Text="Этапы" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+      <TextBlock Text="Этапы" Style="{StaticResource Heading}" Margin="0,0,0,8"/>
       <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
           <ListBox x:Name="StepList" ItemsSource="{Binding Source={StaticResource StepsView}}"
                    SelectionChanged="StepList_SelectionChanged" BorderThickness="0"
@@ -126,11 +118,11 @@
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <TextBlock Text="Выполнение групп" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <TextBlock Text="Группы этапов" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <CheckBox x:Name="PerimeterVisibilityBox" Content="Периметр" Margin="4,0,0,8"
                       Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
                       ToolTip="Выполнять этапы периметра и граней."/>
-            <CheckBox x:Name="RoomVisibilityBox" Content="Помещение" Margin="4,0,0,8"
+            <CheckBox x:Name="RoomVisibilityBox" Content="Помещения" Margin="4,0,0,8"
                       Click="GroupVisibility_Click" ToolTipService.ShowOnDisabled="True"
                       ToolTip="Выполнять этапы помещений."/>
             <CheckBox x:Name="DimensionsVisibilityBox" Content="Размеры" Margin="4,0,0,0"
@@ -140,10 +132,10 @@
           <StackPanel Grid.Column="2">
             <TextBlock Text="Типы размеров" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <TextBlock Text="Горизонтальные" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-            <ComboBox x:Name="ComboHorizontal" Height="26" VerticalContentAlignment="Center"
+            <ComboBox x:Name="ComboHorizontal"
                       IsEnabled="False" ToolTip="Линейный тип горизонтальных цепочек"/>
             <TextBlock Text="Вертикальные" Style="{StaticResource Caption}" Margin="0,8,0,4"/>
-            <ComboBox x:Name="ComboVertical" Height="26" VerticalContentAlignment="Center"
+            <ComboBox x:Name="ComboVertical"
                       IsEnabled="False" ToolTip="Линейный тип вертикальных цепочек"/>
           </StackPanel>
         </Grid>
@@ -153,7 +145,7 @@
     <!-- Параметры -->
     <DockPanel Grid.Column="2">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-          <TextBlock x:Name="ParamTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="ParamTitle" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
 
       <!-- Описание выбранного этапа или параметра -->
@@ -173,7 +165,8 @@
                 ToolTip="Вернуть значения по умолчанию. Общие параметры изменятся во всех этапах."/>
       </DockPanel>
 
-      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+              Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
         <DockPanel>
           <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}"
                   BorderThickness="0,0,0,1" Padding="10,5">
@@ -188,7 +181,7 @@
               <TextBlock Text="Параметр" Style="{StaticResource Caption}"/>
               <TextBlock Grid.Column="1" Text="Значение" Style="{StaticResource Caption}"/>
               <TextBlock Grid.Column="3" Text="Шкала" Style="{StaticResource Caption}"
-                         ToolTip="Пять позиций. По умолчанию — в центре."/>
+                         ToolTip="Пять значений. Среднее соответствует настройке по умолчанию."/>
             </Grid>
           </Border>
           <TextBlock x:Name="EmptyText" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="10,10"
@@ -208,8 +201,7 @@
                       </Grid.ColumnDefinitions>
                       <TextBlock x:Name="RowLabel" Text="{Binding Label}" TextTrimming="CharacterEllipsis"
                                  VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding DetailedHint}"/>
-                      <TextBox x:Name="RowValue" Grid.Column="1" Height="24" VerticalContentAlignment="Center"
-                               HorizontalContentAlignment="Right" Padding="4,0"
+                      <TextBox x:Name="RowValue" Grid.Column="1" HorizontalContentAlignment="Right"
                                Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                                GotKeyboardFocus="Value_GotKeyboardFocus" ToolTip="{Binding RangeText}"/>
                       <TextBlock Grid.Column="2" Text="{Binding Unit}" Margin="6,0,0,0" VerticalAlignment="Center"
@@ -255,13 +247,13 @@
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Button Content="Сбросить всё" Click="ResetAll_Click"
-                ToolTip="Все параметры — по умолчанию"/>
+                ToolTip="Вернуть все параметры к значениям по умолчанию"/>
         <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center">
           <TextBlock x:Name="StatusText" Style="{StaticResource Caption}"/>
         </StackPanel>
         <Button x:Name="ButtonApply" Grid.Column="2" Content="Применить" Click="Apply_Click"
-                FontWeight="SemiBold" BorderBrush="{StaticResource AccentBrush}"
-                ToolTip="Сохранить и закрыть (Ctrl+S). Запуск — через Run."/>
+                Style="{StaticResource PrimaryButton}"
+                ToolTip="Сохранить настройки и закрыть окно (Ctrl+S). Для построения размеров выберите «Размеры → Построить»."/>
         <Button Grid.Column="3" Content="Отмена" IsCancel="True" Margin="8,0,0,0"/>
       </Grid>
     </Border>

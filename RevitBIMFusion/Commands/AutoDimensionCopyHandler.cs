@@ -21,7 +21,7 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
         UIDocument? uidoc = ActiveDocumentHelper.GetActiveDocumentOrNull(commandData.Application);
         if (uidoc is null)
         {
-            message = "ActiveUIDocument: null.";
+            message = "Откройте проект Revit.";
             return Result.Failed;
         }
 
@@ -33,7 +33,7 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
         List<DimensionCopyTargetRow> targets = DimensionCopyCoordinator.CollectTargets(source);
         if (targets.Count == 0)
         {
-            message = "Нет подходящих целевых планов: нужны основные архитектурные планы других уровней в Project North.";
+            message = "Нет подходящих видов. Нужны основные архитектурные планы других этажей с ориентацией «Условный север».";
             return Result.Failed;
         }
 
@@ -76,7 +76,7 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
 
     private static void ShowReport(ExternalCommandData commandData, IEnumerable<string> lines)
     {
-        var window = new DimensionCopyResultWindow("AUTODIM — копирование размеров", lines);
+        var window = new DimensionCopyResultWindow("Результат копирования размеров", lines);
         _ = new WindowInteropHelper(window) { Owner = commandData.Application.MainWindowHandle };
         _ = window.ShowDialog();
     }

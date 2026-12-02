@@ -23,7 +23,7 @@ public partial class DimensionCopyWindow : Window
         _view = CollectionViewSource.GetDefaultView(_rows);
         _view.Filter = Matches;
         RowList.ItemsSource = _view;
-        ViewTypeBox.Items.Add("Выбери тип этажа");
+        ViewTypeBox.Items.Add("Все типы видов");
         foreach (string typeName in _rows.Select(static row => row.ViewTypeName).Distinct().OrderBy(static name => name, StringComparer.CurrentCulture))
         {
             ViewTypeBox.Items.Add(typeName);
@@ -68,7 +68,7 @@ public partial class DimensionCopyWindow : Window
         SelectedIds = [.. _rows.Where(static row => row.Selected).Select(static row => row.Id)];
         if (SelectedIds.Count == 0)
         {
-            MessageBox.Show(this, "Не выбран ни один целевой вид.", "AUTODIM", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "Выберите хотя бы один вид.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 

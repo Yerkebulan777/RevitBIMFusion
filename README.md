@@ -6,6 +6,6 @@ Build for Revit 2023 with `dotnet build -c Debug.R23`. Each Revit year has its o
 
 F5 and the MSI both install the add-in to `%APPDATA%\Autodesk\Revit\Addins\<year>\`, one package per Revit year. Uninstall removes those files and any legacy `%ProgramData%` `.addin`. Cleaning the host project also removes its add-in copy.
 
-AutoDIM settings are stored in `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`, outside the add-in folder. Edit them in AUTODIM → Settings. See [AutoDimension settings](Docs/AutoDimension.md#настройки-алгоритма-settings).
+AutoDIM settings are stored in `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`, outside the add-in folder. Edit them under **Размеры → Настройки**. See [AutoDimension settings](Docs/AutoDimension.md#настройки-алгоритма-settings).
 
 [Architecture](Docs/Architecture.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Contract](Docs/BimPluginContract.md) · [Export](Docs/Export.md) · [AutoDimension](Docs/AutoDimension.md) · [Style](STYLEGUIDE.md) · [License](LICENSE.txt)

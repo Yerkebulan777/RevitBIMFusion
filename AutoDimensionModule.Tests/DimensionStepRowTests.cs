@@ -80,11 +80,11 @@ public sealed class DimensionStepRowTests
         Assert.False(row.Shown);
         row.Shown = true;
         Assert.True(row.Shown);
-        Assert.Contains("передачу Id", row.DebugTip);
+        Assert.Contains("перенос привязок", row.DebugTip);
         Assert.Contains("оставшиеся линии", row.ShownTip);
         Assert.Contains("причины удаления", row.DebugTip);
         Assert.Contains("При равном приоритете обе линии остаются", row.Description);
-        Assert.Contains("Отбор работает без отладки", row.Description);
+        Assert.Contains("Удаление повторов работает при выключенной отладке", row.Description);
         row.DebugEnabled = false;
         Assert.False(row.Shown);
         Assert.False(row.CanShow);
