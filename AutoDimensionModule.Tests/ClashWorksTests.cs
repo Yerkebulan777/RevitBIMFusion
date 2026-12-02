@@ -129,6 +129,25 @@ public sealed class ClashWorksTests : IDisposable
         Assert.False(Issue(null, null).TouchesProject("Model", "C:\\Model.rvt", null));
     }
 
+    [Fact]
+    public void FindsTheLinkFileOfTheElementOutsideTheActiveProject()
+    {
+        var local = new ClashElement(1, "Model");
+        var firstLink = new ClashElement(2, "LinkA");
+        var secondLink = new ClashElement(3, "LinkB");
+        var unrecognized = new ClashElement(4, null, HasUnrecognizedPath: true);
+        ClashIssue Issue(ClashElement? first, ClashElement? second) =>
+            new("Clash", "", ClashStatus.New, "", first, second, null);
+        string Find(ClashIssue issue) => issue.FindLinkFile("Model", "C:\\Model.rvt", null);
+
+        Assert.Equal("LinkA", Find(Issue(local, firstLink)));
+        Assert.Equal("LinkA", Find(Issue(firstLink, local)));
+        Assert.Equal("LinkA", Find(Issue(firstLink, secondLink)));
+        Assert.Equal("", Find(Issue(local, local)));
+        Assert.Equal("", Find(Issue(local, unrecognized)));
+        Assert.Equal("", Find(Issue(null, null)));
+    }
+
     [Theory]
     [InlineData("Status", "Active", "Resolved")]
     [InlineData("Статус", "Активн.", "Исправлено")]

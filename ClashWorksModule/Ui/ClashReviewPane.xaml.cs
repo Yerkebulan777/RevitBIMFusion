@@ -8,6 +8,7 @@ using Microsoft.Win32;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using ViewActivatedEventArgs = Autodesk.Revit.UI.Events.ViewActivatedEventArgs;
 
 namespace ClashWorksModule.Ui;
@@ -98,6 +99,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
                 _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", dialog.FileName, _projectKey.Value.ModelName);
                 summary += $"\nВ отчёте нет коллизий модели {_projectKey.Value.ModelName}. Откройте модель из отчёта и загрузите его снова.";
             }
+            else
+            {
+                summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D.";
+            }
             SetStatus(summary);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -136,7 +141,6 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private void UpdateActions(object? sender = null, SelectionChangedEventArgs? args = null)
     {
         ClashIssue? issue = Issues.SelectedItem as ClashIssue;
-        FocusButton.IsEnabled = issue is not null;
         ResolveButton.IsEnabled = _reportPath is not null && issue is { HasStatusCell: true } && issue.Status != ClashStatus.Resolved;
     }
 
@@ -160,6 +164,18 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             _logger.LogWarning("Clash {Clash}: focus request was not accepted ({Status})", issue.Name, status);
             SetStatus("Revit занят. Повторите переход к коллизии.");
         }
+    }
+
+    // The grid is the only way to open a clash, so Enter must work for keyboard and screen-reader users.
+    private void FocusIssueOnEnter(object sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Return)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        FocusIssue(sender, args);
     }
 
     private void ResolveIssue(object sender, RoutedEventArgs args)

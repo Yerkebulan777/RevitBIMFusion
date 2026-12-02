@@ -38,7 +38,7 @@
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Single"
                   MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel"
-                  SelectionChanged="UpdateActions" AutomationProperties.Name="Коллизии"
+                  SelectionChanged="UpdateActions" PreviewKeyDown="FocusIssueOnEnter" AutomationProperties.Name="Коллизии"
                   GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
             <DataGrid.Resources>
@@ -81,7 +81,6 @@
         </DockPanel>
 
         <WrapPanel Grid.Row="4" Margin="0,8,0,0">
-            <Button x:Name="FocusButton" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Click="FocusIssue" Content="Показать в 3D" />
             <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" Content="Отметить решённой" />
         </WrapPanel>
 
