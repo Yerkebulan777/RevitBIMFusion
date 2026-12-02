@@ -47,7 +47,8 @@ public static class ViewHelper
     /// Fits a box into the open orthographic view. Unlike UIView.ZoomToFit it does not depend on
     /// the view's cached extents, which lag behind a section box changed in the same call.
     /// </summary>
-    public static void ZoomToBox(UIDocument uiDocument, View view, BoundingBoxXYZ box)
+    /// <returns><see langword="false"/> when the view has no open window and nothing was zoomed.</returns>
+    public static bool ZoomToBox(UIDocument uiDocument, View view, BoundingBoxXYZ box)
     {
         IList<UIView> openViews = uiDocument.GetOpenUIViews();
         try
@@ -55,7 +56,7 @@ public static class ViewHelper
             UIView? window = openViews.FirstOrDefault(openView => openView.ViewId == view.Id);
             if (window is null)
             {
-                return;
+                return false;
             }
 
             using Transform transform = box.Transform;
@@ -83,6 +84,7 @@ public static class ViewHelper
             window.ZoomAndCenterRectangle(
                 center + view.RightDirection * minRight + view.UpDirection * minUp,
                 center + view.RightDirection * maxRight + view.UpDirection * maxUp);
+            return true;
         }
         finally
         {

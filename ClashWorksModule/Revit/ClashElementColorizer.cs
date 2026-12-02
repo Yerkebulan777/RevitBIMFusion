@@ -12,7 +12,7 @@ internal sealed class ClashElementColorizer
     internal readonly record struct ColorizeResult(ElementId ViewId, ElementId[] LocalIds, bool LocalApplied, bool LinkedColorFailed);
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashElementColorizer>();
-    private const int SurroundingTransparency = 70;
+    private const int SurroundingTransparency = 50;
     // Transparency 0 means "not overridden" and would let the category transparency through; 1% looks opaque.
     private const int ClashElementTransparency = 1;
     private readonly Dictionary<Document, (ElementId ViewId, ElementId[] LocalIds)> _previousLocalOverrides = [];

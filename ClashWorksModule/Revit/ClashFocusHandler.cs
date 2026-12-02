@@ -64,6 +64,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         var localElements = new List<Element>();
         var linkedElements = new List<Element>();
         var skipped = new List<string>();
+        var missingLinks = new List<string>();
         List<LoadedLink>? loadedLinks = null;
         AddElement(issue.FirstElement, itemNumber: 1);
         AddElement(issue.SecondElement, itemNumber: 2);
@@ -79,7 +80,8 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             // A local element that is gone (often deleted as the fix) must not read as "another model".
             if (issue.TouchesProject(modelName, modelPath, centralPath))
             {
-                return "В активном проекте не найдены элементы коллизии с геометрией.";
+                string noGeometry = "В активном проекте не найдены элементы коллизии с геометрией.";
+                return missingLinks.Count == 0 ? noGeometry : $"{noGeometry} Загрузите связь: {string.Join(", ", missingLinks)}.";
             }
             string[] sources = new[] { issue.FirstElement, issue.SecondElement }
                 .Select(item => item?.RevitPath ?? item?.SourceModel)
@@ -88,7 +90,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 .ToArray();
             return sources.Length == 0
                 ? "В активном проекте не найдены элементы коллизии с геометрией."
-                : $"Коллизия {issue.Name} относится к другой модели: {string.Join(", ", sources)}. Откройте её.";
+                : $"Коллизия {issue.Name} относится к другой модели: {string.Join(", ", sources)}. Откройте её или загрузите как связь.";
         }
 
         (View3D view, ClashElementColorizer.ColorizeResult colorResult) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
@@ -106,13 +108,19 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         });
         _colorizer.CommitApplied(document, colorResult);
 
-        if (uiDocument.ActiveView.Id != view.Id)
+        // Zoom only after the view window is current and repainted; a zoom issued while it is still opening is lost.
+        if (!ViewHelper.ActivateAndRefresh(uiDocument, view, _logger))
         {
-            uiDocument.ActiveView = view;
+            return "Не удалось открыть вид коллизии. Подробности см. в журнале надстройки.";
         }
         ElementId[] ids = localElements.Select(element => element.Id).ToArray();
         uiDocument.Selection.SetElementIds(ids);
-        ViewHelper.ZoomToBox(uiDocument, view, sectionBox);
+        bool zoomed = ViewHelper.ZoomToBox(uiDocument, view, sectionBox);
+        if (!zoomed)
+        {
+            _logger.LogWarning("Clash {Clash}: no open window for view {View}, zoom skipped", issue.Name, view.Name);
+        }
+        uiDocument.RefreshActiveView();
 
         string summary = linkedElements.Count > 0
             ? $"{issue.Name} · локальных: {ids.Length}, из связи: {linkedElements.Count}"
@@ -120,6 +128,14 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         if (colorResult.LinkedColorFailed)
         {
             summary += " · не удалось окрасить элемент связи (проверьте шаблон фильтров вида)";
+        }
+        if (!zoomed)
+        {
+            summary += " · вид не удалось вписать, повторите";
+        }
+        if (missingLinks.Count > 0)
+        {
+            return $"{summary} · элемент из связи недоступен, загрузите связь: {string.Join(", ", missingLinks)}";
         }
         return skipped.Count == 0 ? summary : summary + " · часть коллизии недоступна в активной модели";
 
@@ -150,12 +166,15 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             }
 
             loadedLinks ??= GetLoadedLinks(document);
+            bool linkLoaded = false;
             foreach (LoadedLink link in loadedLinks)
             {
                 if (!item.MatchesProject(link.ModelName, link.ModelPath, link.CentralPath))
                 {
                     continue;
                 }
+
+                linkLoaded = true;
 
                 Element? linked = id.ToElement<Element>(link.Document);
                 if (linked is not null and not RevitLinkInstance and not ElementType)
@@ -170,6 +189,11 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
 
             string source = item.RevitPath ?? item.SourceModel ?? "unrecognized model";
             skipped.Add($"item {itemNumber} ID {item.Id} is from {source}");
+            // A loaded link that lacks the element is a deleted element, not a missing link.
+            if (!linkLoaded && (item.RevitPath is not null || item.SourceModel is not null) && !missingLinks.Contains(source))
+            {
+                missingLinks.Add(source);
+            }
         }
     }
 
