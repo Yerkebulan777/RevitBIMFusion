@@ -107,7 +107,7 @@ internal static class ClashReportReader
                 groupComment = comment;
                 if (name.Length > 0 && (first is not null || second is not null))
                 {
-                    groupWithoutChildren = CreateIssue(name, "", comment, first, second);
+                    groupWithoutChildren = CreateIssue("");
                 }
                 continue;
             }
@@ -131,14 +131,14 @@ internal static class ClashReportReader
                 }
             }
 
-            issues.Add(CreateIssue(name, group, comment, first, second));
+            issues.Add(CreateIssue(group));
 
-            ClashIssue CreateIssue(string issueName, string issueGroup, string issueComment, ClashElement? item1, ClashElement? item2)
+            ClashIssue CreateIssue(string issueGroup)
             {
                 string source = row.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
                 string? imagePath = ReadImagePath(reportDirectory, source);
                 ClashStatus status = ReadStatus(GetCellText(cells, statusColumn));
-                return new ClashIssue(issueName, issueGroup, status, issueComment, item1, item2, imagePath);
+                return new ClashIssue(name, issueGroup, status, comment, first, second, imagePath);
             }
         }
 
@@ -160,23 +160,25 @@ internal static class ClashReportReader
                 continue;
             }
 
-            if (cells[index].HasClass("item1Header"))
+            HtmlNode cell = cells[index];
+            int item;
+            if (cell.HasClass("item1Header"))
             {
-                if (columns[0] < 0)
-                {
-                    columns[0] = index;
-                }
+                item = 0;
             }
-            else if (cells[index].HasClass("item2Header"))
+            else if (cell.HasClass("item2Header"))
             {
-                if (columns[1] < 0)
-                {
-                    columns[1] = index;
-                }
+                item = 1;
             }
             else
             {
                 unlabelled.Enqueue(index);
+                continue;
+            }
+
+            if (columns[item] < 0)
+            {
+                columns[item] = index;
             }
         }
 
