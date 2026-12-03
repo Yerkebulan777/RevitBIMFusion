@@ -133,7 +133,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             SetStatus(summary);
 
             // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
-            ClashElement[] linkElements = ClashIssue.FindLinkElements(tests.SelectMany(test => test.Issues),
+            ClashElement[][] linkElements = ClashIssue.FindLinkElements(tests.SelectMany(test => test.Issues),
                 projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
             if (linkElements.Length > 0 && _focusHandler.Request is null && _linkSearch is null)
             {

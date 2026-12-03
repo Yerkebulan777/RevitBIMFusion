@@ -22,7 +22,8 @@ internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewReq
 internal sealed record ClashOpeningTaskRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
 
 /// <summary>Loads or adds, after import, the links the report's clashes need, so the first zoom does not wait for them.</summary>
-internal sealed record ClashLoadLinksRequest(Document Document, ClashElement[] Elements, string ReportPath, string Summary) : ClashViewRequest(Document);
+/// <remarks>Each group is one link model's report elements; a found file is added when it holds any of them.</remarks>
+internal sealed record ClashLoadLinksRequest(Document Document, ClashElement[][] Links, string ReportPath, string Summary) : ClashViewRequest(Document);
 
 internal sealed class ClashFocusHandler(
     Action<string> reportStatus,
@@ -138,19 +139,20 @@ internal sealed class ClashFocusHandler(
             return;
         }
 
-        var checks = request.Elements
-            .Select(item => (Item: item, Check: LinkHelper.EnsureLinkLoaded(document, item.RevitPath, item.SourceModel, _logger, "report import")))
+        var checks = request.Links
+            .Select(group => (Item: group[0], Group: group, Check: LinkHelper.EnsureLinkLoaded(document, group[0].RevitPath, group[0].SourceModel, _logger, "report import")))
             .ToArray();
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
         string summary = loaded > 0 ? $"{request.Summary}\nСвязи отчёта загружены: {loaded}" : request.Summary;
-        ClashElement[] notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).Select(pair => pair.Item).ToArray();
+        var notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).ToArray();
         if (notInProject.Length > 0 && request.LinkFiles is null)
         {
             var (_, modelPath, centralPath) = GetProjectKey(document);
             List<LoadedLink> links = GetLoadedLinks(document);
             try
             {
-                searchLinks(request with { Summary = summary }, notInProject, GetAnchorPaths(request.ReportPath, modelPath, centralPath, links));
+                searchLinks(request with { Summary = summary }, notInProject.Select(pair => pair.Item).ToArray(),
+                    GetAnchorPaths(request.ReportPath, modelPath, centralPath, links));
             }
             finally
             {
@@ -162,10 +164,11 @@ internal sealed class ClashFocusHandler(
 
         var reasons = new Dictionary<ClashElement, string>();
         int added = 0;
-        foreach (ClashElement item in notInProject)
+        foreach (var (item, group, _) in notInProject)
         {
             string[] candidates = request.LinkFiles!.TryGetValue(item, out string[]? files) ? files : [];
-            if (candidates.Length == 1 && TryAddLink(document, candidates[0], item))
+            // Any report element proves the file is the right model: one deleted element must not reject the whole link.
+            if (candidates.Length == 1 && TryAddLink(document, candidates[0], group.Select(element => element.Id).ToArray()))
             {
                 added++;
                 continue;
@@ -173,7 +176,7 @@ internal sealed class ClashFocusHandler(
             reasons[item] = candidates.Length switch
             {
                 0 => $"{Source(item)} (файл не найден в папках отчёта и проекта)",
-                1 => $"{Source(item)} (не удалось подключить {candidates[0]} — проверьте общие координаты моделей и наличие элемента {item.Id})",
+                1 => $"{Source(item)} (не удалось подключить {candidates[0]} — в модели нет ни одного из {group.Length} элементов отчёта или не совпадают общие координаты)",
                 _ => $"{Source(item)} (найдено несколько файлов, подключите нужный вручную: {string.Join(", ", candidates)})",
             };
         }
@@ -262,7 +265,7 @@ internal sealed class ClashFocusHandler(
                 {
                     return $"Найдено несколько файлов связи {Source(missing)}. Подключите нужный файл в Revit:\n{string.Join("\n", candidates)}";
                 }
-                if (!TryAddLink(document, candidates[0], missing))
+                if (!TryAddLink(document, candidates[0], [missing.Id]))
                 {
                     return $"Не удалось подключить связь {candidates[0]}. Проверьте общие координаты моделей и наличие элемента {missing.Id}.";
                 }
@@ -805,7 +808,8 @@ internal sealed class ClashFocusHandler(
 
     private static string Source(ClashElement item) => item.RevitPath ?? item.SourceModel ?? "unrecognized model";
 
-    private static bool TryAddLink(Document document, string path, ClashElement item)
+    // The link is kept only if it holds at least one of the report's element IDs, so a same-named wrong model is rolled back.
+    private static bool TryAddLink(Document document, string path, IReadOnlyCollection<long> ids)
     {
         try
         {
@@ -820,16 +824,16 @@ internal sealed class ClashFocusHandler(
                 }
 
                 using RevitLinkInstance instance = RevitLinkInstance.Create(document, result.ElementId, ImportPlacement.Shared);
-                if (instance.GetLinkDocument() is not { } linkedDocument || !ElementIdHelper.TryCreate(item.Id, out ElementId id)
-                    || id.ToElement<Element>(linkedDocument) is null or ElementType or RevitLinkInstance)
+                if (instance.GetLinkDocument() is not { } linkedDocument || !ids.Any(raw => ElementIdHelper.TryCreate(raw, out ElementId id)
+                    && id.ToElement<Element>(linkedDocument) is not (null or ElementType or RevitLinkInstance)))
                 {
-                    throw new InvalidOperationException($"Revit link does not contain model element {item.Id}");
+                    throw new InvalidOperationException($"Revit link contains none of {ids.Count} model element(s): {string.Join(", ", ids.Take(10))}");
                 }
             }, rollbackOnError: true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogWarning(ex, "Could not add clash link {Path} for element {Id}", path, item.Id);
+            _logger.LogWarning(ex, "Could not add clash link {Path} for {Count} element(s)", path, ids.Count);
             return false;
         }
     }

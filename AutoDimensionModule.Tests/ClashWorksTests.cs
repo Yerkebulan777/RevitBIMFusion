@@ -180,7 +180,7 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
-    public void FindLinkElementsReturnsOneElementPerLinkOfTheProjectsClashes()
+    public void FindLinkElementsGroupsEveryReportElementByLinkOfTheProjectsClashes()
     {
         var local = new ClashElement(1, "Model");
         ClashIssue Issue(ClashElement? first, ClashElement? second) =>
@@ -189,14 +189,15 @@ public sealed class ClashWorksTests : IDisposable
         [
             Issue(local, new ClashElement(2, null, @"Z:\proj\AR.rvt")),
             Issue(new ClashElement(3, null, @"z:\PROJ\ar.RVT"), local),
+            Issue(local, new ClashElement(2, null, @"Z:\proj\AR.rvt")),
             Issue(local, new ClashElement(4, "KR")),
             Issue(local, new ClashElement(5, null)),
             Issue(new ClashElement(6, "OV"), new ClashElement(7, "VK")),
         ];
 
-        ClashElement[] links = ClashIssue.FindLinkElements(issues, "Model", "C:\\Model.rvt", null);
+        ClashElement[][] links = ClashIssue.FindLinkElements(issues, "Model", "C:\\Model.rvt", null);
 
-        Assert.Equal([2L, 4L], links.Select(item => item.Id));
+        Assert.Equal([[2L, 3L], [4L]], links.Select(group => group.Select(item => item.Id).ToArray()));
     }
 
     [Theory]
