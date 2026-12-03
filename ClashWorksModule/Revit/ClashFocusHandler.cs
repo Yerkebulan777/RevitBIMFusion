@@ -414,11 +414,21 @@ internal sealed class ClashFocusHandler(
                 matchedLinkInstances.Add(link.Instance);
 
                 Element? linked = id.ToElement<Element>(link.Document);
+                int found = candidates.Count;
                 if (linked is not null and not RevitLinkInstance and not ElementType)
                 {
                     candidates.Add(new LinkedClashElement(link.Instance, linked, link.Transform));
                 }
-                else
+                else if (linked is FamilySymbol)
+                {
+                    // Navisworks may export the family type's ID: every placed instance is a candidate, PickClosestCandidate keeps the one nearest the local element.
+                    // shortcut: two instances touching the same local element are a tie (first wins), add a solid-intersection check if that shows up.
+                    using var typeFilter = new FamilyInstanceFilter(link.Document, id);
+                    using var collector = new FilteredElementCollector(link.Document);
+                    candidates.AddRange(collector.WherePasses(typeFilter).Select(instance => new LinkedClashElement(link.Instance, instance, link.Transform)));
+                }
+
+                if (candidates.Count == found)
                 {
                     misses.Add($"{link.ModelPath} -> {linked?.GetType().Name ?? "nothing"}");
                 }
@@ -630,9 +640,15 @@ internal sealed class ClashFocusHandler(
             return;
         }
 
-        using var idFilter = new ElementIdSetFilter(elements.Select(element => element.Id).ToList());
-        using var collector = new FilteredElementCollector(document, view.Id);
-        HashSet<ElementId> drawn = [.. collector.WherePasses(idFilter).ToElementIds()];
+        // Revit 2019 has no ElementIdSetFilter, so the view collector is narrowed by the elements' categories instead.
+        List<ElementId> categoryIds = elements.Select(element => element.Category?.Id).OfType<ElementId>().Distinct().ToList();
+        HashSet<ElementId> drawn = [];
+        if (categoryIds.Count > 0)
+        {
+            using var categoryFilter = new ElementMulticategoryFilter(categoryIds);
+            using var collector = new FilteredElementCollector(document, view.Id);
+            drawn = [.. collector.WherePasses(categoryFilter).ToElementIds()];
+        }
         ElementId phaseId = view.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId() ?? ElementId.InvalidElementId;
         foreach (Element element in elements.Where(element => !drawn.Contains(element.Id)))
         {
