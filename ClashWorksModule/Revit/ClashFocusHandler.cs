@@ -149,7 +149,7 @@ internal sealed class ClashFocusHandler(
             CollectElements();
             // Each missing link is checked against Manage Links and the disk; listed but unloaded links are loaded here.
             Dictionary<string, LinkFileCheck> linkChecks = missingLinks.ToDictionary(
-                Source, item => LinkHelper.EnsureLinkLoaded(document, item.RevitPath, item.SourceModel, _logger));
+                Source, item => LinkHelper.EnsureLinkLoaded(document, item.RevitPath, item.SourceModel, _logger, issue.Name));
             int autoLoaded = linkChecks.Values.Count(check => check.Status == LinkFileStatus.LoadedNow);
             string? addedLinkPath = null;
             if (focusRequest is not null && localElements.Count > 0 && missingLinks.Count == 1
@@ -286,7 +286,7 @@ internal sealed class ClashFocusHandler(
                         _logger.LogWarning(ex, "Could not hide the section box outline on view {ViewName}", target.Name);
                     }
 
-                    ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(document, target, localElements, visibleLinks, linkedElementList);
+                    ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(issue.Name, document, target, localElements, visibleLinks, linkedElementList);
                     ClashElementColorizer.Apply(document, target, localElements);
                     return (target, ensuredVisibility);
                 });
@@ -606,12 +606,20 @@ internal sealed class ClashFocusHandler(
 
     private static void LogZone(string clash, ClashFocusMode mode, Box3D first, Box3D? second, Box3D? intersection, Box3D focus)
     {
-        if (mode == ClashFocusMode.ClashZone)
+        if (mode != ClashFocusMode.ClashZone)
         {
-            // Without a solid intersection the zone is the box overlap, a bridge within 2 m, or else the whole first element.
-            _logger.LogInformation("Clash {Clash} zone (feet): solidIntersection={Intersection}, first={First}, second={Second}, focus={Focus}",
-                clash, intersection?.ToString() ?? "none", first, second?.ToString() ?? "none", focus);
+            return;
         }
+
+        // ComputeFocusBox returns exactly this box when it found no solid intersection, box overlap or bridge within 2 m.
+        bool wholeElement = focus == first.Expand(UnitManager.MmToFoot(ClashZoneMarginMm));
+        _logger.Log(wholeElement ? LogLevel.Warning : LogLevel.Information,
+            "Clash {Clash} zone{Fallback} (mm, X × Y × Z): solidIntersection={Intersection}, first={First}, second={Second}, focus={Focus}",
+            clash, wholeElement ? " fell back to the whole first element" : "", Mm(intersection), Mm(first), Mm(second), Mm(focus));
+
+        static string Mm(Box3D? box) => box is { } b
+            ? FormattableString.Invariant($"{UnitManager.FootToWholeMm(b.MinX)}..{UnitManager.FootToWholeMm(b.MaxX)} × {UnitManager.FootToWholeMm(b.MinY)}..{UnitManager.FootToWholeMm(b.MaxY)} × {UnitManager.FootToWholeMm(b.MinZ)}..{UnitManager.FootToWholeMm(b.MaxZ)}")
+            : "none";
     }
 
     // The view's own collector leaves out what Revit will not draw there: hidden elements, categories, filters, phases.

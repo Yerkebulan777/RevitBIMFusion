@@ -47,7 +47,7 @@ public static class LinkHelper
     /// Checks the link a report names by path or model name against Manage Links and the disk,
     /// and loads it when it is listed but unloaded and its file exists. Must run outside a transaction.
     /// </summary>
-    public static LinkFileCheck EnsureLinkLoaded(Document document, string? reportPath, string? reportName, ILogger? logger = null)
+    public static LinkFileCheck EnsureLinkLoaded(Document document, string? reportPath, string? reportName, ILogger? logger = null, string? context = null)
     {
         var linkTypes = new List<RevitLinkType>();
         var entries = new List<LinkEntry>();
@@ -76,8 +76,8 @@ public static class LinkHelper
             LinkFileRules.Decision.FileNotFound => LinkFileStatus.FileNotFound,
             _ => LinkFileStatus.Unidentified,
         };
-        logger?.LogInformation("Link check: report {ReportPath} / {ReportName} -> {Status} ({LinkPath})",
-            reportPath ?? "-", reportName ?? "-", status, linkPath ?? "-");
+        logger?.LogInformation("Link check {Context}: report {ReportPath} / {ReportName} -> {Status} ({LinkPath})",
+            context ?? "-", reportPath ?? "-", reportName ?? "-", status, linkPath ?? "-");
         return new LinkFileCheck(status, linkPath);
     }
 

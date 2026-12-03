@@ -12,7 +12,7 @@ internal static class ClashViewVisibility
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashViewVisibility));
 
-    public static ClashVisibilityResult EnsureVisible(Document document, View3D view, IReadOnlyList<Element> localElements, IReadOnlyList<RevitLinkInstance> linkInstances, IReadOnlyList<Element> linkedElements)
+    public static ClashVisibilityResult EnsureVisible(string clash, Document document, View3D view, IReadOnlyList<Element> localElements, IReadOnlyList<RevitLinkInstance> linkInstances, IReadOnlyList<Element> linkedElements)
     {
         bool blockedByView = false;
         int unhiddenCategories = 0;
@@ -46,8 +46,8 @@ internal static class ClashViewVisibility
         if (unhiddenCategories > 0 || unhiddenElements > 0 || visibleWorksets > 0 || blockedByView || closedWorksets.Length > 0)
         {
             _logger.LogInformation(
-                "View {ViewName} visibility: unhiddenCategories={Categories}, unhiddenElements={Elements}, visibleWorksets={Worksets}, blockedByView={Blocked}, closedWorksets={ClosedCount}",
-                view.Name, unhiddenCategories, unhiddenElements, visibleWorksets, blockedByView, closedWorksets.Length);
+                "Clash {Clash}: view {ViewName} visibility: unhiddenCategories={Categories}, unhiddenElements={Elements}, visibleWorksets={Worksets}, blockedByView={Blocked}, closedWorksets={ClosedCount}",
+                clash, view.Name,unhiddenCategories, unhiddenElements, visibleWorksets, blockedByView, closedWorksets.Length);
         }
 
         return new ClashVisibilityResult(blockedByView, closedWorksets);
