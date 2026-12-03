@@ -252,6 +252,7 @@ internal sealed class ClashFocusHandler(
                 ? linkedElements.Select(item => item.Instance).Distinct().ToArray()
                 : matchedLinkInstances.Distinct().ToArray();
             Element[] linkedElementList = linkedElements.Select(item => item.Element).ToArray();
+            Box3D? clashPoint = ToInternalPoint(document, issue.PointMeters, localBounds);
             using var sectionBox = new BoundingBoxXYZ();
 
             return _review.Show<PreparedPreview>(document, uiDocument.ActiveView.Id, issue,
@@ -259,7 +260,7 @@ internal sealed class ClashFocusHandler(
 
             (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
             {
-                FocusGeometryResult geometry = ComputeFocusGeometry(issue.Name, localElements, linkedElements, localBounds, plan.Mode);
+                FocusGeometryResult geometry = ComputeFocusGeometry(issue.Name, localElements, linkedElements, localBounds, clashPoint, plan.Mode);
                 sectionBox.Min = new XYZ(geometry.FocusBox.MinX, geometry.FocusBox.MinY, geometry.FocusBox.MinZ);
                 sectionBox.Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ);
                 View3D? existingPreview = plan.PreviewViewId?.ToElement<View3D>(document);
@@ -414,21 +415,11 @@ internal sealed class ClashFocusHandler(
                 matchedLinkInstances.Add(link.Instance);
 
                 Element? linked = id.ToElement<Element>(link.Document);
-                int found = candidates.Count;
                 if (linked is not null and not RevitLinkInstance and not ElementType)
                 {
                     candidates.Add(new LinkedClashElement(link.Instance, linked, link.Transform));
                 }
-                else if (linked is FamilySymbol)
-                {
-                    // Navisworks may export the family type's ID: every placed instance is a candidate, PickClosestCandidate keeps the one nearest the local element.
-                    // shortcut: two instances touching the same local element are a tie (first wins), add a solid-intersection check if that shows up.
-                    using var typeFilter = new FamilyInstanceFilter(link.Document, id);
-                    using var collector = new FilteredElementCollector(link.Document);
-                    candidates.AddRange(collector.WherePasses(typeFilter).Select(instance => new LinkedClashElement(link.Instance, instance, link.Transform)));
-                }
-
-                if (candidates.Count == found)
+                else
                 {
                     misses.Add($"{link.ModelPath} -> {linked?.GetType().Name ?? "nothing"}");
                 }
@@ -520,7 +511,7 @@ internal sealed class ClashFocusHandler(
         return bestIndex >= 0 ? withBoxes[bestIndex].Candidate : candidates[0];
     }
 
-    private static FocusGeometryResult ComputeFocusGeometry(string clash, IReadOnlyList<Element> localElements,IReadOnlyList<LinkedClashElement> linkedElements, Box3D localBox, ClashFocusMode mode)
+    private static FocusGeometryResult ComputeFocusGeometry(string clash, IReadOnlyList<Element> localElements, IReadOnlyList<LinkedClashElement> linkedElements, Box3D localBox, Box3D? clashPoint, ClashFocusMode mode)
     {
         double elementMarginFeet = UnitManager.MmToFoot(ElementMarginMm);
         double clashZoneMarginFeet = UnitManager.MmToFoot(ClashZoneMarginMm);
@@ -594,6 +585,13 @@ internal sealed class ClashFocusHandler(
                 }
             }
 
+            // Without the second element the report's clash point stands in for it; over 2 m away it still falls back to the whole element.
+            if (mode == ClashFocusMode.ClashZone && clashPoint is { } point)
+            {
+                Box3D focusBox = ClashSectionBoxMath.ComputeFocusBox(localBox, point, null, clashZoneMarginFeet, maxClearanceGapFeet);
+                LogZone(clash, mode, localBox, point, null, focusBox);
+                return new FocusGeometryResult(focusBox, null);
+            }
             if (mode == ClashFocusMode.ClashZone)
             {
                 _logger.LogWarning("Clash {Clash}: clash zone has no second element with geometry (local={Local}, linked={Linked}), zoom stays on the whole element",
@@ -612,6 +610,23 @@ internal sealed class ClashFocusHandler(
                 item.Dispose();
             }
         }
+    }
+
+    // The NWC may be exported in shared or internal coordinates, so the candidate nearest the local element wins.
+    private static Box3D? ToInternalPoint(Document document, (double X, double Y, double Z)? meters, Box3D localBox)
+    {
+        if (meters is not { } p)
+        {
+            return null;
+        }
+
+        var raw = new XYZ(UnitManager.MmToFoot(p.X * 1000.0), UnitManager.MmToFoot(p.Y * 1000.0), UnitManager.MmToFoot(p.Z * 1000.0));
+        using Transform sharedToInternal = document.ActiveProjectLocation.GetTotalTransform();
+        using Transform internalToShared = sharedToInternal.Inverse;
+        Box3D[] candidates = new[] { raw, sharedToInternal.OfPoint(raw), internalToShared.OfPoint(raw) }
+            .Select(point => new Box3D(point.X, point.Y, point.Z, point.X, point.Y, point.Z))
+            .ToArray();
+        return candidates[ClashSectionBoxMath.PickClosestBoxIndex(localBox, candidates)];
     }
 
     private static void LogZone(string clash, ClashFocusMode mode, Box3D first, Box3D? second, Box3D? intersection, Box3D focus)

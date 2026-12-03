@@ -41,7 +41,10 @@ internal static class ClashReportReader
         @"(?:Element ID|ID объекта|Идентификатор элемента|ИД элемента|Код элемента)\s*:\s*(?<id>[0-9]+)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex _cyrillic = new(@"\p{IsCyrillic}", RegexOptions.CultureInvariant);
+    private static readonly Regex _clashPoint = new(
+        @"X:\s*(?<x>-?\d+(?:\.\d+)?)\s*,\s*Y:\s*(?<y>-?\d+(?:\.\d+)?)\s*,\s*Z:\s*(?<z>-?\d+(?:\.\d+)?)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex _cyrillic =new(@"\p{IsCyrillic}", RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<ClashTest> Read(string path, ILogger? logger = null)
     {
@@ -295,6 +298,7 @@ internal static class ClashReportReader
         int statusColumn = -1;
         int groupColumn = -1;
         int commentColumn = -1;
+        int pointColumn = -1;
         int columnsAfterComment = 0;
         int headerCellCount = 0;
         int headerGridWidth = 0;
@@ -333,6 +337,7 @@ internal static class ClashReportReader
                     statusColumn = Array.FindIndex(headers, header => header is "status" or "статус");
                     groupColumn = Array.FindIndex(headers, header => header is "clash group" or "группа конфликтов");
                     commentColumn = Array.FindIndex(headers, header => header is "comments" or "комментарии");
+                    pointColumn = Array.FindIndex(headers, header => header is "clash point" or "точка конфликта");
                     columnsAfterComment = cells.Count - commentColumn - 1;
                     headerCellCount = cells.Count;
                     headerGridWidth = gridWidth;
@@ -439,7 +444,8 @@ internal static class ClashReportReader
                 string? fingerprint = writable
                     ? string.Join("\u001f", cells.Where((_, index) => index != statusColumn).Select(ReadText))
                     : null;
-                var issue = new ClashIssue(name, issueGroup, status, comment, first, second, imagePath, firstElementName, secondElementName, fingerprint);
+                var issue = new ClashIssue(name, issueGroup, status, comment, first, second, imagePath, firstElementName, secondElementName, fingerprint,
+                    ReadPoint(GetCellText(cells, pointColumn)));
                 return new PendingIssue(issue, missingImage, unknownStatus, statusCell);
             }
         }
@@ -697,6 +703,18 @@ internal static class ClashReportReader
 
         string path = Path.Combine(directory, Path.Combine(parts));
         return File.Exists(path) ? path : null;
+    }
+
+    // "X:77.013, Y:-11.175, Z:24.395" in the report's units.
+    // shortcut: assumes metres (Navisworks' default); a point in other units lands far from the element and the zoom falls back to the whole element.
+    private static (double X, double Y, double Z)? ReadPoint(string text)
+    {
+        Match match = _clashPoint.Match(text);
+        return match.Success
+            ? (Parse(match.Groups["x"].Value), Parse(match.Groups["y"].Value), Parse(match.Groups["z"].Value))
+            : null;
+
+        static double Parse(string value) => double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
     private static string GetCellText(HtmlNodeCollection cells, int index) =>

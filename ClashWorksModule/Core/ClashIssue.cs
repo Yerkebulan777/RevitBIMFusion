@@ -37,7 +37,8 @@ internal sealed record ClashIssue(
     string? ImagePath,
     string FirstElementName = "",
     string SecondElementName = "",
-    string? RowFingerprint = null)
+    string? RowFingerprint = null,
+    (double X, double Y, double Z)? PointMeters = null)
 {
     /// <summary>True when the row has exactly the header's cells, so its status cell can be written without guessing.</summary>
     public bool HasStatusCell => RowFingerprint is not null;
