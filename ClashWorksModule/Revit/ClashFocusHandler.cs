@@ -167,7 +167,7 @@ internal sealed class ClashFocusHandler(
         foreach (var (item, group, _) in notInProject)
         {
             string[] candidates = request.LinkFiles!.TryGetValue(item, out string[]? files) ? files : [];
-            // Any report element proves the file is the right model: one deleted element must not reject the whole link.
+            // All the link's report elements vote, so one deleted element does not reject the whole link.
             if (candidates.Length == 1 && TryAddLink(document, candidates[0], group.Select(element => element.Id).ToArray()))
             {
                 added++;
@@ -176,39 +176,48 @@ internal sealed class ClashFocusHandler(
             reasons[item] = candidates.Length switch
             {
                 0 => $"{Source(item)} (файл не найден в папках отчёта и проекта)",
-                1 => $"{Source(item)} (не удалось подключить {candidates[0]} — в модели нет ни одного из {group.Length} элементов отчёта или не совпадают общие координаты)",
+                1 => $"{Source(item)} (не удалось подключить {candidates[0]} — в модели нет и половины из {group.Length} элементов отчёта: другая модель или устаревший отчёт)",
                 _ => $"{Source(item)} (найдено несколько файлов, подключите нужный вручную: {string.Join(", ", candidates)})",
             };
         }
 
         // "Found" uses zoom's rule (a placed loaded instance), so a loaded but unplaced link is reported too.
         List<LoadedLink> placed = GetLoadedLinks(document);
-        string[] missing;
+        ClashElement[] missing;
         try
         {
             missing = checks
                 .Where(pair => !placed.Any(link => pair.Item.MatchesProject(link.ModelName, link.ModelPath, link.CentralPath)))
-                .Select(pair => reasons.TryGetValue(pair.Item, out string? reason) ? reason : DescribeMissingLink(pair.Item, pair.Check))
+                .Select(pair => pair.Item)
                 .ToArray();
         }
         finally
         {
             DisposeLoadedLinks(placed);
         }
+        // The user sees only file names; the reason for each stays in the log.
+        foreach (var (item, _, check) in checks.Where(pair => missing.Contains(pair.Item)))
+        {
+            _logger.LogWarning("Report link not added: {Reason}", reasons.TryGetValue(item, out string? reason) ? reason : DescribeMissingLink(item, check));
+        }
         _logger.LogInformation("Report links checked: {Count}, loaded now: {Loaded}, added: {Added}, missing: {Missing}",
             checks.Length, loaded, added, missing.Length);
 
+        string[] names = missing.Select(LinkFileName).ToArray();
         string status = summary + (added > 0 ? $"\nСвязи подключены автоматически: {added}" : "");
-        if (missing.Length > 0)
+        if (names.Length > 0)
         {
-            status += $"\nНе найдено связей: {missing.Length}: {string.Join("; ", missing)}";
+            status += $"\nНе найдены связи: {string.Join(", ", names)}";
         }
         reportStatus(status);
-        if (missing.Length > 0)
+        if (names.Length > 0)
         {
-            TaskDialog.Show("ClashWorks", $"Не найдены связи, нужные коллизиям отчёта ({missing.Length}):\n\n{string.Join("\n", missing)}");
+            TaskDialog.Show("ClashWorks", $"Не найдены связи:\n\n{string.Join("\n", names)}");
         }
     }
+
+    private static string LinkFileName(ClashElement item) =>
+        item.RevitPath is { } path ? Path.GetFileName(path) : item.SourceModel ?? Source(item);
 
     private static string?[] GetAnchorPaths(string reportPath, string modelPath, string? centralPath, IEnumerable<LoadedLink> links) =>
         new[] { reportPath, centralPath, modelPath }
@@ -254,24 +263,20 @@ internal sealed class ClashFocusHandler(
                 if (focusRequest.LinkFiles is not { } found)
                 {
                     searchLinks(focusRequest, [missing], GetAnchorPaths(focusRequest.ReportPath, modelPath, centralPath, loadedLinks ?? []));
-                    return $"Поиск файла связи {Source(missing)} в папках отчёта и проекта…";
+                    return $"Поиск файла связи {LinkFileName(missing)}…";
                 }
+                // A link that cannot be added is logged and the local element is still zoomed to below.
                 string[] candidates = found.TryGetValue(missing, out string[]? files) ? files : [];
-                if (candidates.Length == 0)
+                if (candidates.Length == 1 && TryAddLink(document, candidates[0], [missing.Id]))
                 {
-                    return $"Файл связи {Source(missing)} не найден в папках отчёта и проекта.";
+                    addedLinkPath = candidates[0];
+                    linkChecks[Source(missing)] = new LinkFileCheck(LinkFileStatus.LoadedNow, addedLinkPath);
                 }
-                if (candidates.Length > 1)
+                else
                 {
-                    return $"Найдено несколько файлов связи {Source(missing)}. Подключите нужный файл в Revit:\n{string.Join("\n", candidates)}";
+                    _logger.LogWarning("Clash {Clash}: link {Source} not added, {Count} file(s) found: {Files}",
+                        issue.Name, Source(missing), candidates.Length, string.Join("; ", candidates));
                 }
-                if (!TryAddLink(document, candidates[0], [missing.Id]))
-                {
-                    return $"Не удалось подключить связь {candidates[0]}. Проверьте общие координаты моделей и наличие элемента {missing.Id}.";
-                }
-
-                addedLinkPath = candidates[0];
-                linkChecks[Source(missing)] = new LinkFileCheck(LinkFileStatus.LoadedNow, addedLinkPath);
             }
 
             if (autoLoaded > 0 || addedLinkPath is not null)
@@ -291,15 +296,23 @@ internal sealed class ClashFocusHandler(
                 "Clash {Clash} in {Model}: local={Local}, linkedGroups={Linked}, skipped={Skipped}, missingLinks={Missing}, loadedLinks={LoadedLinks}",
                 issue.Name, modelName, localElements.Count, linkedGroups.Count, skipped.Count, missingLinks.Count, loadedLinks?.Count ?? 0);
 
-            // Without the link the clash would be shown half-empty, so stop and name the file to load.
+            // A missing link still allows the element zoom; only the opening task needs both elements.
+            string? missingLinkNames = null;
+            int missingLinkItems = 0;
             if (missingLinks.Count > 0)
             {
                 // Loaded paths show at once whether the link is really missing or only has a different path than the report.
                 _logger.LogWarning("Clash {Clash} in {Model}: links not loaded: {Links}; loaded links: {LoadedPaths}",
-                    issue.Name, modelName, string.Join(", ", missingLinks.Select(Source)), string.Join(", ", (loadedLinks ?? []).Select(link => link.ModelPath)));
-                string details = string.Join("; ", missingLinks.Select(item =>
-                    DescribeMissingLink(item, linkChecks.TryGetValue(Source(item), out LinkFileCheck check) ? check : default)));
-                return $"Связь отсутствует: {details}. Загрузите её в проект и повторите — коллизия {issue.Name} не показана.";
+                    issue.Name, modelName, string.Join("; ", missingLinks.Select(item =>
+                        DescribeMissingLink(item, linkChecks.TryGetValue(Source(item), out LinkFileCheck check) ? check : default))),
+                    string.Join(", ", (loadedLinks ?? []).Select(link => link.ModelPath)));
+                missingLinkNames = string.Join(", ", missingLinks.Select(LinkFileName));
+                if (openingDialogOwner is not null || localElements.Count == 0)
+                {
+                    return $"Не найдена связь: {missingLinkNames}. Коллизия {issue.Name} не показана.";
+                }
+                missingLinkItems = new[] { issue.FirstElement, issue.SecondElement }
+                    .Count(item => item is not null && missingLinks.Any(link => Source(link) == Source(item)));
             }
 
             Box3D? localBox = CombineHostBoxes(localElements, skipped);
@@ -447,9 +460,13 @@ internal sealed class ClashFocusHandler(
                 {
                     summary += $" · связь подключена автоматически: {Path.GetFileName(addedLinkPath)}";
                 }
+                if (missingLinkNames is not null)
+                {
+                    summary += $" · не найдена связь: {missingLinkNames}";
+                }
                 _logger.LogInformation("Clash {Clash} shown in {Model}: mode={Mode}, local={Local}, linked={Linked}, overlayTriangles={Triangles}, zoomed={Zoomed}, skipped={Skipped}",
                     issue.Name, modelName, preview.Mode, ids.Length, linkedElements.Count, preview.Overlay?.Triangles.Count ?? 0, zoomed, skipped.Count);
-                if (skipped.Count > missingInLoadedLinkCount)
+                if (skipped.Count > missingInLoadedLinkCount + missingLinkItems)
                 {
                     summary += " · часть коллизии недоступна в активной модели";
                 }
@@ -808,12 +825,14 @@ internal sealed class ClashFocusHandler(
 
     private static string Source(ClashElement item) => item.RevitPath ?? item.SourceModel ?? "unrecognized model";
 
-    // The link is kept only if it holds at least one of the report's element IDs, so a same-named wrong model is rolled back.
+    // Element IDs overlap between models of similar size, so one hit proves little: the link is kept only when
+    // at least half of the report's IDs are model elements in it; otherwise a same-named wrong model is rolled back.
     private static bool TryAddLink(Document document, string path, IReadOnlyCollection<long> ids)
     {
+        int found = 0;
         try
         {
-            return TransactionHelper.CreateTransaction(document, "Подключить связь для коллизии", () =>
+            bool added = TransactionHelper.CreateTransaction(document, "Подключить связь для коллизии", () =>
             {
                 using ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(path);
                 using var options = new RevitLinkOptions(false);
@@ -824,12 +843,22 @@ internal sealed class ClashFocusHandler(
                 }
 
                 using RevitLinkInstance instance = RevitLinkInstance.Create(document, result.ElementId, ImportPlacement.Shared);
-                if (instance.GetLinkDocument() is not { } linkedDocument || !ids.Any(raw => ElementIdHelper.TryCreate(raw, out ElementId id)
-                    && id.ToElement<Element>(linkedDocument) is not (null or ElementType or RevitLinkInstance)))
+                if (instance.GetLinkDocument() is not { } linkedDocument)
                 {
-                    throw new InvalidOperationException($"Revit link contains none of {ids.Count} model element(s): {string.Join(", ", ids.Take(10))}");
+                    throw new InvalidOperationException("Revit link has no loaded document");
+                }
+                found = ids.Count(raw => ElementIdHelper.TryCreate(raw, out ElementId id)
+                    && id.ToElement<Element>(linkedDocument) is { Category.CategoryType: CategoryType.Model } and not (ElementType or RevitLinkInstance));
+                if (found * 2 < ids.Count)
+                {
+                    throw new InvalidOperationException($"Revit link has {found} of {ids.Count} report model element(s): {string.Join(", ", ids.Take(10))}");
                 }
             }, rollbackOnError: true);
+            if (added)
+            {
+                _logger.LogInformation("Clash link {Path} added: {Found} of {Count} report model element(s) found", path, found, ids.Count);
+            }
+            return added;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
