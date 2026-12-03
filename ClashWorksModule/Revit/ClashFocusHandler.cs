@@ -252,7 +252,7 @@ internal sealed class ClashFocusHandler(
                 ? linkedElements.Select(item => item.Instance).Distinct().ToArray()
                 : matchedLinkInstances.Distinct().ToArray();
             Element[] linkedElementList = linkedElements.Select(item => item.Element).ToArray();
-            Box3D? clashPoint = ToInternalPoint(issue.Name, document, issue.PointMeters, localBounds);
+            Box3D? clashPoint = ToInternalPoint(document, issue.PointMeters, localBounds);
             using var sectionBox = new BoundingBoxXYZ();
 
             return _review.Show<PreparedPreview>(document, uiDocument.ActiveView.Id, issue,
@@ -614,7 +614,7 @@ internal sealed class ClashFocusHandler(
 
     // The NWC may be exported in shared or internal coordinates, so the candidate nearest the local element wins.
     // Shared comes first: it is Navisworks' default and wins the tie when a large element (a slab) contains several candidates.
-    private static Box3D? ToInternalPoint(string clash, Document document, (double X, double Y, double Z)? meters, Box3D localBox)
+    private static Box3D? ToInternalPoint(Document document, (double X, double Y, double Z)? meters, Box3D localBox)
     {
         if (meters is not { } p)
         {
@@ -622,16 +622,12 @@ internal sealed class ClashFocusHandler(
         }
 
         var raw = new XYZ(UnitManager.MmToFoot(p.X * 1000.0), UnitManager.MmToFoot(p.Y * 1000.0), UnitManager.MmToFoot(p.Z * 1000.0));
+        // GetTotalTransform maps shared to internal coordinates (checked on Конфликт190: the point lands on the wall face).
         using Transform sharedToInternal = document.ActiveProjectLocation.GetTotalTransform();
-        using Transform internalToShared = sharedToInternal.Inverse;
-        Box3D[] candidates = new[] { sharedToInternal.OfPoint(raw), raw, internalToShared.OfPoint(raw) }
+        Box3D[] candidates = new[] { sharedToInternal.OfPoint(raw), raw }
             .Select(point => new Box3D(point.X, point.Y, point.Z, point.X, point.Y, point.Z))
             .ToArray();
-        int best = ClashSectionBoxMath.PickClosestBoxIndex(localBox, candidates);
-        // shortcut: names the winning conversion so the wrong one can be deleted after one real report; drop this line then.
-        _logger.LogInformation("Clash {Clash} point {Point}: nearest candidate is {Candidate}",
-            clash, p, new[] { "GetTotalTransform", "raw", "GetTotalTransform.Inverse" }[best]);
-        return candidates[best];
+        return candidates[ClashSectionBoxMath.PickClosestBoxIndex(localBox, candidates)];
     }
 
     private static void LogZone(string clash, ClashFocusMode mode, Box3D first, Box3D? second, Box3D? intersection, Box3D focus)
