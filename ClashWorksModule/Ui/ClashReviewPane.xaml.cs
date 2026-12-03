@@ -27,7 +27,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private string? _reportPath;
     private Document? _activeDocument;
     private Document? _reportDocument;
-    private ClashFocusRequest? _linkSearch;
+    private ClashViewRequest? _linkSearch;
     private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
 
     public ClashReviewPane(UIControlledApplication application)
@@ -38,7 +38,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             SetStatus(message);
             UpdateActions();
-        }, SearchLinkAndFocus);
+        }, SearchLinks);
         _focusEvent = ExternalEvent.Create(_focusHandler);
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
@@ -132,12 +132,12 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             }
             SetStatus(summary);
 
-            // Links load after the list is shown; a pending request leaves them to the first zoom.
+            // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
             ClashElement[] linkElements = ClashIssue.FindLinkElements(tests.SelectMany(test => test.Issues),
                 projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
             if (linkElements.Length > 0 && _focusHandler.Request is null && _linkSearch is null)
             {
-                RaiseViewRequest(new ClashLoadLinksRequest(document, linkElements, summary), summary);
+                RaiseViewRequest(new ClashLoadLinksRequest(document, linkElements, dialog.FileName, summary), summary);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -254,20 +254,25 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         return true;
     }
 
-    private async void SearchLinkAndFocus(ClashFocusRequest request, ClashElement missing, string?[] anchorPaths)
+    // Disk search for links absent from Manage Links runs off the Revit thread; the request is raised again with the files found.
+    private async void SearchLinks(ClashViewRequest request, ClashElement[] missing, string?[] anchorPaths)
     {
         _linkSearch = request;
         var report = Tests.ItemsSource;
-        string[]? files = null;
+        Dictionary<ClashElement, string[]>? files = null;
         try
         {
-            files = await Task.Run(() => LinkFileSearch.Find(missing.RevitPath, missing.SourceModel, anchorPaths)).ConfigureAwait(false);
-            _logger.LogInformation("Clash {Clash}: link search for {Source} found {Count} file(s): {Files}",
-                request.Issue.Name, missing.RevitPath ?? missing.SourceModel, files.Length, string.Join("; ", files));
+            files = await Task.Run(() => missing.ToDictionary(item => item, item => LinkFileSearch.Find(item.RevitPath, item.SourceModel, anchorPaths)))
+                .ConfigureAwait(false);
+            foreach (KeyValuePair<ClashElement, string[]> pair in files)
+            {
+                _logger.LogInformation("Link search for {Source} found {Count} file(s): {Files}",
+                    pair.Key.RevitPath ?? pair.Key.SourceModel, pair.Value.Length, string.Join("; ", pair.Value));
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogWarning(ex, "Could not search for clash link {Source}", missing.RevitPath ?? missing.SourceModel);
+            _logger.LogWarning(ex, "Could not search for clash links {Sources}", string.Join(", ", missing.Select(item => item.RevitPath ?? item.SourceModel)));
         }
 
         _ = Dispatcher.BeginInvoke(new Action(() =>
@@ -282,9 +287,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             {
                 return;
             }
+            string retry = request is ClashFocusRequest ? "повторите переход к коллизии" : "загрузите отчёт снова";
             if (_activeDocument is null || !request.Document.Equals(_activeDocument))
             {
-                SetStatus("Откройте модель, для которой загружен этот отчёт, и повторите переход к коллизии.");
+                SetStatus($"Откройте модель, для которой загружен этот отчёт, и {retry}.");
                 return;
             }
             if (files is null)
@@ -294,7 +300,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             }
             if (!ReportBusyIfRequestPending())
             {
-                RaiseViewRequest(request with { LinkFiles = files }, "Revit занят. Повторите переход к коллизии.");
+                RaiseViewRequest(request with { LinkFiles = files }, $"Revit занят, {retry}.");
             }
         }));
     }

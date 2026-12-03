@@ -9,23 +9,24 @@ using Path = System.IO.Path;
 
 namespace ClashWorksModule.Revit;
 
-internal abstract record ClashViewRequest(Document Document);
-
-internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, string ReportPath) : ClashViewRequest(Document)
+internal abstract record ClashViewRequest(Document Document)
 {
-    internal string[]? LinkFiles { get; init; }
+    /// <summary>RVT files found on disk for links missing from Manage Links; null until the background search has run.</summary>
+    internal IReadOnlyDictionary<ClashElement, string[]>? LinkFiles { get; init; }
 }
+
+internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, string ReportPath) : ClashViewRequest(Document);
 
 internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewRequest(Document);
 
 internal sealed record ClashOpeningTaskRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
 
-/// <summary>Loads, after import, the Manage Links entries the report's clashes need, so the first zoom does not wait for them.</summary>
-internal sealed record ClashLoadLinksRequest(Document Document, ClashElement[] Elements, string Summary) : ClashViewRequest(Document);
+/// <summary>Loads or adds, after import, the links the report's clashes need, so the first zoom does not wait for them.</summary>
+internal sealed record ClashLoadLinksRequest(Document Document, ClashElement[] Elements, string ReportPath, string Summary) : ClashViewRequest(Document);
 
 internal sealed class ClashFocusHandler(
     Action<string> reportStatus,
-    Action<ClashFocusRequest, ClashElement, string?[]> searchLink) : IExternalEventHandler, IDisposable
+    Action<ClashViewRequest, ClashElement[], string?[]> searchLinks) : IExternalEventHandler, IDisposable
 {
     private sealed record LoadedLink(RevitLinkInstance Instance, Document Document, Transform Transform, string ModelName, string ModelPath, string? CentralPath);
 
@@ -127,39 +128,74 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    // Only links listed in Manage Links are loaded; a link missing from the project is still searched for on zoom.
+    // Pass 1 loads Manage Links entries and hands links absent from the project to the disk search;
+    // pass 2 (LinkFiles set) adds each link found exactly once, then reports only what is still missing.
     private void LoadReportLinks(ClashLoadLinksRequest request)
     {
-        if (request.Document.IsReadOnly)
+        Document document = request.Document;
+        if (document.IsReadOnly)
         {
             return;
         }
 
         var checks = request.Elements
-            .Select(item => (Item: item, Check: LinkHelper.EnsureLinkLoaded(request.Document, item.RevitPath, item.SourceModel, _logger, "report import")))
+            .Select(item => (Item: item, Check: LinkHelper.EnsureLinkLoaded(document, item.RevitPath, item.SourceModel, _logger, "report import")))
             .ToArray();
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
-        // All loads finish first; "found" uses zoom's rule (a placed instance), so a loaded but unplaced link is reported too.
-        List<LoadedLink> placed = GetLoadedLinks(request.Document);
+        string summary = loaded > 0 ? $"{request.Summary}\nСвязи отчёта загружены: {loaded}" : request.Summary;
+        ClashElement[] notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).Select(pair => pair.Item).ToArray();
+        if (notInProject.Length > 0 && request.LinkFiles is null)
+        {
+            var (_, modelPath, centralPath) = GetProjectKey(document);
+            List<LoadedLink> links = GetLoadedLinks(document);
+            try
+            {
+                searchLinks(request with { Summary = summary }, notInProject, GetAnchorPaths(request.ReportPath, modelPath, centralPath, links));
+            }
+            finally
+            {
+                DisposeLoadedLinks(links);
+            }
+            reportStatus($"{summary}\nПоиск файлов связей в папках отчёта и проекта: {notInProject.Length}…");
+            return;
+        }
+
+        var reasons = new Dictionary<ClashElement, string>();
+        int added = 0;
+        foreach (ClashElement item in notInProject)
+        {
+            string[] candidates = request.LinkFiles!.TryGetValue(item, out string[]? files) ? files : [];
+            if (candidates.Length == 1 && TryAddLink(document, candidates[0], item))
+            {
+                added++;
+                continue;
+            }
+            reasons[item] = candidates.Length switch
+            {
+                0 => $"{Source(item)} (файл не найден в папках отчёта и проекта)",
+                1 => $"{Source(item)} (не удалось подключить {candidates[0]} — проверьте общие координаты моделей и наличие элемента {item.Id})",
+                _ => $"{Source(item)} (найдено несколько файлов, подключите нужный вручную: {string.Join(", ", candidates)})",
+            };
+        }
+
+        // "Found" uses zoom's rule (a placed loaded instance), so a loaded but unplaced link is reported too.
+        List<LoadedLink> placed = GetLoadedLinks(document);
         string[] missing;
         try
         {
             missing = checks
                 .Where(pair => !placed.Any(link => pair.Item.MatchesProject(link.ModelName, link.ModelPath, link.CentralPath)))
-                .Select(pair => DescribeMissingLink(pair.Item, pair.Check))
+                .Select(pair => reasons.TryGetValue(pair.Item, out string? reason) ? reason : DescribeMissingLink(pair.Item, pair.Check))
                 .ToArray();
         }
         finally
         {
             DisposeLoadedLinks(placed);
         }
-        _logger.LogInformation("Report links checked: {Count}, loaded now: {Loaded}, missing: {Missing}", checks.Length, loaded, missing.Length);
-        if (loaded == 0 && missing.Length == 0)
-        {
-            return;
-        }
+        _logger.LogInformation("Report links checked: {Count}, loaded now: {Loaded}, added: {Added}, missing: {Missing}",
+            checks.Length, loaded, added, missing.Length);
 
-        string status = request.Summary + (loaded > 0 ? $"\nСвязи отчёта загружены: {loaded}" : "");
+        string status = summary + (added > 0 ? $"\nСвязи подключены автоматически: {added}" : "");
         if (missing.Length > 0)
         {
             status += $"\nНе найдено связей: {missing.Length}: {string.Join("; ", missing)}";
@@ -170,6 +206,11 @@ internal sealed class ClashFocusHandler(
             TaskDialog.Show("ClashWorks", $"Не найдены связи, нужные коллизиям отчёта ({missing.Length}):\n\n{string.Join("\n", missing)}");
         }
     }
+
+    private static string?[] GetAnchorPaths(string reportPath, string modelPath, string? centralPath, IEnumerable<LoadedLink> links) =>
+        new[] { reportPath, centralPath, modelPath }
+            .Concat(links.SelectMany(link => new[] { link.CentralPath, link.ModelPath }))
+            .ToArray();
 
     internal static (string ModelName, string ModelPath, string? CentralPath) GetProjectKey(Document document) => (
         ClashReportReader.GetExportModelName(document.Title) ?? document.Title,
@@ -207,14 +248,12 @@ internal sealed class ClashFocusHandler(
                 && linkChecks[Source(missingLinks[0])].Status == LinkFileStatus.NotInProject)
             {
                 ClashElement missing = missingLinks[0];
-                if (focusRequest.LinkFiles is not { } candidates)
+                if (focusRequest.LinkFiles is not { } found)
                 {
-                    string?[] anchorPaths = new[] { focusRequest.ReportPath, centralPath, modelPath }
-                        .Concat((loadedLinks ?? []).SelectMany(link => new[] { link.CentralPath, link.ModelPath }))
-                        .ToArray();
-                    searchLink(focusRequest, missing, anchorPaths);
+                    searchLinks(focusRequest, [missing], GetAnchorPaths(focusRequest.ReportPath, modelPath, centralPath, loadedLinks ?? []));
                     return $"Поиск файла связи {Source(missing)} в папках отчёта и проекта…";
                 }
+                string[] candidates = found.TryGetValue(missing, out string[]? files) ? files : [];
                 if (candidates.Length == 0)
                 {
                     return $"Файл связи {Source(missing)} не найден в папках отчёта и проекта.";
