@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace ClashWorksModule.Core;
 
 internal sealed record ClashTest(string Name, IReadOnlyList<ClashIssue> Issues);
@@ -45,8 +47,10 @@ internal sealed record ClashIssue(
 
     public ClashStatus Status => MarkedResolved ? ClashStatus.Resolved : ReportStatus;
 
-    /// <summary>Digits of the name ("Конфликт177" → 177) for the list column; null when the name has none.</summary>
-    public int? Number => int.TryParse(new string(Name.Where(char.IsDigit).ToArray()), out int number) ? number : null;
+    /// <summary>Last run of digits in the name ("Конфликт177" → 177, "Конфликт12 копия 2" → 2) for the list column; null when the name has none.</summary>
+    public int? Number =>
+        int.TryParse(Regex.Match(Name, "[0-9]+", RegexOptions.RightToLeft).Value, out int number)
+            ? number : null;
 
     public bool TouchesProject(string modelName, string modelPath, string? centralPath) =>
         FirstElement?.MatchesProject(modelName, modelPath, centralPath) == true

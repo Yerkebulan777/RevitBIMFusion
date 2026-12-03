@@ -104,10 +104,11 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
-    public void NumberKeepsOnlyTheDigitsOfTheName()
+    public void NumberIsTheLastRunOfDigitsInTheName()
     {
         Assert.Equal(177, CreateIssue("Конфликт177").Number);
         Assert.Equal(1, CreateIssue("Clash 1").Number);
+        Assert.Equal(2, CreateIssue("Конфликт12 копия 2").Number);
         Assert.Null(CreateIssue("Конфликт").Number);
     }
 
