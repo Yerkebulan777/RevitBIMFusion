@@ -259,7 +259,7 @@ internal sealed class ClashFocusHandler(
 
             (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
             {
-                FocusGeometryResult geometry = ComputeFocusGeometry(localElements, linkedElements, localBounds, plan.Mode);
+                FocusGeometryResult geometry = ComputeFocusGeometry(issue.Name, localElements, linkedElements, localBounds, plan.Mode);
                 sectionBox.Min = new XYZ(geometry.FocusBox.MinX, geometry.FocusBox.MinY, geometry.FocusBox.MinZ);
                 sectionBox.Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ);
                 View3D? existingPreview = plan.PreviewViewId?.ToElement<View3D>(document);
@@ -320,6 +320,7 @@ internal sealed class ClashFocusHandler(
                 }
                 uiDocument.UpdateAllOpenViews();
                 uiDocument.RefreshActiveView();
+                LogUndrawnElements(document, preview.View, issue.Name, localElements);
 
                 string summary = linkedElements.Count > 0
                     ? $"{issue.Name} · локальных: {ids.Length}, из связи: {linkedElements.Count}"
@@ -389,7 +390,7 @@ internal sealed class ClashFocusHandler(
                 Element? element = id.ToElement<Element>(document);
                 if (element is null or RevitLinkInstance or ElementType)
                 {
-                    skipped.Add($"item {itemNumber} ID {item.Id} is not a local element instance");
+                    skipped.Add($"item {itemNumber} ID {item.Id} is not a local element instance (found {element?.GetType().Name ?? "nothing"})");
                 }
                 else if (!localElements.Any(existing => existing.Id == id))
                 {
@@ -401,6 +402,7 @@ internal sealed class ClashFocusHandler(
             loadedLinks ??= GetLoadedLinks(document);
             bool linkLoaded = false;
             var candidates = new List<LinkedClashElement>();
+            var misses = new List<string>();
             foreach (LoadedLink link in loadedLinks)
             {
                 if (!item.MatchesProject(link.ModelName, link.ModelPath, link.CentralPath))
@@ -416,6 +418,10 @@ internal sealed class ClashFocusHandler(
                 {
                     candidates.Add(new LinkedClashElement(link.Instance, linked, link.Transform));
                 }
+                else
+                {
+                    misses.Add($"{link.ModelPath} -> {linked?.GetType().Name ?? "nothing"}");
+                }
             }
 
             if (candidates.Count > 0)
@@ -425,7 +431,9 @@ internal sealed class ClashFocusHandler(
             }
 
             string source = Source(item);
-            skipped.Add($"item {itemNumber} ID {item.Id} is from {source}");
+            skipped.Add(linkLoaded
+                ? $"item {itemNumber} ID {item.Id} not found in loaded {source} ({string.Join("; ", misses)})"
+                : $"item {itemNumber} ID {item.Id} is from {source}");
             if (linkLoaded)
             {
                 missingInLoadedLinkCount++;
@@ -502,7 +510,7 @@ internal sealed class ClashFocusHandler(
         return bestIndex >= 0 ? withBoxes[bestIndex].Candidate : candidates[0];
     }
 
-    private static FocusGeometryResult ComputeFocusGeometry(IReadOnlyList<Element> localElements, IReadOnlyList<LinkedClashElement> linkedElements, Box3D localBox, ClashFocusMode mode)
+    private static FocusGeometryResult ComputeFocusGeometry(string clash, IReadOnlyList<Element> localElements,IReadOnlyList<LinkedClashElement> linkedElements, Box3D localBox, ClashFocusMode mode)
     {
         double elementMarginFeet = UnitManager.MmToFoot(ElementMarginMm);
         double clashZoneMarginFeet = UnitManager.MmToFoot(ClashZoneMarginMm);
@@ -546,6 +554,7 @@ internal sealed class ClashFocusHandler(
                 Box3D focusBox = mode == ClashFocusMode.ClashZone
                     ? ClashSectionBoxMath.ComputeFocusBox(localBox, linkedBox, intersectionBox, clashZoneMarginFeet, maxClearanceGapFeet)
                     : localBox.Expand(elementMarginFeet);
+                LogZone(clash, mode, localBox, linkedBox, intersectionBox, focusBox);
                 ClashOverlayGeometry? overlay = ClashGeometryExtractor.BuildOverlayGeometry(linkedSolids, linkedMeshes, linkedBox, intersectionSolids, focusBox);
                 return new FocusGeometryResult(focusBox, overlay);
             }
@@ -567,6 +576,7 @@ internal sealed class ClashFocusHandler(
                     Box3D focusBox = mode == ClashFocusMode.ClashZone
                         ? ClashSectionBoxMath.ComputeFocusBox(first, second, intersectionBox, clashZoneMarginFeet, maxClearanceGapFeet)
                         : localBox.Expand(elementMarginFeet);
+                    LogZone(clash, mode, first, second, intersectionBox, focusBox);
                     ClashOverlayGeometry? overlay = intersectionSolids.Count > 0
                         ? ClashGeometryExtractor.BuildOverlayGeometry([], [], null, intersectionSolids, focusBox)
                         : null;
@@ -574,6 +584,11 @@ internal sealed class ClashFocusHandler(
                 }
             }
 
+            if (mode == ClashFocusMode.ClashZone)
+            {
+                _logger.LogWarning("Clash {Clash}: clash zone has no second element with geometry (local={Local}, linked={Linked}), zoom stays on the whole element",
+                    clash, localElements.Count, linkedElements.Count);
+            }
             return new FocusGeometryResult(localBox.Expand(elementMarginFeet), null);
         }
         finally
@@ -586,6 +601,48 @@ internal sealed class ClashFocusHandler(
             {
                 item.Dispose();
             }
+        }
+    }
+
+    private static void LogZone(string clash, ClashFocusMode mode, Box3D first, Box3D? second, Box3D? intersection, Box3D focus)
+    {
+        if (mode == ClashFocusMode.ClashZone)
+        {
+            // Without a solid intersection the zone is the box overlap, a bridge within 2 m, or else the whole first element.
+            _logger.LogInformation("Clash {Clash} zone (feet): solidIntersection={Intersection}, first={First}, second={Second}, focus={Focus}",
+                clash, intersection?.ToString() ?? "none", first, second?.ToString() ?? "none", focus);
+        }
+    }
+
+    // The view's own collector leaves out what Revit will not draw there: hidden elements, categories, filters, phases.
+    private static void LogUndrawnElements(Document document, View3D view, string clash, IReadOnlyList<Element> elements)
+    {
+        if (elements.Count == 0)
+        {
+            return;
+        }
+
+        using var idFilter = new ElementIdSetFilter(elements.Select(element => element.Id).ToList());
+        using var collector = new FilteredElementCollector(document, view.Id);
+        HashSet<ElementId> drawn = [.. collector.WherePasses(idFilter).ToElementIds()];
+        ElementId phaseId = view.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId() ?? ElementId.InvalidElementId;
+        foreach (Element element in elements.Where(element => !drawn.Contains(element.Id)))
+        {
+            string[] hidingFilters = view.GetFilters()
+                .Where(filterId => !view.GetFilterVisibility(filterId) && filterId.ToElement<FilterElement>(document) switch
+                {
+                    ParameterFilterElement parameterFilter => parameterFilter.GetElementFilter()?.PassesFilter(element) == true,
+                    SelectionFilterElement selectionFilter => selectionFilter.Contains(element.Id),
+                    _ => false,
+                })
+                .Select(filterId => filterId.ToElement<FilterElement>(document)!.Name)
+                .ToArray();
+            _logger.LogWarning(
+                "Clash {Clash}: element {Id} ({Category}) is not drawn on view {View}: hiddenElement={Hidden}, hiddenCategory={HiddenCategory}, phaseStatus={Phase}, hidingFilters={Filters}",
+                clash, ElementIdHelper.GetRaw(element.Id), element.Category?.Name ?? "-", view.Name, element.IsHidden(view),
+                element.Category is { } category && view.GetCategoryHidden(category.Id),
+                phaseId == ElementId.InvalidElementId ? "-" : element.GetPhaseStatus(phaseId).ToString(),
+                hidingFilters.Length == 0 ? "-" : string.Join(", ", hidingFilters));
         }
     }
 
