@@ -45,6 +45,9 @@ internal sealed record ClashIssue(
 
     public ClashStatus Status => MarkedResolved ? ClashStatus.Resolved : ReportStatus;
 
+    /// <summary>Digits of the name ("Конфликт177" → 177) for the list column; null when the name has none.</summary>
+    public int? Number => int.TryParse(new string(Name.Where(char.IsDigit).ToArray()), out int number) ? number : null;
+
     public bool TouchesProject(string modelName, string modelPath, string? centralPath) =>
         FirstElement?.MatchesProject(modelName, modelPath, centralPath) == true
         || SecondElement?.MatchesProject(modelName, modelPath, centralPath) == true;

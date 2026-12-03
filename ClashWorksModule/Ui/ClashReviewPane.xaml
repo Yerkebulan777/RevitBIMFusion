@@ -54,6 +54,8 @@
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
+                <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="Auto" MinWidth="36"
+                                    ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="*" MinWidth="70"

@@ -103,6 +103,14 @@ public sealed class ClashReviewSessionTests
         Assert.False(_session.HasPendingRestore(Project));
     }
 
+    [Fact]
+    public void NumberKeepsOnlyTheDigitsOfTheName()
+    {
+        Assert.Equal(177, CreateIssue("Конфликт177").Number);
+        Assert.Equal(1, CreateIssue("Clash 1").Number);
+        Assert.Null(CreateIssue("Конфликт").Number);
+    }
+
     private ClashFocusMode Focus(ClashIssue issue, string activeView, bool zoomed = true, string[]? selection = null)
     {
         ClashFocusMode mode = default;
