@@ -53,7 +53,7 @@ internal static class ClashGeometryExtractor
     public static Box3D? TryGetHostBox(Element element, Transform? transform = null)
     {
         using BoundingBoxXYZ? box = element.get_BoundingBox(null);
-        return box is null ? null : TransformBoundingBox(box, transform);
+        return ClashGeometryBounds.FromBoundingBox(box, transform);
     }
 
     public static ExtractedElementGeometry ExtractElementSolidsAndMeshes(Element element, Transform? transform = null)
@@ -96,13 +96,13 @@ internal static class ClashGeometryExtractor
         var firstBoxes = new Box3D?[firstSolids.Count];
         for (int i = 0; i < firstSolids.Count; i++)
         {
-            firstBoxes[i] = TryGetSolidHostBox(firstSolids[i]);
+            firstBoxes[i] = ClashGeometryBounds.FromSolid(firstSolids[i]);
         }
 
         var secondBoxes = new Box3D?[secondSolids.Count];
         for (int j = 0; j < secondSolids.Count; j++)
         {
-            secondBoxes[j] = TryGetSolidHostBox(secondSolids[j]);
+            secondBoxes[j] = ClashGeometryBounds.FromSolid(secondSolids[j]);
         }
 
         for (int i = 0; i < firstSolids.Count; i++)
@@ -128,7 +128,7 @@ internal static class ClashGeometryExtractor
                     if (intersect.Faces.Size > 0)
                     {
                         intersections.Add(intersect);
-                        if (TryGetSolidHostBox(intersect) is { } intersectBox)
+                        if (ClashGeometryBounds.FromSolid(intersect) is { } intersectBox)
                         {
                             combinedBox = combinedBox is { } current ? current.Union(intersectBox) : intersectBox;
                         }
@@ -182,50 +182,6 @@ internal static class ClashGeometryExtractor
 
         Box3D bounds = ComputeOverlayBounds(triangles, segments).Expand(BoundsSafetyPaddingFeet);
         return new ClashOverlayGeometry(triangles, segments, bounds);
-    }
-
-    private static Box3D? TransformBoundingBox(BoundingBoxXYZ box, Transform? parentTransform)
-    {
-        using Transform boxTransform = box.Transform;
-        using Transform? combined = parentTransform is not null ? parentTransform.Multiply(boxTransform) : null;
-        Transform full = combined ?? boxTransform;
-        XYZ min = box.Min;
-        XYZ max = box.Max;
-
-        if (!IsFinite(min) || !IsFinite(max))
-        {
-            return null;
-        }
-
-        Span<(double X, double Y, double Z)> corners = stackalloc (double, double, double)[8];
-        int index = 0;
-        for (int ix = 0; ix < 2; ix++)
-        {
-            double x = ix == 0 ? min.X : max.X;
-            for (int iy = 0; iy < 2; iy++)
-            {
-                double y = iy == 0 ? min.Y : max.Y;
-                for (int iz = 0; iz < 2; iz++)
-                {
-                    double z = iz == 0 ? min.Z : max.Z;
-                    XYZ pt = full.OfPoint(new XYZ(x, y, z));
-                    corners[index++] = (pt.X, pt.Y, pt.Z);
-                }
-            }
-        }
-
-        return Box3D.FromPoints(corners);
-    }
-
-    private static Box3D? TryGetSolidHostBox(Solid solid)
-    {
-        if (solid.Faces.Size == 0)
-        {
-            return null;
-        }
-
-        using BoundingBoxXYZ? box = solid.GetBoundingBox();
-        return box is null ? null : TransformBoundingBox(box, null);
     }
 
     private static void CollectGeometry(Element element, Transform? transform, ExtractedElementGeometry target)
@@ -346,7 +302,7 @@ internal static class ClashGeometryExtractor
 
     private static void AppendSolidGeometry(Solid solid, Solid? sectionBoxSolid, Box3D sectionBox, List<OverlayTriangle> triangles, List<OverlaySegment> segments)
     {
-        if (TryGetSolidHostBox(solid) is { } solidBox && !solidBox.Intersects(sectionBox, BoxIntersectionTolerance))
+        if (ClashGeometryBounds.FromSolid(solid) is { } solidBox && !solidBox.Intersects(sectionBox, BoxIntersectionTolerance))
         {
             return;
         }
@@ -465,7 +421,7 @@ internal static class ClashGeometryExtractor
         {
             UV uv = edge.EvaluateOnFace(parameter, face);
             XYZ normal = face.ComputeNormal(uv);
-            if (IsFinite(normal))
+            if (ClashGeometryBounds.IsFinite(normal))
             {
                 sum += normal;
             }
@@ -625,9 +581,4 @@ internal static class ClashGeometryExtractor
             }
         }
     }
-
-    private static bool IsFinite(XYZ point) =>
-        !double.IsNaN(point.X) && !double.IsInfinity(point.X)
-        && !double.IsNaN(point.Y) && !double.IsInfinity(point.Y)
-        && !double.IsNaN(point.Z) && !double.IsInfinity(point.Z);
 }

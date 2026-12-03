@@ -23,7 +23,8 @@ public static class TaskFileParser
         XElement root = document.Root ?? throw new InvalidDataException($"Task file has no root element: {taskFilePath}");
 
         bool autoDimension = string.Equals(ReadString(root, "commandText"), "AUTODIM", StringComparison.OrdinalIgnoreCase);
-        XElement? options = autoDimension ? FindElement(root, "options") : null;
+        bool familyValidation = string.Equals(ReadString(root, "commandText"), "FAMVAL", StringComparison.OrdinalIgnoreCase);
+        XElement? options = autoDimension || familyValidation ? FindElement(root, "options") : null;
         var task = new TaskFile
         {
             CommandText = ReadString(root, "commandText"),
@@ -34,24 +35,37 @@ public static class TaskFileParser
                 && System.Xml.XmlConvert.ToBoolean(replace),
             LargestViewOnly = options is not null && ReadOptionalString(options, "largestViewOnly") is { } largest
                 && System.Xml.XmlConvert.ToBoolean(largest),
+            PackageNumber = options is not null
+                && int.TryParse(ReadOptionalString(options, "packageNumber"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int packageNumber)
+                ? packageNumber
+                : 0,
         };
 
         EnsureRequiredFields(task);
 
         if (autoDimension)
         {
-            string rootPath = Path.GetPathRoot(task.OutputDirectory) ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(task.OutputDirectory) || !Path.IsPathRooted(task.OutputDirectory)
-                || !string.Equals(rootPath.Replace('/', '\\'),
-                    (Path.GetPathRoot(Path.GetFullPath(task.OutputDirectory)) ?? string.Empty).Replace('/', '\\'),
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException("AUTODIM options.outputDirectory must be an absolute directory path.");
-            }
+            EnsureAbsoluteDirectory(task.OutputDirectory, "AUTODIM options.outputDirectory must be an absolute directory path.");
+        }
+        else if (familyValidation && task.OutputDirectory.Length > 0)
+        {
+            EnsureAbsoluteDirectory(task.OutputDirectory, "FAMVAL options.outputDirectory must be an absolute directory path.");
         }
         return !CommonUtils.FileSystem.PathValidator.IsValidFilePath(task.ResultFilePath)
             ? throw new ArgumentException($"Invalid result file path: {task.ResultFilePath}")
             : task;
+    }
+
+    private static void EnsureAbsoluteDirectory(string value, string error)
+    {
+        string rootPath = Path.GetPathRoot(value) ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(value) || !Path.IsPathRooted(value)
+            || !string.Equals(rootPath.Replace('/', '\\'),
+                (Path.GetPathRoot(Path.GetFullPath(value)) ?? string.Empty).Replace('/', '\\'),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException(error);
+        }
     }
 
     private static string ReadString(XElement root, string name) => ReadOptionalString(root, name) ?? string.Empty;

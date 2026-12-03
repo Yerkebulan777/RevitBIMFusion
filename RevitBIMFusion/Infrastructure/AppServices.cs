@@ -68,6 +68,7 @@ public static class AppServices
             new ExportWorkerCommand(ExportType.Vrpack, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
             new ResaveWorkerCommand(documentResaver),
             new AutoDimensionWorkerCommand(LoggerFactory.CreateLogger<AutoDimensionWorkerCommand>()),
+            new FamilyAutoValidateWorkerCommand(LoggerFactory.CreateLogger<FamilyAutoValidateWorkerCommand>()),
         ];
 
         HandlerRegistry.SetResolver(ResolveHandlerType);
@@ -88,6 +89,12 @@ public static class AppServices
                 => new AutoDimensionSettingsHandler(),
             _ when type == typeof(AutoDimensionCopyHandler)
                 => new AutoDimensionCopyHandler(),
+            _ when type == typeof(FamilyAutoValidateHandler)
+                => new FamilyAutoValidateHandler(),
+            _ when type == typeof(FamilyAutoValidateFolderHandler)
+                => new FamilyAutoValidateFolderHandler(),
+            _ when type == typeof(FamilyAutoValidateSettingsHandler)
+                => new FamilyAutoValidateSettingsHandler(),
             _ when type == typeof(ElementInfoHandler)
                 => new ElementInfoHandler(),
             _ when type == typeof(ClashReviewHandler)

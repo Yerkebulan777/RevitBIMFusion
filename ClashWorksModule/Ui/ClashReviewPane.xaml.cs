@@ -170,8 +170,25 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             ShowPreview(issue?.ImagePath);
         }
         // Enabled only for the selected clash that was zoomed to, so a clash is never resolved unseen.
-        ResolveButton.IsEnabled = _reportPath is not null && issue is { HasStatusCell: true } && issue.Status != ClashStatus.Resolved
-            && _reportDocument is { } document && _focusHandler.HasZoomedIssue(document, issue);
+        ResolveButton.IsEnabled = _reportPath is not null && issue is not null
+            && _reportDocument is { } document && document.Equals(_activeDocument) && _focusHandler.CanResolve(document, issue);
+        OpeningTaskButton.IsEnabled = issue is { FirstElement: not null, SecondElement: not null }
+            && issue.Status != ClashStatus.Resolved && _reportDocument is { IsValidObject: true, IsReadOnly: false } project
+            && project.Equals(_activeDocument);
+    }
+
+    private void CreateOpeningTask(object sender, RoutedEventArgs args)
+    {
+        if (_reportDocument is not { } document || Issues.SelectedItem is not ClashIssue issue || !OpeningTaskButton.IsEnabled)
+        {
+            return;
+        }
+        if (ReportBusyIfRequestPending())
+        {
+            return;
+        }
+
+        RaiseViewRequest(new ClashOpeningTaskRequest(document, issue), "Revit занят. Повторите создание задания.");
     }
 
     // Decoding at thumbnail size (and closing the file) keeps selection changes cheap for large report images.
@@ -207,13 +224,23 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             return;
         }
-        if (_focusHandler.Request is not null)
+        if (ReportBusyIfRequestPending())
         {
-            SetStatus("Дождитесь завершения текущей операции ClashWorks.");
             return;
         }
 
         RaiseViewRequest(new ClashFocusRequest(_reportDocument, issue), "Revit занят. Повторите переход к коллизии.");
+    }
+
+    private bool ReportBusyIfRequestPending()
+    {
+        if (_focusHandler.Request is null)
+        {
+            return false;
+        }
+
+        SetStatus("Дождитесь завершения текущей операции ClashWorks.");
+        return true;
     }
 
     private void RaiseViewRequest(ClashViewRequest request, string busyMessage)
@@ -242,30 +269,25 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void ResolveIssue(object sender, RoutedEventArgs args)
     {
-        if (_reportPath is not { } reportPath || Tests.SelectedItem is not ClashTest test || Issues.SelectedItem is not ClashIssue issue)
+        if (_reportPath is not { } reportPath || Tests.SelectedItem is not ClashTest test || Issues.SelectedItem is not ClashIssue issue
+            || _reportDocument is not { } document || !document.Equals(_activeDocument))
         {
             return;
         }
 
-        if (_focusHandler.Request is not null)
-        {
-            SetStatus("Дождитесь завершения текущей операции ClashWorks.");
-            return;
-        }
-
-        if (!TrySaveResolution(reportPath, test, issue))
+        if (ReportBusyIfRequestPending())
         {
             return;
         }
 
-        issue.MarkedResolved = true;
+        if (!_focusHandler.TryResolve(document, issue, () => TrySaveResolution(reportPath, test, issue)))
+        {
+            return;
+        }
+
         _logger.LogInformation("Clash {Clash} marked resolved in {Path}", issue.Name, reportPath);
         SetStatus($"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(reportPath)}.");
-        if (_reportDocument is { } document)
-        {
-            _focusHandler.RequestRestore(document);
-            RestoreViewIfPending();
-        }
+        RestoreViewIfPending();
         RefreshIssues();
     }
 

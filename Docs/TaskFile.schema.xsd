@@ -13,7 +13,8 @@
               <xs:element name="outputDirectory" type="xs:string" minOccurs="0" />
               <xs:element name="replaceForeignDimensions" type="xs:boolean" minOccurs="0" />
               <xs:element name="largestViewOnly" type="xs:boolean" minOccurs="0" />
-              <!-- AUTODIM options; export/RESAVE ignore these fields. -->
+              <xs:element name="packageNumber" type="xs:int" minOccurs="0" />
+              <!-- AUTODIM/FAMVAL options; export/RESAVE ignore these fields. FAMVAL: packageNumber (ПЧ) — нет в файле, берётся из настроек. -->
             </xs:sequence>
           </xs:complexType>
         </xs:element>

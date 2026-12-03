@@ -20,6 +20,8 @@
     <!-- Logging: ILogger<T> surface (abstractions only, no DI container). -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.14]" />
     <PackageVersion Include="HtmlAgilityPack" Version="1.12.4" />
+    <!-- FamilyAutoValidator: JSON-контракт сервера Family Manager (base совместимости — плагин 1.0.0.15). -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
     <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
     <PackageVersion Include="iTextSharp" Version="5.5.13.5" />
     <!-- M2.6 follow-up: System.Drawing.Printing (PrinterSettings/PaperSize/KnownPaperSize).

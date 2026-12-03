@@ -1,0 +1,12 @@
+<Window x:Class="FamilyAutoValidator.Ui.BatchProgressWindow"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Проверка папки" Width="420" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen" ShowInTaskbar="False">
+    <StackPanel Margin="16">
+        <TextBlock x:Name="CurrentFile" Text="Подготовка…" TextTrimming="CharacterEllipsis" />
+        <ProgressBar x:Name="Progress" Height="16" Margin="0,10,0,0" Minimum="0" />
+        <TextBlock x:Name="Counter" Margin="0,10,0,0" />
+    </StackPanel>
+</Window>

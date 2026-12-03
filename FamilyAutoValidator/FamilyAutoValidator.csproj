@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <UseWPF>true</UseWPF>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' Or '$(_Net4x)' == 'true'">
+        <Reference Include="System.IO.Compression" />
+        <Reference Include="System.Net.Http" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Newtonsoft.Json" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All" />
+        <PackageReference Include="Nice3point.Revit.Extensions" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="RevitBIMFusion" />
+        <ProjectReference Include="..\CommonUtils\CommonUtils.csproj" />
+        <ProjectReference Include="..\RevitUtils\RevitUtils.csproj" />
+    </ItemGroup>
+</Project>

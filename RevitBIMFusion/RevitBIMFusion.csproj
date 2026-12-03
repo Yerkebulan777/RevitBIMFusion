@@ -4,6 +4,7 @@
 	<PropertyGroup>
 		<RootElementName>Project</RootElementName>
 		<UseWPF>true</UseWPF>
+		<UseWindowsForms>true</UseWindowsForms>
 				<EnableDynamicLoading>true</EnableDynamicLoading>
 				<!-- Подавляем NU1701 для legacy .NET Framework пакетов (iTextSharp) -->
 				<NoWarn>$(NoWarn);NU1701</NoWarn>
@@ -20,6 +21,11 @@
              локализован, /language ENG делал отладку непохожей на production. -->
         <StartArguments>/language RUS</StartArguments>
     </PropertyGroup>
+
+    <ItemGroup>
+        <Using Remove="System.Drawing" />
+        <Using Remove="System.Windows.Forms" />
+    </ItemGroup>
 
     <!-- NuGet package references -->
     <ItemGroup>
@@ -46,6 +52,7 @@
         <ProjectReference Include="..\AutoDimensionModule\AutoDimensionModule.csproj" />
         <ProjectReference Include="..\ElementInfoModule\ElementInfoModule.csproj" />
         <ProjectReference Include="..\ClashWorksModule\ClashWorksModule.csproj" />
+        <ProjectReference Include="..\FamilyAutoValidator\FamilyAutoValidator.csproj" />
     </ItemGroup>
 
     <!-- WHY: Revit loads APPDATA and ProgramData Addins; leftover per-machine .addin would dual-load with F5. -->

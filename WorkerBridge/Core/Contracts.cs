@@ -20,6 +20,9 @@ public sealed record TaskFile
 
     public bool LargestViewOnly { get; init; }
 
+    /// <summary>Номер пакета (ПЧ) для FAMVAL; 0 — взять из настроек валидации.</summary>
+    public int PackageNumber { get; init; }
+
 }
 
 public sealed record ResultFile

@@ -71,9 +71,12 @@
             </ScrollViewer>
         </DockPanel>
 
-        <Button x:Name="ResolveButton" Grid.Row="4" Margin="0,8,0,0" HorizontalAlignment="Left" Click="ResolveIssue"
-                IsEnabled="False" Content="Пометить решённым"
-                ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
+        <WrapPanel Grid.Row="4" Margin="0,8,0,0">
+            <Button x:Name="OpeningTaskButton" Margin="0,0,6,4" Click="CreateOpeningTask" IsEnabled="False"
+                    Content="Создать задание на отверстие" ToolTip="Для пересечения инженерного элемента со стеной или перекрытием" />
+            <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" IsEnabled="False" Content="Пометить решённым"
+                    ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
+        </WrapPanel>
 
         <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" Grid.Row="5" Margin="0,4,0,0" TextWrapping="Wrap"
                    Text="Откройте проект Revit и загрузите табличный отчёт HTML." />

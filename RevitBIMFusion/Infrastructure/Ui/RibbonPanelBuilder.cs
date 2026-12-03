@@ -7,7 +7,7 @@ namespace RevitBIMFusion.Infrastructure.Ui;
 
 internal static class RibbonPanelBuilder
 {
-    public static void Create(UIControlledApplication application, bool showClashReview)
+    public static void Create(UIControlledApplication application, bool interactive)
     {
         if (application is null)
         {
@@ -44,8 +44,18 @@ internal static class RibbonPanelBuilder
         _ = dimButton.AddPushButton(typeof(AutoDimensionCopyCommand), "Копировать на этажи")
             .SetToolTip("Копировать размеры с активного плана на планы других этажей.");
 
-        if (showClashReview)
+        if (interactive)
         {
+            PulldownButton validationButton = panel.AddPullDownButton("FamilyValidation", "Валидация\nсемейств");
+            _ = validationButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
+            _ = validationButton.AddPushButton(typeof(FamilyAutoValidateCommand), "Проверить модель")
+                .SetAvailabilityController<FamilyValidationAvailability>()
+                .SetToolTip("Проверить семейства и системные типоразмеры текущей модели в базе Family Manager и сохранить Excel-отчёт.");
+            _ = validationButton.AddPushButton(typeof(FamilyAutoValidateFolderCommand), "Проверить папку…")
+                .SetToolTip("Проверить все модели .rvt в выбранной папке; отчёт у каждой модели, сводка и лог — в корне папки.");
+            _ = validationButton.AddPushButton(typeof(FamilyAutoValidateSettingsCommand), "Настройки")
+                .SetToolTip("Логин, пароль Family Manager и номер ПЧ.");
+
             _ = panel.AddPushButton(typeof(ClashReviewCommand), "Коллизии")
                 .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
                 .SetToolTip("Загрузить табличный HTML-отчёт Navisworks и просмотреть коллизии в Revit.");

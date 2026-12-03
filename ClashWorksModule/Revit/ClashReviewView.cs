@@ -125,10 +125,7 @@ internal static class ClashReviewView
 
     private static Schema CreateSchema()
     {
-        using var builder = new SchemaBuilder(_schemaId);
-        builder.SetSchemaName("RevitBIMFusionClashWorksReviewView");
-        builder.SetReadAccessLevel(AccessLevel.Public);
-        builder.SetWriteAccessLevel(AccessLevel.Public);
+        using SchemaBuilder builder = ClashStorage.CreatePublicSchemaBuilder(_schemaId, "RevitBIMFusionClashWorksReviewView");
         using FieldBuilder owner = builder.AddSimpleField(OwnerField, typeof(string));
         using FieldBuilder highlights = builder.AddArrayField(HighlightField, typeof(ElementId));
         return builder.Finish();
