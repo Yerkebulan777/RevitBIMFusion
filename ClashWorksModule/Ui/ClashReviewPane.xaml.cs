@@ -254,6 +254,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         try
         {
             files = await Task.Run(() => LinkFileSearch.Find(missing.RevitPath, missing.SourceModel, anchorPaths)).ConfigureAwait(false);
+            _logger.LogInformation("Clash {Clash}: link search for {Source} found {Count} file(s): {Files}",
+                request.Issue.Name, missing.RevitPath ?? missing.SourceModel, files.Length, string.Join("; ", files));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
