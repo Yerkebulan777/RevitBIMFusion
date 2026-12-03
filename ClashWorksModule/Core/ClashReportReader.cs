@@ -35,6 +35,8 @@ internal static class ClashReportReader
 
     private const int MaxSampleLength = 80;
 
+    private static readonly string[] _exportExtensions = [".nwc", ".rvt", ".nwd", ".ifc", ".dwg", ".rfa"];
+
     private static readonly Regex _elementId = new(
         @"(?:Element ID|ID объекта|Идентификатор элемента|ИД элемента|Код элемента)\s*:\s*(?<id>[0-9]+)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -580,26 +582,43 @@ internal static class ClashReportReader
         }
 
         string path = pathColumn >= 0 ? ReadItemCell(cells, itemCells, pathColumn, itemStart) : "";
-        string? model = null;
-        string? revitPath = null;
-        foreach (string node in path.Split('>'))
+        ReadOnlySpan<char> file = FindModelFile(path.AsSpan());
+        string? extension = GetExportExtension(file);
+        if (extension is not (".rvt" or ".nwc"))
         {
-            string file = node.Trim();
-            if (file.EndsWith(".rfa", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            string? name = GetExportModelName(file);
-            if (name is null)
-            {
-                continue;
-            }
-            bool isRevit = file.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase);
-            model = isRevit || file.EndsWith(".nwc", StringComparison.OrdinalIgnoreCase) ? name : null;
-            revitPath = isRevit && Path.IsPathRooted(file) ? file : null;
+            return new ClashElement(id, null, HasUnrecognizedPath: path.Length > 0);
         }
 
-        return new ClashElement(id, model, revitPath, HasUnrecognizedPath: path.Length > 0 && model is null);
+        string? revitPath = extension == ".rvt" ? file.ToString() : null;
+        return new ClashElement(id, GetFileStem(file), revitPath is not null && Path.IsPathRooted(revitPath) ? revitPath : null);
+    }
+
+    private static ReadOnlySpan<char> FindModelFile(ReadOnlySpan<char> path)
+    {
+        ReadOnlySpan<char> lastFile = default;
+        ReadOnlySpan<char> fileAfterMarker = default;
+        bool followsMarker = false;
+        while (!path.IsEmpty)
+        {
+            int separator = path.IndexOf('>');
+            ReadOnlySpan<char> node = (separator < 0 ? path : path[..separator]).Trim();
+            path = separator < 0 ? default : path[(separator + 1)..];
+
+            if ((followsMarker || fileAfterMarker.IsEmpty) && GetExportExtension(node) is { } extension && extension != ".rfa")
+            {
+                lastFile = node;
+                if (followsMarker)
+                {
+                    // An NWD is a container. Its source model still comes from a later file node.
+                    fileAfterMarker = extension == ".nwd" ? default : node;
+                }
+            }
+
+            followsMarker = node.Equals("Файл".AsSpan(), StringComparison.OrdinalIgnoreCase)
+                || node.Equals("File".AsSpan(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return fileAfterMarker.IsEmpty ? lastFile : fileAfterMarker;
     }
 
     private static string ReadItemName(HtmlNodeCollection cells, HtmlNode[]? itemCells, int nameColumn, int itemStart) =>
@@ -631,16 +650,29 @@ internal static class ClashReportReader
         return index >= 0 && index < itemCells.Length ? ReadText(itemCells[index]) : "";
     }
 
-    internal static string? GetExportModelName(string path)
+    internal static string? GetExportModelName(string path) =>
+        GetExportExtension(path.AsSpan()) is null ? null : GetFileStem(path.AsSpan());
+
+    private static string? GetExportExtension(ReadOnlySpan<char> path)
     {
-        if (path.Length < 5 || path[^4..].ToLowerInvariant() is not (".rvt" or ".rfa" or ".nwc" or ".nwd" or ".ifc" or ".dwg"))
+        if (path.Length < 5)
         {
             return null;
         }
 
-        int separator = path.LastIndexOfAny(['/', '\\']);
-        return path[(separator + 1)..^4];
+        ReadOnlySpan<char> suffix = path[^4..];
+        foreach (string extension in _exportExtensions)
+        {
+            if (suffix.Equals(extension.AsSpan(), StringComparison.OrdinalIgnoreCase))
+            {
+                return extension;
+            }
+        }
+
+        return null;
     }
+
+    private static string GetFileStem(ReadOnlySpan<char> path) => path[(path.LastIndexOfAny('/', '\\') + 1)..^4].ToString();
 
     private static ClashStatus ReadStatus(string text) => text.ToLowerInvariant() switch
     {

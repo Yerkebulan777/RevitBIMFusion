@@ -5,17 +5,18 @@ namespace RevitUtils.Helpers;
 
 public static class LinkFileSearch
 {
-    private const int ProjectSearchDepth = 4;
+    private const string ProjectDirectoryName = "01_PROJECT";
 
     /// <summary>
-    /// Finds up to two RVT candidates to distinguish a unique match from an ambiguous model name.
-    /// An explicit model path takes precedence over the file name and project search paths.
+    /// Finds up to two RVT candidates. An explicit model path takes precedence.
+    /// Searches by name under the RVT folders of project sections and skips directories containing '#'.
     /// </summary>
     public static string[] Find(string? modelPath, string? modelName, IEnumerable<string?> anchorPaths)
     {
         if (modelPath is not null)
         {
-            return File.Exists(modelPath) ? [modelPath] : [];
+            return PathValidator.IsValidFilePath(modelPath) && !IsIgnoredPath(new FileInfo(modelPath).Directory) && File.Exists(modelPath)
+                ? [modelPath] : [];
         }
 
         if (modelName is not { Length: > 0 } || modelName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -24,99 +25,63 @@ public static class LinkFileSearch
         }
 
         string fileName = modelName + ".rvt";
-        var directories = new Dictionary<string, DirectoryInfo>(StringComparer.OrdinalIgnoreCase);
-        var projectDirectories = new Dictionary<string, DirectoryInfo>(StringComparer.OrdinalIgnoreCase);
-        var searched = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (string? path in anchorPaths)
-        {
-            if (path is null || !Path.IsPathRooted(path) || new FileInfo(path).Directory is not { } directory
-                || directories.ContainsKey(directory.FullName))
-            {
-                continue;
-            }
-
-            directories.Add(directory.FullName, directory);
-            if (FindProjectDirectory(directory, path) is { } project)
-            {
-                projectDirectories[project.FullName] = project;
-            }
-        }
-
-        var modelFolders = projectDirectories.Values.SelectMany(project => GetChildren(project))
-            .SelectMany(folder => folder.Name.EndsWith("_RVT", StringComparison.OrdinalIgnoreCase) ? [folder] : GetChildren(folder, "*_RVT"));
-        string[] nearby = directories.Values.SelectMany(directory => Search(directory, depth: 0))
-            .Concat(modelFolders.SelectMany(folder => Search(folder, depth: 1)))
+        var subfolders = new List<DirectoryInfo>();
+        var modelFolders = anchorPaths.OfType<string>()
+            .Where(Path.IsPathRooted)
+            .Select(FindProjectDirectory)
+            .OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(2)
-            .ToArray();
-        if (nearby.Length > 0)
+            .SelectMany(path => GetSearchableSubdirectories(new DirectoryInfo(path)))
+            .SelectMany(GetSearchableSubdirectories)
+            .Where(directory => directory.Name.Contains("RVT", StringComparison.OrdinalIgnoreCase));
+
+        string[] nearby = FindMatches(modelFolders.SelectMany(EnumerateWorkingFolders));
+        return nearby.Length > 0
+            ? nearby
+            : FindMatches(subfolders.SelectMany(GetSearchableSubdirectories).SelectMany(EnumerateTree));
+
+        string[] FindMatches(IEnumerable<DirectoryInfo> directories) =>
+            directories.Select(directory => Path.Combine(directory.FullName, fileName))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(File.Exists)
+                .Take(2)
+                .ToArray();
+
+        IEnumerable<DirectoryInfo> EnumerateWorkingFolders(DirectoryInfo directory)
         {
-            return nearby;
-        }
-
-        return directories.Values.SelectMany(directory => Search(directory, depth: directory.Parent is null ? 0 : 1))
-            .Concat(projectDirectories.Values.SelectMany(project => Search(project, ProjectSearchDepth)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(2)
-            .ToArray();
-
-        IEnumerable<string> Search(DirectoryInfo directory, int depth)
-        {
-            if (searched.TryGetValue(directory.FullName, out int previousDepth) && previousDepth >= depth)
+            yield return directory;
+            foreach (DirectoryInfo child in GetSearchableSubdirectories(directory))
             {
-                yield break;
-            }
-
-            searched[directory.FullName] = depth;
-            string candidate = Path.Combine(directory.FullName, fileName);
-            if (File.Exists(candidate))
-            {
-                yield return candidate;
-            }
-            if (depth == 0)
-            {
-                yield break;
-            }
-
-            foreach (DirectoryInfo child in GetChildren(directory))
-            {
-                foreach (string match in Search(child, depth - 1))
-                {
-                    yield return match;
-                }
+                subfolders.Add(child);
+                yield return child;
             }
         }
     }
 
-    private static DirectoryInfo? FindProjectDirectory(DirectoryInfo directory, string path)
+    private static IEnumerable<DirectoryInfo> EnumerateTree(DirectoryInfo directory)
     {
-        for (DirectoryInfo? ancestor = directory; ancestor is not null; ancestor = ancestor.Parent)
+        yield return directory;
+        foreach (DirectoryInfo child in GetSearchableSubdirectories(directory))
         {
-            if (ancestor.Name.Equals("01_PROJECT", StringComparison.OrdinalIgnoreCase))
+            foreach (DirectoryInfo descendant in EnumerateTree(child))
             {
-                return ancestor;
+                yield return descendant;
             }
         }
-
-        string sectionPath = DirectoryLocator.GetBaseDirectory(path, out _, out _);
-        if (!directory.FullName.Equals(sectionPath, StringComparison.OrdinalIgnoreCase)
-            && Directory.GetParent(sectionPath) is { Parent: not null } sectionParent)
-        {
-            return sectionParent;
-        }
-
-        return null;
     }
 
-    private static IEnumerable<DirectoryInfo> GetChildren(DirectoryInfo directory, string pattern = "*")
+    private static string? FindProjectDirectory(string path)
     {
-        try
-        {
-            return directory.GetDirectories(pattern).Where(child => (child.Attributes & FileAttributes.ReparsePoint) == 0);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
+        DirectoryInfo? project = DirectoryLocator.EnumerateSelfAndParents(new FileInfo(path).Directory)
+            .FirstOrDefault(directory => directory.Name.Equals(ProjectDirectoryName, StringComparison.OrdinalIgnoreCase));
+        return project is not null && !IsIgnoredPath(project) ? project.FullName : null;
     }
+
+    private static bool IsIgnoredPath(DirectoryInfo? directory) =>
+        DirectoryLocator.EnumerateSelfAndParents(directory).Any(IsIgnoredDirectory);
+
+    private static IEnumerable<DirectoryInfo> GetSearchableSubdirectories(DirectoryInfo directory) =>
+        DirectoryLocator.GetSubdirectories(directory).Where(child => !IsIgnoredDirectory(child));
+
+    private static bool IsIgnoredDirectory(DirectoryInfo directory) => directory.Name.Contains("#", StringComparison.Ordinal);
 }

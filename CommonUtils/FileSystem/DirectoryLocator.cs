@@ -47,7 +47,7 @@ public static class DirectoryLocator
         DirectoryInfo? folderBelowSection = null;
         DirectoryInfo? folderBelowRvt = null;
 
-        for (DirectoryInfo? directory = fileDirectory; directory is not null; directory = directory.Parent)
+        foreach (DirectoryInfo directory in EnumerateSelfAndParents(fileDirectory))
         {
             if (FindSectionKey(directory.Name) is not null)
             {
@@ -67,6 +67,27 @@ public static class DirectoryLocator
 
         sectionName = GetProjectSection(fileDirectory.Name);
         return fileDirectory.FullName;
+    }
+
+    public static IEnumerable<DirectoryInfo> EnumerateSelfAndParents(DirectoryInfo? directory)
+    {
+        for (; directory is not null; directory = directory.Parent)
+        {
+            yield return directory;
+        }
+    }
+
+    /// <summary>Returns direct child directories without following reparse points.</summary>
+    public static IEnumerable<DirectoryInfo> GetSubdirectories(DirectoryInfo directory)
+    {
+        try
+        {
+            return directory.GetDirectories().Where(child => (child.Attributes & FileAttributes.ReparsePoint) == 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     internal static string GetProjectSection(string sectionName)

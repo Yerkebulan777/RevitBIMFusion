@@ -656,6 +656,27 @@ public sealed class ClashWorksTests : IDisposable
         Assert.Equal("", generalNameIssue.SecondElementName);
     }
 
+    [Theory]
+    [InlineData("Файл > 3240_02_03_P1_OV01_01_M3.nwc > Трубы > Пример.nwc")]
+    [InlineData("Файл > Файл > 3240_02_03_P1_OV01_01_M3.nwc > 01 Этаж > Трубы > Типы трубопроводов > Сталь.dwg")]
+    [InlineData("File > Export.nwc > FILE > File > 3240_02_03_P1_OV01_01_M3.NWC > Pipes > Label.nwc")]
+    [InlineData("Файл > Сводная.nwd > 3240_02_03_P1_OV01_01_M3.nwc > Трубы")]
+    [InlineData(@"Файл > C:\Models\3240_02_03_P1_OV01_01_M3.rvt > Трубы > Пример.nwc", @"C:\Models\3240_02_03_P1_OV01_01_M3.rvt")]
+    public void ReadsTheModelFileAfterTheLastFileNode(string sourcePath, string? expectedRevitPath = null)
+    {
+        string path = Path.Combine(_directory, "file-node.html");
+        string encodedPath = System.Net.WebUtility.HtmlEncode(sourcePath);
+        File.WriteAllText(path, $$"""
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td class="item1Header">Item ID</td><td class="item1Header">Path</td></tr>
+             <tr><td>Clash 1</td><td>Element ID: 10</td><td>{{encodedPath}}</td></tr>
+            </table>
+            """);
+
+        ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
+        Assert.Equal(new ClashElement(10, "3240_02_03_P1_OV01_01_M3", expectedRevitPath), issue.FirstElement);
+    }
+
     [Fact]
     public void KeepsModelNameWhenPathContainsNestedRfaFamilyNode()
     {

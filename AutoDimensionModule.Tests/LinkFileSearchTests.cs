@@ -15,6 +15,7 @@ public sealed class LinkFileSearchTests : IDisposable
         string host = MakeFile("01_PROJECT", "III_AS", "01_RVT", "Host.rvt");
         string expected = MakeFile("01_PROJECT", "III_VK", "01_RVT", "VK.rvt");
         MakeFile("01_PROJECT", "III_VK", "01_RVT", "VK.0001.rvt");
+        MakeFile("01_PROJECT", "III_VK", "01_RVT", "Old", "Copies", "VK.rvt");
         MakeFile("01_PROJECT", "Archive", "VK.rvt");
 
         Assert.Equal(expected, Assert.Single(LinkFileSearch.Find(null, "VK", [report, host])));
@@ -34,12 +35,54 @@ public sealed class LinkFileSearchTests : IDisposable
     }
 
     [Fact]
-    public void SearchesOtherProjectFoldersWhenThereIsNoMatchInModelFolders()
+    public void FindsNestedModelsInAFolderWhoseNameContainsRvt()
     {
         string report = MakeFile("01_PROJECT", "BIM", "clashes.html");
-        string expected = MakeFile("01_PROJECT", "custom", "models", "VK.rvt");
+        string expected = MakeFile("01_PROJECT", "III_OV", "Рабочие rvt модели", "Пятно_1", "Phase1", "OV.rvt");
 
-        Assert.Equal(expected, Assert.Single(LinkFileSearch.Find(null, "VK", [report])));
+        Assert.Equal(expected, Assert.Single(LinkFileSearch.Find(null, "OV", [report])));
+    }
+
+    [Fact]
+    public void SearchesOnlyRvtFoldersInsideProjectSections()
+    {
+        string report = MakeFile("01_PROJECT", "BIM", "clashes.html");
+        MakeFile("01_PROJECT", "BIM", "VK.rvt");
+        MakeFile("01_PROJECT", "III_VK", "models", "VK.rvt");
+        MakeFile("01_PROJECT", "01_RVT", "VK.rvt");
+
+        Assert.Empty(LinkFileSearch.Find(null, "VK", [report]));
+    }
+
+    [Fact]
+    public void RequiresTheExactProjectDirectoryName()
+    {
+        string host = MakeFile("01_PROJECT_COPY", "III_AS", "01_RVT", "Host.rvt");
+        MakeFile("01_PROJECT_COPY", "III_VK", "01_RVT", "VK.rvt");
+
+        Assert.Empty(LinkFileSearch.Find(null, "VK", [host]));
+    }
+
+    [Fact]
+    public void SkipsBranchesWithHashInADirectoryName()
+    {
+        string report = MakeFile("01_PROJECT", "BIM", "clashes.html");
+        string oldReport = MakeFile("#OldProject", "01_PROJECT", "BIM", "clashes.html");
+        string expected = MakeFile("01_PROJECT", "III_VK", "01_RVT", "VK.rvt");
+        MakeFile("#OldProject", "01_PROJECT", "III_VK", "01_RVT", "VK.rvt");
+        MakeFile("01_PROJECT", "#OldVK", "01_RVT", "VK.rvt");
+        MakeFile("01_PROJECT", "III_VK", "01_RVT#Old", "VK.rvt");
+        MakeFile("01_PROJECT", "III_VK", "01_RVT", "#Old", "VK.rvt");
+
+        Assert.Equal(expected, Assert.Single(LinkFileSearch.Find(null, "VK", [report, oldReport])));
+    }
+
+    [Fact]
+    public void SkipsAnExplicitPathInsideAnIgnoredFolder()
+    {
+        string archived = MakeFile("01_PROJECT", "III_VK", "01_RVT", "#Old", "VK.rvt");
+
+        Assert.Empty(LinkFileSearch.Find(archived, "VK", []));
     }
 
     [Fact]
