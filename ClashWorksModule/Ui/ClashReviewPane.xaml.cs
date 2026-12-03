@@ -131,6 +131,14 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
                 summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
             }
             SetStatus(summary);
+
+            // Links load after the list is shown; a pending request leaves them to the first zoom.
+            ClashElement[] linkElements = ClashIssue.FindLinkElements(tests.SelectMany(test => test.Issues),
+                projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+            if (linkElements.Length > 0 && _focusHandler.Request is null && _linkSearch is null)
+            {
+                RaiseViewRequest(new ClashLoadLinksRequest(document, linkElements, summary), summary);
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

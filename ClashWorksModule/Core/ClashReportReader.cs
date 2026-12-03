@@ -44,7 +44,7 @@ internal static class ClashReportReader
     private static readonly Regex _clashPoint = new(
         @"X:\s*(?<x>-?\d+(?:\.\d+)?)\s*,\s*Y:\s*(?<y>-?\d+(?:\.\d+)?)\s*,\s*Z:\s*(?<z>-?\d+(?:\.\d+)?)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly Regex _cyrillic =new(@"\p{IsCyrillic}", RegexOptions.CultureInvariant);
+    private static readonly Regex _cyrillic = new(@"\p{IsCyrillic}", RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<ClashTest> Read(string path, ILogger? logger = null)
     {

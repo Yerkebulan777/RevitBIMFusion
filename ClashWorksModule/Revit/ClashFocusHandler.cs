@@ -20,6 +20,9 @@ internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewReq
 
 internal sealed record ClashOpeningTaskRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
 
+/// <summary>Loads, after import, the Manage Links entries the report's clashes need, so the first zoom does not wait for them.</summary>
+internal sealed record ClashLoadLinksRequest(Document Document, ClashElement[] Elements, string Summary) : ClashViewRequest(Document);
+
 internal sealed class ClashFocusHandler(
     Action<string> reportStatus,
     Action<ClashFocusRequest, ClashElement, string?[]> searchLink) : IExternalEventHandler, IDisposable
@@ -100,6 +103,10 @@ internal sealed class ClashFocusHandler(
             {
                 reportStatus(Focus(uiDocument, opening.Issue, application.MainWindowHandle));
             }
+            else if (request is ClashLoadLinksRequest links)
+            {
+                LoadReportLinks(links);
+            }
         }
         catch (ClashOpeningException ex)
         {
@@ -117,6 +124,50 @@ internal sealed class ClashFocusHandler(
         finally
         {
             Request = null;
+        }
+    }
+
+    // Only links listed in Manage Links are loaded; a link missing from the project is still searched for on zoom.
+    private void LoadReportLinks(ClashLoadLinksRequest request)
+    {
+        if (request.Document.IsReadOnly)
+        {
+            return;
+        }
+
+        var checks = request.Elements
+            .Select(item => (Item: item, Check: LinkHelper.EnsureLinkLoaded(request.Document, item.RevitPath, item.SourceModel, _logger, "report import")))
+            .ToArray();
+        int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
+        // All loads finish first; "found" uses zoom's rule (a placed instance), so a loaded but unplaced link is reported too.
+        List<LoadedLink> placed = GetLoadedLinks(request.Document);
+        string[] missing;
+        try
+        {
+            missing = checks
+                .Where(pair => !placed.Any(link => pair.Item.MatchesProject(link.ModelName, link.ModelPath, link.CentralPath)))
+                .Select(pair => DescribeMissingLink(pair.Item, pair.Check))
+                .ToArray();
+        }
+        finally
+        {
+            DisposeLoadedLinks(placed);
+        }
+        _logger.LogInformation("Report links checked: {Count}, loaded now: {Loaded}, missing: {Missing}", checks.Length, loaded, missing.Length);
+        if (loaded == 0 && missing.Length == 0)
+        {
+            return;
+        }
+
+        string status = request.Summary + (loaded > 0 ? $"\nСвязи отчёта загружены: {loaded}" : "");
+        if (missing.Length > 0)
+        {
+            status += $"\nНе найдено связей: {missing.Length}: {string.Join("; ", missing)}";
+        }
+        reportStatus(status);
+        if (missing.Length > 0)
+        {
+            TaskDialog.Show("ClashWorks", $"Не найдены связи, нужные коллизиям отчёта ({missing.Length}):\n\n{string.Join("\n", missing)}");
         }
     }
 

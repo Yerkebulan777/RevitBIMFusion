@@ -65,6 +65,16 @@ internal sealed record ClashIssue(
             .FirstOrDefault(item => item is { SourceModel: not null } && !item.MatchesProject(modelName, modelPath, centralPath))
             ?.SourceModel ?? "";
 
+    /// <summary>One element per link model that the active project's clashes need, matched by path or name ignoring case.</summary>
+    public static ClashElement[] FindLinkElements(IEnumerable<ClashIssue> issues, string modelName, string modelPath, string? centralPath) =>
+        issues.Where(issue => issue.TouchesProject(modelName, modelPath, centralPath))
+            .SelectMany(issue => new[] { issue.FirstElement, issue.SecondElement })
+            .OfType<ClashElement>()
+            .Where(item => (item.RevitPath ?? item.SourceModel) is not null && !item.MatchesProject(modelName, modelPath, centralPath))
+            .GroupBy(item => item.RevitPath ?? item.SourceModel, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
+
     public string StatusText => Status switch
     {
         ClashStatus.New => "Новая",

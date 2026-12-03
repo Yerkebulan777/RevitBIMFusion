@@ -179,6 +179,26 @@ public sealed class ClashWorksTests : IDisposable
         Assert.Equal("", Find(Issue(null, null)));
     }
 
+    [Fact]
+    public void FindLinkElementsReturnsOneElementPerLinkOfTheProjectsClashes()
+    {
+        var local = new ClashElement(1, "Model");
+        ClashIssue Issue(ClashElement? first, ClashElement? second) =>
+            new("Clash", "", ClashStatus.New, "", first, second, null);
+        ClashIssue[] issues =
+        [
+            Issue(local, new ClashElement(2, null, @"Z:\proj\AR.rvt")),
+            Issue(new ClashElement(3, null, @"z:\PROJ\ar.RVT"), local),
+            Issue(local, new ClashElement(4, "KR")),
+            Issue(local, new ClashElement(5, null)),
+            Issue(new ClashElement(6, "OV"), new ClashElement(7, "VK")),
+        ];
+
+        ClashElement[] links = ClashIssue.FindLinkElements(issues, "Model", "C:\\Model.rvt", null);
+
+        Assert.Equal([2L, 4L], links.Select(item => item.Id));
+    }
+
     [Theory]
     [InlineData("Status", "Active", "Resolved")]
     [InlineData("Статус", "Активн.", "Исправлено")]
