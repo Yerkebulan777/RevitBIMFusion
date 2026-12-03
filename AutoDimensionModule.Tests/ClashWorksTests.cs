@@ -104,6 +104,26 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void ReadsClashPointInReportMetres()
+    {
+        string report = Path.Combine(_directory, "point.html");
+        File.WriteAllText(report, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Наименование конфликта</td><td>Точка конфликта</td><td>Идентификатор элемента</td></tr>
+             <tr><td>Конфликт190</td><td>
+              X:77.013,
+              Y:-11.175,
+              Z:24.395</td><td>ID объекта: 6406070</td></tr>
+             <tr><td>Конфликт191</td><td></td><td>ID объекта: 6406071</td></tr>
+            </table>
+            """);
+
+        IReadOnlyList<ClashIssue> issues = Assert.Single(ClashReportReader.Read(report)).Issues;
+        Assert.Equal((77.013, -11.175, 24.395), issues[0].PointMeters);
+        Assert.Null(issues[1].PointMeters);
+    }
+
+    [Fact]
     public void RequiresMatchingRevitPathWhenReportProvidesOne()
     {
         string report = Path.Combine(_directory, "test.html");
