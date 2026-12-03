@@ -487,6 +487,7 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
         uint linkRed = hasTriangles ? 150u : 220u;
         using var linkColor = new ColorWithTransparency(linkRed, 0, 0, 0);
         using var intersectionColor = new ColorWithTransparency(255, 215, 0, 0);
+        using var previewColor = new ColorWithTransparency(0, 210, 220, 0);
         int vertexFloatSize = VertexPositionColored.GetSizeInFloats();
         int indexShortSize = IndexLine.GetSizeInShortInts();
 
@@ -509,7 +510,12 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
                     for (int i = 0; i < count; i++)
                     {
                         OverlaySegment seg = segments[offset + i];
-                        ColorWithTransparency color = seg.IsIntersection ? intersectionColor : linkColor;
+                        ColorWithTransparency color = seg.Kind switch
+                        {
+                            OverlaySegmentKind.Intersection => intersectionColor,
+                            OverlaySegmentKind.OpeningPreview => previewColor,
+                            _ => linkColor,
+                        };
                         using var vStart = new VertexPositionColored(seg.Start, color);
                         using var vEnd = new VertexPositionColored(seg.End, color);
                         vStream.AddVertex(vStart);

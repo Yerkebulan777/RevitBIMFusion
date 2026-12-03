@@ -31,13 +31,14 @@ public sealed class FamilyAutoValidateHandler : IApplicationCommandHandler
             return Result.Failed;
         }
 
+        // До первого запроса к API: ошибки входа и загрузки ПЧ тоже попадают в лог FAMVAL.
+        LogManager.Initialize(doc.Title, "FAMVAL");
         if (!TryGetStartOptions(commandData.Application, out int packageNumber, out FamilyValidationService service))
         {
             message = string.Empty;
             return Result.Cancelled;
         }
 
-        LogManager.Initialize(doc.Title, "FAMVAL");
         string reportPath = FmReportPaths.ModelReport(doc.PathName, doc.Title);
         FmValidationRun run = service.Validate(doc, packageNumber, reportPath);
         ShowResult(run);
@@ -78,7 +79,7 @@ public sealed class FamilyAutoValidateHandler : IApplicationCommandHandler
         var dialog = new TaskDialog("Проверка семейств")
         {
             MainInstruction = $"Проверка завершена: {run.Summary.PercentText}% валидации.",
-            MainContent = $"Проект: {run.Project.ProjectName} (шифр {run.Project.Code}), ПЧ {run.PackageNumber}.\n"
+            MainContent = (run.Project.ProjectName.Length == 0 ? "Проект: не найден в BI Design" : $"Проект: {run.Project.ProjectName} (шифр {run.Project.Code})") + $", ПЧ {run.PackageNumber}.\n"
                 + $"Семейств: {run.Summary.FamilyCount}, с ошибками: {run.Summary.FamilyErrorCount}.\n"
                 + $"Системных типов: {run.Summary.TypeSizeCount}, с ошибками: {run.Summary.TypeSizeErrorCount}.\n"
                 + $"Отчёт: {run.ReportPath}",

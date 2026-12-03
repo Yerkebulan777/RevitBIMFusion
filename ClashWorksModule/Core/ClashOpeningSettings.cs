@@ -1,0 +1,162 @@
+using System.Globalization;
+using System.IO;
+using System.Xml.Linq;
+
+namespace ClashWorksModule.Core;
+
+internal enum ClashOpeningMode
+{
+    Opening,
+    Task,
+}
+
+internal enum ClashOpeningServiceKind
+{
+    Pipe,
+    Duct,
+    Tray,
+}
+
+internal enum ClashOpeningActionKind
+{
+    Create,
+    Update,
+    Merge,
+    AlreadyCurrent,
+}
+
+internal sealed record ClashOpeningSettings(
+    double PipeClearanceMm = 50,
+    double DuctClearanceMm = 75,
+    double TrayClearanceMm = 50,
+    double SizeStepMm = 50,
+    double ElevationStepMm = 5,
+    double MergeGapMm = 150,
+    ClashOpeningMode LocalHostMode = ClashOpeningMode.Opening,
+    string WallSymbolName = "",
+    string FloorSymbolName = "",
+    bool AutoResolveAfterCreate = false)
+{
+    internal static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        "RevitBIMFusion",
+        "Settings",
+        "ClashOpening.xml");
+
+    private const string RootName = "ClashOpeningSettings";
+
+    public double GetClearanceMm(ClashOpeningServiceKind kind) => kind switch
+    {
+        ClashOpeningServiceKind.Duct => DuctClearanceMm,
+        ClashOpeningServiceKind.Tray => TrayClearanceMm,
+        _ => PipeClearanceMm,
+    };
+
+    public ClashOpeningMode ResolveMode(bool hostIsLocal) =>
+        hostIsLocal ? LocalHostMode : ClashOpeningMode.Task;
+
+    public string GetPreferredSymbolName(bool isWall) =>
+        isWall ? WallSymbolName : FloorSymbolName;
+
+    public ClashOpeningSettings WithPreferredSymbolName(bool isWall, string symbolName) =>
+        isWall ? this with { WallSymbolName = symbolName } : this with { FloorSymbolName = symbolName };
+
+    public ClashOpeningSettings Sanitize() => this with
+    {
+        PipeClearanceMm = Clamp(PipeClearanceMm, 0, 10_000),
+        DuctClearanceMm = Clamp(DuctClearanceMm, 0, 10_000),
+        TrayClearanceMm = Clamp(TrayClearanceMm, 0, 10_000),
+        SizeStepMm = Clamp(SizeStepMm, 1, 10_000),
+        ElevationStepMm = Clamp(ElevationStepMm, 0, 10_000),
+        MergeGapMm = Clamp(MergeGapMm, 0, 10_000),
+        WallSymbolName = WallSymbolName ?? "",
+        FloorSymbolName = FloorSymbolName ?? "",
+    };
+
+    public static ClashOpeningSettings Load(string? path = null)
+    {
+        string targetPath = path ?? FilePath;
+        if (!File.Exists(targetPath))
+        {
+            return new ClashOpeningSettings();
+        }
+
+        try
+        {
+            XDocument document = XDocument.Load(targetPath);
+            XElement? root = document.Root;
+            if (root is null || root.Name != RootName)
+            {
+                return new ClashOpeningSettings();
+            }
+
+            var defaults = new ClashOpeningSettings();
+            var loaded = new ClashOpeningSettings(
+                PipeClearanceMm: ReadDouble(root, nameof(PipeClearanceMm), defaults.PipeClearanceMm),
+                DuctClearanceMm: ReadDouble(root, nameof(DuctClearanceMm), defaults.DuctClearanceMm),
+                TrayClearanceMm: ReadDouble(root, nameof(TrayClearanceMm), defaults.TrayClearanceMm),
+                SizeStepMm: ReadDouble(root, nameof(SizeStepMm), defaults.SizeStepMm),
+                ElevationStepMm: ReadDouble(root, nameof(ElevationStepMm), defaults.ElevationStepMm),
+                MergeGapMm: ReadDouble(root, nameof(MergeGapMm), defaults.MergeGapMm),
+                LocalHostMode: ReadMode(root, nameof(LocalHostMode), defaults.LocalHostMode),
+                WallSymbolName: root.Element(nameof(WallSymbolName))?.Value ?? defaults.WallSymbolName,
+                FloorSymbolName: root.Element(nameof(FloorSymbolName))?.Value ?? defaults.FloorSymbolName,
+                AutoResolveAfterCreate: ReadBool(root, nameof(AutoResolveAfterCreate), defaults.AutoResolveAfterCreate));
+            return loaded.Sanitize();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+        {
+            return new ClashOpeningSettings();
+        }
+    }
+
+    public void Save(string? path = null)
+    {
+        ClashOpeningSettings clean = Sanitize();
+        string targetPath = path ?? FilePath;
+        string? directory = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            _ = Directory.CreateDirectory(directory);
+        }
+
+        var root = new XElement(
+            RootName,
+            new XElement(nameof(PipeClearanceMm), clean.PipeClearanceMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(DuctClearanceMm), clean.DuctClearanceMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(TrayClearanceMm), clean.TrayClearanceMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(SizeStepMm), clean.SizeStepMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(ElevationStepMm), clean.ElevationStepMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(MergeGapMm), clean.MergeGapMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(LocalHostMode), clean.LocalHostMode.ToString()),
+            new XElement(nameof(WallSymbolName), clean.WallSymbolName),
+            new XElement(nameof(FloorSymbolName), clean.FloorSymbolName),
+            new XElement(nameof(AutoResolveAfterCreate), clean.AutoResolveAfterCreate.ToString()));
+
+        var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
+        document.Save(targetPath);
+    }
+
+    private static double Clamp(double value, double min, double max) =>
+        double.IsNaN(value) || double.IsInfinity(value) ? min : Math.Min(max, Math.Max(min, value));
+
+    private static double ReadDouble(XElement root, string name, double fallback)
+    {
+        string? text = root.Element(name)?.Value;
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : fallback;
+    }
+
+    private static bool ReadBool(XElement root, string name, bool fallback)
+    {
+        string? text = root.Element(name)?.Value;
+        return bool.TryParse(text, out bool value) ? value : fallback;
+    }
+
+    private static ClashOpeningMode ReadMode(XElement root, string name, ClashOpeningMode fallback)
+    {
+        string? text = root.Element(name)?.Value;
+        return Enum.TryParse(text, ignoreCase: true, out ClashOpeningMode value) && Enum.IsDefined(typeof(ClashOpeningMode), value)
+            ? value
+            : fallback;
+    }
+}

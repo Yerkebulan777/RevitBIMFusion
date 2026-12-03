@@ -29,6 +29,18 @@ public sealed class FamilyValidationReportTests
         Assert.Equal(0, summary.TypeSizeErrorCount);
     }
 
+    [Theory]
+    [InlineData("3240 ЖК Север", true)]
+    [InlineData("3240_ЖК", true)]
+    [InlineData("3240", true)]
+    [InlineData("32401 ЖК", false)]
+    [InlineData("ЖК 3240", false)]
+    [InlineData(null, false)]
+    public void ProjectNameMatchesCodeAtStart(string? name, bool expected)
+    {
+        Assert.Equal(expected, ProjectCodeResolver.NameStartsWithCode(name, 3240));
+    }
+
     [Fact]
     public void UniqueNameWorksWhenResponseOmitsKindAndCategory()
     {

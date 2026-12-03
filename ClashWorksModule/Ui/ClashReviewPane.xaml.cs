@@ -6,11 +6,14 @@ using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using RevitUtils.Helpers;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Brushes = System.Windows.Media.Brushes;
 using DocumentClosedEventArgs = Autodesk.Revit.DB.Events.DocumentClosedEventArgs;
 using ViewActivatedEventArgs = Autodesk.Revit.UI.Events.ViewActivatedEventArgs;
 
@@ -20,10 +23,15 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 {
     public static DockablePaneId PaneId { get; } = new(new Guid("644B6C35-1AD5-4E4D-A2B0-7053A43133F5"));
 
+    private const string AutoSymbolLabel = "Авто";
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewPane>();
     private readonly UIControlledApplication _application;
     private readonly ClashFocusHandler _focusHandler;
     private readonly ExternalEvent _focusEvent;
+    private readonly Brush _captionBrush;
+    private ClashOpeningSettings _openingSettings;
+    private ClashOpeningPreview? _currentOpeningPreview;
+    private bool _updatingSettingsUi;
     private string? _reportPath;
     private Document? _activeDocument;
     private Document? _reportDocument;
@@ -34,11 +42,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     {
         InitializeComponent();
         _application = application;
-        _focusHandler = new ClashFocusHandler(message =>
-        {
-            SetStatus(message);
-            UpdateActions();
-        }, SearchLinks);
+        _captionBrush = OpeningSummary.Foreground;
+        _openingSettings = ClashOpeningSettings.Load();
+        ApplySettingsToUi();
+        _focusHandler = new ClashFocusHandler(HandleFocusUpdate, SearchLinks);
         _focusEvent = ExternalEvent.Create(_focusHandler);
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
@@ -59,6 +66,23 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
         _focusHandler.Dispose();
         _focusEvent.Dispose();
+    }
+
+    private void HandleFocusUpdate(ClashHandlerUpdate update)
+    {
+        if (update.StatusMessage is { } status)
+        {
+            SetStatus(status);
+        }
+        if (update.UpdateOpeningPreview)
+        {
+            _currentOpeningPreview = update.OpeningPreview;
+        }
+        if (update.AutoResolveIssue is { } autoResolve)
+        {
+            ResolveIssueCore(autoResolve, selectNextUnresolved: true, update.StatusMessage);
+        }
+        UpdateActions();
     }
 
     private void OnViewActivated(object? sender, ViewActivatedEventArgs args)
@@ -114,6 +138,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             _reportPath = dialog.FileName;
             _reportDocument = document;
             _projectKey = projectKey;
+            _currentOpeningPreview = null;
             Tests.ItemsSource = tests;
             Tests.SelectedItem = tests.FirstOrDefault(test => test.Issues.Any(IsInProject)) ?? tests[0];
             int issueCount = tests.Sum(test => test.Issues.Count);
@@ -176,32 +201,230 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void UpdateActions(object? sender = null, SelectionChangedEventArgs? args = null)
     {
-        ClashIssue? issue = Issues.SelectedItem as ClashIssue;
+        ClashIssue[] selected = Issues.SelectedItems.OfType<ClashIssue>().ToArray();
+        ClashIssue? singleIssue = selected.Length == 1 ? selected[0] : null;
         if (args is not null)
         {
-            ShowPreview(issue?.ImagePath);
+            ShowPreview(singleIssue?.ImagePath);
         }
-        // Enabled only for the selected clash that was zoomed to, so a clash is never resolved unseen.
-        ResolveButton.IsEnabled = _reportPath is not null && issue is not null
-            && _reportDocument is { } document && document.Equals(_activeDocument) && _focusHandler.CanResolve(document, issue);
-        OpeningTaskButton.IsEnabled = issue is { FirstElement: not null, SecondElement: not null }
-            && issue.Status != ClashStatus.Resolved && _reportDocument is { IsValidObject: true, IsReadOnly: false } project
-            && project.Equals(_activeDocument);
+
+        bool editableDocument = _reportDocument is { IsValidObject: true, IsReadOnly: false } project && project.Equals(_activeDocument);
+        ResolveButton.IsEnabled = _reportPath is not null && singleIssue is not null
+            && _reportDocument is { } document && document.Equals(_activeDocument) && _focusHandler.CanResolve(document, singleIssue);
+
+        if (selected.Length > 1)
+        {
+            OpeningSummary.Foreground = _captionBrush;
+            OpeningSummary.Text = $"Выбрано коллизий: {selected.Length} · общее отверстие или задание для одной конструкции";
+            OpeningSummary.Visibility = System.Windows.Visibility.Visible;
+            OpeningActionButton.Content = _openingSettings.LocalHostMode == ClashOpeningMode.Task
+                ? $"Общее задание ({selected.Length})"
+                : $"Общее задание / отверстие ({selected.Length})";
+            OpeningActionButton.IsEnabled = editableDocument
+                && selected.All(item => item is { FirstElement: not null, SecondElement: not null } && item.Status != ClashStatus.Resolved);
+            RefreshSymbolChoices(null);
+            return;
+        }
+
+        if (singleIssue is not null && _currentOpeningPreview is { } preview && ReferenceEquals(preview.Issue, singleIssue))
+        {
+            OpeningSummary.Foreground = preview.IsError ? Brushes.Firebrick : _captionBrush;
+            OpeningSummary.Text = preview.SummaryText;
+            OpeningSummary.Visibility = System.Windows.Visibility.Visible;
+            OpeningActionButton.Content = preview.ButtonLabel;
+            OpeningActionButton.IsEnabled = editableDocument && preview.CanExecute && singleIssue.Status != ClashStatus.Resolved;
+            RefreshSymbolChoices(preview);
+            return;
+        }
+
+        OpeningSummary.Visibility = System.Windows.Visibility.Collapsed;
+        OpeningSummary.Text = "";
+        OpeningActionButton.Content = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? "Создать задание" : "Задание / Отверстие";
+        OpeningActionButton.IsEnabled = editableDocument
+            && singleIssue is { FirstElement: not null, SecondElement: not null }
+            && singleIssue.Status != ClashStatus.Resolved;
+        RefreshSymbolChoices(null);
     }
 
-    private void CreateOpeningTask(object sender, RoutedEventArgs args)
+    private void ExecuteOpening(object sender, RoutedEventArgs args)
     {
-        if (_reportDocument is not { } document || Issues.SelectedItem is not ClashIssue issue || !OpeningTaskButton.IsEnabled)
+        ClashIssue[] selected = Issues.SelectedItems.OfType<ClashIssue>().ToArray();
+        if (_reportDocument is not { } document || selected.Length == 0 || !OpeningActionButton.IsEnabled)
         {
             return;
         }
-        if (ReportBusyIfRequestPending())
+        if (!TryCommitSettingsFromUi(refreshPreview: false))
+        {
+            return;
+        }
+        if (ReportBusyIfRequestPending(allowSupersedePreview: true))
         {
             return;
         }
 
-        RaiseViewRequest(new ClashOpeningTaskRequest(document, issue), "Revit занят. Повторите создание задания.");
+        RaiseViewRequest(new ClashOpeningExecuteRequest(document, selected, _openingSettings),
+            "Revit занят. Повторите создание задания или отверстия.", allowSupersedePreview: true);
     }
+
+    private void ToggleOpeningSettings(object sender, RoutedEventArgs args)
+    {
+        OpeningSettingsPanel.Visibility = OpeningSettingsToggle.IsChecked == true
+            ? System.Windows.Visibility.Visible
+            : System.Windows.Visibility.Collapsed;
+    }
+
+    private void OnSettingsKeyDown(object sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Return)
+        {
+            return;
+        }
+        args.Handled = true;
+        _ = TryCommitSettingsFromUi();
+    }
+
+    private void OnSettingsTextChanged(object sender, RoutedEventArgs args) => _ = TryCommitSettingsFromUi();
+
+    private void OnSettingsChanged(object sender, RoutedEventArgs args) => _ = TryCommitSettingsFromUi();
+
+    private void OnSymbolChoiceChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (_updatingSettingsUi || _currentOpeningPreview is not { } preview)
+        {
+            return;
+        }
+
+        string chosen = SymbolChoiceBox.SelectedItem as string ?? AutoSymbolLabel;
+        string stored = chosen == AutoSymbolLabel ? "" : chosen;
+        _openingSettings = _openingSettings.WithPreferredSymbolName(preview.IsWall, stored);
+        SaveAndRefreshOpeningPreview();
+    }
+
+    private void ApplySettingsToUi()
+    {
+        _updatingSettingsUi = true;
+        try
+        {
+            LocalHostModeBox.SelectedIndex = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? 1 : 0;
+            PipeClearanceBox.Text = FormatMm(_openingSettings.PipeClearanceMm);
+            DuctClearanceBox.Text = FormatMm(_openingSettings.DuctClearanceMm);
+            TrayClearanceBox.Text = FormatMm(_openingSettings.TrayClearanceMm);
+            SizeStepBox.Text = FormatMm(_openingSettings.SizeStepMm);
+            ElevationStepBox.Text = FormatMm(_openingSettings.ElevationStepMm);
+            MergeGapBox.Text = FormatMm(_openingSettings.MergeGapMm);
+            AutoResolveBox.IsChecked = _openingSettings.AutoResolveAfterCreate;
+        }
+        finally
+        {
+            _updatingSettingsUi = false;
+        }
+    }
+
+    private void RefreshSymbolChoices(ClashOpeningPreview? preview)
+    {
+        _updatingSettingsUi = true;
+        try
+        {
+            if (preview is null || preview.AvailableSymbols.Length == 0)
+            {
+                SymbolChoiceBox.ItemsSource = new[] { AutoSymbolLabel };
+                SymbolChoiceBox.SelectedIndex = 0;
+                SymbolChoiceBox.IsEnabled = false;
+                return;
+            }
+
+            string[] items = new[] { AutoSymbolLabel }.Concat(preview.AvailableSymbols).ToArray();
+            SymbolChoiceBox.ItemsSource = items;
+            SymbolChoiceBox.IsEnabled = true;
+            string preferred = _openingSettings.GetPreferredSymbolName(preview.IsWall);
+            string? matched = string.IsNullOrWhiteSpace(preferred)
+                ? null
+                : preview.AvailableSymbols.FirstOrDefault(name => string.Equals(name, preferred, StringComparison.OrdinalIgnoreCase));
+            SymbolChoiceBox.SelectedItem = matched ?? AutoSymbolLabel;
+        }
+        finally
+        {
+            _updatingSettingsUi = false;
+        }
+    }
+
+    private bool TryCommitSettingsFromUi(bool refreshPreview = true)
+    {
+        if (_updatingSettingsUi)
+        {
+            return true;
+        }
+
+        if (!TryReadLength(PipeClearanceBox.Text, out double pipe)
+            || !TryReadLength(DuctClearanceBox.Text, out double duct)
+            || !TryReadLength(TrayClearanceBox.Text, out double tray)
+            || !TryReadLength(SizeStepBox.Text, out double sizeStep)
+            || !TryReadLength(ElevationStepBox.Text, out double elevationStep)
+            || !TryReadLength(MergeGapBox.Text, out double mergeGap)
+            || sizeStep < 1)
+        {
+            SettingsValidation.Text = "Зазоры, шаг отметки и порог объединения: 0..10000 мм, шаг размера: 1..10000 мм.";
+            SettingsValidation.Visibility = System.Windows.Visibility.Visible;
+            return false;
+        }
+
+        SettingsValidation.Visibility = System.Windows.Visibility.Collapsed;
+        ClashOpeningMode localMode = LocalHostModeBox.SelectedIndex == 1 ? ClashOpeningMode.Task : ClashOpeningMode.Opening;
+        ClashOpeningSettings updated = (_openingSettings with
+        {
+            PipeClearanceMm = pipe,
+            DuctClearanceMm = duct,
+            TrayClearanceMm = tray,
+            SizeStepMm = sizeStep,
+            ElevationStepMm = elevationStep,
+            MergeGapMm = mergeGap,
+            LocalHostMode = localMode,
+            AutoResolveAfterCreate = AutoResolveBox.IsChecked == true,
+        }).Sanitize();
+
+        if (updated == _openingSettings)
+        {
+            return true;
+        }
+
+        _openingSettings = updated;
+        SaveAndRefreshOpeningPreview(refreshPreview);
+        return true;
+    }
+
+    private void SaveAndRefreshOpeningPreview(bool refreshPreview = true)
+    {
+        try
+        {
+            _openingSettings.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not save ClashOpening settings");
+        }
+
+        if (refreshPreview
+            && _currentOpeningPreview is { } preview
+            && _reportDocument is { IsValidObject: true } document
+            && document.Equals(_activeDocument)
+            && _linkSearch is null
+            && (_focusHandler.Request is null || _focusHandler.CanSupersedePendingRequest))
+        {
+            RaiseViewRequest(new ClashOpeningPreviewRequest(document, preview.Issue, _openingSettings),
+                "Не удалось обновить предпросмотр отверстия.", allowSupersedePreview: true);
+        }
+        else
+        {
+            UpdateActions();
+        }
+    }
+
+    private static bool TryReadLength(string text, out double value) =>
+        double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value)
+        && value is >= 0 and <= 10_000;
+
+    private static string FormatMm(double value) =>
+        Math.Round(value, 1).ToString("0.#", CultureInfo.CurrentCulture);
 
     // Decoding at thumbnail size (and closing the file) keeps selection changes cheap for large report images.
     private void ShowPreview(string? path)
@@ -241,12 +464,13 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
-        RaiseViewRequest(new ClashFocusRequest(_reportDocument, issue, _reportPath), "Revit занят. Повторите переход к коллизии.");
+        RaiseViewRequest(new ClashFocusRequest(_reportDocument, issue, _reportPath, _openingSettings), "Revit занят. Повторите переход к коллизии.");
     }
 
-    private bool ReportBusyIfRequestPending()
+    private bool ReportBusyIfRequestPending(bool allowSupersedePreview = false)
     {
-        if (_focusHandler.Request is null && _linkSearch is null)
+        bool canSupersede = allowSupersedePreview && _focusHandler.CanSupersedePendingRequest;
+        if (_linkSearch is null && (_focusHandler.Request is null || canSupersede))
         {
             return false;
         }
@@ -306,13 +530,16 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }));
     }
 
-    private void RaiseViewRequest(ClashViewRequest request, string busyMessage)
+    private void RaiseViewRequest(ClashViewRequest request, string busyMessage, bool allowSupersedePreview = false)
     {
+        bool superseding = allowSupersedePreview && _focusHandler.CanSupersedePendingRequest;
+        ClashViewRequest? previous = _focusHandler.Request;
         _focusHandler.Request = request;
         ExternalEventRequest status = _focusEvent.Raise();
-        if (status is not ExternalEventRequest.Accepted)
+        bool accepted = status is ExternalEventRequest.Accepted || (superseding && status is ExternalEventRequest.Pending);
+        if (!accepted)
         {
-            _focusHandler.Request = null;
+            _focusHandler.Request = superseding ? previous : null;
             _logger.LogWarning("ClashWorks {RequestType} was not accepted ({Status})", request.GetType().Name, status);
             SetStatus(busyMessage);
         }
@@ -332,13 +559,18 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void ResolveIssue(object sender, RoutedEventArgs args)
     {
-        if (_reportPath is not { } reportPath || Tests.SelectedItem is not ClashTest test || Issues.SelectedItem is not ClashIssue issue
-            || _reportDocument is not { } document || !document.Equals(_activeDocument))
+        if (Issues.SelectedItem is not ClashIssue issue || ReportBusyIfRequestPending())
         {
             return;
         }
 
-        if (ReportBusyIfRequestPending())
+        ResolveIssueCore(issue, selectNextUnresolved: false, prefixMessage: null);
+    }
+
+    private void ResolveIssueCore(ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
+    {
+        if (_reportPath is not { } reportPath || Tests.SelectedItem is not ClashTest test
+            || _reportDocument is not { } document || !document.Equals(_activeDocument))
         {
             return;
         }
@@ -349,9 +581,28 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
 
         _logger.LogInformation("Clash {Clash} marked resolved in {Path}", issue.Name, reportPath);
-        SetStatus($"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(reportPath)}.");
+        string resolvedText = $"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(reportPath)}.";
+        SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
+        _currentOpeningPreview = null;
         RestoreViewIfPending();
+
+        ClashIssue? nextIssue = null;
+        if (selectNextUnresolved && Issues.ItemsSource is IEnumerable<ClashIssue> currentItems)
+        {
+            ClashIssue[] list = currentItems.ToArray();
+            int index = Array.IndexOf(list, issue);
+            if (index >= 0)
+            {
+                nextIssue = list.Skip(index + 1).FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved);
+            }
+        }
+
         RefreshIssues();
+        if (nextIssue is not null)
+        {
+            Issues.SelectedItem = nextIssue;
+            Issues.ScrollIntoView(nextIssue);
+        }
     }
 
     private bool TrySaveResolution(string reportPath, ClashTest test, ClashIssue issue)

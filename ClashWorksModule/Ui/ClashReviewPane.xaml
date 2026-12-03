@@ -14,6 +14,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Button HorizontalAlignment="Left" Click="LoadReport" Content="Открыть отчёт Navisworks…" />
@@ -35,7 +37,7 @@
         </StackPanel>
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Single"
+                  CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"
                   MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   SelectionChanged="UpdateActions" PreviewKeyDown="FocusIssueOnEnter" AutomationProperties.Name="Коллизии"
@@ -73,14 +75,91 @@
             </ScrollViewer>
         </DockPanel>
 
-        <WrapPanel Grid.Row="4" Margin="0,8,0,0">
-            <Button x:Name="OpeningTaskButton" Margin="0,0,6,4" Click="CreateOpeningTask" IsEnabled="False"
-                    Content="Создать задание на отверстие" ToolTip="Для пересечения инженерного элемента со стеной или перекрытием" />
-            <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" IsEnabled="False" Content="Пометить решённым"
+        <TextBlock x:Name="OpeningSummary" Style="{StaticResource Caption}" Grid.Row="4"
+                   Visibility="Collapsed" Margin="0,6,0,0" TextWrapping="Wrap" />
+
+        <WrapPanel Grid.Row="5" Margin="0,8,0,0">
+            <Button x:Name="OpeningActionButton" Style="{StaticResource PrimaryButton}" Margin="0,0,4,4"
+                    Click="ExecuteOpening" IsEnabled="False" Content="Задание / Отверстие"
+                    ToolTip="Для пересечения инженерного элемента со стеной или перекрытием" />
+            <ToggleButton x:Name="OpeningSettingsToggle" Margin="0,0,8,4" MinWidth="30" MinHeight="28" Padding="6,4"
+                          Content="⚙" ToolTip="Настройки отверстий"
+                          Checked="ToggleOpeningSettings" Unchecked="ToggleOpeningSettings" />
+            <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" IsEnabled="False"
+                    Content="Пометить решённым"
                     ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
         </WrapPanel>
 
-        <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" Grid.Row="5" Margin="0,4,0,0" TextWrapping="Wrap"
+        <Border x:Name="OpeningSettingsPanel" Grid.Row="6" Visibility="Collapsed" Margin="0,4,0,4" Padding="10,8"
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
+                               Text="Локальная конструкция" />
+                    <ComboBox x:Name="LocalHostModeBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"
+                              SelectionChanged="OnSettingsChanged">
+                        <ComboBoxItem Content="Вырезать отверстие (авто)" />
+                        <ComboBoxItem Content="Только задание" />
+                    </ComboBox>
+                    <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
+                               Text="Тип семейства" />
+                    <ComboBox x:Name="SymbolChoiceBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                              SelectionChanged="OnSymbolChoiceChanged" />
+                </Grid>
+
+                <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,2"
+                           Text="Зазоры, мм (трубы / воздуховоды / лотки)" />
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="PipeClearanceBox" Grid.Column="0" ToolTip="Трубы"
+                             LostFocus="OnSettingsTextChanged" KeyDown="OnSettingsKeyDown" />
+                    <TextBox x:Name="DuctClearanceBox" Grid.Column="2" ToolTip="Воздуховоды"
+                             LostFocus="OnSettingsTextChanged" KeyDown="OnSettingsKeyDown" />
+                    <TextBox x:Name="TrayClearanceBox" Grid.Column="4" ToolTip="Лотки и короба"
+                             LostFocus="OnSettingsTextChanged" KeyDown="OnSettingsKeyDown" />
+                </Grid>
+
+                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,2"
+                           Text="Шаг, мм (размер / отметка / объединение)" />
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="SizeStepBox" Grid.Column="0" ToolTip="Округление ширины и высоты"
+                             LostFocus="OnSettingsTextChanged" KeyDown="OnSettingsKeyDown" />
+                    <TextBox x:Name="ElevationStepBox" Grid.Column="2" ToolTip="Шаг привязки отметки"
+                             LostFocus="OnSettingsTextChanged" KeyDown="OnSettingsKeyDown" />
+                    <TextBox x:Name="MergeGapBox" Grid.Column="4" ToolTip="Порог объединения соседних отверстий"
+                             LostFocus="OnSettingsTextChanged" KeyDown="OnSettingsKeyDown" />
+                </Grid>
+
+                <CheckBox x:Name="AutoResolveBox" Click="OnSettingsChanged">
+                    <TextBlock Text="Помечать коллизию решённой после создания" TextWrapping="Wrap" />
+                </CheckBox>
+                <TextBlock x:Name="SettingsValidation" Margin="0,4,0,0" Foreground="Firebrick" FontSize="11"
+                           Visibility="Collapsed" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" Grid.Row="7" Margin="0,4,0,0" TextWrapping="Wrap"
                    Text="Откройте проект Revit и загрузите табличный отчёт HTML." />
     </Grid>
 </UserControl>

@@ -24,7 +24,7 @@
 
     <ItemGroup>
         <Compile Include="..\ClashWorksModule\Core\*.cs" Link="ClashWorks\%(Filename)%(Extension)" />
-        <Compile Include="..\FamilyAutoValidator\Core\Fm*.cs;..\FamilyAutoValidator\Core\XlsxCell.cs;..\FamilyAutoValidator\Core\XlsxSheet.cs" Link="FamilyAutoValidator\%(Filename)%(Extension)" />
+        <Compile Include="..\FamilyAutoValidator\Core\Fm*.cs;..\FamilyAutoValidator\Core\XlsxCell.cs;..\FamilyAutoValidator\Core\XlsxSheet.cs;..\FamilyAutoValidator\Core\ProjectCodeResolver.cs" Link="FamilyAutoValidator\%(Filename)%(Extension)" />
         <Compile Include="..\GeometryUtils\*.cs" Link="GeometryUtils\%(Filename)%(Extension)" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
         <Compile Include="..\CommonUtils\Helpers\NaturalStringComparer.cs" Link="CommonUtils\NaturalStringComparer.cs" />

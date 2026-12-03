@@ -72,11 +72,13 @@ public sealed class FamilyValidationService(ILogger<FamilyValidationService> log
             throw new FamilyValidationException($"Не удалось определить шифр проекта из имени модели «{title}». Сохраните файл с именем по ИТЗ.");
         }
 
-        List<FmProject> projects = FmApiClient.GetProjects(_tokens);
-        List<FmProject> matches = projects.FindAll(project => project.Code == code);
+        List<FmProject> matches = FmApiClient.GetProjects(_tokens).FindAll(project => ProjectCodeResolver.NameStartsWithCode(project.ProjectName, code));
         if (matches.Count == 0)
         {
-            throw new FamilyValidationException($"Шифр {code} не найден среди проектов BI Design.");
+            // Как пользователь без выбранного проекта: через 1 с проверка с пустым проектом.
+            logger.LogWarning("No BI Design project name starts with {Code}; validating without project in 1 s", code);
+            Thread.Sleep(1000);
+            return new FmProject();
         }
 
         if (matches.Count > 1)

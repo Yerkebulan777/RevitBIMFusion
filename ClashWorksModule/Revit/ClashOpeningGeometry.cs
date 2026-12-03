@@ -1,5 +1,9 @@
 using Autodesk.Revit.DB;
 using ClashWorksModule.Core;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
+using Nice3point.Revit.Extensions;
+using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
@@ -7,6 +11,44 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
 {
     public string Key => Link is null ? Element.UniqueId : $"{Link.UniqueId}/{Element.UniqueId}";
 }
+
+internal sealed record PreExtractedClashSolids(
+    Element FirstElement,
+    IReadOnlyList<Solid> FirstSolids,
+    bool FirstHasMeshes,
+    Element SecondElement,
+    IReadOnlyList<Solid> SecondSolids,
+    bool SecondHasMeshes,
+    bool HasSolidIntersection)
+{
+    public bool TryGet(Element element, out IReadOnlyList<Solid> solids, out bool hasMeshes)
+    {
+        if (ReferenceEquals(element, FirstElement))
+        {
+            solids = FirstSolids;
+            hasMeshes = FirstHasMeshes;
+            return true;
+        }
+        if (ReferenceEquals(element, SecondElement))
+        {
+            solids = SecondSolids;
+            hasMeshes = SecondHasMeshes;
+            return true;
+        }
+        solids = [];
+        hasMeshes = false;
+        return false;
+    }
+}
+
+internal sealed record SourceMeasurementContext(
+    ClashOpeningServiceKind ServiceKind,
+    Transform Frame,
+    (double Min, double Max) Depth,
+    IReadOnlyList<Solid> HostSolids,
+    IReadOnlyList<Solid>? PreExtractedSourceSolids = null,
+    bool PreExtractedSourceHasMeshes = false,
+    bool? PreComputedIntersection = null);
 
 internal sealed class ClashOpeningException : InvalidOperationException
 {
@@ -25,8 +67,41 @@ internal sealed class ClashOpeningException : InvalidOperationException
 
 internal static class ClashOpeningGeometry
 {
+    public const double MinimumIntersectionVolume = 1e-9;
     private const double Tolerance = ClashOpeningSizing.Tolerance;
-    private const double MinimumIntersectionVolume = 1e-9;
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningGeometry));
+
+    public static bool TryGetServiceKind(Element element, out ClashOpeningServiceKind kind)
+    {
+        if (element.Category?.Id is not { } categoryId)
+        {
+            kind = default;
+            return false;
+        }
+
+        switch (ElementIdHelper.GetRaw(categoryId))
+        {
+            case (long)BuiltInCategory.OST_PipeCurves:
+            case (long)BuiltInCategory.OST_PipeFitting:
+            case (long)BuiltInCategory.OST_PipeAccessory:
+                kind = ClashOpeningServiceKind.Pipe;
+                return true;
+            case (long)BuiltInCategory.OST_DuctCurves:
+            case (long)BuiltInCategory.OST_DuctFitting:
+            case (long)BuiltInCategory.OST_DuctAccessory:
+                kind = ClashOpeningServiceKind.Duct;
+                return true;
+            case (long)BuiltInCategory.OST_CableTray:
+            case (long)BuiltInCategory.OST_CableTrayFitting:
+            case (long)BuiltInCategory.OST_Conduit:
+            case (long)BuiltInCategory.OST_ConduitFitting:
+                kind = ClashOpeningServiceKind.Tray;
+                return true;
+            default:
+                kind = default;
+                return false;
+        }
+    }
 
     public static Transform CreateFrame(ClashOpeningElement host, ClashOpeningElement source)
     {
@@ -52,6 +127,15 @@ internal static class ClashOpeningGeometry
         {
             XYZ hand = source.ToProject?.OfVector(family.HandOrientation) ?? family.HandOrientation;
             var horizontal = new XYZ(hand.X, hand.Y, 0);
+            if (horizontal.GetLength() > Tolerance)
+            {
+                width = horizontal.Normalize();
+            }
+        }
+        else if (source.Element is MEPCurve { Location: LocationCurve { Curve: Line curve } })
+        {
+            XYZ direction = source.ToProject?.OfVector(curve.Direction) ?? curve.Direction;
+            var horizontal = new XYZ(direction.X, direction.Y, 0);
             if (horizontal.GetLength() > Tolerance)
             {
                 width = horizontal.Normalize();
@@ -90,19 +174,176 @@ internal static class ClashOpeningGeometry
         return (Math.Min(first, second), Math.Max(first, second));
     }
 
-    public static Box3D MeasureSource(ClashOpeningElement source, ClashOpeningElement host, Transform frame, (double Min, double Max) depth)
+    public static ExtractedElementGeometry ExtractHostSolids(ClashOpeningElement host)
     {
-        using ExtractedElementGeometry sourceGeometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(source.Element, source.ToProject);
-        using ExtractedElementGeometry hostGeometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(host.Element, host.ToProject);
-        RequireSolids(sourceGeometry);
-        RequireSolids(hostGeometry);
-        (List<Solid> intersections, _) = ClashGeometryExtractor.TryComputeSolidIntersections(sourceGeometry.Solids, hostGeometry.Solids);
+        ExtractedElementGeometry hostGeometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(host.Element, host.ToProject);
         try
         {
-            if (!intersections.Any(solid => Math.Abs(solid.Volume) > MinimumIntersectionVolume))
+            RequireSolids(hostGeometry);
+            return hostGeometry;
+        }
+        catch
+        {
+            hostGeometry.Dispose();
+            throw;
+        }
+    }
+
+    public static void RequireValidSolids(IReadOnlyList<Solid> solids, bool hasMeshes)
+    {
+        if (solids.Count == 0 || hasMeshes || solids.Any(solid => !(Math.Abs(solid.Volume) > 0)))
+        {
+            throw new ClashOpeningException("Для расчёта задания нужны замкнутые объёмные тела обоих элементов.");
+        }
+    }
+
+    public static Box3D MeasureSource(ClashOpeningElement source, SourceMeasurementContext context)
+    {
+        if (context.HostSolids.Count == 0)
+        {
+            throw new ClashOpeningException("Для расчёта задания нужны замкнутые объёмные тела обоих элементов.");
+        }
+
+        ExtractedElementGeometry? extractedSource = null;
+        var insulationGeometries = new List<ExtractedElementGeometry>();
+        try
+        {
+            IReadOnlyList<Solid> baseSourceSolids;
+            if (context.PreExtractedSourceSolids is { } cached)
+            {
+                RequireValidSolids(cached, context.PreExtractedSourceHasMeshes);
+                baseSourceSolids = cached;
+            }
+            else
+            {
+                extractedSource = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(source.Element, source.ToProject);
+                RequireSolids(extractedSource);
+                baseSourceSolids = extractedSource.Solids;
+            }
+
+            var insulationSolids = new List<Solid>();
+            if (context.ServiceKind is ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
+            {
+                CollectInsulationSolids(source, insulationSolids, insulationGeometries);
+            }
+
+            var sourceSolids = new List<Solid>(baseSourceSolids.Count + insulationSolids.Count);
+            sourceSolids.AddRange(baseSourceSolids);
+            sourceSolids.AddRange(insulationSolids);
+
+            bool hasIntersection = context.PreComputedIntersection == true;
+            if (!hasIntersection)
+            {
+                IReadOnlyList<Solid> solidsToCheck = context.PreComputedIntersection == false
+                    ? insulationSolids
+                    : sourceSolids;
+                hasIntersection = solidsToCheck.Count > 0 && HasSolidIntersection(solidsToCheck, context.HostSolids);
+            }
+            if (!hasIntersection)
             {
                 throw new ClashOpeningException("В текущей модели не найдено объёмное пересечение инженерного элемента и конструкции.");
             }
+
+            using Transform toOpening = context.Frame.Inverse;
+            using Plane lower = Plane.CreateByNormalAndOrigin(context.Frame.BasisZ, context.Frame.BasisZ * context.Depth.Min);
+            using Plane upper = Plane.CreateByNormalAndOrigin(-context.Frame.BasisZ, context.Frame.BasisZ * context.Depth.Max);
+            // Use the full body for fittings. For a run, keep its full section between the host faces.
+            Box3D? bounds = source.Element is MEPCurve
+                ? MeasureClippedSolids(sourceSolids, lower, upper, toOpening)
+                : ClashGeometryBounds.MeasureSolids(sourceSolids, toOpening, MinimumIntersectionVolume);
+
+            return bounds is { } result && result.MaxX - result.MinX > Tolerance && result.MaxY - result.MinY > Tolerance
+                ? result
+                : throw new ClashOpeningException("Не удалось измерить объёмный габарит инженерного элемента.");
+        }
+        finally
+        {
+            extractedSource?.Dispose();
+            foreach (ExtractedElementGeometry insulation in insulationGeometries)
+            {
+                insulation.Dispose();
+            }
+        }
+    }
+
+    public static Box3D? MeasureTask(FamilyInstance task, Transform toOpening)
+    {
+        using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(task);
+        return ClashGeometryBounds.MeasureSolids(geometry.Solids, toOpening);
+    }
+
+    public static OverlaySegment[] BuildPreviewBoxSegments(Transform frame, Box3D box)
+    {
+        XYZ p000 = frame.OfPoint(new XYZ(box.MinX, box.MinY, box.MinZ));
+        XYZ p100 = frame.OfPoint(new XYZ(box.MaxX, box.MinY, box.MinZ));
+        XYZ p010 = frame.OfPoint(new XYZ(box.MinX, box.MaxY, box.MinZ));
+        XYZ p110 = frame.OfPoint(new XYZ(box.MaxX, box.MaxY, box.MinZ));
+        XYZ p001 = frame.OfPoint(new XYZ(box.MinX, box.MinY, box.MaxZ));
+        XYZ p101 = frame.OfPoint(new XYZ(box.MaxX, box.MinY, box.MaxZ));
+        XYZ p011 = frame.OfPoint(new XYZ(box.MinX, box.MaxY, box.MaxZ));
+        XYZ p111 = frame.OfPoint(new XYZ(box.MaxX, box.MaxY, box.MaxZ));
+
+        return
+        [
+            new OverlaySegment(p000, p100, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p100, p110, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p110, p010, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p010, p000, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p001, p101, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p101, p111, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p111, p011, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p011, p001, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p000, p001, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p100, p101, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p110, p111, OverlaySegmentKind.OpeningPreview),
+            new OverlaySegment(p010, p011, OverlaySegmentKind.OpeningPreview),
+        ];
+    }
+
+    public static Outline BuildSearchOutline(Transform frame, Box3D box, double marginFeet)
+    {
+        Box3D expanded = box.Expand(marginFeet);
+        XYZ[] corners =
+        [
+            frame.OfPoint(new XYZ(expanded.MinX, expanded.MinY, expanded.MinZ)),
+            frame.OfPoint(new XYZ(expanded.MaxX, expanded.MinY, expanded.MinZ)),
+            frame.OfPoint(new XYZ(expanded.MinX, expanded.MaxY, expanded.MinZ)),
+            frame.OfPoint(new XYZ(expanded.MaxX, expanded.MaxY, expanded.MinZ)),
+            frame.OfPoint(new XYZ(expanded.MinX, expanded.MinY, expanded.MaxZ)),
+            frame.OfPoint(new XYZ(expanded.MaxX, expanded.MinY, expanded.MaxZ)),
+            frame.OfPoint(new XYZ(expanded.MinX, expanded.MaxY, expanded.MaxZ)),
+            frame.OfPoint(new XYZ(expanded.MaxX, expanded.MaxY, expanded.MaxZ)),
+        ];
+
+        Span<(double X, double Y, double Z)> points = stackalloc (double, double, double)[corners.Length];
+        for (int i = 0; i < corners.Length; i++)
+        {
+            points[i] = (corners[i].X, corners[i].Y, corners[i].Z);
+        }
+        Box3D world = Box3D.FromPoints(points);
+        return new Outline(new XYZ(world.MinX, world.MinY, world.MinZ), new XYZ(world.MaxX, world.MaxY, world.MaxZ));
+    }
+
+    public static string? CheckHostBoundsWarning(Box3D? hostBoxInFrame, Box3D sizedBox)
+    {
+        if (hostBoxInFrame is not { } hostBox)
+        {
+            return null;
+        }
+
+        bool exceeds = sizedBox.MinX < hostBox.MinX - Tolerance
+            || sizedBox.MaxX > hostBox.MaxX + Tolerance
+            || sizedBox.MinY < hostBox.MinY - Tolerance
+            || sizedBox.MaxY > hostBox.MaxY + Tolerance;
+        return exceeds ? "выходит за край конструкции" : null;
+    }
+
+    private static bool HasSolidIntersection(IReadOnlyList<Solid> sourceSolids, IReadOnlyList<Solid> hostSolids)
+    {
+        (List<Solid> intersections, _) = ClashGeometryExtractor.TryComputeSolidIntersections(sourceSolids, hostSolids);
+        try
+        {
+            return intersections.Any(solid => Math.Abs(solid.Volume) > MinimumIntersectionVolume);
         }
         finally
         {
@@ -111,25 +352,75 @@ internal static class ClashOpeningGeometry
                 intersection.Dispose();
             }
         }
-
-        using Transform toOpening = frame.Inverse;
-        using Plane lower = Plane.CreateByNormalAndOrigin(frame.BasisZ, frame.BasisZ * depth.Min);
-        using Plane upper = Plane.CreateByNormalAndOrigin(-frame.BasisZ, frame.BasisZ * depth.Max);
-        // Use the full body for fittings. For a run, keep its full section between the host faces.
-        IEnumerable<Solid> solids = source.Element is MEPCurve
-            ? ClipToHost(sourceGeometry.Solids, lower, upper)
-            : sourceGeometry.Solids;
-        Box3D? bounds = ClashGeometryBounds.MeasureSolids(solids, toOpening, MinimumIntersectionVolume);
-
-        return bounds is { } result && result.MaxX - result.MinX > Tolerance && result.MaxY - result.MinY > Tolerance
-            ? result
-            : throw new ClashOpeningException("Не удалось измерить объёмный габарит инженерного элемента.");
     }
 
-    public static Box3D? MeasureTask(FamilyInstance task, Transform toOpening)
+    private static void CollectInsulationSolids(ClashOpeningElement source, List<Solid> targetSolids, List<ExtractedElementGeometry> tracked)
     {
-        using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(task);
-        return ClashGeometryBounds.MeasureSolids(geometry.Solids, toOpening);
+        ICollection<ElementId> insulationIds = InsulationLiningBase.GetInsulationIds(source.Element.Document, source.Element.Id);
+        if (insulationIds.Count == 0)
+        {
+            return;
+        }
+
+        Document sourceDoc = source.Element.Document;
+        foreach (ElementId insulationId in insulationIds)
+        {
+            if (insulationId.ToElement<Element>(sourceDoc) is not { } insulation)
+            {
+                continue;
+            }
+            ExtractedElementGeometry extracted = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(insulation, source.ToProject);
+            tracked.Add(extracted);
+            foreach (Solid solid in extracted.Solids)
+            {
+                if (Math.Abs(solid.Volume) > MinimumIntersectionVolume)
+                {
+                    targetSolids.Add(solid);
+                }
+            }
+        }
+    }
+
+    private static Box3D? MeasureClippedSolids(IReadOnlyList<Solid> solids, Plane lower, Plane upper, Transform toOpening)
+    {
+        var clippedSolids = new List<Solid>();
+        try
+        {
+            foreach (Solid solid in solids)
+            {
+                try
+                {
+                    using Solid above = BooleanOperationsUtils.CutWithHalfSpace(solid, lower);
+                    if (above.Faces.Size == 0)
+                    {
+                        continue;
+                    }
+
+                    Solid clipped = BooleanOperationsUtils.CutWithHalfSpace(above, upper);
+                    if (clipped.Faces.Size > 0)
+                    {
+                        clippedSolids.Add(clipped);
+                    }
+                    else
+                    {
+                        clipped.Dispose();
+                    }
+                }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+                {
+                    _logger.LogDebug(ex, "Half-space clip failed for solid during opening sizing; falling back to unclipped bounds");
+                    return ClashGeometryBounds.MeasureSolids(solids, toOpening, MinimumIntersectionVolume);
+                }
+            }
+            return ClashGeometryBounds.MeasureSolids(clippedSolids, toOpening, MinimumIntersectionVolume);
+        }
+        finally
+        {
+            foreach (Solid solid in clippedSolids)
+            {
+                solid.Dispose();
+            }
+        }
     }
 
     private static double ReadFaceDepth(HostObject host, IList<Reference> faces, Transform? toProject, XYZ normal)
@@ -160,27 +451,6 @@ internal static class ClashOpeningGeometry
         return depth ?? throw new ClashOpeningException("Для задания нужны две плоские параллельные грани стены или горизонтального перекрытия.");
     }
 
-    private static void RequireSolids(ExtractedElementGeometry geometry)
-    {
-        if (geometry.Solids.Count == 0 || geometry.Meshes.Count > 0
-            || geometry.Solids.Any(solid => !(Math.Abs(solid.Volume) > 0)))
-        {
-            throw new ClashOpeningException("Для расчёта задания нужны замкнутые объёмные тела обоих элементов.");
-        }
-    }
-
-    private static IEnumerable<Solid> ClipToHost(IEnumerable<Solid> solids, Plane lower, Plane upper)
-    {
-        foreach (Solid solid in solids)
-        {
-            using Solid above = BooleanOperationsUtils.CutWithHalfSpace(solid, lower);
-            if (above.Faces.Size == 0)
-            {
-                continue;
-            }
-
-            using Solid clipped = BooleanOperationsUtils.CutWithHalfSpace(above, upper);
-            yield return clipped;
-        }
-    }
+    private static void RequireSolids(ExtractedElementGeometry geometry) =>
+        RequireValidSolids(geometry.Solids, geometry.Meshes.Count > 0);
 }

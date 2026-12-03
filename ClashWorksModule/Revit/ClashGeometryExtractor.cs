@@ -7,9 +7,16 @@ using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
+internal enum OverlaySegmentKind
+{
+    Link,
+    Intersection,
+    OpeningPreview,
+}
+
 internal readonly record struct OverlayTriangle(XYZ A, XYZ B, XYZ C, XYZ Normal);
 
-internal readonly record struct OverlaySegment(XYZ Start, XYZ End, bool IsIntersection);
+internal readonly record struct OverlaySegment(XYZ Start, XYZ End, OverlaySegmentKind Kind);
 
 internal sealed record ClashOverlayGeometry(IReadOnlyList<OverlayTriangle> Triangles, IReadOnlyList<OverlaySegment> Segments, Box3D Bounds);
 
@@ -172,13 +179,32 @@ internal static class ClashGeometryExtractor
 
         foreach (Solid intersectionSolid in intersectionSolids)
         {
-            AppendSolidEdges(intersectionSolid, sectionBox, isIntersection: true, filterByBox: true, segments);
+            AppendSolidEdges(intersectionSolid, sectionBox, OverlaySegmentKind.Intersection, filterByBox: true, segments);
         }
 
         if (triangles.Count == 0 && segments.Count == 0)
         {
             return null;
         }
+
+        Box3D bounds = ComputeOverlayBounds(triangles, segments).Expand(BoundsSafetyPaddingFeet);
+        return new ClashOverlayGeometry(triangles, segments, bounds);
+    }
+
+    public static ClashOverlayGeometry? WithPreviewSegments(ClashOverlayGeometry? baseOverlay, IReadOnlyList<OverlaySegment>? previewSegments)
+    {
+        if (previewSegments is null || previewSegments.Count == 0)
+        {
+            return baseOverlay;
+        }
+
+        IReadOnlyList<OverlayTriangle> triangles = baseOverlay?.Triangles ?? [];
+        var segments = new List<OverlaySegment>((baseOverlay?.Segments.Count ?? 0) + previewSegments.Count);
+        if (baseOverlay is not null)
+        {
+            segments.AddRange(baseOverlay.Segments);
+        }
+        segments.AddRange(previewSegments);
 
         Box3D bounds = ComputeOverlayBounds(triangles, segments).Expand(BoundsSafetyPaddingFeet);
         return new ClashOverlayGeometry(triangles, segments, bounds);
@@ -361,7 +387,7 @@ internal static class ClashGeometryExtractor
                 }
             }
 
-            AppendSolidEdges(activeSolid, sectionBox, isIntersection: false, filterByBox, segments);
+            AppendSolidEdges(activeSolid, sectionBox, OverlaySegmentKind.Link, filterByBox, segments);
         }
         finally
         {
@@ -369,9 +395,9 @@ internal static class ClashGeometryExtractor
         }
     }
 
-    private static void AppendSolidEdges(Solid solid, Box3D sectionBox, bool isIntersection, bool filterByBox, List<OverlaySegment> segments)
+    private static void AppendSolidEdges(Solid solid, Box3D sectionBox, OverlaySegmentKind kind, bool filterByBox, List<OverlaySegment> segments)
     {
-        double offsetFeet = isIntersection ? IntersectionOffsetFeet : EdgeOffsetFeet;
+        double offsetFeet = kind == OverlaySegmentKind.Intersection ? IntersectionOffsetFeet : EdgeOffsetFeet;
 
         foreach (Edge edge in solid.Edges)
         {
@@ -392,7 +418,7 @@ internal static class ClashGeometryExtractor
                 XYZ rawEnd = points[i + 1];
                 if (!filterByBox || SegmentIntersectsBox(rawStart, rawEnd, sectionBox))
                 {
-                    segments.Add(new OverlaySegment(rawStart + prevOffset, rawEnd + nextOffset, isIntersection));
+                    segments.Add(new OverlaySegment(rawStart + prevOffset, rawEnd + nextOffset, kind));
                 }
 
                 prevOffset = nextOffset;
@@ -461,9 +487,9 @@ internal static class ClashGeometryExtractor
                 XYZ e0 = p0 + edgeOffset;
                 XYZ e1 = p1 + edgeOffset;
                 XYZ e2 = p2 + edgeOffset;
-                segments.Add(new OverlaySegment(e0, e1, IsIntersection: false));
-                segments.Add(new OverlaySegment(e1, e2, IsIntersection: false));
-                segments.Add(new OverlaySegment(e2, e0, IsIntersection: false));
+                segments.Add(new OverlaySegment(e0, e1, OverlaySegmentKind.Link));
+                segments.Add(new OverlaySegment(e1, e2, OverlaySegmentKind.Link));
+                segments.Add(new OverlaySegment(e2, e0, OverlaySegmentKind.Link));
             }
         }
     }
@@ -493,18 +519,18 @@ internal static class ClashGeometryExtractor
         var p011 = new XYZ(box.MinX, box.MaxY, box.MaxZ);
         var p111 = new XYZ(box.MaxX, box.MaxY, box.MaxZ);
 
-        segments.Add(new OverlaySegment(p000, p100, IsIntersection: false));
-        segments.Add(new OverlaySegment(p100, p110, IsIntersection: false));
-        segments.Add(new OverlaySegment(p110, p010, IsIntersection: false));
-        segments.Add(new OverlaySegment(p010, p000, IsIntersection: false));
-        segments.Add(new OverlaySegment(p001, p101, IsIntersection: false));
-        segments.Add(new OverlaySegment(p101, p111, IsIntersection: false));
-        segments.Add(new OverlaySegment(p111, p011, IsIntersection: false));
-        segments.Add(new OverlaySegment(p011, p001, IsIntersection: false));
-        segments.Add(new OverlaySegment(p000, p001, IsIntersection: false));
-        segments.Add(new OverlaySegment(p100, p101, IsIntersection: false));
-        segments.Add(new OverlaySegment(p110, p111, IsIntersection: false));
-        segments.Add(new OverlaySegment(p010, p011, IsIntersection: false));
+        segments.Add(new OverlaySegment(p000, p100, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p100, p110, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p110, p010, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p010, p000, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p001, p101, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p101, p111, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p111, p011, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p011, p001, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p000, p001, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p100, p101, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p110, p111, OverlaySegmentKind.Link));
+        segments.Add(new OverlaySegment(p010, p011, OverlaySegmentKind.Link));
     }
 
     private static bool TriangleIntersectsBox(XYZ p0, XYZ p1, XYZ p2, Box3D box)
