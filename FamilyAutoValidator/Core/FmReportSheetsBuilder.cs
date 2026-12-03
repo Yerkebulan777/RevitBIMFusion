@@ -22,10 +22,11 @@ public static class FmReportSheetsBuilder
 
             foreach (FmTypeSize? type in EnumerateTypes(family))
             {
+                IReadOnlyList<(int Code, int? MustUpdateStatus)> statuses = FmEntryStatus.GetStatuses(family, type);
                 string status = FmEntryStatus.GetTypeStatus(family, type);
-                bool ignored = FmEntryStatus.IsIgnored(status);
+                bool ignored = FmEntryStatus.IsIgnored(statuses);
                 int count = type?.InstanceCount ?? family.CountOfElement;
-                int style = FmEntryStatus.IsOk(status) ? 3 : 2;
+                int style = statuses.Any(item => FmValidationStatusText.IsError(item.Code, item.MustUpdateStatus)) ? 2 : 3;
                 List<XlsxCell> row = family.IsTypeSize
                     ? BuildTypeSizeRow(family, type, status, count, style)
                     : BuildFamilyRow(family, type, status, count, style);

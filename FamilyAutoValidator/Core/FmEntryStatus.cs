@@ -1,39 +1,39 @@
 namespace FamilyAutoValidator.Core;
 
-/// <summary>Единые правила статуса строки отчёта (порт WebCheckerModel.TypeStatusText / IsIgnoredText / IsOkText). Используются и листами отчёта, и сводкой.</summary>
+/// <summary>Коды определяют итог строки отчёта, текст отображает полученные статусы.</summary>
 public static class FmEntryStatus
 {
     public static string GetTypeStatus(FmFamilyEntry family, FmTypeSize? type)
     {
-        if (type is null)
+        return string.Join("; ", GetStatuses(family, type).Select(status => GetText(status.Code)));
+    }
+
+    internal static IReadOnlyList<(int Code, int? MustUpdateStatus)> GetStatuses(FmFamilyEntry family, FmTypeSize? type)
+    {
+        if (type?.ValidationStatuses is { Count: > 0 } statuses)
         {
-            return GetFamilyStatus(family);
+            return statuses;
         }
 
-        string typeError = type.StatusError?.Trim().TrimEnd(';').Trim() ?? string.Empty;
-        return typeError.Length > 0 ? typeError : GetFamilyStatus(family);
+        int status = family.Status;
+        if (family.IsTypeSize)
+        {
+            status = family.Status == (int)FmValidationStatus.RegisteredAndRelevant
+                ? (int)FmValidationStatus.TypeSizeRegistered
+                : (int)FmValidationStatus.TypeSizeNotRegistered;
+        }
+
+        return [(status, null)];
     }
 
-    private static string GetFamilyStatus(FmFamilyEntry family) => family.IsTypeSize
-        ? FmValidationStatusText.GetText(family.Status == (int)FmValidationStatus.RegisteredAndRelevant ? 10 : 6)
-        : FmValidationStatusText.GetText(family.Status);
-
-    public static bool IsIgnored(string status) => status is not null && ContainsStatus(status, "Игнорирован");
-
-    public static bool IsOk(string status)
+    internal static bool IsIgnored(IReadOnlyList<(int Code, int? MustUpdateStatus)> statuses)
     {
-        return string.IsNullOrEmpty(status)
-            || ContainsStatus(status, "валидно")
-            || ContainsStatus(status, "Типоразмер зарегистрирован в базе")
-            || IsIgnored(status);
+        return statuses.All(status => status.Code == (int)FmValidationStatus.Ignored);
     }
 
-    private static bool ContainsStatus(string status, string text)
+    internal static string GetText(int code)
     {
-#if NET8_0_OR_GREATER
-        return status.Contains(text, StringComparison.OrdinalIgnoreCase);
-#else
-        return status.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
-#endif
+        string text = FmValidationStatusText.GetText(code);
+        return text.Length > 0 ? text : $"Неизвестный статус ({code})";
     }
 }

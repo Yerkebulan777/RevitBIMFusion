@@ -51,8 +51,6 @@ internal static class RibbonPanelBuilder
             _ = validationButton.AddPushButton(typeof(FamilyAutoValidateCommand), "Проверить модель")
                 .SetAvailabilityController<FamilyValidationAvailability>()
                 .SetToolTip("Проверить семейства и системные типоразмеры текущей модели в базе Family Manager и сохранить Excel-отчёт.");
-            _ = validationButton.AddPushButton(typeof(FamilyAutoValidateFolderCommand), "Проверить папку…")
-                .SetToolTip("Проверить все модели .rvt в выбранной папке; отчёт у каждой модели, сводка и лог — в корне папки.");
             _ = validationButton.AddPushButton(typeof(FamilyAutoValidateSettingsCommand), "Настройки")
                 .SetToolTip("Логин, пароль Family Manager и номер ПЧ.");
 

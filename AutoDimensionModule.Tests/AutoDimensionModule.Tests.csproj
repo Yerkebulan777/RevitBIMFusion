@@ -19,10 +19,12 @@
         <PackageReference Include="xunit" />
         <PackageReference Include="xunit.runner.visualstudio" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+        <PackageReference Include="Newtonsoft.Json" />
     </ItemGroup>
 
     <ItemGroup>
         <Compile Include="..\ClashWorksModule\Core\*.cs" Link="ClashWorks\%(Filename)%(Extension)" />
+        <Compile Include="..\FamilyAutoValidator\Core\Fm*.cs;..\FamilyAutoValidator\Core\XlsxCell.cs;..\FamilyAutoValidator\Core\XlsxSheet.cs" Link="FamilyAutoValidator\%(Filename)%(Extension)" />
         <Compile Include="..\GeometryUtils\*.cs" Link="GeometryUtils\%(Filename)%(Extension)" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
         <Compile Include="..\CommonUtils\Helpers\NaturalStringComparer.cs" Link="CommonUtils\NaturalStringComparer.cs" />
@@ -38,6 +40,7 @@
         <Compile Include="..\WorkerBridge\Services\TaskFilePathResolver.cs" Link="WorkerBridge\TaskFilePathResolver.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkRules.cs" Link="RevitUtils\LinkRules.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkFileRules.cs" Link="RevitUtils\LinkFileRules.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkFileSearch.cs" Link="RevitUtils\LinkFileSearch.cs" />
         <Compile Include="..\RevitUtils\Failures\DialogButtonSelector.cs" Link="RevitUtils\DialogButtonSelector.cs" />
         <Compile Include="..\RevitUtils\Failures\DialogModels.cs" Link="RevitUtils\DialogModels.cs" />
         <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\SheetBrowserSorter.cs" />

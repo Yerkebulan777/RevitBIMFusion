@@ -9,24 +9,23 @@ using Microsoft.Extensions.Logging;
 namespace FamilyAutoValidator.Revit;
 
 /// <summary>Пакетная проверка папки с моделями: отчёт рядом с каждой моделью, строки лога после каждого файла.</summary>
-public sealed class FamilyBatchValidator(ILogger<FamilyValidationService> logger)
+public sealed class FamilyBatchValidator(ILogger<FamilyValidationService> logger, FamilyValidationService service)
 {
     public List<FmModelValidationResult> ValidateFolder(UIApplication application, FmBatchOptions options)
     {
-        var service = new FamilyValidationService(logger);
         List<string> files = [.. Directory.EnumerateFiles(options.Folder, "*.rvt", SearchOption.AllDirectories)];
         var results = new List<FmModelValidationResult>();
         for (int index = 0; index < files.Count; index++)
         {
             string file = files[index];
             options.Progress(file, index, files.Count);
-            results.Add(ValidateOne(application, service, options, file));
+            results.Add(ValidateOne(application, options, file));
         }
 
         return results;
     }
 
-    private FmModelValidationResult ValidateOne(UIApplication application, FamilyValidationService service, FmBatchOptions options, string file)
+    private FmModelValidationResult ValidateOne(UIApplication application, FmBatchOptions options, string file)
     {
         var stopwatch = Stopwatch.StartNew();
         string startTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");

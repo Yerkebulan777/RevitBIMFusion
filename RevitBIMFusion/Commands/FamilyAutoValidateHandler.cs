@@ -31,14 +31,13 @@ public sealed class FamilyAutoValidateHandler : IApplicationCommandHandler
             return Result.Failed;
         }
 
-        if (!TryGetStartOptions(commandData.Application, out int packageNumber))
+        if (!TryGetStartOptions(commandData.Application, out int packageNumber, out FamilyValidationService service))
         {
             message = string.Empty;
             return Result.Cancelled;
         }
 
         LogManager.Initialize(doc.Title, "FAMVAL");
-        var service = new FamilyValidationService(LoggerFactory.CreateLogger<FamilyValidationService>());
         string reportPath = FmReportPaths.ModelReport(doc.PathName, doc.Title);
         FmValidationRun run = service.Validate(doc, packageNumber, reportPath);
         ShowResult(run);
@@ -46,22 +45,30 @@ public sealed class FamilyAutoValidateHandler : IApplicationCommandHandler
         return Result.Succeeded;
     }
 
-    /// <summary>ПЧ и учётные данные: если чего-то нет — сначала окно настроек.</summary>
-    internal static bool TryGetStartOptions(UIApplication application, out int packageNumber)
+    /// <summary>Запрашивает настройки, если сохранённый ПЧ или учётные данные требуют обновления.</summary>
+    internal static bool TryGetStartOptions(UIApplication application, out int packageNumber, out FamilyValidationService service)
     {
+        var logger = LoggerFactory.CreateLogger<FamilyValidationService>();
+        service = new FamilyValidationService(logger);
+        List<int>? availablePackageNumbers = null;
         if (FamilyValidationSettings.Load().PackageNumber is { } saved && CredentialStore.TryGet(out _, out _))
         {
-            packageNumber = saved;
-            return true;
+            availablePackageNumbers = service.GetAvailablePackageNumbers();
+            if (availablePackageNumbers.Contains(saved))
+            {
+                packageNumber = saved;
+                return true;
+            }
         }
 
-        if (FamilyAutoValidateSettingsHandler.Show(application) != Result.Succeeded
+        if (FamilyAutoValidateSettingsHandler.Show(application, availablePackageNumbers) != Result.Succeeded
             || FamilyValidationSettings.Load().PackageNumber is not { } reloaded)
         {
             packageNumber = 0;
             return false;
         }
 
+        service = new FamilyValidationService(logger);
         packageNumber = reloaded;
         return true;
     }
@@ -94,7 +101,7 @@ public sealed class FamilyAutoValidateFolderHandler : IApplicationCommandHandler
 {
     public Result Execute(ExternalCommandData commandData, out string message)
     {
-        if (!FamilyAutoValidateHandler.TryGetStartOptions(commandData.Application, out int packageNumber))
+        if (!FamilyAutoValidateHandler.TryGetStartOptions(commandData.Application, out int packageNumber, out FamilyValidationService service))
         {
             message = string.Empty;
             return Result.Cancelled;
@@ -122,7 +129,7 @@ public sealed class FamilyAutoValidateFolderHandler : IApplicationCommandHandler
         List<FmModelValidationResult> results;
         try
         {
-            var batch = new FamilyBatchValidator(LoggerFactory.CreateLogger<FamilyValidationService>());
+            var batch = new FamilyBatchValidator(LoggerFactory.CreateLogger<FamilyValidationService>(), service);
             results = batch.ValidateFolder(commandData.Application, new FmBatchOptions(folder, packageNumber, logPath, progress.Update));
         }
         finally
@@ -156,9 +163,9 @@ public sealed class FamilyAutoValidateSettingsHandler : IApplicationCommandHandl
         return Show(commandData.Application);
     }
 
-    internal static Result Show(UIApplication application)
+    internal static Result Show(UIApplication application, IReadOnlyList<int>? availablePackageNumbers = null)
     {
-        var window = new ValidationSettingsWindow();
+        var window = new ValidationSettingsWindow(availablePackageNumbers);
         _ = new System.Windows.Interop.WindowInteropHelper(window) { Owner = application.MainWindowHandle };
         return window.ShowDialog() == true ? Result.Succeeded : Result.Cancelled;
     }

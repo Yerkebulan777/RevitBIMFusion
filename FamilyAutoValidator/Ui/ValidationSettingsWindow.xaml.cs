@@ -1,5 +1,8 @@
+using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
+using System.Xml;
 using FamilyAutoValidator.Core;
 using FamilyAutoValidator.Web;
 
@@ -7,30 +10,34 @@ namespace FamilyAutoValidator.Ui;
 
 internal sealed partial class ValidationSettingsWindow : Window
 {
-    private List<int> _packageNumbers = [];
-
-    public ValidationSettingsWindow()
+    public ValidationSettingsWindow(IReadOnlyList<int>? availablePackageNumbers = null)
     {
         InitializeComponent();
         FamilyValidationSettings settings = FamilyValidationSettings.Load();
         _ = CredentialStore.TryGet(out string login, out _);
         Login.Text = login.Length > 0 ? login : settings.Login;
         PackageNumber.Text = settings.PackageNumber?.ToString() ?? string.Empty;
+        if (availablePackageNumbers is not null)
+        {
+            PackageNumber.ItemsSource = availablePackageNumbers;
+            PackageNumber.Text = string.Empty;
+            ShowStatus($"Сохранённый ПЧ {settings.PackageNumber} недоступен. Выберите ПЧ из списка.", Brushes.Firebrick);
+        }
     }
 
     private void Check(object sender, RoutedEventArgs args)
     {
-        try
+        string login = Login.Text;
+        string password = Password.Password;
+        if (password.Length == 0 && !TryGetSavedPassword(login, out password))
         {
-            var tokens = new FmTokenState();
-            FmAuthClient.Login(Login.Text, Password.Password, tokens);
-            _packageNumbers = FmApiClient.GetPackageNumbers(tokens);
-            PackageNumber.ItemsSource = _packageNumbers;
-            ShowStatus($"Вход выполнен. Доступно ПЧ: {_packageNumbers.Count}.", Brushes.SeaGreen);
+            ShowStatus("Введите пароль для входа.", Brushes.Firebrick);
+            return;
         }
-        catch (Exception ex) when (ex is FamilyValidationException or System.Net.Http.HttpRequestException)
+
+        if (LoadPackageNumbers(login, password) is { } packages)
         {
-            ShowStatus(ex.Message, Brushes.Firebrick);
+            ShowStatus($"Вход выполнен. Доступно ПЧ: {packages.Count}.", Brushes.SeaGreen);
         }
     }
 
@@ -42,24 +49,46 @@ internal sealed partial class ValidationSettingsWindow : Window
             return;
         }
 
-        if (_packageNumbers.Count > 0 && !_packageNumbers.Contains(packageNumber))
+        string login = Login.Text;
+        if (string.IsNullOrWhiteSpace(login))
         {
-            ShowStatus($"ПЧ {packageNumber} нет в списке доступных. Нажмите «Проверить вход».", Brushes.Firebrick);
+            ShowStatus("Введите логин для входа.", Brushes.Firebrick);
             return;
         }
 
-        if (Password.Password.Length == 0 && (!CredentialStore.TryGet(out string storedLogin, out _) || storedLogin != Login.Text))
+        string enteredPassword = Password.Password;
+        string password = enteredPassword;
+        if (password.Length == 0 && !TryGetSavedPassword(login, out password))
         {
             ShowStatus("Введите пароль для входа.", Brushes.Firebrick);
             return;
         }
 
-        if (Password.Password.Length > 0)
+        if (LoadPackageNumbers(login, password) is not { } packages)
         {
-            CredentialStore.Save(Login.Text, Password.Password);
+            return;
         }
 
-        var settings = new FamilyValidationSettings { Login = Login.Text, PackageNumber = packageNumber };
+        if (!packages.Contains(packageNumber))
+        {
+            ShowStatus($"ПЧ {packageNumber} нет в списке доступных.", Brushes.Firebrick);
+            return;
+        }
+
+        if (enteredPassword.Length > 0)
+        {
+            try
+            {
+                CredentialStore.Save(login, password);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or XmlException or ArgumentException)
+            {
+                ShowStatus($"Не удалось сохранить учётные данные: {CredentialStore.FilePath}", Brushes.Firebrick);
+                return;
+            }
+        }
+
+        var settings = new FamilyValidationSettings { PackageNumber = packageNumber };
         if (!settings.TrySave())
         {
             ShowStatus($"Не удалось записать файл настроек: {FamilyValidationSettings.FilePath}", Brushes.Firebrick);
@@ -67,6 +96,28 @@ internal sealed partial class ValidationSettingsWindow : Window
         }
 
         DialogResult = true;
+    }
+
+    private List<int>? LoadPackageNumbers(string login, string password)
+    {
+        try
+        {
+            var tokens = new FmTokenState();
+            FmAuthClient.Login(login, password, tokens);
+            List<int> packages = FmApiClient.GetPackageNumbers(tokens);
+            PackageNumber.ItemsSource = packages;
+            return packages;
+        }
+        catch (Exception ex) when (ex is FamilyValidationException or System.Net.Http.HttpRequestException or OperationCanceledException)
+        {
+            ShowStatus(ex.Message, Brushes.Firebrick);
+            return null;
+        }
+    }
+
+    private static bool TryGetSavedPassword(string login, out string password)
+    {
+        return CredentialStore.TryGet(out string storedLogin, out password) && storedLogin == login;
     }
 
     private void ShowStatus(string message, Brush color)

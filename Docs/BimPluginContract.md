@@ -99,6 +99,15 @@ Add-in не копирует и не сохраняет RVT: модель отк
 | `VRPACK`                               | Экспорт 3D-вида в FBX для VR-движков          | Fresh skip ≤ 30 дней; папка `10_VRPACK`; `outputFiles` = `.fbx`                                       |
 | `RESAVE`                               | Audit/detach + очистка + сжатие по `filePath` | Без fresh-skip; [очистка](#resave); `Compact`, `MaximumBackups = 25`, `SaveAsCentral` если workshared |
 | `AUTODIM`                              | Диагностический прогон всех подходящих планов | Без сохранения RVT и fresh-skip; логи/отчёт, строгий полный Apply; [контракт](#autodim)               |
+| `FAMVAL`                               | Проверка семейств и типоразмеров одной модели | Excel-отчёт; [учётные данные](#famval)                                                                |
+
+## FAMVAL
+
+Команда проверяет один RVT по `filePath`. Номер пакета задаётся в `options.packageNumber` или берётся из настроек валидации.
+
+Процент валидации и стили строк Excel рассчитываются по кодам ответа Family Manager. Для кода 9 обновление обязательно при `must_update_status=1`. В сводке каждый затронутый типоразмер учитывается один раз на причину.
+
+Сохраните логин и пароль Family Manager в Revit через **Валидация семейств → Настройки**. Надстройка хранит их в `%LOCALAPPDATA%\RevitBIMFusion\Settings\FamilyManagerCredentials.xml`. Пароль защищён Windows DPAPI для текущего пользователя. Запускайте Worker Revit под той же учётной записью Windows. Если данные уже сохранены в Диспетчере учётных данных Windows, надстройка создаст XML при первом чтении.
 
 ## RESAVE
 

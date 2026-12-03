@@ -19,18 +19,30 @@ public static class FmSummaryCalculator
 
             foreach (FmTypeSize? type in EnumerateTypes(family))
             {
-                string status = FmEntryStatus.GetTypeStatus(family, type);
-                bool ignored = FmEntryStatus.IsIgnored(status);
-                bool ok = FmEntryStatus.IsOk(status);
-                if (!ignored)
+                IReadOnlyList<(int Code, int? MustUpdateStatus)> statuses = FmEntryStatus.GetStatuses(family, type);
+                if (!FmEntryStatus.IsIgnored(statuses))
                 {
                     allIgnored = false;
                 }
 
-                if (!ok && !ignored)
+                foreach (string reason in statuses
+                    .Where(status => FmValidationStatusText.IsError(status.Code, status.MustUpdateStatus))
+                    .Select(status => FmEntryStatus.GetText(status.Code))
+                    .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     hasError = true;
-                    AddCause(causes, status, familyCauses, type is not null, family.IsTypeSize);
+                    (int Families, int TypeSizes) count = causes.TryGetValue(reason, out var existing) ? existing : (0, 0);
+                    if (!family.IsTypeSize && familyCauses.Add(reason))
+                    {
+                        count.Families++;
+                    }
+
+                    if (type is not null)
+                    {
+                        count.TypeSizes++;
+                    }
+
+                    causes[reason] = count;
                 }
             }
 
@@ -76,31 +88,5 @@ public static class FmSummaryCalculator
     private static IEnumerable<FmTypeSize?> EnumerateTypes(FmFamilyEntry family)
     {
         return family.Types.Count > 0 ? family.Types : new FmTypeSize?[] { null };
-    }
-
-    private static void AddCause(Dictionary<string, (int Families, int TypeSizes)> causes, string status, ISet<string> familyCauses, bool hasType, bool isTypeSizeFamily)
-    {
-        // Причины: текст статуса режется по ';', каждая непустая часть — отдельная причина.
-        string[] parts = status.Split(';');
-        foreach (string part in parts)
-        {
-            string reason = part.Trim();
-            if (reason.Length == 0 || !familyCauses.Add(reason))
-            {
-                continue;
-            }
-
-            (int Families, int TypeSizes) count = causes.TryGetValue(reason, out var existing) ? existing : (0, 0);
-            if (isTypeSizeFamily)
-            {
-                count.TypeSizes += hasType ? 1 : 0;
-            }
-            else
-            {
-                count.Families += 1;
-            }
-
-            causes[reason] = count;
-        }
     }
 }

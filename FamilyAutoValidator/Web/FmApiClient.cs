@@ -13,7 +13,7 @@ public static class FmApiClient
 
     public static List<int> GetPackageNumbers(FmTokenState tokens)
     {
-        return GetList<int>(tokens, FmEndpoints.PackageNumber, "Ошибка при загрузке ПЧ");
+        return [.. GetList<int?>(tokens, FmEndpoints.PackageNumber, "Ошибка при загрузке ПЧ").OfType<int>()];
     }
 
     /// <summary>Отправка модели на проверку; возвращает данные ответа со статусами (порт Check/SendRequest/ParseSuccessResponse).</summary>
@@ -23,7 +23,10 @@ public static class FmApiClient
         FmValidationResponse? response;
         try
         {
-            response = JsonConvert.DeserializeObject<FmValidationResponse>(body);
+            response = JsonConvert.DeserializeObject<FmValidationResponse>(body, new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore,
+            });
         }
         catch (JsonException ex)
         {

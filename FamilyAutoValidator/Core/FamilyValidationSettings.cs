@@ -5,7 +5,7 @@ using CommonUtils.FileSystem;
 
 namespace FamilyAutoValidator.Core;
 
-/// <summary>Настройки валидации: ПЧ и логин (пароль хранится только в Диспетчере учётных данных Windows).</summary>
+/// <summary>Настройки валидации. Старый логин читается для автозаполнения окна настроек.</summary>
 public sealed class FamilyValidationSettings
 {
     private const string RootName = "FamilyValidation";
@@ -20,7 +20,7 @@ public sealed class FamilyValidationSettings
 
     public int? PackageNumber { get; set; }
 
-    public string Login { get; set; } = string.Empty;
+    public string Login { get; private set; } = string.Empty;
 
     public static FamilyValidationSettings Load()
     {
@@ -59,8 +59,7 @@ public sealed class FamilyValidationSettings
         {
             var root = new XElement(
                 RootName,
-                new XElement(PackageNumberName, PackageNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty),
-                new XElement(LoginName, Login));
+                new XElement(PackageNumberName, PackageNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty));
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             string tmpPath = FilePath + ".tmp";
             new XDocument(root).Save(tmpPath);

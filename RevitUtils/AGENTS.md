@@ -26,6 +26,7 @@ Stateless Revit API helpers 2019–2026; модули зовут их, не сы
 - `DebugLineHelper`: `CreateAppearance` раз на прогон → `TryDraw`.
 - `AssemblyResolver` **до** `AppServices.Initialize()`; чужой `AssemblyResolve` сверяет имя со снимком DLL, на диск не ходит. `FindMissingDependencies(requiredAssemblies, lazyAssemblies)` — LoadFrom неподписанных, кроме `lazy`; переданные имена — только по файлу, без загрузки. PDF: `TryLoadBundled` перед печатью, не на старте Revit.
 - `LinkHelper.ManageDocumentLinks` — только воркер, на отсоединённом открытии исходного файла; в открытой модели пользователя не звать. `LinkHelper.GetLoadedLinkDocuments` возвращает загруженные связанные документы без дублей. `LinkHelper.GetLoadedLinkInstances` возвращает все загруженные экземпляры связей с их трансформациями. Снимок Id → `Delete`, не во время iterator. `LinkRules` выбирает keeper с учётом фактического результата удаления и применяет STR/ELE-правила; API/TX/logging остаются в `LinkHelper`. Связи грузит Revit, add-in их не перезагружает. Незагруженные удаляются без пользовательского warning, с записью имени/пути в журнал; в STR сохраняется только ELE, прочие разделы удаляются всегда. В STR invalid external reference даёт удаление и прежний warning об успехе/отказе; null reference сохраняется. Контракт — [WorkerBridge](../Docs/BimPluginContract.md).
+- `LinkFileSearch.Find` ищет RVT на диске по точному пути или имени относительно переданных путей к файлам проекта. Возвращает до двух совпадений для проверки однозначности. Revit API для поиска не требуется.
 
 ## Печать PDF
 

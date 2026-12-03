@@ -5,14 +5,20 @@ public static class FmResponseApplier
 {
     public static void Apply(IReadOnlyList<FmFamilyEntry> families, FmValidationRequest response)
     {
+        ILookup<string, FmFamilyEntry> byName = families.ToLookup(family => family.FamilyName, StringComparer.Ordinal);
         foreach (FmFamilyEntry responseFamily in response.Families ?? [])
         {
-            FmFamilyEntry? entry = families.FirstOrDefault(family => family.FamilyName == responseFamily.FamilyName);
-            if (entry is null)
+            List<FmFamilyEntry> matches = byName[responseFamily.FamilyName]
+                .Where(family => (!responseFamily.ReportedIsTypeSize.HasValue || family.IsTypeSize == responseFamily.ReportedIsTypeSize.Value)
+                    && (string.IsNullOrEmpty(responseFamily.RevitCategoryName) || family.RevitCategoryName == responseFamily.RevitCategoryName))
+                .Take(2)
+                .ToList();
+            if (matches.Count != 1)
             {
                 continue;
             }
 
+            FmFamilyEntry entry = matches[0];
             bool hasTypeError = (responseFamily.Types ?? []).Any(type => FmValidationStatusText.IsError(type.Status, type.MustUpdateStatus));
 
             // Несенс-ответ (version == 0): семейство не распознано — регистрационные данные обнуляются.
@@ -35,7 +41,7 @@ public static class FmResponseApplier
         }
     }
 
-    /// <summary>Статусы сервера записываются в собранные типоразмеры: все причины перечисляются через "; ".</summary>
+    /// <summary>Сохраняет все коды ответа по каждому собранному типоразмеру.</summary>
     private static void MergeTypeStatuses(FmFamilyEntry entry, FmFamilyEntry responseFamily)
     {
         if (responseFamily.Types is not { Count: > 0 })
@@ -51,7 +57,7 @@ public static class FmResponseApplier
                 continue;
             }
 
-            type.StatusError = string.Join("; ", matches.Select(error => FmValidationStatusText.GetText(error.Status))) + "; ";
+            type.ValidationStatuses = [.. matches.Select(match => (match.Status, match.MustUpdateStatus))];
             type.StatusOfClassAndCity = matches[0].StatusOfClassAndCity;
         }
     }

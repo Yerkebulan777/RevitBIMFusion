@@ -5,6 +5,8 @@ namespace FamilyAutoValidator.Core;
 /// <summary>Семейство или системный типоразмер, собранный из модели, плюс результат проверки (порт FamilyWrapper без WPF-части).</summary>
 public sealed class FmFamilyEntry
 {
+    private bool? _reportedIsTypeSize;
+
     [JsonProperty("family_name")]
     public string FamilyName { get; set; } = string.Empty;
 
@@ -23,7 +25,14 @@ public sealed class FmFamilyEntry
     public int CurrentVersion { get; set; }
 
     [JsonProperty("isTypeSize")]
-    public bool IsTypeSize { get; set; }
+    public bool IsTypeSize
+    {
+        get => _reportedIsTypeSize.GetValueOrDefault();
+        set => _reportedIsTypeSize = value;
+    }
+
+    [JsonIgnore]
+    internal bool? ReportedIsTypeSize => _reportedIsTypeSize;
 
     [JsonProperty("TypesInfo")]
     public List<FmTypeSize> Types { get; set; } = [];

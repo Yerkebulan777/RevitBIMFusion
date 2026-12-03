@@ -5,18 +5,24 @@ using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
+using Path = System.IO.Path;
 
 namespace ClashWorksModule.Revit;
 
 internal abstract record ClashViewRequest(Document Document);
 
-internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
+internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, string ReportPath) : ClashViewRequest(Document)
+{
+    internal string[]? LinkFiles { get; init; }
+}
 
 internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewRequest(Document);
 
 internal sealed record ClashOpeningTaskRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
 
-internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternalEventHandler, IDisposable
+internal sealed class ClashFocusHandler(
+    Action<string> reportStatus,
+    Action<ClashFocusRequest, ClashElement, string?[]> searchLink) : IExternalEventHandler, IDisposable
 {
     private sealed record LoadedLink(RevitLinkInstance Instance, Document Document, Transform Transform, string ModelName, string ModelPath, string? CentralPath);
 
@@ -88,7 +94,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
 
             if (request is ClashFocusRequest focusRequest)
             {
-                reportStatus(Focus(uiDocument, focusRequest.Issue));
+                reportStatus(Focus(uiDocument, focusRequest.Issue, focusRequest: focusRequest));
             }
             else if (request is ClashOpeningTaskRequest opening)
             {
@@ -119,7 +125,7 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
         document.PathName,
         FilePathHelper.TryGetCentralModelPath(document, _logger));
 
-    private string Focus(UIDocument uiDocument, ClashIssue issue, IntPtr? openingDialogOwner = null)
+    private string Focus(UIDocument uiDocument, ClashIssue issue, IntPtr? openingDialogOwner = null, ClashFocusRequest? focusRequest = null)
     {
         Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
@@ -145,7 +151,37 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
             Dictionary<string, LinkFileCheck> linkChecks = missingLinks.ToDictionary(
                 Source, item => LinkHelper.EnsureLinkLoaded(document, item.RevitPath, item.SourceModel, _logger));
             int autoLoaded = linkChecks.Values.Count(check => check.Status == LinkFileStatus.LoadedNow);
-            if (autoLoaded > 0)
+            string? addedLinkPath = null;
+            if (focusRequest is not null && localElements.Count > 0 && missingLinks.Count == 1
+                && linkChecks[Source(missingLinks[0])].Status == LinkFileStatus.NotInProject)
+            {
+                ClashElement missing = missingLinks[0];
+                if (focusRequest.LinkFiles is not { } candidates)
+                {
+                    string?[] anchorPaths = new[] { focusRequest.ReportPath, centralPath, modelPath }
+                        .Concat((loadedLinks ?? []).SelectMany(link => new[] { link.CentralPath, link.ModelPath }))
+                        .ToArray();
+                    searchLink(focusRequest, missing, anchorPaths);
+                    return $"Поиск файла связи {Source(missing)} в папках отчёта и проекта…";
+                }
+                if (candidates.Length == 0)
+                {
+                    return $"Файл связи {Source(missing)} не найден в папках отчёта и проекта.";
+                }
+                if (candidates.Length > 1)
+                {
+                    return $"Найдено несколько файлов связи {Source(missing)}. Подключите нужный файл в Revit:\n{string.Join("\n", candidates)}";
+                }
+                if (!TryAddLink(document, candidates[0], missing))
+                {
+                    return $"Не удалось подключить связь {candidates[0]}. Проверьте общие координаты моделей и наличие элемента {missing.Id}.";
+                }
+
+                addedLinkPath = candidates[0];
+                linkChecks[Source(missing)] = new LinkFileCheck(LinkFileStatus.LoadedNow, addedLinkPath);
+            }
+
+            if (autoLoaded > 0 || addedLinkPath is not null)
             {
                 // A freshly loaded link turns missing elements into linked ones, so collect again.
                 localElements.Clear();
@@ -311,6 +347,10 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
                 if (autoLoaded > 0)
                 {
                     summary += $" · связь загружена автоматически: {autoLoaded}";
+                }
+                if (addedLinkPath is not null)
+                {
+                    summary += $" · связь подключена автоматически: {Path.GetFileName(addedLinkPath)}";
                 }
                 _logger.LogInformation("Clash {Clash} shown in {Model}: mode={Mode}, local={Local}, linked={Linked}, overlayTriangles={Triangles}, zoomed={Zoomed}, skipped={Skipped}",
                     issue.Name, modelName, preview.Mode, ids.Length, linkedElements.Count, preview.Overlay?.Triangles.Count ?? 0, zoomed, skipped.Count);
@@ -577,6 +617,35 @@ internal sealed class ClashFocusHandler(Action<string> reportStatus) : IExternal
     }
 
     private static string Source(ClashElement item) => item.RevitPath ?? item.SourceModel ?? "unrecognized model";
+
+    private static bool TryAddLink(Document document, string path, ClashElement item)
+    {
+        try
+        {
+            return TransactionHelper.CreateTransaction(document, "Подключить связь для коллизии", () =>
+            {
+                using ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(path);
+                using var options = new RevitLinkOptions(false);
+                using LinkLoadResult result = RevitLinkType.Create(document, modelPath, options);
+                if (!LinkLoadResult.IsCodeSuccess(result.LoadResult))
+                {
+                    throw new InvalidOperationException($"Could not load Revit link: {result.LoadResult}");
+                }
+
+                using RevitLinkInstance instance = RevitLinkInstance.Create(document, result.ElementId, ImportPlacement.Shared);
+                if (instance.GetLinkDocument() is not { } linkedDocument || !ElementIdHelper.TryCreate(item.Id, out ElementId id)
+                    || id.ToElement<Element>(linkedDocument) is null or ElementType or RevitLinkInstance)
+                {
+                    throw new InvalidOperationException($"Revit link does not contain model element {item.Id}");
+                }
+            }, rollbackOnError: true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogWarning(ex, "Could not add clash link {Path} for element {Id}", path, item.Id);
+            return false;
+        }
+    }
 
     // Tells the user which step fixes the link: re-export, add, reload or point Manage Links at the report's path.
     private static string DescribeMissingLink(ClashElement item, LinkFileCheck check)

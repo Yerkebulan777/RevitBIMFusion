@@ -34,4 +34,7 @@ public sealed class FmTypeSize
 
     [JsonProperty("must_update_status")]
     public int? MustUpdateStatus { get; set; }
+
+    [JsonIgnore]
+    internal IReadOnlyList<(int Code, int? MustUpdateStatus)>? ValidationStatuses { get; set; }
 }

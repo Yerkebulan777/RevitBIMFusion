@@ -5,6 +5,7 @@ using ClashWorksModule.Revit;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
+using RevitUtils.Helpers;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,6 +27,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private string? _reportPath;
     private Document? _activeDocument;
     private Document? _reportDocument;
+    private ClashFocusRequest? _linkSearch;
     private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
 
     public ClashReviewPane(UIControlledApplication application)
@@ -36,7 +38,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             SetStatus(message);
             UpdateActions();
-        });
+        }, SearchLinkAndFocus);
         _focusEvent = ExternalEvent.Create(_focusHandler);
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
@@ -52,6 +54,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     public void Dispose()
     {
+        _linkSearch = null;
         _application.ViewActivated -= OnViewActivated;
         _application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
         _focusHandler.Dispose();
@@ -220,7 +223,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     // The handler alternates element/clash-zone zoom on repeated requests for the same clash.
     private void FocusIssue(object sender, RoutedEventArgs args)
     {
-        if (_reportDocument is null || Issues.SelectedItem is not ClashIssue issue)
+        if (_reportDocument is null || _reportPath is null || Issues.SelectedItem is not ClashIssue issue)
         {
             return;
         }
@@ -229,18 +232,61 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
-        RaiseViewRequest(new ClashFocusRequest(_reportDocument, issue), "Revit занят. Повторите переход к коллизии.");
+        RaiseViewRequest(new ClashFocusRequest(_reportDocument, issue, _reportPath), "Revit занят. Повторите переход к коллизии.");
     }
 
     private bool ReportBusyIfRequestPending()
     {
-        if (_focusHandler.Request is null)
+        if (_focusHandler.Request is null && _linkSearch is null)
         {
             return false;
         }
 
         SetStatus("Дождитесь завершения текущей операции ClashWorks.");
         return true;
+    }
+
+    private async void SearchLinkAndFocus(ClashFocusRequest request, ClashElement missing, string?[] anchorPaths)
+    {
+        _linkSearch = request;
+        var report = Tests.ItemsSource;
+        string[]? files = null;
+        try
+        {
+            files = await Task.Run(() => LinkFileSearch.Find(missing.RevitPath, missing.SourceModel, anchorPaths)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogWarning(ex, "Could not search for clash link {Source}", missing.RevitPath ?? missing.SourceModel);
+        }
+
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!ReferenceEquals(_linkSearch, request))
+            {
+                return;
+            }
+
+            _linkSearch = null;
+            if (!ReferenceEquals(Tests.ItemsSource, report))
+            {
+                return;
+            }
+            if (_activeDocument is null || !request.Document.Equals(_activeDocument))
+            {
+                SetStatus("Откройте модель, для которой загружен этот отчёт, и повторите переход к коллизии.");
+                return;
+            }
+            if (files is null)
+            {
+                SetStatus("Не удалось выполнить поиск файла связи. Подробности см. в журнале надстройки.");
+                return;
+            }
+            if (!ReportBusyIfRequestPending())
+            {
+                RaiseViewRequest(request with { LinkFiles = files }, "Revit занят. Повторите переход к коллизии.");
+            }
+        }));
     }
 
     private void RaiseViewRequest(ClashViewRequest request, string busyMessage)

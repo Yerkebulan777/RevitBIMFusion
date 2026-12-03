@@ -59,6 +59,12 @@ public sealed class FamilyValidationService(ILogger<FamilyValidationService> log
         FmAuthClient.Login(login, password, _tokens);
     }
 
+    internal List<int> GetAvailablePackageNumbers()
+    {
+        EnsureAuthenticated();
+        return FmApiClient.GetPackageNumbers(_tokens);
+    }
+
     private FmProject ResolveProject(string title)
     {
         if (!ProjectCodeResolver.TryParseCode(title, out int code))
