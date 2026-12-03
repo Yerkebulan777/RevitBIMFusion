@@ -1,5 +1,7 @@
 using CommonUtils.FileSystem;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace RevitUtils.Helpers;
 
@@ -30,7 +32,8 @@ public static class LinkFileSearch
             .Where(Path.IsPathRooted)
             .Select(FindProjectDirectory)
             .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .GroupBy(ToUncPath, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
             .SelectMany(path => GetSearchableSubdirectories(new DirectoryInfo(path)))
             .SelectMany(GetSearchableSubdirectories)
             .Where(directory => directory.Name.Contains("RVT", StringComparison.OrdinalIgnoreCase));
@@ -76,6 +79,25 @@ public static class LinkFileSearch
             .FirstOrDefault(directory => directory.Name.Equals(ProjectDirectoryName, StringComparison.OrdinalIgnoreCase));
         return project is not null && !IsIgnoredPath(project) ? project.FullName : null;
     }
+
+    // A mapped drive (B:\…) and its share (\\server\share\…) are one folder; compare them in UNC form.
+    internal static string ToUncPath(string path)
+    {
+        if (path.Length < 2 || path[1] != ':')
+        {
+            return path;
+        }
+
+        var remote = new StringBuilder(260);
+        int length = remote.Capacity;
+        return WNetGetConnection(path.Substring(0, 2), remote, ref length) == 0
+            ? remote.ToString().TrimEnd('\\') + path.Substring(2)
+            : path;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode, EntryPoint = "WNetGetConnectionW", ExactSpelling = true)]
+    private static extern int WNetGetConnection(string localName, StringBuilder remoteName, ref int length);
 
     private static bool IsIgnoredPath(DirectoryInfo? directory) =>
         DirectoryLocator.EnumerateSelfAndParents(directory).Any(IsIgnoredDirectory);

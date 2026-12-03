@@ -97,6 +97,17 @@ public sealed class LinkFileSearchTests : IDisposable
         Assert.Empty(LinkFileSearch.Find(missing, "VK", [host]));
     }
 
+    [Fact]
+    public void MapsNetworkDrivesToTheirShareAndKeepsOtherPaths()
+    {
+        Assert.Equal(_directory.FullName, LinkFileSearch.ToUncPath(_directory.FullName));
+        Assert.Equal(@"\\server\share\VK.rvt", LinkFileSearch.ToUncPath(@"\\server\share\VK.rvt"));
+        foreach (DriveInfo drive in DriveInfo.GetDrives().Where(drive => drive.DriveType == DriveType.Network))
+        {
+            Assert.StartsWith(@"\\", LinkFileSearch.ToUncPath(drive.Name + "VK.rvt"));
+        }
+    }
+
     public void Dispose() => _directory.Delete(recursive: true);
 
     private string MakeFile(params string[] parts)
