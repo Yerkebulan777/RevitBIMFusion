@@ -44,8 +44,9 @@ public sealed class PdfAlbumTests
             new("3", "Общие данные", third, []),
         ];
 
-        Assert.True(PdfFilesMerger.TryCombine(sheets, albumPath, NullLogger.Instance, out int merged, out string? reason), reason);
-        Assert.Equal(3, merged);
+        PdfMergeResult mergeResult = PdfFilesMerger.Combine(sheets, albumPath, NullLogger.Instance);
+        Assert.True(mergeResult.Success, mergeResult.FailureReason);
+        Assert.Equal(3, mergeResult.MergedSheets);
         using PdfReader reader = new(albumPath);
         Assert.Equal(4, reader.NumberOfPages);
         Assert.Equal(90, reader.GetPageRotation(3));
@@ -97,8 +98,9 @@ public sealed class PdfAlbumTests
             new("2", "Второй", Path.Combine(directory, "missing.pdf"), []),
         ];
 
-        Assert.False(PdfFilesMerger.TryCombine(sheets, albumPath, NullLogger.Instance, out int merged, out _));
-        Assert.Equal(1, merged);
+        PdfMergeResult mergeResult = PdfFilesMerger.Combine(sheets, albumPath, NullLogger.Instance);
+        Assert.False(mergeResult.Success);
+        Assert.Equal(1, mergeResult.MergedSheets);
         Assert.Equal(original, File.ReadAllBytes(albumPath));
         Assert.Empty(Directory.EnumerateFiles(directory, "*.tmp"));
     }

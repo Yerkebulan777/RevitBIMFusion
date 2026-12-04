@@ -9,37 +9,38 @@ public static class PdfFilesMerger
 {
     public static readonly string[] AssemblyNames = ["BouncyCastle.Cryptography", "itextsharp"];
 
-    internal static bool TryCombine(
-        IReadOnlyList<PdfAlbumSheet> items,
-        string outputPath,
-        ILogger logger,
-        out int mergedSheets,
-        out string? failureReason)
+    private sealed class MergeTarget(PdfCopy copy, PdfAlbumOutline outline, ILogger logger, PdfMergeOptions? options)
     {
-        mergedSheets = 0;
-        failureReason = null;
+        public PdfCopy Copy { get; } = copy;
+        public PdfAlbumOutline Outline { get; } = outline;
+        public ILogger Logger { get; } = logger;
+        public PdfMergeOptions? Options { get; } = options;
+        public int AbsolutePage { get; set; }
+    }
+
+    internal static PdfMergeResult Combine(IReadOnlyList<PdfAlbumSheet> items, string outputPath, ILogger logger, PdfMergeOptions? options = null)
+    {
         string albumTitle = Path.GetFileNameWithoutExtension(outputPath);
         string temporaryPath = $"{outputPath}.{Guid.NewGuid():N}.tmp";
 
         try
         {
-            mergedSheets = MergePages(items, temporaryPath, albumTitle, logger);
+            int mergedSheets = MergePages(items, temporaryPath, albumTitle, logger, options);
 
             if (mergedSheets == items.Count)
             {
                 FileCleaner.MoveOver(temporaryPath, outputPath);
-                return true;
+                return new PdfMergeResult(Success: true, mergedSheets, FailureReason: null);
             }
 
-            failureReason = $"слито {mergedSheets} из {items.Count} листов (часть temp-PDF недоступна или повреждена)";
+            string reason = $"слито {mergedSheets} из {items.Count} листов (часть temp-PDF недоступна или повреждена)";
             logger.LogError("PDF merge incomplete: {Merged}/{Total}", mergedSheets, items.Count);
-            return false;
+            return new PdfMergeResult(Success: false, mergedSheets, reason);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             logger.LogError(ex, "PDF merge failed");
-            failureReason = DescribeMergeException(ex);
-            return false;
+            return new PdfMergeResult(Success: false, MergedSheets: 0, DescribeMergeException(ex));
         }
         finally
         {
@@ -59,8 +60,7 @@ public static class PdfFilesMerger
             : ex.Message;
     }
 
-    private static int MergePages(
-        IReadOnlyList<PdfAlbumSheet> items, string outputPath, string albumTitle, ILogger logger)
+    private static int MergePages(IReadOnlyList<PdfAlbumSheet> items, string outputPath, string albumTitle, ILogger logger, PdfMergeOptions? options)
     {
         using FileStream stream = new(outputPath, FileMode.CreateNew);
         using PdfDocument document = new();
@@ -70,12 +70,12 @@ public static class PdfFilesMerger
         copy.ViewerPreferences = PdfWriter.PageModeUseOutlines;
 
         PdfAlbumOutline outline = new();
+        MergeTarget target = new(copy, outline, logger, options);
         int merged = 0;
-        int absolutePage = 0;
 
         foreach (PdfAlbumSheet sheet in items)
         {
-            if (TryAppendSheetPages(copy, outline, sheet, logger, ref absolutePage))
+            if (TryAppendSheetPages(target, sheet))
             {
                 merged++;
             }
@@ -85,34 +85,40 @@ public static class PdfFilesMerger
         return merged;
     }
 
-    private static bool TryAppendSheetPages(
-        PdfCopy copy, PdfAlbumOutline outline, PdfAlbumSheet sheet, ILogger logger, ref int absolutePage)
+    private static bool TryAppendSheetPages(MergeTarget target, PdfAlbumSheet sheet)
     {
         string? tempPath = sheet.SourcePath;
         if (string.IsNullOrWhiteSpace(tempPath) || !File.Exists(tempPath))
         {
-            logger.LogError("PDF merge skip: temp file missing for sheet {SheetNumber} ({Path})", sheet.Number, tempPath);
+            target.Logger.LogError("PDF merge skip: temp file missing for sheet {SheetNumber} ({Path})", sheet.Number, tempPath);
             return false;
         }
 
         int sourcePage = 1;
+        bool grayscaleWithColorTitleBlock = target.Options?.ColorMode == PdfColorMode.GrayscaleWithColorTitleBlock;
+
         try
         {
             using PdfReader reader = new(tempPath);
             for (; sourcePage <= reader.NumberOfPages; sourcePage++)
             {
-                PdfImportedPage page = copy.GetImportedPage(reader, sourcePage);
-                copy.AddPage(page);
-                absolutePage++;
-                outline.AddPage(reader, sourcePage, absolutePage, sheet);
+                if (grayscaleWithColorTitleBlock)
+                {
+                    PdfPageGrayscaleConverter.ConvertOutsideTitleBlock(reader, sourcePage, target.Options?.JpegDecoder);
+                }
+
+                PdfImportedPage page = target.Copy.GetImportedPage(reader, sourcePage);
+                target.Copy.AddPage(page);
+                target.AbsolutePage++;
+                target.Outline.AddPage(reader, sourcePage, target.AbsolutePage, sheet);
             }
 
-            copy.FreeReader(reader);
+            target.Copy.FreeReader(reader);
             return reader.NumberOfPages > 0;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger.LogError(ex, "PDF merge failed for sheet {SheetNumber}, page {Page}: {Path}", sheet.Number, sourcePage, tempPath);
+            target.Logger.LogError(ex, "PDF merge failed for sheet {SheetNumber}, page {Page}: {Path}", sheet.Number, sourcePage, tempPath);
             return false;
         }
     }

@@ -130,7 +130,7 @@
         <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\DrawingExportModule\Services\FopSerializer.cs" Link="DrawingExportModule\FopSerializer.cs" />
         <Compile Include="..\DrawingExportModule\Services\SheetExportService.cs" Link="DrawingExportModule\SheetExportService.cs" />
-        <Compile Include="..\DrawingExportModule\Services\PdfAlbumOutline.cs;..\DrawingExportModule\Services\PdfAlbumSheet.cs;..\DrawingExportModule\Services\PdfFilesMerger.cs;..\DrawingExportModule\Services\PdfSheetEntry.cs;..\DrawingExportModule\Services\PdfTextLines.cs" Link="DrawingExportModule\%(Filename)%(Extension)" />
+        <Compile Include="..\DrawingExportModule\Services\PdfAlbumOutline.cs;..\DrawingExportModule\Services\PdfAlbumSheet.cs;..\DrawingExportModule\Services\PdfColorMode.cs;..\DrawingExportModule\Services\PdfFilesMerger.cs;..\DrawingExportModule\Services\PdfImageGrayscaleConverter.cs;..\DrawingExportModule\Services\PdfPageGrayscaleConverter.cs;..\DrawingExportModule\Services\PdfSheetEntry.cs;..\DrawingExportModule\Services\PdfTextLines.cs" Link="DrawingExportModule\%(Filename)%(Extension)" />
         <Compile Include="..\RevitUtils\Models\SheetModel.cs" Link="RevitUtils\SheetModel.cs" />
         <Compile Include="..\DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="DrawingExportModule\FamilyTypeDataCategoryReader.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionReferenceSelection.cs" Link="Services\DimensionReferenceSelection.cs" />

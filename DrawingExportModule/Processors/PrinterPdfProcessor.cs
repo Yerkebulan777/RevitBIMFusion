@@ -49,7 +49,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
                 foreach (SheetFormatGroup group in groups)
                 {
-                    error = TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, request.IsColorEnabled, printed);
+                    error = TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, printed);
                     if (error is not null)
                     {
                         break;
@@ -106,9 +106,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private string? TryPrintFormatGroup(
-        UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, bool isColorEnabled,
-        Dictionary<ElementId, PdfAlbumSheet> printed)
+    private string? TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, Dictionary<ElementId, PdfAlbumSheet> printed)
     {
         if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
@@ -116,7 +114,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return $"Format {group.Format.Name}: paper size unavailable.";
         }
 
-        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
+        // Всегда печатаем в цвете: для STR виды обесцвечиваются при сборке PDF, чтобы штамп и подписи оставались цветными.
+        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled: true);
 
         SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath, printed));
 
@@ -160,14 +159,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         LogMergeOrder(ordered);
 
-        if (PdfFilesMerger.TryCombine(ordered, finalPath, logger, out int mergedSheets, out string? mergeFailure))
+        PdfColorMode colorMode = request.IsColorEnabled
+            ? PdfColorMode.FullColor
+            : PdfColorMode.GrayscaleWithColorTitleBlock;
+        PdfMergeOptions mergeOptions = new(colorMode, PdfJpegGrayscaleDecoder.TryDecode);
+        PdfMergeResult result = PdfFilesMerger.Combine(ordered, finalPath, logger, mergeOptions);
+        if (result.Success)
         {
-            logger.LogInformation("PDF done: {Merged}/{Total} sheets", mergedSheets, ordered.Count);
+            logger.LogInformation("PDF done: {Merged}/{Total} sheets", result.MergedSheets, ordered.Count);
             return ExportResult.Success(finalPath);
         }
 
-        string reason = string.IsNullOrWhiteSpace(mergeFailure) ? "Слияние не удалось" : mergeFailure!;
-        return ExportResult.Failure($"Сбой слияния PDF — напечатано {ordered.Count} из {ordered.Count}, слито {mergedSheets}: {reason}");
+        string reason = string.IsNullOrWhiteSpace(result.FailureReason) ? "Слияние не удалось" : result.FailureReason!;
+        return ExportResult.Failure($"Сбой слияния PDF — напечатано {ordered.Count} из {ordered.Count}, слито {result.MergedSheets}: {reason}");
     }
 
 
