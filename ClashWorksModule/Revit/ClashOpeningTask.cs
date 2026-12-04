@@ -335,11 +335,12 @@ internal static class ClashOpeningTask
             Box3D sized = ClashOpeningSizing.Size(effectiveRequired, level.ProjectElevation, sizeStepFeet, elevationStepFeet, isWall);
             // Without the family (e.g. the 2023 wall family in older Revit) the mode falls back to a plain Revit opening;
             // an older native opening keeps being updated as a native opening.
-            // Round only for a lone pipe square-on to the host with a square box: a skewed pipe reaches the box corners, outside
-            // the inscribed circle (equal skew in both axes still gives a square box); the box check covers the elevation snap.
+            // Round only for a lone pipe whose section, drifting across the host, stays inside the square box's inscribed circle.
             HostedOpeningFamily? openingFamily = mode == ClashOpeningMode.Opening && existingElement is not Opening
-                ? ClashOpeningHostedFamily.Resolve(document, isWall, preferRound: resolvedPairs.Count == 1 && IsPipeSquareOn(primarySource, frame)
-                    && action != ClashOpeningActionKind.Merge && !match.HasOtherPairs && ClashOpeningSizing.IsSquareInPlane(sized))
+                ? ClashOpeningHostedFamily.Resolve(document, isWall, preferRound: resolvedPairs.Count == 1
+                    && action != ClashOpeningActionKind.Merge && !match.HasOtherPairs
+                    && MeasurePipeDrift(primarySource, toOpening, depth.Max - depth.Min) is { } drift
+                    && ClashOpeningSizing.AllowsRound(sized, effectiveRequired, drift.X, drift.Y, drift.CosTilt))
                 : null;
             bool symbolChanged = mode == ClashOpeningMode.Task
                 && existingElement is FamilyInstance existingTask
@@ -519,10 +520,17 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
 
-    // Within 0.5°: on a 500 mm host the axis drifts ~2 mm, so the circle loses under 1 mm of clearance.
-    private static bool IsPipeSquareOn(ClashOpeningElement source, Transform frame) =>
-        source.Element is Pipe { Location: LocationCurve { Curve: Line line } }
-        && Math.Abs((source.ToProject?.OfVector(line.Direction) ?? line.Direction).DotProduct(frame.BasisZ)) >= Math.Cos(Math.PI / 360);
+    /// <summary>In-plane drift of a straight pipe's axis across <paramref name="hostDepth"/>; null for anything else.</summary>
+    private static (double X, double Y, double CosTilt)? MeasurePipeDrift(ClashOpeningElement source, Transform toOpening, double hostDepth)
+    {
+        if (source.Element is not Pipe { Location: LocationCurve { Curve: Line line } })
+        {
+            return null;
+        }
+        XYZ axis = toOpening.OfVector(source.ToProject?.OfVector(line.Direction) ?? line.Direction);
+        double cosTilt = Math.Abs(axis.Z);
+        return cosTilt <= Tolerance ? null : (axis.X / cosTilt * hostDepth, axis.Y / cosTilt * hostDepth, cosTilt);
+    }
 
     private static bool IsBundledTask(FamilyInstance task) => task.Symbol.FamilyName == BundledTaskFamily;
 

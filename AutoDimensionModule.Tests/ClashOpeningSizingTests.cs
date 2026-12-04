@@ -39,6 +39,25 @@ public sealed class ClashOpeningSizingTests
         Assert.False(ClashOpeningSizing.IsSquareInPlane(new Box3D(0, 10, -5, 100, 50, 5)));
     }
 
+    [Theory]
+    [InlineData(0, 0, 1, -50, 50, true)] // square-on pipe, section 100, box 150
+    [InlineData(40, 0, 1, -50, 50, true)] // slope along one axis: drift ends stay 20 from the centre, 20 + 50 <= 75
+    [InlineData(40, 40, 1, -70, 70, false)] // diagonal skew: 28.3 + 50 > 75, the section reaches the corners
+    [InlineData(0, 0, 1, -50, 50, false, 30)] // centre shifted by the elevation snap: 30 + 50 > 75
+    [InlineData(40, 0, 0.6, -50, 50, false)] // steep tilt stretches the section: 20 + 50 / 0.6 > 75
+    public void AllowsRoundOnlyWhenTheSectionStaysInTheInscribedCircle(
+        double driftX, double driftY, double cosTilt, double requiredMinY, double requiredMaxY, bool expected, double shiftY = 0)
+    {
+        var sized = new Box3D(-75, -75 + shiftY, 0, 75, 75 + shiftY, 300);
+        var required = new Box3D(-50 - Math.Abs(driftX) / 2, requiredMinY, 0, 50 + Math.Abs(driftX) / 2, requiredMaxY, 300);
+
+        Assert.Equal(expected, ClashOpeningSizing.AllowsRound(sized, required, driftX, driftY, cosTilt));
+    }
+
+    [Fact]
+    public void AllowsRoundRejectsANonSquareBox() =>
+        Assert.False(ClashOpeningSizing.AllowsRound(new Box3D(-75, -50, 0, 75, 50, 300), new Box3D(-50, -50, 0, 50, 50, 300), 0, 0, 1));
+
     [Fact]
     public void CoversAndMatchesBoxRespectTolerance()
     {

@@ -33,9 +33,32 @@ internal static class ClashOpeningSizing
         return new Box3D(centerX - width / 2, bottom, required.MinZ, centerX + width / 2, bottom + height, farFace);
     }
 
-    /// <summary>Equal sides in the opening plane: only then a round cut of that diameter is allowed (see the caller).</summary>
+    /// <summary>Equal sides in the opening plane: only then a round cut of that diameter is allowed.</summary>
     public static bool IsSquareInPlane(Box3D box) =>
         Math.Abs((box.MaxX - box.MinX) - (box.MaxY - box.MinY)) <= Tolerance;
+
+    /// <summary>
+    /// The circle inscribed in the square <paramref name="sized"/> covers a lone pipe with its clearance at both host faces.
+    /// The axis crosses the host at the centre of <paramref name="required"/> and drifts by ±drift/2 to the faces; the section
+    /// half-size is the narrower side of <paramref name="required"/> less the drift, stretched by the tilt to the ellipse
+    /// semi-major. A slope along one axis keeps round; a diagonal skew reaching the box corners does not.
+    /// </summary>
+    public static bool AllowsRound(Box3D sized, Box3D required, double driftX, double driftY, double cosTilt)
+    {
+        if (!IsSquareInPlane(sized) || cosTilt <= Tolerance)
+        {
+            return false;
+        }
+        double sectionHalf = Math.Min(
+            required.MaxX - required.MinX - Math.Abs(driftX),
+            required.MaxY - required.MinY - Math.Abs(driftY)) / 2;
+        double offsetX = (required.MinX + required.MaxX - sized.MinX - sized.MaxX) / 2;
+        double offsetY = (required.MinY + required.MaxY - sized.MinY - sized.MaxY) / 2;
+        double reach = Math.Max(
+            Math.Sqrt(Square(offsetX + driftX / 2) + Square(offsetY + driftY / 2)),
+            Math.Sqrt(Square(offsetX - driftX / 2) + Square(offsetY - driftY / 2)));
+        return reach + sectionHalf / cosTilt <= (sized.MaxX - sized.MinX) / 2 + Tolerance;
+    }
 
     public static bool Covers(Box3D outer, Box3D inner) =>
         outer.MinX <= inner.MinX + Tolerance && outer.MaxX >= inner.MaxX - Tolerance
@@ -99,6 +122,8 @@ internal static class ClashOpeningSizing
 
     private static double Snap(double elevation, double level, double step) =>
         level + Math.Round((elevation - level) / step) * step;
+
+    private static double Square(double value) => value * value;
 
     private static double RoundUp(double value, double step) =>
         Math.Max(step, Math.Ceiling((value - Tolerance) / step) * step);
