@@ -180,6 +180,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
         string tempFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}.pdf");
 
+        // The base pass keeps the title block: bookmarks and the overlay offset assume the page starts at its corner.
         SheetPrintOutcome outcome = SheetPrintHelper.PrintSheetToFile(batch.UiDoc, viewSheet, tempFile, logger);
         if (!outcome.Success || !FileValidator.VerifyFileWithRetry(tempFile, logger))
         {

@@ -164,7 +164,7 @@ public static class ViewHelper
         return TryActivateZoomAndRefreshSheet(uidoc, sheet, out failureReason, logger);
     }
 
-    private static bool TryActivateZoomAndRefreshSheet(UIDocument uidoc, ViewSheet sheet, out string? failureReason, ILogger? logger)
+    public static bool TryActivateZoomAndRefreshSheet(UIDocument uidoc, ViewSheet sheet, out string? failureReason, ILogger? logger)
     {
         failureReason = null;
 

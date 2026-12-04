@@ -29,43 +29,47 @@ public static class SheetPrintHelper
             return new SheetPrintOutcome(false, hiddenIds);
         }
 
-        return SubmitPreparedPrint(uidoc.Document, sheet, outputPath, hiddenIds, logger);
+        return SubmitPreparedPrint(uidoc.Document, sheet, outputPath, hiddenIds, titleBlocksOnly: false, logger);
     }
 
+    /// <summary>Prints only the title blocks of the sheet.</summary>
     public static SheetPrintOutcome PrintTitleBlockToFile(UIDocument uidoc, ViewSheet sheet, string outputPath, ILogger? logger = null)
     {
-        if (!ViewHelper.TryOpenZoomAndRefreshTitleBlocks(uidoc, sheet, out string? failureReason, out IReadOnlyList<ElementId> hiddenIds, logger))
+        if (!ViewHelper.TryActivateZoomAndRefreshSheet(uidoc, sheet, out string? failureReason, logger))
         {
-            TitleBlockHelper.RestoreHiddenElements(sheet, hiddenIds, logger);
             logger?.LogWarning("Sheet {SheetNumber}: {Reason}", sheet.SheetNumber, failureReason);
-            return new SheetPrintOutcome(false, hiddenIds);
+            return new SheetPrintOutcome(false, []);
         }
 
-        return SubmitPreparedPrint(uidoc.Document, sheet, outputPath, hiddenIds, logger);
+        return SubmitPreparedPrint(uidoc.Document, sheet, outputPath, [], titleBlocksOnly: true, logger);
     }
 
-    private static SheetPrintOutcome SubmitPreparedPrint(Document doc, ViewSheet sheet, string outputPath, IReadOnlyList<ElementId> hiddenIds, ILogger? logger)
+    private static SheetPrintOutcome SubmitPreparedPrint(
+        Document doc, ViewSheet sheet, string outputPath, IReadOnlyList<ElementId> hiddenIds, bool titleBlocksOnly, ILogger? logger)
     {
+        (double U, double V)? origin = null;
+
+        bool Print()
+        {
+            origin = ReadOrigin(sheet);
+            return Submit(doc, sheet, outputPath, logger);
+        }
+
         try
         {
-            using BoundingBoxUV outline = sheet.Outline;
-            (double U, double V)? origin = outline is not null && outline.Min.U <= outline.Max.U && outline.Min.V <= outline.Max.V
-                ? (outline.Min.U, outline.Min.V)
-                : null;
-
-            PrintManager printManager = doc.PrintManager;
-
-            FileCleaner.DeleteExistsFile(outputPath, logger);
-
-            printManager.PrintToFileName = outputPath;
-
-            if (printManager.SubmitPrint(sheet))
+            if (!titleBlocksOnly)
             {
-                return new SheetPrintOutcome(true, hiddenIds, origin);
+                bool printed = Print();
+                return new SheetPrintOutcome(printed, hiddenIds, origin);
             }
 
-            logger?.LogWarning("Sheet {SheetNumber}: SubmitPrint failed", sheet.SheetNumber);
-            return new SheetPrintOutcome(false, hiddenIds, origin);
+            if (!TitleBlockHelper.TryRunWithTitleBlocksOnly(doc, sheet, Print, logger, out string? failureReason))
+            {
+                logger?.LogWarning("Sheet {SheetNumber}: {Reason}", sheet.SheetNumber, failureReason);
+                return new SheetPrintOutcome(false, hiddenIds, origin);
+            }
+
+            return new SheetPrintOutcome(true, hiddenIds, origin);
         }
         finally
         {
@@ -73,6 +77,30 @@ public static class SheetPrintHelper
         }
     }
 
+    private static (double U, double V)? ReadOrigin(ViewSheet sheet)
+    {
+        using BoundingBoxUV outline = sheet.Outline;
+        return outline is not null && outline.Min.U <= outline.Max.U && outline.Min.V <= outline.Max.V
+            ? (outline.Min.U, outline.Min.V)
+            : null;
+    }
+
+    private static bool Submit(Document doc, ViewSheet sheet, string outputPath, ILogger? logger)
+    {
+        PrintManager printManager = doc.PrintManager;
+
+        FileCleaner.DeleteExistsFile(outputPath, logger);
+
+        printManager.PrintToFileName = outputPath;
+
+        if (printManager.SubmitPrint(sheet))
+        {
+            return true;
+        }
+
+        logger?.LogWarning("Sheet {SheetNumber}: SubmitPrint failed", sheet.SheetNumber);
+        return false;
+    }
 
     private static bool RefreshAndPrepareSheet(
         UIDocument uidoc,

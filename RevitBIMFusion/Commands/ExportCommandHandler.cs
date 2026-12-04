@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using Autodesk.Revit.UI;
 using CommonUtils.Logging;
 using DrawingExportModule.Core;
@@ -34,18 +37,44 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
 
     private (Result Result, string Message) Present(ResultFile outcome)
     {
+        string title = exportType == ExportType.Data ? "Экспорт данных" : $"Экспорт {exportType.ToString().ToUpperInvariant()}";
+
         if (outcome.Status == ResultStatus.Done)
         {
             logger.LogInformation("{ExportType} export done: {OutputPath}", exportType, outcome.OutputFiles);
-            string dialogBody = outcome.WarningMessage is null
-                ? outcome.OutputFiles ?? string.Empty
-                : $"{outcome.OutputFiles}\n\n{outcome.WarningMessage}";
-            _ = TaskDialog.Show(exportType == ExportType.Data ? "Экспорт данных" : $"Экспорт {exportType.ToString().ToUpperInvariant()}", dialogBody);
+            if (outcome.WarningMessage is not null)
+            {
+                _ = TaskDialog.Show(title, $"{outcome.OutputFiles}\n\n{outcome.WarningMessage}");
+            }
+
+            RevealInExplorer(outcome.OutputFiles);
             return (Result.Succeeded, string.Empty);
         }
 
         logger.LogWarning("{ExportType} export failed: {Message}", exportType, outcome.ErrorMessage);
-        return (Result.Failed, "Не удалось завершить экспорт. Подробности см. в журнале надстройки.");
+        return (Result.Failed, $"{title}: не выполнен.\n\n{outcome.ErrorMessage}\n\nЖурнал: Документы\\RevitBIMFusion\\Logs");
+    }
+
+    /// <summary>Opens the output folder (DWG) or the folder of the output file with that file selected.</summary>
+    private void RevealInExplorer(string? outputPath)
+    {
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            return;
+        }
+
+        ProcessStartInfo startInfo = Directory.Exists(outputPath)
+            ? new ProcessStartInfo(outputPath) { UseShellExecute = true }
+            : new ProcessStartInfo("explorer.exe", $"/select,\"{outputPath}\"");
+
+        try
+        {
+            using Process? _ = Process.Start(startInfo);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Open export output failed: {OutputPath}", outputPath);
+        }
     }
 }
 

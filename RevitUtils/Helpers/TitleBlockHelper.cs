@@ -50,7 +50,7 @@ public static class TitleBlockHelper
 
         try
         {
-            List<ElementId> hideable = CollectNonTitleBlockElements(doc, sheet, out bool hasTitleBlock);
+            List<ElementId> hideable = CollectNonTitleBlockElements(doc, sheet, elem => !elem.IsHidden(sheet) && elem.CanBeHidden(sheet), out bool hasTitleBlock);
             if (!hasTitleBlock)
             {
                 failureReason = "title block not found";
@@ -70,6 +70,60 @@ public static class TitleBlockHelper
             failureReason = "isolate title blocks failed";
             logger?.LogWarning(ex, "Sheet {Number}: {Reason}", sheet.SheetNumber, failureReason);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Deletes everything on the sheet except title blocks inside a transaction, runs <paramref name="action"/>
+    /// and rolls the transaction back. Viewports cannot be hidden on a sheet, so deletion is the one way that drops them from a print.
+    /// </summary>
+    public static bool TryRunWithTitleBlocksOnly(Document doc, ViewSheet sheet, Func<bool> action, ILogger? logger, out string? failureReason)
+    {
+        failureReason = null;
+
+        List<ElementId> removable = CollectNonTitleBlockElements(doc, sheet, elem => DocumentValidation.CanDeleteElement(doc, elem.Id), out bool hasTitleBlock);
+        if (!hasTitleBlock)
+        {
+            failureReason = "title block not found";
+            return false;
+        }
+
+        using Transaction trx = new(doc, "Keep title blocks only");
+        if (trx.Start() != TransactionStatus.Started)
+        {
+            failureReason = "failed to start sheet elements removal transaction";
+            return false;
+        }
+
+        try
+        {
+            if (removable.Count > 0)
+            {
+                _ = doc.Delete(removable);
+                doc.Regenerate();
+                logger?.LogDebug("Sheet {Number}: removed {Count} elements for title block print", sheet.SheetNumber, removable.Count);
+            }
+
+            if (!action())
+            {
+                failureReason = "print failed";
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            failureReason = "sheet elements removal failed";
+            logger?.LogWarning(ex, "Sheet {Number}: {Reason}", sheet.SheetNumber, failureReason);
+            return false;
+        }
+        finally
+        {
+            if (!trx.HasEnded())
+            {
+                _ = trx.RollBack();
+            }
         }
     }
 
@@ -177,7 +231,7 @@ public static class TitleBlockHelper
         return hideable;
     }
 
-    private static List<ElementId> CollectNonTitleBlockElements(Document doc, ViewSheet sheet, out bool hasTitleBlock)
+    private static List<ElementId> CollectNonTitleBlockElements(Document doc, ViewSheet sheet, Func<Element, bool> canRemove, out bool hasTitleBlock)
     {
         hasTitleBlock = false;
         ElementId titleBlockCatId = new(BuiltInCategory.OST_TitleBlocks);
@@ -197,9 +251,7 @@ public static class TitleBlockHelper
                 continue;
             }
 
-            if (elem is ScheduleSheetInstance { IsTitleblockRevisionSchedule: true }
-                || elem.IsHidden(sheet)
-                || !elem.CanBeHidden(sheet))
+            if (elem is ScheduleSheetInstance { IsTitleblockRevisionSchedule: true } || !canRemove(elem))
             {
                 continue;
             }
