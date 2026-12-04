@@ -187,8 +187,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         string tempFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}.pdf");
 
         // The base pass keeps the title block: bookmarks and the overlay offset assume the page starts at its corner.
-        SheetPrintOutcome outcome = SheetPrintHelper.PrintSheetToFile(batch.UiDoc, viewSheet, tempFile, logger);
-        if (!outcome.Success || !FileValidator.VerifyFileWithRetry(tempFile, logger))
+        SheetPrintOutcome outcome = PrintAndWait(viewSheet, ref tempFile,
+            path => SheetPrintHelper.PrintSheetToFile(batch.UiDoc, viewSheet, path, logger));
+        if (!outcome.Success)
         {
             return false;
         }
@@ -207,8 +208,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private bool TryPrintTitleBlockOverlay(ViewSheet sheet, PdfAlbumSheet baseSheet, (double U, double V)? origin, string overlayFile, PdfPrintBatch batch)
     {
-        SheetPrintOutcome outcome = SheetPrintHelper.PrintPreparedTitleBlockToFile(sheet, overlayFile, logger);
-        if (!outcome.Success || !FileValidator.VerifyFileWithRetry(overlayFile, logger))
+        SheetPrintOutcome outcome = PrintAndWait(sheet, ref overlayFile,
+            path => SheetPrintHelper.PrintPreparedTitleBlockToFile(sheet, path, logger));
+        if (!outcome.Success)
         {
             return false;
         }
@@ -234,6 +236,33 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         return true;
     }
 
+
+    private SheetPrintOutcome PrintAndWait(ViewSheet sheet, ref string filePath, Func<string, SheetPrintOutcome> print)
+    {
+        SheetPrintOutcome first = print(filePath);
+        if (!first.Success || FileValidator.VerifyFileWithRetry(filePath, logger))
+        {
+            return first;
+        }
+
+        string retryPath = Path.ChangeExtension(filePath, "retry.pdf");
+        logger.LogWarning("Sheet {SheetNumber}: PDF24 output timed out for {File}. Retrying as {RetryFile}",
+            sheet.SheetNumber, filePath, retryPath);
+        SheetPrintOutcome retry = print(retryPath);
+        if (retry.Success && FileValidator.VerifyFileWithRetry(retryPath, logger))
+        {
+            filePath = retryPath;
+            return retry;
+        }
+
+        // The first job may have finished while the retry was in the print queue.
+        if (File.Exists(filePath) && FileValidator.VerifyFileWithRetry(filePath, logger))
+        {
+            return first;
+        }
+
+        throw new IOException($"PDF24: файл {Path.GetFileName(filePath)} не был готов вовремя, повторная печать листа {sheet.SheetNumber} не удалась.");
+    }
 
     private ExportResult MergeAndReturn(ExportRequest request, IReadOnlyList<PdfAlbumSheet> ordered)
     {
