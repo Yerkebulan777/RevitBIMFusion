@@ -81,6 +81,32 @@ public static class LinkHelper
         return new LinkFileCheck(status, linkPath);
     }
 
+    /// <summary>
+    /// Adds an RVT link at shared coordinates and validates its loaded document before committing.
+    /// Call outside a transaction. Validation must throw to reject the link and roll back the transaction.
+    /// </summary>
+    public static bool AddLink(Document document, string path, string transactionName, Action<Document> validate)
+    {
+        return TransactionHelper.CreateTransaction(document, transactionName, () =>
+        {
+            using ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(path);
+            using var options = new RevitLinkOptions(false);
+            using LinkLoadResult result = RevitLinkType.Create(document, modelPath, options);
+            if (!LinkLoadResult.IsCodeSuccess(result.LoadResult))
+            {
+                throw new InvalidOperationException($"Could not load Revit link: {result.LoadResult}");
+            }
+
+            using RevitLinkInstance instance = RevitLinkInstance.Create(document, result.ElementId, ImportPlacement.Shared);
+            if (instance.GetLinkDocument() is not { } linkedDocument)
+            {
+                throw new InvalidOperationException("Revit link has no loaded document");
+            }
+
+            validate(linkedDocument);
+        }, rollbackOnError: true);
+    }
+
     private static LinkFileStatus TryLoad(RevitLinkType linkType, string? path, ILogger? logger)
     {
         try

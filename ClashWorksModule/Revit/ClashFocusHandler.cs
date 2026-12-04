@@ -1130,28 +1130,15 @@ internal sealed class ClashFocusHandler(
         int found = 0;
         try
         {
-            bool added = TransactionHelper.CreateTransaction(document, "Подключить связь для коллизии", () =>
+            bool added = LinkHelper.AddLink(document, path, "Подключить связь для коллизии", linkedDocument =>
             {
-                using ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(path);
-                using var options = new RevitLinkOptions(false);
-                using LinkLoadResult result = RevitLinkType.Create(document, modelPath, options);
-                if (!LinkLoadResult.IsCodeSuccess(result.LoadResult))
-                {
-                    throw new InvalidOperationException($"Could not load Revit link: {result.LoadResult}");
-                }
-
-                using RevitLinkInstance instance = RevitLinkInstance.Create(document, result.ElementId, ImportPlacement.Shared);
-                if (instance.GetLinkDocument() is not { } linkedDocument)
-                {
-                    throw new InvalidOperationException("Revit link has no loaded document");
-                }
                 found = ids.Count(raw => ElementIdHelper.TryCreate(raw, out ElementId id)
                     && id.ToElement<Element>(linkedDocument) is { Category.CategoryType: CategoryType.Model } and not (ElementType or RevitLinkInstance));
                 if (found * 2 < ids.Count)
                 {
                     throw new InvalidOperationException($"Revit link has {found} of {ids.Count} report model element(s): {string.Join(", ", ids.Take(10))}");
                 }
-            }, rollbackOnError: true);
+            });
             if (added)
             {
                 _logger.LogInformation("Clash link {Path} added: {Found} of {Count} report model element(s) found", path, found, ids.Count);
