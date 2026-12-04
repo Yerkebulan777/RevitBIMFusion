@@ -23,7 +23,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         bool IsColorEnabled,
         Dictionary<ElementId, PdfAlbumSheet> Printed);
 
-    private const double PointsPerFoot = 72.0 * 12.0;
+    private readonly Pdf24SheetPrinter _sheetPrinter = new(logger);
 
     public override ExportType Type => ExportType.Pdf;
 
@@ -49,7 +49,8 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
             try
             {
-                SetupPrintManager(uidoc.Document, printer, tempDir);
+                PrintSettingsHelper.SelectPrinterForFile(uidoc.Document, printer.VirtualPrinterName, logger);
+                printer.Initialize(tempDir);
 
                 logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
@@ -73,7 +74,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 int completedCount = 0;
                 foreach (SheetModel sheet in sheets)
                 {
-                    if (IsSheetPrinted(sheet.ElementId, batch))
+                    if (batch.Printed.ContainsKey(sheet.ElementId))
                     {
                         completedCount++;
                     }
@@ -124,18 +125,6 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private static void SetupPrintManager(Document doc, Pdf24VirtualPrinter printer, string tempDir)
-    {
-        PrintManager printManager = doc.PrintManager;
-
-        PrintSettingsManager.EnsureSelected(printManager, printer.VirtualPrinterName);
-
-        printManager.PrintToFile = true;
-
-        printer.Initialize(tempDir);
-    }
-
-
     private string? TryPrintFormatGroup(PdfPrintBatch batch, SheetFormatGroup group)
     {
         if (!manager.GetOrCreatePaperSize(batch.PrinterName, group, out SysPaperSize? paperSize))
@@ -156,7 +145,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             }
             else
             {
-                PrintSettingsManager.SelectPrintSetting(doc, overlaySetting, batch.PrinterName);
+                PrintSettingsHelper.SelectSetting(doc, overlaySetting, batch.PrinterName, logger);
             }
         }
 
@@ -164,7 +153,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         {
             if (overlaySetting is not null)
             {
-                PrintSettingsManager.SelectPrintSetting(doc, baseSetting, batch.PrinterName);
+                PrintSettingsHelper.SelectSetting(doc, baseSetting, batch.PrinterName, logger);
             }
 
             return TryPrintSingleSheet(sheet, batch, batch.IsColorEnabled ? null : SelectOverlay);
@@ -184,85 +173,20 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
-        string tempFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}.pdf");
-
-        // The base pass keeps the title block: bookmarks and the overlay offset assume the page starts at its corner.
-        SheetPrintOutcome outcome = PrintAndWait(viewSheet, ref tempFile,
-            path => SheetPrintHelper.PrintSheetToFile(batch.UiDoc, viewSheet, path, logger));
-        if (!outcome.Success)
+        string basePath = Path.Combine(batch.TempDir, $"sheet-{sheetId}.pdf");
+        PdfAlbumSheet? printed = _sheetPrinter.Print(
+            viewSheet.SheetNumber,
+            basePath,
+            path => SheetPrintHelper.PrintSheetToFile(batch.UiDoc, viewSheet, path, logger),
+            (path, outcome) => PdfSheetContents.Collect(viewSheet, path, outcome.HiddenIds),
+            selectOverlay is null ? null : (selectOverlay, path => SheetPrintHelper.PrintPreparedTitleBlockToFile(viewSheet, path, logger)));
+        if (printed is null)
         {
             return false;
         }
 
-        PdfAlbumSheet baseSheet = PdfSheetContents.Collect(viewSheet, tempFile, outcome.HiddenIds);
-        if (selectOverlay is null)
-        {
-            batch.Printed[sheet.ElementId] = baseSheet;
-            return true;
-        }
-
-        selectOverlay();
-        string overlayFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}-tb.pdf");
-        return TryPrintTitleBlockOverlay(viewSheet, baseSheet, outcome.Origin, overlayFile, batch);
-    }
-
-    private bool TryPrintTitleBlockOverlay(ViewSheet sheet, PdfAlbumSheet baseSheet, (double U, double V)? origin, string overlayFile, PdfPrintBatch batch)
-    {
-        SheetPrintOutcome outcome = PrintAndWait(sheet, ref overlayFile,
-            path => SheetPrintHelper.PrintPreparedTitleBlockToFile(sheet, path, logger));
-        if (!outcome.Success)
-        {
-            return false;
-        }
-
-        double offsetXPt = 0;
-        double offsetYPt = 0;
-        if (outcome.Origin is { } overlayOrigin && origin is { } baseOrigin)
-        {
-            offsetXPt = (overlayOrigin.U - baseOrigin.U) * PointsPerFoot;
-            offsetYPt = (overlayOrigin.V - baseOrigin.V) * PointsPerFoot;
-            if (Math.Abs(offsetXPt) > 0.01 || Math.Abs(offsetYPt) > 0.01)
-            {
-                logger.LogDebug("Sheet {SheetNumber}: overlay origin offset dx={Dx:0.##}pt, dy={Dy:0.##}pt", sheet.SheetNumber, offsetXPt, offsetYPt);
-            }
-        }
-
-        batch.Printed[sheet.Id] = baseSheet with
-        {
-            OverlayPath = overlayFile,
-            OverlayOffsetXPt = offsetXPt,
-            OverlayOffsetYPt = offsetYPt,
-        };
+        batch.Printed[sheet.ElementId] = printed;
         return true;
-    }
-
-
-    private SheetPrintOutcome PrintAndWait(ViewSheet sheet, ref string filePath, Func<string, SheetPrintOutcome> print)
-    {
-        const int pdfTimeoutMs = 300_000;
-        SheetPrintOutcome first = print(filePath);
-        if (!first.Success || FileValidator.VerifyFileWithRetry(filePath, logger, pdfTimeoutMs))
-        {
-            return first;
-        }
-
-        string retryPath = Path.ChangeExtension(filePath, "retry.pdf");
-        logger.LogWarning("Sheet {SheetNumber}: PDF24 output timed out for {File}. Retrying as {RetryFile}",
-            sheet.SheetNumber, filePath, retryPath);
-        SheetPrintOutcome retry = print(retryPath);
-        string? readyPath = FileValidator.WaitForReadyFile(filePath, logger, pdfTimeoutMs, retry.Success ? retryPath : null);
-        if (readyPath == retryPath)
-        {
-            filePath = retryPath;
-            return retry;
-        }
-
-        if (readyPath == filePath)
-        {
-            return first;
-        }
-
-        throw new IOException($"PDF24: файл {Path.GetFileName(filePath)} не был готов вовремя, повторная печать листа {sheet.SheetNumber} не удалась.");
     }
 
     private ExportResult MergeAndReturn(ExportRequest request, IReadOnlyList<PdfAlbumSheet> ordered)
@@ -283,13 +207,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private static bool IsSheetPrinted(ElementId sheetId, PdfPrintBatch batch) =>
-        batch.Printed.TryGetValue(sheetId, out PdfAlbumSheet? albumSheet)
-        && (batch.IsColorEnabled || !string.IsNullOrWhiteSpace(albumSheet.OverlayPath));
-
     private static string BuildMissingSheetsDetails(IReadOnlyCollection<SheetModel> sheets, PdfPrintBatch batch)
     {
-        List<string> missing = [.. sheets.Where(sheet => !IsSheetPrinted(sheet.ElementId, batch)).Select(sheet => sheet.SheetNumber)];
+        List<string> missing = [.. sheets.Where(sheet => !batch.Printed.ContainsKey(sheet.ElementId)).Select(sheet => sheet.SheetNumber)];
 
         const int maxListed = 30;
         string list = missing.Count <= maxListed

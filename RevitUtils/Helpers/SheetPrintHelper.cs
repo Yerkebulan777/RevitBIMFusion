@@ -5,8 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace RevitUtils.Helpers;
 
-public readonly record struct SheetPrintOutcome(bool Success, IReadOnlyList<ElementId> HiddenIds, (double U, double V)? Origin = null);
-
 public static class SheetPrintHelper
 {
     public static bool TryPrintSheetToFile(UIDocument uidoc, ViewSheet sheet, string outputPath, ILogger? logger = null) =>
