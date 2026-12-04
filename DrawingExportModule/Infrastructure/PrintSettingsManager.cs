@@ -22,18 +22,15 @@ public static class PrintSettingsManager
         string colorTag = isColorEnabled ? "Color" : "Gray";
         string settingName = $"{ExportSettingPrefix}{paperSize.PaperName}-{orientation}-{colorTag}";
 
-        PrintSetting SaveAndSelect()
+        PrintSetting SaveSetting()
         {
             ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
             SaveAs(doc, printManager, settingName);
-            PrintSetting saved = FindPrintSetting(doc, settingName)
+            return FindPrintSetting(doc, settingName)
                 ?? throw new InvalidOperationException($"Saved print setting {settingName} was not found");
-            printManager.PrintSetup.CurrentPrintSetting = saved;
-            return saved;
         }
 
-        PrintSetting setting = SaveAndSelect();
-        ApplyWithInvariant(doc, printManager, expectedPrinterName, () => setting = SaveAndSelect());
+        PrintSetting setting = ApplyWithInvariant(doc, printManager, expectedPrinterName, SaveSetting);
 
         _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", settingName, revitPaperSize.Name, printManager.PrinterName);
         return setting;
@@ -41,11 +38,7 @@ public static class PrintSettingsManager
 
     public static void SelectPrintSetting(Document doc, PrintSetting setting, string printerName)
     {
-        PrintManager manager = doc.PrintManager;
-        void Select() => manager.PrintSetup.CurrentPrintSetting = setting;
-
-        Select();
-        ApplyWithInvariant(doc, manager, printerName, Select);
+        _ = ApplyWithInvariant(doc, doc.PrintManager, printerName, () => setting);
     }
 
 
@@ -124,13 +117,20 @@ public static class PrintSettingsManager
     }
 
 
-    private static void ApplyWithInvariant(Document doc, PrintManager printManager, string expectedPrinterName, Action reapplySettings)
+    private static PrintSetting ApplyWithInvariant(Document doc, PrintManager printManager, string expectedPrinterName, Func<PrintSetting> getSetting)
     {
-        if (!TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply))
+        PrintSetting SelectAndApply()
         {
-            throw new InvalidOperationException("Applying print settings failed");
+            PrintSetting setting = getSetting();
+            return TransactionHelper.CreateTransaction(doc, "Apply print settings", () =>
+            {
+                printManager.PrintSetup.CurrentPrintSetting = setting;
+                printManager.Apply();
+                return setting;
+            }, _logger);
         }
 
+        PrintSetting applied = SelectAndApply();
         if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning("Printer drift: {Actual} -> {Expected}", printManager.PrinterName, expectedPrinterName);
@@ -140,12 +140,7 @@ public static class PrintSettingsManager
 
             printManager.PrintToFile = true;
 
-            reapplySettings();
-
-            if (!TransactionHelper.CreateTransaction(doc, "Apply print settings after driver switch", printManager.Apply))
-            {
-                throw new InvalidOperationException("Applying print settings after driver switch failed");
-            }
+            applied = SelectAndApply();
 
             if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
             {
@@ -154,6 +149,8 @@ public static class PrintSettingsManager
 
             _logger.LogInformation("Printer restored: {Printer}", printManager.PrinterName);
         }
+
+        return applied;
     }
 
 
@@ -273,26 +270,27 @@ public sealed class PrintManagerState
                 printManager.SelectNewPrintDriver(_printerName);
             }
 
-            PrintSetup setup = printManager.PrintSetup;
-            if (_setting is PrintSetting named && named.IsValidObject)
+            _ = TransactionHelper.CreateTransaction(doc, "Restore print settings", () =>
             {
-                setup.CurrentPrintSetting = named;
-            }
-            else if ((setup.InSession ?? setup.CurrentPrintSetting) is IPrintSetting inSession)
-            {
-                // The in-session setting is the object the export mutated; reapply the captured values.
-                setup.CurrentPrintSetting = inSession;
-                ApplyParameters(printManager, inSession.PrintParameters);
-            }
+                PrintSetup setup = printManager.PrintSetup;
+                if (_setting is PrintSetting named && named.IsValidObject)
+                {
+                    setup.CurrentPrintSetting = named;
+                }
+                else if ((setup.InSession ?? setup.CurrentPrintSetting) is IPrintSetting inSession)
+                {
+                    setup.CurrentPrintSetting = inSession;
+                    ApplyParameters(printManager, inSession.PrintParameters);
+                }
 
-            printManager.PrintRange = _printRange;
-            if (_printToFile || printManager.IsVirtual == VirtualPrinterType.None)
-            {
-                printManager.PrintToFile = _printToFile;
-            }
-            printManager.PrintToFileName = _printToFileName;
-
-            _ = TransactionHelper.CreateTransaction(doc, "Restore print settings", printManager.Apply, logger);
+                printManager.PrintRange = _printRange;
+                if (_printToFile || printManager.IsVirtual == VirtualPrinterType.None)
+                {
+                    printManager.PrintToFile = _printToFile;
+                }
+                printManager.PrintToFileName = _printToFileName;
+                printManager.Apply();
+            }, logger);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
