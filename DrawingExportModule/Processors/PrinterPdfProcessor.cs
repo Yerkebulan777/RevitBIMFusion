@@ -239,8 +239,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
     private SheetPrintOutcome PrintAndWait(ViewSheet sheet, ref string filePath, Func<string, SheetPrintOutcome> print)
     {
+        const int pdfTimeoutMs = 300_000;
         SheetPrintOutcome first = print(filePath);
-        if (!first.Success || FileValidator.VerifyFileWithRetry(filePath, logger))
+        if (!first.Success || FileValidator.VerifyFileWithRetry(filePath, logger, pdfTimeoutMs))
         {
             return first;
         }
@@ -249,14 +250,14 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         logger.LogWarning("Sheet {SheetNumber}: PDF24 output timed out for {File}. Retrying as {RetryFile}",
             sheet.SheetNumber, filePath, retryPath);
         SheetPrintOutcome retry = print(retryPath);
-        if (retry.Success && FileValidator.VerifyFileWithRetry(retryPath, logger))
+        if (retry.Success && FileValidator.VerifyFileWithRetry(retryPath, logger, pdfTimeoutMs))
         {
             filePath = retryPath;
             return retry;
         }
 
         // The first job may have finished while the retry was in the print queue.
-        if (File.Exists(filePath) && FileValidator.VerifyFileWithRetry(filePath, logger))
+        if (File.Exists(filePath) && FileValidator.VerifyFileWithRetry(filePath, logger, pdfTimeoutMs))
         {
             return first;
         }

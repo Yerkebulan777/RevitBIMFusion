@@ -7,7 +7,10 @@ public static class FileValidator
 {
     private const int TotalTimeoutMs = 120_000;
 
-    public static bool VerifyFileWithRetry(string filePath, ILogger logger)
+    public static bool VerifyFileWithRetry(string filePath, ILogger logger) =>
+        VerifyFileWithRetry(filePath, logger, TotalTimeoutMs);
+
+    public static bool VerifyFileWithRetry(string filePath, ILogger logger, int timeoutMs)
     {
         var elapsed = Stopwatch.StartNew();
         while (true)
@@ -17,7 +20,7 @@ public static class FileValidator
                 return true;
             }
 
-            long remainingMs = TotalTimeoutMs - elapsed.ElapsedMilliseconds;
+            long remainingMs = timeoutMs - elapsed.ElapsedMilliseconds;
             if (remainingMs <= 0)
             {
                 break;
