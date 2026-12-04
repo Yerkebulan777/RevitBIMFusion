@@ -118,6 +118,7 @@ internal static class RoomIdHandOff
         ILookup<long, PlanWallAxes.Axis> own, IEnumerable<PlanWallAxes.Axis> wall,
         IReadOnlyList<(Slot Target, long Raw)> picks)
     {
+        PlanWallAxes.Axis[] wallAxes = [.. wall];
         Slot? best = null;
         (double Wall, double Line, long Trace) bestKey = default;
         int parallel = 0, notCovering = 0, tooFar = 0, wallTooFar = 0;
@@ -149,15 +150,15 @@ internal static class RoomIdHandOff
                     .Concat(picks.Where(pick => pick.Target.Equals(candidate)).Select(static pick => pick.Raw))
                     .SelectMany(id => own[id])];
                 double spanBefore = PlanWallAxes.OppositeSpan(receiverWalls, other.ShiftNormal, other.PerpOffset);
-                double spanAfter = PlanWallAxes.OppositeSpan(receiverWalls.Concat(wall), other.ShiftNormal, other.PerpOffset);
-                if (PlanWallAxes.FindOwnWallBeyondLimit(wall, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null
+                double spanAfter = PlanWallAxes.OppositeSpan(receiverWalls.Concat(wallAxes), other.ShiftNormal, other.PerpOffset);
+                if (PlanWallAxes.FindOwnWallBeyondLimit(wallAxes, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null
                     || PlanWallAxes.WidensSpanBeyondLimit(spanBefore, spanAfter, DimensionThresholds.OwnWallMaxMm))
                 {
                     wallTooFar++;
                 }
                 else
                 {
-                    double wallMm = UnitManager.FootToWholeMm(wall.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
+                    double wallMm = UnitManager.FootToWholeMm(wallAxes.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
                     (double, double, long) key = (wallMm, gapMm, other.TraceId);
                     if (best is null || key.CompareTo(bestKey) < 0)
                     {

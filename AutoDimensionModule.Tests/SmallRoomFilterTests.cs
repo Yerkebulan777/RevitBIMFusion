@@ -577,7 +577,7 @@ public sealed class SmallRoomFilterTests
         };
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], new TraceIds());
 
-        (List<List<DimLine>> rooms, List<DimLine> scoredPerimeter) =
+        (_, List<DimLine> scoredPerimeter) =
             RoomBoundaryFilter.ScoreAllLines([[obstacle]], [perimeter], context, logToSmallRoom: false);
         double crowdingWithObstacle = Assert.Single(scoredPerimeter).Score!.Value.Crowding;
 

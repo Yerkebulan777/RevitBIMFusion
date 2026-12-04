@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
@@ -100,7 +100,6 @@ public sealed class LabelLayoutPerformanceTests(ITestOutputHelper output)
     {
         LabelQuad[] quads = [.. walls.Select(LabelQuad.FromBox)];
         LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
-        LabelCandidate[] defaults = labels.Select(LabelCandidates.CreateDefaultCandidate).ToArray();
         int[] order = Enumerable.Range(0, labels.Length)
             .OrderByDescending(i => LabelClassifier.FitsOnSegment(labels[i]))
             .ThenBy(i => labels[i].ChainId)

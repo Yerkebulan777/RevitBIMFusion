@@ -192,7 +192,7 @@ public sealed class LabelChainEdgeNeighborTests
         // Row 1 (side 1) and line (row 0) are blocked by obstacles.
         // Fallback with GroupEdge = false must successfully reach side = -1 instead of failing unresolved.
         LayoutLabel[] chain = Chain(false, 2);
-        LabelCandidate edge = LabelLayoutTestKit.Run(chain).Placements[2]!;
+        _ = LabelLayoutTestKit.Run(chain).Placements[2]!;
 
         // Block entire positive Y side (side 1: column, herringbone, and transverse rows)
         // and also block line row 0 in negative direction

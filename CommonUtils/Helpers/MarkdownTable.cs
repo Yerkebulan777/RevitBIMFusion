@@ -7,7 +7,7 @@ public static class MarkdownTable
 {
     public static void AppendHeader(StringBuilder builder, params string[] columns)
     {
-        AppendRow(builder, columns);
+        AppendRow(builder, [.. columns]);
         _ = builder.Append('|').Insert(builder.Length, "---|", columns.Length).AppendLine();
     }
 

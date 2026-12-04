@@ -46,7 +46,7 @@ internal static class PerimeterFacadePack
                 continue;
             }
 
-            IEnumerable<Capsule> seeds = byId[seedId];
+            Capsule[] seeds = [.. byId[seedId]];
             foreach (Capsule candidate in capsules)
             {
                 if (candidate.Length <= ParallelEpsilon

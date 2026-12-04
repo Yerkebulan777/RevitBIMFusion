@@ -81,7 +81,7 @@ internal sealed class VirtualPrinterQueue : IDisposable
         int idx;
         try
         {
-            idx = WaitHandle.WaitAny(handles, PrinterAcquireTimeout);
+            idx = WaitHandle.WaitAny([.. handles], PrinterAcquireTimeout);
         }
         catch (AbandonedMutexException ex)
         {

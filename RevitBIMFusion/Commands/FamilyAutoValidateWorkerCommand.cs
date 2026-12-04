@@ -26,7 +26,7 @@ public sealed class FamilyAutoValidateWorkerCommand(ILogger<FamilyAutoValidateWo
         {
             return ResultFile.Failed("FAMVAL requires a dedicated Worker Revit process with no open documents.");
         }
-        if (!CredentialStore.TryGet(out string login, out _))
+        if (!CredentialStore.TryGet(out _, out _))
         {
             return ResultFile.Failed("Family Manager credentials are not saved. Open the add-in settings once in interactive Revit.");
         }
