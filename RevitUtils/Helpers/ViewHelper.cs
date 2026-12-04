@@ -146,50 +146,77 @@ public static class ViewHelper
         out IReadOnlyList<ElementId> hiddenIds,
         ILogger? logger = null)
     {
-        failureReason = null;
-        hiddenIds = [];
-
         if (!TitleBlockHelper.TryPrepareSheetLayout(uidoc.Document, sheet, logger, out failureReason, out hiddenIds))
         {
             return false;
         }
 
+        return TryActivateZoomAndRefreshSheet(uidoc, sheet, out failureReason, logger);
+    }
+
+    public static bool TryOpenZoomAndRefreshTitleBlocks(UIDocument uidoc, ViewSheet sheet, out string? failureReason, out IReadOnlyList<ElementId> hiddenIds, ILogger? logger = null)
+    {
+        if (!TitleBlockHelper.TryIsolateTitleBlocks(uidoc.Document, sheet, logger, out failureReason, out hiddenIds))
+        {
+            return false;
+        }
+
+        return TryActivateZoomAndRefreshSheet(uidoc, sheet, out failureReason, logger);
+    }
+
+    private static bool TryActivateZoomAndRefreshSheet(UIDocument uidoc, ViewSheet sheet, out string? failureReason, ILogger? logger)
+    {
+        failureReason = null;
+
         try
         {
-            uidoc.ActiveView = sheet;
+            if (uidoc.ActiveView?.Id != sheet.Id)
+            {
+                uidoc.ActiveView = sheet;
+            }
 
             IList<UIView> openViews = uidoc.GetOpenUIViews();
-
-            UIView? sheetUiView = null;
-
-            foreach (UIView uv in openViews)
+            try
             {
-                if (uv.ViewId == sheet.Id)
+                UIView? sheetUiView = null;
+                foreach (UIView uv in openViews)
                 {
-                    sheetUiView = uv;
-                    continue;
+                    if (uv.ViewId == sheet.Id)
+                    {
+                        sheetUiView = uv;
+                        break;
+                    }
                 }
 
-                if (openViews.Count > 1)
+                if (sheetUiView is null)
                 {
-                    uv.Close();
+                    failureReason = "sheet zoom failed";
+                    logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView", sheet.SheetNumber);
+                    return false;
+                }
+
+                foreach (UIView uv in openViews)
+                {
+                    if (uv != sheetUiView)
+                    {
+                        uv.Close();
+                    }
+                }
+
+                sheetUiView.ZoomSheetSize();
+                uidoc.RefreshActiveView();
+
+                PumpNativeUi(uidoc.Application.MainWindowHandle);
+
+                return true;
+            }
+            finally
+            {
+                foreach (UIView uv in openViews)
+                {
                     uv.Dispose();
                 }
             }
-
-            if (sheetUiView is null)
-            {
-                failureReason = "sheet zoom failed";
-                logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView", sheet.SheetNumber);
-                return false;
-            }
-
-            sheetUiView.ZoomSheetSize();
-            uidoc.RefreshActiveView();
-
-            PumpNativeUi(uidoc.Application.MainWindowHandle);
-
-            return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

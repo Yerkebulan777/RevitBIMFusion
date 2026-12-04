@@ -19,7 +19,8 @@ public static class PrintSettingsManager
         PrintManager printManager = doc.PrintManager;
 
         PaperSize revitPaperSize = FindRevitPaperSize(printManager, paperSize.PaperName);
-        string settingName = $"{ExportSettingPrefix}{paperSize.PaperName}-{orientation}";
+        string colorTag = isColorEnabled ? "Color" : "Gray";
+        string settingName = $"{ExportSettingPrefix}{paperSize.PaperName}-{orientation}-{colorTag}";
 
         ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
 
@@ -36,12 +37,15 @@ public static class PrintSettingsManager
     {
         try
         {
-            List<ElementId> ids =
-            [
-                .. new FilteredElementCollector(doc).OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
-                    .Where(p => p.Name.StartsWith(ExportSettingPrefix, StringComparison.Ordinal))
-                    .Select(p => p.Id),
-            ];
+            List<ElementId> ids = [];
+            using FilteredElementCollector collector = new(doc);
+            foreach (Element element in collector.OfClass(typeof(PrintSetting)))
+            {
+                if (element is PrintSetting setting && setting.Name.StartsWith(ExportSettingPrefix, StringComparison.Ordinal))
+                {
+                    ids.Add(setting.Id);
+                }
+            }
 
             if (ids.Count > 0)
             {
@@ -69,9 +73,18 @@ public static class PrintSettingsManager
 
     private static void SaveAs(Document doc, PrintManager printManager, string settingName)
     {
-        PrintSetting? existing = new FilteredElementCollector(doc)
-            .OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
-            .FirstOrDefault(p => p.Name == settingName);
+        PrintSetting? existing = null;
+        using (FilteredElementCollector collector = new(doc))
+        {
+            foreach (Element element in collector.OfClass(typeof(PrintSetting)))
+            {
+                if (element is PrintSetting candidate && string.Equals(candidate.Name, settingName, StringComparison.Ordinal))
+                {
+                    existing = candidate;
+                    break;
+                }
+            }
+        }
 
         if (!TransactionHelper.CreateTransaction(doc, "RBF print setting", () =>
         {

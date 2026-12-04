@@ -1,22 +1,30 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace CommonUtils.FileSystem;
 
 public static class FileValidator
 {
+    private const int TotalTimeoutMs = 120_000;
+
     public static bool VerifyFileWithRetry(string filePath, ILogger logger)
     {
-        const int delayMs = 500;
-        const int maxAttempts = 240;
-
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        var elapsed = Stopwatch.StartNew();
+        while (true)
         {
             if (IsFileReady(filePath, logger))
             {
                 return true;
             }
 
-            Thread.Sleep(delayMs);
+            long remainingMs = TotalTimeoutMs - elapsed.ElapsedMilliseconds;
+            if (remainingMs <= 0)
+            {
+                break;
+            }
+
+            int delayMs = GetPollDelayMs(elapsed.ElapsedMilliseconds);
+            Thread.Sleep((int)Math.Min(delayMs, remainingMs));
         }
 
         logger.LogWarning("Recent files in temp dir: {Recent}", ListRecentFiles(filePath));
@@ -43,6 +51,14 @@ public static class FileValidator
             return false;
         }
     }
+
+    private static int GetPollDelayMs(long elapsedMs) => elapsedMs switch
+    {
+        < 500 => 50,
+        < 2_000 => 100,
+        < 7_000 => 250,
+        _ => 500,
+    };
 
     private static string ListRecentFiles(string expectedPath)
     {

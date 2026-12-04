@@ -6,6 +6,8 @@ namespace RevitUtils.Helpers;
 
 public static class TitleBlockHelper
 {
+    private sealed record HideRequest(Document Doc, ViewSheet Sheet, string TransactionName, string FailureLabel, ILogger? Logger);
+
     public static bool TryPrepareSheetLayout(
         Document doc,
         ViewSheet sheet,
@@ -16,96 +18,24 @@ public static class TitleBlockHelper
         failureReason = null;
         hiddenIds = [];
 
-        if (FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet) is not { Enabled: true } tbBox)
-        {
-            return true;
-        }
-
-        using Transaction trx = new(doc, "Prepare sheet layout");
-
-        if (trx.Start() != TransactionStatus.Started)
-        {
-            failureReason = "failed to start sheet layout transaction";
-            return false;
-        }
-
-        FailurePreprocessor preprocessor = FailureService.SetTransactionFailureOptions(trx);
-
         try
         {
-            if (!TryHideElementsOutsideTitleblock(doc, sheet, tbBox, logger, out failureReason, out IReadOnlyList<ElementId> toHide))
+            using BoundingBoxXYZ? tbBox = FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet);
+            if (tbBox is not { Enabled: true })
             {
-                if (!trx.HasEnded())
-                {
-                    _ = trx.RollBack();
-                }
-
-                return false;
-            }
-
-            TransactionStatus commitStatus = trx.Commit();
-            if (commitStatus == TransactionStatus.Committed)
-            {
-                hiddenIds = toHide;
                 return true;
             }
 
-            failureReason = string.IsNullOrWhiteSpace(preprocessor.Output)
-                ? $"transaction ended with status {commitStatus}"
-                : preprocessor.Output.AsSpan().Trim().ToString();
-
-            return false;
-        }
-        catch
-        {
-            if (!trx.HasEnded())
-            {
-                _ = trx.RollBack();
-            }
-
-            throw;
-        }
-    }
-
-
-    private static bool TryHideElementsOutsideTitleblock(
-        Document doc,
-        ViewSheet sheet,
-        BoundingBoxXYZ tbBox,
-        ILogger? logger,
-        out string? failureReason,
-        out IReadOnlyList<ElementId> hiddenIds)
-    {
-        failureReason = null;
-        hiddenIds = [];
-
-        try
-        {
-            ElementId titleBlockCatId = new(BuiltInCategory.OST_TitleBlocks);
-            List<ElementId> hideable = [];
-
-            foreach (ElementId id in new FilteredElementCollector(doc, sheet.Id).WhereElementIsNotElementType().ToElementIds())
-            {
-                Element? elem = doc.GetElement(id);
-                if (elem?.CanBeHidden(sheet) != true || !IsElementOutsideTitleblock(elem, sheet, tbBox, titleBlockCatId))
-                {
-                    continue;
-                }
-
-                hideable.Add(id);
-            }
-
+            List<ElementId> hideable = CollectHideableOutsideTitleblock(doc, sheet, tbBox);
             if (hideable.Count == 0)
             {
                 return true;
             }
 
-            sheet.HideElements(hideable);
-            hiddenIds = hideable;
-            logger?.LogDebug("Sheet {Number}: hid {Count} outside titleblock", sheet.SheetNumber, hideable.Count);
-            return true;
+            var request = new HideRequest(doc, sheet, "Prepare sheet layout", "hide outside titleblock failed", logger);
+            return TryHideElements(request, hideable, out failureReason, out hiddenIds);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             failureReason = "hide outside titleblock failed";
             logger?.LogWarning(ex, "Sheet {Number}: {Reason}", sheet.SheetNumber, failureReason);
@@ -113,6 +43,35 @@ public static class TitleBlockHelper
         }
     }
 
+    public static bool TryIsolateTitleBlocks(Document doc, ViewSheet sheet, ILogger? logger, out string? failureReason, out IReadOnlyList<ElementId> hiddenIds)
+    {
+        failureReason = null;
+        hiddenIds = [];
+
+        try
+        {
+            List<ElementId> hideable = CollectNonTitleBlockElements(doc, sheet, out bool hasTitleBlock);
+            if (!hasTitleBlock)
+            {
+                failureReason = "title block not found";
+                return false;
+            }
+
+            if (hideable.Count == 0)
+            {
+                return true;
+            }
+
+            var request = new HideRequest(doc, sheet, "Isolate title blocks", "isolate title blocks failed", logger);
+            return TryHideElements(request, hideable, out failureReason, out hiddenIds);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            failureReason = "isolate title blocks failed";
+            logger?.LogWarning(ex, "Sheet {Number}: {Reason}", sheet.SheetNumber, failureReason);
+            return false;
+        }
+    }
 
     public static void RestoreHiddenElements(ViewSheet sheet, IReadOnlyList<ElementId> hiddenIds, ILogger? logger = null)
     {
@@ -122,7 +81,15 @@ public static class TitleBlockHelper
         }
 
         Document doc = sheet.Document;
-        List<ElementId> existing = [.. hiddenIds.Where(id => doc.GetElement(id) is not null)];
+        List<ElementId> existing = new(hiddenIds.Count);
+        foreach (ElementId id in hiddenIds)
+        {
+            if (doc.GetElement(id) is not null)
+            {
+                existing.Add(id);
+            }
+        }
+
         if (existing.Count == 0)
         {
             return;
@@ -141,34 +108,138 @@ public static class TitleBlockHelper
         }
     }
 
-    private static bool IsElementOutsideTitleblock(
-        Element elem,
-        ViewSheet sheet,
-        BoundingBoxXYZ tbBox,
-        ElementId titleBlockCatId)
+    private static bool TryHideElements(HideRequest request, List<ElementId> hideable, out string? failureReason, out IReadOnlyList<ElementId> hiddenIds)
     {
-        if (elem is ViewSheet)
+        failureReason = null;
+        hiddenIds = [];
+
+        using Transaction trx = new(request.Doc, request.TransactionName);
+
+        if (trx.Start() != TransactionStatus.Started)
         {
+            failureReason = $"failed to start {request.TransactionName.ToLowerInvariant()} transaction";
             return false;
         }
 
-        if (elem is FamilyInstance fi && fi.Category?.Id == titleBlockCatId)
+        FailurePreprocessor preprocessor = FailureService.SetTransactionFailureOptions(trx);
+
+        try
         {
+            request.Sheet.HideElements(hideable);
+            request.Logger?.LogDebug("Sheet {Number}: hid {Count} elements ({Operation})", request.Sheet.SheetNumber, hideable.Count, request.TransactionName);
+
+            TransactionStatus commitStatus = trx.Commit();
+            if (commitStatus == TransactionStatus.Committed)
+            {
+                hiddenIds = hideable;
+                return true;
+            }
+
+            failureReason = string.IsNullOrWhiteSpace(preprocessor.Output)
+                ? $"transaction ended with status {commitStatus}"
+                : preprocessor.Output.AsSpan().Trim().ToString();
+
             return false;
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            if (!trx.HasEnded())
+            {
+                _ = trx.RollBack();
+            }
 
+            failureReason = request.FailureLabel;
+            request.Logger?.LogWarning(ex, "Sheet {Number}: {Reason}", request.Sheet.SheetNumber, failureReason);
+            return false;
+        }
+    }
+
+    private static List<ElementId> CollectHideableOutsideTitleblock(Document doc, ViewSheet sheet, BoundingBoxXYZ tbBox)
+    {
+        ElementId titleBlockCatId = new(BuiltInCategory.OST_TitleBlocks);
+        List<ElementId> hideable = [];
+
+        using FilteredElementCollector collector = new(doc, sheet.Id);
+        foreach (Element elem in collector.WhereElementIsNotElementType())
+        {
+            if (elem is ViewSheet
+                || IsTitleBlockOrNested(elem, titleBlockCatId)
+                || elem.IsHidden(sheet)
+                || !elem.CanBeHidden(sheet)
+                || !IsElementOutsideTitleblock(elem, sheet, tbBox))
+            {
+                continue;
+            }
+
+            hideable.Add(elem.Id);
+        }
+
+        return hideable;
+    }
+
+    private static List<ElementId> CollectNonTitleBlockElements(Document doc, ViewSheet sheet, out bool hasTitleBlock)
+    {
+        hasTitleBlock = false;
+        ElementId titleBlockCatId = new(BuiltInCategory.OST_TitleBlocks);
+        List<ElementId> hideable = [];
+
+        using FilteredElementCollector collector = new(doc, sheet.Id);
+        foreach (Element elem in collector.WhereElementIsNotElementType())
+        {
+            if (elem is ViewSheet)
+            {
+                continue;
+            }
+
+            if (IsTitleBlockOrNested(elem, titleBlockCatId))
+            {
+                hasTitleBlock = true;
+                continue;
+            }
+
+            if (elem is ScheduleSheetInstance { IsTitleblockRevisionSchedule: true }
+                || elem.IsHidden(sheet)
+                || !elem.CanBeHidden(sheet))
+            {
+                continue;
+            }
+
+            hideable.Add(elem.Id);
+        }
+
+        return hideable;
+    }
+
+    private static bool IsTitleBlockOrNested(Element elem, ElementId titleBlockCatId)
+    {
+        for (Element? current = elem; current is FamilyInstance fi; current = fi.SuperComponent)
+        {
+            if (fi.Category?.Id == titleBlockCatId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsElementOutsideTitleblock(Element elem, ViewSheet sheet, BoundingBoxXYZ tbBox)
+    {
         XYZ min;
         XYZ max;
         if (elem is Viewport viewport)
         {
-            Outline outline = viewport.GetBoxOutline();
+            using Outline outline = viewport.GetBoxOutline();
             min = outline.MinimumPoint;
             max = outline.MaximumPoint;
         }
         else if (elem.get_BoundingBox(sheet) is { Enabled: true } elemBox)
         {
-            min = elemBox.Min;
-            max = elemBox.Max;
+            using (elemBox)
+            {
+                min = elemBox.Min;
+                max = elemBox.Max;
+            }
         }
         else
         {
@@ -193,10 +264,12 @@ public static class TitleBlockHelper
         return overlapArea / area < 0.5;
     }
 
-    private static FamilyInstance? FindTitleBlock(Document doc, ViewSheet sheet) =>
-        new FilteredElementCollector(doc, sheet.Id)
+    private static FamilyInstance? FindTitleBlock(Document doc, ViewSheet sheet)
+    {
+        using FilteredElementCollector collector = new(doc, sheet.Id);
+        return collector
             .OfCategory(BuiltInCategory.OST_TitleBlocks)
             .OfClass(typeof(FamilyInstance))
-            .Cast<FamilyInstance>()
-            .FirstOrDefault();
+            .FirstElement() as FamilyInstance;
+    }
 }

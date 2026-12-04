@@ -48,4 +48,31 @@ public class FileValidatorTests
             File.Delete(filePath);
         }
     }
+
+    [Fact]
+    public async Task VerifyFileWithRetryReturnsTruePromptlyWhenFileAppears()
+    {
+        string filePath = Path.Combine(Path.GetTempPath(), $"rbf-validator-{Guid.NewGuid():N}.pdf");
+        var logger = new TestLogger();
+
+        try
+        {
+            Task writerTask = Task.Run(async () =>
+            {
+                await Task.Delay(60);
+                File.WriteAllText(filePath, "%PDF-1.4");
+            });
+
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            bool ready = FileValidator.VerifyFileWithRetry(filePath, logger);
+            await writerTask;
+
+            Assert.True(ready);
+            Assert.InRange(elapsed.ElapsedMilliseconds, 0, 2_000);
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
 }

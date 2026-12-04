@@ -16,6 +16,15 @@ namespace DrawingExportModule.Processors;
 
 public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, SheetExportService service, PaperSizeManager manager) : SheetProcessorBase(logger)
 {
+    private sealed record PdfPrintBatch(
+        UIDocument UiDoc,
+        string PrinterName,
+        string TempDir,
+        bool IsColorEnabled,
+        Dictionary<ElementId, PdfAlbumSheet> Printed);
+
+    private const double PointsPerFoot = 72.0 * 12.0;
+
     public override ExportType Type => ExportType.Pdf;
 
 
@@ -45,18 +54,32 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
                 IReadOnlyCollection<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
-                Dictionary<ElementId, PdfAlbumSheet> printed = new(sheets.Count);
+                var batch = new PdfPrintBatch(
+                    uidoc,
+                    printer.VirtualPrinterName,
+                    tempDir,
+                    request.IsColorEnabled,
+                    new Dictionary<ElementId, PdfAlbumSheet>(sheets.Count));
 
                 foreach (SheetFormatGroup group in groups)
                 {
-                    error = TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, printed);
+                    error = TryPrintFormatGroup(batch, group);
                     if (error is not null)
                     {
                         break;
                     }
                 }
 
-                if (printed.Count != sheets.Count)
+                int completedCount = 0;
+                foreach (SheetModel sheet in sheets)
+                {
+                    if (IsSheetPrinted(sheet.ElementId, batch))
+                    {
+                        completedCount++;
+                    }
+                }
+
+                if (error is not null || completedCount != sheets.Count)
                 {
                     return ExportResult.Failure(
                         SheetExportService.BuildIncompleteBatchMessage(
@@ -64,12 +87,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                                 "Сбой печати PDF",
                                 "напечатано",
                                 "merge не выполняется"),
-                            printed.Count,
+                            completedCount,
                             sheets.Count,
-                            details: BuildMissingSheetsDetails(sheets, printed),
+                            details: BuildMissingSheetsDetails(sheets, batch),
                             error: error));
                 }
-                PdfAlbumSheet[] ordered = [.. sheets.Select(sheet => printed[sheet.ElementId])];
+
+                PdfAlbumSheet[] ordered = new PdfAlbumSheet[sheets.Count];
+                int index = 0;
+                foreach (SheetModel sheet in sheets)
+                {
+                    ordered[index++] = batch.Printed[sheet.ElementId];
+                }
+
                 return MergeAndReturn(request, ordered);
             }
             finally
@@ -106,27 +136,40 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private string? TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, Dictionary<ElementId, PdfAlbumSheet> printed)
+    private string? TryPrintFormatGroup(PdfPrintBatch batch, SheetFormatGroup group)
     {
-        if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
+        if (!manager.GetOrCreatePaperSize(batch.PrinterName, group, out SysPaperSize? paperSize))
         {
             logger.LogWarning("Format {Format}: paper size unavailable", group.Format.Name);
             return $"Format {group.Format.Name}: paper size unavailable.";
         }
 
-        // Всегда печатаем в цвете: для STR виды обесцвечиваются при сборке PDF, чтобы штамп и подписи оставались цветными.
-        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled: true);
+        PrintSettingsManager.SetupPrintSetting(batch.UiDoc.Document, group.Orientation, paperSize!, batch.PrinterName, batch.IsColorEnabled);
 
-        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath, printed));
+        Dictionary<ElementId, (double U, double V)>? baseOrigins = batch.IsColorEnabled ? null : new(group.Sheets.Count);
+        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, batch, baseOrigins));
+        if (result.Error is not null)
+        {
+            return $"Format {group.Format.Name}: 1 error(s): {result.Error}";
+        }
 
-        return result.Error is null ? null : $"Format {group.Format.Name}: 1 error(s): {result.Error}";
+        if (baseOrigins is not null)
+        {
+            PrintSettingsManager.SetupPrintSetting(batch.UiDoc.Document, group.Orientation, paperSize!, batch.PrinterName, isColorEnabled: true);
+
+            SheetExportBatchResult overlayResult = service.ExportSheets(group.Sheets, sheet => TryPrintTitleBlockOverlay(sheet, batch, baseOrigins));
+            if (overlayResult.Error is not null)
+            {
+                return $"Format {group.Format.Name} (title block): 1 error(s): {overlayResult.Error}";
+            }
+        }
+
+        return null;
     }
 
-
-    private bool TryPrintSingleSheet(
-        SheetModel sheet, UIDocument uidoc, string tempDir, Dictionary<ElementId, PdfAlbumSheet> printed)
+    private bool TryPrintSingleSheet(SheetModel sheet, PdfPrintBatch batch, Dictionary<ElementId, (double U, double V)>? baseOrigins)
     {
-        Document doc = uidoc.Document;
+        Document doc = batch.UiDoc.Document;
 
         if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
         {
@@ -135,20 +178,66 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
-        string tempFileName = $"sheet-{sheetId}.pdf";
-        string tempFile = Path.Combine(tempDir, tempFileName);
+        string tempFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}.pdf");
 
-        if (!SheetPrintHelper.TryPrintSheetToFile(uidoc, viewSheet, tempFile, out IReadOnlyList<ElementId> hiddenIds, logger))
+        SheetPrintOutcome outcome = SheetPrintHelper.PrintSheetToFile(batch.UiDoc, viewSheet, tempFile, logger);
+        if (!outcome.Success || !FileValidator.VerifyFileWithRetry(tempFile, logger))
         {
             return false;
         }
 
-        if (!FileValidator.VerifyFileWithRetry(tempFile, logger))
+        batch.Printed[sheet.ElementId] = PdfSheetContents.Collect(viewSheet, tempFile, outcome.HiddenIds);
+        if (baseOrigins is not null && outcome.Origin is { } origin)
+        {
+            baseOrigins[sheet.ElementId] = origin;
+        }
+
+        return true;
+    }
+
+    private bool TryPrintTitleBlockOverlay(SheetModel sheet, PdfPrintBatch batch, Dictionary<ElementId, (double U, double V)> baseOrigins)
+    {
+        Document doc = batch.UiDoc.Document;
+
+        if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
+        {
+            logger.LogWarning("Sheet {SheetNumber}: not found", sheet.SheetNumber);
+            return false;
+        }
+
+        if (!batch.Printed.TryGetValue(sheet.ElementId, out PdfAlbumSheet? baseSheet))
+        {
+            logger.LogWarning("Sheet {SheetNumber}: base pass missing before title block overlay", sheet.SheetNumber);
+            return false;
+        }
+
+        long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
+        string overlayFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}-tb.pdf");
+
+        SheetPrintOutcome outcome = SheetPrintHelper.PrintTitleBlockToFile(batch.UiDoc, viewSheet, overlayFile, logger);
+        if (!outcome.Success || !FileValidator.VerifyFileWithRetry(overlayFile, logger))
         {
             return false;
         }
 
-        printed.Add(sheet.ElementId, PdfSheetContents.Collect(viewSheet, tempFile, hiddenIds));
+        double offsetXPt = 0;
+        double offsetYPt = 0;
+        if (outcome.Origin is { } overlayOrigin && baseOrigins.TryGetValue(sheet.ElementId, out (double U, double V) baseOrigin))
+        {
+            offsetXPt = (overlayOrigin.U - baseOrigin.U) * PointsPerFoot;
+            offsetYPt = (overlayOrigin.V - baseOrigin.V) * PointsPerFoot;
+            if (Math.Abs(offsetXPt) > 0.01 || Math.Abs(offsetYPt) > 0.01)
+            {
+                logger.LogDebug("Sheet {SheetNumber}: overlay origin offset dx={Dx:0.##}pt, dy={Dy:0.##}pt", sheet.SheetNumber, offsetXPt, offsetYPt);
+            }
+        }
+
+        batch.Printed[sheet.ElementId] = baseSheet with
+        {
+            OverlayPath = overlayFile,
+            OverlayOffsetXPt = offsetXPt,
+            OverlayOffsetYPt = offsetYPt,
+        };
         return true;
     }
 
@@ -159,11 +248,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         LogMergeOrder(ordered);
 
-        PdfColorMode colorMode = request.IsColorEnabled
-            ? PdfColorMode.FullColor
-            : PdfColorMode.GrayscaleWithColorTitleBlock;
-        PdfMergeOptions mergeOptions = new(colorMode, PdfJpegGrayscaleDecoder.TryDecode);
-        PdfMergeResult result = PdfFilesMerger.Combine(ordered, finalPath, logger, mergeOptions);
+        PdfMergeResult result = PdfFilesMerger.Combine(ordered, finalPath, logger);
         if (result.Success)
         {
             logger.LogInformation("PDF done: {Merged}/{Total} sheets", result.MergedSheets, ordered.Count);
@@ -175,10 +260,13 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private static string BuildMissingSheetsDetails(
-        IReadOnlyCollection<SheetModel> sheets, IReadOnlyDictionary<ElementId, PdfAlbumSheet> printed)
+    private static bool IsSheetPrinted(ElementId sheetId, PdfPrintBatch batch) =>
+        batch.Printed.TryGetValue(sheetId, out PdfAlbumSheet? albumSheet)
+        && (batch.IsColorEnabled || !string.IsNullOrWhiteSpace(albumSheet.OverlayPath));
+
+    private static string BuildMissingSheetsDetails(IReadOnlyCollection<SheetModel> sheets, PdfPrintBatch batch)
     {
-        List<string> missing = [.. sheets.Where(sheet => !printed.ContainsKey(sheet.ElementId)).Select(sheet => sheet.SheetNumber)];
+        List<string> missing = [.. sheets.Where(sheet => !IsSheetPrinted(sheet.ElementId, batch)).Select(sheet => sheet.SheetNumber)];
 
         const int maxListed = 30;
         string list = missing.Count <= maxListed

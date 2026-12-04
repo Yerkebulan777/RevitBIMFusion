@@ -2,30 +2,34 @@ using CommonUtils.FileSystem;
 using iTextSharp.text.pdf;
 using Microsoft.Extensions.Logging;
 using PdfDocument = iTextSharp.text.Document;
+using PdfPageRect = iTextSharp.text.Rectangle;
 
 namespace DrawingExportModule.Services;
+
+internal sealed record PdfMergeResult(bool Success, int MergedSheets, string? FailureReason);
 
 public static class PdfFilesMerger
 {
     public static readonly string[] AssemblyNames = ["BouncyCastle.Cryptography", "itextsharp"];
 
-    private sealed class MergeTarget(PdfCopy copy, PdfAlbumOutline outline, ILogger logger, PdfMergeOptions? options)
+    private const int OutputBufferBytes = 64 * 1024;
+
+    private sealed class MergeTarget(PdfCopy copy, PdfAlbumOutline outline, ILogger logger)
     {
         public PdfCopy Copy { get; } = copy;
         public PdfAlbumOutline Outline { get; } = outline;
         public ILogger Logger { get; } = logger;
-        public PdfMergeOptions? Options { get; } = options;
         public int AbsolutePage { get; set; }
     }
 
-    internal static PdfMergeResult Combine(IReadOnlyList<PdfAlbumSheet> items, string outputPath, ILogger logger, PdfMergeOptions? options = null)
+    internal static PdfMergeResult Combine(IReadOnlyList<PdfAlbumSheet> items, string outputPath, ILogger logger)
     {
         string albumTitle = Path.GetFileNameWithoutExtension(outputPath);
         string temporaryPath = $"{outputPath}.{Guid.NewGuid():N}.tmp";
 
         try
         {
-            int mergedSheets = MergePages(items, temporaryPath, albumTitle, logger, options);
+            int mergedSheets = MergePages(items, temporaryPath, albumTitle, logger);
 
             if (mergedSheets == items.Count)
             {
@@ -60,29 +64,71 @@ public static class PdfFilesMerger
             : ex.Message;
     }
 
-    private static int MergePages(IReadOnlyList<PdfAlbumSheet> items, string outputPath, string albumTitle, ILogger logger, PdfMergeOptions? options)
+    private static int MergePages(IReadOnlyList<PdfAlbumSheet> items, string outputPath, string albumTitle, ILogger logger)
     {
-        using FileStream stream = new(outputPath, FileMode.CreateNew);
-        using PdfDocument document = new();
-        using PdfCopy copy = new(document, stream);
-        _ = document.AddTitle(albumTitle);
-        document.Open();
-        copy.ViewerPreferences = PdfWriter.PageModeUseOutlines;
-
-        PdfAlbumOutline outline = new();
-        MergeTarget target = new(copy, outline, logger, options);
-        int merged = 0;
-
-        foreach (PdfAlbumSheet sheet in items)
+        if (items.Count == 0)
         {
-            if (TryAppendSheetPages(target, sheet))
-            {
-                merged++;
-            }
+            return 0;
         }
 
-        outline.Write(copy, albumTitle);
-        return merged;
+        using FileStream stream = new(outputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, OutputBufferBytes);
+        PdfDocument document = new();
+        PdfCopy copy = new(document, stream);
+        int merged = 0;
+        int absolutePage = 0;
+
+        try
+        {
+            _ = document.AddTitle(albumTitle);
+            document.Open();
+            copy.ViewerPreferences = PdfWriter.PageModeUseOutlines;
+
+            PdfAlbumOutline outline = new();
+            MergeTarget target = new(copy, outline, logger);
+
+            foreach (PdfAlbumSheet sheet in items)
+            {
+                if (TryAppendSheetPages(target, sheet))
+                {
+                    merged++;
+                }
+            }
+
+            absolutePage = target.AbsolutePage;
+            if (absolutePage > 0)
+            {
+                outline.Write(copy, albumTitle);
+            }
+
+            return merged;
+        }
+        finally
+        {
+            CloseWriter(document, copy, absolutePage > 0, logger);
+        }
+    }
+
+    private static void CloseWriter(PdfDocument document, PdfCopy copy, bool hasPages, ILogger logger)
+    {
+        try
+        {
+            document.Dispose();
+        }
+        catch (Exception ex) when (!hasPages && ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger.LogDebug(ex, "Ignoring PdfDocument close failure on empty album");
+        }
+        finally
+        {
+            try
+            {
+                copy.Dispose();
+            }
+            catch (Exception ex) when (!hasPages && ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger.LogDebug(ex, "Ignoring PdfCopy close failure on empty album");
+            }
+        }
     }
 
     private static bool TryAppendSheetPages(MergeTarget target, PdfAlbumSheet sheet)
@@ -94,27 +140,100 @@ public static class PdfFilesMerger
             return false;
         }
 
+        string? overlayPath = sheet.OverlayPath;
+        if (overlayPath is not null && (string.IsNullOrWhiteSpace(overlayPath) || !File.Exists(overlayPath)))
+        {
+            target.Logger.LogError("PDF merge skip: overlay file missing for sheet {SheetNumber} ({Path})", sheet.Number, overlayPath);
+            return false;
+        }
+
         int sourcePage = 1;
-        bool grayscaleWithColorTitleBlock = target.Options?.ColorMode == PdfColorMode.GrayscaleWithColorTitleBlock;
 
         try
         {
             using PdfReader reader = new(tempPath);
-            for (; sourcePage <= reader.NumberOfPages; sourcePage++)
-            {
-                if (grayscaleWithColorTitleBlock)
-                {
-                    PdfPageGrayscaleConverter.ConvertOutsideTitleBlock(reader, sourcePage, target.Options?.JpegDecoder);
-                }
+            using PdfReader? overlayReader = overlayPath is null ? null : new PdfReader(overlayPath);
 
-                PdfImportedPage page = target.Copy.GetImportedPage(reader, sourcePage);
-                target.Copy.AddPage(page);
-                target.AbsolutePage++;
-                target.Outline.AddPage(reader, sourcePage, target.AbsolutePage, sheet);
+            if (overlayReader is not null && overlayReader.NumberOfPages != reader.NumberOfPages)
+            {
+                target.Logger.LogError(
+                    "PDF merge skip: page count mismatch for sheet {SheetNumber} (base={BasePages}, overlay={OverlayPages})",
+                    sheet.Number,
+                    reader.NumberOfPages,
+                    overlayReader.NumberOfPages);
+                return false;
             }
 
-            target.Copy.FreeReader(reader);
-            return reader.NumberOfPages > 0;
+            try
+            {
+                for (; sourcePage <= reader.NumberOfPages; sourcePage++)
+                {
+                    int nextAbsolutePage = target.AbsolutePage + 1;
+                    target.Outline.AddPage(reader, sourcePage, nextAbsolutePage, sheet);
+
+                    PdfImportedPage page = target.Copy.GetImportedPage(reader, sourcePage);
+
+                    if (overlayReader is not null)
+                    {
+                        int baseRotation = PdfPageOverlay.NormalizeRotation(reader.GetPageRotation(sourcePage));
+                        int overlayRotation = PdfPageOverlay.NormalizeRotation(overlayReader.GetPageRotation(sourcePage));
+                        PdfPageRect baseSize = reader.GetPageSize(sourcePage);
+                        PdfPageRect overlaySize = overlayReader.GetPageSize(sourcePage);
+                        if (baseRotation != overlayRotation
+                            || Math.Abs(baseSize.Left - overlaySize.Left) > 1.0f
+                            || Math.Abs(baseSize.Bottom - overlaySize.Bottom) > 1.0f
+                            || Math.Abs(baseSize.Width - overlaySize.Width) > 1.0f
+                            || Math.Abs(baseSize.Height - overlaySize.Height) > 1.0f)
+                        {
+                            target.Logger.LogError(
+                                "PDF merge skip: overlay geometry mismatch for sheet {SheetNumber}, page {Page} (base={BaseX},{BaseY} {BaseW}x{BaseH}@{BaseRot}, overlay={OverlayX},{OverlayY} {OverlayW}x{OverlayH}@{OverlayRot})",
+                                sheet.Number,
+                                sourcePage,
+                                baseSize.Left,
+                                baseSize.Bottom,
+                                baseSize.Width,
+                                baseSize.Height,
+                                baseRotation,
+                                overlaySize.Left,
+                                overlaySize.Bottom,
+                                overlaySize.Width,
+                                overlaySize.Height,
+                                overlayRotation);
+                            return false;
+                        }
+
+                        PdfPageOverlay.StripFullPageWhiteBackground(overlayReader, sourcePage);
+                        PdfImportedPage overlayPage = target.Copy.GetImportedPage(overlayReader, sourcePage);
+                        var placement = new OverlayPagePlacement(
+                            reader,
+                            sourcePage,
+                            page,
+                            overlayPage,
+                            sheet.OverlayOffsetXPt,
+                            sheet.OverlayOffsetYPt);
+                        PdfPageOverlay.StampOverlay(target.Copy, placement);
+                    }
+
+                    target.Copy.AddPage(page);
+                    target.AbsolutePage = nextAbsolutePage;
+                }
+
+                return reader.NumberOfPages > 0;
+            }
+            finally
+            {
+                try
+                {
+                    if (overlayReader is not null)
+                    {
+                        target.Copy.FreeReader(overlayReader);
+                    }
+                }
+                finally
+                {
+                    target.Copy.FreeReader(reader);
+                }
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
