@@ -1,9 +1,7 @@
 using CommonUtils.FileSystem;
-using iTextSharp.text;
 using iTextSharp.text.pdf;
 using Microsoft.Extensions.Logging;
-using RevitUtils.Models;
-using Exception = System.Exception;
+using PdfDocument = iTextSharp.text.Document;
 
 namespace DrawingExportModule.Services;
 
@@ -11,22 +9,21 @@ public static class PdfFilesMerger
 {
     public static readonly string[] AssemblyNames = ["BouncyCastle.Cryptography", "itextsharp"];
 
-    public static bool TryCombine(
-        IReadOnlyList<SheetModel> items,
+    internal static bool TryCombine(
+        IReadOnlyList<PdfAlbumSheet> items,
         string outputPath,
         ILogger logger,
         out int mergedSheets,
         out string? failureReason)
     {
+        mergedSheets = 0;
         failureReason = null;
-        string temporaryPath = outputPath + ".tmp";
-        int merged = 0;
+        string albumTitle = Path.GetFileNameWithoutExtension(outputPath);
+        string temporaryPath = $"{outputPath}.{Guid.NewGuid():N}.tmp";
 
         try
         {
-            FileCleaner.DeleteExistsFile(temporaryPath, logger);
-            mergedSheets = MergePages(items, temporaryPath, logger);
-            merged = mergedSheets;
+            mergedSheets = MergePages(items, temporaryPath, albumTitle, logger);
 
             if (mergedSheets == items.Count)
             {
@@ -36,16 +33,17 @@ public static class PdfFilesMerger
 
             failureReason = $"слито {mergedSheets} из {items.Count} листов (часть temp-PDF недоступна или повреждена)";
             logger.LogError("PDF merge incomplete: {Merged}/{Total}", mergedSheets, items.Count);
-            FileCleaner.DeleteExistsFile(temporaryPath, logger);
             return false;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            FileCleaner.DeleteExistsFile(temporaryPath, logger);
             logger.LogError(ex, "PDF merge failed");
-            mergedSheets = merged;
             failureReason = DescribeMergeException(ex);
             return false;
+        }
+        finally
+        {
+            FileCleaner.DeleteExistsFile(temporaryPath, logger);
         }
     }
 
@@ -58,77 +56,61 @@ public static class PdfFilesMerger
             : ex is FileNotFoundException missing ? $"не найдена сборка или файл: {missing.FileName ?? missing.Message}" : ex.Message;
     }
 
-    private static int MergePages(IReadOnlyList<SheetModel> items, string outputPath, ILogger logger)
+    private static int MergePages(
+        IReadOnlyList<PdfAlbumSheet> items, string outputPath, string albumTitle, ILogger logger)
     {
-        using FileStream stream = new(outputPath, FileMode.Create);
-        using Document document = new();
+        using FileStream stream = new(outputPath, FileMode.CreateNew);
+        using PdfDocument document = new();
         using PdfCopy copy = new(document, stream);
+        _ = document.AddTitle(albumTitle);
         document.Open();
+        copy.ViewerPreferences = PdfWriter.PageModeUseOutlines;
 
+        PdfAlbumOutline outline = new();
         int merged = 0;
         int absolutePage = 0;
 
-        foreach (SheetModel sheet in items)
+        foreach (PdfAlbumSheet sheet in items)
         {
-            if (TryAppendSheetPages(copy, sheet, logger, ref absolutePage))
+            if (TryAppendSheetPages(copy, outline, sheet, logger, ref absolutePage))
             {
                 merged++;
             }
         }
 
+        outline.Write(copy, albumTitle);
         return merged;
     }
 
-    private static bool TryAppendSheetPages(PdfCopy copy, SheetModel sheet, ILogger logger, ref int absolutePage)
+    private static bool TryAppendSheetPages(
+        PdfCopy copy, PdfAlbumOutline outline, PdfAlbumSheet sheet, ILogger logger, ref int absolutePage)
     {
-        string? tempPath = sheet.TempFilePath;
+        string? tempPath = sheet.SourcePath;
         if (string.IsNullOrWhiteSpace(tempPath) || !File.Exists(tempPath))
         {
-            logger.LogError("PDF merge skip: temp file missing for sheet {SheetNumber} ({Path})", sheet.SheetNumber, tempPath);
+            logger.LogError("PDF merge skip: temp file missing for sheet {SheetNumber} ({Path})", sheet.Number, tempPath);
             return false;
         }
 
-        int pagesAdded = 0;
-
+        int sourcePage = 1;
         try
         {
             using PdfReader reader = new(tempPath);
-
-            for (int pageNum = 1; pageNum <= reader.NumberOfPages; pageNum++)
+            for (; sourcePage <= reader.NumberOfPages; sourcePage++)
             {
-                try
-                {
-                    PdfImportedPage page = copy.GetImportedPage(reader, pageNum);
-                    copy.AddPage(page);
-                    pagesAdded++;
-                    absolutePage++;
-
-                    if (pageNum == 1)
-                    {
-                        AddBookmark(copy, absolutePage, sheet.ExportName!);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "PDF page failed: {Page}, {Path}", pageNum, tempPath);
-                }
+                PdfImportedPage page = copy.GetImportedPage(reader, sourcePage);
+                copy.AddPage(page);
+                absolutePage++;
+                outline.AddPage(reader, sourcePage, absolutePage, sheet);
             }
 
             copy.FreeReader(reader);
-
-            return pagesAdded == reader.NumberOfPages;
+            return reader.NumberOfPages > 0;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            logger.LogError(ex, "PDF reader failed for sheet {SheetNumber}: {Path}", sheet.SheetNumber, tempPath);
+            logger.LogError(ex, "PDF merge failed for sheet {SheetNumber}, page {Page}: {Path}", sheet.Number, sourcePage, tempPath);
             return false;
         }
     }
-
-    private static void AddBookmark(PdfCopy copy, int absolutePage, string title)
-    {
-        var action = PdfAction.GotoLocalPage(absolutePage, new PdfDestination(PdfDestination.FIT), copy);
-        _ = new PdfOutline(copy.RootOutline, action, title);
-    }
-
 }

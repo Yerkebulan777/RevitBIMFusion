@@ -7,9 +7,13 @@ namespace RevitUtils.Helpers;
 
 public static class SheetPrintHelper
 {
-    public static bool TryPrintSheetToFile(UIDocument uidoc, ViewSheet sheet, string outputPath, ILogger? logger = null)
+    public static bool TryPrintSheetToFile(UIDocument uidoc, ViewSheet sheet, string outputPath, ILogger? logger = null) =>
+        TryPrintSheetToFile(uidoc, sheet, outputPath, out _, logger);
+
+    public static bool TryPrintSheetToFile(
+        UIDocument uidoc, ViewSheet sheet, string outputPath, out IReadOnlyList<ElementId> hiddenIds, ILogger? logger = null)
     {
-        if (!RefreshAndPrepareSheet(uidoc, sheet, logger, out string? failureReason, out IReadOnlyList<ElementId> hiddenIds))
+        if (!RefreshAndPrepareSheet(uidoc, sheet, logger, out string? failureReason, out hiddenIds))
         {
             TitleBlockHelper.RestoreHiddenElements(sheet, hiddenIds, logger);
             logger?.LogWarning("Sheet {SheetNumber}: {Reason}", sheet.SheetNumber, failureReason);

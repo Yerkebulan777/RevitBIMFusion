@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
-using CommonUtils.Helpers;
 using DrawingExportModule.Core;
 using DrawingExportModule.Infrastructure;
 using DrawingExportModule.Infrastructure.Printers;
@@ -46,21 +45,19 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                 logger.LogInformation("PDF temp: {TempDir}", tempDir);
 
                 IReadOnlyCollection<SheetFormatGroup> groups = SheetFormatGrouper.Group(sheets, logger);
+                Dictionary<ElementId, PdfAlbumSheet> printed = new(sheets.Count);
 
                 foreach (SheetFormatGroup group in groups)
                 {
-                    error = TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, request);
+                    error = TryPrintFormatGroup(uidoc, printer.VirtualPrinterName, group, tempDir, request.IsColorEnabled, printed);
                     if (error is not null)
                     {
                         break;
                     }
                 }
 
-                var printed = sheets.Where(s => s.TempFilePath is not null).ToList();
-
                 if (printed.Count != sheets.Count)
                 {
-
                     return ExportResult.Failure(
                         SheetExportService.BuildIncompleteBatchMessage(
                             new BatchFailureSpec(
@@ -69,10 +66,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
                                 "merge не выполняется"),
                             printed.Count,
                             sheets.Count,
-                            details: BuildMissingSheetsDetails(sheets),
+                            details: BuildMissingSheetsDetails(sheets, printed),
                             error: error));
                 }
-                return MergeAndReturn(request, printed);
+                PdfAlbumSheet[] ordered = [.. sheets.Select(sheet => printed[sheet.ElementId])];
+                return MergeAndReturn(request, ordered);
             }
             finally
             {
@@ -108,7 +106,9 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private string? TryPrintFormatGroup(UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, ExportRequest request)
+    private string? TryPrintFormatGroup(
+        UIDocument uidoc, string printerName, SheetFormatGroup group, string tempPath, bool isColorEnabled,
+        Dictionary<ElementId, PdfAlbumSheet> printed)
     {
         if (!manager.GetOrCreatePaperSize(printerName, group, out SysPaperSize? paperSize))
         {
@@ -116,15 +116,16 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return $"Format {group.Format.Name}: paper size unavailable.";
         }
 
-        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, request.IsColorEnabled);
+        PrintSettingsManager.SetupPrintSetting(uidoc.Document, group.Orientation, paperSize!, printerName, isColorEnabled);
 
-        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath, request.SectionName));
+        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, uidoc, tempPath, printed));
 
         return result.Error is null ? null : $"Format {group.Format.Name}: 1 error(s): {result.Error}";
     }
 
 
-    private bool TryPrintSingleSheet(SheetModel sheet, UIDocument uidoc, string tempDir, string sectionName)
+    private bool TryPrintSingleSheet(
+        SheetModel sheet, UIDocument uidoc, string tempDir, Dictionary<ElementId, PdfAlbumSheet> printed)
     {
         Document doc = uidoc.Document;
 
@@ -134,13 +135,11 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        sheet.ExportName = StringHelper.BuildSheetExportName(viewSheet.ResolveSection(sectionName), sheet.SheetNumber, sheet.SheetName);
-
         long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
         string tempFileName = $"sheet-{sheetId}.pdf";
         string tempFile = Path.Combine(tempDir, tempFileName);
 
-        if (!SheetPrintHelper.TryPrintSheetToFile(uidoc, viewSheet, tempFile, logger))
+        if (!SheetPrintHelper.TryPrintSheetToFile(uidoc, viewSheet, tempFile, out IReadOnlyList<ElementId> hiddenIds, logger))
         {
             return false;
         }
@@ -150,12 +149,12 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        sheet.TempFilePath = tempFile;
+        printed.Add(sheet.ElementId, PdfSheetContents.Collect(viewSheet, tempFile, hiddenIds));
         return true;
     }
 
 
-    private ExportResult MergeAndReturn(ExportRequest request, List<SheetModel> ordered)
+    private ExportResult MergeAndReturn(ExportRequest request, IReadOnlyList<PdfAlbumSheet> ordered)
     {
         string finalPath = request.OutputFilePath!;
 
@@ -172,9 +171,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private static string BuildMissingSheetsDetails(IReadOnlyCollection<SheetModel> sheets)
+    private static string BuildMissingSheetsDetails(
+        IReadOnlyCollection<SheetModel> sheets, IReadOnlyDictionary<ElementId, PdfAlbumSheet> printed)
     {
-        List<string> missing = [.. sheets.Where(s => s.TempFilePath is null).Select(s => s.SheetNumber)];
+        List<string> missing = [.. sheets.Where(sheet => !printed.ContainsKey(sheet.ElementId)).Select(sheet => sheet.SheetNumber)];
 
         const int maxListed = 30;
         string list = missing.Count <= maxListed
@@ -184,10 +184,10 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
     }
 
 
-    private void LogMergeOrder(IReadOnlyList<SheetModel> ordered)
+    private void LogMergeOrder(IReadOnlyList<PdfAlbumSheet> ordered)
     {
         string detail = string.Join(Environment.NewLine, ordered.Select((sheet, i) =>
-            $"[{i + 1}/{ordered.Count}] Sheet {sheet.SheetNumber}"));
+            $"[{i + 1}/{ordered.Count}] Sheet {sheet.Number}"));
 
         logger.LogInformation("PDF merge order ({Count} sheets, Project Browser): {Detail}", ordered.Count, detail);
     }

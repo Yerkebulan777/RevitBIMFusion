@@ -106,8 +106,8 @@
                                Text="Локальная конструкция" />
                     <ComboBox x:Name="LocalHostModeBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"
                               SelectionChanged="OnSettingsChanged">
-                        <ComboBoxItem Content="Вырезать отверстие (авто)" />
-                        <ComboBoxItem Content="Только задание" />
+                        <ComboBoxItem Content="Отверстие" />
+                        <ComboBoxItem Content="Задание" />
                     </ComboBox>
                     <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
                                Text="Тип семейства" />

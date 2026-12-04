@@ -272,6 +272,37 @@ internal static class ClashOpeningGeometry
         return ClashGeometryBounds.MeasureSolids(geometry.Solids, toOpening);
     }
 
+    /// <summary>Round cut contour: circles inscribed in the box faces at both depths plus four connecting lines.</summary>
+    public static OverlaySegment[] BuildPreviewCylinderSegments(Transform frame, Box3D box)
+    {
+        const int sides = 32;
+        double radius = (box.MaxX - box.MinX) / 2;
+        double centerX = (box.MinX + box.MaxX) / 2;
+        double centerY = (box.MinY + box.MaxY) / 2;
+        XYZ[] near = new XYZ[sides];
+        XYZ[] far = new XYZ[sides];
+        for (int i = 0; i < sides; i++)
+        {
+            double angle = 2 * Math.PI * i / sides;
+            double x = centerX + radius * Math.Cos(angle);
+            double y = centerY + radius * Math.Sin(angle);
+            near[i] = frame.OfPoint(new XYZ(x, y, box.MinZ));
+            far[i] = frame.OfPoint(new XYZ(x, y, box.MaxZ));
+        }
+
+        var segments = new OverlaySegment[sides * 2 + 4];
+        for (int i = 0; i < sides; i++)
+        {
+            segments[2 * i] = new OverlaySegment(near[i], near[(i + 1) % sides], OverlaySegmentKind.OpeningPreview);
+            segments[2 * i + 1] = new OverlaySegment(far[i], far[(i + 1) % sides], OverlaySegmentKind.OpeningPreview);
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            segments[sides * 2 + i] = new OverlaySegment(near[i * sides / 4], far[i * sides / 4], OverlaySegmentKind.OpeningPreview);
+        }
+        return segments;
+    }
+
     public static OverlaySegment[] BuildPreviewBoxSegments(Transform frame, Box3D box)
     {
         XYZ p000 = frame.OfPoint(new XYZ(box.MinX, box.MinY, box.MinZ));

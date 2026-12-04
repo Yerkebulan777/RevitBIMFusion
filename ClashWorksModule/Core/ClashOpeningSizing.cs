@@ -33,6 +33,15 @@ internal static class ClashOpeningSizing
         return new Box3D(centerX - width / 2, bottom, required.MinZ, centerX + width / 2, bottom + height, farFace);
     }
 
+    /// <summary>Round cut: the square around the box centre with the larger side, so the circle's diameter covers both axes.</summary>
+    public static Box3D Square(Box3D box)
+    {
+        double half = Math.Max(box.MaxX - box.MinX, box.MaxY - box.MinY) / 2;
+        double centerX = (box.MinX + box.MaxX) / 2;
+        double centerY = (box.MinY + box.MaxY) / 2;
+        return box with { MinX = centerX - half, MaxX = centerX + half, MinY = centerY - half, MaxY = centerY + half };
+    }
+
     public static bool Covers(Box3D outer, Box3D inner) =>
         outer.MinX <= inner.MinX + Tolerance && outer.MaxX >= inner.MaxX - Tolerance
         && outer.MinY <= inner.MinY + Tolerance && outer.MaxY >= inner.MaxY - Tolerance

@@ -7,12 +7,10 @@ public class SheetModel(ElementId elementId)
     public ElementId ElementId { get; } = elementId;
     public string SheetNumber { get; set; } = string.Empty;
     public required string SheetName { get; set; }
-    public string? ExportName { get; set; }
     public required string OrganizationGroupName { get; set; }
     public PageOrientationType Orientation { get; set; }
     public double HeightInMm { get; set; }
     public double WidthInMm { get; set; }
-    public string? TempFilePath { get; set; }
     public double MinSideMm { get; set; }
     public double MaxSideMm { get; set; }
 }

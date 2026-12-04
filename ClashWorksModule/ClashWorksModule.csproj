@@ -7,6 +7,14 @@
         <Page Include="..\Ui\PluginStyles.xaml" Link="Ui\PluginStyles.xaml" />
     </ItemGroup>
 
+    <!-- Shipped to Addins\<year>\RevitBIMFusion\Families and loaded by ClashOpeningFamilies.
+         The rectangular wall and task families are saved in Revit 2023 and cannot open in older versions. -->
+    <ItemGroup>
+        <Content Include="Families\*.rfa" CopyToOutputDirectory="PreserveNewest" />
+        <Content Remove="Families\(отверстие)в_стене_от_этажа_прямоугольное.rfa" Condition="$(RevitVersion) &lt; 2023" />
+        <Content Remove="Families\Задание на отверстие.rfa" Condition="$(RevitVersion) &lt; 2023" />
+    </ItemGroup>
+
     <ItemGroup>
         <PackageReference Include="HtmlAgilityPack" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />

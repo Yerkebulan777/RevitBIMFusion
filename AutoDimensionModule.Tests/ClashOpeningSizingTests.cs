@@ -33,6 +33,14 @@ public sealed class ClashOpeningSizingTests
     }
 
     [Fact]
+    public void SquareGrowsTheShorterSideAroundTheCentreAndKeepsDepth()
+    {
+        Box3D result = ClashOpeningSizing.Square(new Box3D(0, 10, -5, 100, 50, 5));
+
+        Assert.Equal(new Box3D(0, -20, -5, 100, 80, 5), result);
+    }
+
+    [Fact]
     public void CoversAndMatchesBoxRespectTolerance()
     {
         var outer = new Box3D(0, 0, 0, 10, 10, 10);

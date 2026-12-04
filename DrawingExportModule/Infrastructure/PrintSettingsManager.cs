@@ -97,7 +97,7 @@ public static class PrintSettingsManager
 
         printParameters.PaperSize = revitPaperSize;
         printParameters.PageOrientation = orientation;
-        printParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.BlackLine;
+        printParameters.ColorDepth = isColorEnabled ? ColorDepthType.Color : ColorDepthType.GrayScale;
 
         printManager.PrintRange = PrintRange.Current;
         printManager.PrintSetup.CurrentPrintSetting = printSetting;

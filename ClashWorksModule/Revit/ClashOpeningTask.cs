@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
+using Autodesk.Revit.DB.Plumbing;
 using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
 using ClashWorksModule.Core;
@@ -54,7 +55,9 @@ internal static class ClashOpeningTask
         FamilySymbol[] AvailableSymbols,
         FamilySymbol? SelectedSymbol,
         Element? ExistingElement,
-        string? HostBoundsWarning) : IDisposable
+        string? HostBoundsWarning,
+        HostedOpeningFamily? OpeningFamily,
+        bool BundledTask) : IDisposable
     {
         public void Dispose() => Frame.Dispose();
     }
@@ -64,7 +67,8 @@ internal static class ClashOpeningTask
         Level Level,
         double SlabOverhang,
         string PairData,
-        Placement Placement);
+        Placement Placement,
+        Box3D Box);
 
     private sealed record ExistingTargetQuery(
         Document Document,
@@ -149,7 +153,7 @@ internal static class ClashOpeningTask
             ClashOpeningElement host = request.First.Element is Wall or Floor ? request.First : request.Second;
             bool isWall = host.Element is Wall;
             ClashOpeningMode mode = request.Settings.ResolveMode(host.Link is null);
-            FamilySymbol[] symbols = mode == ClashOpeningMode.Task ? LoadSymbols(request.Document, isWall) : [];
+            FamilySymbol[] symbols = mode == ClashOpeningMode.Task ? LoadSymbols(request.Document, isWall).Symbols : [];
             string[] symbolNames = symbols.Select(symbol => symbol.Name).ToArray();
             return new ClashOpeningPreview(
                 request.Issue,
@@ -234,7 +238,7 @@ internal static class ClashOpeningTask
             throw new ClashOpeningException("Вырезание проёма поддерживается только для базовых стен. Переключите режим в ⚙ на «Задание».");
         }
 
-        FamilySymbol[] symbols = mode == ClashOpeningMode.Task ? LoadSymbols(document, isWall) : [];
+        (FamilySymbol[] symbols, bool bundledTask) = mode == ClashOpeningMode.Task ? LoadSymbols(document, isWall) : (Array.Empty<FamilySymbol>(), false);
         FamilySymbol? selectedSymbol = symbols.Length > 0
             ? ResolveSelectedSymbol(symbols, isWall, primaryKind, primarySource, cleanSettings)
             : null;
@@ -296,6 +300,14 @@ internal static class ClashOpeningTask
             }
 
             Box3D required = combinedRequired!.Value;
+            // A clash that already has a GloryHole task keeps it: the bundled family is another category, so the old task
+            // could not switch type and the search below (one family) would not see it, creating a duplicate.
+            if (bundledTask && LoadGloryHoleSymbols(document, isWall) is { Length: > 0 } legacy && HasTaggedTask(document, legacy[0], pairKeys))
+            {
+                symbols = legacy;
+                bundledTask = false;
+                selectedSymbol = ResolveSelectedSymbol(symbols, isWall, primaryKind, primarySource, cleanSettings);
+            }
             Level level = ResolveLevel(document, primaryHost);
             double sizeStepFeet = UnitManager.MmToFoot(cleanSettings.SizeStepMm);
             double elevationStepFeet = mode == ClashOpeningMode.Opening && !isWall
@@ -308,6 +320,13 @@ internal static class ClashOpeningTask
             ClashOpeningActionKind action = match.Action;
             Element? existingElement = match.ExistingElement;
             Box3D? existingBox = match.ExistingBox;
+            // Without the family (e.g. the 2023 wall family in older Revit) the mode falls back to a plain Revit opening;
+            // an older native opening keeps being updated as a native opening.
+            // Round only for a lone pipe: its body is a cylinder, so a circle of the box side covers it; a square accessory body would poke out.
+            HostedOpeningFamily? openingFamily = mode == ClashOpeningMode.Opening && existingElement is not Opening
+                ? ClashOpeningHostedFamily.Resolve(document, isWall, preferRound: resolvedPairs.Count == 1 && primarySource.Element is Pipe
+                    && action != ClashOpeningActionKind.Merge && !match.HasOtherPairs)
+                : null;
 
             bool preserveExistingBounds = existingBox is not null
                 && (action == ClashOpeningActionKind.Merge || (action == ClashOpeningActionKind.Update && match.HasOtherPairs));
@@ -316,6 +335,10 @@ internal static class ClashOpeningTask
                 : required;
 
             Box3D sized = ClashOpeningSizing.Size(effectiveRequired, level.ProjectElevation, sizeStepFeet, elevationStepFeet, isWall);
+            if (openingFamily is { IsRound: true })
+            {
+                sized = ClashOpeningSizing.Square(sized);
+            }
             bool symbolChanged = mode == ClashOpeningMode.Task
                 && existingElement is FamilyInstance existingTask
                 && selectedSymbol is not null
@@ -350,7 +373,9 @@ internal static class ClashOpeningTask
                 symbols,
                 selectedSymbol,
                 existingElement,
-                warning);
+                warning,
+                openingFamily,
+                bundledTask);
         }
         catch
         {
@@ -382,9 +407,9 @@ internal static class ClashOpeningTask
         long? existingId = appliedElementId ?? (plan.ExistingElement is { } existing ? ElementIdHelper.GetRaw(existing.Id) : null);
         string[] symbolNames = plan.AvailableSymbols.Select(symbol => symbol.Name).ToArray();
 
-        if (plan.Mode == ClashOpeningMode.Task && plan.SelectedSymbol is null)
+        if (plan.Mode == ClashOpeningMode.Task && plan.SelectedSymbol is null && !plan.BundledTask)
         {
-            string familyName = plan.IsWall ? "Пересечение_Стена_Прямоугольное" : "Пересечение_Плита_Прямоугольное";
+            string familyName = TaskFamilyName(plan.IsWall);
             string missingMessage = $"Загрузите семейство GloryHole «{familyName}».";
             return new ClashOpeningPreview(
                 issue,
@@ -411,7 +436,9 @@ internal static class ClashOpeningTask
 
         OverlaySegment[] segments = displayAction == ClashOpeningActionKind.AlreadyCurrent
             ? []
-            : ClashOpeningGeometry.BuildPreviewBoxSegments(plan.Frame, plan.SizedBox);
+            : plan.OpeningFamily is { IsRound: true }
+                ? ClashOpeningGeometry.BuildPreviewCylinderSegments(plan.Frame, plan.SizedBox)
+                : ClashOpeningGeometry.BuildPreviewBoxSegments(plan.Frame, plan.SizedBox);
 
         return new ClashOpeningPreview(
             issue,
@@ -437,50 +464,72 @@ internal static class ClashOpeningTask
             }
 
             ElementId familyId = query.Symbols[0].Family.Id;
-            if (schema is not null && FindTaggedTask(query.Document, schema, familyId, keySet) is var (taggedTask, hasOtherTaskPairs))
+            ElementId categoryId = query.Symbols[0].Category.Id;
+            if (schema is not null && FindTaggedTask(query.Document, schema, familyId, categoryId, keySet) is var (taggedTask, hasOtherTaskPairs))
             {
                 Box3D? taggedBox = ReadTaskBox(taggedTask, query.Frame, toOpening, query.IsWall);
                 return new ExistingTargetMatch(ClashOpeningActionKind.Update, taggedTask, taggedBox, hasOtherTaskPairs);
             }
 
-            return FindClosestMergeableTask(query, familyId, toOpening);
+            return FindClosestMergeableTask(query, familyId, categoryId, toOpening);
         }
 
         if (schema is not null && FindTaggedOpening(query.Document, schema, query.Host.Element.Id, keySet) is var (taggedOpening, hasOtherOpeningPairs))
         {
-            Box3D? taggedBox = ReadOpeningBox(taggedOpening, toOpening, query.Depth, query.IsWall);
+            Box3D? taggedBox = ReadExistingOpeningBox(taggedOpening, query.Frame, toOpening, query.Depth, query.IsWall);
             return new ExistingTargetMatch(ClashOpeningActionKind.Update, taggedOpening, taggedBox, hasOtherOpeningPairs);
         }
 
         return FindClosestMergeableOpening(query, toOpening);
     }
 
-    private static (FamilyInstance Element, bool HasOtherPairs)? FindTaggedTask(Document document, Schema schema, ElementId familyId, HashSet<string> keySet)
+    private static (FamilyInstance Element, bool HasOtherPairs)? FindTaggedTask(Document document, Schema schema, ElementId familyId, ElementId categoryId, HashSet<string> keySet)
     {
         using var storageFilter = new ExtensibleStorageFilter(schema.GUID);
         using var collector = new FilteredElementCollector(document);
         IEnumerable<FamilyInstance> candidates = collector
             .WherePasses(storageFilter)
             .OfClass(typeof(FamilyInstance))
-            .OfCategory(BuiltInCategory.OST_GenericModel)
+            .OfCategoryId(categoryId)
             .Cast<FamilyInstance>()
             .Where(instance => instance.Symbol.Family.Id == familyId);
         return FindTaggedElement(candidates, schema, keySet);
     }
 
-    private static (Opening Element, bool HasOtherPairs)? FindTaggedOpening(Document document, Schema schema, ElementId hostId, HashSet<string> keySet)
+    private static (Element Element, bool HasOtherPairs)? FindTaggedOpening(Document document, Schema schema, ElementId hostId, HashSet<string> keySet)
     {
+        using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
         using var storageFilter = new ExtensibleStorageFilter(schema.GUID);
         using var collector = new FilteredElementCollector(document);
-        IEnumerable<Opening> candidates = collector
+        IEnumerable<Element> candidates = collector
+            .WherePasses(classFilter)
             .WherePasses(storageFilter)
-            .OfClass(typeof(Opening))
-            .Cast<Opening>()
-            .Where(opening => opening.Host?.Id == hostId);
+            .Where(element => IsOpeningOnHost(element, hostId));
         return FindTaggedElement(candidates, schema, keySet);
     }
 
-    private static ExistingTargetMatch FindClosestMergeableTask(ExistingTargetQuery query, ElementId familyId, Transform toOpening)
+    // GloryHole task families: not bundled, the model must already have them; used when the bundled task family is unavailable (before Revit 2023).
+    private static string TaskFamilyName(bool isWall) => isWall ? "Пересечение_Стена_Прямоугольное" : "Пересечение_Плита_Прямоугольное";
+
+    private const string BundledTaskFamily = "Задание на отверстие";
+    // shortcut: axes guessed (width along the wall / plan X, height up, «Толщина» across the host); the measured body is checked against the required box, so a wrong guess rolls back instead of misplacing — fix the names here after a test placement.
+    private static readonly string[] _bundledWidth = ["Ширина проема"];
+    private static readonly string[] _bundledHeight = ["Высота проема"];
+    private static readonly string[] _bundledThickness = ["Толщина"];
+
+    private static bool IsBundledTask(FamilyInstance task) => task.Symbol.FamilyName == BundledTaskFamily;
+
+    private static bool IsOpeningOnHost(Element element, ElementId hostId) =>
+        element is Opening opening ? opening.Host?.Id == hostId : ClashOpeningHostedFamily.IsOnHost(element, hostId);
+
+    private static Box3D? ReadExistingOpeningBox(Element element, Transform frame, Transform toOpening, (double Min, double Max) depth, bool isWall) => element switch
+    {
+        FamilyInstance instance => ClashOpeningHostedFamily.ReadBox(instance, frame, toOpening, depth),
+        Opening opening => ReadOpeningBox(opening, toOpening, depth, isWall),
+        _ => null,
+    };
+
+    private static ExistingTargetMatch FindClosestMergeableTask(ExistingTargetQuery query, ElementId familyId, ElementId categoryId, Transform toOpening)
     {
         using Outline outline = ClashOpeningGeometry.BuildSearchOutline(query.Frame, query.Required, query.MergeGapFeet + SpatialSearchPaddingFeet);
         using var bboxFilter = new BoundingBoxIntersectsFilter(outline);
@@ -488,7 +537,7 @@ internal static class ClashOpeningTask
         var tracker = new MergeCandidateTracker(query.Required, query.MergeGapFeet);
 
         foreach (FamilyInstance candidate in collector
-            .OfCategory(BuiltInCategory.OST_GenericModel)
+            .OfCategoryId(categoryId)
             .OfClass(typeof(FamilyInstance))
             .WherePasses(bboxFilter)
             .Cast<FamilyInstance>())
@@ -511,12 +560,12 @@ internal static class ClashOpeningTask
         var tracker = new MergeCandidateTracker(query.Required, query.MergeGapFeet);
 
         ElementId hostId = query.Host.Element.Id;
-        foreach (Opening candidate in collector
-            .OfClass(typeof(Opening))
-            .WherePasses(bboxFilter)
-            .Cast<Opening>())
+        using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
+        foreach (Element candidate in collector
+            .WherePasses(classFilter)
+            .WherePasses(bboxFilter))
         {
-            if (candidate.Host?.Id != hostId || ReadOpeningBox(candidate, toOpening, query.Depth, query.IsWall) is not { } existingBox)
+            if (!IsOpeningOnHost(candidate, hostId) || ReadExistingOpeningBox(candidate, query.Frame, toOpening, query.Depth, query.IsWall) is not { } existingBox)
             {
                 continue;
             }
@@ -528,9 +577,9 @@ internal static class ClashOpeningTask
 
     private static (ElementId Id, string Message) ExecuteTask(Document document, OpeningPlan plan)
     {
-        if (plan.SelectedSymbol is null)
+        if (plan.SelectedSymbol is null && !plan.BundledTask)
         {
-            string familyName = plan.IsWall ? "Пересечение_Стена_Прямоугольное" : "Пересечение_Плита_Прямоугольное";
+            string familyName = TaskFamilyName(plan.IsWall);
             throw new ClashOpeningException($"Загрузите в проект семейство задания GloryHole «{familyName}».");
         }
 
@@ -548,7 +597,7 @@ internal static class ClashOpeningTask
             allKeys.InsertRange(0, ReadStoredPairKeys(existingTask, schema));
         }
         string pairData = ClashOpeningSizing.FormatStoredPairs(allKeys);
-        var context = new TaskUpdateContext(plan.SelectedSymbol, plan.Level, plan.SlabOverhang, pairData, placement);
+        string? preferredSymbolName = plan.SelectedSymbol?.Name;
 
         string transactionName = plan.Action switch
         {
@@ -559,6 +608,9 @@ internal static class ClashOpeningTask
 
         ElementId id = RunTransaction(document, transactionName, "Проверьте семейство и доступ на запись.", () =>
         {
+            // The bundled family is loaded in this transaction, so a rejected task rolls the load back too.
+            FamilySymbol symbol = plan.BundledTask ? LoadBundledTaskSymbol(document, preferredSymbolName) : plan.SelectedSymbol!;
+            var context = new TaskUpdateContext(symbol, plan.Level, plan.SlabOverhang, pairData, placement, plan.SizedBox);
             using var subTransaction = new SubTransaction(document);
             if (subTransaction.Start() != TransactionStatus.Started)
             {
@@ -574,8 +626,9 @@ internal static class ClashOpeningTask
             if (task.LevelId != context.Level.Id
                 || taskBox is not { } actual
                 || !ClashOpeningSizing.Covers(actual, plan.RequiredBox)
-                || ((LocationPoint)task.Location).Point.DistanceTo(placement.Point) > Tolerance
-                || !MatchesDimensions(task, context))
+                || (IsBundledTask(task)
+                    ? !ClashOpeningSizing.MatchesBox(actual, plan.SizedBox) // the measured body, so a wrong axis guess cannot pass as oversized
+                    : ((LocationPoint)task.Location).Point.DistanceTo(placement.Point) > Tolerance || !MatchesDimensions(task, context)))
             {
                 throw new ClashOpeningException("Задание отменено. После пересчёта проверьте тип семейства, его оси и параметры размеров.");
             }
@@ -616,7 +669,7 @@ internal static class ClashOpeningTask
     {
         using Schema schema = Schema.Lookup(_schemaId) ?? CreateSchema();
         var allKeys = new List<string>(plan.PairKeys);
-        if (plan.ExistingElement is Opening existingOpening)
+        if (plan.ExistingElement is { } existingOpening)
         {
             allKeys.InsertRange(0, ReadStoredPairKeys(existingOpening, schema));
         }
@@ -631,16 +684,25 @@ internal static class ClashOpeningTask
 
         ElementId id = RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
         {
-            if (plan.ExistingElement is Opening oldOpening)
+            Element created;
+            if (plan.OpeningFamily is { } family)
             {
-                _ = document.Delete(oldOpening.Id);
+                // BuildPlan drops the family when the existing element is a native opening, so here it is a hosted instance or nothing.
+                created = ClashOpeningHostedFamily.Apply(document, plan.ExistingElement as FamilyInstance, plan.Host.Element, plan.Level, family, plan.Frame, plan.SizedBox, plan.Depth);
             }
-
-            Opening created = CreateOpeningElement(document, plan);
+            else
+            {
+                // A native opening is recreated; so is a hosted instance whose family is unavailable (e.g. round wall family, no rectangular one).
+                if (plan.ExistingElement is { } old)
+                {
+                    _ = document.Delete(old.Id);
+                }
+                created = CreateOpeningElement(document, plan);
+            }
             document.Regenerate();
 
             using Transform toOpening = plan.Frame.Inverse;
-            Box3D? actualBox = ReadOpeningBox(created, toOpening, plan.Depth, plan.IsWall);
+            Box3D? actualBox = ReadExistingOpeningBox(created, plan.Frame, toOpening, plan.Depth, plan.IsWall);
             if (actualBox is not { } actual || !ClashOpeningSizing.Covers(actual, plan.RequiredBox))
             {
                 throw new ClashOpeningException("Revit создал проём меньшего габарита, чем требуется. Проверьте границы конструкции.");
@@ -778,6 +840,11 @@ internal static class ClashOpeningTask
 
     private static FamilyInstance ApplyTaskParametersAndTransform(Document document, FamilyInstance task, Element host, Transform frame, TaskUpdateContext context)
     {
+        if (IsBundledTask(task))
+        {
+            return ApplyBundledTask(document, task, host, frame, context);
+        }
+
         SetLength(task, _widthId, context.Placement.Width, "Ширина");
         SetLength(task, _heightId, context.Placement.Height, "Высота");
         SetLength(task, _thicknessId, context.Placement.Thickness, "Толщина");
@@ -793,13 +860,7 @@ internal static class ClashOpeningTask
             ElementTransformUtils.MoveElement(document, task.Id, shift);
         }
 
-        XYZ facing = host is Wall ? frame.BasisZ : frame.BasisY;
-        double angle = task.FacingOrientation.AngleOnPlaneTo(facing, XYZ.BasisZ);
-        if (Math.Abs(angle) > Tolerance)
-        {
-            using Line axis = Line.CreateUnbound(context.Placement.Point, XYZ.BasisZ);
-            ElementTransformUtils.RotateElement(document, task.Id, axis, angle);
-        }
+        AlignFacing(document, task, host, frame, context.Placement.Point);
         SetLength(task, _baseLevelId, context.Level.Elevation, "Базовый уровень");
         SetLength(task, _offsetId, context.Placement.Point.Z - context.Level.ProjectElevation - context.SlabOverhang, "Смещение");
         SetLoadBearing(task, host);
@@ -807,9 +868,58 @@ internal static class ClashOpeningTask
         return task;
     }
 
-    private static FamilySymbol[] LoadSymbols(Document document, bool isWall)
+    // Wall and slab tasks share the bundled family; its depth across the host is «Толщина», so one type fits both.
+    private static FamilyInstance ApplyBundledTask(Document document, FamilyInstance task, Element host, Transform frame, TaskUpdateContext context)
     {
-        string familyName = isWall ? "Пересечение_Стена_Прямоугольное" : "Пересечение_Плита_Прямоугольное";
+        Box3D box = context.Box;
+        bool isWall = host is Wall;
+        ClashOpeningHostedFamily.SetLength(task, _bundledWidth, box.MaxX - box.MinX);
+        ClashOpeningHostedFamily.SetLength(task, _bundledHeight, isWall ? box.MaxY - box.MinY : box.MaxZ - box.MinZ);
+        ClashOpeningHostedFamily.SetLength(task, _bundledThickness, isWall ? box.MaxZ - box.MinZ : box.MaxY - box.MinY);
+        document.Regenerate();
+        AlignFacing(document, task, host, frame, context.Placement.Point);
+        document.Regenerate();
+
+        // The insertion point inside the family is unknown, so the measured body is moved onto the target box centre.
+        using Transform toOpening = frame.Inverse;
+        Box3D body = ClashOpeningGeometry.MeasureTask(task, toOpening)
+            ?? throw new ClashOpeningException($"У семейства «{BundledTaskFamily}» нет объёмного тела.");
+        XYZ shift = frame.OfVector(new XYZ(
+            (box.MinX + box.MaxX - body.MinX - body.MaxX) / 2,
+            (box.MinY + box.MaxY - body.MinY - body.MaxY) / 2,
+            (box.MinZ + box.MaxZ - body.MinZ - body.MaxZ) / 2));
+        if (shift.GetLength() > Tolerance)
+        {
+            ElementTransformUtils.MoveElement(document, task.Id, shift);
+            document.Regenerate();
+        }
+        return task;
+    }
+
+    private static void AlignFacing(Document document, FamilyInstance task, Element host, Transform frame, XYZ pivot)
+    {
+        XYZ facing = host is Wall ? frame.BasisZ : frame.BasisY;
+        double angle = task.FacingOrientation.AngleOnPlaneTo(facing, XYZ.BasisZ);
+        if (Math.Abs(angle) > Tolerance)
+        {
+            using Line axis = Line.CreateUnbound(pivot, XYZ.BasisZ);
+            ElementTransformUtils.RotateElement(document, task.Id, axis, angle);
+        }
+    }
+
+    /// <summary>The bundled task family when the plugin ships it or the model has it (symbols empty until it is loaded on execution), otherwise GloryHole.</summary>
+    private static (FamilySymbol[] Symbols, bool Bundled) LoadSymbols(Document document, bool isWall)
+    {
+        if (ClashOpeningFamilies.FindFamily(document, BundledTaskFamily) is { } bundled)
+        {
+            return (SymbolsOf(document, bundled), true);
+        }
+        return ClashOpeningFamilies.IsBundled(BundledTaskFamily) ? ([], true) : (LoadGloryHoleSymbols(document, isWall), false);
+    }
+
+    private static FamilySymbol[] LoadGloryHoleSymbols(Document document, bool isWall)
+    {
+        string familyName = TaskFamilyName(isWall);
         using var collector = new FilteredElementCollector(document);
         return collector
             .OfClass(typeof(FamilySymbol))
@@ -818,6 +928,26 @@ internal static class ClashOpeningTask
             .Where(symbol => symbol.FamilyName == familyName && symbol.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased)
             .OrderBy(symbol => symbol.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
+    }
+
+    private static bool HasTaggedTask(Document document, FamilySymbol sample, IEnumerable<string> pairKeys)
+    {
+        using Schema? schema = Schema.Lookup(_schemaId);
+        return schema is not null
+            && FindTaggedTask(document, schema, sample.Family.Id, sample.Category.Id, new HashSet<string>(pairKeys, StringComparer.Ordinal)) is not null;
+    }
+
+    private static FamilySymbol[] SymbolsOf(Document document, Family family) =>
+        [.. family.GetFamilySymbolIds()
+            .Select(id => id.ToElement<FamilySymbol>(document)!)
+            .OrderBy(symbol => symbol.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    private static FamilySymbol LoadBundledTaskSymbol(Document document, string? preferredName)
+    {
+        Family family = ClashOpeningFamilies.EnsureLoaded(document, BundledTaskFamily)
+            ?? throw new ClashOpeningException($"Загрузите семейство задания «{BundledTaskFamily}».");
+        FamilySymbol[] symbols = SymbolsOf(document, family);
+        return symbols.FirstOrDefault(symbol => symbol.Name == preferredName) ?? symbols[0];
     }
 
     private static FamilySymbol? ResolveSelectedSymbol(FamilySymbol[] symbols, bool isWall, ClashOpeningServiceKind serviceKind, ClashOpeningElement source, ClashOpeningSettings settings)
@@ -907,6 +1037,11 @@ internal static class ClashOpeningTask
             || !transform.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, Tolerance))
         {
             return null;
+        }
+
+        if (IsBundledTask(task))
+        {
+            return ClashOpeningGeometry.MeasureTask(task, toOpening);
         }
 
         double width = ReadLength(task, _widthId);
@@ -1015,7 +1150,7 @@ internal static class ClashOpeningTask
         ElementId familyId = task.Symbol.Family.Id;
         var position = (LocationPoint)task.Location;
         foreach (FamilyInstance candidate in collector
-            .OfCategory(BuiltInCategory.OST_GenericModel)
+            .OfCategoryId(task.Category.Id)
             .OfClass(typeof(FamilyInstance))
             .WherePasses(bboxFilter)
             .Cast<FamilyInstance>())
