@@ -10,14 +10,22 @@ public static class FileValidator
     public static bool VerifyFileWithRetry(string filePath, ILogger logger) =>
         VerifyFileWithRetry(filePath, logger, TotalTimeoutMs);
 
-    public static bool VerifyFileWithRetry(string filePath, ILogger logger, int timeoutMs)
+    public static bool VerifyFileWithRetry(string filePath, ILogger logger, int timeoutMs) =>
+        WaitForReadyFile(filePath, logger, timeoutMs) is not null;
+
+    public static string? WaitForReadyFile(string filePath, ILogger logger, int timeoutMs, string? alternatePath = null)
     {
         var elapsed = Stopwatch.StartNew();
         while (true)
         {
             if (IsFileReady(filePath, logger))
             {
-                return true;
+                return filePath;
+            }
+
+            if (alternatePath is not null && IsFileReady(alternatePath, logger))
+            {
+                return alternatePath;
             }
 
             long remainingMs = timeoutMs - elapsed.ElapsedMilliseconds;
@@ -32,7 +40,7 @@ public static class FileValidator
 
         logger.LogWarning("Recent files in temp dir: {Recent}", ListRecentFiles(filePath));
 
-        return false;
+        return null;
     }
 
     internal static bool IsFileReady(string filePath, ILogger logger)

@@ -50,6 +50,26 @@ public class FileValidatorTests
     }
 
     [Fact]
+    public void WaitForReadyFileAcceptsAlternateWhileOriginalIsEmpty()
+    {
+        string original = Path.GetTempFileName();
+        string retry = Path.ChangeExtension(original, "retry.pdf");
+        try
+        {
+            File.WriteAllText(retry, "%PDF-1.4");
+            Assert.Equal(retry, FileValidator.WaitForReadyFile(original, new TestLogger(), 0, retry));
+            Assert.Equal(retry, FileValidator.WaitForReadyFile(retry, new TestLogger(), 0, original));
+            File.Delete(retry);
+            Assert.Null(FileValidator.WaitForReadyFile(original, new TestLogger(), 0, retry));
+        }
+        finally
+        {
+            File.Delete(original);
+            File.Delete(retry);
+        }
+    }
+
+    [Fact]
     public async Task VerifyFileWithRetryReturnsTruePromptlyWhenFileAppears()
     {
         string filePath = Path.Combine(Path.GetTempPath(), $"rbf-validator-{Guid.NewGuid():N}.pdf");
