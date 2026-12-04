@@ -422,22 +422,24 @@ internal sealed class ClashFocusHandler(
         using var sectionBox = new BoundingBoxXYZ();
 
         ClashOpeningPreview? latestPreview = null;
-        var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, PhaseId: null);
         string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveView.Id, issue,
             () => uiDocument.Selection.GetElementIds().ToArray(), Prepare, Show);
         return new ClashHandlerUpdate(statusMessage, latestPreview, true);
 
         (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
         {
-            var geometryInput = new FocusGeometryInput(
-                issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, plan.Mode, openingContext);
-            FocusGeometryResult geometry = ComputeFocusGeometry(geometryInput);
-            sectionBox.Min = new XYZ(geometry.FocusBox.MinX, geometry.FocusBox.MinY, geometry.FocusBox.MinZ);
-            sectionBox.Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ);
             View3D? existingPreview = plan.PreviewViewId?.ToElement<View3D>(document);
-            (View3D view, ClashVisibilityResult visibility) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
+            return TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
             {
                 View3D target = existingPreview ?? ClashReviewView.GetOrCreate(document, plan.OriginalViewId);
+                // The opening preview is computed before the review view is activated.
+                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, ViewHelper.GetPhaseId(target));
+                var geometryInput = new FocusGeometryInput(
+                    issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, plan.Mode, openingContext);
+                FocusGeometryResult geometry = ComputeFocusGeometry(geometryInput);
+                sectionBox.Min = new XYZ(geometry.FocusBox.MinX, geometry.FocusBox.MinY, geometry.FocusBox.MinZ);
+                sectionBox.Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ);
+
                 // A crop left on a reused Navisworks view would cut the clash out of the zoomed section box.
                 if (target.CropBoxActive)
                 {
@@ -461,11 +463,8 @@ internal sealed class ClashFocusHandler(
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(
                     issue.Name, document, target, collected.LocalElements, visibleLinks, linkedElementList);
                 ClashElementColorizer.Apply(document, target, collected.LocalElements);
-                return (target, ensuredVisibility);
+                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode));
             });
-            // The opening preview is computed before this view is activated: its phase comes from here, not from the view active meanwhile.
-            openingContext = openingContext with { PhaseId = ViewPhaseId(view) };
-            return (view.Id, new PreparedPreview(view, visibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode));
         }
 
         (bool Zoomed, string Message) Show(PreparedPreview preview)
@@ -651,14 +650,8 @@ internal sealed class ClashFocusHandler(
         {
             view = focused.ToElement<View>(document) ?? view;
         }
-        return ViewPhaseId(view);
+        return ViewHelper.GetPhaseId(view);
     }
-
-    // The phase a view shows; null when it has none and so shows them all.
-    private static ElementId? ViewPhaseId(View? view) =>
-        view?.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId() is { } phaseId && phaseId != ElementId.InvalidElementId
-            ? phaseId
-            : null;
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)
     {
@@ -1072,7 +1065,7 @@ internal sealed class ClashFocusHandler(
             using var collector = new FilteredElementCollector(document, view.Id);
             drawn = [.. collector.WherePasses(categoryFilter).ToElementIds()];
         }
-        ElementId phaseId = view.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId() ?? ElementId.InvalidElementId;
+        ElementId? phaseId = ViewHelper.GetPhaseId(view);
         foreach (Element element in elements.Where(element => !drawn.Contains(element.Id)))
         {
             string[] hidingFilters = view.GetFilters()
@@ -1088,7 +1081,7 @@ internal sealed class ClashFocusHandler(
                 "Clash {Clash}: element {Id} ({Category}) is not drawn on view {View}: hiddenElement={Hidden}, hiddenCategory={HiddenCategory}, phaseStatus={Phase}, hidingFilters={Filters}",
                 clash, ElementIdHelper.GetRaw(element.Id), element.Category?.Name ?? "-", view.Name, element.IsHidden(view),
                 element.Category is { } category && view.GetCategoryHidden(category.Id),
-                phaseId == ElementId.InvalidElementId ? "-" : element.GetPhaseStatus(phaseId).ToString(),
+                phaseId is null ? "-" : element.GetPhaseStatus(phaseId).ToString(),
                 hidingFilters.Length == 0 ? "-" : string.Join(", ", hidingFilters));
         }
     }

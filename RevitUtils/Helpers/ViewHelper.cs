@@ -8,6 +8,12 @@ namespace RevitUtils.Helpers;
 
 public static class ViewHelper
 {
+    /// <summary>Returns the view's phase ID, or null when the view has no phase.</summary>
+    public static ElementId? GetPhaseId(View? view) =>
+        view?.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId() is { } phaseId && phaseId != ElementId.InvalidElementId
+            ? phaseId
+            : null;
+
     public static View3D? Find3DView(Document document, string viewName)
     {
         using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
