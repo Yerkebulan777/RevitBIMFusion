@@ -33,11 +33,10 @@ public sealed class ClashOpeningSizingTests
     }
 
     [Fact]
-    public void SquareGrowsTheShorterSideAroundTheCentreAndKeepsDepth()
+    public void IsSquareInPlaneIgnoresDepthAndRejectsSkewedBox()
     {
-        Box3D result = ClashOpeningSizing.Square(new Box3D(0, 10, -5, 100, 50, 5));
-
-        Assert.Equal(new Box3D(0, -20, -5, 100, 80, 5), result);
+        Assert.True(ClashOpeningSizing.IsSquareInPlane(new Box3D(0, 10, -5, 100, 110, 50)));
+        Assert.False(ClashOpeningSizing.IsSquareInPlane(new Box3D(0, 10, -5, 100, 50, 5)));
     }
 
     [Fact]

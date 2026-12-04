@@ -28,12 +28,14 @@ internal sealed class PdfAlbumOutline
     private readonly List<(string Title, int Page)> _tables = [];
     private readonly List<(string Title, int Page)> _figures = [];
     private readonly List<(string Title, int Page)> _details = [];
+    private readonly Dictionary<string, PdfSheetEntryKind> _sheetKindsByTitle = new(StringComparer.OrdinalIgnoreCase);
 
     public void AddPage(PdfReader reader, int sourcePage, int albumPage, PdfAlbumSheet sheet)
     {
         Dictionary<string, PdfSheetEntry> entriesByTitle = new(StringComparer.OrdinalIgnoreCase);
         if (sourcePage == 1)
         {
+            _sheetKindsByTitle.Clear();
             string number = SingleLine(sheet.Number);
             string name = SingleLine(sheet.Name);
             string title = $"{number} - {name}";
@@ -66,24 +68,39 @@ internal sealed class PdfAlbumOutline
         var headings = entriesByTitle.Values.Where(entry => entry.Kind != PdfSheetEntryKind.Figure);
         foreach (PdfSheetEntry entry in PdfSheetEntry.InReadingOrder(headings))
         {
+            PdfSheetEntryKind headingKinds = entry.Kind & ~PdfSheetEntryKind.Figure;
+            PdfSheetEntryKind previousKinds = RememberKinds(entry.Title, headingKinds);
+            PdfSheetEntryKind newKinds = headingKinds & ~previousKinds;
+            if (newKinds == 0)
+            {
+                continue;
+            }
+
             string title = $"{entry.Title} (лист {bookmark.Number})";
-            if ((entry.Kind & PdfSheetEntryKind.Table) != 0)
+            if ((newKinds & PdfSheetEntryKind.Table) != 0)
             {
                 _tables.Add((title, albumPage));
             }
 
-            if ((entry.Kind & PdfSheetEntryKind.Detail) != 0)
+            if ((newKinds & PdfSheetEntryKind.Detail) != 0)
             {
                 _details.Add((title, albumPage));
             }
 
-            bookmark.Headings.Add((entry.Title, albumPage));
+            if ((previousKinds & ~PdfSheetEntryKind.Figure) == 0)
+            {
+                bookmark.Headings.Add((entry.Title, albumPage));
+            }
         }
 
         var figures = entriesByTitle.Values.Where(entry => (entry.Kind & PdfSheetEntryKind.Figure) != 0);
         foreach (PdfSheetEntry entry in PdfSheetEntry.InReadingOrder(figures))
         {
-            _figures.Add(($"{entry.Title} (лист {bookmark.Number})", albumPage));
+            PdfSheetEntryKind previousKinds = RememberKinds(entry.Title, PdfSheetEntryKind.Figure);
+            if ((previousKinds & PdfSheetEntryKind.Figure) == 0)
+            {
+                _figures.Add(($"{entry.Title} (лист {bookmark.Number})", albumPage));
+            }
         }
     }
 
@@ -110,6 +127,13 @@ internal sealed class PdfAlbumOutline
         AddSection(copy, album, "Перечень таблиц", _tables);
         AddSection(copy, album, "Перечень рисунков", _figures);
         AddSection(copy, album, "Оглавление узлов", _details);
+    }
+
+    private PdfSheetEntryKind RememberKinds(string title, PdfSheetEntryKind kinds)
+    {
+        _ = _sheetKindsByTitle.TryGetValue(title, out PdfSheetEntryKind previous);
+        _sheetKindsByTitle[title] = previous | kinds;
+        return previous;
     }
 
     private static void AddEntry(Dictionary<string, PdfSheetEntry> entriesByTitle, PdfSheetEntry entry)

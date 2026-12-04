@@ -122,6 +122,8 @@ internal static class ClashOpeningTask
 
     private const double Tolerance = ClashOpeningSizing.Tolerance;
     private const double SpatialSearchPaddingFeet = 1.0;
+    // Thin partitions and finishes are cut on site without a task.
+    private const int MinHostThicknessMm = 100;
     private const string PairField = "SourceHostPair";
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningTask));
     private static readonly Guid _schemaId = new("625f915e-d269-4498-8cb5-df72ad6a1453");
@@ -248,6 +250,10 @@ internal static class ClashOpeningTask
         try
         {
             (double Min, double Max) depth = ClashOpeningGeometry.MeasureHostDepth(primaryHost, frame);
+            if (depth.Max - depth.Min < UnitManager.MmToFoot(MinHostThicknessMm) - Tolerance)
+            {
+                throw new ClashOpeningException($"Конструкция тоньше {MinHostThicknessMm} мм: отверстие и задание не нужны.");
+            }
             double slabOverhang = mode == ClashOpeningMode.Task && !isWall ? UnitManager.MmToFoot(50) : 0;
             double minDepth = depth.Min - slabOverhang;
             double maxDepth = depth.Max + slabOverhang;
@@ -320,14 +326,6 @@ internal static class ClashOpeningTask
             ClashOpeningActionKind action = match.Action;
             Element? existingElement = match.ExistingElement;
             Box3D? existingBox = match.ExistingBox;
-            // Without the family (e.g. the 2023 wall family in older Revit) the mode falls back to a plain Revit opening;
-            // an older native opening keeps being updated as a native opening.
-            // Round only for a lone pipe: its body is a cylinder, so a circle of the box side covers it; a square accessory body would poke out.
-            HostedOpeningFamily? openingFamily = mode == ClashOpeningMode.Opening && existingElement is not Opening
-                ? ClashOpeningHostedFamily.Resolve(document, isWall, preferRound: resolvedPairs.Count == 1 && primarySource.Element is Pipe
-                    && action != ClashOpeningActionKind.Merge && !match.HasOtherPairs)
-                : null;
-
             bool preserveExistingBounds = existingBox is not null
                 && (action == ClashOpeningActionKind.Merge || (action == ClashOpeningActionKind.Update && match.HasOtherPairs));
             Box3D effectiveRequired = preserveExistingBounds
@@ -335,10 +333,14 @@ internal static class ClashOpeningTask
                 : required;
 
             Box3D sized = ClashOpeningSizing.Size(effectiveRequired, level.ProjectElevation, sizeStepFeet, elevationStepFeet, isWall);
-            if (openingFamily is { IsRound: true })
-            {
-                sized = ClashOpeningSizing.Square(sized);
-            }
+            // Without the family (e.g. the 2023 wall family in older Revit) the mode falls back to a plain Revit opening;
+            // an older native opening keeps being updated as a native opening.
+            // Round only for a lone pipe square-on to the host with a square box: a skewed pipe reaches the box corners, outside
+            // the inscribed circle (equal skew in both axes still gives a square box); the box check covers the elevation snap.
+            HostedOpeningFamily? openingFamily = mode == ClashOpeningMode.Opening && existingElement is not Opening
+                ? ClashOpeningHostedFamily.Resolve(document, isWall, preferRound: resolvedPairs.Count == 1 && IsPipeSquareOn(primarySource, frame)
+                    && action != ClashOpeningActionKind.Merge && !match.HasOtherPairs && ClashOpeningSizing.IsSquareInPlane(sized))
+                : null;
             bool symbolChanged = mode == ClashOpeningMode.Task
                 && existingElement is FamilyInstance existingTask
                 && selectedSymbol is not null
@@ -516,6 +518,11 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledWidth = ["Ширина проема"];
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
+
+    // Within 0.5°: on a 500 mm host the axis drifts ~2 mm, so the circle loses under 1 mm of clearance.
+    private static bool IsPipeSquareOn(ClashOpeningElement source, Transform frame) =>
+        source.Element is Pipe { Location: LocationCurve { Curve: Line line } }
+        && Math.Abs((source.ToProject?.OfVector(line.Direction) ?? line.Direction).DotProduct(frame.BasisZ)) >= Math.Cos(Math.PI / 360);
 
     private static bool IsBundledTask(FamilyInstance task) => task.Symbol.FamilyName == BundledTaskFamily;
 

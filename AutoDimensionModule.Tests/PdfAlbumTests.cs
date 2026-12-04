@@ -20,10 +20,11 @@ public sealed class PdfAlbumTests
         string third = Path.Combine(directory, "third.pdf");
         string albumPath = Path.Combine(directory, "Альбом КЖ.pdf");
         WritePdf(first, PageSize.A4,
-            [("Detail 1 - Anchor", 40, 725), ("Table 3 - Bolts", 420, 725), ("Detail 6", 400, 645)],
-            [("Detail 7", 40, 725)]);
+            [("Detail 1 - Anchor", 40, 725), ("Table 3 - Bolts", 420, 725), ("Detail 6", 400, 645), ("Figure 1", 40, 580)],
+            [("Detail 7", 40, 725), ("DETAIL  1 - anchor", 400, 710), ("TABLE 3 - Bolts", 40, 650), ("FIGURE 1", 40, 580)]);
         WritePdf(second, PageSize.A4.Rotate(),
-            [("Detail B - Left", 90, 519), ("Detail A-A - Right", 660, 520), ("Detail 9 - Bottom", 700, 410)]);
+            [("Detail B - Left", 90, 519), ("Detail A-A - Right", 660, 520), ("Detail 9 - Bottom", 700, 410),
+                ("Detail 1 - Anchor", 40, 380)]);
         WritePdf(third, PageSize.A4, [("Drawing without headings", 40, 500)]);
 
         PdfAlbumSheet[] sheets =
@@ -35,9 +36,11 @@ public sealed class PdfAlbumTests
                 new("Верхний узел", PdfSheetEntryKind.View | PdfSheetEntryKind.Detail | PdfSheetEntryKind.Figure, 135, 254),
                 new("Detail 1 - Anchor", PdfSheetEntryKind.Detail, 45, 254),
                 new("Обычный вид", PdfSheetEntryKind.View | PdfSheetEntryKind.Figure, 150, 254),
+                new(" обычный   вид ", PdfSheetEntryKind.View | PdfSheetEntryKind.Figure, 50, 220),
                 new("Изображение", PdfSheetEntryKind.Figure, 155, 259),
             ]),
-            new("2", "Разрез", second, []),
+            new("2", "Разрез", second,
+                [new("Обычный вид", PdfSheetEntryKind.View | PdfSheetEntryKind.Figure, 150, 100)]),
             new("3", "Общие данные", third, []),
         ];
 
@@ -64,12 +67,17 @@ public sealed class PdfAlbumTests
         Assert.Collection(Children(contents[1]),
             entry => AssertBookmark(entry, "Detail A-A - Right", 3),
             entry => AssertBookmark(entry, "Detail B - Left", 3),
-            entry => AssertBookmark(entry, "Detail 9 - Bottom", 3));
+            entry => AssertBookmark(entry, "Detail 9 - Bottom", 3),
+            entry => AssertBookmark(entry, "Detail 1 - Anchor", 3),
+            entry => AssertBookmark(entry, "Обычный вид", 3));
         AssertBookmark(contents[2], "3 - Общие данные", 4);
         Assert.DoesNotContain("Kids", contents[2].Keys);
 
-        AssertBookmark(Children(contents[3])[0], "Table 3 - Bolts (лист 10)", 1);
-        AssertBookmark(Children(contents[4])[1], "Обычный вид (лист 10)", 1);
+        AssertUniqueBookmark(contents[3], "Table 3 - Bolts (лист 10)", 1);
+        AssertUniqueBookmark(contents[4], "Figure 1 (лист 10)", 1);
+        AssertUniqueBookmark(contents[4], "Обычный вид (лист 2)", 3);
+        AssertUniqueBookmark(contents[5], "Detail 1 - Anchor (лист 10)", 1);
+        AssertUniqueBookmark(contents[5], "Detail 1 - Anchor (лист 2)", 3);
         AssertBookmark(Children(contents[5])[4], "Detail 7 (лист 10)", 2);
     }
 
@@ -119,6 +127,14 @@ public sealed class PdfAlbumTests
 
     private static IList<Dictionary<string, object>> Children(Dictionary<string, object> bookmark) =>
         Assert.IsAssignableFrom<IList<Dictionary<string, object>>>(bookmark["Kids"]);
+
+    private static void AssertUniqueBookmark(Dictionary<string, object> parent, string title, int page)
+    {
+        Dictionary<string, object> bookmark = Assert.Single(Children(parent),
+            entry => string.Equals((string)entry["Title"], title, StringComparison.OrdinalIgnoreCase));
+
+        AssertBookmark(bookmark, title, page);
+    }
 
     private static void AssertBookmark(Dictionary<string, object> bookmark, string title, int page)
     {
