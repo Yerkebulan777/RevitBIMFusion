@@ -53,7 +53,10 @@ public static class PdfFilesMerger
             && !string.IsNullOrWhiteSpace(fileNotFound.FileName)
             && fileNotFound.FileName.Contains("itextsharp", StringComparison.OrdinalIgnoreCase)
             ? "не загружена сборка itextsharp (проверьте деплой add-in и AssemblyResolver)"
-            : ex is FileNotFoundException missing ? $"не найдена сборка или файл: {missing.FileName ?? missing.Message}" : ex.Message;
+            : ex is FileNotFoundException missing ? $"не найдена сборка или файл: {missing.FileName ?? missing.Message}"
+            // Наши сборки грузятся до печати; такой сбой приходит из чужого AssemblyResolve (пример: FamilyManager → CefSharp).
+            : ex is BadImageFormatException badImage ? $"другой add-in Revit сломал загрузку сборок ({badImage.FileName ?? badImage.Message})"
+            : ex.Message;
     }
 
     private static int MergePages(
