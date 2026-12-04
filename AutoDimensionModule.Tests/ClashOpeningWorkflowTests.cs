@@ -226,6 +226,40 @@ public sealed class ClashOpeningWorkflowTests
         var current = new ClashOpeningSummaryInfo(
             ClashOpeningActionKind.AlreadyCurrent, IsWall: false,
             400, 400, 220, ElevationMm: 0, LevelName: "Этаж 2", ClearanceMm: 50, ExistingId: 888);
-        Assert.Equal("Плита · 400 × 400 × 220 мм · Этаж 2 · ID 888", ClashOpeningPresentation.FormatSummary(current));
+        Assert.Equal("Плита · 400 × 400 × 220 мм · Этаж 2 · уже есть, ID 888", ClashOpeningPresentation.FormatSummary(current));
+    }
+
+    [Fact]
+    public void TaskFamiliesNameTheBundledAndGloryHoleFamiliesPerHostKind()
+    {
+        Assert.Equal(
+            ["Задание на отверстие", "Пересечение_Стена_Прямоугольное", "Пересечение_Стена_Круглое"],
+            ClashOpeningTaskFamilies.Names(isWall: true));
+        Assert.Equal(
+            ["Задание на отверстие", "Пересечение_Плита_Прямоугольное", "Пересечение_Плита_Круглое"],
+            ClashOpeningTaskFamilies.Names(isWall: false));
+        Assert.Equal("Пересечение_Стена_Прямоугольное", ClashOpeningTaskFamilies.LegacyName(isWall: true));
+        Assert.Equal("Пересечение_Плита_Прямоугольное", ClashOpeningTaskFamilies.LegacyName(isWall: false));
+    }
+
+    [Fact]
+    public void FoundTaskKeepsItsTypeUnlessTheSavedChoiceExistsInItsFamily()
+    {
+        string[] types = ["ВК", "ОВ", "ЭОМ"];
+
+        Assert.Equal("ЭОМ", ClashOpeningSymbolSelector.KeepOrPreferred("ВК", "ЭОМ", types));
+        Assert.Equal("ЭОМ", ClashOpeningSymbolSelector.KeepOrPreferred("ВК", "эом", types));
+        Assert.Equal("ВК", ClashOpeningSymbolSelector.KeepOrPreferred("ВК", "Сеть", types));
+        Assert.Equal("ВК", ClashOpeningSymbolSelector.KeepOrPreferred("ВК", "  ", types));
+    }
+
+    [Fact]
+    public void OnlyGloryHoleRoundFamiliesAreRound()
+    {
+        Assert.True(ClashOpeningTaskFamilies.IsRound("Пересечение_Стена_Круглое"));
+        Assert.True(ClashOpeningTaskFamilies.IsRound("Пересечение_Плита_Круглое"));
+        Assert.False(ClashOpeningTaskFamilies.IsRound(ClashOpeningTaskFamilies.BundledName));
+        Assert.False(ClashOpeningTaskFamilies.IsRound("Пересечение_Стена_Прямоугольное"));
+        Assert.False(ClashOpeningTaskFamilies.IsRound("Проём"));
     }
 }

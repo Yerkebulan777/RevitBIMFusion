@@ -70,6 +70,21 @@ internal static class ClashOpeningSymbolSelector
             : symbolNames.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).First();
     }
 
+    /// <summary>
+    /// The type of a task that was found in the model rather than placed: it keeps its own type, unless the saved choice for
+    /// this host kind exists in its family. A task ClashWorks placed follows <see cref="Select"/> instead.
+    /// </summary>
+    public static string KeepOrPreferred(string currentName, string? preferredName, IReadOnlyList<string> candidateNames)
+    {
+        if (string.IsNullOrWhiteSpace(preferredName))
+        {
+            return currentName;
+        }
+
+        string? preferred = candidateNames.FirstOrDefault(name => string.Equals(name, preferredName, StringComparison.OrdinalIgnoreCase));
+        return preferred ?? currentName;
+    }
+
     private static (Regex Primary, Regex? Secondary) GetPriorityPatterns(ClashOpeningSymbolContext context) => context.ServiceKind switch
     {
         ClashOpeningServiceKind.Duct => (_ductPattern, null),

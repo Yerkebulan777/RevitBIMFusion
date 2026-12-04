@@ -50,13 +50,79 @@ public sealed class ClashOpeningSizingTests
     {
         var sized = new Box3D(-75, -75 + shiftY, 0, 75, 75 + shiftY, 300);
         var required = new Box3D(-50 - Math.Abs(driftX) / 2, requiredMinY, 0, 50 + Math.Abs(driftX) / 2, requiredMaxY, 300);
+        var drift = new ClashOpeningPipeDrift(driftX, driftY, cosTilt);
 
-        Assert.Equal(expected, ClashOpeningSizing.AllowsRound(sized, required, driftX, driftY, cosTilt));
+        Assert.Equal(expected, ClashOpeningSizing.AllowsRound(sized, required, drift));
     }
 
     [Fact]
     public void AllowsRoundRejectsANonSquareBox() =>
-        Assert.False(ClashOpeningSizing.AllowsRound(new Box3D(-75, -50, 0, 75, 50, 300), new Box3D(-50, -50, 0, 50, 50, 300), 0, 0, 1));
+        Assert.False(ClashOpeningSizing.AllowsRound(
+            new Box3D(-75, -50, 0, 75, 50, 300), new Box3D(-50, -50, 0, 50, 50, 300), new ClashOpeningPipeDrift(0, 0, 1)));
+
+    [Fact]
+    public void CircleCoversPipeHoldsTheSectionAcrossTheHost()
+    {
+        var required = new Box3D(-50, -50, 0, 50, 50, 200);
+        var straight = new ClashOpeningPipeDrift(0, 0, 1);
+        var sloped = new ClashOpeningPipeDrift(40, 0, 1);
+
+        // A straight pipe: the section half-size is 50, so the circle starts there.
+        Assert.True(ClashOpeningSizing.CircleCoversPipe(required, straight, new ClashOpeningCircle(0, 0, 50)));
+        Assert.False(ClashOpeningSizing.CircleCoversPipe(required, straight, new ClashOpeningCircle(0, 0, 49.9)));
+
+        // A sloped pipe: the axis drifts 40 across the host, the section narrows to 30 and its ends move out by 20.
+        Assert.True(ClashOpeningSizing.CircleCoversPipe(required, sloped, new ClashOpeningCircle(0, 0, 50)));
+        Assert.False(ClashOpeningSizing.CircleCoversPipe(required, sloped, new ClashOpeningCircle(0, 0, 49)));
+
+        // A circle off the pipe axis has to be larger by the offset.
+        Assert.True(ClashOpeningSizing.CircleCoversPipe(required, straight, new ClashOpeningCircle(20, 0, 70)));
+        Assert.False(ClashOpeningSizing.CircleCoversPipe(required, straight, new ClashOpeningCircle(20.1, 0, 70)));
+
+        // A pipe lying in the opening plane has no section a circle could hold.
+        Assert.False(ClashOpeningSizing.CircleCoversPipe(required, new ClashOpeningPipeDrift(0, 0, 0), new ClashOpeningCircle(0, 0, 500)));
+    }
+
+    [Fact]
+    public void CircleCoversRectangleJudgesByTheFarthestCorner()
+    {
+        var square = new Box3D(0, 0, 0, 10, 10, 10);
+
+        Assert.True(ClashOpeningSizing.CircleCoversRectangle(square, new ClashOpeningCircle(5, 5, 7.0710678)));
+        Assert.False(ClashOpeningSizing.CircleCoversRectangle(square, new ClashOpeningCircle(5, 5, 7)));
+
+        // Centred on a corner: the opposite corner is 13 away.
+        var offCentre = new Box3D(-3, -4, 0, 5, 12, 10);
+        Assert.True(ClashOpeningSizing.CircleCoversRectangle(offCentre, new ClashOpeningCircle(0, 0, 13)));
+        Assert.False(ClashOpeningSizing.CircleCoversRectangle(offCentre, new ClashOpeningCircle(0, 0, 12.9)));
+    }
+
+    [Fact]
+    public void RequiredCircleRadiusMeasuresFromTheKeptCentreOfARoundTask()
+    {
+        var required = new Box3D(-50, -50, 0, 50, 50, 200);
+        var centred = new ClashOpeningCircle(0, 0, 40);
+
+        // A lone straight pipe: the half-size of its section, and the offset of a circle off its axis.
+        Assert.Equal(50, ClashOpeningSizing.RequiredCircleRadius(required, new ClashOpeningPipeDrift(0, 0, 1), centred));
+        Assert.Equal(70, ClashOpeningSizing.RequiredCircleRadius(required, new ClashOpeningPipeDrift(0, 0, 1), new ClashOpeningCircle(20, 0, 40)));
+
+        // A sloped pipe: the drift of its ends makes up for the section it narrows.
+        Assert.Equal(50, ClashOpeningSizing.RequiredCircleRadius(required, new ClashOpeningPipeDrift(40, 0, 1), centred));
+
+        // Anything but a lone pipe needs the whole rectangle: its farthest corner from the centre.
+        Assert.Equal(Math.Sqrt(2 * 50 * 50), ClashOpeningSizing.RequiredCircleRadius(required, null, centred));
+        Assert.Equal(13, ClashOpeningSizing.RequiredCircleRadius(new Box3D(-3, -4, 0, 5, 12, 10), null, centred));
+    }
+
+    [Fact]
+    public void RoundUpStepsAndNeverReturnsLessThanOneStep()
+    {
+        Assert.Equal(50, ClashOpeningSizing.RoundUp(45, 50));
+        Assert.Equal(50, ClashOpeningSizing.RoundUp(50 - 1e-9, 50));
+        Assert.Equal(100, ClashOpeningSizing.RoundUp(50.1, 50));
+        Assert.Equal(50, ClashOpeningSizing.RoundUp(0, 50));
+    }
 
     [Fact]
     public void CoversAndMatchesBoxRespectTolerance()

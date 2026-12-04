@@ -63,6 +63,11 @@ internal sealed class ClashOpeningException : InvalidOperationException
     public ClashOpeningException(string message, Exception innerException) : base(message, innerException)
     {
     }
+
+    /// <summary>
+    /// What the log adds to the message: the measurements and state that explain the rejection. Never shown to the user.
+    /// </summary>
+    public string? Details { get; init; }
 }
 
 internal static class ClashOpeningGeometry

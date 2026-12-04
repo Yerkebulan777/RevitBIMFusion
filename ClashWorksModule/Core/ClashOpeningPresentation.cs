@@ -53,7 +53,7 @@ internal static class ClashOpeningPresentation
         {
             ClashOpeningActionKind.Update => string.Format(CultureInfo.InvariantCulture, "обновление ID {0}", info.ExistingId),
             ClashOpeningActionKind.Merge => string.Format(CultureInfo.InvariantCulture, "объединение с ID {0}", info.ExistingId),
-            ClashOpeningActionKind.AlreadyCurrent => string.Format(CultureInfo.InvariantCulture, "ID {0}", info.ExistingId),
+            ClashOpeningActionKind.AlreadyCurrent => string.Format(CultureInfo.InvariantCulture, "уже есть, ID {0}", info.ExistingId),
             _ => string.Format(CultureInfo.InvariantCulture, "зазор {0:0} мм", Math.Round(info.ClearanceMm)),
         };
 

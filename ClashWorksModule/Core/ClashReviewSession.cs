@@ -44,9 +44,29 @@ internal sealed class ClashReviewSession<TProject, TViewId>
     }
 
     public bool CanResolve(TProject project, TViewId activeView, ClashIssue issue) =>
-        issue.HasStatusCell && issue.Status != ClashStatus.Resolved
-        && _previews.TryGetValue(project, out Preview? preview)
-        && preview.ZoomSucceeded && ReferenceEquals(preview.LastIssue, issue) && IsActive(preview, activeView);
+        WhyNotResolvable(project, activeView, issue) is null;
+
+    /// <summary>Why the clash cannot be marked resolved on this view now; null when it can. The reason goes to the log.</summary>
+    public string? WhyNotResolvable(TProject project, TViewId activeView, ClashIssue issue)
+    {
+        if (!issue.HasStatusCell)
+        {
+            return "the report row has no status cell of its own";
+        }
+        if (issue.Status == ClashStatus.Resolved)
+        {
+            return "already resolved";
+        }
+        if (!_previews.TryGetValue(project, out Preview? preview) || !ReferenceEquals(preview.LastIssue, issue))
+        {
+            return "the clash was not zoomed to";
+        }
+        if (!preview.ZoomSucceeded)
+        {
+            return "the zoom to the clash failed";
+        }
+        return IsActive(preview, activeView) ? null : "the review view is not active";
+    }
 
     public bool TryResolve(TProject project, TViewId activeView, ClashIssue issue, Func<bool> save)
     {

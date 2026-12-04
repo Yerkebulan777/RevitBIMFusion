@@ -42,7 +42,7 @@ One project, `AutoDimensionModule.Tests` (xUnit, **`net8.0` only**, no `#if REVI
 ## Logs
 
 - Folder: `~/Documents/RevitBIMFusion/`; if the path is too long, `%TEMP%/RevitBIMFusion/`.
-- Startup: `RevitBIMFusion pid-{PID}.log`. Task: `Logs/{CommandText}/{RevitFileName} {CommandText} pid-{PID}.log`. AutoDIM: `Logs/DIM/`.
+- Startup: `RevitBIMFusion pid-{PID}.log`. Task: `Logs/{CommandText}/{RevitFileName} {CommandText} pid-{PID}.log`. AutoDIM: `Logs/DIM/`. ClashWorks: `Logs/CLASH/` (a dockable panel: the log stays open instead of a `Shutdown` per request).
 - The PID is stable per Revit instance. An earlier log is archived with its date; a taken name gets a ` (1)` suffix.
 - Documents logs older than 3 days are deleted at logging start; `%TEMP%` logs stay until cleaned.
 

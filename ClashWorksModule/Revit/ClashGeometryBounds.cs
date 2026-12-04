@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using ClashWorksModule.Core;
 using Nice3point.Revit.Extensions;
+using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
@@ -63,4 +64,9 @@ internal static class ClashGeometryBounds
         !double.IsNaN(point.X) && !double.IsInfinity(point.X)
         && !double.IsNaN(point.Y) && !double.IsInfinity(point.Y)
         && !double.IsNaN(point.Z) && !double.IsInfinity(point.Z);
+
+    /// <summary>The bounds on one line for logs, X min..max × Y min..max × Z min..max in whole millimetres.</summary>
+    public static string DescribeMm(Box3D? box) => box is { } b
+        ? FormattableString.Invariant($"{UnitManager.FootToWholeMm(b.MinX)}..{UnitManager.FootToWholeMm(b.MaxX)} × {UnitManager.FootToWholeMm(b.MinY)}..{UnitManager.FootToWholeMm(b.MaxY)} × {UnitManager.FootToWholeMm(b.MinZ)}..{UnitManager.FootToWholeMm(b.MaxZ)}")
+        : "none";
 }

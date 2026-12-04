@@ -24,11 +24,14 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     public static DockablePaneId PaneId { get; } = new(new Guid("644B6C35-1AD5-4E4D-A2B0-7053A43133F5"));
 
     private const string AutoSymbolLabel = "Авто";
+    // The tooltip of the opening button while it offers to change the model; set in the XAML.
+    private const string ResolvedInPlaceToolTip = "Задание или отверстие уже на месте: нажатие отметит коллизию решённой в отчёте.";
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewPane>();
     private readonly UIControlledApplication _application;
     private readonly ClashFocusHandler _focusHandler;
     private readonly ExternalEvent _focusEvent;
     private readonly Brush _captionBrush;
+    private readonly object _defaultOpeningToolTip;
     private ClashOpeningSettings _openingSettings;
     private ClashOpeningPreview? _currentOpeningPreview;
     private bool _updatingSettingsUi;
@@ -43,6 +46,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         InitializeComponent();
         _application = application;
         _captionBrush = OpeningSummary.Foreground;
+        _defaultOpeningToolTip = OpeningActionButton.ToolTip;
         _openingSettings = ClashOpeningSettings.Load();
         ApplySettingsToUi();
         _focusHandler = new ClashFocusHandler(HandleFocusUpdate, SearchLinks);
@@ -120,6 +124,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
+        // The module's own log, Documents\RevitBIMFusion\Logs\CLASH.
+        OpenLog(document);
         try
         {
             IReadOnlyList<ClashTest> tests = ClashReportReader.Read(dialog.FileName, _logger);
@@ -211,6 +217,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         bool editableDocument = _reportDocument is { IsValidObject: true, IsReadOnly: false } project && project.Equals(_activeDocument);
         ResolveButton.IsEnabled = _reportPath is not null && singleIssue is not null
             && _reportDocument is { } document && document.Equals(_activeDocument) && _focusHandler.CanResolve(document, singleIssue);
+        OpeningActionButton.ToolTip = _defaultOpeningToolTip;
 
         if (selected.Length > 1)
         {
@@ -232,7 +239,16 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             OpeningSummary.Text = preview.SummaryText;
             OpeningSummary.Visibility = System.Windows.Visibility.Visible;
             OpeningActionButton.Content = preview.ButtonLabel;
-            OpeningActionButton.IsEnabled = editableDocument && preview.CanExecute && singleIssue.Status != ClashStatus.Resolved;
+            // An existing task or opening needs nothing but the report entry, so its button waits until the clash can be marked resolved.
+            bool canExecute = preview.ResolveOnly
+                ? _reportDocument is { IsValidObject: true } report && _focusHandler.CanResolve(report, singleIssue)
+                : preview.CanExecute;
+            OpeningActionButton.IsEnabled = editableDocument && canExecute && singleIssue.Status != ClashStatus.Resolved;
+            if (preview.ResolveOnly)
+            {
+                // The caption is the same as right after a placement, where the button is off: the tooltip tells this press resolves.
+                OpeningActionButton.ToolTip = ResolvedInPlaceToolTip;
+            }
             RefreshSymbolChoices(preview);
             return;
         }
@@ -262,7 +278,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
-        RaiseViewRequest(new ClashOpeningExecuteRequest(document, selected, _openingSettings),
+        // The press means what the button showed: only the report entry while the task or opening is in place.
+        bool resolveOnly = selected.Length == 1
+            && _currentOpeningPreview is { ResolveOnly: true } preview && ReferenceEquals(preview.Issue, selected[0]);
+        RaiseViewRequest(new ClashOpeningExecuteRequest(document, selected, _openingSettings) { ResolveOnly = resolveOnly },
             "Revit занят. Повторите создание задания или отверстия.", allowSupersedePreview: true);
     }
 
@@ -575,6 +594,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
+        // A failed write into the report goes to the module's own log, even if another command took the shared logger since.
+        OpenLog(document);
         if (!_focusHandler.TryResolve(document, issue, () => TrySaveResolution(reportPath, test, issue)))
         {
             return;
@@ -602,6 +623,20 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             Issues.SelectedItem = nextIssue;
             Issues.ScrollIntoView(nextIssue);
+        }
+    }
+
+    // Unlike a command, which lets a logger that cannot open fail it, the panel goes on: its report import and resolution
+    // must survive that, so the failure is logged to whatever logger is left and shown nowhere else.
+    private static void OpenLog(Document document)
+    {
+        try
+        {
+            _ = ClashLog.Activate(document.Title);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _logger.LogError(ex, "Could not open the ClashWorks log for model {Model}", document.Title);
         }
     }
 

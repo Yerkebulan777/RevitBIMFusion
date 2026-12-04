@@ -21,7 +21,12 @@ internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewReq
 
 internal sealed record ClashOpeningPreviewRequest(Document Document, ClashIssue Issue, ClashOpeningSettings OpeningSettings) : ClashViewRequest(Document);
 
-internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyList<ClashIssue> Issues, ClashOpeningSettings OpeningSettings) : ClashViewRequest(Document);
+internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyList<ClashIssue> Issues, ClashOpeningSettings OpeningSettings)
+    : ClashViewRequest(Document)
+{
+    /// <summary>The button promised only the report entry, for a task or opening that was in place when it was pressed.</summary>
+    public bool ResolveOnly { get; init; }
+}
 
 internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? AutoResolveIssue = null);
 
@@ -41,7 +46,8 @@ internal sealed class ClashFocusHandler(
 
     private sealed record PreparedPreview(View3D View, ClashVisibilityResult Visibility, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview, ClashFocusMode Mode);
 
-    private sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings);
+    // The phase is the one of the view the clash is shown on: a task matched by geometry must belong to it.
+    private sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings, ElementId? PhaseId);
 
     private sealed record ProjectIdentity(string ModelName, string ModelPath, string? CentralPath);
 
@@ -156,6 +162,9 @@ internal sealed class ClashFocusHandler(
         string[] missingLinkNames = [];
         try
         {
+            // Every request logs to Documents\RevitBIMFusion\Logs\CLASH, reopened when another command took the shared logger.
+            _ = ClashLog.Activate(request.Document is { IsValidObject: true } loggedDocument ? loggedDocument.Title : "");
+
             UIDocument? uiDocument = ActiveDocumentHelper.GetActiveDocumentOrNull(application);
             if (uiDocument is not null && HasPendingRestore(uiDocument.Document))
             {
@@ -197,6 +206,9 @@ internal sealed class ClashFocusHandler(
         }
         catch (ClashOpeningException ex)
         {
+            // The panel shows the message; this is the only line written for the rejection, with what explains it.
+            string details = ex.Details is { } value ? $" ({value})" : "";
+            _logger.LogWarning(ex, "ClashWorks {RequestType} rejected: {Message}{Details}", request.GetType().Name, ex.Message, details);
             pendingUpdate = new ClashHandlerUpdate(ex.Message, null, false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -410,7 +422,7 @@ internal sealed class ClashFocusHandler(
         using var sectionBox = new BoundingBoxXYZ();
 
         ClashOpeningPreview? latestPreview = null;
-        var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings);
+        var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, PhaseId: null);
         string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveView.Id, issue,
             () => uiDocument.Selection.GetElementIds().ToArray(), Prepare, Show);
         return new ClashHandlerUpdate(statusMessage, latestPreview, true);
@@ -451,6 +463,8 @@ internal sealed class ClashFocusHandler(
                 ClashElementColorizer.Apply(document, target, collected.LocalElements);
                 return (target, ensuredVisibility);
             });
+            // The opening preview is computed before this view is activated: its phase comes from here, not from the view active meanwhile.
+            openingContext = openingContext with { PhaseId = ViewPhaseId(view) };
             return (view.Id, new PreparedPreview(view, visibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode));
         }
 
@@ -542,16 +556,19 @@ internal sealed class ClashFocusHandler(
         Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
+            _logger.LogInformation("Clash {Clash}: opening preview skipped, the document is read-only or a family", request.Issue.Name);
             return null;
         }
 
         using var collected = new CollectedClashElements();
-        if (TryResolveIssuePair(document, request.Issue, collected, out _) is not { } pair)
+        if (TryResolveIssuePair(document, request.Issue, collected, out string pairError) is not { } pair)
         {
+            _logger.LogWarning("Clash {Clash}: opening preview dropped: {Reason}", request.Issue.Name, pairError);
             return new ClashHandlerUpdate(null, null, true);
         }
 
-        var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings);
+        // The solids the pair search resolved are measured afresh; the phase is the one of the view the clash is shown on.
+        var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings, ReviewPhaseId(document));
         ClashOpeningPreview? preview = ClashOpeningTask.TryBuildPreview(previewRequest);
         if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document)
             && _lastFocusedViewId is { } viewId && ReferenceEquals(_lastFocusedIssue, request.Issue))
@@ -591,7 +608,9 @@ internal sealed class ClashFocusHandler(
         }
 
         ClashIssue? singleIssue = request.Issues.Count == 1 ? request.Issues[0] : null;
-        ClashOpeningExecutionResult result = ClashOpeningTask.Execute(uiDocument, resolvedPairs, request.OpeningSettings, singleIssue);
+        string clash = singleIssue is { } only ? only.Name : $"{request.Issues.Count} clashes";
+        var planRequest = new OpeningPlanRequest(document, resolvedPairs, request.OpeningSettings, clash, ReviewPhaseId(document));
+        ClashOpeningExecutionResult result = ClashOpeningTask.Execute(uiDocument, planRequest, singleIssue, request.ResolveOnly);
         if (result.Succeeded
             && _lastFocusedDocument is not null && _lastFocusedDocument.Equals(document)
             && _lastFocusedViewId is { } viewId)
@@ -607,12 +626,39 @@ internal sealed class ClashFocusHandler(
             uiDocument.RefreshActiveView();
         }
 
-        ClashIssue? autoResolve = result.Succeeded && request.OpeningSettings.AutoResolveAfterCreate
-            && singleIssue is not null && CanResolve(document, singleIssue)
-            ? singleIssue
-            : null;
+        // A task or opening that was already in place is resolved by the press itself; after a placement the setting decides.
+        ClashIssue? autoResolve = null;
+        bool resolveRequested = result.ResolveNow || request.OpeningSettings.AutoResolveAfterCreate;
+        if (result.Succeeded && resolveRequested && singleIssue is not null && CanResolve(document, singleIssue))
+        {
+            autoResolve = singleIssue;
+        }
+        if (result.ResolveNow && singleIssue is not null && autoResolve is null)
+        {
+            _logger.LogWarning(
+                "Clash {Clash}: the task or opening is already in place, but the clash cannot be marked resolved: {Reason}",
+                singleIssue.Name, _review.WhyNotResolvable(document, document.ActiveView?.Id ?? ElementId.InvalidElementId, singleIssue));
+        }
         return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, autoResolve);
     }
+
+    // The phase of the view the clash is shown on; tasks matched by geometry must belong to it. While the plan is built the
+    // active view can be another one (the preview is computed before the review view opens), so the review view is asked first.
+    private ElementId? ReviewPhaseId(Document document)
+    {
+        View view = document.ActiveView;
+        if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document) && _lastFocusedViewId is { } focused)
+        {
+            view = focused.ToElement<View>(document) ?? view;
+        }
+        return ViewPhaseId(view);
+    }
+
+    // The phase a view shows; null when it has none and so shows them all.
+    private static ElementId? ViewPhaseId(View? view) =>
+        view?.get_Parameter(BuiltInParameter.VIEW_PHASE)?.AsElementId() is { } phaseId && phaseId != ElementId.InvalidElementId
+            ? phaseId
+            : null;
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)
     {
@@ -889,12 +935,14 @@ internal sealed class ClashFocusHandler(
                         input.LocalElements[0], localSolids, localHasMeshes,
                         input.LinkedElements[0].Element, linkedSolids, linkedMeshes.Count > 0,
                         hasIntersection);
+                    // The solids the zoom extracted are reused, together with the phase of the review view.
                     var previewRequest = new OpeningPreviewRequest(
                         input.OpeningContext.Document,
                         input.OpeningContext.Issue,
                         new ClashOpeningElement(input.LocalElements[0]),
                         new ClashOpeningElement(input.LinkedElements[0].Element, input.LinkedElements[0].Instance, input.LinkedElements[0].Transform),
                         input.OpeningContext.Settings,
+                        input.OpeningContext.PhaseId,
                         preExtracted);
                     openingPreview = ClashOpeningTask.TryBuildPreview(previewRequest);
                 }
@@ -938,6 +986,7 @@ internal sealed class ClashFocusHandler(
                             new ClashOpeningElement(input.LocalElements[0]),
                             new ClashOpeningElement(input.LocalElements[1]),
                             input.OpeningContext.Settings,
+                            input.OpeningContext.PhaseId,
                             preExtracted);
                         openingPreview = ClashOpeningTask.TryBuildPreview(previewRequest);
                     }
@@ -1002,11 +1051,8 @@ internal sealed class ClashFocusHandler(
         bool wholeElement = focus == first.Expand(UnitManager.MmToFoot(ClashZoneMarginMm));
         _logger.Log(wholeElement ? LogLevel.Warning : LogLevel.Information,
             "Clash {Clash} zone{Fallback} (mm, X × Y × Z): solidIntersection={Intersection}, first={First}, second={Second}, focus={Focus}",
-            clash, wholeElement ? " fell back to the whole first element" : "", Mm(intersection), Mm(first), Mm(second), Mm(focus));
-
-        static string Mm(Box3D? box) => box is { } b
-            ? FormattableString.Invariant($"{UnitManager.FootToWholeMm(b.MinX)}..{UnitManager.FootToWholeMm(b.MaxX)} × {UnitManager.FootToWholeMm(b.MinY)}..{UnitManager.FootToWholeMm(b.MaxY)} × {UnitManager.FootToWholeMm(b.MinZ)}..{UnitManager.FootToWholeMm(b.MaxZ)}")
-            : "none";
+            clash, wholeElement ? " fell back to the whole first element" : "",
+            ClashGeometryBounds.DescribeMm(intersection), ClashGeometryBounds.DescribeMm(first), ClashGeometryBounds.DescribeMm(second), ClashGeometryBounds.DescribeMm(focus));
     }
 
     // The view's own collector leaves out what Revit will not draw there: hidden elements, categories, filters, phases.

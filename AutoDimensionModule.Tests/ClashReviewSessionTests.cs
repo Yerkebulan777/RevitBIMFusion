@@ -50,6 +50,25 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
+    public void WhyNotResolvableNamesTheFirstBlockedCondition()
+    {
+        ClashIssue issue = CreateIssue("Clash 1");
+        Assert.Equal("the clash was not zoomed to", _session.WhyNotResolvable(Project, Preview, issue));
+
+        Focus(issue, Original);
+        Assert.Equal("the review view is not active", _session.WhyNotResolvable(Project, Original, issue));
+        Assert.Null(_session.WhyNotResolvable(Project, Preview, issue));
+        Assert.Equal("already resolved", _session.WhyNotResolvable(Project, Preview, issue with { ReportStatus = ClashStatus.Resolved }));
+        Assert.Equal("the report row has no status cell of its own", _session.WhyNotResolvable(Project, Preview, issue with { RowFingerprint = null }));
+
+        // The failed zoom leaves no row shown: the earlier one is invalidated with it.
+        ClashIssue failed = CreateIssue("Clash 2");
+        Focus(failed, Preview, zoomed: false);
+        Assert.Equal("the zoom to the clash failed", _session.WhyNotResolvable(Project, Preview, issue));
+        Assert.Equal("the clash was not zoomed to", _session.WhyNotResolvable(Project, Preview, failed));
+    }
+
+    [Fact]
     public void ResolutionWaitsForTheWriteAndRestoresTheOriginalSelection()
     {
         ClashIssue issue = CreateIssue("Clash 1");
