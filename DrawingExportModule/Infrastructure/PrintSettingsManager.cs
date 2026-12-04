@@ -22,13 +22,21 @@ public static class PrintSettingsManager
         string colorTag = isColorEnabled ? "Color" : "Gray";
         string settingName = $"{ExportSettingPrefix}{paperSize.PaperName}-{orientation}-{colorTag}";
 
-        ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
+        PrintSetting SaveAndSelect()
+        {
+            ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled);
+            SaveAs(doc, printManager, settingName);
+            PrintSetting saved = FindPrintSetting(doc, settingName)
+                ?? throw new InvalidOperationException($"Saved print setting {settingName} was not found");
+            printManager.PrintSetup.CurrentPrintSetting = saved;
+            return saved;
+        }
 
-        SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, () => ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled));
+        PrintSetting setting = SaveAndSelect();
+        ApplyWithInvariant(doc, printManager, expectedPrinterName, () => setting = SaveAndSelect());
 
         _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", settingName, revitPaperSize.Name, printManager.PrinterName);
-        return printManager.PrintSetup.CurrentPrintSetting as PrintSetting
-            ?? throw new InvalidOperationException($"Named print setting {settingName} was not selected");
+        return setting;
     }
 
     public static void SelectPrintSetting(Document doc, PrintSetting setting, string printerName)
@@ -70,32 +78,17 @@ public static class PrintSettingsManager
     }
 
 
-    private static void SaveAsNamedPrintSetting(Document doc, PrintManager printManager, string settingName, string expectedPrinterName, Action configureInSession)
+    private static PrintSetting? FindPrintSetting(Document doc, string settingName)
     {
-        SaveAs(doc, printManager, settingName);
-
-        ApplyWithInvariant(doc, printManager, expectedPrinterName, () =>
-        {
-            configureInSession();
-            SaveAs(doc, printManager, settingName);
-        });
+        using FilteredElementCollector collector = new(doc);
+        return collector.OfClass(typeof(PrintSetting)).Cast<PrintSetting>()
+            .FirstOrDefault(setting => string.Equals(setting.Name, settingName, StringComparison.Ordinal));
     }
 
 
     private static void SaveAs(Document doc, PrintManager printManager, string settingName)
     {
-        PrintSetting? existing = null;
-        using (FilteredElementCollector collector = new(doc))
-        {
-            foreach (Element element in collector.OfClass(typeof(PrintSetting)))
-            {
-                if (element is PrintSetting candidate && string.Equals(candidate.Name, settingName, StringComparison.Ordinal))
-                {
-                    existing = candidate;
-                    break;
-                }
-            }
-        }
+        PrintSetting? existing = FindPrintSetting(doc, settingName);
 
         if (!TransactionHelper.CreateTransaction(doc, "RBF print setting", () =>
         {
@@ -104,7 +97,10 @@ public static class PrintSettingsManager
                 _ = doc.Delete(existing.Id);
             }
 
-            _ = printManager.PrintSetup.SaveAs(settingName);
+            if (!printManager.PrintSetup.SaveAs(settingName))
+            {
+                throw new InvalidOperationException($"Could not save print setting {settingName}");
+            }
         }))
         {
             throw new InvalidOperationException("RBF print setting transaction did not complete");
@@ -290,7 +286,10 @@ public sealed class PrintManagerState
             }
 
             printManager.PrintRange = _printRange;
-            printManager.PrintToFile = _printToFile;
+            if (_printToFile || printManager.IsVirtual == VirtualPrinterType.None)
+            {
+                printManager.PrintToFile = _printToFile;
+            }
             printManager.PrintToFileName = _printToFileName;
 
             _ = TransactionHelper.CreateTransaction(doc, "Restore print settings", printManager.Apply, logger);
