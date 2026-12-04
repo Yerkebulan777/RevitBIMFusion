@@ -25,7 +25,7 @@
     <!-- PDF: iTextSharp 5.5.13.4, не 5.5.13.5. 5.5.13.5 ссылается на itext.commons, которого нет в nuspec: в Revit это
          AssemblyResolve при каждом PdfCopy, и чужой обработчик (FamilyManager) роняет слияние BadImageFormatException. -->
     <PackageVersion Include="iTextSharp" Version="5.5.13.4" />
-    <!-- iTextSharp 5.5.13.4 просит >= 2.4.0; держим прежнюю 2.6.2. -->
+    <!-- iTextSharp 5.5.13.4 просит >= 2.4.0; держим прежнюю 2.6.2. Только 2.x: itextsharp ссылается на AssemblyVersion 2.0.0.0. -->
     <PackageVersion Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <!-- M2.6 follow-up: System.Drawing.Printing (PrinterSettings/PaperSize/KnownPaperSize).
              On net47/net48 — built into .NET Framework (no NuGet needed).

@@ -16,9 +16,7 @@
 
     <ItemGroup>
         <!-- M2.6: PDF printer migration -->
-        <PackageReference Include="iTextSharp">
-            <!-- Подавляем NU1701: iTextSharp 5.5.13.4 - legacy .NET Framework пакет, но работает на .NET 8 -->
-        </PackageReference>
+        <PackageReference Include="iTextSharp" />
     </ItemGroup>
 
     <ItemGroup>
