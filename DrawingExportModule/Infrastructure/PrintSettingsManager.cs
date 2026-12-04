@@ -14,7 +14,7 @@ public static class PrintSettingsManager
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(PrintSettingsManager));
 
-    public static void SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName, bool isColorEnabled)
+    public static PrintSetting SetupPrintSetting(Document doc, PageOrientationType orientation, SysPaperSize paperSize, string expectedPrinterName, bool isColorEnabled)
     {
         PrintManager printManager = doc.PrintManager;
 
@@ -27,6 +27,17 @@ public static class PrintSettingsManager
         SaveAsNamedPrintSetting(doc, printManager, settingName, expectedPrinterName, () => ConfigureInSession(printManager, revitPaperSize, orientation, isColorEnabled));
 
         _logger.LogDebug("Print setting: {Format}, {Paper}, {Printer}", settingName, revitPaperSize.Name, printManager.PrinterName);
+        return printManager.PrintSetup.CurrentPrintSetting as PrintSetting
+            ?? throw new InvalidOperationException($"Named print setting {settingName} was not selected");
+    }
+
+    public static void SelectPrintSetting(Document doc, PrintSetting setting, string printerName)
+    {
+        PrintManager manager = doc.PrintManager;
+        void Select() => manager.PrintSetup.CurrentPrintSetting = setting;
+
+        Select();
+        ApplyWithInvariant(doc, manager, printerName, Select);
     }
 
 
@@ -119,7 +130,10 @@ public static class PrintSettingsManager
 
     private static void ApplyWithInvariant(Document doc, PrintManager printManager, string expectedPrinterName, Action reapplySettings)
     {
-        _ = TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply);
+        if (!TransactionHelper.CreateTransaction(doc, "Apply print settings", printManager.Apply))
+        {
+            throw new InvalidOperationException("Applying print settings failed");
+        }
 
         if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
         {
@@ -132,7 +146,10 @@ public static class PrintSettingsManager
 
             reapplySettings();
 
-            _ = TransactionHelper.CreateTransaction(doc, "Apply print settings after driver switch", printManager.Apply);
+            if (!TransactionHelper.CreateTransaction(doc, "Apply print settings after driver switch", printManager.Apply))
+            {
+                throw new InvalidOperationException("Applying print settings after driver switch failed");
+            }
 
             if (!printManager.PrinterName.Equals(expectedPrinterName, StringComparison.OrdinalIgnoreCase))
             {

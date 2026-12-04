@@ -144,30 +144,36 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return $"Format {group.Format.Name}: paper size unavailable.";
         }
 
-        PrintSettingsManager.SetupPrintSetting(batch.UiDoc.Document, group.Orientation, paperSize!, batch.PrinterName, batch.IsColorEnabled);
+        Document doc = batch.UiDoc.Document;
+        PrintSetting baseSetting = PrintSettingsManager.SetupPrintSetting(doc, group.Orientation, paperSize!, batch.PrinterName, batch.IsColorEnabled);
+        PrintSetting? overlaySetting = null;
 
-        Dictionary<ElementId, (double U, double V)>? baseOrigins = batch.IsColorEnabled ? null : new(group.Sheets.Count);
-        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet => TryPrintSingleSheet(sheet, batch, baseOrigins));
-        if (result.Error is not null)
+        void SelectOverlay()
         {
-            return $"Format {group.Format.Name}: 1 error(s): {result.Error}";
-        }
-
-        if (baseOrigins is not null)
-        {
-            PrintSettingsManager.SetupPrintSetting(batch.UiDoc.Document, group.Orientation, paperSize!, batch.PrinterName, isColorEnabled: true);
-
-            SheetExportBatchResult overlayResult = service.ExportSheets(group.Sheets, sheet => TryPrintTitleBlockOverlay(sheet, batch, baseOrigins));
-            if (overlayResult.Error is not null)
+            if (overlaySetting is null)
             {
-                return $"Format {group.Format.Name} (title block): 1 error(s): {overlayResult.Error}";
+                overlaySetting = PrintSettingsManager.SetupPrintSetting(doc, group.Orientation, paperSize!, batch.PrinterName, isColorEnabled: true);
+            }
+            else
+            {
+                PrintSettingsManager.SelectPrintSetting(doc, overlaySetting, batch.PrinterName);
             }
         }
 
-        return null;
+        SheetExportBatchResult result = service.ExportSheets(group.Sheets, sheet =>
+        {
+            if (overlaySetting is not null)
+            {
+                PrintSettingsManager.SelectPrintSetting(doc, baseSetting, batch.PrinterName);
+            }
+
+            return TryPrintSingleSheet(sheet, batch, batch.IsColorEnabled ? null : SelectOverlay);
+        });
+
+        return result.Error is null ? null : $"Format {group.Format.Name}: {result.Error}";
     }
 
-    private bool TryPrintSingleSheet(SheetModel sheet, PdfPrintBatch batch, Dictionary<ElementId, (double U, double V)>? baseOrigins)
+    private bool TryPrintSingleSheet(SheetModel sheet, PdfPrintBatch batch, Action? selectOverlay)
     {
         Document doc = batch.UiDoc.Document;
 
@@ -187,35 +193,21 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             return false;
         }
 
-        batch.Printed[sheet.ElementId] = PdfSheetContents.Collect(viewSheet, tempFile, outcome.HiddenIds);
-        if (baseOrigins is not null && outcome.Origin is { } origin)
+        PdfAlbumSheet baseSheet = PdfSheetContents.Collect(viewSheet, tempFile, outcome.HiddenIds);
+        if (selectOverlay is null)
         {
-            baseOrigins[sheet.ElementId] = origin;
+            batch.Printed[sheet.ElementId] = baseSheet;
+            return true;
         }
 
-        return true;
+        selectOverlay();
+        string overlayFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}-tb.pdf");
+        return TryPrintTitleBlockOverlay(viewSheet, baseSheet, outcome.Origin, overlayFile, batch);
     }
 
-    private bool TryPrintTitleBlockOverlay(SheetModel sheet, PdfPrintBatch batch, Dictionary<ElementId, (double U, double V)> baseOrigins)
+    private bool TryPrintTitleBlockOverlay(ViewSheet sheet, PdfAlbumSheet baseSheet, (double U, double V)? origin, string overlayFile, PdfPrintBatch batch)
     {
-        Document doc = batch.UiDoc.Document;
-
-        if (doc.GetElement(sheet.ElementId) is not ViewSheet viewSheet)
-        {
-            logger.LogWarning("Sheet {SheetNumber}: not found", sheet.SheetNumber);
-            return false;
-        }
-
-        if (!batch.Printed.TryGetValue(sheet.ElementId, out PdfAlbumSheet? baseSheet))
-        {
-            logger.LogWarning("Sheet {SheetNumber}: base pass missing before title block overlay", sheet.SheetNumber);
-            return false;
-        }
-
-        long sheetId = ElementIdHelper.GetRaw(sheet.ElementId);
-        string overlayFile = Path.Combine(batch.TempDir, $"sheet-{sheetId}-tb.pdf");
-
-        SheetPrintOutcome outcome = SheetPrintHelper.PrintTitleBlockToFile(batch.UiDoc, viewSheet, overlayFile, logger);
+        SheetPrintOutcome outcome = SheetPrintHelper.PrintPreparedTitleBlockToFile(sheet, overlayFile, logger);
         if (!outcome.Success || !FileValidator.VerifyFileWithRetry(overlayFile, logger))
         {
             return false;
@@ -223,7 +215,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
 
         double offsetXPt = 0;
         double offsetYPt = 0;
-        if (outcome.Origin is { } overlayOrigin && baseOrigins.TryGetValue(sheet.ElementId, out (double U, double V) baseOrigin))
+        if (outcome.Origin is { } overlayOrigin && origin is { } baseOrigin)
         {
             offsetXPt = (overlayOrigin.U - baseOrigin.U) * PointsPerFoot;
             offsetYPt = (overlayOrigin.V - baseOrigin.V) * PointsPerFoot;
@@ -233,7 +225,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
             }
         }
 
-        batch.Printed[sheet.ElementId] = baseSheet with
+        batch.Printed[sheet.Id] = baseSheet with
         {
             OverlayPath = overlayFile,
             OverlayOffsetXPt = offsetXPt,

@@ -41,8 +41,12 @@ public static class SheetPrintHelper
             return new SheetPrintOutcome(false, []);
         }
 
-        return SubmitPreparedPrint(uidoc.Document, sheet, outputPath, [], titleBlocksOnly: true, logger);
+        return PrintPreparedTitleBlockToFile(sheet, outputPath, logger);
     }
+
+    /// <summary>Prints the title blocks immediately after the base pass on the same active sheet.</summary>
+    public static SheetPrintOutcome PrintPreparedTitleBlockToFile(ViewSheet sheet, string outputPath, ILogger? logger = null) =>
+        SubmitPreparedPrint(sheet.Document, sheet, outputPath, [], titleBlocksOnly: true, logger);
 
     private static SheetPrintOutcome SubmitPreparedPrint(
         Document doc, ViewSheet sheet, string outputPath, IReadOnlyList<ElementId> hiddenIds, bool titleBlocksOnly, ILogger? logger)
