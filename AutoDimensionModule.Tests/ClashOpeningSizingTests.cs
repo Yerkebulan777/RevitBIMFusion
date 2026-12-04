@@ -88,13 +88,13 @@ public sealed class ClashOpeningSizingTests
     {
         var square = new Box3D(0, 0, 0, 10, 10, 10);
 
-        Assert.True(ClashOpeningSizing.CircleCoversRectangle(square, new ClashOpeningCircle(5, 5, 7.0710678)));
-        Assert.False(ClashOpeningSizing.CircleCoversRectangle(square, new ClashOpeningCircle(5, 5, 7)));
+        Assert.True(ClashOpeningSizing.CircleCoversRequired(square, drift: null, new ClashOpeningCircle(5, 5, 7.0710678)));
+        Assert.False(ClashOpeningSizing.CircleCoversRequired(square, drift: null, new ClashOpeningCircle(5, 5, 7)));
 
         // Centred on a corner: the opposite corner is 13 away.
         var offCentre = new Box3D(-3, -4, 0, 5, 12, 10);
-        Assert.True(ClashOpeningSizing.CircleCoversRectangle(offCentre, new ClashOpeningCircle(0, 0, 13)));
-        Assert.False(ClashOpeningSizing.CircleCoversRectangle(offCentre, new ClashOpeningCircle(0, 0, 12.9)));
+        Assert.True(ClashOpeningSizing.CircleCoversRequired(offCentre, drift: null, new ClashOpeningCircle(0, 0, 13)));
+        Assert.False(ClashOpeningSizing.CircleCoversRequired(offCentre, drift: null, new ClashOpeningCircle(0, 0, 12.9)));
     }
 
     [Fact]

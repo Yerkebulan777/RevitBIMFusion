@@ -15,7 +15,7 @@
 
 - **EXPORT** — активный документ → `ExportCoordinator` (без XML); итог — `ResultFileMapper` / `TaskDialog`.
 - **AUTODIM** — pulldown: **Run** (Floor Plan, Architectural, Project North), **Settings** (`AutoDimensionSettingsHandler`), **Copy to Floors** (`AutoDimensionCopyHandler`: выбор этажей → preflight → строгое создание новыми привязками). Для агента — Worker-команда AUTODIM и [run-autodim](../.agents/skills/run-autodim/SKILL.md) ([`AutoDimensionModule`](../AutoDimensionModule/AGENTS.md)).
-- **COPY ID** — класс и Id элементов → буфер ([`ElementInfoModule`](../ElementInfoModule/AGENTS.md)).
+- **COPY ID** — класс и Id элементов → буфер ([`ElementInfo`](../Docs/ElementInfo.md)).
 - **ClashWorks** открывает панель проверки коллизий из HTML-отчётов Navisworks. Хост регистрирует панель при интерактивном запуске и освобождает её `ExternalEvent` при завершении ([`ClashWorksModule`](../ClashWorksModule/AGENTS.md)).
 
 Новый модуль — [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля): `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.

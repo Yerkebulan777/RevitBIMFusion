@@ -426,59 +426,31 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
         for (int offset = 0; offset < triangles.Count; offset += MaxTrianglesPerChunk)
         {
             int count = Math.Min(MaxTrianglesPerChunk, triangles.Count - offset);
-            int vertexCount = count * 3;
-            int indexCount = count * 3;
-            int vertexBufferSize = vertexCount * vertexFloatSize;
-            int indexBufferSize = count * indexShortSize;
-
-            var vertexBuffer = new VertexBuffer(vertexBufferSize);
-            var indexBuffer = new IndexBuffer(indexBufferSize);
-            try
-            {
-                vertexBuffer.Map(vertexBufferSize);
-                try
+            UploadChunk(_triangleChunks, count, 3, vertexFloatSize, indexShortSize,
+                vertexBuffer =>
                 {
-                    using VertexStreamPositionNormalColored vStream = vertexBuffer.GetVertexStreamPositionNormalColored();
+                    using VertexStreamPositionNormalColored stream = vertexBuffer.GetVertexStreamPositionNormalColored();
                     for (int i = 0; i < count; i++)
                     {
                         OverlayTriangle tri = triangles[offset + i];
                         using var v0 = new VertexPositionNormalColored(tri.A, tri.Normal, redColor);
                         using var v1 = new VertexPositionNormalColored(tri.B, tri.Normal, redColor);
                         using var v2 = new VertexPositionNormalColored(tri.C, tri.Normal, redColor);
-                        vStream.AddVertex(v0);
-                        vStream.AddVertex(v1);
-                        vStream.AddVertex(v2);
+                        stream.AddVertex(v0);
+                        stream.AddVertex(v1);
+                        stream.AddVertex(v2);
                     }
-                }
-                finally
+                },
+                indexBuffer =>
                 {
-                    vertexBuffer.Unmap();
-                }
-
-                indexBuffer.Map(indexBufferSize);
-                try
-                {
-                    using IndexStreamTriangle iStream = indexBuffer.GetIndexStreamTriangle();
+                    using IndexStreamTriangle stream = indexBuffer.GetIndexStreamTriangle();
                     for (int i = 0; i < count; i++)
                     {
                         int baseIndex = i * 3;
                         using var index = new IndexTriangle(baseIndex, baseIndex + 1, baseIndex + 2);
-                        iStream.AddTriangle(index);
+                        stream.AddTriangle(index);
                     }
-                }
-                finally
-                {
-                    indexBuffer.Unmap();
-                }
-
-                _triangleChunks.Add(new GpuChunk(vertexBuffer, vertexCount, indexBuffer, indexCount, count));
-            }
-            catch
-            {
-                vertexBuffer.Dispose();
-                indexBuffer.Dispose();
-                throw;
-            }
+                });
         }
     }
 
@@ -494,19 +466,10 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
         for (int offset = 0; offset < segments.Count; offset += MaxSegmentsPerChunk)
         {
             int count = Math.Min(MaxSegmentsPerChunk, segments.Count - offset);
-            int vertexCount = count * 2;
-            int indexCount = count * 2;
-            int vertexBufferSize = vertexCount * vertexFloatSize;
-            int indexBufferSize = count * indexShortSize;
-
-            var vertexBuffer = new VertexBuffer(vertexBufferSize);
-            var indexBuffer = new IndexBuffer(indexBufferSize);
-            try
-            {
-                vertexBuffer.Map(vertexBufferSize);
-                try
+            UploadChunk(_lineChunks, count, 2, vertexFloatSize, indexShortSize,
+                vertexBuffer =>
                 {
-                    using VertexStreamPositionColored vStream = vertexBuffer.GetVertexStreamPositionColored();
+                    using VertexStreamPositionColored stream = vertexBuffer.GetVertexStreamPositionColored();
                     for (int i = 0; i < count; i++)
                     {
                         OverlaySegment seg = segments[offset + i];
@@ -518,39 +481,67 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
                         };
                         using var vStart = new VertexPositionColored(seg.Start, color);
                         using var vEnd = new VertexPositionColored(seg.End, color);
-                        vStream.AddVertex(vStart);
-                        vStream.AddVertex(vEnd);
+                        stream.AddVertex(vStart);
+                        stream.AddVertex(vEnd);
                     }
-                }
-                finally
+                },
+                indexBuffer =>
                 {
-                    vertexBuffer.Unmap();
-                }
-
-                indexBuffer.Map(indexBufferSize);
-                try
-                {
-                    using IndexStreamLine iStream = indexBuffer.GetIndexStreamLine();
+                    using IndexStreamLine stream = indexBuffer.GetIndexStreamLine();
                     for (int i = 0; i < count; i++)
                     {
                         int baseIndex = i * 2;
                         using var index = new IndexLine(baseIndex, baseIndex + 1);
-                        iStream.AddLine(index);
+                        stream.AddLine(index);
                     }
-                }
-                finally
-                {
-                    indexBuffer.Unmap();
-                }
+                });
+        }
+    }
 
-                _lineChunks.Add(new GpuChunk(vertexBuffer, vertexCount, indexBuffer, indexCount, count));
-            }
-            catch
+    private static void UploadChunk(
+        List<GpuChunk> chunks,
+        int primitiveCount,
+        int verticesPerPrimitive,
+        int vertexFloatSize,
+        int indexShortSize,
+        Action<VertexBuffer> writeVertices,
+        Action<IndexBuffer> writeIndices)
+    {
+        int vertexCount = primitiveCount * verticesPerPrimitive;
+        int vertexBufferSize = vertexCount * vertexFloatSize;
+        int indexBufferSize = primitiveCount * indexShortSize;
+        var vertexBuffer = new VertexBuffer(vertexBufferSize);
+        IndexBuffer? indexBuffer = null;
+        try
+        {
+            indexBuffer = new IndexBuffer(indexBufferSize);
+            vertexBuffer.Map(vertexBufferSize);
+            try
             {
-                vertexBuffer.Dispose();
-                indexBuffer.Dispose();
-                throw;
+                writeVertices(vertexBuffer);
             }
+            finally
+            {
+                vertexBuffer.Unmap();
+            }
+
+            indexBuffer.Map(indexBufferSize);
+            try
+            {
+                writeIndices(indexBuffer);
+            }
+            finally
+            {
+                indexBuffer.Unmap();
+            }
+
+            chunks.Add(new GpuChunk(vertexBuffer, vertexCount, indexBuffer, vertexCount, primitiveCount));
+        }
+        catch
+        {
+            vertexBuffer.Dispose();
+            indexBuffer?.Dispose();
+            throw;
         }
     }
 

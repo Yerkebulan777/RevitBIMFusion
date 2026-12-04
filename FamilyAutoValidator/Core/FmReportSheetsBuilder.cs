@@ -1,8 +1,6 @@
-using System.IO;
-
 namespace FamilyAutoValidator.Core;
 
-/// <summary>Строки листов Excel-отчёта (порт ExportLastReport) плюс лист «Сводка» и листы пакетного отчёта.</summary>
+/// <summary>Строки листов Excel-отчёта (порт ExportLastReport) и лист «Сводка».</summary>
 public static class FmReportSheetsBuilder
 {
     private const string FamilySheetName = "Семейства и системные типоразме"; // как у кнопки «Скачать отчет» плагина (лимит Excel 31 символ)
@@ -64,56 +62,6 @@ public static class FmReportSheetsBuilder
             new XlsxSheet(FamilySheetName, sheet1, 45),
             new XlsxSheet(IgnoredSheetName, ignoredSheet, 60),
             new XlsxSheet("Сводка", BuildSummaryRows(report.ModelTitle, report.Project, report.PackageNumber, report.CheckTime, summary), 45),
-        ];
-    }
-
-    /// <summary>Листы пакетного отчёта: строка на модель и суммы причин по всем моделям.</summary>
-    public static List<XlsxSheet> BuildBatchReport(IReadOnlyList<FmModelValidationResult> models)
-    {
-        var sheet = new List<IReadOnlyList<XlsxCell>>
-        {
-            Header("Модель", "Шифр", "Процент валидации %", "Семейств", "Ошибок семейств", "Системных типов", "Ошибок системных типов", "Статус"),
-        };
-        var causes = new Dictionary<string, (int Families, int TypeSizes)>(StringComparer.OrdinalIgnoreCase);
-        foreach (FmModelValidationResult model in models)
-        {
-            string status = model.Success ? "Готово" : model.Error ?? "Ошибка";
-            FmValidationSummary? summary = model.Summary;
-            sheet.Add(
-            [
-                new XlsxCell(Path.GetFileName(model.FileName)),
-                new XlsxCell(model.Code),
-                new XlsxCell(summary?.Percent),
-                new XlsxCell(summary?.FamilyCount),
-                new XlsxCell(summary?.FamilyErrorCount),
-                new XlsxCell(summary?.TypeSizeCount),
-                new XlsxCell(summary?.TypeSizeErrorCount),
-                new XlsxCell(status, model.Success ? 3 : 2),
-            ]);
-            if (summary is null)
-            {
-                continue;
-            }
-
-            foreach (FmCauseCount cause in summary.Causes)
-            {
-                (int Families, int TypeSizes) count = causes.TryGetValue(cause.Reason, out var existing) ? existing : (0, 0);
-                causes[cause.Reason] = (count.Families + cause.FamilyCount, count.TypeSizes + cause.TypeSizeCount);
-            }
-        }
-
-        var causesSheet = new List<IReadOnlyList<XlsxCell>>
-        {
-            Header("Причина", "Семейств", "Типоразмеров"),
-        };
-        causesSheet.AddRange(causes
-            .Select(pair => new[] { new XlsxCell(pair.Key), new XlsxCell(pair.Value.Families), new XlsxCell(pair.Value.TypeSizes) })
-            .OrderByDescending(row => (row[1].Value as int? ?? 0) + (row[2].Value as int? ?? 0)));
-
-        return
-        [
-            new XlsxSheet("Модели", sheet, 45),
-            new XlsxSheet("Причины", causesSheet, 60),
         ];
     }
 

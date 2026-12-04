@@ -3,7 +3,7 @@ using CommonUtils.Helpers;
 
 namespace FamilyAutoValidator.Core;
 
-/// <summary>Имена файлов отчётов: отчёт модели рядом с файлом, сводные файлы в корне папки.</summary>
+/// <summary>Имена отчётов проверки семейств.</summary>
 public static class FmReportPaths
 {
     public static string ModelReport(string? modelFilePath, string modelTitle)
@@ -12,10 +12,4 @@ public static class FmReportPaths
         string name = $"{modelTitle}_report_{DateTime.Now:yyyyMMdd_HHmm}.xlsx".GetSafeFileName();
         return Path.Combine(directory, name);
     }
-
-    public static string BatchSummary(string folder) =>
-        Path.Combine(folder, $"_validation_summary_{DateTime.Now:yyyyMMdd_HHmm}.xlsx".GetSafeFileName());
-
-    public static string BatchLog(string folder) =>
-        Path.Combine(folder, $"_validation_{DateTime.Now:yyyyMMdd_HHmm}.log".GetSafeFileName());
 }

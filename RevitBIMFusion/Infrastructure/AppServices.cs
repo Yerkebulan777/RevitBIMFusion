@@ -91,8 +91,6 @@ public static class AppServices
                 => new AutoDimensionCopyHandler(),
             _ when type == typeof(FamilyAutoValidateHandler)
                 => new FamilyAutoValidateHandler(),
-            _ when type == typeof(FamilyAutoValidateFolderHandler)
-                => new FamilyAutoValidateFolderHandler(),
             _ when type == typeof(FamilyAutoValidateSettingsHandler)
                 => new FamilyAutoValidateSettingsHandler(),
             _ when type == typeof(ElementInfoHandler)

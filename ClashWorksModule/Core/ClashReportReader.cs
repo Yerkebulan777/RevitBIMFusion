@@ -3,7 +3,6 @@ using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -132,7 +131,7 @@ internal static class ClashReportReader
                 file.Write(updated, 0, updated.Length);
             }
             // Navisworks does not take our lock: a re-export written meanwhile must win over this mark.
-            if (!HashEquals(original, File.ReadAllBytes(path)))
+            if (!original.SequenceEqual(File.ReadAllBytes(path)))
             {
                 throw new InvalidDataException($"Report {path} was rewritten while the status was being saved.");
             }
@@ -189,12 +188,6 @@ internal static class ClashReportReader
         {
             return false;
         }
-    }
-
-    private static bool HashEquals(byte[] first, byte[] second)
-    {
-        using var hashAlgorithm = SHA256.Create();
-        return first.Length == second.Length && hashAlgorithm.ComputeHash(first).SequenceEqual(hashAlgorithm.ComputeHash(second));
     }
 
     private static HtmlDocument LoadDocument(Stream stream, ReadDiagnostics diagnostics)

@@ -19,7 +19,7 @@ public sealed class SharedFaceMergerTests
         DimLine first = Chain(context, 11, 0, 0, 1500, ["A", "B"]);
         DimLine second = Chain(context, 12, 100, 1500, 3500, ["B", "C"]);
 
-        RunLines result = Merge(context, new RunLines([first, second], []));
+        RunLines result = MergeAtFace(context, 1500, [first, second]);
 
         DimLine joined = Assert.Single(result.Rooms);
         Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
@@ -41,7 +41,7 @@ public sealed class SharedFaceMergerTests
         };
         DimLine second = Chain(context, 12, 100, 600, 2000, ["C", "D"]);
 
-        RunLines result = Merge(context, new RunLines([first, second], []));
+        RunLines result = MergeAtFace(context, 600, [first, second]);
 
         DimLine joined = Assert.Single(result.Rooms);
         Assert.Equal(["A", "C", "D"], joined.ReferenceKeys);
@@ -64,7 +64,7 @@ public sealed class SharedFaceMergerTests
         };
         DimLine second = Chain(context, 12, 100, secondStart, secondStart + 1400, ["C", "D"]);
 
-        RunLines result = Merge(context, new RunLines([first, second], []));
+        RunLines result = MergeAtFace(context, 600, [first, second]);
 
         Assert.Equal(merges ? 1 : 2, result.Rooms.Count);
         if (merges)
@@ -88,7 +88,7 @@ public sealed class SharedFaceMergerTests
             Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
         };
 
-        RunLines result = Merge(context, new RunLines([first, second, neighbour], []));
+        RunLines result = MergeAtFace(context, 600, [first, second, neighbour]);
 
         Assert.Equal(merges ? 2 : 3, result.Rooms.Count);
         Assert.Contains(result.Rooms, line => line.TraceId == neighbour.TraceId);
@@ -112,7 +112,7 @@ public sealed class SharedFaceMergerTests
         };
         DimLine far = Chain(context, 14, 750, -1400, 0, ["D", "A"]);
 
-        RunLines result = Merge(context, new RunLines([source, unrelated, near, far], []));
+        RunLines result = MergeAtFace(context, 600, [source, unrelated, near, far]);
 
         if (rejectNearest)
         {
@@ -130,18 +130,17 @@ public sealed class SharedFaceMergerTests
         Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [source, unrelated, near, far]), Measures(context, result.Rooms)));
     }
 
-    // Merges until no shared-face pair is left, the way the stage does it in a run.
-    private static RunLines Merge(DimensionRunContext context, RunLines input)
+    private static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)
     {
-        List<DimLine> lines = input.PerimeterFirst;
+        var faceCenter = new XYZ(Mm(alongMm), 0, 0);
         var cache = new SharedFaceMerger.MergeCache(context);
-        while (SharedFaceMerger.TryMergeNext(cache, lines, DimLineStyles.References))
+        int sourceIndex = 0;
+        while (SharedFaceMerger.TryMergeLineAtFace(cache, lines, sourceIndex, faceCenter, DimLineStyles.References))
         {
+            sourceIndex = lines.Count - 1;
         }
 
-        return lines.Count == input.Rooms.Count + input.Perimeter.Count
-            ? input
-            : RunLines.FromLines(context.Scoring.RefreshCrowding(lines));
+        return RunLines.FromLines(lines);
     }
 
     private static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)

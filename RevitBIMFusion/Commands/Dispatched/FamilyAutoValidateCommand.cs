@@ -7,10 +7,6 @@ namespace RevitBIMFusion.Commands.Dispatched;
 [Regeneration(RegenerationOption.Manual)]
 public sealed class FamilyAutoValidateCommand : RevitApplicationCommand<FamilyAutoValidateHandler>;
 
-[Transaction(TransactionMode.Manual)]
-[Regeneration(RegenerationOption.Manual)]
-public sealed class FamilyAutoValidateFolderCommand : RevitApplicationCommand<FamilyAutoValidateFolderHandler>;
-
 [Transaction(TransactionMode.ReadOnly)]
 [Regeneration(RegenerationOption.Manual)]
 public sealed class FamilyAutoValidateSettingsCommand : RevitApplicationCommand<FamilyAutoValidateSettingsHandler>;

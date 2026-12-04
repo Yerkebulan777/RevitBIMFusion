@@ -28,14 +28,13 @@ One project, `AutoDimensionModule.Tests` (xUnit, **`net8.0` only**, no `#if REVI
 
 | Project                                                | Role                                                                                      |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| [`RevitBIMFusion`](RevitBIMFusion/AGENTS.md)           | Host: entry point, ribbon, `AppServices`                                                  |
+| [`RevitBIMFusion`](RevitBIMFusion/AGENTS.md)           | Host: entry point, ribbon, `AppServices`, COPY ID ([ElementInfo](Docs/ElementInfo.md))    |
 | [`CommonUtils`](CommonUtils/AGENTS.md)                 | Logging, file system. No Revit API                                                        |
 | [`GeometryUtils`](GeometryUtils/AGENTS.md)             | 2D planar geometry on `XYZ`                                                               |
 | [`RevitUtils`](RevitUtils/AGENTS.md)                   | Revit API helpers. AutoDIM helpers are edited in place; the rest is a frozen zone         |
 | [`DrawingExportModule`](DrawingExportModule/AGENTS.md) | PDF, DWG, NWC, IFC, DATA export · [Export](Docs/Export.md)                                |
 | [`WorkerBridge`](WorkerBridge/AGENTS.md)               | TaskFile / ResultFile contract for headless tasks · [contract](Docs/BimPluginContract.md) |
 | [`AutoDimensionModule`](AutoDimensionModule/AGENTS.md) | AutoDIM ribbon feature                                                                    |
-| [`ElementInfoModule`](ElementInfoModule/AGENTS.md)     | COPY ID: element class name and Id to the clipboard · [ElementInfo](Docs/ElementInfo.md)  |
 | [`ClashWorksModule`](ClashWorksModule/AGENTS.md)       | Navisworks HTML reports and 3D review · [ClashWorks](Docs/ClashWorks.md)                  |
 | [`Installer`](Installer/AGENTS.md)                     | WixSharp per-user MSI                                                                     |
 

@@ -22,22 +22,4 @@ internal static class ClashReviewViewSelector
         }
         return fallback;
     }
-
-    public static string GetUniqueDefaultViewName(IEnumerable<string> existingNames)
-    {
-        var taken = new HashSet<string>(existingNames, StringComparer.OrdinalIgnoreCase);
-        if (!taken.Contains(DefaultViewName))
-        {
-            return DefaultViewName;
-        }
-
-        for (int suffix = 1; ; suffix++)
-        {
-            string candidate = $"{DefaultViewName} ({suffix})";
-            if (!taken.Contains(candidate))
-            {
-                return candidate;
-            }
-        }
-    }
 }

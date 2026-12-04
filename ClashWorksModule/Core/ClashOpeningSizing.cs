@@ -69,10 +69,6 @@ internal static class ClashOpeningSizing
     public static bool CircleCoversPipe(Box3D required, ClashOpeningPipeDrift drift, ClashOpeningCircle circle) =>
         PipeRadius(required, drift, circle.CenterX, circle.CenterY) <= circle.Radius + Tolerance;
 
-    /// <summary>The <paramref name="circle"/> contains the whole in-plane rectangle of <paramref name="box"/>: its farthest corner is inside.</summary>
-    public static bool CircleCoversRectangle(Box3D box, ClashOpeningCircle circle) =>
-        FarthestCorner(box, circle) <= circle.Radius + Tolerance;
-
     /// <summary>The <paramref name="circle"/> holds what the clash needs in the opening plane: a lone pipe's section, or the whole rectangle.</summary>
     public static bool CircleCoversRequired(Box3D required, ClashOpeningPipeDrift? drift, ClashOpeningCircle circle) =>
         RequiredCircleRadius(required, drift, circle) <= circle.Radius + Tolerance;

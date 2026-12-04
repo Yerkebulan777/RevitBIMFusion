@@ -1,6 +1,6 @@
 # Архитектура решения
 
-Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ElementInfoModule`, `ClashWorksModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. При `Release.Rxx` хост запускает сборку MSI в `Installer/`. WixSharp формирует WiX-разметку установщика, WiX SDK компилирует и подписывает пакет.
+Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `AutoDimensionModule`, `ClashWorksModule` + infra `CommonUtils`, `GeometryUtils`, `RevitUtils`. При `Release.Rxx` хост запускает сборку MSI в `Installer/`. WixSharp формирует WiX-разметку установщика, WiX SDK компилирует и подписывает пакет.
 
 Карта проектов: [`AGENTS.md → Projects`](../AGENTS.md#projects).
 
@@ -35,7 +35,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 - **`DrawingExportModule`** — PDF/DWG/NWC/IFC/DATA. Алгоритм: [`Export.md`](Export.md).
 - **`WorkerBridge`** — TaskFile/ResultFile. AUTODIM зарегистрирован в хосте через `AutoDimensionWorkerCommand`: лента и batch используют общий координатор; batch откатывает каждый вид без сохранения RVT. Протокол и запуск — [WorkerBridge AUTODIM](BimPluginContract.md#autodim), [run-autodim](../.agents/skills/run-autodim/SKILL.md).
 - **`AutoDimensionModule`** — меню **Размеры** (**Построить**, **Настройки**, **Копировать на этажи**). Средняя глубина по пробам для сдвига, Proportion и текста использует общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию, предел глубины, шаг и единицы. При сдвиге препятствия включают стены, сохранённые размеры вида и другие новые размерные линии; глубина кандидата измеряется заново в направлении его сдвига. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
-- **`ElementInfoModule`** — кнопка **Копировать ID**: имя класса и Id выбранных элементов в буфер. Окно показывает число элементов и классы. Формат: [`ElementInfo.md`](ElementInfo.md).
+- **`RevitBIMFusion/ElementInfo`** — кнопка **Копировать ID**: имя класса и Id выбранных элементов в буфер. Окно показывает число элементов и классы. Формат: [`ElementInfo.md`](ElementInfo.md).
 - **`ClashWorksModule`** читает табличные HTML-отчёты Navisworks и записывает статус «Исправлено» или «Resolved» в отчёт. `ClashReviewSession` ведёт состояние 3D-проверки по проектам и разрешает запись после успешного зума. Успешная запись ставит возврат из служебного вида в очередь. Панель передаёт команды 3D через `ExternalEvent`, а обработчик применяет секущую рамку и выполняет возврат. Модуль делит поиск и создание 3D-видов с экспортом NWC/VRPACK через `ViewHelper` ([`ClashWorks.md`](ClashWorks.md)).
 
 ## Оформление окон надстройки

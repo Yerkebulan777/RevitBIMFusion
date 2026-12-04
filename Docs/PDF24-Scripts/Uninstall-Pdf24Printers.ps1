@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "Pdf24PrinterPorts.ps1")
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
@@ -25,28 +26,6 @@ $installerCandidates = @(
     "${env:ProgramFiles(x86)}\PDF24\pdf24-PrinterInstall.exe"
 )
 $installer = $installerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-
-# deletePrinter снимает принтер, но порт-объект в реестре спулера иногда
-# остаётся висеть ("занят") — spooler не отпускает handle сам, plain
-# Remove-PrinterPort в этом случае молча падает (см. Guide.md).
-function Remove-Pdf24OrphanPort {
-    param([string]$PortName)
-    if (-not $PortName) { return }
-    try {
-        Remove-PrinterPort -Name $PortName -ErrorAction Stop
-    } catch {
-        Write-Host "Порт '$PortName' занят — рестарт спулера, чтобы отпустить handle..."
-        # Remove-PrinterPort сам ходит через службу спулера (WMI) — стоп без
-        # обратного старта делает саму команду недоступной, а не свободной.
-        Stop-Service -Name Spooler -Force
-        Start-Service -Name Spooler
-        try {
-            Remove-PrinterPort -Name $PortName -ErrorAction Stop
-        } catch {
-            Write-Warning "Порт '$PortName' не удалился даже после рестарта спулера: $($_.Exception.Message)"
-        }
-    }
-}
 
 $pattern = "^$([regex]::Escape($BaseName))-\d+$"
 $clones = @(Get-Printer | Where-Object { $_.Name -match $pattern } | Sort-Object Name)

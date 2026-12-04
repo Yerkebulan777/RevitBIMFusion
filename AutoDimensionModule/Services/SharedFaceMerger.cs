@@ -8,17 +8,6 @@ namespace AutoDimensionModule.Services;
 
 internal static class SharedFaceMerger
 {
-    internal static bool TryMergeNext(MergeCache cache, List<DimLine> lines, string logStyle)
-    {
-        if (FindMerge(cache, lines) is not { } next)
-        {
-            return false;
-        }
-
-        ApplyMerge(cache, lines, next.Left, next.Right, next.Line, next.PairScore, logStyle);
-        return true;
-    }
-
     internal static bool TryMergeLineAtFace(MergeCache cache, List<DimLine> lines, int lineIndex, XYZ faceCenter, string logStyle)
     {
         DimLine source = lines[lineIndex];
@@ -168,46 +157,6 @@ internal static class SharedFaceMerger
         }
     }
 
-    private static (int Left, int Right, DimLine Line, double PairScore)? FindMerge(MergeCache cache, List<DimLine> lines)
-    {
-        XYZ[][] faceCenters = [.. lines.Select(cache.GetPairingFaceCenters)];
-        var support = new SupportUsage();
-        foreach (DimLine line in lines)
-        {
-            support.Add(line);
-        }
-
-        var candidates = new List<(int Left, int Right, MergeFrame Frame, double DistanceSquared, double Score)>();
-        for (int i = 0; i < lines.Count; i++)
-        {
-            DimLine left = lines[i];
-            if (left.Weight == BoundaryWeight.Invisible)
-            {
-                continue;
-            }
-
-            for (int j = i + 1; j < lines.Count; j++)
-            {
-                DimLine right = lines[j];
-                if (right.Weight == BoundaryWeight.Invisible
-                    || !(FacesCoincide(faceCenters[i], faceCenters[j]) || EndsMeet(cache, left, right)))
-                {
-                    continue;
-                }
-
-                if (cache.GetPair(left, right) is not PairGeometry geometry)
-                {
-                    continue;
-                }
-
-                double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
-                candidates.Add((i, j, geometry.Frame, geometry.DistanceSquared, score));
-            }
-        }
-
-        return FindBestCandidate(cache, lines, candidates);
-    }
-
     private static (int Left, int Right, DimLine Line, double PairScore)? FindBestCandidate(
         MergeCache cache,
         List<DimLine> lines,
@@ -353,21 +302,6 @@ internal static class SharedFaceMerger
         return [.. faces.Concat(removed)
             .Where(static face => face.Host != WitnessHost.Grid)
             .Select(static face => VectorHelper.CalculateCentroid(face.Corners))];
-    }
-
-    // Совпадение граней — только геометрическое: центры двух граней в плане не дальше FaceGeometryMm, элемент, Id и вес не учитываются.
-    // Отличие от дублей 10/13 (отступ вдоль общей оси): сравнивается полное положение грани в плане, вдоль и поперёк сразу.
-    private static bool FacesCoincide(XYZ[] left, XYZ[] right)
-    {
-        foreach (XYZ first in left)
-        {
-            if (FaceCoincidesWithAny(first, right))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // Запасной признак пары, когда общей грани нет (грань снята или передана раньше): параллельные линии стыкуются концами,

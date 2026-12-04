@@ -4,7 +4,6 @@
 	<PropertyGroup>
 		<RootElementName>Project</RootElementName>
 		<UseWPF>true</UseWPF>
-		<UseWindowsForms>true</UseWindowsForms>
 				<EnableDynamicLoading>true</EnableDynamicLoading>
 				<!-- Подавляем NU1701 для legacy .NET Framework пакетов (iTextSharp) -->
 				<NoWarn>$(NoWarn);NU1701</NoWarn>
@@ -24,7 +23,6 @@
 
     <ItemGroup>
         <Using Remove="System.Drawing" />
-        <Using Remove="System.Windows.Forms" />
     </ItemGroup>
 
     <!-- NuGet package references -->
@@ -50,7 +48,6 @@
         <ProjectReference Include="..\DrawingExportModule\DrawingExportModule.csproj" />
         <ProjectReference Include="..\WorkerBridge\WorkerBridge.csproj" />
         <ProjectReference Include="..\AutoDimensionModule\AutoDimensionModule.csproj" />
-        <ProjectReference Include="..\ElementInfoModule\ElementInfoModule.csproj" />
         <ProjectReference Include="..\ClashWorksModule\ClashWorksModule.csproj" />
         <ProjectReference Include="..\FamilyAutoValidator\FamilyAutoValidator.csproj" />
     </ItemGroup>

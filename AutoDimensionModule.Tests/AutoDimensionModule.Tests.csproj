@@ -125,8 +125,8 @@
         <Compile Include="..\CommonUtils\Helpers\BatchSplitter.cs" Link="CommonUtils\BatchSplitter.cs" />
         <Compile Include="..\AutoDimensionModule\Models\RoomIsoperimetricArea.cs" Link="Models\RoomIsoperimetricArea.cs" />
         <Compile Include="..\AutoDimensionModule\Models\BoundaryWeight.cs" Link="Models\BoundaryWeight.cs" />
-        <Compile Include="..\ElementInfoModule\Core\ElementInfoRecord.cs" Link="ElementInfo\ElementInfoRecord.cs" />
-        <Compile Include="..\ElementInfoModule\Core\ElementInfoText.cs" Link="ElementInfo\ElementInfoText.cs" />
+        <Compile Include="..\RevitBIMFusion\ElementInfo\ElementInfoRecord.cs" Link="ElementInfo\ElementInfoRecord.cs" />
+        <Compile Include="..\RevitBIMFusion\ElementInfo\ElementInfoText.cs" Link="ElementInfo\ElementInfoText.cs" />
         <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\SharedParameterDefinition.cs" />
         <Compile Include="..\DrawingExportModule\Services\FopSerializer.cs" Link="DrawingExportModule\FopSerializer.cs" />
         <Compile Include="..\DrawingExportModule\Services\SheetExportService.cs" Link="DrawingExportModule\SheetExportService.cs" />

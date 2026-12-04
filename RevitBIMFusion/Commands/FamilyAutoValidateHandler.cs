@@ -8,7 +8,6 @@ using FamilyAutoValidator.Revit;
 using FamilyAutoValidator.Ui;
 using RevitUtils.Commands;
 using RevitUtils.Helpers;
-using WinForms = System.Windows.Forms;
 
 namespace RevitBIMFusion.Commands;
 
@@ -47,7 +46,7 @@ public sealed class FamilyAutoValidateHandler : IApplicationCommandHandler
     }
 
     /// <summary>Запрашивает настройки, если сохранённый ПЧ или учётные данные требуют обновления.</summary>
-    internal static bool TryGetStartOptions(UIApplication application, out int packageNumber, out FamilyValidationService service)
+    private static bool TryGetStartOptions(UIApplication application, out int packageNumber, out FamilyValidationService service)
     {
         var logger = LoggerFactory.CreateLogger<FamilyValidationService>();
         service = new FamilyValidationService(logger);
@@ -95,64 +94,6 @@ public sealed class FamilyAutoValidateHandler : IApplicationCommandHandler
                 Process.Start(new ProcessStartInfo(Path.GetDirectoryName(run.ReportPath)!) { UseShellExecute = true });
                 break;
         }
-    }
-}
-
-public sealed class FamilyAutoValidateFolderHandler : IApplicationCommandHandler
-{
-    public Result Execute(ExternalCommandData commandData, out string message)
-    {
-        if (!FamilyAutoValidateHandler.TryGetStartOptions(commandData.Application, out int packageNumber, out FamilyValidationService service))
-        {
-            message = string.Empty;
-            return Result.Cancelled;
-        }
-
-        using var browser = new WinForms.FolderBrowserDialog
-        {
-            Description = "Выберите папку с моделями .rvt",
-#if NET8_0_OR_GREATER
-            UseDescriptionForTitle = true,
-#endif
-            ShowNewFolderButton = false,
-        };
-        if (browser.ShowDialog() != WinForms.DialogResult.OK)
-        {
-            message = string.Empty;
-            return Result.Cancelled;
-        }
-
-        string folder = browser.SelectedPath;
-        string logPath = FmReportPaths.BatchLog(folder);
-        LogManager.Initialize(Path.GetFileName(folder), "FAMVAL");
-        var progress = new BatchProgressWindow(0);
-        progress.Show();
-        List<FmModelValidationResult> results;
-        try
-        {
-            var batch = new FamilyBatchValidator(LoggerFactory.CreateLogger<FamilyValidationService>(), service);
-            results = batch.ValidateFolder(commandData.Application, new FmBatchOptions(folder, packageNumber, logPath, progress.Update));
-        }
-        finally
-        {
-            progress.Close();
-        }
-
-        string summaryPath = FmReportPaths.BatchSummary(folder);
-        XlsxWriter.Write(summaryPath, FmReportSheetsBuilder.BuildBatchReport(results));
-        ShowBatchResult(folder, logPath, summaryPath, results);
-        message = string.Empty;
-        return Result.Succeeded;
-    }
-
-    private static void ShowBatchResult(string folder, string logPath, string summaryPath, List<FmModelValidationResult> results)
-    {
-        int failures = results.Count(result => !result.Success);
-        double average = results.Where(result => result.Success).Select(result => result.Summary!.Percent).DefaultIfEmpty(0).Average();
-        string text = $"Обработано моделей: {results.Count}, с ошибками: {failures}.\n"
-            + $"Средний процент валидации: {average:0.##}%.\n\n"
-            + $"Сводка: {summaryPath}\nЛог: {logPath}\nОтчёты моделей — рядом с файлами в «{folder}».";
-        _ = TaskDialog.Show("Проверка папки", text);
     }
 }
 

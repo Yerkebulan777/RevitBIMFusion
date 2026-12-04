@@ -566,10 +566,6 @@ public sealed class ClashWorksTests : IDisposable
         Assert.Equal("АР_navisworks_выгрузка", ClashReviewViewSelector.Select(["{3D}", "АР_navisworks_выгрузка", "Navisworks_2"], name => name));
         Assert.Null(ClashReviewViewSelector.Select(["{3D}", "RevitBIMFusion - ClashWorks"], name => name));
         Assert.Null(ClashReviewViewSelector.Select(Array.Empty<string>(), name => name));
-
-        Assert.Equal("3D_Navisworks", ClashReviewViewSelector.GetUniqueDefaultViewName(["{3D}", "Export_Navisworks"]));
-        Assert.Equal("3D_Navisworks (1)", ClashReviewViewSelector.GetUniqueDefaultViewName(["3d_navisworks"]));
-        Assert.Equal("3D_Navisworks (2)", ClashReviewViewSelector.GetUniqueDefaultViewName(["3D_Navisworks", "3d_navisworks (1)"]));
     }
 
     [Fact]
