@@ -10,6 +10,15 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PdfAlbumTests
 {
+    // itext.commons не деплоится: любая ссылка на него в Revit идёт через чужие AssemblyResolve и роняет PdfCopy.
+    [Fact]
+    public void ItextSharpDoesNotReferenceItextCommons()
+    {
+        Assert.DoesNotContain(
+            typeof(PdfCopy).Assembly.GetReferencedAssemblies(),
+            name => string.Equals(name.Name, "itext.commons", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void SheetBookmarkShowsHeadingsInRightToLeftRowsAndKeepsPageTargets()
     {

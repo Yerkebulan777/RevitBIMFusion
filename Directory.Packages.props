@@ -22,8 +22,11 @@
     <PackageVersion Include="HtmlAgilityPack" Version="1.12.4" />
     <!-- FamilyAutoValidator: JSON-контракт сервера Family Manager (base совместимости — плагин 1.0.0.15). -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
-    <!-- PDF (M2.6: iTextSharp 5.5.13.5 — LGPL/MPL, stable, supports net47+net48+netstandard2.0. Same lib as working RevitBIMTool reference). -->
-    <PackageVersion Include="iTextSharp" Version="5.5.13.5" />
+    <!-- PDF: iTextSharp 5.5.13.4, не 5.5.13.5. 5.5.13.5 ссылается на itext.commons, которого нет в nuspec: в Revit это
+         AssemblyResolve при каждом PdfCopy, и чужой обработчик (FamilyManager) роняет слияние BadImageFormatException. -->
+    <PackageVersion Include="iTextSharp" Version="5.5.13.4" />
+    <!-- iTextSharp 5.5.13.4 просит >= 2.4.0; держим прежнюю 2.6.2. -->
+    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <!-- M2.6 follow-up: System.Drawing.Printing (PrinterSettings/PaperSize/KnownPaperSize).
              On net47/net48 — built into .NET Framework (no NuGet needed).
              On net8.0-windows — needs System.Drawing.Common 9.0.0 (Windows-only on .NET 8+).
