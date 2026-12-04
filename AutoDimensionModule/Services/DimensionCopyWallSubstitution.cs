@@ -15,7 +15,10 @@ internal sealed record WallSubstitution(double RadiusFt);
 internal static class DimensionCopyWallSubstitution
 {
     /// <summary>Положение грани в координатах линии: плоскость (Along) и интервал поперёк линии.</summary>
-    internal static (double Along, double OffsetMin, double OffsetMax) FaceSpan(CopyLinePlan line, XYZ[] corners)
+    internal static (double Along, double OffsetMin, double OffsetMax) FaceSpan(CopyLinePlan line, XYZ[] corners) =>
+        GetSpan(line, corners, PlanarMath.Centroid(corners));
+
+    private static (double Along, double OffsetMin, double OffsetMax) GetSpan(CopyLinePlan line, XYZ[] corners, XYZ center)
     {
         double offsetMin = double.MaxValue, offsetMax = double.MinValue;
         foreach (XYZ corner in corners)
@@ -25,20 +28,19 @@ internal static class DimensionCopyWallSubstitution
             offsetMax = Math.Max(offsetMax, offset);
         }
 
-        return (line.Along(PlanarMath.Centroid(corners)), offsetMin, offsetMax);
+        return (line.Along(center), offsetMin, offsetMax);
     }
 
     /// <summary>
-    /// Углы «места» не-стены: плоская грань, параллельная линии (если ссылка её даёт), иначе габарит самого элемента
-    /// (опорная плоскость, кривая, уровень и т. п.). Нет ни того, ни другого — null.
+    /// Углы исходной грани или углы и центр габарита элемента, если подходящей плоской грани нет.
     /// </summary>
-    private static XYZ[]? SourceCorners(Element element, Reference reference, CopyLinePlan line)
+    private static (XYZ[] Corners, XYZ? BoxCenter)? ReadSourceGeometry(Element element, Reference reference, CopyLinePlan line)
     {
         try
         {
             if (element.GetGeometryObjectFromReference(reference) is PlanarFace face && VectorHelper.IsParallel(face.FaceNormal, line.Direction))
             {
-                return PlanLineDimensioner.GetFaceCorners(face);
+                return (PlanLineDimensioner.GetFaceCorners(face), null);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -47,11 +49,17 @@ internal static class DimensionCopyWallSubstitution
         }
 
         using BoundingBoxXYZ? box = element.get_BoundingBox(null);
-        return box is null ? null : BoundingBoxHelper.GetTransformedVertices(box);
+        if (box is null)
+        {
+            return null;
+        }
+
+        XYZ[] boxCorners = BoundingBoxHelper.GetTransformedVertices(box);
+        return (boxCorners, VectorHelper.CalculateCentroid(boxCorners));
     }
 
     /// <summary>
-    /// Ссылка на не-стену (колонна, семейство, опорная плоскость) или нечитаемая стена: берётся её грань (или габарит, см. <see cref="SourceCorners"/>)
+    /// Ссылка на не-стену (колонна, семейство, опорная плоскость) или нечитаемая стена: берётся её грань (или габарит, см. <see cref="ReadSourceGeometry"/>)
     /// и ближайшая к ней по линии грань стены, перекрывающая её поперёк (с зазором до радиуса);
     /// стены из <paramref name="excludedWalls"/> (уже указаны в этом размере) пропускаются.
     /// </summary>
@@ -67,12 +75,15 @@ internal static class DimensionCopyWallSubstitution
     {
         witness = default;
         host = default;
-        if (SourceCorners(element, reference, line) is not { } corners)
+        if (ReadSourceGeometry(element, reference, line) is not { } source)
         {
             return false;
         }
 
-        (double along, double offsetMin, double offsetMax) = FaceSpan(line, corners);
+        XYZ[] corners = source.Corners;
+        (double along, double offsetMin, double offsetMax) = source.BoxCenter is { } boxCenter
+            ? GetSpan(line, corners, boxCenter)
+            : FaceSpan(line, corners);
         XYZ low = corners[0], high = corners[0];
         foreach (XYZ corner in corners)
         {
