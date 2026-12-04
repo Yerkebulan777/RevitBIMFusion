@@ -468,7 +468,7 @@ internal static class ClashOpeningTask
             return new SymbolChoice(symbols, choice.Bundled, selected);
         }
 
-        symbols = SymbolsOf(scope.Document, found.Symbol.Family);
+        symbols = SymbolsOf(found.Symbol.Family);
         return new SymbolChoice(
             symbols, ClashOpeningSearch.IsBundledTask(found), SelectSymbolOfFoundTask(scope, found, symbols, settings, match.TaggedForClash));
     }
@@ -974,9 +974,9 @@ internal static class ClashOpeningTask
     private static SymbolChoice LoadSymbols(Document document, bool isWall)
     {
         string bundledName = ClashOpeningTaskFamilies.BundledName;
-        if (ClashOpeningFamilies.FindFamily(document, bundledName) is { } bundled)
+        if (FamilyHelper.FindFamily(document, bundledName) is { } bundled)
         {
-            return new SymbolChoice(SymbolsOf(document, bundled), true, null);
+            return new SymbolChoice(SymbolsOf(bundled), true, null);
         }
         return ClashOpeningFamilies.IsBundled(bundledName)
             ? new SymbolChoice([], true, null)
@@ -998,16 +998,15 @@ internal static class ClashOpeningTask
             .OrderBy(symbol => symbol.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    private static FamilySymbol[] SymbolsOf(Document document, Family family) =>
-        [.. family.GetFamilySymbolIds()
-            .Select(id => id.ToElement<FamilySymbol>(document)!)
+    private static FamilySymbol[] SymbolsOf(Family family) =>
+        [.. FamilyHelper.GetSymbols(family)
             .OrderBy(symbol => symbol.Name, StringComparer.CurrentCultureIgnoreCase)];
 
     private static FamilySymbol LoadBundledTaskSymbol(Document document, string? preferredName)
     {
         Family family = ClashOpeningFamilies.EnsureLoaded(document, ClashOpeningTaskFamilies.BundledName)
             ?? throw new ClashOpeningException($"Загрузите семейство задания «{ClashOpeningTaskFamilies.BundledName}».");
-        FamilySymbol[] symbols = SymbolsOf(document, family);
+        FamilySymbol[] symbols = SymbolsOf(family);
         return symbols.FirstOrDefault(symbol => symbol.Name == preferredName) ?? symbols[0];
     }
 

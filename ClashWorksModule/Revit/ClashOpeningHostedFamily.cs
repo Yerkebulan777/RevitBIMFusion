@@ -36,7 +36,7 @@ internal static class ClashOpeningHostedFamily
     public static HostedOpeningFamily? Resolve(Document document, bool isWall, bool preferRound)
     {
         HostedOpeningFamily[] available = [.. Families.Where(family => family.IsWall == isWall
-            && (ClashOpeningFamilies.IsBundled(family.FamilyName) || ClashOpeningFamilies.FindFamily(document, family.FamilyName) is not null))];
+            && (ClashOpeningFamilies.IsBundled(family.FamilyName) || FamilyHelper.FindFamily(document, family.FamilyName) is not null))];
         return (preferRound ? available.FirstOrDefault(family => family.IsRound) : null)
             ?? available.FirstOrDefault(family => !family.IsRound);
     }
@@ -147,7 +147,7 @@ internal static class ClashOpeningHostedFamily
     /// <summary>Wall types are per floor elevation («(отверстие)отметка_3.300»); a missing one is duplicated, never an existing type rewritten.</summary>
     private static FamilySymbol ResolveSymbol(Document document, Family revitFamily, HostedOpeningFamily family, Level level)
     {
-        FamilySymbol[] symbols = [.. revitFamily.GetFamilySymbolIds().Select(id => id.ToElement<FamilySymbol>(document)!)];
+        FamilySymbol[] symbols = [.. FamilyHelper.GetSymbols(revitFamily)];
         if (!family.IsWall || symbols[0].FindParameter(FloorElevationParameter) is null)
         {
             return symbols[0];

@@ -6,6 +6,8 @@ Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `Aut
 
 Инфраструктура CommonUtils: директории создаются через `Directory.CreateDirectory`. Метаданные этапов AutoDIM — `DimensionSettingsCatalog.GetStage(step)`, настройки PDF24 — `Pdf24VirtualPrinter`.
 
+Общие операции с Revit API размещаются в тематических хелперах `RevitUtils.Helpers`. Перед добавлением операции проверьте существующий хелпер и расширения Nice3point. `LinkHelper.EnumerateLoadedLinks` собирает размещённые связи с загруженными документами. `FamilyHelper` ищет семейства и читает их типы. `BoundingBoxHelper.GetTransformedVertices` переводит вершины габарита в координаты модели или хоста связи. `TitleBlockHelper.GetBounds` возвращает габариты штампа для подготовки листа и координат PDF-закладок.
+
 ## Composition Root
 
 `AppServices.Initialize()` — явная регистрация, без DI-контейнера. Handler — на каждый вызов; координаторы и процессоры переиспользуются. Команды в `ResolveHelper.BeginAssemblyResolveScope` (Revit 2023+).

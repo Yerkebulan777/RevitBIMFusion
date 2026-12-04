@@ -16,12 +16,6 @@ internal static class ClashOpeningFamilies
 
     public static bool IsBundled(string familyName) => File.Exists(BundledPath(familyName));
 
-    public static Family? FindFamily(Document document, string name)
-    {
-        using var collector = new FilteredElementCollector(document);
-        return collector.OfClass(typeof(Family)).Cast<Family>().FirstOrDefault(family => family.Name == name);
-    }
-
     /// <summary>
     /// Loads the bundled file over a same-name family unless this exact file is already in the model.
     /// Call inside the caller's transaction, so a failed placement rolls the replacement back too.
@@ -30,7 +24,7 @@ internal static class ClashOpeningFamilies
     public static Family? EnsureLoaded(Document document, string familyName)
     {
         string path = BundledPath(familyName);
-        Family? current = FindFamily(document, familyName);
+        Family? current = FamilyHelper.FindFamily(document, familyName);
         if (!File.Exists(path))
         {
             return current;
@@ -45,7 +39,7 @@ internal static class ClashOpeningFamilies
         }
 
         _ = document.LoadFamily(path, new FamilyLoadOptions(), out Family? loaded);
-        Family family = loaded ?? FindFamily(document, familyName)
+        Family family = loaded ?? FamilyHelper.FindFamily(document, familyName)
             ?? throw new ClashOpeningException($"Revit не загрузил семейство «{familyName}» из папки плагина.");
         using var entity = new Entity(schema);
         entity.Set(StampField, stamp);

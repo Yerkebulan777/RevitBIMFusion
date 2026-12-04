@@ -1148,9 +1148,8 @@ internal sealed class ClashFocusHandler(
     private static List<LoadedLink> GetLoadedLinks(Document document)
     {
         var result = new List<LoadedLink>();
-        foreach (RevitLinkInstance instance in LinkHelper.GetLoadedLinkInstances(document))
+        foreach ((RevitLinkInstance instance, Document linkDocument) in LinkHelper.EnumerateLoadedLinks(document))
         {
-            Document linkDocument = instance.GetLinkDocument();
             string linkName = ClashReportReader.GetExportModelName(linkDocument.Title) ?? linkDocument.Title;
             string? centralPath = FilePathHelper.TryGetCentralModelPath(linkDocument, _logger);
             result.Add(new LoadedLink(instance, linkDocument, instance.GetTotalTransform(), linkName, linkDocument.PathName, centralPath));

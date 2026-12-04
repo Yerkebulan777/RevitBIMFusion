@@ -93,9 +93,7 @@ internal static class PdfSheetContents
 
     private static (double X, double Y) GetSheetOrigin(ViewSheet sheet)
     {
-        using var titleBlocks = new FilteredElementCollector(sheet.Document, sheet.Id);
-        Element? titleBlock = titleBlocks.OfCategory(BuiltInCategory.OST_TitleBlocks).WhereElementIsNotElementType().FirstElement();
-        using BoundingBoxXYZ? bounds = titleBlock?.get_BoundingBox(sheet);
+        using BoundingBoxXYZ? bounds = TitleBlockHelper.GetBounds(sheet);
         if (bounds is not null)
         {
             XYZ min = bounds.Min;

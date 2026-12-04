@@ -46,23 +46,8 @@ internal static class DimensionCopyWallSubstitution
             // Ссылка без геометрии (опорная плоскость и т. п.): используется габарит элемента.
         }
 
-        if (element.get_BoundingBox(null) is not { } box)
-        {
-            return null;
-        }
-
-        Transform transform = box.Transform;
-        return
-        [
-            transform.OfPoint(new XYZ(box.Min.X, box.Min.Y, box.Min.Z)),
-            transform.OfPoint(new XYZ(box.Max.X, box.Min.Y, box.Min.Z)),
-            transform.OfPoint(new XYZ(box.Max.X, box.Max.Y, box.Min.Z)),
-            transform.OfPoint(new XYZ(box.Min.X, box.Max.Y, box.Min.Z)),
-            transform.OfPoint(new XYZ(box.Min.X, box.Min.Y, box.Max.Z)),
-            transform.OfPoint(new XYZ(box.Max.X, box.Min.Y, box.Max.Z)),
-            transform.OfPoint(new XYZ(box.Max.X, box.Max.Y, box.Max.Z)),
-            transform.OfPoint(new XYZ(box.Min.X, box.Max.Y, box.Max.Z)),
-        ];
+        using BoundingBoxXYZ? box = element.get_BoundingBox(null);
+        return box is null ? null : BoundingBoxHelper.GetTransformedVertices(box);
     }
 
     /// <summary>

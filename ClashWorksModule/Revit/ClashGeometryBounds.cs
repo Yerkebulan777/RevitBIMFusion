@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using ClashWorksModule.Core;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
@@ -14,14 +13,11 @@ internal static class ClashGeometryBounds
             return null;
         }
 
-        using Transform boxTransform = box.Transform;
-        using Transform? combined = parentTransform?.Multiply(boxTransform);
-        Transform toTarget = combined ?? boxTransform;
-        XYZ[] vertices = box.ComputeVertices();
+        XYZ[] vertices = BoundingBoxHelper.GetTransformedVertices(box, parentTransform);
         Span<(double X, double Y, double Z)> points = stackalloc (double, double, double)[vertices.Length];
         for (int i = 0; i < vertices.Length; i++)
         {
-            XYZ point = toTarget.OfPoint(vertices[i]);
+            XYZ point = vertices[i];
             points[i] = (point.X, point.Y, point.Z);
         }
 

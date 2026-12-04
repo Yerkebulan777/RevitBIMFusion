@@ -10,37 +10,23 @@ public static class LinkHelper
 {
     private const string Unknown = "?";
 
-    public static IReadOnlyList<Document> GetLoadedLinkDocuments(Document document)
+    public static IReadOnlyList<Document> GetLoadedLinkDocuments(Document document) =>
+        EnumerateLoadedLinks(document).Select(link => link.LinkedDocument).Distinct().ToList();
+
+    public static IReadOnlyList<RevitLinkInstance> GetLoadedLinkInstances(Document document) =>
+        EnumerateLoadedLinks(document).Select(link => link.Instance).ToList();
+
+    /// <summary>Enumerate in the current Revit API context. Each placement is returned with its loaded document.</summary>
+    public static IEnumerable<(RevitLinkInstance Instance, Document LinkedDocument)> EnumerateLoadedLinks(Document document)
     {
-        var linkDocuments = new List<Document>();
-        var seenDocuments = new HashSet<Document>();
         using FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkInstance>().WhereElementIsNotElementType();
         foreach (RevitLinkInstance instance in collector.Cast<RevitLinkInstance>())
         {
-            Document? linkDocument = instance.GetLinkDocument();
-            if (linkDocument is not null && linkDocument.IsValidObject && seenDocuments.Add(linkDocument))
+            if (instance.GetLinkDocument() is { IsValidObject: true } linkDocument)
             {
-                linkDocuments.Add(linkDocument);
+                yield return (instance, linkDocument);
             }
         }
-
-        return linkDocuments;
-    }
-
-    public static IReadOnlyList<RevitLinkInstance> GetLoadedLinkInstances(Document document)
-    {
-        var instances = new List<RevitLinkInstance>();
-        using FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkInstance>().WhereElementIsNotElementType();
-        foreach (RevitLinkInstance instance in collector.Cast<RevitLinkInstance>())
-        {
-            Document? linkDocument = instance.GetLinkDocument();
-            if (linkDocument is not null && linkDocument.IsValidObject)
-            {
-                instances.Add(instance);
-            }
-        }
-
-        return instances;
     }
 
     /// <summary>

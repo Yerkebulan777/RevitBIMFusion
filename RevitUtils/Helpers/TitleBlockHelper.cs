@@ -8,6 +8,16 @@ public static class TitleBlockHelper
 {
     private sealed record HideRequest(Document Doc, ViewSheet Sheet, string TransactionName, string FailureLabel, ILogger? Logger);
 
+    /// <summary>Returns the bounds of the first title block on the sheet. The caller disposes the bounds.</summary>
+    public static BoundingBoxXYZ? GetBounds(ViewSheet sheet)
+    {
+        using var collector = new FilteredElementCollector(sheet.Document, sheet.Id);
+        Element? titleBlock = collector.OfCategory(BuiltInCategory.OST_TitleBlocks)
+            .OfClass(typeof(FamilyInstance))
+            .FirstElement();
+        return titleBlock?.get_BoundingBox(sheet);
+    }
+
     public static bool TryPrepareSheetLayout(
         Document doc,
         ViewSheet sheet,
@@ -20,7 +30,7 @@ public static class TitleBlockHelper
 
         try
         {
-            using BoundingBoxXYZ? tbBox = FindTitleBlock(doc, sheet)?.get_BoundingBox(sheet);
+            using BoundingBoxXYZ? tbBox = GetBounds(sheet);
             if (tbBox is not { Enabled: true })
             {
                 return true;
@@ -314,14 +324,5 @@ public static class TitleBlockHelper
         double overlapArea = overlapW > 0 && overlapH > 0 ? overlapW * overlapH : 0;
 
         return overlapArea / area < 0.5;
-    }
-
-    private static FamilyInstance? FindTitleBlock(Document doc, ViewSheet sheet)
-    {
-        using FilteredElementCollector collector = new(doc, sheet.Id);
-        return collector
-            .OfCategory(BuiltInCategory.OST_TitleBlocks)
-            .OfClass(typeof(FamilyInstance))
-            .FirstElement() as FamilyInstance;
     }
 }
