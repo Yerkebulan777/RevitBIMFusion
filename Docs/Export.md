@@ -76,7 +76,7 @@ Revit экспортирует растровые изображения отд�
 
 ### Не-листовые форматы (NWC, IFC, DATA)
 
-- **NWC (`NwcExportProcessor`):** создаёт или переиспользует специальный 3D-вид `3DNavisView` (детализация Fine, тонированный с рёбрами, скрыты массы и служебные элементы с префиксом `#`). Экспорт в `{Base}/05_NWC/{relative}/{RevitFileName}.nwc`.
+- **NWC (`NwcExportProcessor`)** использует `NavisworksViewSelector.SelectForExport`, чтобы за один проход найти 3D-вид с `3D_Navisworks` в имени или, если такого нет, с `Navisworks`, без учёта регистра. Если совпадений нет, использует общий с ClashWorks вид `3DNavisView` или создаёт изометрический вид с этим именем. На время экспорта аддин отключает секущую рамку общего вида и затем восстанавливает её. На выбранном виде при необходимости задаёт высокую детализацию и тонирование с рёбрами, скрывает формы масс, линии и элементы с `#` или `временные` в любой части имени без учёта регистра. Экспорт сохраняется в `{Base}/05_NWC/{relative}/{RevitFileName}.nwc`.
 - **IFC (`IfcExportProcessor`):** схема `IFC2x3`. Выполняется строго внутри открытой транзакции (`Transaction Start → Export → Commit`). Файл сохраняется в `{Base}/07_IFC/{relative}/{RevitFileName}.ifc`.
 - **DATA (`DataExportProcessor`):** ФОП общих параметров → `{Base}/08_DATA/{relative}/{RevitFileName}.txt`, затем таблица листов Project Browser + снимок параметров → `{RevitFileName}.md` (временный файл + переименование). `outputFiles` / `ExportResult` — путь к `.md`.
 

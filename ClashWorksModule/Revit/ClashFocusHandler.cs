@@ -431,7 +431,7 @@ internal sealed class ClashFocusHandler(
             View3D? existingPreview = plan.PreviewViewId?.ToElement<View3D>(document);
             return TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
             {
-                View3D target = existingPreview ?? ClashReviewView.GetOrCreate(document, plan.OriginalViewId);
+                View3D target = existingPreview ?? ClashReviewView.GetOrCreate(document);
                 // The opening preview is computed before the review view is activated.
                 var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, ViewHelper.GetPhaseId(target));
                 var geometryInput = new FocusGeometryInput(

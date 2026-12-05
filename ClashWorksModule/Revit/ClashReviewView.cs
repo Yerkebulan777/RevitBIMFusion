@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
 using Autodesk.Revit.UI;
-using ClashWorksModule.Core;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
@@ -9,48 +8,49 @@ namespace ClashWorksModule.Revit;
 
 internal static class ClashReviewView
 {
-    private const string PreviewName = "3D_ClashWorks";
     private const string OwnerField = "ViewUniqueId";
     private const string HighlightField = "HighlightedElements";
     private static readonly Guid _schemaId = new("73847323-7a23-48d4-a28f-38e594a0767d");
 
-    public static View3D GetOrCreate(Document document, ElementId originalViewId)
+    public static View3D GetOrCreate(Document document)
     {
         using Schema schema = Schema.Lookup(_schemaId) ?? CreateSchema();
         using Field owner = schema.GetField(OwnerField);
-        View3D? preview = ViewHelper.Find3DView(document, views => views.FirstOrDefault(view =>
-        {
-            if (view.Id == originalViewId || view.IsPerspective)
-            {
-                return false;
-            }
-
-            using Entity marker = view.GetEntity(schema);
-            // Revit can copy extensible storage when duplicating a view.
-            return marker.IsValid() && marker.Get<string>(owner) == view.UniqueId;
-        }));
+        const string name = NavisworksViewSelector.ServiceViewName;
+        View3D? preview = ViewHelper.Find3DView(document, name);
         if (preview is not null)
         {
-            return preview;
-        }
+            if (preview.IsPerspective)
+            {
+                throw new InvalidOperationException($"Вид {name} должен быть ортогональным для просмотра коллизий.");
+            }
 
-        string name = PreviewName;
-        var takenNames = new HashSet<string>(ViewHelper.Get3DViewNames(document), StringComparer.OrdinalIgnoreCase);
-        for (int suffix = 1; takenNames.Contains(name); suffix++)
-        {
-            name = $"{PreviewName} ({suffix})";
-        }
-
-        View3D? source = ViewHelper.Find3DView(document, views => ClashReviewViewSelector.Select(views.Where(view => !view.IsPerspective), view => view.Name));
-        if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
-        {
-            ElementId id = source.Duplicate(ViewDuplicateOption.Duplicate);
-            preview = id.ToElement<View3D>(document);
-            preview.Name = name;
+            if (IsOwned(preview))
+            {
+                return preview;
+            }
         }
         else
         {
-            preview = ViewHelper.CreateIsometric3DView(document, name);
+            View3D? previous = ViewHelper.Find3DView(document, views => views.FirstOrDefault(view => !view.IsPerspective && IsOwned(view)));
+            if (previous is not null)
+            {
+                previous.Name = name;
+                return previous;
+            }
+
+            View3D? source = ViewHelper.Find3DView(document, views => NavisworksViewSelector.Select(
+                views.Where(view => !view.IsPerspective), view => view.Name, matchPreferredNameExactly: true));
+            if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
+            {
+                ElementId id = source.Duplicate(ViewDuplicateOption.Duplicate);
+                preview = id.ToElement<View3D>(document);
+                preview.Name = name;
+            }
+            else
+            {
+                preview = ViewHelper.CreateIsometric3DView(document, name);
+            }
         }
 
         using var entity = new Entity(schema);
@@ -58,6 +58,13 @@ internal static class ClashReviewView
         entity.Set<IList<ElementId>>(HighlightField, []);
         preview.SetEntity(entity);
         return preview;
+
+        bool IsOwned(View3D view)
+        {
+            using Entity marker = view.GetEntity(schema);
+            // Revit can copy extensible storage when duplicating a view.
+            return marker.IsValid() && marker.Get<string>(owner) == view.UniqueId;
+        }
     }
 
     public static IList<ElementId> GetHighlightedElements(View3D view)
@@ -109,6 +116,11 @@ internal static class ClashReviewView
 
     public static void CloseWindow(UIDocument uiDocument, ElementId viewId)
     {
+        if (uiDocument.ActiveView.Id == viewId)
+        {
+            return;
+        }
+
         IList<UIView> windows = uiDocument.GetOpenUIViews();
         try
         {

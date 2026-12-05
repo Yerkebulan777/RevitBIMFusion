@@ -41,7 +41,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         string? exportDir = Path.GetDirectoryName(outputPath);
         string fileName = Path.GetFileNameWithoutExtension(outputPath);
 
-        uidoc.Document.Export(exportDir, fileName, options);
+        viewService.Export(uidoc.Document, view, exportDir, fileName, options);
         bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
 
         viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);

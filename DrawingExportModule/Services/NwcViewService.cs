@@ -14,8 +14,6 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_Lines
     ];
 
-    private const string ViewName = "3DNavisView";
-
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
     {
         (View3D? view, bool wasCreated) = FindOrCreateView(doc);
@@ -26,6 +24,28 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         return (view, wasCreated);
+    }
+
+    public void Export(Document doc, View3D view, string? folder, string fileName, NavisworksExportOptions options)
+    {
+        bool restoreSectionBox = view.Name == NavisworksViewSelector.ServiceViewName && view.IsSectionBoxActive;
+        if (restoreSectionBox)
+        {
+            SetServiceViewSectionBox(doc, view, false);
+        }
+
+        try
+        {
+            HideElementsByName(doc, view);
+            doc.Export(folder, fileName, options);
+        }
+        finally
+        {
+            if (restoreSectionBox)
+            {
+                SetServiceViewSectionBox(doc, view, true);
+            }
+        }
     }
 
     public void CleanupFailedExport(Document doc, View3D view, bool wasCreated)
@@ -50,7 +70,7 @@ public sealed class NwcViewService(ILogger Logger)
 
     private (View3D? view, bool wasCreated) FindOrCreateView(Document doc)
     {
-        View3D? existing = ViewHelper.Find3DView(doc, ViewName);
+        View3D? existing = ViewHelper.Find3DView(doc, views => NavisworksViewSelector.SelectForExport(views, view => view.Name));
 
         if (existing != null)
         {
@@ -60,7 +80,7 @@ public sealed class NwcViewService(ILogger Logger)
 
         try
         {
-            View3D created = ViewHelper.Create3DView(doc, ViewName, Logger);
+            View3D created = ViewHelper.Create3DView(doc, NavisworksViewSelector.ServiceViewName, Logger);
             Logger.LogDebug("3D view created: {ViewId}", created.Id);
             return (created, true);
         }
@@ -75,21 +95,34 @@ public sealed class NwcViewService(ILogger Logger)
     {
         try
         {
+            bool changeDetailLevel = view.DetailLevel != ViewDetailLevel.Fine;
+            bool changeDisplayStyle = view.DisplayStyle != DisplayStyle.ShadingWithEdges;
+            ElementId[] categoriesToHide = CategoriesToHide
+                .Select(category => new ElementId(category))
+                .Where(id => view.CanCategoryBeHidden(id) && !view.GetCategoryHidden(id))
+                .ToArray();
+
+            if (!changeDetailLevel && !changeDisplayStyle && categoriesToHide.Length == 0)
+            {
+                return;
+            }
+
             bool configured = TransactionHelper.CreateTransaction(doc, "Configure 3D view for NWC export", () =>
             {
-                view.DetailLevel = ViewDetailLevel.Fine;
-                view.DisplayStyle = DisplayStyle.ShadingWithEdges;
-
-                foreach (BuiltInCategory category in CategoriesToHide)
+                if (changeDetailLevel)
                 {
-                    ElementId categoryId = new(category);
-                    if (view.CanCategoryBeHidden(categoryId))
-                    {
-                        view.SetCategoryHidden(categoryId, true);
-                    }
+                    view.DetailLevel = ViewDetailLevel.Fine;
                 }
 
-                HideElementsWithPrefix(doc, view, "#");
+                if (changeDisplayStyle)
+                {
+                    view.DisplayStyle = DisplayStyle.ShadingWithEdges;
+                }
+
+                foreach (ElementId categoryId in categoriesToHide)
+                {
+                    view.SetCategoryHidden(categoryId, true);
+                }
             }, logger: null);
 
             if (!configured)
@@ -105,14 +138,27 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    private void HideElementsWithPrefix(Document doc, View view, string prefix)
+    private void SetServiceViewSectionBox(Document doc, View3D view, bool active)
+    {
+        if (!TransactionHelper.CreateTransaction(doc, "Set section box on the NWC service view", () =>
+            {
+                view.IsSectionBoxActive = active;
+            }, Logger))
+        {
+            throw new InvalidOperationException($"Cannot set section box on the NWC service view to {active}.");
+        }
+    }
+
+    private void HideElementsByName(Document doc, View3D view)
     {
         try
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
-                .Where(e => e.Name is not null && e.Name.StartsWith(prefix, System.StringComparison.Ordinal))
+                .Where(e => e.Name is string name
+                    && (name.Contains("#", StringComparison.Ordinal) || name.Contains("временные", StringComparison.OrdinalIgnoreCase))
+                    && e.CanBeHidden(view) && !e.IsHidden(view))
                 .Select(e => e.Id)
                 .ToList();
 
@@ -121,19 +167,15 @@ public sealed class NwcViewService(ILogger Logger)
                 return;
             }
 
-            try
+            if (TransactionHelper.CreateTransaction(doc, "Hide elements by name for NWC export",
+                () => view.HideElements(elementsToHide), Logger))
             {
-                view.HideElements(elementsToHide);
-                Logger.LogDebug("Hidden by prefix {Prefix}: {Count}", prefix, elementsToHide.Count);
-            }
-            catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-            {
-                Logger.LogWarning(ex, "HideElements failed: {Prefix}, {Count}", prefix, elementsToHide.Count);
+                Logger.LogDebug("Hidden by name in NWC export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
             }
         }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "Prefix scan failed: {Prefix}", prefix);
+            Logger.LogWarning(ex, "Failed to hide elements by name in NWC export view {ViewId}", view.Id);
         }
     }
 }
