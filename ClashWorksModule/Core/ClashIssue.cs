@@ -48,6 +48,11 @@ internal sealed record ClashIssue(
 
     public ClashStatus Status => MarkedResolved ? ClashStatus.Resolved : ReportStatus;
 
+    public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Missing;
+
+    // WPF tracks selected rows by hash while their placement and resolution status can change.
+    public override int GetHashCode() => (Name, Group, RowFingerprint).GetHashCode();
+
     /// <summary>Last run of digits in the name ("Конфликт177" → 177, "Конфликт12 копия 2" → 2) for the list column; null when the name has none.</summary>
     public int? Number =>
         int.TryParse(Regex.Match(Name, "[0-9]+", RegexOptions.RightToLeft).Value, out int number)

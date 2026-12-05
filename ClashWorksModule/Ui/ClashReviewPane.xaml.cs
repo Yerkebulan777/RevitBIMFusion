@@ -6,10 +6,12 @@ using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using RevitUtils.Helpers;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -30,11 +32,14 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private readonly UIControlledApplication _application;
     private readonly ClashFocusHandler _focusHandler;
     private readonly ExternalEvent _focusEvent;
+    private readonly ClashListPlacementHandler _listPlacementHandler;
+    private readonly ExternalEvent _listPlacementEvent;
     private readonly Brush _captionBrush;
     private readonly object _defaultOpeningToolTip;
     private ClashOpeningSettings _openingSettings;
     private ClashOpeningPreview? _currentOpeningPreview;
     private bool _updatingSettingsUi;
+    private bool _hasListPlacement;
     private string? _reportPath;
     private Document? _activeDocument;
     private Document? _reportDocument;
@@ -51,6 +56,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         ApplySettingsToUi();
         _focusHandler = new ClashFocusHandler(HandleFocusUpdate, SearchLinks);
         _focusEvent = ExternalEvent.Create(_focusHandler);
+        _listPlacementHandler = new ClashListPlacementHandler(ApplyListPlacement);
+        _listPlacementEvent = ExternalEvent.Create(_listPlacementHandler);
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
         _application.ControlledApplication.DocumentClosed += OnDocumentClosed;
@@ -68,6 +75,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _linkSearch = null;
         _application.ViewActivated -= OnViewActivated;
         _application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
+        _listPlacementHandler.Request = null;
+        _listPlacementEvent.Dispose();
         _focusHandler.Dispose();
         _focusEvent.Dispose();
     }
@@ -145,6 +154,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             _reportDocument = document;
             _projectKey = projectKey;
             _currentOpeningPreview = null;
+            _hasListPlacement = false;
             Tests.ItemsSource = tests;
             Tests.SelectedItem = tests.FirstOrDefault(test => test.Issues.Any(IsInProject)) ?? tests[0];
             int issueCount = tests.Sum(test => test.Issues.Count);
@@ -160,6 +170,14 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             else
             {
                 summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
+                _listPlacementHandler.Request = (document, tests, projectKey);
+                ExternalEventRequest placementStatus = _listPlacementEvent.Raise();
+                if (placementStatus is not (ExternalEventRequest.Accepted or ExternalEventRequest.Pending))
+                {
+                    _listPlacementHandler.Request = null;
+                    _logger.LogWarning("Clash list grouping request was not accepted ({Status})", placementStatus);
+                    summary += "\nRevit занят. Чтобы сгруппировать коллизии, загрузите отчёт снова.";
+                }
             }
             SetStatus(summary);
 
@@ -179,16 +197,85 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
     }
 
+    private void ApplyListPlacement(IReadOnlyList<ClashTest> tests)
+    {
+        if (ReferenceEquals(Tests.ItemsSource, tests))
+        {
+            _hasListPlacement = true;
+            RefreshIssues();
+        }
+    }
+
+    private void OnTestSelected(object sender, SelectionChangedEventArgs args)
+    {
+        if (Tests.SelectedItem is ClashTest test)
+        {
+            var view = new ListCollectionView(test.Issues.Where(IsInProject).ToArray());
+            using (view.DeferRefresh())
+            {
+                view.Filter = item => IsStatusSelected((ClashIssue)item);
+                if (_hasListPlacement)
+                {
+                    GroupIssues(view);
+                }
+            }
+            Issues.ItemsSource = view;
+        }
+        else
+        {
+            Issues.ItemsSource = null;
+        }
+        UpdateIssueCount();
+        UpdateActions();
+    }
+
     private void RefreshIssues(object? sender = null, RoutedEventArgs? args = null)
     {
-        ClashIssue? selected = Issues.SelectedItem as ClashIssue;
-        ClashIssue[] project = Tests.SelectedItem is ClashTest test ? test.Issues.Where(IsInProject).ToArray() : [];
-        ClashIssue[] shown = project.Where(IsStatusSelected).ToArray();
-        Issues.ItemsSource = Tests.SelectedItem is null ? null : shown;
-        Issues.SelectedItem = selected;
-        int open = project.Count(issue => issue.Status != ClashStatus.Resolved);
-        IssueCount.Text = Tests.SelectedItem is null ? "" : $"Нерешённых коллизий: {open} из {project.Length} · в списке: {shown.Length}";
+        if (Issues.ItemsSource is ListCollectionView view)
+        {
+            if (_hasListPlacement && view.GroupDescriptions.Count == 0)
+            {
+                GroupIssues(view);
+            }
+            else
+            {
+                view.Refresh();
+            }
+        }
+        UpdateIssueCount();
         UpdateActions();
+    }
+
+    private void UpdateIssueCount()
+    {
+        if (Issues.ItemsSource is not ListCollectionView { SourceCollection: ClashIssue[] project } view)
+        {
+            IssueCount.Text = "";
+            return;
+        }
+
+        int open = project.Count(issue => issue.Status != ClashStatus.Resolved);
+        IssueCount.Text = $"Нерешённых коллизий: {open} из {project.Length} · в списке: {view.Count}";
+    }
+
+    private static void GroupIssues(ListCollectionView view)
+    {
+        using (view.DeferRefresh())
+        {
+            view.GroupDescriptions.Add(new PropertyGroupDescription($"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.Level)}")
+            {
+                SortDescriptions =
+                {
+                    new SortDescription($"Name.{nameof(ClashListLevel.Elevation)}", ListSortDirection.Ascending),
+                    new SortDescription($"Name.{nameof(ClashListLevel.Label)}", ListSortDirection.Ascending),
+                },
+            });
+            view.GroupDescriptions.Add(new PropertyGroupDescription($"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupName)}")
+            {
+                StringComparison = StringComparison.OrdinalIgnoreCase,
+                SortDescriptions = { new SortDescription("Name", ListSortDirection.Ascending) },
+            });
+        }
     }
 
     // Hides clashes whose elements all belong to other models: the 3D focus cannot reach them.
@@ -607,16 +694,12 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _currentOpeningPreview = null;
         RestoreViewIfPending();
 
-        ClashIssue? nextIssue = null;
-        if (selectNextUnresolved && Issues.ItemsSource is IEnumerable<ClashIssue> currentItems)
-        {
-            ClashIssue[] list = currentItems.ToArray();
-            int index = Array.IndexOf(list, issue);
-            if (index >= 0)
-            {
-                nextIssue = list.Skip(index + 1).FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved);
-            }
-        }
+        ClashIssue? nextIssue = selectNextUnresolved
+            ? Issues.Items.OfType<ClashIssue>()
+                .SkipWhile(candidate => !ReferenceEquals(candidate, issue))
+                .Skip(1)
+                .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved)
+            : null;
 
         RefreshIssues();
         if (nextIssue is not null)

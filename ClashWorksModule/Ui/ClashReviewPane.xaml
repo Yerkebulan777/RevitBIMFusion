@@ -22,7 +22,7 @@
 
         <StackPanel Grid.Row="1" Margin="0,10,0,8">
             <Label Padding="0,0,0,3" Content="Проверка коллизий" Target="{Binding ElementName=Tests}" />
-            <ComboBox x:Name="Tests" DisplayMemberPath="Name" SelectionChanged="RefreshIssues" />
+            <ComboBox x:Name="Tests" DisplayMemberPath="Name" SelectionChanged="OnTestSelected" />
             <Expander Margin="0,6,0,0" Header="Фильтр по статусу">
                 <WrapPanel Margin="0,4,0,0">
                     <CheckBox x:Name="ShowNew" Margin="0,0,8,4" IsChecked="True" Content="Новые" Click="RefreshIssues" />
@@ -40,6 +40,7 @@
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"
                   MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                   SelectionChanged="UpdateActions" PreviewKeyDown="FocusIssueOnEnter" AutomationProperties.Name="Коллизии"
                   GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
@@ -55,6 +56,22 @@
                     <EventSetter Event="MouseDoubleClick" Handler="FocusIssue" />
                 </Style>
             </DataGrid.RowStyle>
+            <DataGrid.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name.Label}" FontWeight="SemiBold" Padding="6,5" />
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Padding="14,3,6,3" />
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </DataGrid.GroupStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="Auto" MinWidth="36"
                                     ElementStyle="{StaticResource WrappedCellText}" />
