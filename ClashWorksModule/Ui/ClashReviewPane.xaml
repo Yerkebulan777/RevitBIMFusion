@@ -41,7 +41,7 @@
                   MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                  SelectionChanged="UpdateActions" PreviewKeyDown="FocusIssueOnEnter" AutomationProperties.Name="Коллизии"
+                  SelectionChanged="UpdateActions" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
                   GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
             <DataGrid.Resources>

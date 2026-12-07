@@ -26,6 +26,13 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     public static DockablePaneId PaneId { get; } = new(new Guid("644B6C35-1AD5-4E4D-A2B0-7053A43133F5"));
 
     private const string AutoSymbolLabel = "Авто";
+    private const string ListLevelPath = $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.Level)}";
+    private static readonly string[] _groupSortPaths =
+    [
+        $"{ListLevelPath}.{nameof(ClashListLevel.Elevation)}",
+        $"{ListLevelPath}.{nameof(ClashListLevel.Label)}",
+        $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupSortName)}",
+    ];
     // The tooltip of the opening button while it offers to change the model; set in the XAML.
     private const string ResolvedInPlaceToolTip = "Задание или отверстие уже на месте: нажатие отметит коллизию решённой в отчёте.";
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewPane>();
@@ -210,16 +217,18 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     {
         if (Tests.SelectedItem is ClashTest test)
         {
-            var view = new ListCollectionView(test.Issues.Where(IsInProject).ToArray());
-            using (view.DeferRefresh())
+            ClashIssue[] project = test.Issues.Where(IsInProject).ToArray();
+            for (int index = 0; index < project.Length; index++)
             {
-                view.Filter = item => IsStatusSelected((ClashIssue)item);
-                if (_hasListPlacement)
-                {
-                    GroupIssues(view);
-                }
+                project[index].ListOrder = index;
             }
+            var view = new ListCollectionView(project);
+            view.Filter = item => IsStatusSelected((ClashIssue)item);
             Issues.ItemsSource = view;
+            if (_hasListPlacement)
+            {
+                GroupIssues(view);
+            }
         }
         else
         {
@@ -262,20 +271,63 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     {
         using (view.DeferRefresh())
         {
-            view.GroupDescriptions.Add(new PropertyGroupDescription($"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.Level)}")
+            // Preorder rows so WPF can append groups while refreshing the view.
+            view.IsDataInGroupOrder = true;
+            for (int index = 0; index < _groupSortPaths.Length; index++)
             {
-                SortDescriptions =
-                {
-                    new SortDescription($"Name.{nameof(ClashListLevel.Elevation)}", ListSortDirection.Ascending),
-                    new SortDescription($"Name.{nameof(ClashListLevel.Label)}", ListSortDirection.Ascending),
-                },
-            });
+                view.SortDescriptions.Insert(index, new SortDescription(_groupSortPaths[index], ListSortDirection.Ascending));
+            }
+            view.SortDescriptions.Add(new SortDescription(nameof(ClashIssue.ListOrder), ListSortDirection.Ascending));
+            view.GroupDescriptions.Add(new PropertyGroupDescription(ListLevelPath));
             view.GroupDescriptions.Add(new PropertyGroupDescription($"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupName)}")
             {
                 StringComparison = StringComparison.OrdinalIgnoreCase,
-                SortDescriptions = { new SortDescription("Name", ListSortDirection.Ascending) },
             });
         }
+    }
+
+    private void SortIssues(object sender, DataGridSortingEventArgs args)
+    {
+        if (Issues.ItemsSource is not ListCollectionView view || string.IsNullOrEmpty(args.Column.SortMemberPath))
+        {
+            return;
+        }
+
+        args.Handled = true;
+        string property = args.Column.SortMemberPath;
+        var direction = args.Column.SortDirection == ListSortDirection.Ascending
+            ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        bool addToSort = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        bool grouped = view.GroupDescriptions.Count > 0;
+        int firstColumnSort = grouped ? _groupSortPaths.Length : 0;
+        using (view.DeferRefresh())
+        {
+            var sorts = view.SortDescriptions;
+            int endColumnSort = grouped ? sorts.Count - 1 : sorts.Count;
+            if (!addToSort)
+            {
+                while (endColumnSort > firstColumnSort)
+                {
+                    sorts.RemoveAt(--endColumnSort);
+                }
+            }
+
+            int index = firstColumnSort;
+            while (index < endColumnSort && sorts[index].PropertyName != property)
+            {
+                index++;
+            }
+            var columnSort = new SortDescription(property, direction);
+            if (index == endColumnSort)
+            {
+                sorts.Insert(index, columnSort);
+            }
+            else
+            {
+                sorts[index] = columnSort;
+            }
+        }
+        args.Column.SortDirection = direction;
     }
 
     // Hides clashes whose elements all belong to other models: the 3D focus cannot reach them.

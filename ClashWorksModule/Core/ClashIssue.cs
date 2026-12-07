@@ -50,6 +50,8 @@ internal sealed record ClashIssue(
 
     public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Missing;
 
+    public int ListOrder { get; set; }
+
     // WPF tracks selected rows by hash while their placement and resolution status can change.
     public override int GetHashCode() => (Name, Group, RowFingerprint).GetHashCode();
 

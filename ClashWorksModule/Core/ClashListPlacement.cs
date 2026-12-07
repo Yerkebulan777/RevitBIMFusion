@@ -9,18 +9,35 @@ internal sealed record ClashListLevel(string Label, double Elevation)
 
 internal sealed record ClashListPlacement(ClashListLevel Level, string GroupName)
 {
-    private static readonly Regex _systemSection = new(@"(?<![\p{L}\p{Nd}])(?:ОВ|ВК|OV|VK)(?!\p{L})",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly Regex _elementSection = new(@"(?<![\p{L}\p{Nd}])(?:АР|КЖ|КР|AR|KZh|KJ|KR)(?!\p{L})",
+    private static readonly Regex _section = new(@"(?<![\p{L}\p{Nd}])(?:ОВ|ВК|АР|КЖ|КР|OV|VK|AR|KZh|KJ|KR)(?!\p{L})",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static ClashListPlacement Missing { get; } = new(ClashListLevel.Unassigned, "Локальный элемент не найден");
 
+    public string GroupSortName => GroupName.ToUpperInvariant();
+
     public static bool? GroupBySystem(string modelName)
     {
-        bool systems = _systemSection.IsMatch(modelName);
-        bool elements = _elementSection.IsMatch(modelName);
-        return systems == elements ? null : systems;
+        string? section = null;
+        foreach (Match match in _section.Matches(modelName))
+        {
+            string matched = match.Value.ToUpperInvariant() switch
+            {
+                "OV" => "ОВ",
+                "VK" => "ВК",
+                "AR" => "АР",
+                "KZH" or "KJ" => "КЖ",
+                "KR" => "КР",
+                var name => name,
+            };
+            if (section is not null && section != matched)
+            {
+                return null;
+            }
+            section = matched;
+        }
+
+        return section is null ? null : section is "ОВ" or "ВК";
     }
 
     public static string GroupLabel(bool? bySystem, string? systemName, string elementName, long id)

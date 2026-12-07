@@ -14,6 +14,9 @@ public sealed class ClashListPlacementTests
     [InlineData("Building-VK", true)]
     [InlineData("Кровля", null)]
     [InlineData("Корпус_АР_ОВ", null)]
+    [InlineData("Корпус_ОВ_ВК", null)]
+    [InlineData("Корпус_АР_КЖ", null)]
+    [InlineData("Корпус_ОВ_OV", true)]
     public void DetectsAnUnambiguousSectionInTheModelName(string title, bool? bySystem) =>
         Assert.Equal(bySystem, ClashListPlacement.GroupBySystem(title));
 

@@ -73,6 +73,7 @@ internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>>
         Level? level = (source as MEPCurve)?.ReferenceLevel
             ?? document.GetElement(source.LevelId) as Level
             ?? LevelFromParameter(source, BuiltInParameter.INSTANCE_REFERENCE_LEVEL_PARAM)
+            ?? LevelFromParameter(source, BuiltInParameter.INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM)
             ?? LevelFromParameter(source, BuiltInParameter.SCHEDULE_LEVEL_PARAM);
         var listLevel = level is null ? ClashListLevel.Unassigned : new ClashListLevel(level.Name, level.ProjectElevation);
         string? systemName = bySystem is false ? null : source.get_Parameter(BuiltInParameter.RBS_SYSTEM_NAME_PARAM)?.AsString();
