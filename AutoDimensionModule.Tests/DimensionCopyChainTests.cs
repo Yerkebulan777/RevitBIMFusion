@@ -160,18 +160,10 @@ public class DimensionCopyChainTests
     {
         CopyLinePlan line = CopyLinePlan.TryCreate(new XYZ(0, 0, 0), new XYZ(10, 0, 0), 1e-6)!.Value;
 
-        double? along = DimensionCopyGeometry.CrossingAlong(line, new XYZ(4, -5, 0), new XYZ(0, 1, 0), 20);
+        double? along = DimensionCopyGeometry.CrossingAlong(line, new XYZ(4, -5, 0), new XYZ(0, 1, 0));
 
         Assert.Equal(4, along);
     }
-
-    [Fact]
-    public void GridOutsideItsExtentDoesNotCross() =>
-        Assert.Null(DimensionCopyGeometry.CrossingAlong(
-            CopyLinePlan.TryCreate(new XYZ(0, 0, 0), new XYZ(10, 0, 0), 1e-6)!.Value,
-            new XYZ(4, 6, 0),
-            new XYZ(0, 1, 0),
-            5));
 
     [Fact]
     public void UnboundLineIsBoundedFromWitnessCoordinates()
@@ -297,6 +289,5 @@ public class DimensionCopyChainTests
         Assert.Null(DimensionCopyGeometry.CrossingAlong(
             CopyLinePlan.TryCreate(new XYZ(0, 0, 0), new XYZ(10, 0, 0), 1e-6)!.Value,
             new XYZ(0, 6, 0),
-            new XYZ(1, 0, 0),
-            5));
+            new XYZ(1, 0, 0)));
 }

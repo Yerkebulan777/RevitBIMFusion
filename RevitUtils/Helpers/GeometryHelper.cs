@@ -108,28 +108,16 @@ public static class GeometryHelper
                 return windingNormal;
             }
 
-            if (TryResolveInwardNormalByPolygonProbe(
-                    segment,
-                    normal,
-                    loops,
-                    interiorStepMm,
-                    out XYZ polygonNormal))
+            if (ProbeInwardNormal(segment, normal, interiorStepMm, point => PlanarMath.IsPointInsidePolygon(point, loops)) is XYZ polygonNormal)
             {
                 return polygonNormal;
             }
-
         }
 
-        if (TryResolveInwardNormalByRoomProbes(
-                segment,
-                normal,
-                room,
-                interiorStepMm,
-                out XYZ roomNormal))
+        if (ProbeInwardNormal(segment, normal, interiorStepMm, point => IsPointInRoom(room, point)) is XYZ roomNormal)
         {
             return roomNormal;
         }
-
 
         if (room.Location is LocationPoint locationPoint)
         {
@@ -255,83 +243,26 @@ public static class GeometryHelper
     }
 
 
-    private static bool TryResolveInwardNormalByPolygonProbe(
-        Line segment,
-        XYZ normal,
-        IReadOnlyList<List<XYZ>> loops,
-        double interiorStepMm,
-        out XYZ inwardNormal)
+    private static XYZ? ProbeInwardNormal(Line segment, XYZ normal, double interiorStepMm, Func<XYZ, bool> containsPoint)
     {
-        inwardNormal = null!;
-        double[] sampleParams = [0.25, 0.5, 0.75];
-        double[] stepMm =
-        [
-            interiorStepMm,
-            interiorStepMm * 2.0,
-            interiorStepMm * 3.0,
-            interiorStepMm * 4.0,
-            interiorStepMm * 5.0,
-        ];
-
-        foreach (double param in sampleParams)
+        double[] sampleParameters = [0.25, 0.5, 0.75];
+        foreach (double parameter in sampleParameters)
         {
-            XYZ samplePoint = segment.Evaluate(param, true);
-
-            foreach (double stepDistanceMm in stepMm)
+            XYZ samplePoint = segment.Evaluate(parameter, true);
+            for (int stepIndex = 1; stepIndex <= 5; stepIndex++)
             {
-                (bool plusInside, bool minusInside) = ProbeBothSides(samplePoint, normal, stepDistanceMm, loops);
-
+                double step = UnitManager.MmToFoot(interiorStepMm * stepIndex);
+                bool plusInside = containsPoint(samplePoint + (normal * step));
+                bool minusInside = containsPoint(samplePoint - (normal * step));
                 if (plusInside != minusInside)
                 {
-                    inwardNormal = plusInside ? normal : normal.Negate();
-                    return true;
+                    return plusInside ? normal : normal.Negate();
                 }
             }
         }
 
-        return false;
+        return null;
     }
-
-
-    private static bool TryResolveInwardNormalByRoomProbes(
-        Line segment,
-        XYZ normal,
-        Room room,
-        double interiorStepMm,
-        out XYZ inwardNormal)
-    {
-        inwardNormal = null!;
-        double[] sampleParams = [0.25, 0.5, 0.75];
-        double[] stepMm =
-        [
-            interiorStepMm,
-            interiorStepMm * 2.0,
-            interiorStepMm * 3.0,
-            interiorStepMm * 4.0,
-            interiorStepMm * 5.0,
-        ];
-
-        foreach (double param in sampleParams)
-        {
-            XYZ samplePoint = segment.Evaluate(param, true);
-
-            foreach (double stepDistanceMm in stepMm)
-            {
-                double step = UnitManager.MmToFoot(stepDistanceMm);
-                bool plusInRoom = IsPointInRoom(room, samplePoint + (normal * step));
-                bool minusInRoom = IsPointInRoom(room, samplePoint - (normal * step));
-
-                if (plusInRoom != minusInRoom)
-                {
-                    inwardNormal = plusInRoom ? normal : normal.Negate();
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
 
     private static (bool PlusInside, bool MinusInside) ProbeBothSides(
         XYZ mid, XYZ candidateNormal, double probeMm, IReadOnlyList<List<XYZ>> loops)

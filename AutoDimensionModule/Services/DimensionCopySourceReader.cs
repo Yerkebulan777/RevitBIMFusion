@@ -400,7 +400,7 @@ internal static class DimensionCopySourceReader
             return false;
         }
 
-        if (DimensionCopyGeometry.CrossingAlong(line, gridAxis.Start, gridAxis.Direction, gridAxis.Length, bounded: false) is not double along)
+        if (DimensionCopyGeometry.CrossingAlong(line, gridAxis.Start, gridAxis.Direction) is not double along)
         {
             detail = "grid " + grid.Id + ": no intersection with the line";
             return false;

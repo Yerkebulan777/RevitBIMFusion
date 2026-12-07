@@ -57,14 +57,11 @@ public static class AppServices
 
         var documentResaver = new DocumentResaver(LoggerFactory.CreateLogger<DocumentResaver>());
 
+        IEnumerable<ExportWorkerCommand> exportCommands = processors.Select(processor =>
+            new ExportWorkerCommand(processor.Type, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()));
         _workerCommands =
         [
-            new ExportWorkerCommand(ExportType.Pdf, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
-            new ExportWorkerCommand(ExportType.Dwg, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
-            new ExportWorkerCommand(ExportType.Nwc, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
-            new ExportWorkerCommand(ExportType.Ifc, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
-            new ExportWorkerCommand(ExportType.Data, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
-            new ExportWorkerCommand(ExportType.Vrpack, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()),
+            .. exportCommands,
             new ResaveWorkerCommand(documentResaver),
             new AutoDimensionWorkerCommand(LoggerFactory.CreateLogger<AutoDimensionWorkerCommand>()),
             new FamilyAutoValidateWorkerCommand(LoggerFactory.CreateLogger<FamilyAutoValidateWorkerCommand>()),

@@ -28,12 +28,10 @@ public static class FamilyValidationCollector
         BuiltInCategory.OST_Floors,
     ];
 
-    private static readonly FamilyNameByName Comparer = new();
-
     public static FmCollectedFamilies Collect(Document doc)
     {
         // 1. Размещённые индивидуальные семейства.
-        List<Family> placed = [.. new FilteredElementCollector(doc)
+        IEnumerable<Family> placed = new FilteredElementCollector(doc)
             .OfCategory(BuiltInCategory.INVALID)
             .OfClass(typeof(FamilyInstance))
             .WhereElementIsNotElementType()
@@ -42,9 +40,11 @@ public static class FamilyValidationCollector
             .Where(c => !string.IsNullOrEmpty(c.Name) && c.DemolishedPhaseId == ElementId.InvalidElementId && !string.IsNullOrEmpty(c.Category?.Name))
             .Cast<FamilyInstance>()
             .Where(e => e.SuperComponent is null && e.Category.CategoryType == CategoryType.Model && !e.Symbol.Family.IsInPlace)
-            .Select(e => e.Symbol.Family)];
+            .Select(e => e.Symbol.Family);
 
-        List<Family> distinct = placed.Distinct(Comparer).ToList();
+        List<Family> distinct = [.. placed
+            .GroupBy(static family => family.Name, StringComparer.Ordinal)
+            .Select(static group => group.First())];
 
         // 2. Все созданные пользователем редактируемые семейства — уходят серверу как all_families.
         List<string> allFamilies = [.. new FilteredElementCollector(doc)
@@ -223,20 +223,5 @@ public static class FamilyValidationCollector
         {
             return null;
         }
-    }
-
-    private sealed class FamilyNameByName : IEqualityComparer<Family>
-    {
-        public bool Equals(Family? x, Family? y)
-        {
-            if (ReferenceEquals(x, y))
-            {
-                return true;
-            }
-
-            return x is not null && y is not null && x.Name == y.Name;
-        }
-
-        public int GetHashCode(Family family) => family.Name.GetHashCode();
     }
 }

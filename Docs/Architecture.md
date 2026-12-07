@@ -10,7 +10,7 @@ Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `Aut
 
 ## Composition Root
 
-`AppServices.Initialize()` создаёт общие координаторы, процессоры и команды WorkerBridge. Команда ленты передаёт типизированную фабрику в `RevitApplicationCommand`. Фабрика создаёт обработчик на каждый вызов внутри `ResolveHelper.BeginAssemblyResolveScope` (Revit 2023+).
+`AppServices.Initialize()` создаёт общие координаторы и процессоры. Экспортные команды WorkerBridge регистрируются по типам этих процессоров. Команда ленты передаёт типизированную фабрику в `RevitApplicationCommand`. Фабрика создаёт обработчик на каждый вызов внутри `ResolveHelper.BeginAssemblyResolveScope` (Revit 2023+).
 
 ```
 Application.OnStartup()
@@ -38,6 +38,7 @@ public sealed class ExportPdfCommand() : RevitApplicationCommand<ExportPdfHandle
 - **`AutoDimensionModule`** — меню **Размеры** (**Построить**, **Настройки**, **Копировать на этажи**). Средняя глубина по пробам для сдвига, Proportion и текста использует общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию, предел глубины, шаг и единицы. При сдвиге препятствия включают стены, сохранённые размеры вида и другие новые размерные линии; глубина кандидата измеряется заново в направлении его сдвига. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
 - **`RevitBIMFusion/ElementInfo`** — кнопка **Копировать ID**: имя класса и Id выбранных элементов в буфер. Окно показывает число элементов и классы. Формат: [`ElementInfo.md`](ElementInfo.md).
 - **`ClashWorksModule`** читает табличные HTML-отчёты Navisworks и записывает статус «Исправлено» или «Resolved» в отчёт. `ClashReviewSession` ведёт состояние 3D-проверки по проектам и разрешает запись после успешного зума. Успешная запись ставит возврат из служебного вида в очередь. Панель передаёт команды 3D через `ExternalEvent`, а обработчик применяет секущую рамку и выполняет возврат. Модуль делит поиск и создание 3D-видов с экспортом NWC/VRPACK через `ViewHelper` ([`ClashWorks.md`](ClashWorks.md)).
+- **FamilyAutoValidator** читает из ответов Family Manager токен доступа, имя и реквизиты проекта. Из регистрационной записи типоразмера читаются имя, GUID и версия.
 
 ## Оформление окон надстройки
 

@@ -69,7 +69,7 @@ internal static class DimensionCopyFaceMatcher
         out string detail)
     {
         pick = null!;
-        if (DimensionCopyGeometry.CrossingAlong(line, host.Start, host.Direction, host.Length, bounded: false) is not double along)
+        if (DimensionCopyGeometry.CrossingAlong(line, host.Start, host.Direction) is not double along)
         {
             detail = "grid " + host.HostId + " does not cross the line";
             return DimensionCopyStatus.FaceNotFound;

@@ -54,10 +54,9 @@ internal static class DimensionCopyGeometry
             && line.Direction.Y < -DimensionCopyTolerances.SemanticEpsilon);
 
     /// <summary>
-    /// Координата пересечения оси с линией размера. <paramref name="bounded"/> = false — ось бесконечна:
-    /// Grid — датум, размер к нему строится и за концами его 3D-линии (концы в видах разных уровней разные).
+    /// Координата пересечения линии размера с бесконечной осью Grid.
     /// </summary>
-    internal static double? CrossingAlong(CopyLinePlan line, XYZ axisStart, XYZ axisDirection, double axisLength, bool bounded = true)
+    internal static double? CrossingAlong(CopyLinePlan line, XYZ axisStart, XYZ axisDirection)
     {
         double denominator = PlanarMath.CrossZ(line.Direction, axisDirection);
         if (Math.Abs(denominator) < DimensionCopyTolerances.SemanticEpsilon)
@@ -66,13 +65,7 @@ internal static class DimensionCopyGeometry
         }
 
         XYZ delta = axisStart - line.Start;
-        double along = PlanarMath.CrossZ(delta, axisDirection) / denominator;
-        double axisPosition = PlanarMath.CrossZ(delta, line.Direction) / denominator;
-        return !bounded
-            || (axisPosition >= -DimensionCopyTolerances.SemanticEpsilon
-                && axisPosition <= axisLength + DimensionCopyTolerances.SemanticEpsilon)
-            ? along
-            : null;
+        return PlanarMath.CrossZ(delta, axisDirection) / denominator;
     }
 
     /// <summary>

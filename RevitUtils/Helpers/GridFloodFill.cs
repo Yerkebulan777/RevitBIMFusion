@@ -74,13 +74,13 @@ public sealed class GridFloodFill
 
         if (Math.Abs(dy) < 1e-12)
         {
-            MarkHorizontalCapsule(segStart.X, segEnd.X, segStart.Y, halfWidth, halfWidthSq);
+            MarkAxisCapsule(segStart.X, segEnd.X, segStart.Y, halfWidth, horizontal: true);
             return;
         }
 
         if (Math.Abs(dx) < 1e-12)
         {
-            MarkVerticalCapsule(segStart.Y, segEnd.Y, segStart.X, halfWidth, halfWidthSq);
+            MarkAxisCapsule(segStart.Y, segEnd.Y, segStart.X, halfWidth, horizontal: false);
             return;
         }
 
@@ -117,89 +117,41 @@ public sealed class GridFloodFill
         }
     }
 
-    private void MarkHorizontalCapsule(double xA, double xB, double y0, double halfWidth, double halfWidthSq)
+    private void MarkAxisCapsule(double start, double end, double cross, double halfWidth, bool horizontal)
     {
-        double xLo = Math.Min(xA, xB);
-        double xHi = Math.Max(xA, xB);
-        double dx = xHi - xLo;
-        double lenSq = dx * dx;
-
-        (int i0, int j0) = Snap(xLo - halfWidth, y0 - halfWidth);
-        (int i1, int j1) = Snap(xHi + halfWidth, y0 + halfWidth);
+        double low = Math.Min(start, end);
+        double high = Math.Max(start, end);
+        double length = high - low;
+        double lengthSq = length * length;
+        double halfWidthSq = halfWidth * halfWidth;
+        double alongOrigin = horizontal ? _originX : _originY;
+        double crossOrigin = horizontal ? _originY : _originX;
+        int alongCount = horizontal ? Cols : Rows;
+        int crossCount = horizontal ? Rows : Cols;
+        int alongStride = horizontal ? 1 : Cols;
+        int crossStride = horizontal ? Cols : 1;
+        int alongMin = Math.Max(0, (int)Math.Floor((low - halfWidth - alongOrigin) * _invCell));
+        int alongMax = Math.Min(alongCount - 1, (int)Math.Floor((high + halfWidth - alongOrigin) * _invCell));
+        int crossMin = Math.Max(0, (int)Math.Floor((cross - halfWidth - crossOrigin) * _invCell));
+        int crossMax = Math.Min(crossCount - 1, (int)Math.Floor((cross + halfWidth - crossOrigin) * _invCell));
 
         double cellSize = CellSize;
-        int cols = Cols;
-        int iMin = Math.Max(0, i0);
-        int iMax = Math.Min(Cols - 1, i1);
-        int jMin = Math.Max(0, j0);
-        int jMax = Math.Min(Rows - 1, j1);
-
-        for (int i = iMin; i <= iMax; i++)
+        for (int alongIndex = alongMin; alongIndex <= alongMax; alongIndex++)
         {
-            double cx = _originX + ((i + 0.5) * cellSize);
-            bool inXSpan = cx >= xLo && cx <= xHi;
-
-            for (int j = jMin; j <= jMax; j++)
+            double alongCenter = alongOrigin + ((alongIndex + 0.5) * cellSize);
+            bool inSpan = alongCenter >= low && alongCenter <= high;
+            int alongOffset = alongIndex * alongStride;
+            for (int crossIndex = crossMin; crossIndex <= crossMax; crossIndex++)
             {
-                int index = i + (j * cols);
+                int index = alongOffset + (crossIndex * crossStride);
                 if (_cells[index] != Free)
                 {
                     continue;
                 }
 
-                double cy = _originY + ((j + 0.5) * cellSize);
-                if (inXSpan && Math.Abs(cy - y0) <= halfWidth)
-                {
-                    _cells[index] = Occupied;
-                    continue;
-                }
-
-                if (DistancePointToSegmentSq(cx, cy, xLo, y0, dx, 0, lenSq) <= halfWidthSq)
-                {
-                    _cells[index] = Occupied;
-                }
-            }
-        }
-    }
-
-    private void MarkVerticalCapsule(double yA, double yB, double x0, double halfWidth, double halfWidthSq)
-    {
-        double yLo = Math.Min(yA, yB);
-        double yHi = Math.Max(yA, yB);
-        double dy = yHi - yLo;
-        double lenSq = dy * dy;
-
-        (int i0, int j0) = Snap(x0 - halfWidth, yLo - halfWidth);
-        (int i1, int j1) = Snap(x0 + halfWidth, yHi + halfWidth);
-
-        double cellSize = CellSize;
-        int cols = Cols;
-        int iMin = Math.Max(0, i0);
-        int iMax = Math.Min(Cols - 1, i1);
-        int jMin = Math.Max(0, j0);
-        int jMax = Math.Min(Rows - 1, j1);
-
-        for (int j = jMin; j <= jMax; j++)
-        {
-            double cy = _originY + ((j + 0.5) * cellSize);
-            bool inYSpan = cy >= yLo && cy <= yHi;
-
-            for (int i = iMin; i <= iMax; i++)
-            {
-                int index = i + (j * cols);
-                if (_cells[index] != Free)
-                {
-                    continue;
-                }
-
-                double cx = _originX + ((i + 0.5) * cellSize);
-                if (inYSpan && Math.Abs(cx - x0) <= halfWidth)
-                {
-                    _cells[index] = Occupied;
-                    continue;
-                }
-
-                if (DistancePointToSegmentSq(cx, cy, x0, yLo, 0, dy, lenSq) <= halfWidthSq)
+                double crossCenter = crossOrigin + ((crossIndex + 0.5) * cellSize);
+                if ((inSpan && Math.Abs(crossCenter - cross) <= halfWidth)
+                    || DistancePointToSegmentSq(alongCenter, crossCenter, low, cross, length, 0, lengthSq) <= halfWidthSq)
                 {
                     _cells[index] = Occupied;
                 }

@@ -83,11 +83,11 @@ public class DimensionCopyFaceMatchTests
     }
 
     [Fact]
-    public void GridCrossesBeyondItsExtentWhenUnbounded()
+    public void GridCrossesBehindItsAxisStart()
     {
         CopyLinePlan line = CopyLinePlan.TryCreate(new XYZ(0, 0, 0), new XYZ(10, 0, 0), 1e-6)!.Value;
 
-        double? along = DimensionCopyGeometry.CrossingAlong(line, new XYZ(4, 6, 0), new XYZ(0, 1, 0), 5, bounded: false);
+        double? along = DimensionCopyGeometry.CrossingAlong(line, new XYZ(4, 6, 0), new XYZ(0, 1, 0));
 
         Assert.Equal(4, along);
     }
