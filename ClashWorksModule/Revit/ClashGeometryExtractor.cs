@@ -174,7 +174,7 @@ internal static class ClashGeometryExtractor
         if (linkedSolids.Count == 0 && linkedMeshes.Count == 0
             && fallbackLinkedBox is { } fallback && fallback.TryIntersect(sectionBox) is { } clamped)
         {
-            AppendBoxWireframe(clamped, segments);
+            segments.AddRange(BuildBoxSegments(clamped, OverlaySegmentKind.Link));
         }
 
         foreach (Solid intersectionSolid in intersectionSolids)
@@ -208,6 +208,37 @@ internal static class ClashGeometryExtractor
 
         Box3D bounds = ComputeOverlayBounds(triangles, segments).Expand(BoundsSafetyPaddingFeet);
         return new ClashOverlayGeometry(triangles, segments, bounds);
+    }
+
+    // The frame moves the corners from the box's own axes; without one they are already world coordinates.
+    public static OverlaySegment[] BuildBoxSegments(Box3D box, OverlaySegmentKind kind, Transform? frame = null)
+    {
+        XYZ Point(double x, double y, double z)
+        {
+            XYZ point = new(x, y, z);
+            return frame?.OfPoint(point) ?? point;
+        }
+
+        // The corners of the near and the far Z face, counted round from (MinX, MinY).
+        XYZ[] near =
+        [
+            Point(box.MinX, box.MinY, box.MinZ), Point(box.MaxX, box.MinY, box.MinZ), Point(box.MaxX, box.MaxY, box.MinZ), Point(box.MinX, box.MaxY, box.MinZ),
+        ];
+        XYZ[] far =
+        [
+            Point(box.MinX, box.MinY, box.MaxZ), Point(box.MaxX, box.MinY, box.MaxZ), Point(box.MaxX, box.MaxY, box.MaxZ), Point(box.MinX, box.MaxY, box.MaxZ),
+        ];
+
+        var segments = new OverlaySegment[12];
+        for (int corner = 0; corner < 4; corner++)
+        {
+            int next = (corner + 1) % 4;
+            segments[corner] = new OverlaySegment(near[corner], near[next], kind);
+            segments[corner + 4] = new OverlaySegment(far[corner], far[next], kind);
+            segments[corner + 8] = new OverlaySegment(near[corner], far[corner], kind);
+        }
+
+        return segments;
     }
 
     private static void CollectGeometry(Element element, Transform? transform, ExtractedElementGeometry target)
@@ -334,13 +365,11 @@ internal static class ClashGeometryExtractor
         }
 
         Solid? clipped = null;
-        bool clippedByBoolean = false;
         if (sectionBoxSolid is not null)
         {
             try
             {
                 clipped = BooleanOperationsUtils.ExecuteBooleanOperation(solid, sectionBoxSolid, BooleanOperationsType.Intersect);
-                clippedByBoolean = true;
             }
             catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
             {
@@ -358,7 +387,8 @@ internal static class ClashGeometryExtractor
                 return;
             }
 
-            bool filterByBox = !clippedByBoolean;
+            // A solid clipped to the section box lies inside it by construction; a solid Revit could not clip is filtered triangle by triangle.
+            bool filterByBox = clipped is null;
             foreach (Face face in activeSolid.Faces)
             {
                 using Mesh? mesh = face.Triangulate(0.5);
@@ -374,7 +404,7 @@ internal static class ClashGeometryExtractor
                     XYZ p0 = tri.get_Vertex(0);
                     XYZ p1 = tri.get_Vertex(1);
                     XYZ p2 = tri.get_Vertex(2);
-                    if (filterByBox && !TriangleIntersectsBox(p0, p1, p2, sectionBox))
+                    if (filterByBox && !IntersectsBox([p0, p1, p2], sectionBox))
                     {
                         continue;
                     }
@@ -416,7 +446,7 @@ internal static class ClashGeometryExtractor
                 XYZ nextOffset = EvaluateEdgeOffset(edge, face0, face1, (double)(i + 1) / lastIndex, offsetFeet);
                 XYZ rawStart = points[i];
                 XYZ rawEnd = points[i + 1];
-                if (!filterByBox || SegmentIntersectsBox(rawStart, rawEnd, sectionBox))
+                if (!filterByBox || IntersectsBox([rawStart, rawEnd], sectionBox))
                 {
                     segments.Add(new OverlaySegment(rawStart + prevOffset, rawEnd + nextOffset, kind));
                 }
@@ -473,7 +503,7 @@ internal static class ClashGeometryExtractor
                 (p1, p2) = (p2, p1);
             }
 
-            if (!TriangleIntersectsBox(p0, p1, p2, sectionBox))
+            if (!IntersectsBox([p0, p1, p2], sectionBox))
             {
                 continue;
             }
@@ -508,51 +538,17 @@ internal static class ClashGeometryExtractor
         return true;
     }
 
-    private static void AppendBoxWireframe(Box3D box, List<OverlaySegment> segments)
+    // A segment or a triangle reaches into the box when the box around its points does.
+    private static bool IntersectsBox(ReadOnlySpan<XYZ> points, Box3D box)
     {
-        var p000 = new XYZ(box.MinX, box.MinY, box.MinZ);
-        var p100 = new XYZ(box.MaxX, box.MinY, box.MinZ);
-        var p010 = new XYZ(box.MinX, box.MaxY, box.MinZ);
-        var p110 = new XYZ(box.MaxX, box.MaxY, box.MinZ);
-        var p001 = new XYZ(box.MinX, box.MinY, box.MaxZ);
-        var p101 = new XYZ(box.MaxX, box.MinY, box.MaxZ);
-        var p011 = new XYZ(box.MinX, box.MaxY, box.MaxZ);
-        var p111 = new XYZ(box.MaxX, box.MaxY, box.MaxZ);
+        Span<(double X, double Y, double Z)> span = stackalloc (double, double, double)[points.Length];
+        for (int index = 0; index < points.Length; index++)
+        {
+            XYZ point = points[index];
+            span[index] = (point.X, point.Y, point.Z);
+        }
 
-        segments.Add(new OverlaySegment(p000, p100, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p100, p110, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p110, p010, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p010, p000, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p001, p101, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p101, p111, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p111, p011, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p011, p001, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p000, p001, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p100, p101, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p110, p111, OverlaySegmentKind.Link));
-        segments.Add(new OverlaySegment(p010, p011, OverlaySegmentKind.Link));
-    }
-
-    private static bool TriangleIntersectsBox(XYZ p0, XYZ p1, XYZ p2, Box3D box)
-    {
-        double minX = Math.Min(p0.X, Math.Min(p1.X, p2.X));
-        double maxX = Math.Max(p0.X, Math.Max(p1.X, p2.X));
-        double minY = Math.Min(p0.Y, Math.Min(p1.Y, p2.Y));
-        double maxY = Math.Max(p0.Y, Math.Max(p1.Y, p2.Y));
-        double minZ = Math.Min(p0.Z, Math.Min(p1.Z, p2.Z));
-        double maxZ = Math.Max(p0.Z, Math.Max(p1.Z, p2.Z));
-        return box.Intersects(new Box3D(minX, minY, minZ, maxX, maxY, maxZ), BoxIntersectionTolerance);
-    }
-
-    private static bool SegmentIntersectsBox(XYZ start, XYZ end, Box3D box)
-    {
-        double minX = Math.Min(start.X, end.X);
-        double maxX = Math.Max(start.X, end.X);
-        double minY = Math.Min(start.Y, end.Y);
-        double maxY = Math.Max(start.Y, end.Y);
-        double minZ = Math.Min(start.Z, end.Z);
-        double maxZ = Math.Max(start.Z, end.Z);
-        return box.Intersects(new Box3D(minX, minY, minZ, maxX, maxY, maxZ), BoxIntersectionTolerance);
+        return box.Intersects(Box3D.FromPoints(span), BoxIntersectionTolerance);
     }
 
     private static Box3D ComputeOverlayBounds(IReadOnlyList<OverlayTriangle> triangles, IReadOnlyList<OverlaySegment> segments)
@@ -581,30 +577,12 @@ internal static class ClashGeometryExtractor
 
         void Expand(XYZ point)
         {
-            if (point.X < minX)
-            {
-                minX = point.X;
-            }
-            if (point.Y < minY)
-            {
-                minY = point.Y;
-            }
-            if (point.Z < minZ)
-            {
-                minZ = point.Z;
-            }
-            if (point.X > maxX)
-            {
-                maxX = point.X;
-            }
-            if (point.Y > maxY)
-            {
-                maxY = point.Y;
-            }
-            if (point.Z > maxZ)
-            {
-                maxZ = point.Z;
-            }
+            minX = Math.Min(minX, point.X);
+            minY = Math.Min(minY, point.Y);
+            minZ = Math.Min(minZ, point.Z);
+            maxX = Math.Max(maxX, point.X);
+            maxY = Math.Max(maxY, point.Y);
+            maxZ = Math.Max(maxZ, point.Z);
         }
     }
 }

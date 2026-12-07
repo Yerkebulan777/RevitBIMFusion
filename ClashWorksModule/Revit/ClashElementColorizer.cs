@@ -8,7 +8,6 @@ namespace ClashWorksModule.Revit;
 
 internal static class ClashElementColorizer
 {
-    private const string LegacyLinkFilterPrefix = "RevitBIMFusion - ClashWorks Link";
     private const int SurroundingTransparency = 50;
     // Transparency 0 means "not overridden" and would let the category transparency through; 1% looks opaque.
     private const int ClashElementTransparency = 1;
@@ -21,7 +20,6 @@ internal static class ClashElementColorizer
         ViewGraphicsHelper.ResetElementOverrides(view, previousHighlights);
         // Category overrides also reach linked elements shown "By host view"; element overrides and DirectContext3D win over them.
         ViewGraphicsHelper.SetModelCategoryTransparency(view, SurroundingTransparency, _logger);
-        RemoveLegacyLinkFilters(document, view);
 
         ElementId[] localIds = [];
         bool localApplied = false;
@@ -35,23 +33,5 @@ internal static class ClashElementColorizer
         }
 
         ClashReviewView.SetHighlightedElements(view, localApplied ? localIds : []);
-    }
-
-    private static void RemoveLegacyLinkFilters(Document document, View3D view)
-    {
-        if (!view.AreGraphicsOverridesAllowed())
-        {
-            return;
-        }
-
-        ICollection<ElementId> filterIds = view.GetFilters();
-        foreach (ElementId filterId in filterIds)
-        {
-            if (filterId.ToElement<ParameterFilterElement>(document) is { } filter
-                && filter.Name.StartsWith(LegacyLinkFilterPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                ViewGraphicsHelper.RemoveFilterIfApplied(view, filterId, _logger);
-            }
-        }
     }
 }

@@ -15,6 +15,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Brushes = System.Windows.Media.Brushes;
 using DocumentClosedEventArgs = Autodesk.Revit.DB.Events.DocumentClosedEventArgs;
 using ViewActivatedEventArgs = Autodesk.Revit.UI.Events.ViewActivatedEventArgs;
@@ -35,12 +36,15 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     ];
     // The tooltip of the opening button while it offers to change the model; set in the XAML.
     private const string ResolvedInPlaceToolTip = "Задание или отверстие уже на месте: нажатие отметит коллизию решённой в отчёте.";
+    private const string ImportFailedStatus = "Не удалось загрузить отчёт. Подробности см. в журнале надстройки.";
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewPane>();
     private readonly UIControlledApplication _application;
     private readonly ClashFocusHandler _focusHandler;
     private readonly ExternalEvent _focusEvent;
     private readonly ClashListPlacementHandler _listPlacementHandler;
     private readonly ExternalEvent _listPlacementEvent;
+    // Reads the queue again while the progress bar is shown: a handler may end without reporting to the panel.
+    private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly Brush _captionBrush;
     private readonly object _defaultOpeningToolTip;
     private ClashOpeningSettings _openingSettings;
@@ -51,6 +55,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private IReadOnlyList<ClashTest> _reportTests = [];
     private Document? _activeDocument;
     private Document? _reportDocument;
+    // File name of the report parsed off the UI thread, named in the progress caption; null when none is being read.
+    private string? _readingReport;
     private ClashViewRequest? _linkSearch;
     private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
 
@@ -66,6 +72,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _focusEvent = ExternalEvent.Create(_focusHandler);
         _listPlacementHandler = new ClashListPlacementHandler(ApplyListPlacement);
         _listPlacementEvent = ExternalEvent.Create(_listPlacementHandler);
+        _progressTimer.Tick += (_, _) => UpdateProgress();
         UpdateActions();
         _application.ViewActivated += OnViewActivated;
         _application.ControlledApplication.DocumentClosed += OnDocumentClosed;
@@ -81,6 +88,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     public void Dispose()
     {
         _linkSearch = null;
+        _progressTimer.Stop();
         _application.ViewActivated -= OnViewActivated;
         _application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
         _listPlacementHandler.Request = null;
@@ -99,9 +107,9 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             _currentOpeningPreview = update.OpeningPreview;
         }
-        if (update.AutoResolveIssue is { } autoResolve)
+        if (update.ResolveIssue is { } resolveIssue)
         {
-            ResolveIssueCore(autoResolve, selectNextUnresolved: true, update.StatusMessage);
+            ResolveIssueCore(resolveIssue, selectNextUnresolved: true, update.StatusMessage);
         }
         UpdateActions();
     }
@@ -127,11 +135,16 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
     }
 
-    private void LoadReport(object sender, RoutedEventArgs args)
+    private async void LoadReport(object sender, RoutedEventArgs args)
     {
         if (_activeDocument is not { } document)
         {
             SetStatus("Сначала откройте проект Revit, к которому относится отчёт.");
+            return;
+        }
+        if (_readingReport is not null)
+        {
+            SetStatus("Дождитесь завершения чтения отчёта.");
             return;
         }
 
@@ -143,14 +156,47 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
         // The module's own log, Documents\RevitBIMFusion\Logs\CLASH.
         OpenLog(document);
+        string reportPath = dialog.FileName;
+        _readingReport = Path.GetFileName(reportPath);
+        UpdateProgress();
+        IReadOnlyList<ClashTest>? tests = null;
         try
         {
-            IReadOnlyList<ClashTest> tests = ClashReportReader.Read(dialog.FileName, _logger);
+            // Parsing runs off the UI thread, so Revit answers and the progress bar moves while the report is read.
+            tests = await Task.Run(() => ClashReportReader.Read(reportPath, _logger)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogError(ex, "Could not import clash report {Path}", reportPath);
+        }
+        // The import needs the Revit API, which belongs to Revit's main thread.
+        _ = Dispatcher.BeginInvoke(new Action(() => ImportReport(document, reportPath, tests)));
+    }
+
+    // A null report means the read failed; its reason is already in the log, so only the status is left to show.
+    private void ImportReport(Document document, string reportPath, IReadOnlyList<ClashTest>? tests)
+    {
+        _readingReport = null;
+        try
+        {
+            if (tests is null)
+            {
+                SetStatus(ImportFailedStatus);
+                return;
+            }
             if (tests.Count == 0)
             {
                 SetStatus("Коллизии не найдены. Выберите табличный отчёт HTML с идентификаторами элементов Revit.");
                 return;
             }
+            // The UI stays free while the report is read, so the model may have been closed since.
+            if (!document.IsValidObject)
+            {
+                SetStatus("Модель закрыта во время чтения отчёта. Откройте её и загрузите отчёт снова.");
+                return;
+            }
+            // Another command may have taken the shared logger while the report was being read.
+            OpenLog(document);
 
             // Read the model identity before any field changes: it throws on a closed document.
             var projectKey = ClashFocusHandler.GetProjectKey(document);
@@ -159,13 +205,13 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             {
                 issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
             }
-            _reportPath = dialog.FileName;
+            _reportPath = reportPath;
             _reportTests = tests;
             _reportDocument = document;
             _projectKey = projectKey;
             _currentOpeningPreview = null;
             _hasListPlacement = false;
-            string reportName = Path.GetFileName(dialog.FileName);
+            string reportName = Path.GetFileName(reportPath);
             ReportHeading.Text = tests.Count == 1 ? tests[0].Name : reportName;
             ReportHeading.Visibility = System.Windows.Visibility.Visible;
             ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
@@ -173,10 +219,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             int projectCount = projectIssues.Length;
             string summary = $"{reportName} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {reportIssues.Length}";
             _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
-                dialog.FileName, _projectKey.Value.ModelName, tests.Count, reportIssues.Length, projectCount);
+                reportPath, _projectKey.Value.ModelName, tests.Count, reportIssues.Length, projectCount);
             if (projectCount == 0)
             {
-                _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", dialog.FileName, _projectKey.Value.ModelName);
+                _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, _projectKey.Value.ModelName);
                 summary += $"\nВ отчёте нет коллизий модели {_projectKey.Value.ModelName}. Откройте модель из отчёта и загрузите его снова.";
             }
             else
@@ -197,15 +243,20 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             _focusHandler.ForgetUnresolvedLinks();
             ClashElement[][] linkElements = ClashIssue.FindLinkElements(reportIssues,
                 projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
-            if (linkElements.Length > 0 && _focusHandler.Request is null && _linkSearch is null)
+            // The link handler works on the active document, which may have changed while the report was read.
+            if (linkElements.Length > 0 && document.Equals(_activeDocument) && _focusHandler.Request is null && _linkSearch is null)
             {
-                RaiseViewRequest(new ClashLoadLinksRequest(document, linkElements, dialog.FileName, summary), summary);
+                RaiseViewRequest(new ClashLoadLinksRequest(document, linkElements, reportPath, summary), summary);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogError(ex, "Could not import clash report {Path}", dialog.FileName);
-            SetStatus("Не удалось загрузить отчёт. Подробности см. в журнале надстройки.");
+            _logger.LogError(ex, "Could not import clash report {Path}", reportPath);
+            SetStatus(ImportFailedStatus);
+        }
+        finally
+        {
+            UpdateProgress();
         }
     }
 
@@ -432,8 +483,6 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _ = TryCommitSettingsFromUi();
     }
 
-    private void OnSettingsTextChanged(object sender, RoutedEventArgs args) => _ = TryCommitSettingsFromUi();
-
     private void OnSettingsChanged(object sender, RoutedEventArgs args) => _ = TryCommitSettingsFromUi();
 
     private void OnSymbolChoiceChanged(object sender, SelectionChangedEventArgs args)
@@ -461,7 +510,6 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             SizeStepBox.Text = FormatMm(_openingSettings.SizeStepMm);
             ElevationStepBox.Text = FormatMm(_openingSettings.ElevationStepMm);
             MergeGapBox.Text = FormatMm(_openingSettings.MergeGapMm);
-            AutoResolveBox.IsChecked = _openingSettings.AutoResolveAfterCreate;
         }
         finally
         {
@@ -528,7 +576,6 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             ElevationStepMm = elevationStep,
             MergeGapMm = mergeGap,
             LocalHostMode = localMode,
-            AutoResolveAfterCreate = AutoResolveBox.IsChecked == true,
         }).Sanitize();
 
         if (updated == _openingSettings)
@@ -632,6 +679,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private async void SearchLinks(ClashViewRequest request, ClashElement[] missing, string?[] anchorPaths)
     {
         _linkSearch = request;
+        UpdateProgress();
         IReadOnlyList<ClashTest> report = _reportTests;
         Dictionary<ClashElement, string[]>? files = null;
         try
@@ -692,6 +740,39 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             _logger.LogWarning("ClashWorks {RequestType} was not accepted ({Status})", request.GetType().Name, status);
             SetStatus(busyMessage);
         }
+        UpdateProgress();
+    }
+
+    // Names the queued step that takes longest: links over grouping, because the import queues both together.
+    private string? QueuedStageCaption()
+    {
+        if (_readingReport is { } reading)
+        {
+            return $"Чтение отчёта {reading}…";
+        }
+        if (_linkSearch is not null)
+        {
+            return "Поиск файлов связей…";
+        }
+        if (_focusHandler.Request is ClashLoadLinksRequest links)
+        {
+            // The first pass loads what Manage Links lists, the second adds what the disk search found.
+            return links.LinkFiles is null ? $"Загрузка связей отчёта: {links.Links.Length}…" : "Подключение найденных связей…";
+        }
+        return _listPlacementHandler.Request is not null ? "Обработка проверок: группировка коллизий по уровням и системам…" : null;
+    }
+
+    // Called when work is queued: Revit repaints nothing while a handler runs, so the bar must be up before it starts.
+    // The timer repeats it, since a handler that ends without reporting leaves the queue empty but says nothing.
+    private void UpdateProgress()
+    {
+        string? stage = QueuedStageCaption();
+        bool busy = stage is not null;
+        ProgressPanel.Visibility = busy ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        // The marquee runs only while it is shown: an indeterminate bar keeps animating in a collapsed panel.
+        Progress.IsIndeterminate = busy;
+        ProgressText.Text = stage ?? "";
+        _progressTimer.IsEnabled = busy;
     }
 
     // The grid is the only way to open a clash, so Enter must work for keyboard and screen-reader users.

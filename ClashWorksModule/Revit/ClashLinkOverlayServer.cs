@@ -11,14 +11,8 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
 {
     private sealed record OverlayScene(long Version, Document Document, ElementId ViewId, ClashOverlayGeometry Geometry);
 
-    private sealed class GpuChunk(VertexBuffer vertexBuffer, int vertexCount, IndexBuffer indexBuffer, int indexCount, int primitiveCount) : IDisposable
+    private sealed record GpuChunk(VertexBuffer VertexBuffer, int VertexCount, IndexBuffer IndexBuffer, int IndexCount, int PrimitiveCount) : IDisposable
     {
-        public VertexBuffer VertexBuffer { get; } = vertexBuffer;
-        public int VertexCount { get; } = vertexCount;
-        public IndexBuffer IndexBuffer { get; } = indexBuffer;
-        public int IndexCount { get; } = indexCount;
-        public int PrimitiveCount { get; } = primitiveCount;
-
         public bool IsValid() =>
             VertexBuffer.IsValidObject && VertexBuffer.IsValid()
             && IndexBuffer.IsValidObject && IndexBuffer.IsValid();
@@ -121,39 +115,11 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
 
     public bool UseInTransparentPass(View dBView) => false;
 
-    public bool CanExecute(View dBView)
-    {
-        if (dBView is not { IsValidObject: true })
-        {
-            return false;
-        }
-
-        OverlayScene? scene;
-        lock (_sync)
-        {
-            scene = _scene;
-        }
-
-        return scene is not null
-            && scene.Document.IsValidObject
-            && dBView.Id == scene.ViewId
-            && dBView.Document.Equals(scene.Document);
-    }
+    public bool CanExecute(View dBView) => FindScene(dBView) is not null;
 
     public Outline? GetBoundingBox(View dBView)
     {
-        if (dBView is not { IsValidObject: true })
-        {
-            return null;
-        }
-
-        OverlayScene? scene;
-        lock (_sync)
-        {
-            scene = _scene;
-        }
-
-        if (scene is null || !scene.Document.IsValidObject || dBView.Id != scene.ViewId || !dBView.Document.Equals(scene.Document))
+        if (FindScene(dBView) is not { } scene)
         {
             return null;
         }
@@ -166,19 +132,7 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
 
     public void RenderScene(View dBView, DisplayStyle displayStyle)
     {
-        if (DrawContext.IsTransparentPass() || DrawContext.IsInterrupted())
-        {
-            return;
-        }
-
-        OverlayScene? scene;
-        lock (_sync)
-        {
-            scene = _scene;
-        }
-
-        if (scene is null || dBView is not { IsValidObject: true } || !scene.Document.IsValidObject
-            || dBView.Id != scene.ViewId || !dBView.Document.Equals(scene.Document))
+        if (DrawContext.IsTransparentPass() || DrawContext.IsInterrupted() || FindScene(dBView) is not { } scene)
         {
             return;
         }
@@ -284,6 +238,20 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
         }
 
         DisposeGpuState();
+    }
+
+    // The scene set for this view of its document; null once the view or the document is gone.
+    private OverlayScene? FindScene(View? dBView)
+    {
+        OverlayScene? scene;
+        lock (_sync)
+        {
+            scene = _scene;
+        }
+
+        bool showsScene = dBView is { IsValidObject: true } && scene is { Document.IsValidObject: true }
+            && dBView.Id == scene.ViewId && dBView.Document.Equals(scene.Document);
+        return showsScene ? scene : null;
     }
 
     private EffectInstance? SelectTriangleEffect(DisplayStyle displayStyle)

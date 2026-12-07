@@ -2,6 +2,8 @@ using System.Globalization;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using ClashWorksModule.Core;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
@@ -20,6 +22,7 @@ internal static class ClashOpeningHostedFamily
 {
     private const double Tolerance = ClashOpeningSizing.Tolerance;
     private const string FloorElevationParameter = "Отметка этажа";
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningHostedFamily));
 
     // shortcut: parameter names and insertion points are guessed from names inside the .rfa files, not checked in Revit; fix here after a test placement.
     internal static readonly HostedOpeningFamily[] Families =
@@ -91,13 +94,14 @@ internal static class ClashOpeningHostedFamily
         }
         document.Regenerate();
 
+        double turned = 0;
         if (!family.IsWall)
         {
-            double angle = instance.HandOrientation.AngleOnPlaneTo(frame.BasisX, XYZ.BasisZ);
-            if (Math.Abs(angle) > Tolerance)
+            turned = instance.HandOrientation.AngleOnPlaneTo(frame.BasisX, XYZ.BasisZ);
+            if (Math.Abs(turned) > Tolerance)
             {
                 using Line axis = Line.CreateUnbound(frame.OfPoint(anchor), XYZ.BasisZ);
-                ElementTransformUtils.RotateElement(document, instance.Id, axis, angle);
+                ElementTransformUtils.RotateElement(document, instance.Id, axis, turned);
             }
         }
 
@@ -109,6 +113,10 @@ internal static class ClashOpeningHostedFamily
         using Transform toOpening = frame.Inverse;
         XYZ actual = toOpening.OfPoint(location.Point);
         XYZ shift = frame.OfVector(new XYZ(anchor.X - actual.X, anchor.Y - actual.Y, 0));
+        // Written before the opening is checked: how far the family put its insertion point from the expected anchor.
+        _logger.LogInformation("Opening family placed: id={Id}, family={Family}, type={Type}, turned={Turned}, shift={Shift} mm",
+            ElementIdHelper.GetRaw(instance.Id), family.FamilyName, instance.Symbol.Name,
+            ClashGeometryBounds.DescribeDeg(turned), ClashGeometryBounds.DescribeMm(shift));
         if (shift.GetLength() > Tolerance)
         {
             ElementTransformUtils.MoveElement(document, instance.Id, shift);
@@ -170,6 +178,7 @@ internal static class ClashOpeningHostedFamily
         }
         var created = (FamilySymbol)symbols[0].Duplicate(name);
         _ = created.FindParameter(FloorElevationParameter)?.Set(level.Elevation);
+        _logger.LogInformation("Duplicated type {Type} of family {Family} for level {Level}", name, family.FamilyName, level.Name);
         return created;
     }
 

@@ -34,8 +34,7 @@ internal sealed record ClashOpeningSettings(
     double MergeGapMm = 150,
     ClashOpeningMode LocalHostMode = ClashOpeningMode.Opening,
     string WallSymbolName = "",
-    string FloorSymbolName = "",
-    bool AutoResolveAfterCreate = false)
+    string FloorSymbolName = "")
 {
     internal static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -100,8 +99,7 @@ internal sealed record ClashOpeningSettings(
                 MergeGapMm: ReadDouble(root, nameof(MergeGapMm), defaults.MergeGapMm),
                 LocalHostMode: ReadMode(root, nameof(LocalHostMode), defaults.LocalHostMode),
                 WallSymbolName: root.Element(nameof(WallSymbolName))?.Value ?? defaults.WallSymbolName,
-                FloorSymbolName: root.Element(nameof(FloorSymbolName))?.Value ?? defaults.FloorSymbolName,
-                AutoResolveAfterCreate: ReadBool(root, nameof(AutoResolveAfterCreate), defaults.AutoResolveAfterCreate));
+                FloorSymbolName: root.Element(nameof(FloorSymbolName))?.Value ?? defaults.FloorSymbolName);
             return loaded.Sanitize();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
@@ -130,8 +128,7 @@ internal sealed record ClashOpeningSettings(
             new XElement(nameof(MergeGapMm), clean.MergeGapMm.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(LocalHostMode), clean.LocalHostMode.ToString()),
             new XElement(nameof(WallSymbolName), clean.WallSymbolName),
-            new XElement(nameof(FloorSymbolName), clean.FloorSymbolName),
-            new XElement(nameof(AutoResolveAfterCreate), clean.AutoResolveAfterCreate.ToString()));
+            new XElement(nameof(FloorSymbolName), clean.FloorSymbolName));
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
         document.Save(targetPath);
@@ -144,12 +141,6 @@ internal sealed record ClashOpeningSettings(
     {
         string? text = root.Element(name)?.Value;
         return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : fallback;
-    }
-
-    private static bool ReadBool(XElement root, string name, bool fallback)
-    {
-        string? text = root.Element(name)?.Value;
-        return bool.TryParse(text, out bool value) ? value : fallback;
     }
 
     private static ClashOpeningMode ReadMode(XElement root, string name, ClashOpeningMode fallback)

@@ -12,14 +12,15 @@ namespace ClashWorksModule.Revit;
 
 /// <summary>
 /// What the search for an existing task or opening is given. <see cref="Required"/> is the box the clash needs in the
-/// opening axes of <see cref="Frame"/>; <see cref="PhaseId"/> is the phase of the view the clash is shown on.
+/// opening axes of <see cref="Frame"/>; <see cref="PhaseId"/> is the phase of the view the clash is shown on;
+/// <see cref="TaskFamily"/> is the bundled task family when the model holds it.
 /// </summary>
 internal sealed record ExistingTargetQuery(
     string Clash,
     Document Document,
     ClashOpeningElement Host,
     ClashOpeningMode Mode,
-    IReadOnlyCollection<ElementId> TaskFamilies,
+    ElementId? TaskFamily,
     IReadOnlyList<string> PairKeys,
     Transform Frame,
     (double Min, double Max) Depth,
@@ -41,15 +42,6 @@ internal static class ClashOpeningSearch
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningSearch));
     private static readonly Guid _schemaId = new("625f915e-d269-4498-8cb5-df72ad6a1453");
-
-    // GloryHole's shared parameters: read from the tasks GloryHole placed, written when ClashWorks corrects one.
-    public static readonly Guid WidthId = new("8f2e4f93-9472-4941-a65d-0ac468fd6a5d");
-    public static readonly Guid HeightId = new("da753fe3-ecfa-465b-9a2c-02f55d0c2ff1");
-    public static readonly Guid ThicknessId = new("293f055d-6939-4611-87b7-9a50d0c1f50e");
-    public static readonly Guid DiameterId = new("9b679ab7-ea2e-49ce-90ab-0549d5aa36ff");
-    public static readonly Guid BaseLevelId = new("9f5f7e49-616e-436f-9acc-5305f34b6933");
-    public static readonly Guid OffsetId = new("515dc061-93ce-40e4-859a-e29224d80a10");
-    public static readonly Guid LoadBearingId = new("755e4dbe-bf9c-4a6c-abf4-0aed4cb80a17");
 
     public static IEnumerable<Candidate> FindCandidates(ExistingTargetQuery query)
     {
@@ -76,15 +68,12 @@ internal static class ClashOpeningSearch
     {
         if (query.Mode == ClashOpeningMode.Task)
         {
-            // Every task family of the model is searched, also before the bundled one is loaded: a task placed by GloryHole
-            // or by hand must not get a duplicate.
-            if (FindTaggedTask(query.Document, schema, query.TaskFamilies, keySet) is not { } tagged)
+            if (FindTaggedTask(query.Document, schema, query.TaskFamily, keySet) is not { } tagged)
             {
                 return null;
             }
-            bool round = IsRoundTask(tagged.Element);
-            Box3D? box = ReadTaskBounds(tagged.Element, query.Frame, toOpening, query.IsWall, round).Box;
-            return new Candidate(tagged.Element, box, round, TaggedForClash: true, HasOtherPairs: tagged.HasOtherPairs);
+            Box3D? box = ReadTaskBox(tagged.Element, query.Frame, toOpening, query.IsWall);
+            return new Candidate(tagged.Element, box, TaggedForClash: true, HasOtherPairs: tagged.HasOtherPairs);
         }
 
         if (FindTaggedOpening(query.Document, schema, query.Host.Element.Id, keySet) is not { } taggedOpening)
@@ -95,7 +84,7 @@ internal static class ClashOpeningSearch
         return new Candidate(taggedOpening.Element, openingBox, TaggedForClash: true, HasOtherPairs: taggedOpening.HasOtherPairs);
     }
 
-    private static (FamilyInstance Element, bool HasOtherPairs)? FindTaggedTask(Document document, Schema schema, IReadOnlyCollection<ElementId> taskFamilies, HashSet<string> keySet)
+    private static (FamilyInstance Element, bool HasOtherPairs)? FindTaggedTask(Document document, Schema schema, ElementId? taskFamily, HashSet<string> keySet)
     {
         using var storageFilter = new ExtensibleStorageFilter(schema.GUID);
         using var collector = new FilteredElementCollector(document);
@@ -104,7 +93,7 @@ internal static class ClashOpeningSearch
             .OfClass(typeof(FamilyInstance))
             .Cast<FamilyInstance>()
             .ToList();
-        List<FamilyInstance> candidates = tagged.Where(instance => taskFamilies.Contains(instance.Symbol.Family.Id)).ToList();
+        List<FamilyInstance> candidates = tagged.Where(instance => taskFamily is { } family && instance.Symbol.Family.Id == family).ToList();
         return FindTaggedElement(candidates, schema, keySet);
     }
 
@@ -130,7 +119,7 @@ internal static class ClashOpeningSearch
 
         foreach (FamilyInstance candidate in collector.OfClass(typeof(FamilyInstance)).WherePasses(bboxFilter).Cast<FamilyInstance>())
         {
-            if (!query.TaskFamilies.Contains(candidate.Symbol.Family.Id))
+            if (query.TaskFamily is not { } familyId || candidate.Symbol.Family.Id != familyId)
             {
                 continue;
             }
@@ -143,15 +132,13 @@ internal static class ClashOpeningSearch
                 continue;
             }
 
-            bool round = IsRoundTask(candidate);
-            (Box3D? box, string? rejection) = ReadTaskBounds(candidate, query.Frame, toOpening, query.IsWall, round);
-            if (box is { } existingBox)
+            if (ReadTaskBox(candidate, query.Frame, toOpening, query.IsWall) is { } existingBox)
             {
-                yield return new Candidate(candidate, existingBox, round);
+                yield return new Candidate(candidate, existingBox);
             }
             else
             {
-                ignored.Add($"{id} ({family}): {rejection ?? "box unreadable (misaligned, no solid body or size parameters)"}");
+                ignored.Add($"{id} ({family}): box unreadable (misaligned or no solid body)");
             }
         }
 
@@ -179,26 +166,12 @@ internal static class ClashOpeningSearch
         }
     }
 
-    /// <summary>Level-based task families of this host kind (wall or slab) that the model holds: the bundled one and GloryHole's.</summary>
-    public static ElementId[] FindTaskFamilies(Document document, bool isWall)
-    {
-        string[] names = ClashOpeningTaskFamilies.Names(isWall);
-        using var collector = new FilteredElementCollector(document);
-        List<Family> families = collector.OfClass(typeof(Family)).Cast<Family>().ToList();
-
-        List<ElementId> found = [];
-        foreach (Family family in families)
-        {
-            if (Array.IndexOf(names, family.Name) >= 0 && family.FamilyPlacementType == FamilyPlacementType.OneLevelBased)
-            {
-                found.Add(family.Id);
-            }
-        }
-        return found.ToArray();
-    }
+    /// <summary>The bundled task family when the model holds it; its instances are the tasks a plan compares with.</summary>
+    public static ElementId? FindTaskFamily(Document document) =>
+        FamilyHelper.FindFamily(document, ClashOpeningTask.TaskFamilyName)?.Id;
 
     /// <summary>
-    /// As in GloryHole, a task matched by geometry rather than by a ClashWorks tag must belong to the model state being
+    /// A task matched by geometry rather than by a ClashWorks tag must belong to the model state being
     /// edited: not to another design option (the main model is part of every option) and present there in the phase of the
     /// view the clash is shown on, new or existing. Otherwise an opening of another option or phase would pass for this clash's.
     /// </summary>
@@ -216,48 +189,6 @@ internal static class ClashOpeningSearch
             || element.GetPhaseStatus(phaseId) is ElementOnPhaseStatus.Existing or ElementOnPhaseStatus.New;
     }
 
-    // A round task has a diameter in place of width and height.
-    public static (Box3D? Box, string? Rejection) ReadTaskBounds(FamilyInstance task, Transform frame, Transform toOpening, bool isWall, bool isRound) =>
-        isRound ? ReadRoundTask(task, frame, toOpening, isWall) : (ReadTaskBox(task, frame, toOpening, isWall), null);
-
-    /// <summary>
-    /// GloryHole's round task as the square bounding its circle, in the opening axes, with its depth along the host; the
-    /// reason when it cannot be read.
-    /// A circle has no in-plane axis, so only what the opening cuts along is checked: facing across the wall, upright for a slab.
-    /// As GloryHole places it, the insertion point is the circle centre at the wall's mid-depth, and the top face centre in a slab.
-    /// </summary>
-    private static (Box3D? Box, string? Rejection) ReadRoundTask(FamilyInstance task, Transform frame, Transform toOpening, bool isWall)
-    {
-        if (task.Location is not LocationPoint point)
-        {
-            return (null, "no insertion point");
-        }
-
-        using Transform transform = task.GetTransform();
-        bool upright = transform.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, Tolerance);
-        bool across = !isWall || Math.Abs(task.FacingOrientation.DotProduct(frame.BasisZ)) >= 1 - Tolerance;
-        if (!upright || !across)
-        {
-            return (null, "tilted or not across the host");
-        }
-
-        double diameter = ReadLength(task, DiameterId);
-        double depth = ReadLength(task, ThicknessId);
-        if (!(diameter > 0 && depth > 0))
-        {
-            return (null, "no diameter or thickness value");
-        }
-
-        XYZ local = toOpening.OfPoint(point.Point);
-        double radius = diameter / 2;
-        double centerDepth = isWall ? local.Z : local.Z - depth;
-        return (new Box3D(local.X - radius, local.Y - radius, centerDepth - depth / 2, local.X + radius, local.Y + radius, centerDepth + depth / 2), null);
-    }
-
-    public static bool IsRoundTask(FamilyInstance task) => ClashOpeningTaskFamilies.IsRound(task.Symbol.FamilyName);
-
-    public static bool IsBundledTask(FamilyInstance task) => task.Symbol.FamilyName == ClashOpeningTaskFamilies.BundledName;
-
     private static bool IsOpeningOnHost(Element element, ElementId hostId) =>
         element is Opening opening ? opening.Host?.Id == hostId : ClashOpeningHostedFamily.IsOnHost(element, hostId);
 
@@ -269,11 +200,11 @@ internal static class ClashOpeningSearch
     };
 
     /// <summary>
-    /// A rectangular task as the box it opens, in the opening axes; null when it is turned away from the host or has no size to read.
+    /// A task as the box it opens, in the opening axes; null when it is turned away from the host or has no solid body.
     /// </summary>
-    private static Box3D? ReadTaskBox(FamilyInstance task, Transform frame, Transform toOpening, bool isWall)
+    public static Box3D? ReadTaskBox(FamilyInstance task, Transform frame, Transform toOpening, bool isWall)
     {
-        if (task.Location is not LocationPoint point)
+        if (task.Location is not LocationPoint)
         {
             return null;
         }
@@ -285,23 +216,7 @@ internal static class ClashOpeningSearch
         {
             return null;
         }
-
-        if (IsBundledTask(task))
-        {
-            return ClashOpeningGeometry.MeasureTask(task, toOpening);
-        }
-
-        double width = ReadLength(task, WidthId);
-        double height = ReadLength(task, HeightId);
-        double thickness = ReadLength(task, ThicknessId);
-        if (!(width > 0 && height > 0 && thickness > 0))
-        {
-            return null;
-        }
-        XYZ local = toOpening.OfPoint(point.Point);
-        double minY = isWall ? local.Y : local.Y - height / 2;
-        double minZ = isWall ? local.Z - thickness / 2 : local.Z - thickness;
-        return new Box3D(local.X - width / 2, minY, minZ, local.X + width / 2, minY + height, minZ + thickness);
+        return ClashOpeningGeometry.MeasureTask(task, toOpening);
     }
 
     private static Box3D? ReadOpeningBox(Opening opening, Transform toOpening, (double Min, double Max) depth, bool isWall)
@@ -459,9 +374,6 @@ internal static class ClashOpeningSearch
         using FieldBuilder pair = builder.AddSimpleField(PairField, typeof(string));
         return builder.Finish();
     }
-
-    public static double ReadLength(FamilyInstance task, Guid id) =>
-        task.get_Parameter(id) is { StorageType: StorageType.Double } parameter ? parameter.AsDouble() : double.NaN;
 
     /// <summary>In-plane drift of a straight pipe's axis across <paramref name="hostDepth"/>; null for anything else.</summary>
     public static ClashOpeningPipeDrift? MeasurePipeDrift(ClashOpeningElement source, Transform toOpening, double hostDepth)

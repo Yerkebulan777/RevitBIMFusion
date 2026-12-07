@@ -8,6 +8,7 @@ namespace ClashWorksModule.Revit;
 
 internal static class ClashReviewView
 {
+    // No longer written. It stays so that the schema keeps its shape for the views tagged by earlier builds.
     private const string OwnerField = "ViewUniqueId";
     private const string HighlightField = "HighlightedElements";
     private static readonly Guid _schemaId = new("73847323-7a23-48d4-a28f-38e594a0767d");
@@ -15,7 +16,6 @@ internal static class ClashReviewView
     public static (View3D View, string Origin) GetOrCreate(Document document)
     {
         using Schema schema = Schema.Lookup(_schemaId) ?? CreateSchema();
-        using Field owner = schema.GetField(OwnerField);
         const string name = NavisworksViewSelector.ServiceViewName;
         View3D? preview = ViewHelper.Find3DView(document, name);
         string origin;
@@ -27,21 +27,15 @@ internal static class ClashReviewView
             }
 
             origin = "reused existing view";
-            if (IsOwned(preview))
+            // Highlighted by an earlier zoom: the overrides of these elements are undone before new ones are set.
+            using Entity marker = preview.GetEntity(schema);
+            if (marker.IsValid())
             {
                 return (preview, origin);
             }
         }
         else
         {
-            View3D? previous = ViewHelper.Find3DView(document, views => views.FirstOrDefault(view => !view.IsPerspective && IsOwned(view)));
-            if (previous is not null)
-            {
-                string previousName = previous.Name;
-                previous.Name = name;
-                return (previous, $"renamed existing ClashWorks view '{previousName}'");
-            }
-
             View3D? source = ViewHelper.Find3DView(document, views => NavisworksViewSelector.Select(
                 views.Where(view => !view.IsPerspective), view => view.Name, matchPreferredNameExactly: true));
             if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
@@ -60,18 +54,11 @@ internal static class ClashReviewView
             }
         }
 
+        // A view taken over now starts without highlights; the first zoom stores the elements it colors.
         using var entity = new Entity(schema);
-        entity.Set(owner, preview.UniqueId);
         entity.Set<IList<ElementId>>(HighlightField, []);
         preview.SetEntity(entity);
         return (preview, origin);
-
-        bool IsOwned(View3D view)
-        {
-            using Entity marker = view.GetEntity(schema);
-            // Revit can copy extensible storage when duplicating a view.
-            return marker.IsValid() && marker.Get<string>(owner) == view.UniqueId;
-        }
     }
 
     public static IList<ElementId> GetHighlightedElements(View3D view)

@@ -28,7 +28,7 @@ internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyLi
     public bool ResolveOnly { get; init; }
 }
 
-internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? AutoResolveIssue = null);
+internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? ResolveIssue = null);
 
 /// <summary>Loads or adds, after import, the links the report's clashes need, so the first zoom does not wait for them.</summary>
 /// <remarks>Each group is one link model's report elements; a found file is added when it holds any of them.</remarks>
@@ -49,8 +49,6 @@ internal sealed class ClashFocusHandler(
     // The phase is the one of the view the clash is shown on: a task matched by geometry must belong to it.
     private sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings, ElementId? PhaseId);
 
-    private sealed record ProjectIdentity(string ModelName, string ModelPath, string? CentralPath);
-
     private sealed record FocusGeometryInput(
         string Clash,
         IReadOnlyList<Element> LocalElements,
@@ -62,8 +60,6 @@ internal sealed class ClashFocusHandler(
 
     private sealed class CollectedClashElements : IDisposable
     {
-        private readonly List<List<LoadedLink>> _retiredLoadedLinks = [];
-
         public List<Element> LocalElements { get; } = [];
         public List<List<LinkedClashElement>> LinkedGroups { get; } = [];
         public List<RevitLinkInstance> MatchedLinkInstances { get; } = [];
@@ -84,25 +80,18 @@ internal sealed class ClashFocusHandler(
             MissingLinkItemCount = 0;
         }
 
+        // The links are read again by the next collection; nothing of the previous one is left to use their transforms.
         public void Reset()
         {
             ClearIssueResults();
-            if (LoadedLinks is not null)
-            {
-                _retiredLoadedLinks.Add(LoadedLinks);
-                LoadedLinks = null;
-            }
+            DisposeLoadedLinks(LoadedLinks);
+            LoadedLinks = null;
         }
 
         public void Dispose()
         {
             DisposeLoadedLinks(LoadedLinks);
             LoadedLinks = null;
-            foreach (List<LoadedLink> retired in _retiredLoadedLinks)
-            {
-                DisposeLoadedLinks(retired);
-            }
-            _retiredLoadedLinks.Clear();
         }
     }
 
@@ -185,6 +174,9 @@ internal sealed class ClashFocusHandler(
                 }
                 return;
             }
+
+            // Outside every transaction below: Revit opens the bundled family file to read the types the first preview offers.
+            ClashOpeningFamilies.ReadTypeNames(uiDocument.Document, ClashOpeningTask.TaskFamilyName);
 
             if (request is ClashFocusRequest focusRequest)
             {
@@ -333,9 +325,8 @@ internal sealed class ClashFocusHandler(
         }
 
         var (modelName, modelPath, centralPath) = GetProjectKey(document);
-        var project = new ProjectIdentity(modelName, modelPath, centralPath);
         using var collected = new CollectedClashElements();
-        CollectElements(document, issue, project, collected);
+        CollectElements(document, issue, (modelName, modelPath, centralPath), collected);
 
         // Each missing link is checked against Manage Links and the disk; listed but unloaded links are loaded here.
         Dictionary<string, LinkFileCheck> linkChecks = collected.MissingLinks.ToDictionary(
@@ -368,12 +359,8 @@ internal sealed class ClashFocusHandler(
         {
             // A freshly loaded link turns missing elements into linked ones, so collect again.
             collected.Reset();
-            CollectElements(document, issue, project, collected);
+            CollectElements(document, issue, (modelName, modelPath, centralPath), collected);
         }
-        _logger.LogDebug(
-            "Clash {Clash} in {Model}: local={Local}, linkedGroups={Linked}, skipped={Skipped}, missingLinks={Missing}, loadedLinks={LoadedLinks}",
-            issue.Name, modelName, collected.LocalElements.Count, collected.LinkedGroups.Count, collected.Skipped.Count,
-            collected.MissingLinks.Count, collected.LoadedLinks?.Count ?? 0);
 
         string missingLinkNames = string.Join(", ", collected.MissingLinks.Select(LinkFileName));
         if (collected.MissingLinks.Count > 0)
@@ -634,20 +621,22 @@ internal sealed class ClashFocusHandler(
             uiDocument.RefreshActiveView();
         }
 
-        // A task or opening that was already in place is resolved by the press itself; after a placement the setting decides.
-        ClashIssue? autoResolve = null;
-        bool resolveRequested = result.ResolveNow || request.OpeningSettings.AutoResolveAfterCreate;
-        if (result.Succeeded && resolveRequested && singleIssue is not null && CanResolve(document, singleIssue))
+        // A task or opening that was already in place is resolved by the press itself.
+        ClashIssue? resolve = null;
+        if (result.ResolveNow && singleIssue is not null)
         {
-            autoResolve = singleIssue;
+            if (CanResolve(document, singleIssue))
+            {
+                resolve = singleIssue;
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "Clash {Clash}: the task or opening is already in place, but the clash cannot be marked resolved: {Reason}",
+                    singleIssue.Name, _review.WhyNotResolvable(document, document.ActiveView?.Id ?? ElementId.InvalidElementId, singleIssue));
+            }
         }
-        if (result.ResolveNow && singleIssue is not null && autoResolve is null)
-        {
-            _logger.LogWarning(
-                "Clash {Clash}: the task or opening is already in place, but the clash cannot be marked resolved: {Reason}",
-                singleIssue.Name, _review.WhyNotResolvable(document, document.ActiveView?.Id ?? ElementId.InvalidElementId, singleIssue));
-        }
-        return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, autoResolve);
+        return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, resolve);
     }
 
     // The phase of the view the clash is shown on; tasks matched by geometry must belong to it. While the plan is built the
@@ -664,8 +653,7 @@ internal sealed class ClashFocusHandler(
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)
     {
-        var (modelName, modelPath, centralPath) = GetProjectKey(document);
-        var project = new ProjectIdentity(modelName, modelPath, centralPath);
+        var project = GetProjectKey(document);
         CollectElements(document, issue, project, collected);
 
         if (collected.MissingLinks.Count > 0)
@@ -730,7 +718,7 @@ internal sealed class ClashFocusHandler(
         _lastBaseOverlay = null;
     }
 
-    private static void CollectElements(Document document, ClashIssue issue, ProjectIdentity project, CollectedClashElements state)
+    private static void CollectElements(Document document, ClashIssue issue, (string ModelName, string ModelPath, string? CentralPath) project, CollectedClashElements state)
     {
         AddElement(issue.FirstElement, itemNumber: 1);
         AddElement(issue.SecondElement, itemNumber: 2);

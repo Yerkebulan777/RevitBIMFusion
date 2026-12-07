@@ -69,30 +69,6 @@ internal static class ClashOpeningSizing
     public static bool CircleCoversPipe(Box3D required, ClashOpeningPipeDrift drift, ClashOpeningCircle circle) =>
         PipeRadius(required, drift, circle.CenterX, circle.CenterY) <= circle.Radius + Tolerance;
 
-    /// <summary>The <paramref name="circle"/> holds what the clash needs in the opening plane: a lone pipe's section, or the whole rectangle.</summary>
-    public static bool CircleCoversRequired(Box3D required, ClashOpeningPipeDrift? drift, ClashOpeningCircle circle) =>
-        RequiredCircleRadius(required, drift, circle) <= circle.Radius + Tolerance;
-
-    /// <summary>
-    /// The circle of a round task, bounded by the square <paramref name="existing"/>, covers the clash: in the opening
-    /// plane and along the host.
-    /// </summary>
-    public static bool CircleCoversClash(Box3D existing, Box3D required, ClashOpeningPipeDrift? drift) =>
-        CircleCoversRequired(required, drift, ClashOpeningCircle.InscribedIn(existing)) && CoversDepth(existing, required);
-
-    /// <summary>Along the host: the opening reaches through the whole depth the clash needs.</summary>
-    public static bool CoversDepth(Box3D outer, Box3D inner) =>
-        outer.MinZ <= inner.MinZ + Tolerance && outer.MaxZ >= inner.MaxZ - Tolerance;
-
-    /// <summary>
-    /// The radius a circle needs at the centre of <paramref name="existing"/> to cover the clash, so a round task keeps its
-    /// centre and is only grown. A lone pipe is held by its section at both faces; anything else needs the whole rectangle.
-    /// </summary>
-    public static double RequiredCircleRadius(Box3D required, ClashOpeningPipeDrift? drift, ClashOpeningCircle existing) =>
-        drift is { CosTilt: > Tolerance } pipe
-            ? PipeRadius(required, pipe, existing.CenterX, existing.CenterY)
-            : FarthestCorner(required, existing);
-
     // The radius a circle needs at (centerX, centerY) for a lone pipe's section at both host faces; infinite when the pipe runs along the opening plane.
     private static double PipeRadius(Box3D required, ClashOpeningPipeDrift drift, double centerX, double centerY)
     {
@@ -109,14 +85,6 @@ internal static class ClashOpeningSizing
             Math.Sqrt(Square(offsetX + drift.X / 2) + Square(offsetY + drift.Y / 2)),
             Math.Sqrt(Square(offsetX - drift.X / 2) + Square(offsetY - drift.Y / 2)));
         return reach + sectionHalf / drift.CosTilt;
-    }
-
-    // How far the farthest corner of the box's in-plane rectangle lies from the circle's centre.
-    private static double FarthestCorner(Box3D box, ClashOpeningCircle circle)
-    {
-        double dx = Math.Max(Math.Abs(box.MinX - circle.CenterX), Math.Abs(box.MaxX - circle.CenterX));
-        double dy = Math.Max(Math.Abs(box.MinY - circle.CenterY), Math.Abs(box.MaxY - circle.CenterY));
-        return Math.Sqrt(Square(dx) + Square(dy));
     }
 
     /// <summary>The value rounded up to the next multiple of the step, as the opening sizes are.</summary>
@@ -159,13 +127,8 @@ internal static class ClashOpeningSizing
         body.MaxY + clearance,
         maxDepth);
 
-    public static Box3D ComputeMergedRequired(Box3D existingBox, Box3D newRequired, double minDepth, double maxDepth) => new(
-        Math.Min(existingBox.MinX, newRequired.MinX),
-        Math.Min(existingBox.MinY, newRequired.MinY),
-        minDepth,
-        Math.Max(existingBox.MaxX, newRequired.MaxX),
-        Math.Max(existingBox.MaxY, newRequired.MaxY),
-        maxDepth);
+    public static Box3D ComputeMergedRequired(Box3D existingBox, Box3D newRequired, double minDepth, double maxDepth) =>
+        existingBox.Union(newRequired) with { MinZ = minDepth, MaxZ = maxDepth };
 
     public static IReadOnlyList<string> ParseStoredPairs(string? stored) =>
         string.IsNullOrWhiteSpace(stored)

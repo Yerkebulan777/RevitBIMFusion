@@ -2,17 +2,6 @@ namespace ClashWorksModule.Core;
 
 internal readonly record struct Box3D(double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ)
 {
-    public static Box3D FromPoints(IEnumerable<(double X, double Y, double Z)> points)
-    {
-        Box3D? bounds = null;
-        foreach ((double X, double Y, double Z) point in points)
-        {
-            bounds = IncludePoint(bounds, point);
-        }
-
-        return bounds ?? throw new ArgumentException("At least one point is required to build a bounding box.", nameof(points));
-    }
-
     public static Box3D FromPoints(ReadOnlySpan<(double X, double Y, double Z)> points)
     {
         if (points.IsEmpty)

@@ -308,34 +308,6 @@ internal static class ClashOpeningGeometry
         return segments;
     }
 
-    public static OverlaySegment[] BuildPreviewBoxSegments(Transform frame, Box3D box)
-    {
-        XYZ p000 = frame.OfPoint(new XYZ(box.MinX, box.MinY, box.MinZ));
-        XYZ p100 = frame.OfPoint(new XYZ(box.MaxX, box.MinY, box.MinZ));
-        XYZ p010 = frame.OfPoint(new XYZ(box.MinX, box.MaxY, box.MinZ));
-        XYZ p110 = frame.OfPoint(new XYZ(box.MaxX, box.MaxY, box.MinZ));
-        XYZ p001 = frame.OfPoint(new XYZ(box.MinX, box.MinY, box.MaxZ));
-        XYZ p101 = frame.OfPoint(new XYZ(box.MaxX, box.MinY, box.MaxZ));
-        XYZ p011 = frame.OfPoint(new XYZ(box.MinX, box.MaxY, box.MaxZ));
-        XYZ p111 = frame.OfPoint(new XYZ(box.MaxX, box.MaxY, box.MaxZ));
-
-        return
-        [
-            new OverlaySegment(p000, p100, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p100, p110, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p110, p010, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p010, p000, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p001, p101, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p101, p111, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p111, p011, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p011, p001, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p000, p001, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p100, p101, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p110, p111, OverlaySegmentKind.OpeningPreview),
-            new OverlaySegment(p010, p011, OverlaySegmentKind.OpeningPreview),
-        ];
-    }
-
     public static Outline BuildSearchOutline(Transform frame, Box3D box, double marginFeet)
     {
         Box3D expanded = box.Expand(marginFeet);

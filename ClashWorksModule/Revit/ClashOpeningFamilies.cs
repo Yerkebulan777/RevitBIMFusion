@@ -1,6 +1,9 @@
 using System.IO;
+using System.Xml.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
+using ClashWorksModule.Core;
+using CommonUtils.FileSystem;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -13,6 +16,8 @@ internal static class ClashOpeningFamilies
     private const string StampField = "Stamp";
     private static readonly Guid _schemaId = new("b7d0c3a2-5e41-4f6b-9c2d-8a1e3f7b6d54");
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningFamilies));
+    // The types read from each bundled family file, kept for the session.
+    private static readonly Dictionary<string, string[]> _typeNames = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsBundled(string familyName) => File.Exists(BundledPath(familyName));
 
@@ -35,17 +40,63 @@ internal static class ClashOpeningFamilies
         using Schema schema = Schema.Lookup(_schemaId) ?? CreateSchema();
         if (current is not null && ReadStamp(current, schema) == stamp)
         {
+            _logger.LogInformation("Bundled family {Family} is already in {Model} from {Path}", familyName, document.Title, path);
             return current;
         }
 
-        _ = document.LoadFamily(path, new FamilyLoadOptions(), out Family? loaded);
+        bool fileLoaded = document.LoadFamily(path, new FamilyLoadOptions(), out Family? loaded);
         Family family = loaded ?? FamilyHelper.FindFamily(document, familyName)
             ?? throw new ClashOpeningException($"Revit не загрузил семейство «{familyName}» из папки плагина.");
         using var entity = new Entity(schema);
         entity.Set(StampField, stamp);
         family.SetEntity(entity);
-        _logger.LogInformation("Loaded bundled family {Family} into {Model}", familyName, document.Title);
+        _logger.LogInformation("Loaded bundled family {Family} into {Model} from {Path}: symbols={Symbols}, fileLoaded={FileLoaded}",
+            familyName, document.Title, path, FamilyHelper.GetSymbols(family).Count(), fileLoaded);
         return family;
+    }
+
+    /// <summary>
+    /// The types of a bundled family file, read from its PartAtom: the family itself stays out of the model until execution.
+    /// Read once per session. Call outside a transaction: Revit opens the file to extract the PartAtom.
+    /// </summary>
+    public static string[] ReadTypeNames(Document document, string familyName)
+    {
+        string path = BundledPath(familyName);
+        // A family read once is not opened again; no file gives no types.
+        if (_typeNames.TryGetValue(path, out string[]? cached) || !File.Exists(path))
+        {
+            return cached ?? [];
+        }
+
+        string xmlPath = Path.Combine(Path.GetTempPath(), $"RevitBIMFusion-{Guid.NewGuid():N}.partatom.xml");
+        string[] names;
+        try
+        {
+            document.Application.ExtractPartAtomFromFamilyFile(path, xmlPath);
+            names = ClashOpeningPartAtom.ReadTypeNames(XDocument.Load(xmlPath));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // The family still loads on execution; the panel just cannot offer its types before that.
+            _logger.LogWarning(ex, "Could not read the types of the bundled family {Family}", familyName);
+            return [];
+        }
+        finally
+        {
+            FileCleaner.DeleteExistsFile(xmlPath, _logger, LogLevel.Debug);
+        }
+
+        // A failed read is not kept: the next request tries again, so one failure does not close the type choice for the session.
+        if (names.Length == 0)
+        {
+            _logger.LogWarning("Bundled family {Family}: no types read from {Path}", familyName, path);
+            return names;
+        }
+
+        _typeNames[path] = names;
+        // Once per session: the file the panel's types come from.
+        _logger.LogInformation("Bundled family {Family}: types read from {Path}: {Types}", familyName, path, string.Join(", ", names));
+        return names;
     }
 
     private static string ReadStamp(Family family, Schema schema)

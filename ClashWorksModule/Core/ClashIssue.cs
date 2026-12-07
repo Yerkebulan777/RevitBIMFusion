@@ -84,16 +84,6 @@ internal sealed record ClashIssue(
             .GroupBy(item => item.RevitPath ?? item.SourceModel, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.Distinct().ToArray())
             .ToArray();
-
-    public string StatusText => Status switch
-    {
-        ClashStatus.New => "Новая",
-        ClashStatus.Active => "Активная",
-        ClashStatus.Reviewed => "Проверена",
-        ClashStatus.Approved => "Утверждена",
-        ClashStatus.Resolved => "Решена",
-        _ => "Не указан",
-    };
 }
 
 internal enum ClashStatus

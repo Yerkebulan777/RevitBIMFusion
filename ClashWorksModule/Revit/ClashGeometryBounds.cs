@@ -65,4 +65,12 @@ internal static class ClashGeometryBounds
     public static string DescribeMm(Box3D? box) => box is { } b
         ? FormattableString.Invariant($"{UnitManager.FootToWholeMm(b.MinX)}..{UnitManager.FootToWholeMm(b.MaxX)} × {UnitManager.FootToWholeMm(b.MinY)}..{UnitManager.FootToWholeMm(b.MaxY)} × {UnitManager.FootToWholeMm(b.MinZ)}..{UnitManager.FootToWholeMm(b.MaxZ)}")
         : "none";
+
+    /// <summary>A vector on one line for logs, X × Y × Z in whole millimetres.</summary>
+    public static string DescribeMm(XYZ vector) =>
+        FormattableString.Invariant($"{UnitManager.FootToWholeMm(vector.X)} × {UnitManager.FootToWholeMm(vector.Y)} × {UnitManager.FootToWholeMm(vector.Z)}");
+
+    /// <summary>An angle on one line for logs, in degrees.</summary>
+    public static string DescribeDeg(double radians) =>
+        FormattableString.Invariant($"{radians * 180.0 / Math.PI:0.#}°");
 }

@@ -10,12 +10,6 @@ public sealed class ClashOpeningDecisionTests
     private static readonly Box3D Required = new(0, 0, -10, 45, 30, 10);
     private static readonly Box3D Sized = new(-2.5, -10, -10, 47.5, 40, 10);
 
-    // A lone 100 mm pipe with its clearance through a 200 mm slab; a round task is sized in 10 mm steps.
-    private static readonly ClashOpeningDecision.Sizing Slab = new(LevelElevation: 0, SizeStep: 10, ElevationStep: 0, IsWall: false);
-    private static readonly Box3D Pipe = new(-50, -50, 0, 50, 50, 200);
-    private static readonly Box3D PipeCircle = new(-50, -50, 0, 50, 50, 200);
-    private static readonly ClashOpeningPipeDrift Straight = new(0, 0, 1);
-
     [Fact]
     public void ClashWithoutTaskOrOpeningIsServedFromScratch()
     {
@@ -89,98 +83,6 @@ public sealed class ClashOpeningDecisionTests
     }
 
     [Fact]
-    public void NeighboursRoundTaskTooSmallForThePipeGrowsAroundItsOwnCentre()
-    {
-        Box3D existing = new(-40, -40, 0, 40, 40, 150);
-
-        var resolution = PlanRound(existing);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Merge, Pipe, PipeCircle), resolution);
-    }
-
-    [Fact]
-    public void RoundTaskOffThePipeAxisGrowsByTheOffsetAndKeepsItsCentre()
-    {
-        // Centre at (30, 0): the pipe needs 30 + 50 from there.
-        Box3D existing = new(-10, -40, 0, 70, 40, 200);
-
-        var resolution = PlanRound(existing);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Merge, Pipe, new Box3D(-50, -80, 0, 110, 80, 200)), resolution);
-    }
-
-    [Fact]
-    public void ClashWorksRoundTaskOfThisClashAloneIsMovedOntoThePipe()
-    {
-        Box3D existing = new(-10, -40, 0, 70, 40, 150);
-
-        var resolution = PlanRound(existing, tagged: true);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Pipe, PipeCircle), resolution);
-    }
-
-    [Fact]
-    public void ClashWorksRoundTaskSharedWithOtherClashesKeepsItsCentreAndItsDepth()
-    {
-        Box3D existing = new(-10, -40, 0, 70, 40, 250);
-
-        var resolution = PlanRound(existing, tagged: true, hasOtherPairs: true);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Pipe, new Box3D(-50, -80, 0, 110, 80, 250)), resolution);
-    }
-
-    [Fact]
-    public void CoveringRoundTaskIsCurrentUnlessItIsClashWorksOwnForThisClashAlone()
-    {
-        Box3D covering = new(-60, -60, -20, 60, 60, 220);
-
-        var neighbour = PlanRound(covering);
-        var own = PlanRound(covering, tagged: true);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, Pipe, covering), neighbour);
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Pipe, PipeCircle), own);
-    }
-
-    [Fact]
-    public void CoveringRoundTaskWhoseChosenTypeDiffersIsCorrectedInPlace()
-    {
-        Box3D covering = new(-60, -60, -20, 60, 60, 220);
-
-        var resolution = PlanRound(covering, needsCorrection: true);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Pipe, covering), resolution);
-    }
-
-    [Fact]
-    public void ClashWorksRoundTaskThatCannotBeReadIsPlacedAnewOnTheClash()
-    {
-        var resolution = PlanRound(null, tagged: true);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Pipe, PipeCircle), resolution);
-    }
-
-    [Fact]
-    public void RoundTaskOnAnotherLevelIsRebasedWithoutShrinking()
-    {
-        Box3D covering = new(-60, -60, -20, 60, 60, 220);
-
-        var resolution = PlanRound(covering, needsCorrection: true);
-
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Pipe, covering), resolution);
-    }
-
-    [Fact]
-    public void RoundTaskForAnythingButALonePipeNeedsTheWholeRectangle()
-    {
-        Box3D existing = new(-40, -40, 0, 40, 40, 200);
-
-        var resolution = PlanRound(existing, lonePipe: false);
-
-        // The corner of the pipe's square is 70.7 from the centre: the next 10 mm step is 80.
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Merge, Pipe, new Box3D(-80, -80, 0, 80, 80, 200)), resolution);
-    }
-
-    [Fact]
     public void CoveringCandidateBeatsCloserNeighbourAndIsCorrectedInPlaceWhenNeeded()
     {
         var closer = new ClashOpeningDecision.Candidate<string>("closer", new Box3D(5, 0, -10, 40, 30, 10));
@@ -205,20 +107,7 @@ public sealed class ClashOpeningDecisionTests
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), plan.Resolution);
     }
 
-    [Fact]
-    public void RoundCandidateIsRankedByItsCircle()
-    {
-        var circular = new ClashOpeningDecision.Candidate<string>("round", PipeCircle, IsRound: true);
-        var rectangular = new ClashOpeningDecision.Candidate<string>("rectangular", new Box3D(-50, -50, 0, 80, 50, 200));
-        var requirements = new ClashOpeningDecision.Requirements(Pipe, 0, 200, 10, Drift: null, Slab);
-
-        var plan = ClashOpeningDecision.Plan(requirements, [circular, rectangular], _ => false);
-
-        Assert.Same(rectangular, plan.Match);
-        Assert.Equal(ClashOpeningActionKind.AlreadyCurrent, plan.Resolution.Action);
-    }
-
-    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, -10, 10, 50, Drift: null, Wall);
+    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, -10, 10, 50, Wall);
 
     private static ClashOpeningDecision.Resolution PlanWall(
         Box3D? box = null, bool tagged = false, bool hasOtherPairs = false, bool needsCorrection = false)
@@ -227,13 +116,5 @@ public sealed class ClashOpeningDecisionTests
             ? [new("existing", box, TaggedForClash: tagged, HasOtherPairs: hasOtherPairs)]
             : [];
         return ClashOpeningDecision.Plan(WallRequirements, candidates, _ => needsCorrection).Resolution;
-    }
-
-    private static ClashOpeningDecision.Resolution PlanRound(
-        Box3D? existing, bool tagged = false, bool hasOtherPairs = false, bool needsCorrection = false, bool lonePipe = true)
-    {
-        var requirements = new ClashOpeningDecision.Requirements(Pipe, 0, 200, 50, lonePipe ? Straight : null, Slab);
-        var candidate = new ClashOpeningDecision.Candidate<string>("existing", existing, IsRound: true, TaggedForClash: tagged, HasOtherPairs: hasOtherPairs);
-        return ClashOpeningDecision.Plan(requirements, [candidate], _ => needsCorrection).Resolution;
     }
 }

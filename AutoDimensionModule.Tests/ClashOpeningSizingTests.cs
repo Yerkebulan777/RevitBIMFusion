@@ -84,38 +84,6 @@ public sealed class ClashOpeningSizingTests
     }
 
     [Fact]
-    public void CircleCoversRectangleJudgesByTheFarthestCorner()
-    {
-        var square = new Box3D(0, 0, 0, 10, 10, 10);
-
-        Assert.True(ClashOpeningSizing.CircleCoversRequired(square, drift: null, new ClashOpeningCircle(5, 5, 7.0710678)));
-        Assert.False(ClashOpeningSizing.CircleCoversRequired(square, drift: null, new ClashOpeningCircle(5, 5, 7)));
-
-        // Centred on a corner: the opposite corner is 13 away.
-        var offCentre = new Box3D(-3, -4, 0, 5, 12, 10);
-        Assert.True(ClashOpeningSizing.CircleCoversRequired(offCentre, drift: null, new ClashOpeningCircle(0, 0, 13)));
-        Assert.False(ClashOpeningSizing.CircleCoversRequired(offCentre, drift: null, new ClashOpeningCircle(0, 0, 12.9)));
-    }
-
-    [Fact]
-    public void RequiredCircleRadiusMeasuresFromTheKeptCentreOfARoundTask()
-    {
-        var required = new Box3D(-50, -50, 0, 50, 50, 200);
-        var centred = new ClashOpeningCircle(0, 0, 40);
-
-        // A lone straight pipe: the half-size of its section, and the offset of a circle off its axis.
-        Assert.Equal(50, ClashOpeningSizing.RequiredCircleRadius(required, new ClashOpeningPipeDrift(0, 0, 1), centred));
-        Assert.Equal(70, ClashOpeningSizing.RequiredCircleRadius(required, new ClashOpeningPipeDrift(0, 0, 1), new ClashOpeningCircle(20, 0, 40)));
-
-        // A sloped pipe: the drift of its ends makes up for the section it narrows.
-        Assert.Equal(50, ClashOpeningSizing.RequiredCircleRadius(required, new ClashOpeningPipeDrift(40, 0, 1), centred));
-
-        // Anything but a lone pipe needs the whole rectangle: its farthest corner from the centre.
-        Assert.Equal(Math.Sqrt(2 * 50 * 50), ClashOpeningSizing.RequiredCircleRadius(required, null, centred));
-        Assert.Equal(13, ClashOpeningSizing.RequiredCircleRadius(new Box3D(-3, -4, 0, 5, 12, 10), null, centred));
-    }
-
-    [Fact]
     public void RoundUpStepsAndNeverReturnsLessThanOneStep()
     {
         Assert.Equal(50, ClashOpeningSizing.RoundUp(45, 50));
