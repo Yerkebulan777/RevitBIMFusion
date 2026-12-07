@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Nice3point.Revit.Extensions;
 
 namespace RevitUtils.Helpers;
 

@@ -19,7 +19,6 @@
         <PackageReference Include="HtmlAgilityPack" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All" />
-        <PackageReference Include="Nice3point.Revit.Extensions" />
     </ItemGroup>
 
     <ItemGroup>

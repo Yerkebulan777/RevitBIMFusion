@@ -1,6 +1,6 @@
 # RevitUtils
 
-Stateless Revit API helpers 2019–2026; модули зовут их, не сырой Revit API. Планарная математика — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Перед новым кодом — [Nice3point.RevitExtensions](https://github.com/Nice3point/RevitExtensions). Обёртки — [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods).
+Stateless Revit API helpers 2019–2026; модули зовут их, не сырой Revit API. Планарная математика — [`GeometryUtils`](../GeometryUtils/AGENTS.md). Перед новым кодом — `RevitUtils.Helpers.RevitExtensions` (замена Nice3point.Revit.Extensions, пакет удалён). Обёртки — [`STYLEGUIDE.md → Wrapper methods`](../STYLEGUIDE.md#wrapper-methods).
 
 Код без вызовов в `RevitUtils` сохраняется, он нужен на будущее: метод или класс удаляется только по прямой просьбе пользователя, даже если ревью называет его мёртвым.
 

@@ -5,7 +5,6 @@ using Autodesk.Revit.UI;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 using System.Globalization;
 using Candidate = ClashWorksModule.Core.ClashOpeningDecision.Candidate<Autodesk.Revit.DB.Element>;

@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace RevitUtils.Models;
@@ -23,7 +22,7 @@ public sealed class SheetBrowserComparer(BrowserOrganization org)
         }
 
         string leaf = param.StorageType == StorageType.ElementId
-            ? param.AsElementId().ToElement(_org.Document)?.Name ?? string.Empty
+            ? param.AsElementId().ToElementOrDefault(_org.Document)?.Name ?? string.Empty
             : param.AsValueString() ?? param.AsString() ?? sheet.SheetNumber;
 
         return SheetBrowserSortKey.FromText(folderPath, leaf);

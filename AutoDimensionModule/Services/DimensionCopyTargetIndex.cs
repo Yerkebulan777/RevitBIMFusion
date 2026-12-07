@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using GeometryUtils;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;

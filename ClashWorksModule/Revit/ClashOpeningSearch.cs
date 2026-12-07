@@ -4,7 +4,6 @@ using Autodesk.Revit.DB.Plumbing;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 using Candidate = ClashWorksModule.Core.ClashOpeningDecision.Candidate<Autodesk.Revit.DB.Element>;
 

@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
 using Autodesk.Revit.UI;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;

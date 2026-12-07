@@ -1,5 +1,4 @@
 using Autodesk.Revit.UI;
-using Nice3point.Revit.Extensions.UI;
 using RevitBIMFusion.Commands.Dispatched;
 using System.Reflection;
 

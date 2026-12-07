@@ -30,7 +30,6 @@
         <!-- Revit API -->
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" />
-        <PackageReference Include="Nice3point.Revit.Extensions" />
 
         <!-- Logging: in-house CommonUtils.Logging via LoggerFactory; no DI container. -->
     </ItemGroup>

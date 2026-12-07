@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using CommonUtils.Helpers;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Models;
 using System.Globalization;
 using System.Text;

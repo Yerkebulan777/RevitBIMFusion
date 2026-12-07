@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using ElementInfoModule.Core;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace ElementInfoModule.Services;

@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using System.IO;
 
 namespace RevitUtils.Helpers;

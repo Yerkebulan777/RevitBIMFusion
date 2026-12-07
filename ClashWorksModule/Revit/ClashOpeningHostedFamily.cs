@@ -4,7 +4,6 @@ using Autodesk.Revit.DB.Structure;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;

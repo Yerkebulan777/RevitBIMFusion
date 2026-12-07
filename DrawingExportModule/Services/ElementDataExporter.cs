@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 using RevitUtils.Models;
 using System.Text;

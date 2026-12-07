@@ -13,7 +13,6 @@
     <!-- Revit References -->
     <!-- НЕ УДАЛЯТЬ: используется в RevitUtils (ResolveHelper.BeginAssemblyResolveScope) и RevitBIMFusion (Application : ExternalApplication) -->
     <PackageVersion Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
-    <PackageVersion Include="Nice3point.Revit.Extensions" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <PackageVersion Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <PackageVersion Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />
     <PackageVersion Include="Nice3point.Revit.Api.RevitAPIIFC" Version="$(RevitVersion).*" Condition="$(RevitVersion) != ''" />

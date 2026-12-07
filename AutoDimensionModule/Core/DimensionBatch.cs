@@ -4,7 +4,6 @@ using CommonUtils.FileSystem;
 using CommonUtils.Helpers;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
-using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
 using System.Diagnostics;
 using System.Globalization;
