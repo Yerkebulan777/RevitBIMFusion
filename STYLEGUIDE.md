@@ -129,12 +129,11 @@ A wrapper is a method whose body only forwards to another method, with no transf
 
 ```csharp
 // ✗ discarded receiver: looks like an extension but is a static call
-public static THandler ResolveHandler<THandler>(this ExternalCommandData _)
-    where THandler : class, ICommandHandler
-    => HandlerRegistry.Resolve<THandler>();
+public static WorkerCommandHandler CreateWorkerHandler(this UIApplication _)
+    => AppServices.CreateWorkerHandler();
 
 // ✓ static call at the single call site
-var handler = HandlerRegistry.Resolve<THandler>();
+var handler = AppServices.CreateWorkerHandler();
 ```
 
 A wrapper is acceptable only when it satisfies one external contract:

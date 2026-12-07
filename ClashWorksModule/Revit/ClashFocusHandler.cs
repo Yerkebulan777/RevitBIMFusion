@@ -929,24 +929,12 @@ internal sealed class ClashFocusHandler(
                 ClashOverlayGeometry? overlay = ClashGeometryExtractor.BuildOverlayGeometry(linkedSolids, linkedMeshes, linkedBox, intersectionSolids, focusBox);
 
                 ClashOpeningPreview? openingPreview = null;
-                if (input.LocalElements.Count == 1 && input.LinkedElements.Count == 1
-                    && ClashOpeningTask.IsOpeningPair(input.LocalElements[0], input.LinkedElements[0].Element))
+                if (input.LocalElements.Count == 1 && input.LinkedElements.Count == 1)
                 {
-                    bool hasIntersection = intersectionSolids.Any(solid => Math.Abs(solid.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume);
-                    var preExtracted = new PreExtractedClashSolids(
-                        input.LocalElements[0], localSolids, localHasMeshes,
-                        input.LinkedElements[0].Element, linkedSolids, linkedMeshes.Count > 0,
-                        hasIntersection);
-                    // The solids the zoom extracted are reused, together with the phase of the review view.
-                    var previewRequest = new OpeningPreviewRequest(
-                        input.OpeningContext.Document,
-                        input.OpeningContext.Issue,
-                        new ClashOpeningElement(input.LocalElements[0]),
-                        new ClashOpeningElement(input.LinkedElements[0].Element, input.LinkedElements[0].Instance, input.LinkedElements[0].Transform),
-                        input.OpeningContext.Settings,
-                        input.OpeningContext.PhaseId,
-                        preExtracted);
-                    openingPreview = ClashOpeningTask.TryBuildPreview(previewRequest);
+                    LinkedClashElement linked = input.LinkedElements[0];
+                    openingPreview = BuildOpeningPreview(
+                        (new ClashOpeningElement(input.LocalElements[0]), localSolids, localHasMeshes),
+                        (new ClashOpeningElement(linked.Element, linked.Instance, linked.Transform), linkedSolids, linkedMeshes.Count > 0));
                 }
 
                 return new FocusGeometryResult(focusBox, overlay, openingPreview);
@@ -974,24 +962,9 @@ internal sealed class ClashFocusHandler(
                         ? ClashGeometryExtractor.BuildOverlayGeometry([], [], null, intersectionSolids, focusBox)
                         : null;
 
-                    ClashOpeningPreview? openingPreview = null;
-                    if (ClashOpeningTask.IsOpeningPair(input.LocalElements[0], input.LocalElements[1]))
-                    {
-                        bool hasIntersection = intersectionSolids.Any(solid => Math.Abs(solid.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume);
-                        var preExtracted = new PreExtractedClashSolids(
-                            input.LocalElements[0], firstGeom.Solids, firstGeom.Meshes.Count > 0,
-                            input.LocalElements[1], secondGeom.Solids, secondGeom.Meshes.Count > 0,
-                            hasIntersection);
-                        var previewRequest = new OpeningPreviewRequest(
-                            input.OpeningContext.Document,
-                            input.OpeningContext.Issue,
-                            new ClashOpeningElement(input.LocalElements[0]),
-                            new ClashOpeningElement(input.LocalElements[1]),
-                            input.OpeningContext.Settings,
-                            input.OpeningContext.PhaseId,
-                            preExtracted);
-                        openingPreview = ClashOpeningTask.TryBuildPreview(previewRequest);
-                    }
+                    ClashOpeningPreview? openingPreview = BuildOpeningPreview(
+                        (new ClashOpeningElement(input.LocalElements[0]), firstGeom.Solids, firstGeom.Meshes.Count > 0),
+                        (new ClashOpeningElement(input.LocalElements[1]), secondGeom.Solids, secondGeom.Meshes.Count > 0));
 
                     return new FocusGeometryResult(focusBox, overlay, openingPreview);
                 }
@@ -1021,6 +994,24 @@ internal sealed class ClashFocusHandler(
             {
                 item.Dispose();
             }
+        }
+
+        ClashOpeningPreview? BuildOpeningPreview(
+            (ClashOpeningElement Opening, IReadOnlyList<Solid> Solids, bool HasMeshes) first,
+            (ClashOpeningElement Opening, IReadOnlyList<Solid> Solids, bool HasMeshes) second)
+        {
+            if (!ClashOpeningTask.IsOpeningPair(first.Opening.Element, second.Opening.Element))
+            {
+                return null;
+            }
+
+            var preExtracted = new PreExtractedClashSolids(
+                first.Opening.Element, first.Solids, first.HasMeshes,
+                second.Opening.Element, second.Solids, second.HasMeshes,
+                intersectionSolids.Any(solid => Math.Abs(solid.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume));
+            FocusOpeningContext context = input.OpeningContext;
+            return ClashOpeningTask.TryBuildPreview(new OpeningPreviewRequest(
+                context.Document, context.Issue, first.Opening, second.Opening, context.Settings, context.PhaseId, preExtracted));
         }
     }
 

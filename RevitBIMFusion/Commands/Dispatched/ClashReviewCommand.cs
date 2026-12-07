@@ -5,4 +5,4 @@ namespace RevitBIMFusion.Commands.Dispatched;
 
 [Transaction(TransactionMode.ReadOnly)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class ClashReviewCommand : RevitApplicationCommand<ClashReviewHandler>;
+public sealed class ClashReviewCommand() : RevitApplicationCommand<ClashReviewHandler>(static () => new ClashReviewHandler());

@@ -10,7 +10,7 @@ Host `RevitBIMFusion` + модули `DrawingExportModule`, `WorkerBridge`, `Aut
 
 ## Composition Root
 
-`AppServices.Initialize()` — явная регистрация, без DI-контейнера. Handler — на каждый вызов; координаторы и процессоры переиспользуются. Команды в `ResolveHelper.BeginAssemblyResolveScope` (Revit 2023+).
+`AppServices.Initialize()` создаёт общие координаторы, процессоры и команды WorkerBridge. Команда ленты передаёт типизированную фабрику в `RevitApplicationCommand`. Фабрика создаёт обработчик на каждый вызов внутри `ResolveHelper.BeginAssemblyResolveScope` (Revit 2023+).
 
 ```
 Application.OnStartup()
@@ -25,7 +25,8 @@ Application.OnStartup()
 ## Паттерн команд
 
 ```csharp
-public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>;
+public sealed class ExportPdfCommand() : RevitApplicationCommand<ExportPdfHandler>(
+    static () => new ExportPdfHandler(AppServices.Exports, LoggerFactory.CreateLogger<ExportPdfHandler>()));
 ```
 
 Обработчик — `IApplicationCommandHandler.Execute(ExternalCommandData, out string message)`. `async/await` в командах Revit API нет.
@@ -63,7 +64,7 @@ public sealed class ExportPdfCommand : RevitApplicationCommand<ExportPdfHandler>
 ## Добавление нового модуля
 
 1. Проект библиотеки + ссылка в `RevitBIMFusion.csproj`.
-2. Сервисы и обработчик в `AppServices.Initialize()` / `ResolveHandlerType`.
+2. Общие сервисы создайте в `AppServices.Initialize()`. Фабрику обработчика ленты передайте в конструктор `RevitApplicationCommand`.
 3. Интерактив — кнопка в `RibbonPanelBuilder`. Headless — `IWorkerCommand` в `AppServices` (`WorkerCommandHandler` не править).
 
 Релиз: [`CONTRIBUTING.md`](../CONTRIBUTING.md#release-versioning--process). MSI: [`Installer/AGENTS.md`](../Installer/AGENTS.md).

@@ -18,4 +18,4 @@
 - **COPY ID** — класс и Id элементов → буфер ([`ElementInfo`](../Docs/ElementInfo.md)).
 - **ClashWorks** открывает панель проверки коллизий из HTML-отчётов Navisworks. Хост регистрирует панель при интерактивном запуске и освобождает её `ExternalEvent` при завершении ([`ClashWorksModule`](../ClashWorksModule/AGENTS.md)).
 
-Новый модуль — [`Architecture.md`](../Docs/Architecture.md#добавление-нового-модуля): `AppServices` + `ResolveHandlerType`; кнопка ленты только для интерактива.
+При добавлении модуля см. [композицию и команды](../Docs/Architecture.md#добавление-нового-модуля).

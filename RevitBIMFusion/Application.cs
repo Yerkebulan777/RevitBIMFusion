@@ -1,7 +1,6 @@
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using ClashWorksModule.Ui;
-using CommonUtils.Commands;
 using CommonUtils.Logging;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
@@ -239,7 +238,7 @@ file sealed class WorkerEventHandler : IExternalEventHandler
             return;
         }
 
-        WorkerCommandHandler handler = HandlerRegistry.Resolve<WorkerCommandHandler>();
+        WorkerCommandHandler handler = AppServices.CreateWorkerHandler();
         Result result = handler.Execute(application, taskFilePath!, out string message);
         logger.LogInformation("Headless worker command finished: result={Result}, message={Message}", result, message);
     }

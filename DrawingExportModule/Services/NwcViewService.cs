@@ -1,4 +1,6 @@
 using Autodesk.Revit.DB;
+using CommonUtils.FileSystem;
+using DrawingExportModule.Core;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Extensions;
 using RevitUtils.Helpers;
@@ -13,6 +15,26 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_MassForm,
         BuiltInCategory.OST_Lines
     ];
+
+    internal ExportResult Export3D(
+        Document doc, ExportRequest request, string exportName, string fileFormat, ILogger logger,
+        Action<View3D, string?, string> exportView)
+    {
+        (View3D? view, bool wasCreated) = PrepareForExport(doc);
+        if (view is null)
+        {
+            return ExportResult.Failure($"Cannot create 3D view for {exportName} export.");
+        }
+
+        string outputPath = request.OutputFilePath!;
+        exportView(view, Path.GetDirectoryName(outputPath), Path.GetFileNameWithoutExtension(outputPath));
+
+        bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
+        CleanupFailedExport(doc, view, wasCreated && !succeeded);
+        return succeeded
+            ? ExportResult.Success(outputPath)
+            : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
+    }
 
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
     {

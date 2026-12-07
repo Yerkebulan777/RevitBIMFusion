@@ -31,7 +31,12 @@ internal sealed class DimensionAlgorithmSettings
 
     private static readonly Dictionary<string, double> _defaults = ReadThresholds();
 
-    public IReadOnlyList<DimStepState> Steps { get; private set; }
+    private static readonly DimStep[] _executionOrder =
+        [.. DimensionSettingsCatalog.PreparationSteps, .. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
+
+    private readonly HashSet<DimStep> _disabledSteps = [];
+
+    public IReadOnlyList<DimStepState> Steps => Array.AsReadOnly(_executionOrder.Select(GetStepState).ToArray());
 
     public Dictionary<string, double> Values { get; }
 
@@ -70,7 +75,7 @@ internal sealed class DimensionAlgorithmSettings
         DimStep.SmallRoom => RoomsEnabled || LineSelectionEnabled,
         DimStep.Dimensions => ReferenceDeduplicationEnabled,
         DimStep.Planning => PlanningEnabled,
-        _ => Steps.All(state => state.Step != step || state.Enabled),
+        _ => !_disabledSteps.Contains(step),
     };
 
     internal bool IsExecutionOptionEnabled(DimStep step) => step == DimStep.SmallRoom ? LineSelectionEnabled : IsEnabled(step);
@@ -80,7 +85,15 @@ internal sealed class DimensionAlgorithmSettings
         switch (step)
         {
             case DimStep.CrossMerge or DimStep.Extend:
-                Steps = Steps.Select(state => state.Step == step ? state with { Enabled = enabled } : state).ToList().AsReadOnly();
+                if (enabled)
+                {
+                    _disabledSteps.Remove(step);
+                }
+                else
+                {
+                    _disabledSteps.Add(step);
+                }
+
                 break;
             case DimStep.SmallRoom:
                 LineSelectionEnabled = enabled;
@@ -114,9 +127,8 @@ internal sealed class DimensionAlgorithmSettings
     internal static int FindSavedTypeIndex(string[] typeNames, string? savedName)
         => string.IsNullOrEmpty(savedName) ? 0 : Math.Max(0, Array.IndexOf(typeNames, savedName));
 
-    private DimensionAlgorithmSettings(List<DimStepState> steps, Dictionary<string, double> values, Dictionary<DimStep, bool> shown)
+    private DimensionAlgorithmSettings(Dictionary<string, double> values, Dictionary<DimStep, bool> shown)
     {
-        Steps = steps.AsReadOnly();
         Values = values;
         Shown = shown;
     }
@@ -131,7 +143,6 @@ internal sealed class DimensionAlgorithmSettings
     public static DimensionAlgorithmSettings CreateDefault()
     {
         return new DimensionAlgorithmSettings(
-            CreateDefaultSteps(),
             new Dictionary<string, double>(_defaults, StringComparer.Ordinal),
             CreateDefaultLayerVisibility());
     }
@@ -141,8 +152,10 @@ internal sealed class DimensionAlgorithmSettings
     internal static object ConvertThresholdValue(Type type, double value)
         => type == typeof(int) ? (int)Math.Round(value) : (object)value;
 
-    public IEnumerable<DimStepState> GetStepsInGroup(StageGroup group)
-        => Steps.Where(state => DimensionSettingsCatalog.GetStage(state.Step).Group == group);
+    public IEnumerable<DimStepState> GetStepsInGroup(StageGroup group) =>
+        _executionOrder.Where(step => DimensionSettingsCatalog.GetStage(step).Group == group).Select(GetStepState).ToArray();
+
+    private DimStepState GetStepState(DimStep step) => new(step, !_disabledSteps.Contains(step));
 
     public void ApplyThresholdValues()
     {
@@ -202,10 +215,9 @@ internal sealed class DimensionAlgorithmSettings
             settings.Values[nameof(DimensionThresholds.MergeMaxPerpMm)] = migrated;
         }
 
-        List<DimStepState>? steps = ReadSteps(root.Element("Steps"));
-        if (steps is not null)
+        if (root.Element("Steps") is { } steps)
         {
-            settings.Steps = steps.AsReadOnly();
+            settings.ReadDisabledSteps(steps);
         }
 
         ReadShown(root.Element("Shown"), settings);
@@ -233,9 +245,9 @@ internal sealed class DimensionAlgorithmSettings
     {
         NormalizeVisibility();
         var steps = new XElement("Steps");
-        foreach (DimStepState state in Steps.Where(static state => !state.Enabled))
+        foreach (DimStep step in _executionOrder.Where(_disabledSteps.Contains))
         {
-            steps.Add(new XElement("Step", new XAttribute("Name", state.Step), new XAttribute("Enabled", false)));
+            steps.Add(new XElement("Step", new XAttribute("Name", step), new XAttribute("Enabled", false)));
         }
 
         var thresholds = new XElement("Thresholds");
@@ -327,10 +339,6 @@ internal sealed class DimensionAlgorithmSettings
             return false;
         }
     }
-
-    private static DimStep[] GetDefaultStepOrder() => [.. DimensionSettingsCatalog.PreparationSteps, .. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
-
-    private static List<DimStepState> CreateDefaultSteps() => [.. GetDefaultStepOrder().Select(static step => new DimStepState(step, Enabled: true))];
 
     private static Dictionary<DimStep, bool> CreateDefaultLayerVisibility()
         => Enum.GetValues(typeof(DimStep)).Cast<DimStep>().ToDictionary(static step => step, static _ => false);
@@ -444,19 +452,16 @@ internal sealed class DimensionAlgorithmSettings
         }
     }
 
-    private static List<DimStepState>? ReadSteps(XElement? element)
+    private void ReadDisabledSteps(XElement element)
     {
-        if (element is null)
+        foreach (DimStep step in _executionOrder)
         {
-            return null;
+            XElement? saved = element.Elements("Step").FirstOrDefault(item => (string?)item.Attribute("Name") == step.ToString());
+            if (saved is not null && !IsXmlFlagEnabled(saved, "Enabled")
+                && step != DimStep.Faces && !DimensionSettingsCatalog.IsRoomStep(step))
+            {
+                _disabledSteps.Add(step);
+            }
         }
-
-        return [.. CreateDefaultSteps().Select(state =>
-        {
-            XElement? saved = element.Elements("Step").FirstOrDefault(step => (string?)step.Attribute("Name") == state.Step.ToString());
-            bool enabled = saved is null || IsXmlFlagEnabled(saved, "Enabled")
-                || state.Step == DimStep.Faces || DimensionSettingsCatalog.IsRoomStep(state.Step);
-            return state with { Enabled = enabled };
-        })];
     }
 }

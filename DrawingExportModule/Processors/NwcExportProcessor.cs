@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
@@ -15,39 +14,24 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
     {
         logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
-        (View3D? view, bool wasCreated) = viewService.PrepareForExport(uidoc.Document);
-
-        if (view is null)
+        Document doc = uidoc.Document;
+        return viewService.Export3D(doc, request, "NWC", "NWC", logger, (view, folder, fileName) =>
         {
-            return ExportResult.Failure("Cannot create 3D view for NWC export.");
-        }
+            var options = new NavisworksExportOptions
+            {
+                ExportScope = NavisworksExportScope.View,
+                Coordinates = NavisworksCoordinates.Shared,
+                ConvertElementProperties = true,
+                ExportRoomAsAttribute = true,
+                DivideFileIntoLevels = true,
+                ExportRoomGeometry = false,
+                ExportParts = false,
+                ExportLinks = false,
+                ExportUrls = false,
+                ViewId = view.Id
+            };
 
-        string outputPath = request.OutputFilePath!;
-
-        var options = new NavisworksExportOptions
-        {
-            ExportScope = NavisworksExportScope.View,
-            Coordinates = NavisworksCoordinates.Shared,
-            ConvertElementProperties = true,
-            ExportRoomAsAttribute = true,
-            DivideFileIntoLevels = true,
-            ExportRoomGeometry = false,
-            ExportParts = false,
-            ExportLinks = false,
-            ExportUrls = false,
-            ViewId = view.Id
-        };
-
-        string? exportDir = Path.GetDirectoryName(outputPath);
-        string fileName = Path.GetFileNameWithoutExtension(outputPath);
-
-        viewService.Export(uidoc.Document, view, exportDir, fileName, options);
-        bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
-
-        viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);
-
-        return succeeded
-            ? ExportResult.Success(outputPath)
-            : ExportResult.Failure($"NWC file was not created at {outputPath}.");
+            viewService.Export(doc, view, folder, fileName, options);
+        });
     }
 }

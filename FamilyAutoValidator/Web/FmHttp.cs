@@ -27,21 +27,23 @@ internal static class FmHttp
             request.Headers.TryAddWithoutValidation(headerName, headerValue);
         }
 
-        using HttpResponseMessage response = Send(request);
-        string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new FamilyValidationException($"{(int)response.StatusCode} {response.StatusCode}\n{ExtractErrorMessage(body)}");
-        }
-
-        return body;
+        return SendAndReadBody(request);
     }
 
     public static string GetJson(string url, string accessToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using HttpResponseMessage response = Send(request);
+        return SendAndReadBody(request);
+    }
+
+    /// <summary>Ответ сервера на проверку: десериализация и обработка «сервер вернул не JSON» (порт ParseSuccessResponse).</summary>
+    public static string ReadErrorMessage(string body) => ExtractErrorMessage(body);
+
+    private static string SendAndReadBody(HttpRequestMessage request)
+    {
+        request.Headers.UserAgent.ParseAdd(FmEndpoints.UserAgent);
+        using HttpResponseMessage response = Client.SendAsync(request, HttpCompletionOption.ResponseContentRead).GetAwaiter().GetResult();
         string body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
         if (!response.IsSuccessStatusCode)
         {
@@ -49,15 +51,6 @@ internal static class FmHttp
         }
 
         return body;
-    }
-
-    /// <summary>Ответ сервера на проверку: десериализация и обработка «сервер вернул не JSON» (порт ParseSuccessResponse).</summary>
-    public static string ReadErrorMessage(string body) => ExtractErrorMessage(body);
-
-    private static HttpResponseMessage Send(HttpRequestMessage request)
-    {
-        request.Headers.UserAgent.ParseAdd(FmEndpoints.UserAgent);
-        return Client.SendAsync(request, HttpCompletionOption.ResponseContentRead).GetAwaiter().GetResult();
     }
 
     private static HttpClient CreateClient()

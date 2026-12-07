@@ -20,7 +20,6 @@
         <PackageReference Include="Nice3point.Revit.Api.RevitAPI" PrivateAssets="All" />
         <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" PrivateAssets="All" />
         <PackageReference Include="Nice3point.Revit.Extensions" />
-        <Reference Include="System.Runtime.Serialization" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' Or '$(_Net4x)' == 'true'" />
     </ItemGroup>
 
     <ItemGroup>

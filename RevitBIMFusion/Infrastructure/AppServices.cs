@@ -1,4 +1,3 @@
-using CommonUtils.Commands;
 using CommonUtils.Logging;
 using DrawingExportModule.Core;
 using DrawingExportModule.Infrastructure;
@@ -14,8 +13,9 @@ namespace RevitBIMFusion.Infrastructure;
 public static class AppServices
 {
     private static IWorkerCommand[]? _workerCommands;
-    private static ExportCoordinator? _exportCoordinator;
     private static bool _initialized;
+
+    internal static ExportCoordinator Exports { get; private set; } = null!;
 
 
     public static void Initialize()
@@ -51,10 +51,9 @@ public static class AppServices
 
         IExportProcessor[] processors = [dwgProcessor, nwcProcessor, pdfProcessor, dataProcessor, ifcProcessor, vrpackProcessor];
 
-        var exportCoordinator = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
-        _exportCoordinator = exportCoordinator;
+        Exports = new ExportCoordinator(processors, LoggerFactory.CreateLogger<ExportCoordinator>());
 
-        var taskExecutor = new TaskExecutor(exportCoordinator, LoggerFactory.CreateLogger<TaskExecutor>());
+        var taskExecutor = new TaskExecutor(Exports, LoggerFactory.CreateLogger<TaskExecutor>());
 
         var documentResaver = new DocumentResaver(LoggerFactory.CreateLogger<DocumentResaver>());
 
@@ -71,43 +70,9 @@ public static class AppServices
             new FamilyAutoValidateWorkerCommand(LoggerFactory.CreateLogger<FamilyAutoValidateWorkerCommand>()),
         ];
 
-        HandlerRegistry.SetResolver(ResolveHandlerType);
-
         _initialized = true;
     }
 
-
-    private static object ResolveHandlerType(Type type)
-    {
-        return type switch
-        {
-            _ when type == typeof(WorkerCommandHandler)
-                => new WorkerCommandHandler(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>()),
-            _ when type == typeof(AutoDimensionHandler)
-                => new AutoDimensionHandler(),
-            _ when type == typeof(AutoDimensionSettingsHandler)
-                => new AutoDimensionSettingsHandler(),
-            _ when type == typeof(AutoDimensionCopyHandler)
-                => new AutoDimensionCopyHandler(),
-            _ when type == typeof(FamilyAutoValidateHandler)
-                => new FamilyAutoValidateHandler(),
-            _ when type == typeof(FamilyAutoValidateSettingsHandler)
-                => new FamilyAutoValidateSettingsHandler(),
-            _ when type == typeof(ElementInfoHandler)
-                => new ElementInfoHandler(),
-            _ when type == typeof(ClashReviewHandler)
-                => new ClashReviewHandler(),
-            _ when type == typeof(ExportPdfHandler)
-                => new ExportPdfHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportPdfHandler>()),
-            _ when type == typeof(ExportDwgHandler)
-                => new ExportDwgHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportDwgHandler>()),
-            _ when type == typeof(ExportNwcHandler)
-                => new ExportNwcHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportNwcHandler>()),
-            _ when type == typeof(ExportIfcHandler)
-                => new ExportIfcHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportIfcHandler>()),
-            _ when type == typeof(ExportDataHandler)
-                => new ExportDataHandler(_exportCoordinator!, LoggerFactory.CreateLogger<ExportDataHandler>()),
-            _ => throw new InvalidOperationException($"Unknown handler type: {type}"),
-        };
-    }
+    internal static WorkerCommandHandler CreateWorkerHandler() =>
+        new(_workerCommands!, LoggerFactory.CreateLogger<WorkerCommandHandler>());
 }

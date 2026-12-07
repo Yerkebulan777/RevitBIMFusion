@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
@@ -16,28 +15,12 @@ public sealed class VrpackExportProcessor(ILogger<VrpackExportProcessor> logger,
     {
         logger.LogInformation("Starting VRPACK FBX export for {FileName}", request.RevitFileName);
 
-        (View3D? view, bool wasCreated) = viewService.PrepareForExport(uidoc.Document);
-
-        if (view is null)
+        Document doc = uidoc.Document;
+        return viewService.Export3D(doc, request, "VRPACK", "FBX", logger, (view, folder, fileName) =>
         {
-            return ExportResult.Failure("Cannot create 3D view for VRPACK export.");
-        }
-
-        string outputPath = request.OutputFilePath!;
-
-        string? exportDir = Path.GetDirectoryName(outputPath);
-        string fileName = Path.GetFileNameWithoutExtension(outputPath);
-
-        var views = new ViewSet();
-        views.Insert(view);
-
-        uidoc.Document.Export(exportDir, fileName, views, new FBXExportOptions());
-        bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
-
-        viewService.CleanupFailedExport(uidoc.Document, view, wasCreated && !succeeded);
-
-        return succeeded
-            ? ExportResult.Success(outputPath)
-            : ExportResult.Failure($"FBX file was not created at {outputPath}.");
+            var views = new ViewSet();
+            views.Insert(view);
+            doc.Export(folder, fileName, views, new FBXExportOptions());
+        });
     }
 }
