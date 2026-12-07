@@ -48,6 +48,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private bool _updatingSettingsUi;
     private bool _hasListPlacement;
     private string? _reportPath;
+    private IReadOnlyList<ClashTest> _reportTests = [];
     private Document? _activeDocument;
     private Document? _reportDocument;
     private ClashViewRequest? _linkSearch;
@@ -153,22 +154,26 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
             // Read the model identity before any field changes: it throws on a closed document.
             var projectKey = ClashFocusHandler.GetProjectKey(document);
-            foreach (ClashIssue issue in tests.SelectMany(test => test.Issues))
+            ClashIssue[] reportIssues = tests.SelectMany(test => test.Issues).ToArray();
+            foreach (ClashIssue issue in reportIssues)
             {
                 issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
             }
             _reportPath = dialog.FileName;
+            _reportTests = tests;
             _reportDocument = document;
             _projectKey = projectKey;
             _currentOpeningPreview = null;
             _hasListPlacement = false;
-            Tests.ItemsSource = tests;
-            Tests.SelectedItem = tests.FirstOrDefault(test => test.Issues.Any(IsInProject)) ?? tests[0];
-            int issueCount = tests.Sum(test => test.Issues.Count);
-            int projectCount = tests.Sum(test => test.Issues.Count(IsInProject));
-            string summary = $"{Path.GetFileName(dialog.FileName)} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {issueCount}";
+            string reportName = Path.GetFileName(dialog.FileName);
+            ReportHeading.Text = tests.Count == 1 ? tests[0].Name : reportName;
+            ReportHeading.Visibility = System.Windows.Visibility.Visible;
+            ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
+            ShowReportIssues(projectIssues);
+            int projectCount = projectIssues.Length;
+            string summary = $"{reportName} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {reportIssues.Length}";
             _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
-                dialog.FileName, _projectKey.Value.ModelName, tests.Count, issueCount, projectCount);
+                dialog.FileName, _projectKey.Value.ModelName, tests.Count, reportIssues.Length, projectCount);
             if (projectCount == 0)
             {
                 _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", dialog.FileName, _projectKey.Value.ModelName);
@@ -190,7 +195,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
             // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
             _focusHandler.ForgetUnresolvedLinks();
-            ClashElement[][] linkElements = ClashIssue.FindLinkElements(tests.SelectMany(test => test.Issues),
+            ClashElement[][] linkElements = ClashIssue.FindLinkElements(reportIssues,
                 projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
             if (linkElements.Length > 0 && _focusHandler.Request is null && _linkSearch is null)
             {
@@ -206,34 +211,20 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void ApplyListPlacement(IReadOnlyList<ClashTest> tests)
     {
-        if (ReferenceEquals(Tests.ItemsSource, tests))
+        if (ReferenceEquals(_reportTests, tests))
         {
             _hasListPlacement = true;
             RefreshIssues();
         }
     }
 
-    private void OnTestSelected(object sender, SelectionChangedEventArgs args)
+    private void ShowReportIssues(ClashIssue[] projectIssues)
     {
-        if (Tests.SelectedItem is ClashTest test)
+        for (int index = 0; index < projectIssues.Length; index++)
         {
-            ClashIssue[] project = test.Issues.Where(IsInProject).ToArray();
-            for (int index = 0; index < project.Length; index++)
-            {
-                project[index].ListOrder = index;
-            }
-            var view = new ListCollectionView(project);
-            view.Filter = item => IsStatusSelected((ClashIssue)item);
-            Issues.ItemsSource = view;
-            if (_hasListPlacement)
-            {
-                GroupIssues(view);
-            }
+            projectIssues[index].ListOrder = index;
         }
-        else
-        {
-            Issues.ItemsSource = null;
-        }
+        Issues.ItemsSource = new ListCollectionView(projectIssues) { Filter = item => IsStatusSelected((ClashIssue)item) };
         UpdateIssueCount();
         UpdateActions();
     }
@@ -641,7 +632,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private async void SearchLinks(ClashViewRequest request, ClashElement[] missing, string?[] anchorPaths)
     {
         _linkSearch = request;
-        var report = Tests.ItemsSource;
+        IReadOnlyList<ClashTest> report = _reportTests;
         Dictionary<ClashElement, string[]>? files = null;
         try
         {
@@ -666,7 +657,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             }
 
             _linkSearch = null;
-            if (!ReferenceEquals(Tests.ItemsSource, report))
+            if (!ReferenceEquals(_reportTests, report))
             {
                 return;
             }
@@ -727,8 +718,13 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void ResolveIssueCore(ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
     {
-        if (_reportPath is not { } reportPath || Tests.SelectedItem is not ClashTest test
-            || _reportDocument is not { } document || !document.Equals(_activeDocument))
+        if (_reportPath is not { } reportPath || _reportDocument is not { } document || !document.Equals(_activeDocument))
+        {
+            return;
+        }
+
+        ClashTest? test = _reportTests.FirstOrDefault(candidate => candidate.Issues.Any(row => ReferenceEquals(row, issue)));
+        if (test is null)
         {
             return;
         }

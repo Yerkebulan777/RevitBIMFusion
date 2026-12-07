@@ -429,9 +429,11 @@ internal sealed class ClashFocusHandler(
         (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
         {
             View3D? existingPreview = plan.PreviewViewId?.ToElement<View3D>(document);
-            return TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
+            (ElementId viewId, PreparedPreview preview, string? origin) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
             {
-                View3D target = existingPreview ?? ClashReviewView.GetOrCreate(document);
+                (View3D target, string? viewOrigin) = existingPreview is not null
+                    ? (existingPreview, null)
+                    : ClashReviewView.GetOrCreate(document);
                 // The opening preview is computed before the review view is activated.
                 var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, ViewHelper.GetPhaseId(target));
                 var geometryInput = new FocusGeometryInput(
@@ -463,8 +465,15 @@ internal sealed class ClashFocusHandler(
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(
                     issue.Name, document, target, collected.LocalElements, visibleLinks, linkedElementList);
                 ClashElementColorizer.Apply(document, target, collected.LocalElements);
-                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode));
+                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode), viewOrigin);
             });
+
+            if (origin is not null)
+            {
+                _logger.LogInformation("Clash review view {ViewName} (id={ViewId}): {Origin}",
+                    NavisworksViewSelector.ServiceViewName, ElementIdHelper.GetRaw(viewId), origin);
+            }
+            return (viewId, preview);
         }
 
         (bool Zoomed, string Message) Show(PreparedPreview preview)

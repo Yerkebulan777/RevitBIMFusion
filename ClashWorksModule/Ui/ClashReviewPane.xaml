@@ -21,8 +21,7 @@
         <Button HorizontalAlignment="Left" Click="LoadReport" Content="Открыть отчёт Navisworks…" />
 
         <StackPanel Grid.Row="1" Margin="0,10,0,8">
-            <Label Padding="0,0,0,3" Content="Проверка коллизий" Target="{Binding ElementName=Tests}" />
-            <ComboBox x:Name="Tests" DisplayMemberPath="Name" SelectionChanged="OnTestSelected" />
+            <TextBlock x:Name="ReportHeading" Style="{StaticResource Heading}" TextWrapping="Wrap" Visibility="Collapsed" />
             <Expander Margin="0,6,0,0" Header="Фильтр по статусу">
                 <WrapPanel Margin="0,4,0,0">
                     <CheckBox x:Name="ShowNew" Margin="0,0,8,4" IsChecked="True" Content="Новые" Click="RefreshIssues" />

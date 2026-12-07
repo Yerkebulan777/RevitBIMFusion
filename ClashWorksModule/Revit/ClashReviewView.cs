@@ -12,12 +12,13 @@ internal static class ClashReviewView
     private const string HighlightField = "HighlightedElements";
     private static readonly Guid _schemaId = new("73847323-7a23-48d4-a28f-38e594a0767d");
 
-    public static View3D GetOrCreate(Document document)
+    public static (View3D View, string Origin) GetOrCreate(Document document)
     {
         using Schema schema = Schema.Lookup(_schemaId) ?? CreateSchema();
         using Field owner = schema.GetField(OwnerField);
         const string name = NavisworksViewSelector.ServiceViewName;
         View3D? preview = ViewHelper.Find3DView(document, name);
+        string origin;
         if (preview is not null)
         {
             if (preview.IsPerspective)
@@ -25,9 +26,10 @@ internal static class ClashReviewView
                 throw new InvalidOperationException($"Вид {name} должен быть ортогональным для просмотра коллизий.");
             }
 
+            origin = "reused existing view";
             if (IsOwned(preview))
             {
-                return preview;
+                return (preview, origin);
             }
         }
         else
@@ -35,8 +37,9 @@ internal static class ClashReviewView
             View3D? previous = ViewHelper.Find3DView(document, views => views.FirstOrDefault(view => !view.IsPerspective && IsOwned(view)));
             if (previous is not null)
             {
+                string previousName = previous.Name;
                 previous.Name = name;
-                return previous;
+                return (previous, $"renamed existing ClashWorks view '{previousName}'");
             }
 
             View3D? source = ViewHelper.Find3DView(document, views => NavisworksViewSelector.Select(
@@ -46,10 +49,14 @@ internal static class ClashReviewView
                 ElementId id = source.Duplicate(ViewDuplicateOption.Duplicate);
                 preview = id.ToElement<View3D>(document);
                 preview.Name = name;
+                origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)})";
             }
             else
             {
                 preview = ViewHelper.CreateIsometric3DView(document, name);
+                origin = source is null
+                    ? "created as a new isometric view (no eligible Navisworks view found)"
+                    : $"created as a new isometric view (view '{source.Name}' with id={ElementIdHelper.GetRaw(source.Id)} cannot be duplicated)";
             }
         }
 
@@ -57,7 +64,7 @@ internal static class ClashReviewView
         entity.Set(owner, preview.UniqueId);
         entity.Set<IList<ElementId>>(HighlightField, []);
         preview.SetEntity(entity);
-        return preview;
+        return (preview, origin);
 
         bool IsOwned(View3D view)
         {
