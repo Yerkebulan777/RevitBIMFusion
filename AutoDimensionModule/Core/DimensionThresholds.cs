@@ -182,9 +182,9 @@ internal static class DimensionThresholds
 
 
 
-    public static double PairOwnWallBestGapMm { get; set; } = 300;
+    public static double PairOwnWallBestGapMm { get; set; } = 150;
 
-    public static double PairOwnWallPenaltyGapMm { get; set; } = 3000;
+    public static double PairOwnWallPenaltyGapMm { get; set; } = 1500;
 
     public static double MergeLineMinScore { get; set; } = 0;
 

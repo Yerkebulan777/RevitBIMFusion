@@ -12,11 +12,11 @@ public sealed class OwnWallScoreTests
 {
     [Theory]
     [InlineData(0, 1)]
-    [InlineData(300, 1)]
-    [InlineData(975, 0.5)]
-    [InlineData(1650, 0)]
-    [InlineData(2325, -0.5)]
-    [InlineData(3000, -1)]
+    [InlineData(150, 1)]
+    [InlineData(487.5, 0.5)]
+    [InlineData(825, 0)]
+    [InlineData(1162.5, -0.5)]
+    [InlineData(1500, -1)]
     [InlineData(5000, -1)]
     public void DistanceFallsLinearlyBetweenLimits(double gapMm, double expected)
         => Assert.Equal(expected, DimLineScore.OwnWallShare(gapMm), 9);
@@ -32,18 +32,18 @@ public sealed class OwnWallScoreTests
         PlanWallAxes.Axis[] walls =
         [
             new(new XYZ(0, Mm(600), 0), XYZ.BasisX, 10, Mm(200), 1),
-            new(new XYZ(0, Mm(1950), 0), new XYZ(-1, 0, 0), 10, 0, 3),
+            new(new XYZ(0, Mm(975), 0), new XYZ(-1, 0, 0), 10, 0, 3),
             new(new XYZ(0, Mm(10000), 0), XYZ.BasisY, 10, 0, 2),
             new(new XYZ(0, Mm(10000), 0), XYZ.BasisX, 10, 0, 4),
         ];
-        Assert.Equal(0, RoomMergePair.FindFarthestOwnWallGap(line, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
+        Assert.Equal(2d / 9, RoomMergePair.FindFarthestOwnWallGap(line, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
         // Only a perpendicular own wall: nothing to be far from, full bonus.
         Assert.Equal(1, RoomMergePair.FindFarthestOwnWallGap(line, walls.Where(wall => wall.HostId == 2).ToLookup(wall => wall.HostId)));
         Assert.Null(RoomMergePair.FindFarthestOwnWallGap(line, Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId)));
         PlanWallAxes.Axis[] diagonal = [new(XYZ.Zero, new XYZ(1, 1, 0).Normalize(), 10, 0, 2)];
         Assert.Null(RoomMergePair.FindFarthestOwnWallGap(line, diagonal.ToLookup(wall => wall.HostId)));
         DimLine flipped = line with { ShiftNormal = new XYZ(0, -1, 0), PerpOffset = -line.PerpOffset };
-        Assert.Equal(0, RoomMergePair.FindFarthestOwnWallGap(flipped, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
+        Assert.Equal(2d / 9, RoomMergePair.FindFarthestOwnWallGap(flipped, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
     }
 
     [Fact]
@@ -73,7 +73,9 @@ public sealed class OwnWallScoreTests
         DimLineJournal.Lines.Clear();
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        Assert.Equal(1, merged.Score!.Value.OwnWall);
+        double gapMm = UnitManager.FootToWholeMm(Math.Abs(wall.Start.DotProduct(merged.ShiftNormal) - merged.PerpOffset));
+        Assert.NotEqual(300, gapMm);
+        Assert.Equal(DimLineScore.OwnWallShare(gapMm), merged.Score!.Value.OwnWall ?? double.NaN, 9);
     }
     [Theory]
     [InlineData(600, 6000, 3300, 0)]
@@ -98,9 +100,9 @@ public sealed class OwnWallScoreTests
     }
 
     [Theory]
-    [InlineData(0, 1650, 0)]    // -300 mm and +1350 mm across line at y=300 -> wall-to-wall 1650 mm -> 0
-    [InlineData(0, 300, 1)]     // -300 mm and on-axis 0 mm -> distance 300 mm -> +1
-    [InlineData(600, 1650, 0.222222222)] // +300 mm and +1350 mm on same side -> max 1350 mm -> 0.222222222
+    [InlineData(0, 825, 0)] // -300 mm and +525 mm across the line at y=300 give an 825 mm span.
+    [InlineData(150, 300, 1)] // One wall is on the line and the other is 150 mm away.
+    [InlineData(450, 975, 2d / 9)] // Both walls are on the same side and the farthest is 675 mm away.
     public void WallsOnOppositeSidesMeasureWallToWallSpan(double firstWallMm, double secondWallMm, double expectedScore)
     {
         DimLine line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, Mm(300), [])
@@ -113,7 +115,7 @@ public sealed class OwnWallScoreTests
             new(new XYZ(0, Mm(secondWallMm), 0), XYZ.BasisX, 10, 0, 2),
         ];
 
-        Assert.Equal(expectedScore, RoomMergePair.FindFarthestOwnWallGap(line, walls.ToLookup(wall => wall.HostId)) ?? 0, 9);
+        Assert.Equal(expectedScore, RoomMergePair.FindFarthestOwnWallGap(line, walls.ToLookup(wall => wall.HostId)) ?? double.NaN, 9);
     }
 
     private static double Mm(double mm) => UnitManager.MmToFoot(mm);

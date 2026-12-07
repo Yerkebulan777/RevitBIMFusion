@@ -13,8 +13,8 @@ public sealed class MergeAxisStepRuleTests
 {
     [Theory]
     [InlineData(12000, -1600, 0)] // A long dimension line 1100 mm ahead of the 500 mm midpoint: the clear parent axis wins over the ceiling score.
-    // A line shorter than MergeFrontLineMinLengthMm is no obstacle: it only lowers Crowding, so the score path keeps the step shift 550 mm short of it.
-    [InlineData(400, -1600, 1050)]
+    // A line shorter than MergeFrontLineMinLengthMm only lowers Crowding. OwnWall favors the midpoint over a shift toward that line.
+    [InlineData(400, -1600, 500)]
     [InlineData(12000, -1600, 500, 1)] // A line facing the same way as the pair (it could merge with it) is no obstacle.
     [InlineData(12000, 1600, 500)] // The same line behind the axis is no obstacle: the midpoint keeps its ceiling score.
     public void MidpointYieldsToClearParentAxisWhenDimensionLineIsCloseAhead(int aheadLengthMm, int aheadPerpMm, int expectedMm, int aheadNormalY = -1)
