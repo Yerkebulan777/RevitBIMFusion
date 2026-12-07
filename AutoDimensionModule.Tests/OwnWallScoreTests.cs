@@ -68,14 +68,21 @@ public sealed class OwnWallScoreTests
             OwnBoundaryElementIds = [new ElementId(1)],
         };
         DimLine second = first with { TraceId = 2, AlongMin = Mm(1000), AlongMax = Mm(2000) };
-        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(300), 0), XYZ.BasisX, Mm(2000), 0, 1);
+        const double initialGapMm = 300;
+        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(initialGapMm), 0), XYZ.BasisX, Mm(2000), 0, 1);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());
         DimLineJournal.Lines.Clear();
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        double gapMm = UnitManager.FootToWholeMm(Math.Abs(wall.Start.DotProduct(merged.ShiftNormal) - merged.PerpOffset));
-        Assert.NotEqual(300, gapMm);
-        Assert.Equal(DimLineScore.OwnWallShare(gapMm), merged.Score!.Value.OwnWall ?? double.NaN, 9);
+        double wallOffsetFt = wall.Start.DotProduct(merged.ShiftNormal);
+        double signedGapFt = wallOffsetFt - merged.PerpOffset;
+        double gapFt = Math.Abs(signedGapFt);
+        double gapMm = UnitManager.FootToWholeMm(gapFt);
+        double expectedScore = DimLineScore.OwnWallShare(gapMm);
+        double actualScore = merged.Score?.OwnWall ?? double.NaN;
+
+        Assert.NotEqual(initialGapMm, gapMm);
+        Assert.Equal(expectedScore, actualScore, 9);
     }
     [Theory]
     [InlineData(600, 6000, 3300, 0)]

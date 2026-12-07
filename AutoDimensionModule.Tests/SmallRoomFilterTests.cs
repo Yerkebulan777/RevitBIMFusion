@@ -240,15 +240,16 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void SideBySideShortLinesKeepBoth()
+    public void SideBySideShortLinesMergeOnAxisCloserToOwnWall()
     {
         DimLine left = Line(LoserTrace, yMm: 0, normalY: 1, along0: 0, along1: 875, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq);
         DimLine right = Line(WinnerTrace, yMm: 2000, normalY: -1, along0: 900, along1: 1775, BoundaryWeight.Insulation, [WinnerHost], SmallIsoFtSq);
 
-        PlanWallAxes.Axis[] ownWalls = [Wall(0, LoserHost), Wall(2000, WinnerHost)];
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), ownWalls, [], new TraceIds());
-
-        Assert.Equal(2, RoomBoundaryFilter.FilterSmallRoomLines([left, right], context).Count);
+        DimLine merged = Assert.Single(SmallRoom(left, right));
+        Assert.Equal(left.PerpOffset, merged.PerpOffset, 9);
+        Assert.Equal(left.ShiftNormal.Y, merged.ShiftNormal.Y);
+        Assert.Contains(LoserHost, Ids(merged));
+        Assert.Contains(WinnerHost, Ids(merged));
     }
 
     [Fact]
