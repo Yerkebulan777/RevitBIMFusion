@@ -74,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **ClashWorks GloryHole task path**: round openings and the four «Пересечение_…» task families are gone; ClashWorks now places only the bundled «Задание на отверстие» family, which ships for Revit 2023+. Together with the new version policy (Revit 2019 exports only), **ClashWorks requires Revit 2023 or newer**. Existing GloryHole tasks in a model are kept but no longer updated or merged. [ClashWorks](Docs/ClashWorks.md).
+- **ClashWorks auto-resolve after create**: the `AutoResolveBox` setting is gone; resolve an issue explicitly after creating a task. [ClashWorks](Docs/ClashWorks.md).
 - Ribbon **AUTODIM** stage buttons (**01**…**13**, **14 Dims**, **Rooms**). Layer, Dimensions and Rooms visibility is still set in **Settings**.
 - `VerticalReinforcementModule` scaffolding and the ribbon **Wall Reinforcement** button. The module was never implemented beyond the shell.
 - Ribbon **Export Project Parameters** button. FOP export is part of DATA export.

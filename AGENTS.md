@@ -15,6 +15,7 @@ Build all targets. Day-to-day target: **Revit 2023** (`Debug.R23`), also used by
 | `Debug.R26`   | 2026  | net8.0-windows |
 
 - `Debug|Release.Rxx` sets `REVIT20xx`: `dotnet build -c "Debug.R23"`.
+- Feature availability is compile-time: **Revit 2019 gets the Export commands only** (the AutoDim, FamilyValidation, ClashWorks buttons and the «Коллизии» dockable pane are `#if !REVIT2019` in `RibbonPanelBuilder`/`Application`); **Revit 2023+ gets every command**. Headless worker tasks are not gated. API-behavior differences stay `#if REVIT20xx` by API presence.
 - CI ([build.yml](.github/workflows/build.yml)): `Debug.R19`, `Debug.R23`, `Debug.R26` with `-warnaserror` on pinned .NET SDK 10 (the code is C# 14; SDK 8 cannot compile it). Cloud or self-hosted runner: [CONTRIBUTING](CONTRIBUTING.md#ci-runner).
 - Deploy: `dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"` copies the add-in to `%APPDATA%\Autodesk\Revit\Addins\<year>\` (`DeployAddin=true`; host project only). Restart Revit. Debug runs use the Russian UI (`/language RUS`).
 - MSI: [Installer/AGENTS.md](Installer/AGENTS.md).

@@ -1,6 +1,8 @@
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
+#if !REVIT2019
 using ClashWorksModule.Ui;
+#endif
 using CommonUtils.Logging;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
@@ -20,7 +22,9 @@ public sealed class Application : ExternalApplication
 {
     private Autodesk.Revit.UI.ExternalEvent? _workerEvent;
     private DateTime? _workerRaiseDeadline;
+#if !REVIT2019
     private ClashReviewPane? _clashReviewPane;
+#endif
 
     public override void OnStartup()
     {
@@ -31,11 +35,13 @@ public sealed class Application : ExternalApplication
         {
             AppServices.Initialize();
             bool isHeadless = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar));
+#if !REVIT2019
             if (!isHeadless)
             {
                 _clashReviewPane = new ClashReviewPane(Application);
                 Application.RegisterDockablePane(ClashReviewPane.PaneId, "Коллизии", _clashReviewPane);
             }
+#endif
             RibbonPanelBuilder.Create(Application, interactive: !isHeadless);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
@@ -152,7 +158,9 @@ public sealed class Application : ExternalApplication
 
     public override void OnShutdown()
     {
+#if !REVIT2019
         _clashReviewPane?.Dispose();
+#endif
         Application.Idling -= RaiseWorkerEvent;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
         AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;

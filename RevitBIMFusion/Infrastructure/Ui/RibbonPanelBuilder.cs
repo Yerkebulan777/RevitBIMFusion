@@ -34,6 +34,7 @@ internal static class RibbonPanelBuilder
                 .SetToolTip(toolTip);
         }
 
+#if !REVIT2019
         PulldownButton dimButton = panel.AddPullDownButton("AutoDim", "Размеры");
         _ = dimButton.SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png");
         _ = dimButton.AddPushButton(typeof(AutoDimensionCommand), "Построить")
@@ -61,6 +62,7 @@ internal static class RibbonPanelBuilder
         _ = panel.AddPushButton(typeof(ElementInfoCommand), "Копировать\nID")
             .SetLargeImage("/RevitBIMFusion;component/Resources/Icons/RibbonIcon32.png")
             .SetToolTip("Скопировать в буфер обмена классы и идентификаторы выбранных элементов.");
+#endif
 
         foreach (RibbonItem item in panel.GetItems())
         {
