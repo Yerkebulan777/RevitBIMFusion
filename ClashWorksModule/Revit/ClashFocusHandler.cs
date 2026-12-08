@@ -29,7 +29,7 @@ internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyLi
 
 internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? ResolveIssue = null)
 {
-    /// <summary>Link loading finished, so the list must be grouped and merged again.</summary>
+    /// <summary>Links were loaded, so the list must be grouped and merged again.</summary>
     public bool RegroupList { get; init; }
 }
 
@@ -400,7 +400,8 @@ internal sealed class ClashFocusHandler(
         ClashOpeningPreview? latestPreview = null;
         string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveView.Id, issue,
             () => uiDocument.Selection.GetElementIds().ToArray(), Prepare, Show);
-        return new ClashHandlerUpdate(statusMessage, latestPreview, true);
+        // A link this zoom brought in was not there when the list was merged.
+        return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null };
 
         (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
         {

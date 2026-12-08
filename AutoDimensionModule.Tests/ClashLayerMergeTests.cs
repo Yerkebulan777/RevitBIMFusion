@@ -49,9 +49,9 @@ public sealed class ClashLayerMergeTests
         Assert.Empty(insulation.Inner);
     }
 
-    // No single row is the outer one, so hiding any of them could write a status the user never saw.
+    // Two rows of the outermost layer are two places to look at: both stay, and the duct row goes with the first.
     [Fact]
-    public void TwoEquallyLargeRowsLeaveTheWholeGroupVisible()
+    public void InnerRowGoesUnderTheFirstOfTwoOutermostRows()
     {
         ClashIssue duct = Row("duct", Wall, Duct);
         ClashIssue first = Row("first", Wall, Insulation);
@@ -59,8 +59,10 @@ public sealed class ClashLayerMergeTests
 
         Merge(duct, first, second);
 
-        Assert.All(new[] { duct, first, second }, row => Assert.False(row.IsInner));
-        Assert.All(new[] { duct, first, second }, row => Assert.Empty(row.Inner));
+        Assert.Same(duct, Assert.Single(first.Inner));
+        Assert.False(first.IsInner);
+        Assert.False(second.IsInner);
+        Assert.Empty(second.Inner);
     }
 
     [Fact]
