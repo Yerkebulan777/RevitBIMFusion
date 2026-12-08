@@ -33,19 +33,8 @@ public static class ViewHelper
 
     public static void ZoomToFit(UIDocument uiDocument, ElementId viewId)
     {
-        IList<UIView> openViews = uiDocument.GetOpenUIViews();
-        try
-        {
-            UIView? window = openViews.FirstOrDefault(openView => openView.ViewId == viewId);
-            window?.ZoomToFit();
-        }
-        finally
-        {
-            foreach (UIView openView in openViews)
-            {
-                openView.Dispose();
-            }
-        }
+        using var windows = new OpenViewWindows(uiDocument);
+        windows.Find(viewId)?.ZoomToFit();
     }
 
     /// <summary>
@@ -55,49 +44,38 @@ public static class ViewHelper
     /// <returns><see langword="false"/> when the view has no open window and nothing was zoomed.</returns>
     public static bool ZoomToBox(UIDocument uiDocument, View view, BoundingBoxXYZ box)
     {
-        IList<UIView> openViews = uiDocument.GetOpenUIViews();
-        try
+        using var windows = new OpenViewWindows(uiDocument);
+        if (windows.Find(view.Id) is not { } window)
         {
-            UIView? window = openViews.FirstOrDefault(openView => openView.ViewId == view.Id);
-            if (window is null)
-            {
-                return false;
-            }
-
-            using Transform transform = box.Transform;
-            XYZ min = box.Min;
-            XYZ max = box.Max;
-            XYZ center = transform.OfPoint((min + max) / 2);
-            double minRight = double.MaxValue;
-            double maxRight = double.MinValue;
-            double minUp = double.MaxValue;
-            double maxUp = double.MinValue;
-            for (int corner = 0; corner < 8; corner++)
-            {
-                XYZ offset = transform.OfPoint(new XYZ(
-                    (corner & 1) == 0 ? min.X : max.X,
-                    (corner & 2) == 0 ? min.Y : max.Y,
-                    (corner & 4) == 0 ? min.Z : max.Z)) - center;
-                double right = offset.DotProduct(view.RightDirection);
-                double up = offset.DotProduct(view.UpDirection);
-                minRight = Math.Min(minRight, right);
-                maxRight = Math.Max(maxRight, right);
-                minUp = Math.Min(minUp, up);
-                maxUp = Math.Max(maxUp, up);
-            }
-
-            window.ZoomAndCenterRectangle(
-                center + view.RightDirection * minRight + view.UpDirection * minUp,
-                center + view.RightDirection * maxRight + view.UpDirection * maxUp);
-            return true;
+            return false;
         }
-        finally
+
+        using Transform transform = box.Transform;
+        XYZ min = box.Min;
+        XYZ max = box.Max;
+        XYZ center = transform.OfPoint((min + max) / 2);
+        double minRight = double.MaxValue;
+        double maxRight = double.MinValue;
+        double minUp = double.MaxValue;
+        double maxUp = double.MinValue;
+        for (int corner = 0; corner < 8; corner++)
         {
-            foreach (UIView openView in openViews)
-            {
-                openView.Dispose();
-            }
+            XYZ offset = transform.OfPoint(new XYZ(
+                (corner & 1) == 0 ? min.X : max.X,
+                (corner & 2) == 0 ? min.Y : max.Y,
+                (corner & 4) == 0 ? min.Z : max.Z)) - center;
+            double right = offset.DotProduct(view.RightDirection);
+            double up = offset.DotProduct(view.UpDirection);
+            minRight = Math.Min(minRight, right);
+            maxRight = Math.Max(maxRight, right);
+            minUp = Math.Min(minUp, up);
+            maxUp = Math.Max(maxUp, up);
         }
+
+        window.ZoomAndCenterRectangle(
+            center + view.RightDirection * minRight + view.UpDirection * minUp,
+            center + view.RightDirection * maxRight + view.UpDirection * maxUp);
+        return true;
     }
 
     /// <summary>Creates and names an isometric view in the caller's active transaction.</summary>
@@ -203,48 +181,28 @@ public static class ViewHelper
                 uidoc.ActiveView = sheet;
             }
 
-            IList<UIView> openViews = uidoc.GetOpenUIViews();
-            try
+            using var windows = new OpenViewWindows(uidoc);
+            if (windows.Find(sheet.Id) is not { } sheetUiView)
             {
-                UIView? sheetUiView = null;
-                foreach (UIView uv in openViews)
-                {
-                    if (uv.ViewId == sheet.Id)
-                    {
-                        sheetUiView = uv;
-                        break;
-                    }
-                }
-
-                if (sheetUiView is null)
-                {
-                    failureReason = "sheet zoom failed";
-                    logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView", sheet.SheetNumber);
-                    return false;
-                }
-
-                foreach (UIView uv in openViews)
-                {
-                    if (uv != sheetUiView)
-                    {
-                        uv.Close();
-                    }
-                }
-
-                sheetUiView.ZoomSheetSize();
-                uidoc.RefreshActiveView();
-
-                PumpNativeUi(uidoc.Application.MainWindowHandle);
-
-                return true;
+                failureReason = "sheet zoom failed";
+                logger?.LogWarning("Sheet {SheetNumber}: ZoomSheetSize failed — no UIView", sheet.SheetNumber);
+                return false;
             }
-            finally
+
+            foreach (UIView uv in windows.All)
             {
-                foreach (UIView uv in openViews)
+                if (uv != sheetUiView)
                 {
-                    uv.Dispose();
+                    uv.Close();
                 }
             }
+
+            sheetUiView.ZoomSheetSize();
+            uidoc.RefreshActiveView();
+
+            PumpNativeUi(uidoc.Application.MainWindowHandle);
+
+            return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {

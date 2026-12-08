@@ -56,22 +56,12 @@ internal static class ClashReviewView
         }
 
         // The original view can be deleted while the preview is open.
-        IList<UIView> windows = uiDocument.GetOpenUIViews();
-        try
+        using var windows = new OpenViewWindows(uiDocument);
+        foreach (UIView window in windows.All)
         {
-            foreach (UIView window in windows)
+            if (window.ViewId != previewViewId && window.ViewId.ToElement<View>(document) is { } openView)
             {
-                if (window.ViewId != previewViewId && window.ViewId.ToElement<View>(document) is { } openView)
-                {
-                    return openView;
-                }
-            }
-        }
-        finally
-        {
-            foreach (UIView window in windows)
-            {
-                window.Dispose();
+                return openView;
             }
         }
 
@@ -86,18 +76,8 @@ internal static class ClashReviewView
             return;
         }
 
-        IList<UIView> windows = uiDocument.GetOpenUIViews();
-        try
-        {
-            windows.FirstOrDefault(window => window.ViewId == viewId)?.Close();
-        }
-        finally
-        {
-            foreach (UIView window in windows)
-            {
-                window.Dispose();
-            }
-        }
+        using var windows = new OpenViewWindows(uiDocument);
+        windows.Find(viewId)?.Close();
     }
 
     private static Schema CreateSchema()
