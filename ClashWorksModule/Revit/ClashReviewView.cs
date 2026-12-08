@@ -75,7 +75,8 @@ internal static class ClashReviewView
         using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
         foreach (View3D view in views.Cast<View3D>())
         {
-            if (view.IsPerspective)
+            // IsPerspective throws on a view template.
+            if (view.IsTemplate || view.IsPerspective)
             {
                 continue;
             }
