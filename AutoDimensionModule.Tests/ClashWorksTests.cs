@@ -105,6 +105,35 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void ReadsScreenshotsFromTheSiblingImagesFolderAndIgnoresUnresolvableSources()
+    {
+        // Navisworks writes the report into one folder and its screenshots into a sibling one, so the source starts with "..".
+        string reports = Path.Combine(_directory, "Reports");
+        string screenshots = Path.Combine(_directory, "Images", "HTML", "ОВ Воздуховоды");
+        _ = Directory.CreateDirectory(reports);
+        _ = Directory.CreateDirectory(screenshots);
+        string screenshot = Path.Combine(screenshots, "cd000001.jpg");
+        File.WriteAllText(screenshot, "");
+        string source = "../Images/HTML/" + Uri.EscapeDataString("ОВ Воздуховоды") + "/cd000001.jpg";
+        string report = Path.Combine(reports, "report.html");
+        File.WriteAllText(report, $$"""
+            <table class="mainTable">
+             <tr class="headerRow"><td colspan="2" class="generalHeader">Изображение</td><td colspan="2" class="generalHeader">Наименование конфликта</td><td>Статус</td><td class="item1Header">Идентификатор элемента</td></tr>
+             <tr class="contentRow"><td colspan="2" class="contentCell"><a target="_blank" href="{{source}}"><img src="{{source}}"></a></td><td colspan="2" class="contentCell">Конфликт1</td><td>Новый</td><td class="элемент1Содержимое">Element ID: 6698696</td></tr>
+             <tr class="contentRow"><td colspan="2" class="contentCell"><img src="/Images/HTML/ОВ Воздуховоды/cd000001.jpg"></td><td colspan="2" class="contentCell">Конфликт2</td><td>Новый</td><td class="элемент1Содержимое">Element ID: 6698697</td></tr>
+             <tr class="contentRow"><td colspan="2" class="contentCell"><img src="../Images/HTML/Нет папки/cd000002.jpg"></td><td colspan="2" class="contentCell">Конфликт3</td><td>Новый</td><td class="элемент1Содержимое">Element ID: 6698698</td></tr>
+            </table>
+            """);
+
+        IReadOnlyList<ClashIssue> issues = Assert.Single(ClashReportReader.Read(report)).Issues;
+
+        Assert.Equal(3, issues.Count);
+        Assert.Equal(screenshot, issues[0].ImagePath);
+        Assert.Null(issues[1].ImagePath);
+        Assert.Null(issues[2].ImagePath);
+    }
+
+    [Fact]
     public void ReadsClashPointInReportMetres()
     {
         string report = Path.Combine(_directory, "point.html");

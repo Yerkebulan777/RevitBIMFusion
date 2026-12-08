@@ -24,6 +24,8 @@ internal static class ClashReportReader
         public int MissingImages { get; set; }
         // Writing a status needs no screenshots; skipping them avoids one File.Exists per row on every click.
         public bool SkipImages { get; init; }
+        // The screenshots of one test lie in one folder: its listing answers every row of the test.
+        public Dictionary<string, HashSet<string>> ImageFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
         public string? SampleHeaders { get; set; }
         public string? SampleUnmatchedId { get; set; }
         public string? SampleMissingImage { get; set; }
@@ -421,7 +423,7 @@ internal static class ClashReportReader
             PendingIssue CreateIssue(string issueGroup)
             {
                 string source = row.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
-                string? imagePath = diagnostics.SkipImages ? null : ReadImagePath(reportDirectory, source);
+                string? imagePath = diagnostics.SkipImages ? null : ReadImagePath(diagnostics, reportDirectory, source);
                 string? missingImage = imagePath is null && !string.IsNullOrWhiteSpace(source) ? source.Trim() : null;
 
                 string statusText = GetCellText(cells, statusColumn);
@@ -683,19 +685,49 @@ internal static class ClashReportReader
         _ => ClashStatus.Unknown,
     };
 
-    private static string? ReadImagePath(string directory, string source)
+    // Navisworks keeps the screenshots in a folder next to the report's, so the source starts with "..".
+    private static string? ReadImagePath(ReadDiagnostics diagnostics, string directory, string source)
     {
         source = Uri.UnescapeDataString(HtmlEntity.DeEntitize(source).Trim());
         string[] parts = source.Split(['/', '\\']);
         char[] invalidCharacters = Path.GetInvalidFileNameChars();
-        if (parts.Any(part => part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)
-            || part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(invalidCharacters) >= 0))
+        bool hasUnsafePart = parts.Any(part => part is not ("." or "..")
+            && (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)
+                || part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(invalidCharacters) >= 0));
+        if (hasUnsafePart)
         {
             return null;
         }
 
-        string path = Path.Combine(directory, Path.Combine(parts));
-        return File.Exists(path) ? path : null;
+        string relativePath = Path.Combine(parts);
+        string path = Path.GetFullPath(Path.Combine(directory, relativePath));
+        string folder = Path.GetDirectoryName(path)!;
+        if (!diagnostics.ImageFolders.TryGetValue(folder, out HashSet<string>? files))
+        {
+            files = ListFiles(folder);
+            diagnostics.ImageFolders.Add(folder, files);
+        }
+
+        return files.Contains(Path.GetFileName(path)) ? path : null;
+    }
+
+    // One listing of the folder serves every row in it; a file check per clash would be a network round trip each.
+    private static HashSet<string> ListFiles(string folder)
+    {
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(folder))
+            {
+                _ = files.Add(Path.GetFileName(file));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A folder that cannot be listed holds no screenshot; the read summary reports them as missing.
+        }
+
+        return files;
     }
 
     // "X:77.013, Y:-11.175, Z:24.395" in the report's units.

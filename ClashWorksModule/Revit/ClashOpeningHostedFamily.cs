@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using ClashWorksModule.Core;
@@ -26,8 +27,9 @@ internal static class ClashOpeningHostedFamily
     // shortcut: parameter names and insertion points are guessed from names inside the .rfa files, not checked in Revit; fix here after a test placement.
     internal static readonly HostedOpeningFamily[] Families =
     [
+        // Height: project families carry BI_высота (confirmed in Revit), the bundled .rfa ships BI_проем_высота; try both.
         new("(отверстие)в_стене_от_этажа_прямоугольное", IsWall: true, IsRound: false,
-            ["Ширина", "BI_проем_ширина", "BI_ширина"], ["BI_проем_высота", "Высота", "Общая высота"], OriginAtBottom: true),
+            ["Ширина", "BI_проем_ширина", "BI_ширина"], ["BI_высота", "BI_проем_высота", "Высота", "Общая высота"], OriginAtBottom: true),
         new("(отверстие)в_стене_от_этажа_круглое", IsWall: true, IsRound: true,
             ["Диаметр", "BI_диаметр"], [], OriginAtBottom: false),
         new("(отверстие)в_перекрытии_от_нуля_прямоугольное", IsWall: false, IsRound: false,
@@ -207,8 +209,49 @@ internal static class ClashOpeningHostedFamily
     internal static void SetLength(FamilyInstance instance, string[] names, double value)
     {
         Parameter parameter = FindEditableLength(instance, names)
-            ?? throw new ClashOpeningException($"В семействе «{instance.Symbol.FamilyName}» нет редактируемого параметра экземпляра: {string.Join(", ", names)}.");
+            ?? throw new ClashOpeningException($"В семействе «{instance.Symbol.FamilyName}» нет редактируемого параметра экземпляра: {string.Join(", ", names)}.")
+            {
+                Details = DescribeLengths(instance, names)
+            };
         _ = parameter.Set(value);
+    }
+
+    /// <summary>
+    /// What the log adds to the rejection: each candidate name with what kept it from being taken, then the lengths the
+    /// instance does let the plugin edit, so that one line names the parameter to map.
+    /// </summary>
+    private static string DescribeLengths(FamilyInstance instance, string[] names)
+    {
+        using BindingMap projectBindings = instance.Document.ParameterBindings;
+        string Traits(Parameter parameter)
+        {
+            string state = parameter.IsReadOnly ? "read-only"
+                : parameter.IsShared ? "shared"
+                : projectBindings.Contains(parameter.Definition) ? "project-bound"
+                : "editable";
+            return $"{parameter.StorageType}, {state}";
+        }
+
+        var text = new StringBuilder($"type {instance.Symbol.Name}. Candidates:");
+        foreach (string name in names)
+        {
+            Parameter[] found = [.. instance.GetParameters(name)];
+            text.Append(found.Length == 0
+                ? $" {name} = not on the instance;"
+                : $" {name} = {string.Join(" / ", found.Select(parameter => Traits(parameter)))};");
+        }
+
+        using ParameterSet parameters = instance.Parameters;
+        text.Append(" Editable lengths:");
+        foreach (Parameter parameter in parameters)
+        {
+            if (parameter is { StorageType: StorageType.Double, IsReadOnly: false })
+            {
+                text.Append(' ').Append(parameter.Definition.Name).Append(';');
+            }
+        }
+
+        return text.ToString();
     }
 
     private static double ReadLength(FamilyInstance instance, string[] names) =>
