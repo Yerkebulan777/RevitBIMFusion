@@ -617,6 +617,10 @@ internal static class ClashOpeningTask
                 created = CreateOpeningElement(document, plan);
             }
             document.Regenerate();
+            if (created is FamilyInstance placed)
+            {
+                ClashOpeningHostedFamily.LogState(placed);
+            }
 
             using Transform toOpening = plan.Frame.Inverse;
             Box3D? actualBox = ClashOpeningSearch.ReadExistingOpeningBox(created, plan.Frame, toOpening, plan.Depth, plan.IsWall);

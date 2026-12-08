@@ -125,6 +125,27 @@ internal static class ClashOpeningHostedFamily
         return instance;
     }
 
+    /// <summary>Logs where the placed instance sits and what its parameters hold; the line survives a rolled back transaction.</summary>
+    // shortcut: diagnostic for families whose void position is not confirmed in Revit; remove once the cut works.
+    public static void LogState(FamilyInstance instance)
+    {
+        static string Values(Element element)
+        {
+            using ParameterSet parameters = element.Parameters;
+            return string.Join("; ", parameters.Cast<Parameter>()
+                .Where(parameter => parameter.StorageType is StorageType.Double or StorageType.Integer)
+                .Select(parameter => $"{parameter.Definition.Name}={parameter.AsValueString() ?? parameter.AsInteger().ToString(CultureInfo.InvariantCulture)}{(parameter.IsReadOnly ? " (ro)" : "")}")
+                .OrderBy(text => text, StringComparer.Ordinal));
+        }
+
+        _logger.LogInformation("Opening family state: id={Id}, point={Point}, box={Box}, hostWidth={HostWidth} mm; instance: {Instance}; type: {Type}",
+            ElementIdHelper.GetRaw(instance.Id),
+            instance.Location is LocationPoint location ? ClashGeometryBounds.DescribeMm(location.Point) : "none",
+            ClashGeometryBounds.DescribeMm(ClashGeometryExtractor.TryGetHostBox(instance)),
+            instance.Host is Wall wall ? UnitManager.FootToWholeMm(wall.Width) : 0,
+            Values(instance), Values(instance.Symbol));
+    }
+
     public static Box3D? ReadBox(FamilyInstance instance, Transform frame, Transform toOpening, (double Min, double Max) depth)
     {
         if (Describe(instance) is not { } family || instance.Location is not LocationPoint point)
