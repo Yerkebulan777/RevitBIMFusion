@@ -129,7 +129,7 @@ public static class ViewHelper
         string origin;
         if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
         {
-            created = (View3D)document.GetElement(source.Duplicate(ViewDuplicateOption.Duplicate));
+            created = source.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(document);
             created.Name = name;
             origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)})";
         }

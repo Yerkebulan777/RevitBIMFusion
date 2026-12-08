@@ -26,7 +26,24 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         string outputPath = request.OutputFilePath!;
-        exportView(view, Path.GetDirectoryName(outputPath), Path.GetFileNameWithoutExtension(outputPath));
+        // ClashWorks leaves its section box on the shared view; no 3D export may be cut by it.
+        bool restoreSectionBox = view.IsSectionBoxActive;
+        if (restoreSectionBox)
+        {
+            SetServiceViewSectionBox(doc, view, false);
+        }
+
+        try
+        {
+            exportView(view, Path.GetDirectoryName(outputPath), Path.GetFileNameWithoutExtension(outputPath));
+        }
+        finally
+        {
+            if (restoreSectionBox)
+            {
+                SetServiceViewSectionBox(doc, view, true);
+            }
+        }
 
         bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
         CleanupFailedExport(doc, view, wasCreated && !succeeded);
@@ -49,24 +66,8 @@ public sealed class NwcViewService(ILogger Logger)
 
     public void Export(Document doc, View3D view, string? folder, string fileName, NavisworksExportOptions options)
     {
-        bool restoreSectionBox = view.Name == NavisworksViewSelector.ServiceViewName && view.IsSectionBoxActive;
-        if (restoreSectionBox)
-        {
-            SetServiceViewSectionBox(doc, view, false);
-        }
-
-        try
-        {
-            HideElementsByName(doc, view);
-            doc.Export(folder, fileName, options);
-        }
-        finally
-        {
-            if (restoreSectionBox)
-            {
-                SetServiceViewSectionBox(doc, view, true);
-            }
-        }
+        HideElementsByName(doc, view);
+        doc.Export(folder, fileName, options);
     }
 
     public void CleanupFailedExport(Document doc, View3D view, bool wasCreated)
@@ -103,7 +104,7 @@ public sealed class NwcViewService(ILogger Logger)
             (View3D created, string? origin) = TransactionHelper.CreateTransaction(
                 doc, "Create 3D export view", () => ViewHelper.GetOrCreateNavisworksView(doc), logger: null);
             Logger.LogInformation("3D export view {ViewId}: {Origin}", created.Id, origin);
-            return (created, true);
+            return (created, origin is not null);
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {

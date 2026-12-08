@@ -21,11 +21,10 @@ internal static class ClashReviewView
             throw new InvalidOperationException($"Вид {preview.Name} должен быть ортогональным для просмотра коллизий.");
         }
 
-        // A view highlighted by an earlier zoom keeps its marker, so those overrides are undone before new ones are set.
+        // The marker stores the highlighted elements, so the next zoom can undo their overrides; a view without it starts empty.
         using Entity marker = preview.GetEntity(schema);
         if (!marker.IsValid())
         {
-            // A view taken over now starts without highlights; the first zoom stores the elements it colors.
             using var entity = new Entity(schema);
             entity.Set<IList<ElementId>>(HighlightField, []);
             preview.SetEntity(entity);
