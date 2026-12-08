@@ -75,7 +75,6 @@ internal static class ClashOpeningTask
         Box3D Required,
         string[] PairKeys,
         double ClearanceFeet,
-        ClashOpeningPipeDrift? LonePipeDrift,
         ExtractedElementGeometry? ExtractedHost);
 
     // The types the bundled task family offers, by name, the symbols the model holds for them, and the one the plan chose.
@@ -349,10 +348,6 @@ internal static class ClashOpeningTask
             var host = new HostContext(scope.Frame, depth, slabOverhang, hostSolids, hostCached, request.PreExtracted);
             (Box3D required, double maxClearanceMm) = MeasureRequired(pairs, settings, host);
             using Transform toOpening = scope.Frame.Inverse;
-            // The in-plane drift of a lone straight pipe across the host: what a round opening has to hold.
-            ClashOpeningPipeDrift? lonePipeDrift = scope.Mode == ClashOpeningMode.Opening && pairs.Count == 1
-                ? ClashOpeningSearch.MeasurePipeDrift(pairs[0].Source, toOpening, depth.Max - depth.Min)
-                : null;
             return new PlanMeasurements(
                 depth,
                 slabOverhang,
@@ -361,7 +356,6 @@ internal static class ClashOpeningTask
                 required,
                 pairs.Select(pair => pair.Source.Key + "\n" + pair.Host.Key).ToArray(),
                 UnitManager.MmToFoot(maxClearanceMm),
-                lonePipeDrift,
                 hostCached ? null : extracted);
         }
         catch
@@ -431,7 +425,7 @@ internal static class ClashOpeningTask
                 + "ClashWorks его не обновляет: удалите задание вручную, чтобы поставить новое.");
         }
 
-        HostedOpeningFamily? openingFamily = ResolveOpeningFamily(scope, measured, match, resolution);
+        HostedOpeningFamily? openingFamily = ResolveOpeningFamily(scope, match);
         return new PlanDecision(match, resolution, symbols, openingFamily);
 
         bool CheckTaskTypeAndLevel(Candidate? candidate) =>
@@ -445,20 +439,10 @@ internal static class ClashOpeningTask
 
     // Without the family (e.g. the 2023 wall family in older Revit) the mode falls back to a plain Revit opening; an older
     // native opening keeps being updated as a native opening.
-    // Round only for a lone pipe whose section, drifting across the host, stays inside the square box's inscribed circle.
-    private static HostedOpeningFamily? ResolveOpeningFamily(PlanScope scope, PlanMeasurements measured, Candidate? match, ClashOpeningDecision.Resolution resolution)
-    {
-        if (scope.Mode != ClashOpeningMode.Opening || match?.Element is Opening)
-        {
-            return null;
-        }
-
-        bool ownOpening = match is null or { TaggedForClash: true, HasOtherPairs: false };
-        bool round = ownOpening
-            && measured.LonePipeDrift is { } drift
-            && ClashOpeningSizing.AllowsRound(resolution.Sized, resolution.EffectiveRequired, drift);
-        return ClashOpeningHostedFamily.Resolve(scope.Document, scope.IsWall, preferRound: round);
-    }
+    private static HostedOpeningFamily? ResolveOpeningFamily(PlanScope scope, Candidate? match) =>
+        scope.Mode != ClashOpeningMode.Opening || match?.Element is Opening
+            ? null
+            : ClashOpeningHostedFamily.Resolve(scope.Document, scope.IsWall);
 
     private static ClashOpeningPreview ToPreview(ClashIssue issue, OpeningPlan plan, long? appliedElementId = null)
     {
@@ -489,15 +473,9 @@ internal static class ClashOpeningTask
             existingId,
             plan.HostBoundsWarning);
 
-        OverlaySegment[] segments = [];
-        if (displayAction != ClashOpeningActionKind.AlreadyCurrent)
-        {
-            // The contour of what will be asked for: a circle for a round opening family, a box otherwise.
-            bool round = plan.OpeningFamily is { IsRound: true };
-            segments = round
-                ? ClashOpeningGeometry.BuildPreviewCylinderSegments(plan.Frame, plan.SizedBox)
-                : ClashGeometryExtractor.BuildBoxSegments(plan.SizedBox, OverlaySegmentKind.OpeningPreview, plan.Frame);
-        }
+        OverlaySegment[] segments = displayAction == ClashOpeningActionKind.AlreadyCurrent
+            ? []
+            : ClashGeometryExtractor.BuildBoxSegments(plan.SizedBox, OverlaySegmentKind.OpeningPreview, plan.Frame);
 
         // A task or opening that was there before the press leaves only the report entry, so the button waits until the
         // clash can be marked resolved. The same state right after a placement leaves nothing to do, so the button stays off.
@@ -609,7 +587,7 @@ internal static class ClashOpeningTask
             }
             else
             {
-                // A native opening is recreated; so is a hosted instance whose family is unavailable (e.g. round wall family, no rectangular one).
+                // Native openings are recreated in place; this branch is also used when no hosted family is available.
                 if (plan.ExistingElement is { } old)
                 {
                     _ = document.Delete(old.Id);

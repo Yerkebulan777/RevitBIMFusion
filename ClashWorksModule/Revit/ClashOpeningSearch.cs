@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
-using Autodesk.Revit.DB.Plumbing;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
@@ -400,20 +399,6 @@ internal static class ClashOpeningSearch
         using SchemaBuilder builder = ClashStorage.CreatePublicSchemaBuilder(_schemaId, SchemaName);
         using FieldBuilder pair = builder.AddSimpleField(PairField, typeof(string));
         return builder.Finish();
-    }
-
-    /// <summary>In-plane drift of a straight pipe's axis across <paramref name="hostDepth"/>; null for anything else.</summary>
-    public static ClashOpeningPipeDrift? MeasurePipeDrift(ClashOpeningElement source, Transform toOpening, double hostDepth)
-    {
-        if (source.Element is not Pipe { Location: LocationCurve { Curve: Line line } })
-        {
-            return null;
-        }
-        XYZ axis = toOpening.OfVector(source.ToProject?.OfVector(line.Direction) ?? line.Direction);
-        double cosTilt = Math.Abs(axis.Z);
-        return cosTilt <= Tolerance
-            ? null
-            : new ClashOpeningPipeDrift(axis.X / cosTilt * hostDepth, axis.Y / cosTilt * hostDepth, cosTilt);
     }
 
     /// <summary>One existing task or opening for the log: id, family, how it was found and its box in the opening axes.</summary>

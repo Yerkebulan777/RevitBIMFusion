@@ -1,18 +1,5 @@
 namespace ClashWorksModule.Core;
 
-/// <summary>A circle in the opening plane: its centre in the opening axes and its radius.</summary>
-internal readonly record struct ClashOpeningCircle(double CenterX, double CenterY, double Radius)
-{
-    /// <summary>The circle inscribed in a box with equal sides in the opening plane.</summary>
-    public static ClashOpeningCircle InscribedIn(Box3D square) => new(
-        (square.MinX + square.MaxX) / 2,
-        (square.MinY + square.MaxY) / 2,
-        (square.MaxX - square.MinX) / 2);
-}
-
-/// <summary>How a straight pipe's axis moves across the host: its X and Y drift between the host faces and the cosine of its tilt.</summary>
-internal readonly record struct ClashOpeningPipeDrift(double X, double Y, double CosTilt);
-
 internal static class ClashOpeningSizing
 {
     public const double Tolerance = 1e-6;
@@ -44,47 +31,6 @@ internal static class ClashOpeningSizing
         }
 
         return new Box3D(centerX - width / 2, bottom, required.MinZ, centerX + width / 2, bottom + height, farFace);
-    }
-
-    /// <summary>Equal sides in the opening plane: only then a round cut of that diameter is allowed.</summary>
-    public static bool IsSquareInPlane(Box3D box) =>
-        Math.Abs((box.MaxX - box.MinX) - (box.MaxY - box.MinY)) <= Tolerance;
-
-    /// <summary>The circle inscribed in the square <paramref name="sized"/> covers a lone pipe with its clearance at both host faces.</summary>
-    public static bool AllowsRound(Box3D sized, Box3D required, ClashOpeningPipeDrift drift)
-    {
-        if (!IsSquareInPlane(sized))
-        {
-            return false;
-        }
-        return CircleCoversPipe(required, drift, ClashOpeningCircle.InscribedIn(sized));
-    }
-
-    /// <summary>
-    /// The <paramref name="circle"/> covers a lone pipe with its clearance at both host faces.
-    /// The axis crosses the host at the centre of <paramref name="required"/> and drifts by ±drift/2 to the faces; the section
-    /// half-size is the narrower side of <paramref name="required"/> less the drift, stretched by the tilt to the ellipse
-    /// semi-major. A slope along one axis keeps round; a diagonal skew reaching the box corners does not.
-    /// </summary>
-    public static bool CircleCoversPipe(Box3D required, ClashOpeningPipeDrift drift, ClashOpeningCircle circle) =>
-        PipeRadius(required, drift, circle.CenterX, circle.CenterY) <= circle.Radius + Tolerance;
-
-    // The radius a circle needs at (centerX, centerY) for a lone pipe's section at both host faces; infinite when the pipe runs along the opening plane.
-    private static double PipeRadius(Box3D required, ClashOpeningPipeDrift drift, double centerX, double centerY)
-    {
-        if (drift.CosTilt <= Tolerance)
-        {
-            return double.PositiveInfinity;
-        }
-        double sectionHalf = Math.Min(
-            required.MaxX - required.MinX - Math.Abs(drift.X),
-            required.MaxY - required.MinY - Math.Abs(drift.Y)) / 2;
-        double offsetX = (required.MinX + required.MaxX) / 2 - centerX;
-        double offsetY = (required.MinY + required.MaxY) / 2 - centerY;
-        double reach = Math.Max(
-            Math.Sqrt(Square(offsetX + drift.X / 2) + Square(offsetY + drift.Y / 2)),
-            Math.Sqrt(Square(offsetX - drift.X / 2) + Square(offsetY - drift.Y / 2)));
-        return reach + sectionHalf / drift.CosTilt;
     }
 
     /// <summary>The value rounded up to the next multiple of the step, as the opening sizes are.</summary>
@@ -148,6 +94,4 @@ internal static class ClashOpeningSizing
 
     private static double Snap(double elevation, double level, double step) =>
         level + Math.Round((elevation - level) / step) * step;
-
-    private static double Square(double value) => value * value;
 }

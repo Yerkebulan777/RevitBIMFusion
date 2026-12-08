@@ -12,11 +12,10 @@ namespace ClashWorksModule.Revit;
 /// <summary>A bundled host-based family placed by the «Отверстие» mode.</summary>
 /// <param name="FamilyName">Family name in the project (the .rfa file name without extension).</param>
 /// <param name="IsWall">True for wall-hosted, false for floor-hosted.</param>
-/// <param name="IsRound">Round opening: <paramref name="WidthParameters"/> hold the diameter, <paramref name="HeightParameters"/> are ignored.</param>
 /// <param name="WidthParameters">Candidate instance lengths along the wall (floor: first plan axis); the first editable one is used.</param>
 /// <param name="HeightParameters">Candidate instance lengths up the wall (floor: second plan axis); the first editable one is used.</param>
 /// <param name="OriginAtBottom">Insertion point sits on the bottom edge of the opening (wall: up the wall) instead of its centre.</param>
-internal sealed record HostedOpeningFamily(string FamilyName, bool IsWall, bool IsRound, string[] WidthParameters, string[] HeightParameters, bool OriginAtBottom);
+internal sealed record HostedOpeningFamily(string FamilyName, bool IsWall, string[] WidthParameters, string[] HeightParameters, bool OriginAtBottom);
 
 internal static class ClashOpeningHostedFamily
 {
@@ -29,22 +28,16 @@ internal static class ClashOpeningHostedFamily
     internal static readonly HostedOpeningFamily[] Families =
     [
         // Height: project families carry BI_высота (confirmed in Revit), the bundled .rfa ships BI_проем_высота; try both.
-        new("(отверстие)в_стене_от_этажа_прямоугольное", IsWall: true, IsRound: false,
+        new("(отверстие)в_стене_от_этажа_прямоугольное", IsWall: true,
             ["Ширина", "BI_проем_ширина", "BI_ширина"], ["BI_высота", "BI_проем_высота", "Высота", "Общая высота"], OriginAtBottom: true),
-        new("(отверстие)в_стене_от_этажа_круглое", IsWall: true, IsRound: true,
-            ["Диаметр", "BI_диаметр"], [], OriginAtBottom: false),
-        new("(отверстие)в_перекрытии_от_нуля_прямоугольное", IsWall: false, IsRound: false,
+        new("(отверстие)в_перекрытии_от_нуля_прямоугольное", IsWall: false,
             ["Ширина", "BI_ширина"], ["Длина", "BI_высота"], OriginAtBottom: false),
     ];
 
-    /// <summary>Picks a family the model has or the plugin ships (loaded on placement), so preview and execution agree; round only when asked.</summary>
-    public static HostedOpeningFamily? Resolve(Document document, bool isWall, bool preferRound)
-    {
-        HostedOpeningFamily[] available = [.. Families.Where(family => family.IsWall == isWall
-            && (ClashOpeningFamilies.IsBundled(family.FamilyName) || FamilyHelper.FindFamily(document, family.FamilyName) is not null))];
-        return (preferRound ? available.FirstOrDefault(family => family.IsRound) : null)
-            ?? available.FirstOrDefault(family => !family.IsRound);
-    }
+    /// <summary>Picks a family the model has or the plugin ships (loaded on placement), so preview and execution agree.</summary>
+    public static HostedOpeningFamily? Resolve(Document document, bool isWall) =>
+        Families.FirstOrDefault(family => family.IsWall == isWall
+            && (ClashOpeningFamilies.IsBundled(family.FamilyName) || FamilyHelper.FindFamily(document, family.FamilyName) is not null));
 
     public static HostedOpeningFamily? Describe(Element element) =>
         element is FamilyInstance instance ? Families.FirstOrDefault(family => family.FamilyName == instance.Symbol.FamilyName) : null;
@@ -54,7 +47,7 @@ internal static class ClashOpeningHostedFamily
 
     /// <summary>
     /// Places a new instance, or resizes and moves <paramref name="existing"/> in place, keeping its mark, tags and dimensions
-    /// (type or shape switched if needed). Runs inside the caller's transaction, together with the bundled family load.
+    /// (type switched if needed). Runs inside the caller's transaction, together with the bundled family load.
     /// </summary>
     public static FamilyInstance Apply(Document document, FamilyInstance? existing, Element host, Level level, HostedOpeningFamily family, Transform frame, Box3D box, (double Min, double Max) depth)
     {
@@ -90,10 +83,7 @@ internal static class ClashOpeningHostedFamily
     private static FamilyInstance Fit(Document document, FamilyInstance instance, Level level, HostedOpeningFamily family, Transform frame, Box3D box, XYZ anchor)
     {
         SetLength(instance, family.WidthParameters, box.MaxX - box.MinX);
-        if (!family.IsRound)
-        {
-            SetLength(instance, family.HeightParameters, box.MaxY - box.MinY);
-        }
+        SetLength(instance, family.HeightParameters, box.MaxY - box.MinY);
         if (FloorOffset(instance, family) is { } offset)
         {
             // Such a family cuts at insertion point + offset: the point goes to the floor, the offset carries the height.
@@ -166,7 +156,7 @@ internal static class ClashOpeningHostedFamily
         }
 
         double width = ReadLength(instance, family.WidthParameters);
-        double height = family.IsRound ? width : ReadLength(instance, family.HeightParameters);
+        double height = ReadLength(instance, family.HeightParameters);
         if (!(width > 0 && height > 0))
         {
             return null;
@@ -182,9 +172,9 @@ internal static class ClashOpeningHostedFamily
     // One rule for placing (Anchor) and reading back (ReadBox), so the two cannot drift apart.
     private static double BottomToOrigin(HostedOpeningFamily family, double height) => family.OriginAtBottom ? 0 : height / 2;
 
-    // Null for a family without the parameter: there the insertion point itself carries the height.
+    // Null for a floor family or a wall family without the parameter: there the insertion point itself carries the position.
     private static Parameter? FloorOffset(FamilyInstance instance, HostedOpeningFamily family) =>
-        family.OriginAtBottom ? FindEditableLength(instance, _floorOffsetParameters) : null;
+        family.IsWall ? FindEditableLength(instance, _floorOffsetParameters) : null;
 
     /// <summary>Wall types are per floor elevation («(отверстие)отметка_3.300»); a missing one is duplicated, never an existing type rewritten.</summary>
     private static FamilySymbol ResolveSymbol(Document document, Family revitFamily, HostedOpeningFamily family, Level level)
