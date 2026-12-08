@@ -50,6 +50,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private ClashOpeningSettings _openingSettings;
     private ClashOpeningPreview? _currentOpeningPreview;
     private bool _updatingSettingsUi;
+    private bool _cleaningSelection;
     private bool _hasListPlacement;
     private string? _reportPath;
     private IReadOnlyList<ClashTest> _reportTests = [];
@@ -103,6 +104,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             SetStatus(status);
         }
+        if (update.MissingLinks is { } missingLinks)
+        {
+            ApplyMissingLinks(missingLinks, update.ReplaceMissingLinks);
+        }
         if (update.UpdateOpeningPreview)
         {
             _currentOpeningPreview = update.OpeningPreview;
@@ -116,6 +121,51 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             _ = RaiseListPlacement(document, _reportTests, projectKey);
         }
         UpdateActions();
+    }
+
+    private void ApplyMissingLinks(ClashElement[] missingLinks, bool replace)
+    {
+        if (_projectKey is not var (modelName, modelPath, centralPath))
+        {
+            return;
+        }
+
+        HashSet<string> missingKeys = ClashIssue.LinkKeys(missingLinks);
+        foreach (ClashIssue issue in _reportTests.SelectMany(test => test.Issues))
+        {
+            bool isMissing = missingKeys.Count > 0 && issue.UsesAnyLink(missingKeys, modelName, modelPath, centralPath);
+            if (replace || isMissing)
+            {
+                issue.IsLinkMissing = isMissing;
+            }
+        }
+        if (_currentOpeningPreview is { Issue.IsLinkMissing: true })
+        {
+            _currentOpeningPreview = null;
+        }
+    }
+
+    private bool ClearBlockedSelection()
+    {
+        ClashIssue[] blocked = Issues.SelectedItems.OfType<ClashIssue>().Where(issue => issue.IsLinkMissing).ToArray();
+        if (blocked.Length == 0)
+        {
+            return false;
+        }
+
+        _cleaningSelection = true;
+        try
+        {
+            foreach (ClashIssue item in blocked)
+            {
+                Issues.SelectedItems.Remove(item);
+            }
+        }
+        finally
+        {
+            _cleaningSelection = false;
+        }
+        return true;
     }
 
     private bool RaiseListPlacement(Document document, IReadOnlyList<ClashTest> tests,
@@ -426,15 +476,21 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void UpdateActions(object? sender = null, SelectionChangedEventArgs? args = null)
     {
+        if (_cleaningSelection)
+        {
+            return;
+        }
+
+        bool removedBlocked = ClearBlockedSelection();
         ClashIssue[] selected = Issues.SelectedItems.OfType<ClashIssue>().ToArray();
         ClashIssue? singleIssue = selected.Length == 1 ? selected[0] : null;
-        if (args is not null)
+        if (args is not null || removedBlocked)
         {
             ShowPreview(singleIssue?.ImagePath);
         }
 
         bool editableDocument = _reportDocument is { IsValidObject: true, IsReadOnly: false } project && project.Equals(_activeDocument);
-        ResolveButton.IsEnabled = _reportPath is not null && singleIssue is not null
+        ResolveButton.IsEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false }
             && _reportDocument is { } document && document.Equals(_activeDocument) && _focusHandler.CanResolve(document, singleIssue);
         OpeningActionButton.ToolTip = _defaultOpeningToolTip;
 
@@ -447,7 +503,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
                 ? $"Общее задание ({selected.Length})"
                 : $"Общее задание / отверстие ({selected.Length})";
             OpeningActionButton.IsEnabled = editableDocument
-                && selected.All(item => item is { FirstElement: not null, SecondElement: not null } && item.Status != ClashStatus.Resolved);
+                && selected.All(item => item is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
+                    && item.Status != ClashStatus.Resolved);
             RefreshSymbolChoices(null);
             return;
         }
@@ -462,7 +519,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             bool canExecute = preview.ResolveOnly
                 ? _reportDocument is { IsValidObject: true } report && _focusHandler.CanResolve(report, singleIssue)
                 : preview.CanExecute;
-            OpeningActionButton.IsEnabled = editableDocument && canExecute && singleIssue.Status != ClashStatus.Resolved;
+            OpeningActionButton.IsEnabled = editableDocument && canExecute && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved;
             if (preview.ResolveOnly)
             {
                 // The caption is the same as right after a placement, where the button is off: the tooltip tells this press resolves.
@@ -476,7 +533,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         OpeningSummary.Text = "";
         OpeningActionButton.Content = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? "Создать задание" : "Задание / Отверстие";
         OpeningActionButton.IsEnabled = editableDocument
-            && singleIssue is { FirstElement: not null, SecondElement: not null }
+            && singleIssue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
             && singleIssue.Status != ClashStatus.Resolved;
         RefreshSymbolChoices(null);
     }
@@ -484,7 +541,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     private void ExecuteOpening(object sender, RoutedEventArgs args)
     {
         ClashIssue[] selected = Issues.SelectedItems.OfType<ClashIssue>().ToArray();
-        if (_reportDocument is not { } document || selected.Length == 0 || !OpeningActionButton.IsEnabled)
+        if (_reportDocument is not { } document || selected.Length == 0 || !OpeningActionButton.IsEnabled || selected.Any(item => item.IsLinkMissing))
         {
             return;
         }
@@ -689,7 +746,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
     // The handler alternates element/clash-zone zoom on repeated requests for the same clash.
     private void FocusIssue(object sender, RoutedEventArgs args)
     {
-        if (_reportDocument is null || _reportPath is null || Issues.SelectedItem is not ClashIssue issue)
+        if (_reportDocument is null || _reportPath is null || Issues.SelectedItem is not ClashIssue { IsLinkMissing: false } issue)
         {
             return;
         }
@@ -827,7 +884,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
     private void ResolveIssue(object sender, RoutedEventArgs args)
     {
-        if (Issues.SelectedItem is not ClashIssue issue || ReportBusyIfRequestPending())
+        if (Issues.SelectedItem is not ClashIssue { IsLinkMissing: false } issue || ReportBusyIfRequestPending())
         {
             return;
         }
@@ -866,7 +923,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             ? Issues.Items.OfType<ClashIssue>()
                 .SkipWhile(candidate => !ReferenceEquals(candidate, issue))
                 .Skip(1)
-                .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved)
+                .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved && !candidate.IsLinkMissing)
             : null;
 
         RefreshIssues();

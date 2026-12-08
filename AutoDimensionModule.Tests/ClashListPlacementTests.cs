@@ -51,6 +51,7 @@ public sealed class ClashListPlacementTests
 
         issue.ListPlacement = new ClashListPlacement(new ClashListLevel("Этаж 1", 0), "Система: В1");
         issue.MarkedResolved = true;
+        issue.IsLinkMissing = true;
 
         Assert.Equal(originalHash, issue.GetHashCode());
     }

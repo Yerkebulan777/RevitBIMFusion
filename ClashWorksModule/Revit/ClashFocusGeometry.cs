@@ -29,9 +29,9 @@ internal sealed record FocusGeometryInput(
 /// </summary>
 internal static class ClashFocusGeometry
 {
-    private const double ElementMarginMm = 1000.0;
-    private const double ClashZoneMarginMm = 300.0;
-    private const double MaxClearanceGapMm = 2000.0;
+    private const double ElementMarginMm = 1500.0;
+    private const double ClashZoneMarginMm = 500.0;
+    private const double MaxClearanceGapMm = 3000.0;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashFocusGeometry));
 
     public static FocusGeometryResult ComputeFocusGeometry(FocusGeometryInput input)
@@ -128,7 +128,7 @@ internal static class ClashFocusGeometry
                 }
             }
 
-            // Without the second element the report's clash point stands in for it; over 2 m away it still falls back to the whole element.
+            // Without the second element the report's clash point stands in for it; over 3 m away it still falls back to the whole element.
             if (input.Mode == ClashFocusMode.ClashZone && input.ClashPoint is { } point)
             {
                 Box3D focusBox = ClashSectionBoxMath.ComputeFocusBox(input.LocalBox, point, null, clashZoneMarginFeet, maxClearanceGapFeet);
@@ -183,7 +183,7 @@ internal static class ClashFocusGeometry
             return;
         }
 
-        // ComputeFocusBox returns exactly this box when it found no solid intersection, box overlap or bridge within 2 m.
+        // ComputeFocusBox returns exactly this box when it found no solid intersection, box overlap or bridge within 3 m.
         bool wholeElement = focus == first.Expand(UnitManager.MmToFoot(ClashZoneMarginMm));
         _logger.Log(wholeElement ? LogLevel.Warning : LogLevel.Information,
             "Clash {Clash} zone{Fallback} (mm, X × Y × Z): solidIntersection={Intersection}, first={First}, second={Second}, focus={Focus}",

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.RegularExpressions;
 
 namespace ClashWorksModule.Core;
@@ -38,8 +39,29 @@ internal sealed record ClashIssue(
     string FirstElementName = "",
     string SecondElementName = "",
     string? RowFingerprint = null,
-    (double X, double Y, double Z)? PointMeters = null)
+    (double X, double Y, double Z)? PointMeters = null) : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private static readonly PropertyChangedEventArgs _isLinkMissingChanged = new(nameof(IsLinkMissing));
+    private bool _isLinkMissing;
+
+    /// <summary>True after link resolution confirmed that a link model this clash needs could not be found or placed.</summary>
+    public bool IsLinkMissing
+    {
+        get => _isLinkMissing;
+        set
+        {
+            if (_isLinkMissing == value)
+            {
+                return;
+            }
+
+            _isLinkMissing = value;
+            PropertyChanged?.Invoke(this, _isLinkMissingChanged);
+        }
+    }
+
     /// <summary>True when the row has exactly the header's cells, so its status cell can be written without guessing.</summary>
     public bool HasStatusCell => RowFingerprint is not null;
 
@@ -146,11 +168,28 @@ internal sealed record ClashIssue(
     public static ClashElement[][] FindLinkElements(IEnumerable<ClashIssue> issues, string modelName, string modelPath, string? centralPath) =>
         issues.Where(issue => issue.TouchesProject(modelName, modelPath, centralPath))
             .SelectMany(issue => new[] { issue.FirstElement, issue.SecondElement })
-            .OfType<ClashElement>()
-            .Where(item => (item.RevitPath ?? item.SourceModel) is not null && !item.MatchesProject(modelName, modelPath, centralPath))
-            .GroupBy(item => item.RevitPath ?? item.SourceModel, StringComparer.OrdinalIgnoreCase)
+            .Where(item => GetLinkKey(item, modelName, modelPath, centralPath) is not null)
+            .Cast<ClashElement>()
+            .GroupBy(item => GetLinkKey(item, modelName, modelPath, centralPath)!, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.Distinct().ToArray())
             .ToArray();
+
+    /// <summary>Normalizes link model keys (Revit path or model name) for case-insensitive lookup.</summary>
+    public static HashSet<string> LinkKeys(IEnumerable<ClashElement> elements) =>
+        new(elements.Select(NormalizeLinkKey).OfType<string>(), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True when either element outside the active project comes from one of the link keys.</summary>
+    public bool UsesAnyLink(ISet<string> linkKeys, string modelName, string modelPath, string? centralPath) =>
+        (GetLinkKey(FirstElement, modelName, modelPath, centralPath) is { } first && linkKeys.Contains(first))
+        || (GetLinkKey(SecondElement, modelName, modelPath, centralPath) is { } second && linkKeys.Contains(second));
+
+    private static string? GetLinkKey(ClashElement? element, string modelName, string modelPath, string? centralPath) =>
+        element is not null && !element.MatchesProject(modelName, modelPath, centralPath)
+            ? NormalizeLinkKey(element)
+            : null;
+
+    private static string? NormalizeLinkKey(ClashElement? element) =>
+        (element?.RevitPath ?? element?.SourceModel)?.Replace('/', '\\');
 }
 
 /// <summary>Layers of one service from the inside out; the values are compared.</summary>

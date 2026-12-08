@@ -787,6 +787,42 @@ public sealed class ClashWorksTests : IDisposable
         Assert.Equal(1.5, withinTolerance.Value.MaxY, precision: 6);
     }
 
+    [Fact]
+    public void MatchesIssuesByMissingLinkPathOrModelName()
+    {
+        var local = new ClashElement(1, "Model", @"C:\Proj\Model.rvt");
+        var missingByPath = new ClashElement(2, "AR", @"Z:\Missing\AR.rvt");
+        var sameNameDifferentPath = new ClashElement(3, "AR", @"Z:\Loaded\AR.rvt");
+        var missingByName = new ClashElement(4, "KR");
+        var unrecognized = new ClashElement(5, null, HasUnrecognizedPath: true);
+
+        HashSet<string> keys = ClashIssue.LinkKeys([new ClashElement(99, "AR", "z:/missing/ar.rvt"), new ClashElement(98, "kr")]);
+
+        ClashIssue Issue(ClashElement? first, ClashElement? second) =>
+            new("Clash", "", ClashStatus.New, "", first, second, null);
+
+        Assert.True(Issue(local, missingByPath).UsesAnyLink(keys, "Model", @"C:\Proj\Model.rvt", null));
+        Assert.True(Issue(missingByName, local).UsesAnyLink(keys, "Model", @"C:\Proj\Model.rvt", null));
+        Assert.False(Issue(local, sameNameDifferentPath).UsesAnyLink(keys, "Model", @"C:\Proj\Model.rvt", null));
+        Assert.False(Issue(local, local).UsesAnyLink(keys, "Model", @"C:\Proj\Model.rvt", null));
+        Assert.False(Issue(local, unrecognized).UsesAnyLink(keys, "Model", @"C:\Proj\Model.rvt", null));
+    }
+
+    [Fact]
+    public void NotifiesOnlyWhenIsLinkMissingChanges()
+    {
+        var issue = new ClashIssue("Clash", "", ClashStatus.New, "", null, null, null);
+        var changed = new List<string?>();
+        issue.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        issue.IsLinkMissing = false;
+        issue.IsLinkMissing = true;
+        issue.IsLinkMissing = true;
+        issue.IsLinkMissing = false;
+
+        Assert.Equal([nameof(ClashIssue.IsLinkMissing), nameof(ClashIssue.IsLinkMissing)], changed);
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     private sealed class TestLogger : ILogger

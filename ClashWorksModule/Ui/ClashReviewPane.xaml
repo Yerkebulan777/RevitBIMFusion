@@ -58,6 +58,14 @@
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <EventSetter Event="MouseDoubleClick" Handler="FocusIssue" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsLinkMissing}" Value="True">
+                            <Setter Property="IsEnabled" Value="False" />
+                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                            <Setter Property="ToolTip" Value="Связь не найдена" />
+                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.GroupStyle>

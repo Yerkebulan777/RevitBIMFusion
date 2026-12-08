@@ -31,6 +31,12 @@ internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPre
 {
     /// <summary>Links were loaded, so the list must be grouped and merged again.</summary>
     public bool RegroupList { get; init; }
+
+    /// <summary>Links confirmed missing or unplaced; null when this update did not check links.</summary>
+    public ClashElement[]? MissingLinks { get; init; }
+
+    /// <summary>True when <see cref="MissingLinks"/> replaces the report's full missing-link state.</summary>
+    public bool ReplaceMissingLinks { get; init; }
 }
 
 /// <summary>Loads or adds, after import, the links the report's clashes need, so the first zoom does not wait for them.</summary>
@@ -266,13 +272,15 @@ internal sealed class ClashFocusHandler(
         // "Found" uses zoom's rule (a placed loaded instance), so a loaded but unplaced link is reported too.
         // Reasons are already logged by EnsureLinkLoaded, the disk search and TryAddLink; the user sees file names only.
         List<LoadedLink> placed = GetLoadedLinks(document);
+        ClashElement[] missing;
         string[] names;
         try
         {
-            names = checks
+            missing = checks
                 .Where(pair => !placed.Any(link => pair.Item.MatchesProject(link.ModelName, link.ModelPath, link.CentralPath)))
-                .Select(pair => LinkFileName(pair.Item))
+                .Select(pair => pair.Item)
                 .ToArray();
+            names = missing.Select(LinkFileName).ToArray();
         }
         finally
         {
@@ -287,7 +295,7 @@ internal sealed class ClashFocusHandler(
             status += $"\nНе найдены связи: {string.Join(", ", names)}";
         }
         // Always: a link loaded by the first pass shows as already loaded here, yet the list was grouped before it.
-        return (new ClashHandlerUpdate(status, null, false) { RegroupList = true }, names);
+        return (new ClashHandlerUpdate(status, null, false) { RegroupList = true, MissingLinks = missing, ReplaceMissingLinks = true }, names);
     }
 
     // The only form in which a link is named to the user.
@@ -351,16 +359,16 @@ internal sealed class ClashFocusHandler(
             CollectElements(document, issue, (modelName, modelPath, centralPath), collected);
         }
 
-        string missingLinkNames = string.Join(", ", collected.MissingLinks.Select(LinkFileName));
         if (collected.MissingLinks.Count > 0)
         {
+            string missingLinkNames = string.Join(", ", collected.MissingLinks.Select(LinkFileName));
             _logger.LogWarning("Clash {Clash} in {Model}: links not loaded: {Links}; loaded links: {LoadedPaths}",
                 issue.Name, modelName, string.Join(", ", collected.MissingLinks.Select(Source)),
                 string.Join(", ", (collected.LoadedLinks ?? []).Select(link => link.ModelPath)));
-            if (collected.LocalElements.Count == 0)
+            return new ClashHandlerUpdate($"Не найдена связь: {missingLinkNames}. Коллизия {issue.Name} не показана.", null, true)
             {
-                return new ClashHandlerUpdate($"Не найдена связь: {missingLinkNames}. Коллизия {issue.Name} не показана.", null, true);
-            }
+                MissingLinks = collected.MissingLinks.ToArray(),
+            };
         }
 
         Box3D? localBox = CombineHostBoxes(collected.LocalElements, collected.Skipped);
@@ -520,10 +528,6 @@ internal sealed class ClashFocusHandler(
             {
                 summary += $" · связь подключена автоматически: {Path.GetFileName(addedLinkPath)}";
             }
-            if (collected.MissingLinks.Count > 0)
-            {
-                summary += $" · не найдена связь: {missingLinkNames}";
-            }
             _logger.LogInformation("Clash {Clash} shown in {Model}: mode={Mode}, local={Local}, linked={Linked}, overlayTriangles={Triangles}, zoomed={Zoomed}, skipped={Skipped}",
                 issue.Name, modelName, preview.Mode, ids.Length, linkedElements.Count, preview.Overlay?.Triangles.Count ?? 0, zoomed, collected.Skipped.Count);
             if (collected.Skipped.Count > collected.MissingInLoadedLinkCount + collected.MissingLinkItemCount)
@@ -585,7 +589,10 @@ internal sealed class ClashFocusHandler(
             collected.ClearIssueResults();
             if (TryResolveIssuePair(document, issue, collected, out string error) is not { } pair)
             {
-                return new ClashHandlerUpdate(error, null, false);
+                return new ClashHandlerUpdate(error, null, false)
+                {
+                    MissingLinks = collected.MissingLinks.Count > 0 ? collected.MissingLinks.ToArray() : null,
+                };
             }
             resolvedPairs.Add(pair);
         }
