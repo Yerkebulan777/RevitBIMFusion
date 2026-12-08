@@ -13,6 +13,15 @@ internal static class RibbonExtensions
     /// <summary>Creates a panel in the named tab; the tab itself is created on first run.</summary>
     public static RibbonPanel CreatePanel(this UIControlledApplication application, string panelName, string tabName)
     {
+        try
+        {
+            application.CreateRibbonTab(tabName);
+        }
+        catch (Autodesk.Revit.Exceptions.ArgumentException)
+        {
+            // The tab already exists; Revit has no public API to ask beforehand.
+        }
+
         return application.CreateRibbonPanel(tabName, panelName);
     }
 
