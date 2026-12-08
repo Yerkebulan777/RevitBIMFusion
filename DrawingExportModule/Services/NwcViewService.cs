@@ -91,9 +91,8 @@ public sealed class NwcViewService(ILogger Logger)
 
     private (View3D? view, bool wasCreated) FindOrCreateView(Document doc)
     {
-        View3D? existing = ViewHelper.Find3DView(doc, views => NavisworksViewSelector.SelectForExport(views, view => view.Name));
-
-        if (existing != null)
+        // Looked up first so that an existing view costs no transaction.
+        if (ViewHelper.Find3DView(doc, NavisworksViewSelector.ServiceViewName) is { } existing)
         {
             Logger.LogDebug("3D view reused: {ViewId}", existing.Id);
             return (existing, false);
@@ -101,11 +100,12 @@ public sealed class NwcViewService(ILogger Logger)
 
         try
         {
-            View3D created = ViewHelper.Create3DView(doc, NavisworksViewSelector.ServiceViewName, Logger);
-            Logger.LogDebug("3D view created: {ViewId}", created.Id);
+            (View3D created, string? origin) = TransactionHelper.CreateTransaction(
+                doc, "Create 3D export view", () => ViewHelper.GetOrCreateNavisworksView(doc), logger: null);
+            Logger.LogInformation("3D export view {ViewId}: {Origin}", created.Id, origin);
             return (created, true);
         }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
             Logger.LogWarning(ex, "3D view create failed");
             return (null, false);

@@ -588,31 +588,14 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
-    public void SelectsDefaultOrNavisworks3DViewCaseInsensitively()
+    public void SelectsNavisworksSourceViewCaseInsensitively()
     {
-        Assert.Equal("3d_navisworks", NavisworksViewSelector.Select(["{3D}", "Export_3D_Navisworks", "3d_navisworks"], name => name, matchPreferredNameExactly: true));
-        Assert.Equal("3D_Navisworks", NavisworksViewSelector.Select(["Navisworks_View", "3D_Navisworks"], name => name, matchPreferredNameExactly: true));
-        Assert.Equal("АР_navisworks_выгрузка", NavisworksViewSelector.Select(["{3D}", "АР_navisworks_выгрузка", "Navisworks_2"], name => name, matchPreferredNameExactly: true));
-        Assert.Null(NavisworksViewSelector.Select(["{3D}", "RevitBIMFusion - ClashWorks"], name => name, matchPreferredNameExactly: true));
-        Assert.Null(NavisworksViewSelector.Select(Array.Empty<string>(), name => name, matchPreferredNameExactly: true));
-    }
-
-    [Fact]
-    public void PrefersViewContaining3dNavisworksOverOtherNavisworksViews()
-    {
-        string[] views = ["Navisworks_View", "АР_3d_NAVISWORKS_экспорт"];
-
-        Assert.Equal("АР_3d_NAVISWORKS_экспорт", NavisworksViewSelector.SelectForExport(views, name => name));
-    }
-
-    [Theory]
-    [InlineData("{3D}", "3DNavisView")]
-    [InlineData("АР_navisworks_выгрузка", "АР_navisworks_выгрузка")]
-    public void UsesServiceViewOnlyWhenThereIsNoNavisworksMatch(string otherView, string expected)
-    {
-        string[] views = ["3DNavisView", otherView];
-
-        Assert.Equal(expected, NavisworksViewSelector.SelectForExport(views, name => name));
+        Assert.Equal("3d_navisworks", NavisworksViewSelector.Select(["{3D}", "Export_3D_Navisworks", "3d_navisworks"], name => name));
+        Assert.Equal("3D_Navisworks", NavisworksViewSelector.Select(["Navisworks_View", "3D_Navisworks"], name => name));
+        Assert.Equal("АР_NAVISWORKS_выгрузка", NavisworksViewSelector.Select(["{3D}", "АР_NAVISWORKS_выгрузка", "Navisworks_2"], name => name));
+        // The service view is looked up before this selection and is never a source of its own copy.
+        Assert.Null(NavisworksViewSelector.Select(["{3D}", "3DNavisView"], name => name));
+        Assert.Null(NavisworksViewSelector.Select(Array.Empty<string>(), name => name));
     }
 
     [Fact]

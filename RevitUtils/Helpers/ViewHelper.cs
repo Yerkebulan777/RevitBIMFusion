@@ -110,17 +110,40 @@ public static class ViewHelper
         return view;
     }
 
-    public static View3D Create3DView(Document doc, string viewName, ILogger? logger = null)
+    /// <summary>
+    /// Returns the view shared by ClashWorks and the 3D exports, building it in the caller's active transaction:
+    /// a copy of a Navisworks view without its view template, else a new isometric view.
+    /// </summary>
+    /// <returns>Origin says how the view was built; <see langword="null"/> when it already existed.</returns>
+    public static (View3D View, string? Origin) GetOrCreateNavisworksView(Document document)
     {
-        try
+        const string name = NavisworksViewSelector.ServiceViewName;
+        if (Find3DView(document, name) is { } existing)
         {
-            return TransactionHelper.CreateTransaction(doc, "Create3DView", () => CreateIsometric3DView(doc, viewName), logger: null);
+            return (existing, null);
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+
+        View3D? source = Find3DView(document, views => NavisworksViewSelector.Select(
+            views.Where(view => !view.IsPerspective), view => view.Name));
+        View3D created;
+        string origin;
+        if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
         {
-            logger?.LogError(ex, "Failed to create 3D view {ViewName} in document", viewName);
-            return null!;
+            created = (View3D)document.GetElement(source.Duplicate(ViewDuplicateOption.Duplicate));
+            created.Name = name;
+            origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)})";
         }
+        else
+        {
+            created = CreateIsometric3DView(document, name);
+            origin = source is null
+                ? "created as a new isometric view (no eligible Navisworks view found)"
+                : $"created as a new isometric view (view '{source.Name}' with id={ElementIdHelper.GetRaw(source.Id)} cannot be duplicated)";
+        }
+
+        // A view template would lock the visibility settings that clash display and export change.
+        created.ViewTemplateId = ElementId.InvalidElementId;
+        return (created, origin);
     }
 
 
