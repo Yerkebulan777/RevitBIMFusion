@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Worker export of structural models** (`_KJ`, `_KR`, `_KG`) keeps loaded structural links as well as electrical ones. Before, only electrical links stayed.
 - **NWC and VRPACK export** use the `3DNavisView` view first. When it is missing, it is created as a copy of `3D_Navisworks` or of another view with `Navisworks` in its name, without the view template. Later edits to the source view no longer reach the export. [Export](Docs/Export.md).
 - **AutoDIM `OwnWall` score**: the default score is +1 at 150 mm or less and −1 at 1500 mm or more, with linear interpolation in between. Saved threshold overrides still apply. [Model](Docs/AutoDimension-Model.md#свои-стены-ownwall).
 - **AutoDIM merge score minimums**: `MergePairMinScore` and `MergeLineMinScore` now default to 0 (were 1) — pairs and merged lines with a non-negative score pass the stage-11 gate, so end-to-end chains of different rooms (pair score around 0.9) merge without tuning. Explicitly saved values are kept. Stage-12 duplicate merge still requires a score strictly greater than 1. Merge counts can change, so compare a run with the previous log. [Merging](Docs/AutoDimension-Merging.md#жадная-склейка-11).

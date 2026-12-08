@@ -75,21 +75,21 @@ internal static class LinkRules
         {
             return new LinkRuleResult("no file reference object", null);
         }
-        else if (link.SectionName != "ELE")
+        else if (link.SectionName is not ("STR" or "ELE"))
         {
             removalReason = LinkRemovalReason.ExcludedSection;
             reason = link.IsLoaded
-                ? $"loaded, section {link.SectionName} (STR keeps ELE only)"
+                ? $"loaded, section {link.SectionName} (STR keeps STR and ELE only)"
                 : $"not loaded, section {link.SectionName}";
         }
         else if (link.IsLoaded)
         {
-            return new LinkRuleResult("loaded, section ELE", null);
+            return new LinkRuleResult($"loaded, section {link.SectionName}", null);
         }
         else
         {
             removalReason = LinkRemovalReason.Unloaded;
-            reason = "not loaded, section ELE";
+            reason = $"not loaded, section {link.SectionName}";
         }
 
         LinkDeleteResult deleted = tryDelete(removalReason, reason);

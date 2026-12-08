@@ -141,6 +141,7 @@ public class LinkRulesTests
     [InlineData("STR", false, "Missing", "", "no file reference object")]
     [InlineData("STR", true, "Missing", "", "no file reference object")]
     [InlineData("STR", true, "Available", "ELE", "loaded, section ELE")]
+    [InlineData("STR", true, "Available", "STR", "loaded, section STR")]
     public void ApplyLinkRuleKeepsWithoutDeleting(string activeSection, bool loaded, string reference, string section, string expectedKeep)
     {
         var referenceState = Enum.Parse<LinkReferenceState>(reference);
@@ -160,6 +161,7 @@ public class LinkRulesTests
     [InlineData("ARC", false, "Available", "ARC", "not loaded")]
     [InlineData("str", false, "Available", "ARC", "not loaded")]
     [InlineData("STR", false, "Available", "ELE", "not loaded, section ELE")]
+    [InlineData("STR", false, "Available", "STR", "not loaded, section STR")]
     public void ApplyLinkRuleUnloadedNeverWarns(string activeSection, bool loaded, string reference, string section, string expectedReason)
     {
         var referenceState = Enum.Parse<LinkReferenceState>(reference);
@@ -183,11 +185,11 @@ public class LinkRulesTests
     }
 
     [Theory]
-    [InlineData("ARC", true, "loaded, section ARC (STR keeps ELE only)")]
+    [InlineData("ARC", true, "loaded, section ARC (STR keeps STR and ELE only)")]
     [InlineData("ARC", false, "not loaded, section ARC")]
-    [InlineData("ele", true, "loaded, section ele (STR keeps ELE only)")]
+    [InlineData("ele", true, "loaded, section ele (STR keeps STR and ELE only)")]
     [InlineData("ele", false, "not loaded, section ele")]
-    [InlineData("ELE ", true, "loaded, section ELE  (STR keeps ELE only)")]
+    [InlineData("ELE ", true, "loaded, section ELE  (STR keeps STR and ELE only)")]
     [InlineData("ELE ", false, "not loaded, section ELE ")]
     public void ApplyLinkRuleStrExcludesOtherSectionsWithoutWarning(string section, bool loaded, string expectedReason)
     {
