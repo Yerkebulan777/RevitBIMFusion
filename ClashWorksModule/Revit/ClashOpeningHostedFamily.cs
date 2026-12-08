@@ -22,6 +22,7 @@ internal static class ClashOpeningHostedFamily
 {
     private const double Tolerance = ClashOpeningSizing.Tolerance;
     private const string FloorElevationParameter = "Отметка этажа";
+    private static readonly string[] _floorOffsetParameters = ["BI_отметка_от_этажа"];
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningHostedFamily));
 
     // shortcut: parameter names and insertion points are guessed from names inside the .rfa files, not checked in Revit; fix here after a test placement.
@@ -83,15 +84,22 @@ internal static class ClashOpeningHostedFamily
                 : document.Create.NewFamilyInstance(frame.OfPoint(anchor), symbol, host, StructuralType.NonStructural))
                 ?? throw new ClashOpeningException($"Revit не смог разместить семейство «{family.FamilyName}».");
         }
-        return Fit(document, instance, family, frame, box, anchor);
+        return Fit(document, instance, level, family, frame, box, anchor);
     }
 
-    private static FamilyInstance Fit(Document document, FamilyInstance instance, HostedOpeningFamily family, Transform frame, Box3D box, XYZ anchor)
+    private static FamilyInstance Fit(Document document, FamilyInstance instance, Level level, HostedOpeningFamily family, Transform frame, Box3D box, XYZ anchor)
     {
         SetLength(instance, family.WidthParameters, box.MaxX - box.MinX);
         if (!family.IsRound)
         {
             SetLength(instance, family.HeightParameters, box.MaxY - box.MinY);
+        }
+        if (FloorOffset(instance, family) is { } offset)
+        {
+            // Such a family cuts at insertion point + offset: the point goes to the floor, the offset carries the height.
+            double floor = level.ProjectElevation - frame.Origin.Z;
+            _ = offset.Set(anchor.Y - floor);
+            anchor = new XYZ(anchor.X, floor, anchor.Z);
         }
         document.Regenerate();
 
@@ -114,7 +122,7 @@ internal static class ClashOpeningHostedFamily
         using Transform toOpening = frame.Inverse;
         XYZ actual = toOpening.OfPoint(location.Point);
         XYZ shift = frame.OfVector(new XYZ(anchor.X - actual.X, anchor.Y - actual.Y, 0));
-        // Written before the opening is checked: how far the family put its insertion point from the expected anchor.
+        // Written before the opening is checked: how far the insertion point has to move to the anchor.
         _logger.LogInformation("Opening family placed: id={Id}, family={Family}, type={Type}, turned={Turned}, shift={Shift} mm",
             ElementIdHelper.GetRaw(instance.Id), family.FamilyName, instance.Symbol.Name,
             ClashGeometryBounds.DescribeDeg(turned), ClashGeometryBounds.DescribeMm(shift));
@@ -164,7 +172,7 @@ internal static class ClashOpeningHostedFamily
             return null;
         }
         XYZ local = toOpening.OfPoint(point.Point);
-        double minY = local.Y - BottomToOrigin(family, height);
+        double minY = local.Y + (FloorOffset(instance, family)?.AsDouble() ?? 0) - BottomToOrigin(family, height);
         return new Box3D(local.X - width / 2, minY, depth.Min, local.X + width / 2, minY + height, depth.Max);
     }
 
@@ -173,6 +181,10 @@ internal static class ClashOpeningHostedFamily
 
     // One rule for placing (Anchor) and reading back (ReadBox), so the two cannot drift apart.
     private static double BottomToOrigin(HostedOpeningFamily family, double height) => family.OriginAtBottom ? 0 : height / 2;
+
+    // Null for a family without the parameter: there the insertion point itself carries the height.
+    private static Parameter? FloorOffset(FamilyInstance instance, HostedOpeningFamily family) =>
+        family.OriginAtBottom ? FindEditableLength(instance, _floorOffsetParameters) : null;
 
     /// <summary>Wall types are per floor elevation («(отверстие)отметка_3.300»); a missing one is duplicated, never an existing type rewritten.</summary>
     private static FamilySymbol ResolveSymbol(Document document, Family revitFamily, HostedOpeningFamily family, Level level)
