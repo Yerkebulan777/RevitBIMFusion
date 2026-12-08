@@ -6,7 +6,7 @@ internal sealed class ClashReviewSession<TProject, TViewId>
 {
     public sealed record OriginalView(TViewId Id, TViewId[] Selection);
 
-    public sealed record FocusPlan(TViewId? PreviewViewId, TViewId OriginalViewId, ClashFocusMode Mode);
+    public sealed record FocusPlan(TViewId OriginalViewId, ClashFocusMode Mode);
 
     private sealed record Preview(TViewId ViewId, OriginalView Original, ClashIssue? LastIssue, ClashFocusMode LastMode)
     {
@@ -29,7 +29,7 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         ClashFocusMode lastMode = continuing?.LastMode ?? ClashFocusMode.LocalElement;
         ClashFocusMode mode = ClashFocusModes.Next(ReferenceEquals(continuing?.LastIssue, issue), lastMode);
         OriginalView original = continuing?.Original ?? new OriginalView(activeView, readSelection());
-        (TViewId viewId, TPrepared prepared) = prepare(new FocusPlan(previous?.ViewId, original.Id, mode));
+        (TViewId viewId, TPrepared prepared) = prepare(new FocusPlan(original.Id, mode));
 
         // The prepared view already shows new geometry. An earlier zoom can no longer authorize a write.
         var current = new Preview(viewId, original, continuing?.LastIssue, lastMode);

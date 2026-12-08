@@ -12,7 +12,8 @@ internal static class ClashReviewView
     private const string HighlightField = "HighlightedElements";
     private static readonly Guid _schemaId = new("73847323-7a23-48d4-a28f-38e594a0767d");
 
-    public static (View3D View, string Origin) GetOrCreate(Document document)
+    /// <summary>The shared review view; the origin says how it was made and is null for an existing one.</summary>
+    public static (View3D View, string? Origin) GetOrCreate(Document document)
     {
         using Schema schema = Schema.Lookup(_schemaId) ?? CreateSchema();
         (View3D preview, string? origin) = ViewHelper.GetOrCreateNavisworksView(document);
@@ -29,7 +30,7 @@ internal static class ClashReviewView
             entity.Set<IList<ElementId>>(HighlightField, []);
             preview.SetEntity(entity);
         }
-        return (preview, origin ?? "reused existing view");
+        return (preview, origin);
     }
 
     public static IList<ElementId> GetHighlightedElements(View3D view)
