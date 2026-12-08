@@ -111,7 +111,26 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             ResolveIssueCore(resolveIssue, selectNextUnresolved: true, update.StatusMessage);
         }
+        if (update.RegroupList && _reportDocument is { IsValidObject: true } document && _projectKey is { } projectKey)
+        {
+            _ = RaiseListPlacement(document, _reportTests, projectKey);
+        }
         UpdateActions();
+    }
+
+    private bool RaiseListPlacement(Document document, IReadOnlyList<ClashTest> tests,
+        (string ModelName, string ModelPath, string? CentralPath) projectKey)
+    {
+        _listPlacementHandler.Request = (document, tests, projectKey);
+        ExternalEventRequest status = _listPlacementEvent.Raise();
+        if (status is ExternalEventRequest.Accepted or ExternalEventRequest.Pending)
+        {
+            return true;
+        }
+
+        _listPlacementHandler.Request = null;
+        _logger.LogWarning("Clash list grouping request was not accepted ({Status})", status);
+        return false;
     }
 
     private void OnViewActivated(object? sender, ViewActivatedEventArgs args)
@@ -254,12 +273,8 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         }
 
         summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
-        _listPlacementHandler.Request = (document, tests, projectKey);
-        ExternalEventRequest placementStatus = _listPlacementEvent.Raise();
-        if (placementStatus is not (ExternalEventRequest.Accepted or ExternalEventRequest.Pending))
+        if (!RaiseListPlacement(document, tests, projectKey))
         {
-            _listPlacementHandler.Request = null;
-            _logger.LogWarning("Clash list grouping request was not accepted ({Status})", placementStatus);
             summary += "\nRevit занят. Чтобы сгруппировать коллизии, загрузите отчёт снова.";
         }
         return true;
@@ -297,7 +312,7 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         {
             projectIssues[index].ListOrder = index;
         }
-        Issues.ItemsSource = new ListCollectionView(projectIssues) { Filter = item => IsStatusSelected((ClashIssue)item) };
+        Issues.ItemsSource = new ListCollectionView(projectIssues) { Filter = item => item is ClashIssue { IsInner: false } issue && IsStatusSelected(issue) };
         UpdateIssueCount();
         UpdateActions();
     }
@@ -327,8 +342,9 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             return;
         }
 
-        int open = project.Count(issue => issue.Status != ClashStatus.Resolved);
-        IssueCount.Text = $"Нерешённых коллизий: {open} из {project.Length} · в списке: {view.Count}";
+        ClashIssue[] clashes = project.Where(issue => !issue.IsInner).ToArray();
+        int open = clashes.Count(issue => issue.Status != ClashStatus.Resolved);
+        IssueCount.Text = $"Нерешённых коллизий: {open} из {clashes.Length} · в списке: {view.Count}";
     }
 
     private static void GroupIssues(ListCollectionView view)
@@ -834,13 +850,14 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
 
         // A failed write into the report goes to the module's own log, even if another command took the shared logger since.
         OpenLog(document);
-        if (!_focusHandler.TryResolve(document, issue, () => TrySaveResolution(reportPath, test, issue)))
+        if (!_focusHandler.TryResolve(document, issue, () => issue.SaveResolution(row => TrySaveResolution(reportPath, test, row))))
         {
             return;
         }
 
-        _logger.LogInformation("Clash {Clash} marked resolved in {Path}", issue.Name, reportPath);
-        string resolvedText = $"{issue.Name} отмечена решённой в отчёте {Path.GetFileName(reportPath)}.";
+        string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
+        _logger.LogInformation("Clash {Clash} marked resolved in {Path}", names, reportPath);
+        string resolvedText = $"{names}: отмечено решённым в отчёте {Path.GetFileName(reportPath)}.";
         SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
         _currentOpeningPreview = null;
         RestoreViewIfPending();

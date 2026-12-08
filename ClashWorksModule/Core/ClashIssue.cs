@@ -46,7 +46,88 @@ internal sealed record ClashIssue(
     /// <summary>Set after this session wrote "Resolved" into the report file.</summary>
     public bool MarkedResolved { get; set; }
 
-    public ClashStatus Status => MarkedResolved ? ClashStatus.Resolved : ReportStatus;
+    private ClashStatus OwnStatus => MarkedResolved ? ClashStatus.Resolved : ReportStatus;
+
+    // A merged row is resolved only when every row behind it is, so a half-written pair stays in work.
+    public ClashStatus Status => OwnStatus == ClashStatus.Resolved
+        ? Inner.FirstOrDefault(row => row.OwnStatus != ClashStatus.Resolved)?.OwnStatus ?? ClashStatus.Resolved
+        : OwnStatus;
+
+    /// <summary>Rows of the same clash against a smaller layer of the same service; resolved together with this one.</summary>
+    public IReadOnlyList<ClashIssue> Inner { get; private set; } = [];
+
+    /// <summary>True when another row stands for this one, so the list does not show it.</summary>
+    public bool IsInner { get; private set; }
+
+    /// <summary>Writes the hidden rows first: a failure leaves this row unresolved, so the next press finishes the pair.</summary>
+    public bool SaveResolution(Func<ClashIssue, bool> save)
+    {
+        foreach (ClashIssue row in Inner.Where(row => row.OwnStatus != ClashStatus.Resolved))
+        {
+            if (!save(row))
+            {
+                return false;
+            }
+            row.MarkedResolved = true;
+        }
+        return save(this);
+    }
+
+    /// <summary>
+    /// Navisworks reports a duct and its insulation or lining as separate clashes with the same wall. The rows of one
+    /// test that differ only in that layer become one: the outermost row is shown and carries the others.
+    /// </summary>
+    /// <param name="readLayer">Host and layer of an insulation or lining element; null for any other element.</param>
+    public static void MergeLayers(IReadOnlyList<ClashIssue> issues, Func<ClashElement, (long HostId, ClashLayer Layer)?> readLayer)
+    {
+        foreach (ClashIssue issue in issues)
+        {
+            issue.Inner = [];
+            issue.IsInner = false;
+        }
+
+        var groups = issues
+            .Where(issue => issue is { FirstElement: not null, SecondElement: not null })
+            .Select(issue =>
+            {
+                var first = Read(issue.FirstElement!);
+                var second = Read(issue.SecondElement!);
+                return (Key: (issue.HasStatusCell, first.Part, second.Part), Row: (Issue: issue, Size: first.Size + second.Size));
+            })
+            .GroupBy(item => item.Key, item => item.Row)
+            .Where(group => group.Count() > 1);
+
+        foreach (var group in groups)
+        {
+            (ClashIssue Issue, int Size)[] rows = group.ToArray();
+            if (PickOuter(rows) is not { } outer)
+            {
+                continue;
+            }
+
+            outer.Inner = rows.Select(row => row.Issue).Where(row => !ReferenceEquals(row, outer)).ToArray();
+            foreach (ClashIssue row in outer.Inner)
+            {
+                row.IsInner = true;
+            }
+        }
+
+        ((string?, long) Part, int Size) Read(ClashElement item)
+        {
+            (long HostId, ClashLayer Layer) layer = readLayer(item) ?? (item.Id, ClashLayer.Body);
+            return (((item.RevitPath ?? item.SourceModel)?.ToUpperInvariant(), layer.HostId), (int)layer.Layer);
+        }
+    }
+
+    /// <summary>The row that stands for the whole group in the list; null leaves every row of the group visible.</summary>
+    /// <param name="rows">Two or more rows of one clash; the larger the size, the further out the layer.</param>
+    private static ClashIssue? PickOuter(IReadOnlyList<(ClashIssue Issue, int Size)> rows)
+    {
+        int largest = rows.Max(row => row.Size);
+        (ClashIssue Issue, int Size)[] outer = rows.Where(row => row.Size == largest).ToArray();
+        // Hiding one of two equal rows could write a status for a clash the user never saw.
+        return outer.Length == 1 ? outer[0].Issue : null;
+    }
 
     public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Missing;
 
@@ -84,6 +165,14 @@ internal sealed record ClashIssue(
             .GroupBy(item => item.RevitPath ?? item.SourceModel, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.Distinct().ToArray())
             .ToArray();
+}
+
+/// <summary>Layers of one service from the inside out; the values are compared.</summary>
+internal enum ClashLayer
+{
+    Lining,
+    Body,
+    Insulation,
 }
 
 internal enum ClashStatus

@@ -9,6 +9,12 @@ namespace ClashWorksModule.Revit;
 internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? Link = null, Transform? ToProject = null)
 {
     public string Key => Link is null ? Element.UniqueId : $"{Link.UniqueId}/{Element.UniqueId}";
+
+    // An opening is made for the service itself; MeasureSource adds its insulation to the size.
+    public ClashOpeningElement ForOpening() =>
+        Element is InsulationLiningBase layer && layer.HostElementId.ToElementOrDefault(Element.Document) is { } host
+            ? this with { Element = host }
+            : this;
 }
 
 internal sealed record PreExtractedClashSolids(

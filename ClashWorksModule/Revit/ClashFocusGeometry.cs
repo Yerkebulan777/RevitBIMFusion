@@ -158,7 +158,10 @@ internal static class ClashFocusGeometry
             (ClashOpeningElement Opening, IReadOnlyList<Solid> Solids, bool HasMeshes) first,
             (ClashOpeningElement Opening, IReadOnlyList<Solid> Solids, bool HasMeshes) second)
         {
-            if (!ClashOpeningTask.IsOpeningPair(first.Opening.Element, second.Opening.Element))
+            // The solids stay keyed by the elements they were read from, so a swapped insulation host is measured afresh.
+            ClashOpeningElement firstService = first.Opening.ForOpening();
+            ClashOpeningElement secondService = second.Opening.ForOpening();
+            if (!ClashOpeningTask.IsOpeningPair(firstService.Element, secondService.Element))
             {
                 return null;
             }
@@ -169,7 +172,7 @@ internal static class ClashFocusGeometry
                 intersectionSolids.Any(solid => Math.Abs(solid.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume));
             FocusOpeningContext context = input.OpeningContext;
             return ClashOpeningTask.TryBuildPreview(new OpeningPreviewRequest(
-                context.Document, context.Issue, first.Opening, second.Opening, context.Settings, context.PhaseId, preExtracted));
+                context.Document, context.Issue, firstService, secondService, context.Settings, context.PhaseId, preExtracted));
         }
     }
 

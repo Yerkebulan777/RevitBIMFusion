@@ -27,7 +27,11 @@ internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyLi
     public bool ResolveOnly { get; init; }
 }
 
-internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? ResolveIssue = null);
+internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? ResolveIssue = null)
+{
+    /// <summary>Link loading finished, so the list must be grouped and merged again.</summary>
+    public bool RegroupList { get; init; }
+}
 
 /// <summary>Loads or adds, after import, the links the report's clashes need, so the first zoom does not wait for them.</summary>
 /// <remarks>Each group is one link model's report elements; a found file is added when it holds any of them.</remarks>
@@ -282,7 +286,8 @@ internal sealed class ClashFocusHandler(
         {
             status += $"\nНе найдены связи: {string.Join(", ", names)}";
         }
-        return (new ClashHandlerUpdate(status, null, false), names);
+        // Always: a link loaded by the first pass shows as already loaded here, yet the list was grouped before it.
+        return (new ClashHandlerUpdate(status, null, false) { RegroupList = true }, names);
     }
 
     // The only form in which a link is named to the user.
@@ -659,7 +664,7 @@ internal sealed class ClashFocusHandler(
         var elements = new List<ClashOpeningElement>(2);
         foreach (Element local in collected.LocalElements)
         {
-            elements.Add(new ClashOpeningElement(local));
+            elements.Add(new ClashOpeningElement(local).ForOpening());
         }
 
         if (collected.LinkedGroups.Count > 0)
@@ -668,7 +673,7 @@ internal sealed class ClashFocusHandler(
             {
                 foreach (List<LinkedClashElement> group in collected.LinkedGroups)
                 {
-                    elements.Add(new ClashOpeningElement(group[0].Element, group[0].Instance, group[0].Transform));
+                    elements.Add(new ClashOpeningElement(group[0].Element, group[0].Instance, group[0].Transform).ForOpening());
                 }
             }
             else if (collected.LocalElements.Count > 0
@@ -677,7 +682,7 @@ internal sealed class ClashFocusHandler(
                 List<LinkedClashElement> bestLinked = SelectBestLinkedElements(collected.LinkedGroups, localBounds);
                 foreach (LinkedClashElement linked in bestLinked)
                 {
-                    elements.Add(new ClashOpeningElement(linked.Element, linked.Instance, linked.Transform));
+                    elements.Add(new ClashOpeningElement(linked.Element, linked.Instance, linked.Transform).ForOpening());
                 }
             }
         }

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.UI;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
@@ -37,6 +38,8 @@ internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>>
                 issue.ListPlacement = FindLocalPlacement(issue.FirstElement) ?? FindLocalPlacement(issue.SecondElement) ?? ClashListPlacement.Missing;
             }
 
+            MergeLayers(document, tests, projectKey);
+
             ClashListPlacement? FindLocalPlacement(ClashElement? item)
             {
                 if (item is null || !item.MatchesProject(modelName, modelPath, centralPath))
@@ -53,11 +56,49 @@ internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>>
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogWarning(ex, "Could not group clashes by local element level and system");
+            _logger.LogWarning(ex, "Could not group clashes by level, system and insulation host");
             return;
         }
 
         onCompleted(tests);
+    }
+
+    // Insulation lives in the model of its service, usually a link: only loaded models can tell which rows belong together.
+    private static void MergeLayers(Document document, IReadOnlyList<ClashTest> tests,
+        (string ModelName, string ModelPath, string? CentralPath) project)
+    {
+        var models = new List<(Document Document, string Name, string Path, string? Central)>
+        {
+            (document, project.ModelName, project.ModelPath, project.CentralPath),
+        };
+        models.AddRange(LinkHelper.EnumerateLoadedLinks(document)
+            .Select(link => link.LinkedDocument)
+            .Distinct()
+            .Select(linked => (linked, ClashReportReader.GetExportModelName(linked.Title) ?? linked.Title,
+                linked.PathName, FilePathHelper.TryGetCentralModelPath(linked, _logger))));
+
+        foreach (ClashTest test in tests)
+        {
+            ClashIssue.MergeLayers(test.Issues, ReadLayer);
+        }
+        _logger.LogInformation("Clash rows merged with their insulation or lining: {Count}",
+            tests.Sum(test => test.Issues.Count(issue => issue.IsInner)));
+
+        (long HostId, ClashLayer Layer)? ReadLayer(ClashElement item)
+        {
+            if (!ElementIdHelper.TryCreate(item.Id, out ElementId id))
+            {
+                return null;
+            }
+
+            Element? element = models
+                .Where(model => item.MatchesProject(model.Name, model.Path, model.Central))
+                .Select(model => id.ToElementOrDefault(model.Document))
+                .FirstOrDefault(found => found is not null);
+            return element is InsulationLiningBase layer
+                ? (ElementIdHelper.GetRaw(layer.HostElementId), layer is DuctLining ? ClashLayer.Lining : ClashLayer.Insulation)
+                : null;
+        }
     }
 
     private static ClashListPlacement? ReadPlacement(Document document, long rawId, bool? bySystem)
