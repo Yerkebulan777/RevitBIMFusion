@@ -12,7 +12,7 @@ public static class ElementInfoReader
 
         foreach (ElementId id in ids)
         {
-            Element? element = id.ToElement<Element>(document);
+            Element? element = id.ToElementOrDefault(document);
             if (element is null || !IsGeometricInstance(element))
             {
                 continue;

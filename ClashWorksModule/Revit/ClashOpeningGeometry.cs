@@ -372,7 +372,7 @@ internal static class ClashOpeningGeometry
         Document sourceDoc = source.Element.Document;
         foreach (ElementId insulationId in insulationIds)
         {
-            if (insulationId.ToElement<Element>(sourceDoc) is not { } insulation)
+            if (insulationId.ToElementOrDefault(sourceDoc) is not { } insulation)
             {
                 continue;
             }

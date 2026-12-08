@@ -897,7 +897,7 @@ internal static class ClashOpeningTask
 
     private static Level ResolveLevel(Document document, ClashOpeningElement host)
     {
-        if (host.Element.LevelId.ToElement<Level>(host.Element.Document) is not { } sourceLevel)
+        if (host.Element.LevelId.ToElementOrDefault(host.Element.Document) is not Level sourceLevel)
         {
             throw new ClashOpeningException("Не удалось определить базовый уровень конструкции.");
         }

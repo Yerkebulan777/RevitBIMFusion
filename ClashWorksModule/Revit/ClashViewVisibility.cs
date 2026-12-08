@@ -144,7 +144,7 @@ internal static class ClashViewVisibility
                 candidates.Add(instance);
             }
 
-            if (instance.GetTypeId().ToElement<RevitLinkType>(document) is { } linkType && seenIds.Add(linkType.Id))
+            if (instance.GetTypeId().ToElementOrDefault(document) is RevitLinkType linkType && seenIds.Add(linkType.Id))
             {
                 candidates.Add(linkType);
             }

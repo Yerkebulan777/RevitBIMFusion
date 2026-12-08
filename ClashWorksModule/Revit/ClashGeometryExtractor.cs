@@ -73,7 +73,7 @@ internal static class ClashGeometryExtractor
                 Document doc = element.Document;
                 foreach (ElementId subId in subIds)
                 {
-                    if (subId.ToElement<Element>(doc) is { } subElement)
+                    if (subId.ToElementOrDefault(doc) is { } subElement)
                     {
                         CollectGeometry(subElement, transform, result);
                     }

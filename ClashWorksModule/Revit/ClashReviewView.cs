@@ -50,7 +50,7 @@ internal static class ClashReviewView
     public static View? FindReturnView(UIDocument uiDocument, ElementId originalViewId, ElementId previewViewId)
     {
         Document document = uiDocument.Document;
-        if (originalViewId.ToElement<View>(document) is { } original)
+        if (originalViewId.ToElementOrDefault(document) is View original)
         {
             return original;
         }
@@ -59,7 +59,7 @@ internal static class ClashReviewView
         using var windows = new OpenViewWindows(uiDocument);
         foreach (UIView window in windows.All)
         {
-            if (window.ViewId != previewViewId && window.ViewId.ToElement<View>(document) is { } openView)
+            if (window.ViewId != previewViewId && window.ViewId.ToElementOrDefault(document) is View openView)
             {
                 return openView;
             }

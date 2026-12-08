@@ -191,7 +191,7 @@ public static class DimensionBatch
         string logPath = LogManager.ResolveLogger().FilePath;
         try
         {
-            ViewPlan view = viewId.ToElement<ViewPlan>(uidoc.Document)
+            ViewPlan view = viewId.ToElementOrDefault(uidoc.Document) as ViewPlan
                 ?? throw new InvalidOperationException("Plan view is no longer available.");
             if (!ViewHelper.ActivateAndRefresh(uidoc, view, logger))
             {

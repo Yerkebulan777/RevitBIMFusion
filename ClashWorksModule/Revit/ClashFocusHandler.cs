@@ -399,7 +399,7 @@ internal sealed class ClashFocusHandler(
 
         (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
         {
-            View3D? existingPreview = plan.PreviewViewId?.ToElement<View3D>(document);
+            View3D? existingPreview = plan.PreviewViewId?.ToElementOrDefault(document) as View3D;
             (ElementId viewId, PreparedPreview preview, string? origin) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
             {
                 (View3D target, string? viewOrigin) = existingPreview is not null
@@ -630,7 +630,7 @@ internal sealed class ClashFocusHandler(
         View view = document.ActiveView;
         if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document) && _lastFocusedViewId is { } focused)
         {
-            view = focused.ToElement<View>(document) ?? view;
+            view = focused.ToElementOrDefault(document) as View ?? view;
         }
         return ViewHelper.GetPhaseId(view);
     }
@@ -721,7 +721,7 @@ internal sealed class ClashFocusHandler(
             }
             if (item.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath))
             {
-                Element? element = id.ToElement<Element>(document);
+                Element? element = id.ToElementOrDefault(document);
                 if (element is null or RevitLinkInstance or ElementType)
                 {
                     state.Skipped.Add($"item {itemNumber} ID {item.Id} is not a local element instance (found {element?.GetType().Name ?? "nothing"})");
@@ -747,7 +747,7 @@ internal sealed class ClashFocusHandler(
                 linkLoaded = true;
                 state.MatchedLinkInstances.Add(link.Instance);
 
-                Element? linked = id.ToElement<Element>(link.Document);
+                Element? linked = id.ToElementOrDefault(link.Document);
                 if (linked is not null and not RevitLinkInstance and not ElementType)
                 {
                     candidates.Add(new LinkedClashElement(link.Instance, linked, link.Transform));
@@ -923,7 +923,7 @@ internal sealed class ClashFocusHandler(
                     throw new InvalidOperationException("The view active before clash review could not be opened.");
                 }
 
-                ElementId[] selection = original.Selection.Where(id => id.ToElement<Element>(document) is not null).ToArray();
+                ElementId[] selection = original.Selection.Where(id => id.ToElementOrDefault(document) is not null).ToArray();
                 uiDocument.Selection.SetElementIds(selection);
             }
 
@@ -943,7 +943,7 @@ internal sealed class ClashFocusHandler(
             bool added = LinkHelper.AddLink(document, path, "Подключить связь для коллизии", linkedDocument =>
             {
                 found = ids.Count(raw => ElementIdHelper.TryCreate(raw, out ElementId id)
-                    && id.ToElement<Element>(linkedDocument) is { Category.CategoryType: CategoryType.Model } and not (ElementType or RevitLinkInstance));
+                    && id.ToElementOrDefault(linkedDocument) is { Category.CategoryType: CategoryType.Model } and not (ElementType or RevitLinkInstance));
                 if (found * 2 < ids.Count)
                 {
                     throw new InvalidOperationException($"Revit link has {found} of {ids.Count} report model element(s): {string.Join(", ", ids.Take(10))}");

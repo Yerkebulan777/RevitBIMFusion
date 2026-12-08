@@ -96,7 +96,7 @@ public static class ViewGraphicsHelper
         using var clearOverride = new OverrideGraphicSettings();
         foreach (ElementId elementId in elementIds)
         {
-            if (elementId.ToElement<Element>(document) is not null)
+            if (elementId.ToElementOrDefault(document) is not null)
             {
                 view.SetElementOverrides(elementId, clearOverride);
             }
