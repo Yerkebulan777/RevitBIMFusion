@@ -35,21 +35,31 @@ internal static class ClashReviewView
         }
         else
         {
-            View3D? source = ViewHelper.Find3DView(document, views => NavisworksViewSelector.Select(
-                views.Where(view => !view.IsPerspective), view => view.Name, matchPreferredNameExactly: true));
-            if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
+            // A ClashWorks view renamed by hand keeps its marker: rename it back instead of growing a stray copy.
+            preview = FindTaggedView(document, schema);
+            if (preview is not null)
             {
-                ElementId id = source.Duplicate(ViewDuplicateOption.Duplicate);
-                preview = id.ToElement<View3D>(document);
                 preview.Name = name;
-                origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)})";
+                origin = $"renamed back the ClashWorks view (id={ElementIdHelper.GetRaw(preview.Id)})";
             }
             else
             {
-                preview = ViewHelper.CreateIsometric3DView(document, name);
-                origin = source is null
-                    ? "created as a new isometric view (no eligible Navisworks view found)"
-                    : $"created as a new isometric view (view '{source.Name}' with id={ElementIdHelper.GetRaw(source.Id)} cannot be duplicated)";
+                View3D? source = ViewHelper.Find3DView(document, views => NavisworksViewSelector.Select(
+                    views.Where(view => !view.IsPerspective), view => view.Name, matchPreferredNameExactly: true));
+                if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
+                {
+                    ElementId id = source.Duplicate(ViewDuplicateOption.Duplicate);
+                    preview = id.ToElement<View3D>(document);
+                    preview.Name = name;
+                    origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)})";
+                }
+                else
+                {
+                    preview = ViewHelper.CreateIsometric3DView(document, name);
+                    origin = source is null
+                        ? "created as a new isometric view (no eligible Navisworks view found)"
+                        : $"created as a new isometric view (view '{source.Name}' with id={ElementIdHelper.GetRaw(source.Id)} cannot be duplicated)";
+                }
             }
         }
 
@@ -58,6 +68,25 @@ internal static class ClashReviewView
         entity.Set<IList<ElementId>>(HighlightField, []);
         preview.SetEntity(entity);
         return (preview, origin);
+    }
+
+    private static View3D? FindTaggedView(Document document, Schema schema)
+    {
+        using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
+        foreach (View3D view in views.Cast<View3D>())
+        {
+            if (view.IsPerspective)
+            {
+                continue;
+            }
+
+            using Entity marker = view.GetEntity(schema);
+            if (marker.IsValid())
+            {
+                return view;
+            }
+        }
+        return null;
     }
 
     public static IList<ElementId> GetHighlightedElements(View3D view)

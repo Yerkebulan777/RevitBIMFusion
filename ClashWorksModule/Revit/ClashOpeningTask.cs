@@ -113,7 +113,6 @@ internal static class ClashOpeningTask
         Element? ExistingElement,
         string? HostBoundsWarning,
         HostedOpeningFamily? OpeningFamily,
-        ClashOpeningPipeDrift? LonePipeDrift,
         string Clash) : IDisposable
     {
         public void Dispose() => Frame.Dispose();
@@ -226,6 +225,11 @@ internal static class ClashOpeningTask
 
     private static OpeningPlan BuildPlan(OpeningPlanRequest request)
     {
+        if (request.Pairs.Count == 0)
+        {
+            throw new ClashOpeningException("Выберите коллизии для создания задания или отверстия.");
+        }
+
         ClashOpeningSettings settings = request.Settings.Sanitize();
         List<ResolvedPair> pairs = ResolvePairs(request.Pairs);
         ResolvedPair primary = pairs[0];
@@ -274,7 +278,6 @@ internal static class ClashOpeningTask
                 decision.Match?.Element,
                 warning,
                 decision.OpeningFamily,
-                measured.LonePipeDrift,
                 scope.Clash);
         }
         catch
@@ -412,10 +415,21 @@ internal static class ClashOpeningTask
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0
-            ? choice with { SelectedName = ResolveSelectedName(choice.TypeNames, scope.IsWall, scope.Primary.Kind, scope.Primary.Source, settings) }
+            ? choice with { SelectedName = ResolveSelectedName(choice.TypeNames, scope, settings) }
             : choice;
         (Candidate? match, ClashOpeningDecision.Resolution resolution) =
             ClashOpeningDecision.Plan(requirements, ClashOpeningSearch.FindCandidates(query), CheckTaskTypeAndLevel);
+
+        // A task of a removed GloryHole family still occupies the spot: the current families cannot update or merge it,
+        // and placing a bundled task on top would leave two overlapping ones.
+        if (scope.Mode == ClashOpeningMode.Task
+            && resolution.Action == ClashOpeningActionKind.Create
+            && ClashOpeningSearch.FindNearbyLegacyTask(query) is { } legacy)
+        {
+            throw new ClashOpeningException(
+                $"На месте коллизии уже стоит задание из старого семейства «{legacy.Symbol.FamilyName}». "
+                + "ClashWorks его не обновляет: удалите задание вручную, чтобы поставить новое.");
+        }
 
         HostedOpeningFamily? openingFamily = ResolveOpeningFamily(scope, measured, match, resolution);
         return new PlanDecision(match, resolution, symbols, openingFamily);
@@ -855,8 +869,10 @@ internal static class ClashOpeningTask
         Family family = ClashOpeningFamilies.EnsureLoaded(document, TaskFamilyName)
             ?? throw new ClashOpeningException(TaskFamilyMissing);
         FamilySymbol[] symbols = SymbolsOf(family);
-        FamilySymbol symbol = symbols.FirstOrDefault(symbol => symbol.Name == preferredName) ?? symbols[0];
-        if (preferredName is not null && symbol.Name != preferredName)
+        FamilySymbol symbol = preferredName is null
+            ? symbols[0]
+            : symbols.FirstOrDefault(candidate => string.Equals(candidate.Name, preferredName, StringComparison.OrdinalIgnoreCase)) ?? symbols[0];
+        if (preferredName is not null && !string.Equals(symbol.Name, preferredName, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning("Task type {Requested} is not in the family, {Used} is placed: {Types}",
                 preferredName, symbol.Name, string.Join(", ", symbols.Select(symbol => symbol.Name)));
@@ -864,14 +880,13 @@ internal static class ClashOpeningTask
         return symbol;
     }
 
-    private static string? ResolveSelectedName(string[] typeNames, bool isWall, ClashOpeningServiceKind serviceKind,
-        ClashOpeningElement source, ClashOpeningSettings settings)
+    private static string? ResolveSelectedName(string[] typeNames, PlanScope scope, ClashOpeningSettings settings)
     {
-        string? systemName = source.Element.get_Parameter(BuiltInParameter.RBS_SYSTEM_NAME_PARAM)?.AsString();
+        string? systemName = scope.Primary.Source.Element.get_Parameter(BuiltInParameter.RBS_SYSTEM_NAME_PARAM)?.AsString();
         var context = new ClashOpeningSymbolContext(
-            settings.GetPreferredSymbolName(isWall),
-            serviceKind,
-            source.Element.Document.Title,
+            settings.GetPreferredSymbolName(scope.IsWall),
+            scope.Primary.Kind,
+            scope.Primary.Source.Element.Document.Title,
             systemName);
         return ClashOpeningSymbolSelector.Select(typeNames, context);
     }

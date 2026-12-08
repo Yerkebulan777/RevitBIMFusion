@@ -179,75 +179,11 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _readingReport = null;
         try
         {
-            if (tests is null)
+            if (!CommitReportState(document, reportPath, tests, out ClashIssue[] reportIssues, out string summary))
             {
-                SetStatus(ImportFailedStatus);
                 return;
             }
-            if (tests.Count == 0)
-            {
-                SetStatus("Коллизии не найдены. Выберите табличный отчёт HTML с идентификаторами элементов Revit.");
-                return;
-            }
-            // The UI stays free while the report is read, so the model may have been closed since.
-            if (!document.IsValidObject)
-            {
-                SetStatus("Модель закрыта во время чтения отчёта. Откройте её и загрузите отчёт снова.");
-                return;
-            }
-            // Another command may have taken the shared logger while the report was being read.
-            OpenLog(document);
-
-            // Read the model identity before any field changes: it throws on a closed document.
-            var projectKey = ClashFocusHandler.GetProjectKey(document);
-            ClashIssue[] reportIssues = tests.SelectMany(test => test.Issues).ToArray();
-            foreach (ClashIssue issue in reportIssues)
-            {
-                issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
-            }
-            _reportPath = reportPath;
-            _reportTests = tests;
-            _reportDocument = document;
-            _projectKey = projectKey;
-            _currentOpeningPreview = null;
-            _hasListPlacement = false;
-            string reportName = Path.GetFileName(reportPath);
-            ReportHeading.Text = tests.Count == 1 ? tests[0].Name : reportName;
-            ReportHeading.Visibility = System.Windows.Visibility.Visible;
-            ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
-            ShowReportIssues(projectIssues);
-            int projectCount = projectIssues.Length;
-            string summary = $"{reportName} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {reportIssues.Length}";
-            _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
-                reportPath, _projectKey.Value.ModelName, tests.Count, reportIssues.Length, projectCount);
-            if (projectCount == 0)
-            {
-                _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, _projectKey.Value.ModelName);
-                summary += $"\nВ отчёте нет коллизий модели {_projectKey.Value.ModelName}. Откройте модель из отчёта и загрузите его снова.";
-            }
-            else
-            {
-                summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
-                _listPlacementHandler.Request = (document, tests, projectKey);
-                ExternalEventRequest placementStatus = _listPlacementEvent.Raise();
-                if (placementStatus is not (ExternalEventRequest.Accepted or ExternalEventRequest.Pending))
-                {
-                    _listPlacementHandler.Request = null;
-                    _logger.LogWarning("Clash list grouping request was not accepted ({Status})", placementStatus);
-                    summary += "\nRevit занят. Чтобы сгруппировать коллизии, загрузите отчёт снова.";
-                }
-            }
-            SetStatus(summary);
-
-            // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
-            _focusHandler.ForgetUnresolvedLinks();
-            ClashElement[][] linkElements = ClashIssue.FindLinkElements(reportIssues,
-                projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
-            // The link handler works on the active document, which may have changed while the report was read.
-            if (linkElements.Length > 0 && document.Equals(_activeDocument) && _focusHandler.Request is null && _linkSearch is null)
-            {
-                RaiseViewRequest(new ClashLoadLinksRequest(document, linkElements, reportPath, summary), summary);
-            }
+            QueueReportFollowUps(document, reportPath, reportIssues, summary);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -257,6 +193,92 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         finally
         {
             UpdateProgress();
+        }
+    }
+
+    /// <summary>
+    /// Guards, then commits the report into the pane state, shows its issues and raises the grouping request.
+    /// <see langword="false"/> when nothing was imported; the status already explains why.
+    /// </summary>
+    private bool CommitReportState(Document document, string reportPath, IReadOnlyList<ClashTest>? tests,
+        out ClashIssue[] reportIssues, out string summary)
+    {
+        reportIssues = [];
+        summary = string.Empty;
+        if (tests is null)
+        {
+            SetStatus(ImportFailedStatus);
+            return false;
+        }
+        if (tests.Count == 0)
+        {
+            SetStatus("Коллизии не найдены. Выберите табличный отчёт HTML с идентификаторами элементов Revit.");
+            return false;
+        }
+        // The UI stays free while the report is read, so the model may have been closed since.
+        if (!document.IsValidObject)
+        {
+            SetStatus("Модель закрыта во время чтения отчёта. Откройте её и загрузите отчёт снова.");
+            return false;
+        }
+        // Another command may have taken the shared logger while the report was being read.
+        OpenLog(document);
+
+        // Read the model identity before any field changes: it throws on a closed document.
+        var projectKey = ClashFocusHandler.GetProjectKey(document);
+        reportIssues = tests.SelectMany(test => test.Issues).ToArray();
+        foreach (ClashIssue issue in reportIssues)
+        {
+            issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+        }
+        _reportPath = reportPath;
+        _reportTests = tests;
+        _reportDocument = document;
+        _projectKey = projectKey;
+        _currentOpeningPreview = null;
+        _hasListPlacement = false;
+        string reportName = Path.GetFileName(reportPath);
+        ReportHeading.Text = tests.Count == 1 ? tests[0].Name : reportName;
+        ReportHeading.Visibility = System.Windows.Visibility.Visible;
+        ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
+        ShowReportIssues(projectIssues);
+        int projectCount = projectIssues.Length;
+        summary = $"{reportName} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {reportIssues.Length}";
+        _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
+            reportPath, projectKey.ModelName, tests.Count, reportIssues.Length, projectCount);
+        if (projectCount == 0)
+        {
+            _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, projectKey.ModelName);
+            summary += $"\nВ отчёте нет коллизий модели {projectKey.ModelName}. Откройте модель из отчёта и загрузите его снова.";
+            return true;
+        }
+
+        summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
+        _listPlacementHandler.Request = (document, tests, projectKey);
+        ExternalEventRequest placementStatus = _listPlacementEvent.Raise();
+        if (placementStatus is not (ExternalEventRequest.Accepted or ExternalEventRequest.Pending))
+        {
+            _listPlacementHandler.Request = null;
+            _logger.LogWarning("Clash list grouping request was not accepted ({Status})", placementStatus);
+            summary += "\nRevit занят. Чтобы сгруппировать коллизии, загрузите отчёт снова.";
+        }
+        return true;
+    }
+
+    /// <summary>Shows the summary, then queues link loading (or disk search) behind the shown list.</summary>
+    private void QueueReportFollowUps(Document document, string reportPath, ClashIssue[] reportIssues, string summary)
+    {
+        SetStatus(summary);
+        (string ModelName, string ModelPath, string? CentralPath) projectKey = _projectKey.GetValueOrDefault();
+
+        // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
+        _focusHandler.ForgetUnresolvedLinks();
+        ClashElement[][] linkElements = ClashIssue.FindLinkElements(reportIssues,
+            projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+        // The link handler works on the active document, which may have changed while the report was read.
+        if (linkElements.Length > 0 && document.Equals(_activeDocument) && _focusHandler.Request is null && _linkSearch is null)
+        {
+            RaiseViewRequest(new ClashLoadLinksRequest(document, linkElements, reportPath, summary), summary);
         }
     }
 

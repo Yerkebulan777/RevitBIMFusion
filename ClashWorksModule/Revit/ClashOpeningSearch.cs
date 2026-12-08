@@ -147,6 +147,34 @@ internal static class ClashOpeningSearch
         }
     }
 
+    /// <summary>
+    /// A task of a legacy GloryHole family near the required box: earlier plugin builds placed it and the current
+    /// families cannot update or merge it, so its presence blocks creating a bundled task over it.
+    /// </summary>
+    public static FamilyInstance? FindNearbyLegacyTask(ExistingTargetQuery query)
+    {
+        using Transform toOpening = query.Frame.Inverse;
+        using Outline outline = ClashOpeningGeometry.BuildSearchOutline(query.Frame, query.Required, SpatialSearchPaddingFeet);
+        using var bboxFilter = new BoundingBoxIntersectsFilter(outline);
+        using var collector = new FilteredElementCollector(query.Document);
+        foreach (FamilyInstance candidate in collector.OfClass(typeof(FamilyInstance)).WherePasses(bboxFilter).Cast<FamilyInstance>())
+        {
+            if (!ClashOpeningLegacyTasks.IsLegacyFamilyName(candidate.Symbol.FamilyName)
+                || !IsInCurrentContext(candidate, query.PhaseId))
+            {
+                continue;
+            }
+
+            if (ReadTaskBox(candidate, query.Frame, toOpening, query.IsWall) is { } box)
+            {
+                _logger.LogInformation("Clash {Clash}: legacy task {Id} ({Family}) occupies the spot",
+                    query.Clash, ElementIdHelper.GetRaw(candidate.Id), candidate.Symbol.FamilyName);
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     private static IEnumerable<Candidate> FindNearbyOpenings(ExistingTargetQuery query, Transform toOpening)
     {
         using Outline outline = ClashOpeningGeometry.BuildSearchOutline(query.Frame, query.Required, query.MergeGapFeet + SpatialSearchPaddingFeet);

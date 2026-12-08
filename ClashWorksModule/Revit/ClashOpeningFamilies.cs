@@ -16,8 +16,8 @@ internal static class ClashOpeningFamilies
     private const string StampField = "Stamp";
     private static readonly Guid _schemaId = new("b7d0c3a2-5e41-4f6b-9c2d-8a1e3f7b6d54");
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningFamilies));
-    // The types read from each bundled family file, kept for the session.
-    private static readonly Dictionary<string, string[]> _typeNames = new(StringComparer.OrdinalIgnoreCase);
+    // The types read from each bundled family file (empty array = the read failed), kept per file stamp for the session.
+    private static readonly Dictionary<string, (string Stamp, string[] Names)> _typeNames = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsBundled(string familyName) => File.Exists(BundledPath(familyName));
 
@@ -57,15 +57,23 @@ internal static class ClashOpeningFamilies
 
     /// <summary>
     /// The types of a bundled family file, read from its PartAtom: the family itself stays out of the model until execution.
-    /// Read once per session. Call outside a transaction: Revit opens the file to extract the PartAtom.
+    /// Read once per file version: a failed read is remembered by the file stamp, and a replaced or fixed file is read again.
+    /// Call outside a transaction: Revit opens the file to extract the PartAtom.
     /// </summary>
     public static string[] ReadTypeNames(Document document, string familyName)
     {
         string path = BundledPath(familyName);
-        // A family read once is not opened again; no file gives no types.
-        if (_typeNames.TryGetValue(path, out string[]? cached) || !File.Exists(path))
+        // No file gives no types.
+        if (!File.Exists(path))
         {
-            return cached ?? [];
+            return [];
+        }
+
+        var file = new FileInfo(path);
+        string stamp = $"{file.Length}:{file.LastWriteTimeUtc.Ticks}";
+        if (_typeNames.TryGetValue(path, out (string Stamp, string[] Names) cached) && cached.Stamp == stamp)
+        {
+            return cached.Names;
         }
 
         string xmlPath = Path.Combine(Path.GetTempPath(), $"RevitBIMFusion-{Guid.NewGuid():N}.partatom.xml");
@@ -79,23 +87,24 @@ internal static class ClashOpeningFamilies
         {
             // The family still loads on execution; the panel just cannot offer its types before that.
             _logger.LogWarning(ex, "Could not read the types of the bundled family {Family}", familyName);
-            return [];
+            names = [];
         }
         finally
         {
             FileCleaner.DeleteExistsFile(xmlPath, _logger, LogLevel.Debug);
         }
 
-        // A failed read is not kept: the next request tries again, so one failure does not close the type choice for the session.
         if (names.Length == 0)
         {
             _logger.LogWarning("Bundled family {Family}: no types read from {Path}", familyName, path);
-            return names;
+        }
+        else
+        {
+            // Once per file version: the file the panel's types come from.
+            _logger.LogInformation("Bundled family {Family}: types read from {Path}: {Types}", familyName, path, string.Join(", ", names));
         }
 
-        _typeNames[path] = names;
-        // Once per session: the file the panel's types come from.
-        _logger.LogInformation("Bundled family {Family}: types read from {Path}: {Types}", familyName, path, string.Join(", ", names));
+        _typeNames[path] = (stamp, names);
         return names;
     }
 
