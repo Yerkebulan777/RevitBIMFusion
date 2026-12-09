@@ -89,10 +89,12 @@ internal static class WallStubMerge
                     List<long> absorbed = live[keep.Id].Absorbed;
                     absorbed.Add(drop.Id);
                     absorbed.AddRange(live[drop.Id].Absorbed);
-                    foreach (long id in live[drop.Id].Absorbed.Append(drop.Id))
+                    foreach (long id in live[drop.Id].Absorbed)
                     {
                         removed[id] = keep.Id;
                     }
+
+                    removed[drop.Id] = keep.Id;
 
                     live[keep.Id] = (joined, absorbed);
                     _ = live.Remove(drop.Id);
@@ -107,7 +109,7 @@ internal static class WallStubMerge
                 item.Wall.Start,
                 item.Wall.End,
                 [.. item.Absorbed],
-                FindJoints(item.Wall, item.Absorbed.Append(item.Wall.Id).Select(id => original[id]), toleranceFt)));
+                FindJoints(item.Wall, item.Absorbed.Concat([item.Wall.Id]).Select(id => original[id]), toleranceFt)));
         return new Plan(keepers, removed, toleranceFt);
     }
 
