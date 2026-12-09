@@ -72,7 +72,11 @@
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <TextBlock x:Name="CountText" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="CountText" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+          <CheckBox x:Name="DetailedLogBox" Content="Подробный лог" Margin="16,0,0,0" VerticalAlignment="Center"
+                    ToolTip="Писать в лог Debug: чтение текста и геометрии размеров до и после раскладки. Замедляет копирование."/>
+        </StackPanel>
         <Button x:Name="ButtonApply" Grid.Column="1" Content="Копировать" Click="Apply_Click"
                 Style="{StaticResource PrimaryButton}"
                 ToolTip="Проверить выбранные виды и скопировать размеры"/>

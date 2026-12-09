@@ -42,6 +42,9 @@ public partial class DimensionCopyWindow : Window
     /// <summary>Выбранные идентификаторы целевых видов; пустой список при отмене.</summary>
     public IReadOnlyList<long> SelectedIds { get; private set; } = [];
 
+    /// <summary>Включить Debug-лог на этот запуск. Не сохраняется между запусками.</summary>
+    public bool DetailedLog => DetailedLogBox.IsChecked == true;
+
     private void Row_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DimensionCopyRow.Selected))

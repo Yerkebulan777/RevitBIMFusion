@@ -40,6 +40,7 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
         var window = new DimensionCopyWindow(source.Name, targets);
         _ = new WindowInteropHelper(window) { Owner = commandData.Application.MainWindowHandle };
         IReadOnlyList<long> selected = window.ShowDialog() == true ? window.SelectedIds : [];
+        bool detailedLog = window.DetailedLog;
         if (selected.Count == 0)
         {
             return Result.Cancelled;
@@ -53,6 +54,12 @@ public sealed class AutoDimensionCopyHandler : IApplicationCommandHandler
         }
 
         LogManager.Initialize(uidoc.Document.Title, "DIM");
+        if (detailedLog)
+        {
+            // Initialize сбрасывает уровень на Information, Shutdown сбросит обратно.
+            LogManager.MinimumLevel = Microsoft.Extensions.Logging.LogLevel.Debug;
+        }
+
         try
         {
             DimensionCopyPlan plan = DimensionCopyCoordinator.BuildPlan(current, selected);
