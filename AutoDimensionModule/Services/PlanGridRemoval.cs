@@ -120,14 +120,17 @@ internal static class PlanGridRemoval
         {
             int chainRank = chain < ranks.Length ? ranks[chain] : chain;
             ChainFact fact = chains[chain].Fact;
-            IEnumerable<WitnessFact> ordered = fact.Witnesses.OrderBy(static witness => witness.AlongMm);
-            IEnumerable<string> supports = ordered.Select(static witness => Format(witness.AlongMm) + ":" + witness.ReferenceKey);
+            int[] orderedIndices = [.. Enumerable.Range(0, fact.Witnesses.Count).OrderBy(i => fact.Witnesses[i].AlongMm)];
+            IEnumerable<string> supports = orderedIndices.Select(i => Format(fact.Witnesses[i].AlongMm) + ":" + fact.Witnesses[i].ReferenceKey);
             string geometry = string.Join(";", supports);
             for (int k = 0; k < fact.Witnesses.Count; k++)
             {
                 WitnessFact witness = fact.Witnesses[k];
-                if (witness.Host == WitnessHost.Crossing && witness.AlongMm > fact.AlongMinMm && witness.AlongMm < fact.AlongMaxMm
-                    && fact.Witnesses.Any(other => other.HostId == witness.HostId && other.CrossesLine))
+                if ((witness.Host == WitnessHost.Crossing
+                        && (witness.ElementWeight < BoundaryWeight.Invisible
+                            || (witness.AlongMm > fact.AlongMinMm && witness.AlongMm < fact.AlongMaxMm))
+                        && fact.Witnesses.Any(other => other.HostId == witness.HostId && other.CrossesLine))
+                    || FaceKeepRules.IsInnerFaceOfEdgeWall(fact.Witnesses, orderedIndices, k))
                 {
                     continue;
                 }
@@ -241,6 +244,18 @@ internal static class PlanGridRemoval
 
             LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
 
+            // Крайняя ось снимается раньше внутренних Auxiliary-стен: если за удаляемой крайней осью стоит крайняя Auxiliary-стена,
+            // она занимает край цепочки и сохраняет обе свои грани.
+            // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (ElementWeight).
+            double firstSegmentMm = witnesses[order[1]].AlongMm - witnesses[order[0]].AlongMm;
+            double lastSegmentMm = witnesses[order[^1]].AlongMm - witnesses[order[^2]].AlongMm;
+            if (TryRemoveEdgeGrid(order[0], roles[0], firstSegmentMm)
+                || TryRemoveEdgeGrid(order[^1], roles[^1], lastSegmentMm))
+            {
+                changed = true;
+                continue;
+            }
+
             for (int p = 1; p < order.Length - 1; p++)
             {
                 WitnessFact witness = witnesses[order[p]];
@@ -250,9 +265,13 @@ internal static class PlanGridRemoval
                 }
 
                 // Решает вес грани, а не элемента: грани Auxiliary одного элемента снимаются вместе,
-                // поэтому они остаются, пока одна из них — край цепочки (край-ось может сняться ниже, тогда грань снимется на следующем проходе).
+                // поэтому они остаются, пока одна из них — край цепочки (удаляемые крайние оси уже сняты выше)
+                // или пока внутренняя грань образует толщину стены с сохранённой не-Grid гранью.
                 // Грани с другим весом не трогаются.
-                if (IsAuxiliaryOf(witness.HostId, order[0]) || IsAuxiliaryOf(witness.HostId, order[^1]))
+                bool sameEdgeHost = witness.Host != WitnessHost.Grid
+                    && ((witnesses[order[0]].Host != WitnessHost.Grid && witnesses[order[0]].HostId == witness.HostId)
+                        || (witnesses[order[^1]].Host != WitnessHost.Grid && witnesses[order[^1]].HostId == witness.HostId));
+                if (sameEdgeHost || FaceKeepRules.IsInnerFaceOfEdgeWall(witnesses, order, order[p], allowInteriorNonAuxiliary: true))
                 {
                     continue;
                 }
@@ -262,15 +281,6 @@ internal static class PlanGridRemoval
                 changed = true;
                 break;
             }
-
-            // Крайняя ось снимается у короткого крайнего сегмента (текст не помещается) и у сегмента длиннее EdgeGridSegmentMaxMm:
-            // цепочка заканчивается на соседней грани, хвост до дальней оси не измеряется.
-            // У оси одна грань, поэтому снимается один индекс; ось всегда Auxiliary (ElementWeight).
-            double firstSegmentMm = witnesses[order[1]].AlongMm - witnesses[order[0]].AlongMm;
-            double lastSegmentMm = witnesses[order[^1]].AlongMm - witnesses[order[^2]].AlongMm;
-            changed = changed
-                || TryRemoveEdgeGrid(order[0], roles[0], firstSegmentMm)
-                || TryRemoveEdgeGrid(order[^1], roles[^1], lastSegmentMm);
         } while (changed);
 
         return [.. kept];

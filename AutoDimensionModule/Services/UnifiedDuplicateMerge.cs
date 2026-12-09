@@ -432,7 +432,19 @@ internal static class UnifiedDuplicateMerge
                 }
 
                 int weight = lineFact.Witnesses[right].ElementWeight.CompareTo(lineFact.Witnesses[left].ElementWeight);
-                return weight != 0 ? weight : lineFact.Witnesses[left].AlongMm.CompareTo(lineFact.Witnesses[right].AlongMm);
+                if (weight != 0)
+                {
+                    return weight;
+                }
+
+                bool leftEnd = pass.Order[0] == left || pass.Order[^1] == left;
+                bool rightEnd = pass.Order[0] == right || pass.Order[^1] == right;
+                if (leftEnd != rightEnd)
+                {
+                    return leftEnd ? -1 : 1;
+                }
+
+                return lineFact.Witnesses[left].AlongMm.CompareTo(lineFact.Witnesses[right].AlongMm);
             });
 
             foreach (int a in faceOrder)
@@ -467,6 +479,7 @@ internal static class UnifiedDuplicateMerge
             string loserKey = pass.Fact.Witnesses[a].ReferenceKey;
             if (_blocked.Contains((pass.Line.TraceId, loserKey))
                 || WouldDropKeptWinner(pass, a)
+                || FaceKeepRules.IsInnerFaceOfEdgeWall(pass.Fact.Witnesses, pass.Order, a)
                 || FindWinner(pass, a) is not WinnerMatch winner)
             {
                 return Removal.None;

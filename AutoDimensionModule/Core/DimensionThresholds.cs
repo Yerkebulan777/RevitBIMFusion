@@ -118,7 +118,7 @@ internal static class DimensionThresholds
 
     public static double InsulationMinLengthMm { get; set; } = 75.0;
     public static double RoomHoleMinLengthMm { get; set; } = 150.0;
-    public static double BrickworkMinLengthMm { get; set; } = 250.0;
+    public static double BrickworkMinLengthMm { get; set; } = 300.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 500.0;
     public static double RetainedLineMinLengthMm { get; set; } = 300.0;
     public static double EdgeGridSegmentMaxMm { get; set; } = 3000.0;

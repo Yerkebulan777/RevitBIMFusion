@@ -105,7 +105,7 @@ internal static class SharedFaceMerger
             if (!_pairs.TryGetValue((left, right), out PairGeometry? found))
             {
                 MergeFrame frame = MergeFrame.Create(left, right);
-                double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right));
+                double maxPerpMm = DimensionAnalysis.MaxMergePerpMm(left, right, Context.Scoring.Own);
                 if (RoomMergePair.GetGapRejectionReason(frame, maxPerpMm) is not { } gapMiss)
                 {
                     double along = Math.Max(0, -frame.AlongOverlap);

@@ -1,5 +1,7 @@
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
@@ -61,8 +63,10 @@ internal static class DimensionAnalysis
 {
     internal const double ParallelSin = 0.00175;
 
-    internal static double MaxCandidatePerpMm(bool shareRoom)
-        => shareRoom ? DimensionThresholds.MergeMaxPerpMm * 2 : DimensionThresholds.MergeMaxPerpMm;
+    internal static double MaxCandidatePerpMm(bool shareRoom, bool sharePerpendicularWall = false)
+        => shareRoom ? DimensionThresholds.MergeMaxPerpMm * 2
+            : sharePerpendicularWall ? DimensionThresholds.RoundMm(DimensionThresholds.MergeMaxPerpMm * 1.5)
+            : DimensionThresholds.MergeMaxPerpMm;
 
     internal static bool ShareRoom(ChainFact first, ChainFact second)
     {
@@ -117,6 +121,19 @@ internal static class DimensionAnalysis
 
             return false;
         }
+    }
+
+    internal static double MaxMergePerpMm(DimLine first, DimLine second, ILookup<long, PlanWallAxes.Axis> own)
+        => ShareRoom(first, second)
+            ? MaxCandidatePerpMm(shareRoom: true)
+            : MaxCandidatePerpMm(shareRoom: false, SharePerpendicularWall(first, second, own));
+
+    internal static bool SharePerpendicularWall(DimLine first, DimLine second, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        HashSet<long> other = second.BoundaryRawIds;
+        return first.BoundaryRawIds.Any(id => other.Contains(id) && own.Contains(id)
+            && own[id].All(axis => VectorHelper.IsPerpendicular(first.Direction, axis.Direction)
+                && VectorHelper.IsPerpendicular(second.Direction, axis.Direction)));
     }
 
     internal static int[] PlacementOrder(IReadOnlyList<ChainFact> chains)

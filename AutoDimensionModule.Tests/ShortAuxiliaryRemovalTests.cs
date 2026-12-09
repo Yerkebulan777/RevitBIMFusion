@@ -504,6 +504,126 @@ public sealed class ShortAuxiliaryRemovalTests
     }
 
     [Fact]
+    public void CoplanarOuterLayerAtStartKeepsInnerFaceOfAuxiliaryCrossingWall()
+    {
+        var witnesses = new[]
+        {
+            Face(-125, 6303073, weight: BoundaryWeight.Auxiliary),
+            Face(0, 26637, isGrid: true, weight: BoundaryWeight.Auxiliary),
+            Face(125, 6263543, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(2225, 6276799, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => Ft(500),
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 2, 3], kept);
+    }
+
+    [Fact]
+    public void CoplanarOuterLayerAtEndKeepsInnerFaceOfAuxiliaryCrossingWallEvenBeforeGridRemoval()
+    {
+        var witnesses = new[]
+        {
+            Face(11000, 6159305, weight: BoundaryWeight.Brickwork),
+            Face(14125, 6262375, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(14250, 5114025, isGrid: true, weight: BoundaryWeight.Auxiliary),
+            Face(14375, 6302892, weight: BoundaryWeight.Auxiliary),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => Ft(500),
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1, 3], kept);
+    }
+
+    [Fact]
+    public void BrickworkLiningAdjacentToAuxiliaryCrossingWallKeepsInnerFace()
+    {
+        var witnesses = new[]
+        {
+            Face(27, 6293177, weight: BoundaryWeight.Brickwork),
+            Face(127, 6293177, weight: BoundaryWeight.Brickwork),
+            Face(377, 6157843, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(927, 6548151, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => Ft(500),
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 1, 2, 3], kept);
+    }
+
+    [Fact]
+    public void InteriorAuxiliaryWallWithBothFacesStillRemovedWhenThicknessSet()
+    {
+        var witnesses = new[]
+        {
+            Face(0, 10, weight: BoundaryWeight.Brickwork),
+            Face(1000, 20, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(1250, 20, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(3000, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => Ft(500),
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 3], kept);
+    }
+
+    [Fact]
+    public void InteriorAuxiliaryWall250MmFromEdgeWallStillRemovedWhenBothFacesPresent()
+    {
+        var witnesses = new[]
+        {
+            Face(0, 10, weight: BoundaryWeight.Auxiliary),
+            Face(250, 20, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(500, 20, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(3000, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => Ft(500),
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([0, 3], kept);
+    }
+
+    [Fact]
+    public void ShortEdgeGridOutsideAuxiliaryWallIsRemovedFirstAndKeepsBothEdgeWallFaces()
+    {
+        var witnesses = new[]
+        {
+            Face(-250, 10, isGrid: true, weight: BoundaryWeight.Auxiliary),
+            Face(-125, 20, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(125, 20, weight: BoundaryWeight.Auxiliary) with { ThicknessMm = 250 },
+            Face(2225, 30, weight: BoundaryWeight.Brickwork),
+        };
+
+        int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
+            witnesses,
+            _ => Ft(500),
+            new LabelPoint(1, 0),
+            new LabelPoint(0, 1));
+
+        Assert.Equal([1, 2, 3], kept);
+    }
+
+    [Fact]
     public void InteriorBrickworkFaceWithShortSegmentIsPreserved()
     {
         var witnesses = new[]

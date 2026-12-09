@@ -664,7 +664,7 @@ internal static class RoomLineMerger
             StayReason why = StayReason.NotParallel((Math.Acos(cos) * 180 / Math.PI).ToString("0.#", CultureInfo.InvariantCulture));
             created = new(default, 0, pair, string.Empty, why, 0, 0, []);
         }
-        else if (GetGapRejectionReason(pair, DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right))) is { } pairMiss)
+        else if (GetGapRejectionReason(pair, DimensionAnalysis.MaxMergePerpMm(left, right, context.Own)) is { } pairMiss)
         {
             created = new(default, 0, pair, string.Empty, pairMiss, 0, 0, []);
         }

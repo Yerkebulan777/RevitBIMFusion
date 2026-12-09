@@ -157,8 +157,95 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         }
     }
 
-    private static List<DimLine> Merge(DimLine first, DimLine second)
-        => RoomLineMerger.MergeAcrossRooms([first, second], new(new View(), new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) }, [], [], new TraceIds()));
+    [Theory]
+    [InlineData(1501, 1, false, 1)]
+    [InlineData(2250, 1, false, 1)]
+    [InlineData(2251, 1, false, 2)]
+    [InlineData(1501, -1, false, 1)]
+    [InlineData(2250, -1, false, 1)]
+    [InlineData(2251, -1, false, 2)]
+    [InlineData(2250, 1, true, 1)]
+    [InlineData(2251, 1, true, 2)]
+    public void SharedPerpendicularWallScalesUnifiedMergeLimitByOnePointFive(double offsetMm, int normal, bool viaAdopted, int count)
+    {
+        PlanWallAxes.Axis wall = new(new XYZ(UnitManager.MmToFoot(1000), 0, 0), XYZ.BasisY, UnitManager.MmToFoot(3000), 0, 500);
+        DimLine first = WithSharedWall(Line(1, BoundaryWeight.Brickwork), 500, viaAdopted);
+        DimLine second = WithSharedWall(Line(2, BoundaryWeight.Brickwork, offsetMm, normal), 500, viaAdopted);
+
+        Assert.Equal(count, Merge(first, second, [wall]).Count);
+    }
+
+    [Theory]
+    [InlineData(2251, 1, 1)]
+    [InlineData(3000, 1, 1)]
+    [InlineData(3001, 1, 2)]
+    public void SharedRoomTakesPrecedenceOverSharedPerpendicularWall(double offsetMm, int normal, int count)
+    {
+        RoomRef room = new(new ElementId(101), 100);
+        PlanWallAxes.Axis wall = new(new XYZ(UnitManager.MmToFoot(1000), 0, 0), XYZ.BasisY, UnitManager.MmToFoot(3000), 0, 500);
+        DimLine first = WithSharedWall(Line(1, BoundaryWeight.Brickwork) with { Rooms = [room] }, 500, viaAdopted: false);
+        DimLine second = WithSharedWall(Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [room] }, 500, viaAdopted: false);
+
+        Assert.Equal(count, Merge(first, second, [wall]).Count);
+    }
+
+    [Theory]
+    [InlineData(1, 0, true, true)]   // parallel wall: stays at 1x (1500 mm)
+    [InlineData(1, 1, true, true)]   // oblique wall (45 deg): stays at 1x (1500 mm)
+    [InlineData(0, 1, false, true)]  // shared Id absent from Own lookup (e.g. grid/column): stays at 1x
+    [InlineData(0, 1, true, false)]  // perpendicular wall on one line only: stays at 1x
+    public void NonPerpendicularOrUnsharedWallDoesNotWidenMergeLimit(double wallDx, double wallDy, bool includeWallInOwn, bool shareOnSecond)
+    {
+        IReadOnlyList<PlanWallAxes.Axis> own = includeWallInOwn
+            ? [new(new XYZ(UnitManager.MmToFoot(1000), 0, 0), new XYZ(wallDx, wallDy, 0).Normalize(), UnitManager.MmToFoot(3000), 0, 500)]
+            : [];
+        DimLine first = WithSharedWall(Line(1, BoundaryWeight.Brickwork), 500, viaAdopted: false);
+        DimLine second = Line(2, BoundaryWeight.Brickwork, 1501);
+        if (shareOnSecond)
+        {
+            second = WithSharedWall(second, 500, viaAdopted: false);
+        }
+
+        Assert.Equal(2, Merge(first, second, own).Count);
+    }
+
+    [Fact]
+    public void CurvedOrMultiSegmentWallDoesNotWidenMergeLimit()
+    {
+        PlanWallAxes.Axis[] own =
+        [
+            new(new XYZ(UnitManager.MmToFoot(1000), 0, 0), XYZ.BasisY, UnitManager.MmToFoot(3000), 0, 500),
+            new(new XYZ(UnitManager.MmToFoot(1000), UnitManager.MmToFoot(3000), 0), new XYZ(1, 1, 0).Normalize(), UnitManager.MmToFoot(1000), 0, 500),
+        ];
+        DimLine first = WithSharedWall(Line(1, BoundaryWeight.Brickwork), 500, viaAdopted: false);
+        DimLine second = WithSharedWall(Line(2, BoundaryWeight.Brickwork, 1501), 500, viaAdopted: false);
+
+        Assert.Equal(2, Merge(first, second, own).Count);
+    }
+
+    [Theory]
+    [InlineData(2000, 3000, 1)]
+    [InlineData(2000, 3001, 2)]
+    [InlineData(1501, 2252, 1)]
+    [InlineData(1501, 2253, 2)]
+    [InlineData(0, 1, 2)]
+    public void SharedPerpendicularWallScalesCustomMergeMaxPerpMm(double mergeMaxPerpMm, double offsetMm, int count)
+    {
+        DimensionThresholds.MergeMaxPerpMm = mergeMaxPerpMm;
+        PlanWallAxes.Axis wall = new(new XYZ(UnitManager.MmToFoot(1000), 0, 0), XYZ.BasisY, UnitManager.MmToFoot(4000), 0, 500);
+        DimLine first = WithSharedWall(Line(1, BoundaryWeight.Brickwork), 500, viaAdopted: false);
+        DimLine second = WithSharedWall(Line(2, BoundaryWeight.Brickwork, offsetMm), 500, viaAdopted: false);
+
+        Assert.Equal(count, Merge(first, second, [wall]).Count);
+    }
+
+    private static DimLine WithSharedWall(DimLine line, long wallId, bool viaAdopted)
+        => viaAdopted
+            ? line.WithAdopted([new ElementId(wallId)], "reach")
+            : line with { OwnBoundaryElementIds = [.. line.OwnBoundaryElementIds, new ElementId(wallId)] };
+
+    private static List<DimLine> Merge(DimLine first, DimLine second, IReadOnlyList<PlanWallAxes.Axis>? own = null)
+        => RoomLineMerger.MergeAcrossRooms([first, second], new(new View(), new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, Math.Abs(line.PerpOffset) < 1e-8 ? 1 : -1) }, own ?? [], [], new TraceIds()));
 
     private static DimLine Line(int id, BoundaryWeight weight, double offsetMm = 0, int normal = 1) => new(new XYZ(1, 0, 0), new XYZ(0, normal, 0), UnitManager.MmToFoot((id - 1) * 1000), UnitManager.MmToFoot(id * 1000), UnitManager.MmToFoot(offsetMm * normal), [])
     {

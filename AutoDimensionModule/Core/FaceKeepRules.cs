@@ -12,6 +12,60 @@ internal static class FaceKeepRules
     internal static bool IsShortenedBelowMinimum(double originalLength, double retainedLength)
         => retainedLength < originalLength && UnitManager.FootToMm(retainedLength, 9) < DimensionThresholds.RetainedLineMinLengthMm;
 
+    // Внутренняя пересекаемая грань стены, чья противоположная грань сохранена на краю цепочки
+    // (или, при allowInteriorNonAuxiliary, как соседняя не-Auxiliary грань), пропуская промежуточные Grid.
+    internal static bool IsInnerFaceOfEdgeWall(
+        IReadOnlyList<WitnessFact> witnesses,
+        int[] order,
+        int witnessIndex,
+        bool allowInteriorNonAuxiliary = false)
+    {
+        int orderPos = Array.IndexOf(order, witnessIndex);
+        if (order.Length < 3 || orderPos <= 0 || orderPos >= order.Length - 1)
+        {
+            return false;
+        }
+
+        WitnessFact witness = witnesses[witnessIndex];
+        if (witness.Host != WitnessHost.Crossing)
+        {
+            return false;
+        }
+
+        if (witness.HostId != 0 && (IsSameCrossingEdge(order[0]) || IsSameCrossingEdge(order[^1])))
+        {
+            return true;
+        }
+
+        if (witness.ThicknessMm <= 0 || order.Count(i => witnesses[i].HostId == witness.HostId) != 1)
+        {
+            return false;
+        }
+
+        return MatchesKeptOpposite(-1) || MatchesKeptOpposite(1);
+
+        bool IsSameCrossingEdge(int edgeIndex)
+            => witnesses[edgeIndex].Host == WitnessHost.Crossing && witnesses[edgeIndex].HostId == witness.HostId;
+
+        bool MatchesKeptOpposite(int step)
+        {
+            for (int k = orderPos + step; k >= 0 && k < order.Length; k += step)
+            {
+                WitnessFact other = witnesses[order[k]];
+                if (other.Host == WitnessHost.Grid)
+                {
+                    continue;
+                }
+
+                bool keptSide = k == 0 || k == order.Length - 1
+                    || (allowInteriorNonAuxiliary && other.ElementWeight != BoundaryWeight.Auxiliary);
+                return keptSide && DimensionThresholds.IsWallSideGap(Math.Abs(witness.AlongMm - other.AlongMm), witness.ThicknessMm);
+            }
+
+            return false;
+        }
+    }
+
     internal static bool AreComparableChains(ChainFact first, ChainFact second)
         => DimensionAnalysis.AreNeighboringChains(first, second)
             && Math.Min(first.AlongMaxMm, second.AlongMaxMm) - Math.Max(first.AlongMinMm, second.AlongMinMm) > MinimumComparableOverlapMm;

@@ -375,6 +375,70 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("perp 5000>1500", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void DuplicateRemovalAtMaxEndTriesOuterFaceBeforeInnerFaceOfSameWall()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine aux = Chain(context, 10, 4000, [0, 1000], ["A_aux", "Z_aux"], [301, 302], BoundaryWeight.Auxiliary) with
+        {
+            Score = new DimLineScore(-1, -1, 50, CollisionCount: 1),
+        };
+        DimLine winner = Chain(context, 11, 0, [7155, 7275, 9000], ["B1", "C1", "D1"], [102, 102, 401], BoundaryWeight.RoomHole) with
+        {
+            CornerFaceReferences = ["B1", "C1"],
+        };
+        DimLine loser = Chain(context, 12, 2000, [0, 7155, 7275], ["A2", "B2", "C2"], [301, 102, 102], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A2", "B2", "C2"],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(
+            context,
+            new RunLines([aux, winner, loser], []),
+            faces => faces.All(static f => f.Weight == BoundaryWeight.Auxiliary));
+
+        DimLine trimmed = Assert.Single(result.Rooms, line => line.ReferenceKeys.Contains("A2"));
+        Assert.Equal(["A2", "B2"], trimmed.ReferenceKeys);
+    }
+
+    [Fact]
+    public void InnerFaceOfKeptEdgeWallIsNotRemovedWhenOuterFaceStays()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine winner = Chain(context, 11, 0, [0, 7155, 9000], ["W0", "B1", "W1"], [401, 102, 402], BoundaryWeight.RoomHole);
+        DimLine loser = Chain(context, 12, 2000, [0, 7155, 7275], ["A2", "B2", "C2"], [101, 102, 102], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A2", "B2", "C2"],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
+
+        DimLine kept = Assert.Single(result.Rooms, line => line.TraceId == loser.TraceId);
+        Assert.Equal(["A2", "B2", "C2"], kept.ReferenceKeys);
+    }
+
+    [Fact]
+    public void InnerFaceOfCoplanarEdgeWallIsNotRemovedWhenOuterLayerStays()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine winner = Chain(context, 11, 0, [-500, 250, 2250], ["W0", "I1", "W1"], [401, 102, 402], BoundaryWeight.RoomHole);
+        DimLine loser = Chain(
+            context,
+            12,
+            2000,
+            [0, 250, 2250],
+            ["O2", "I2", "E2"],
+            [201, 102, 103],
+            BoundaryWeight.Brickwork,
+            weights: [BoundaryWeight.Auxiliary, BoundaryWeight.Auxiliary, BoundaryWeight.Brickwork],
+            thicknessMm: [100, 250, 120]);
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
+
+        DimLine kept = Assert.Single(result.Rooms, line => line.TraceId == loser.TraceId);
+        Assert.Equal(["O2", "I2", "E2"], kept.ReferenceKeys);
+    }
+
     private static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)
     {
         DimLineContext scoring = Context(new DimensionReferenceCounter(), own: own);
@@ -400,7 +464,9 @@ public sealed class UnifiedDuplicateMergeTests
         double[] along,
         string[] keys,
         long[] hosts,
-        BoundaryWeight weight)
+        BoundaryWeight weight,
+        BoundaryWeight[]? weights = null,
+        double[]? thicknessMm = null)
     {
         for (int i = 0; i < keys.Length; i++)
         {
@@ -408,7 +474,8 @@ public sealed class UnifiedDuplicateMergeTests
             context.Faces.Add(new PlanLineDimensioner.PickedFace(new TestReference(new ElementId(host)), [new XYZ(Mm(along[i]), 0, 0)], host, WitnessHost.Crossing)
             {
                 StableKey = keys[i],
-                Weight = weight,
+                Weight = weights?[i] ?? weight,
+                ThicknessMm = thicknessMm?[i] ?? 0,
             });
         }
 
@@ -420,7 +487,7 @@ public sealed class UnifiedDuplicateMergeTests
             Weight = weight,
             ReferenceKeys = [.. keys],
             ReferenceAlongFt = [.. along.Select(Mm)],
-            ReferenceOwners = [.. hosts.Select(host => new FaceDuplicates.Owner(host, weight))],
+            ReferenceOwners = [.. Enumerable.Range(0, keys.Length).Select(i => new FaceDuplicates.Owner(hosts[i], weights?[i] ?? weight))],
             ReferenceFaces = [.. Enumerable.Range(0, keys.Length).Select(i => new FaceKey(hosts[i], Mm(along[i]), 0, 0))],
             Score = new DimLineScore(-1, -1, 50),
         };

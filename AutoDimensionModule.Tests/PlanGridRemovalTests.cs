@@ -62,6 +62,16 @@ public sealed class PlanGridRemovalTests
         PlanGridRemoval.Result result = Run(chain);
         Assert.DoesNotContain(result.Chains[0].Fact.Witnesses, witness => witness.HostId == 1);
     }
+
+    [Fact]
+    public void VisibleAuxiliaryCrossingWallAtChainEndIsNotRemovedToImproveText()
+    {
+        WitnessFact support = Face(0, 1) with { Weight = BoundaryWeight.Auxiliary, CrossesLine = true };
+        PlanEvaluation.Chain chain = WithObstacle(Prepare(1, support, Face(100, 2), Face(2000, 3)), new XyBox(-5, -0.01, 2, 0.01));
+        PlanGridRemoval.Result result = Run(chain);
+        Assert.Equal(chain.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
+        Assert.Equal(chain.Fact.Witnesses, result.Required[0].Witnesses);
+    }
     [Fact]
     public void CrossingWallFaceIsNotRemovedToImproveText()
     {
@@ -69,6 +79,20 @@ public sealed class PlanGridRemovalTests
         PlanEvaluation.Chain chain = Prepare(1, Face(0, 1), Face(700, 2), support, Face(1430, 4));
         PlanGridRemoval.Result result = Run(chain);
         Assert.Contains(result.Chains[0].Fact.Witnesses, witness => witness.HostId == 3);
+    }
+
+    [Fact]
+    public void InnerFaceOfCoplanarEdgeWallWithoutCrossesLineIsNotRemovedToImproveText()
+    {
+        WitnessFact outer = Face(0, 1) with { Weight = BoundaryWeight.Insulation };
+        WitnessFact inner = Face(250, 2) with { Weight = BoundaryWeight.Auxiliary, ThicknessMm = 250, CrossesLine = false };
+        WitnessFact far = Face(2000, 3) with { Weight = BoundaryWeight.Brickwork };
+        PlanEvaluation.Chain chain = WithObstacle(Prepare(1, outer, inner, far), new XyBox(-5, -0.01, 2, 0.01));
+
+        PlanGridRemoval.Result result = Run(chain);
+
+        Assert.Equal(chain.Fact.Witnesses, result.Chains[0].Fact.Witnesses);
+        Assert.Equal(chain.Fact.Witnesses, result.Required[0].Witnesses);
     }
 
     [Theory]

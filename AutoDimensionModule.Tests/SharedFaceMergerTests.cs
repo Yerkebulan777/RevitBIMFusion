@@ -130,6 +130,30 @@ public sealed class SharedFaceMergerTests
         Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [source, unrelated, near, far]), Measures(context, result.Rooms)));
     }
 
+    [Theory]
+    [InlineData(2000, false, 2)]
+    [InlineData(2250, true, 1)]
+    [InlineData(2251, true, 2)]
+    public void SharedPerpendicularWallScalesStageTwelveMergeLimitByOnePointFive(double offsetMm, bool sharePerpWall, int expectedCount)
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(Mm(1500), 0, 0), XYZ.BasisY, Mm(3000), HalfWidth: 0, HostId: 500);
+        DimensionRunContext context = CreateContext([wall]);
+        DimLine first = Chain(context, 11, 0, 0, 1500, ["A", "B"]) with
+        {
+            Rooms = [new RoomRef(new ElementId(101), 100)],
+            OwnBoundaryElementIds = sharePerpWall ? [new ElementId(11), new ElementId(500)] : [new ElementId(11)],
+        };
+        DimLine second = Chain(context, 12, offsetMm, 1500, 3500, ["B", "C"]) with
+        {
+            Rooms = [new RoomRef(new ElementId(102), 100)],
+            OwnBoundaryElementIds = sharePerpWall ? [new ElementId(12), new ElementId(500)] : [new ElementId(12)],
+        };
+
+        RunLines result = MergeAtFace(context, 1500, [first, second]);
+
+        Assert.Equal(expectedCount, result.Rooms.Count);
+    }
+
     internal static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)
     {
         var faceCenter = new XYZ(Mm(alongMm), 0, 0);
