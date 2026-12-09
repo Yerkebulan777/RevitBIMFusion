@@ -189,6 +189,34 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Fact]
+    public void GridTrialKeepsSourceKeysInWitnessOrderWithoutAddingToRemovalHistory()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine line = Chain(context, 11, 0, [0, 500, 1500], ["A", "B", "C"], [101, 102, 103], BoundaryWeight.RoomHole) with
+        {
+            RemovedReferenceKeys = ["earlier"],
+            ReferenceMiss = new Dictionary<long, string> { [404] = "unavailable" },
+        };
+        (List<DimensionPlacementRequest> requests, ChainFact[] facts) = DimensionChainRequests.PrepareRequestsAndFacts(
+            context, RunLines.FromLines([line]));
+        DimensionPlacementRequest original = Assert.Single(requests);
+        using Line originalGeometry = original.Line;
+        ChainFact baseline = Assert.Single(facts);
+
+        DimensionPlacementRequest trial = DimensionChainRequests.PrepareGridRemovalRequest(context, original, baseline, [1, 2], [])!.Value;
+        using Line trialGeometry = trial.Line;
+        ChainFact fact = DimensionChainRequests.CreateChainFact(context, trial, 0);
+
+        Assert.Equal(["B", "C"], trial.Source.ReferenceKeys);
+        Assert.Equal(trial.Source.ReferenceKeys, fact.Witnesses.Select(witness => witness.ReferenceKey));
+        Assert.Equal(["earlier"], trial.Source.RemovedReferenceKeys);
+        Assert.Equal("unavailable", trial.Source.ReferenceMiss[404]);
+        Assert.Equal(line.Weight, trial.Source.Weight);
+        Assert.Equal(Mm(400), trial.Source.AlongMin, precision: 9);
+        Assert.Equal(["A", "B", "C"], line.ReferenceKeys);
+    }
+
+    [Fact]
     public void TrimThatWouldShortenLineBelowMinimumAndLoseUniqueFacesIsRefused()
     {
         DimensionRunContext context = CreateContext([]);

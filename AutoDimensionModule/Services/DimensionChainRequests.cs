@@ -62,21 +62,23 @@ internal static class DimensionChainRequests
         }
     }
 
-    internal static DimLine? PrepareRetainedSource(DimensionPlacementRequest request, ChainFact fact, int[] references)
+    internal static (DimLine Source, PreparedDimensionReferences References)? PrepareRetainedSource(
+        DimLine original, PreparedDimensionReferences references, ChainFact fact, int[] keptIndices, bool rememberRemoved)
     {
-        bool[] keep = [.. Enumerable.Range(0, fact.Witnesses.Count).Select(references.Contains)];
-        if (TrimToRetainedReferences(request.Source, fact, keep) is not DimLine source)
+        bool[] keep = [.. Enumerable.Range(0, fact.Witnesses.Count).Select(keptIndices.Contains)];
+        if (TrimToRetainedReferences(original, fact, keep) is not DimLine trimmed)
         {
             return null;
         }
 
-        PlanLineDimensioner.PickedFace[] faces = [.. references.Select(index => request.References.Faces[index])];
+        (DimLine source, PreparedDimensionReferences retained) = KeepReferences(trimmed, references, keptIndices, rememberRemoved);
+        List<PlanLineDimensioner.PickedFace> faces = retained.Faces;
         HashSet<long> hosts = [.. faces.SelectMany(static face => new[] { face.HostId, ElementIdHelper.GetRaw(face.Reference.ElementId) })];
-        HashSet<string> keys = [.. faces.Select(static face => face.StableKey)];
+        HashSet<string> keys = new(source.ReferenceKeys, StringComparer.Ordinal);
         double[] alongFt = [.. faces.Select(face => VectorHelper.CalculateCentroid(face.Corners).DotProduct(source.Direction))];
         FaceDuplicates.Owner[] owners = [.. faces.Select(static face => new FaceDuplicates.Owner(face.HostId, face.Weight))];
         Array.Sort(alongFt, owners);
-        return source.KeepBoundaryIds(hosts.Contains) with
+        source = source.KeepBoundaryIds(hosts.Contains) with
         {
             DimensionElementIds = [.. source.DimensionElementIds.Where(hosts.Contains)],
             CrossingFaceReferences = [.. source.CrossingFaceReferences.Where(keys.Contains)],
@@ -87,6 +89,27 @@ internal static class DimensionChainRequests
             DuplicateFaces = 0,
             DuplicateWith = [],
         };
+        return (source, retained);
+    }
+
+    internal static (DimLine Source, PreparedDimensionReferences References) KeepReferences(
+        DimLine source, PreparedDimensionReferences references, int[] keptIndices, bool rememberRemoved)
+    {
+        List<PlanLineDimensioner.PickedFace> faces = [.. keptIndices.Select(index => references.Faces[index])];
+        IReadOnlyList<string> removedKeys = source.RemovedReferenceKeys;
+        if (rememberRemoved)
+        {
+            HashSet<int> kept = [.. keptIndices];
+            IEnumerable<string> removed = references.Faces.Where((_, index) => !kept.Contains(index)).Select(static face => face.StableKey);
+            removedKeys = [.. removedKeys.Union(removed, StringComparer.Ordinal)];
+        }
+
+        return (source with
+        {
+            ReferenceKeys = [.. faces.Select(static face => face.StableKey)],
+            RemovedReferenceKeys = removedKeys,
+            ReferenceMiss = references.Miss,
+        }, references with { Faces = faces });
     }
 
     internal static DimLine ScoreRetainedSource(DimensionRunContext context, DimLine source, IReadOnlyList<PlanLineDimensioner.PickedFace> faces, IReadOnlyList<DimLine> neighbours)
@@ -146,17 +169,16 @@ internal static class DimensionChainRequests
 
     internal static DimensionPlacementRequest? PrepareGridRemovalRequest(DimensionRunContext context, DimensionPlacementRequest original, ChainFact fact, int[] references, IReadOnlyList<DimLine> neighbours)
     {
-        if (PrepareRetainedSource(original, fact, references) is not DimLine source)
+        if (PrepareRetainedSource(original.Source, original.References, fact, references, rememberRemoved: false) is not { } retained)
         {
             return null;
         }
-        PlanLineDimensioner.PickedFace[] faces = [.. references.Select(i => original.References.Faces[i])];
-        source = ScoreRetainedSource(context, source, faces, neighbours);
+        DimLine source = ScoreRetainedSource(context, retained.Source, retained.References.Faces, neighbours);
         if (context.Run.CreateLine(source) is not Line geometry)
         {
             return null;
         }
-        return original with { Line = geometry, Source = source, References = original.References with { Faces = [.. faces] } };
+        return original with { Line = geometry, Source = source, References = retained.References };
     }
 
     internal static ChainFact CreateChainFact(DimensionRunContext context, DimensionPlacementRequest request, int index)

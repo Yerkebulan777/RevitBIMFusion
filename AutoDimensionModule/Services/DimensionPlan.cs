@@ -115,10 +115,7 @@ internal static class DimensionPlan
         int layouts = removal.Layouts - simulator.LayoutEvaluations;
         if (removal.References.Where((kept, i) => kept.Length != facts[i].Witnesses.Count).Any())
         {
-            DimLine[] remaining = [.. removal.Chains.Select((chain, i) => chain.Source! with
-            {
-                ReferenceKeys = [.. removal.References[i].Select(k => requests[i].References.Faces[k].StableKey)],
-            })];
+            DimLine[] remaining = [.. removal.Chains.Select(static chain => chain.Source!)];
             Dictionary<int, DimLine> retained = context.Scoring.RefreshCrowding(remaining).ToDictionary(static line => line.TraceId);
             lines = new RunLines(
                 [.. lines.Rooms.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)],

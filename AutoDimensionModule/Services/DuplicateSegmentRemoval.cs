@@ -102,13 +102,8 @@ internal static class DuplicateSegmentRemoval
 
                 if (keptIndices.Length != prepared.Faces.Count)
                 {
-                    HashSet<int> keptSet = [.. keptIndices];
-                    lines[index] = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices) with
-                    {
-                        ReferenceKeys = [.. keptIndices.Select(i => prepared.Faces[i].StableKey)],
-                        RemovedReferenceKeys = [.. line.RemovedReferenceKeys
-                            .Union(prepared.Faces.Where((_, i) => !keptSet.Contains(i)).Select(static face => face.StableKey), StringComparer.Ordinal)],
-                    };
+                    DimLine trimmed = PlanGridRemoval.TrimToKeptWitnesses(line, alongXyz, witnesses, keptIndices);
+                    lines[index] = DimensionChainRequests.KeepReferences(trimmed, prepared, keptIndices, rememberRemoved: true).Source;
                 }
             }
         }

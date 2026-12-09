@@ -42,37 +42,20 @@ internal static class UnifiedDuplicateMerge
         IReadOnlyList<DimLine> working,
         int sourceIndex)
     {
-        PreparedDimensionReferences refs = context.ReferencesOf(source);
-        int[] keptIndices = [.. Enumerable.Range(0, fact.Witnesses.Count).Where(i => i != removedWitnessIndex)];
-        var request = new DimensionPlacementRequest(
-            context.Run.CreateLine(source)!,
-            context.Run.GetDimensionType(source.Direction),
-            new(source.Direction, source.ShiftNormal),
-            source,
-            refs);
-        if (request.Line is null)
+        using Line? geometry = context.Run.CreateLine(source);
+        if (geometry is null)
         {
             return null;
         }
 
-        using (request.Line)
+        int[] keptIndices = [.. Enumerable.Range(0, fact.Witnesses.Count).Where(i => i != removedWitnessIndex)];
+        if (DimensionChainRequests.PrepareRetainedSource(source, context.ReferencesOf(source), fact, keptIndices, rememberRemoved: true) is not { } retained)
         {
-            if (DimensionChainRequests.PrepareRetainedSource(request, fact, keptIndices) is not DimLine trimmed)
-            {
-                return null;
-            }
-
-            List<PlanLineDimensioner.PickedFace> keptFaces = [.. keptIndices.Select(i => refs.Faces[i])];
-            string removedKey = refs.Faces[removedWitnessIndex].StableKey;
-            DimLine[] neighbours = [.. working.Where((_, i) => i != sourceIndex)];
-            DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, trimmed, keptFaces, neighbours);
-            return scored with
-            {
-                ReferenceKeys = [.. keptFaces.Select(static face => face.StableKey)],
-                RemovedReferenceKeys = [.. source.RemovedReferenceKeys.Union([removedKey], StringComparer.Ordinal)],
-                ReferenceMiss = refs.Miss,
-            };
+            return null;
         }
+
+        DimLine[] neighbours = [.. working.Where((_, i) => i != sourceIndex)];
+        return DimensionChainRequests.ScoreRetainedSource(context, retained.Source, retained.References.Faces, neighbours);
     }
 
     private static bool HasNonDuplicateWitness(ChainFact trimmedFact, ChainFact[] facts, IReadOnlyList<DimLine> working, int ownIndex)
