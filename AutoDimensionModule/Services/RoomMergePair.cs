@@ -179,7 +179,7 @@ internal static class RoomMergePair
             return (null, axisWhy);
         }
 
-        if (FindNearbyParallelWall(shifted, pair.Frame.Span, pair.ItemSpan, wallPerp, walls) is PlanWallAxes.Axis other)
+        if (FindNearbyParallelWall(shifted, pair.Frame.Span, pair.ItemSpan, SameWallLine(pair.Frame.ShiftNormal, wallPerp), walls) is PlanWallAxes.Axis other)
         {
             return (null, "other-wall " + other.HostId);
         }
@@ -227,12 +227,71 @@ internal static class RoomMergePair
             }
 
             double perp = wallPerp + side * (wall.HalfWidth + UnitManager.MmToFoot(boundMm));
-            return FindNearbyParallelWall(pair.CreateSpanAtOffset(perp), pair.Frame.Span, pair.ItemSpan, wallPerp, walls, boundMm) is PlanWallAxes.Axis other
+            return FindNearbyParallelWall(pair.CreateSpanAtOffset(perp), pair.Frame.Span, pair.ItemSpan, SameWallLine(normal, wallPerp), walls, boundMm) is PlanWallAxes.Axis other
                 ? (true, null, "other-wall " + other.HostId)
                 : (true, perp, null);
         }
 
         return (false, null, null);
+    }
+
+    // Gap (feet) from the axis to a dimension line ahead that the front floor protects: parallel, facing the opposite way, at least MergeFrontFloorMinLengthMm long
+    // and overlapping the axis along more than MergeFrontFloorOverlapShare of its length. Null for every other line and for a gap that already keeps the floor.
+    internal static double? FindFrontFloorGap(RoomLineCornerJoin.AxisSpan span, DimLine other)
+    {
+        if (other.Length < UnitManager.MmToFoot(DimensionThresholds.MergeFrontFloorMinLengthMm)
+            || !VectorHelper.IsParallel(span.Direction, other.Direction)
+            || other.ShiftNormal.DotProduct(span.ShiftNormal) >= 0)
+        {
+            return null;
+        }
+
+        XYZ start = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin);
+        XYZ end = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMax);
+        double u1 = start.DotProduct(span.Direction);
+        double u2 = end.DotProduct(span.Direction);
+        double overlap = Math.Min(span.AlongMax, Math.Max(u1, u2)) - Math.Max(span.AlongMin, Math.Min(u1, u2));
+        double ahead = start.DotProduct(span.ShiftNormal) - span.PerpOffset;
+        // A gap within the tolerance of the floor keeps it: a moved axis stands at the floor only up to rounding and must not be flagged again when it is re-measured.
+        return ahead > SegmentMergePredicate.AlmostEqualTolerance
+            && ahead < UnitManager.MmToFoot(DimensionThresholds.MergeFrontFloorMm) - SegmentMergePredicate.AlmostEqualTolerance
+            && overlap > DimensionThresholds.MergeFrontFloorOverlapShare * (span.AlongMax - span.AlongMin)
+                ? ahead
+                : null;
+    }
+
+    // Folds one more line into the running nearest front floor gap (stage 11 walks an index, stage 12 an array; both reduce through this).
+    internal static double? NearerFrontFloorGap(double? nearest, RoomLineCornerJoin.AxisSpan span, DimLine other)
+        => FindFrontFloorGap(span, other) is double gap && gap < (nearest ?? double.MaxValue) ? gap : nearest;
+
+    // The axis moved back (against its shift normal) so that the line ahead at aheadFt stands exactly MergeFrontFloorMm away; same direction as the axis.
+    // PerpInFrame is its offset along the frame's own normal, the form MergeFrame.CreateSpanAtOffset and the wall checks take.
+    internal static (RoomLineCornerJoin.AxisSpan Axis, double PerpInFrame) ShiftBackFromFrontLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, double aheadFt)
+    {
+        double perp = axis.PerpOffset + aheadFt - UnitManager.MmToFoot(DimensionThresholds.MergeFrontFloorMm);
+        double perpInFrame = axis.ShiftNormal.DotProduct(pair.Frame.ShiftNormal) < 0 ? -perp : perp;
+        RoomLineCornerJoin.AxisSpan inFrame = pair.CreateSpanAtOffset(perpInFrame);
+        return (inFrame.ShiftNormal.DotProduct(axis.ShiftNormal) < 0 ? inFrame.Reversed : inFrame, perpInFrame);
+    }
+
+    // Another wall faces the pair closer than exactly MergeWallFloorMm to the moved axis. A wall a parent already stands within that distance of is left to the
+    // ordinary near-wall check (the moved axis may not go closer to it than the parent was): it is the pair's own wall, not a new obstacle.
+    internal static string? GetFrontShiftWallRejection(MergeFrame pair, RoomLineCornerJoin.AxisSpan moved, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        XYZ normal = pair.Frame.ShiftNormal;
+        bool ParentAlreadyNear(PlanWallAxes.Axis wall)
+        {
+            double wallPerp = wall.Start.DotProduct(normal);
+            return (PlanWallAxes.FacesLine(pair.Frame.Span, wall) && IsWithinFloor(pair.Frame.PerpOffset))
+                || (PlanWallAxes.FacesLine(pair.ItemSpan, wall) && IsWithinFloor(pair.ItemPerpOffset));
+
+            bool IsWithinFloor(double perp)
+                => UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(perp, wallPerp, wall.HalfWidth)) < DimensionThresholds.MergeWallFloorMm;
+        }
+
+        return FindNearbyParallelWall(moved, pair.Frame.Span, pair.ItemSpan, ParentAlreadyNear, walls, fixedClearanceMm: DimensionThresholds.MergeWallFloorMm) is PlanWallAxes.Axis other
+            ? "other-wall " + other.HostId
+            : null;
     }
 
     internal static bool PassesSharedMergeScore(double score, double minimum) => score > 1 && score >= minimum;
@@ -443,13 +502,19 @@ internal static class RoomMergePair
     private static string DescribeNearbyWallBlock(PlanWallAxes.ParallelWallBlock block)
         => "near-wall " + block.Wall.HostId + " " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(block.Gap)) + "<" + block.BoundMm;
 
+    // The wall the shift was made for: any wall on the same line (within 1 mm across the normal).
+    private static Func<PlanWallAxes.Axis, bool> SameWallLine(XYZ normal, double wallPerp)
+        => wall => UnitManager.FootToWholeMm(Math.Abs(wall.Start.DotProduct(normal) - wallPerp)) == 0;
+
+    // skip: walls the caller does not count (the wall the shift was made for, the pair's own wall). fixedClearanceMm replaces the side limit; minClearanceMm only raises it.
     private static PlanWallAxes.Axis? FindNearbyParallelWall(
         RoomLineCornerJoin.AxisSpan shifted,
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
-        double wallPerp,
+        Func<PlanWallAxes.Axis, bool>? skip,
         IReadOnlyList<PlanWallAxes.Axis> walls,
-        double minClearanceMm = 0)
+        double minClearanceMm = 0,
+        double? fixedClearanceMm = null)
     {
         foreach (PlanWallAxes.Axis wall in walls)
         {
@@ -459,13 +524,13 @@ internal static class RoomMergePair
             }
 
             double perp = wall.Start.DotProduct(shifted.ShiftNormal);
-            if (UnitManager.FootToWholeMm(Math.Abs(perp - wallPerp)) == 0)
+            if (skip?.Invoke(wall) == true)
             {
                 continue;
             }
 
             double faceGapMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(shifted.PerpOffset, perp, wall.HalfWidth));
-            double clearanceMm = Math.Max(minClearanceMm,
+            double clearanceMm = fixedClearanceMm ?? Math.Max(minClearanceMm,
                 DimensionThresholds.ResolveMergeAxisClearanceMm(shifted.ShiftNormal.X, shifted.ShiftNormal.Y, shifted.PerpOffset, perp));
             if (faceGapMm < clearanceMm && PlanWallAxes.FacesPair(frame, item, wall))
             {

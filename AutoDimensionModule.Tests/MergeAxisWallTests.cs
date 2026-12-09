@@ -396,6 +396,89 @@ public sealed class MergeAxisWallTests
         Assert.Equal(300, Math.Abs(Position(merged)));
     }
 
+    // The front floor protects only a line ahead that faces the opposite way, is at least 1500 mm long and overlaps the axis by more than half of its length.
+    [Theory]
+    [InlineData(2000, 0, -1, 250)]
+    [InlineData(2000, 400, -1, 250)]
+    [InlineData(1400, 0, -1, null)]
+    [InlineData(2000, 600, -1, null)]
+    [InlineData(2000, 450, -1, null)]
+    [InlineData(2000, 0, 1, null)]
+    public void FrontFloorGapProtectsOnlyLongOpposingLinesOverlappingMoreThanHalf(int length, int alongMm, int sign, int? expectedMm)
+    {
+        DimLine axis = Line(1, 0);
+        // The offset runs along the line's own normal: with sign -1 the line stands at y = +250, ahead of the axis; with sign 1 it faces the same way.
+        DimLine ahead = Line(9, 250 * sign, sign, length) with { AlongMin = Mm(alongMm), AlongMax = Mm(alongMm + length) };
+
+        double? gap = RoomMergePair.FindFrontFloorGap(axis.Span, ahead);
+
+        Assert.Equal(expectedMm, gap is double ft ? (int)UnitManager.FootToWholeMm(ft) : null);
+    }
+
+    // 299.999 mm is the floor up to rounding (an axis moved to the floor is re-measured on the next pass): it must not be flagged again.
+    [Theory]
+    [InlineData(-300)]
+    [InlineData(-299.999)]
+    public void FrontFloorGapIgnoresLineThatAlreadyKeepsTheFloor(double offsetMm)
+    {
+        DimLine ahead = Line(9, offsetMm, -1, 2000);
+
+        Assert.Null(RoomMergePair.FindFrontFloorGap(Line(1, 0).Span, ahead));
+    }
+
+    // The offset of a line pointing down (-Y) is measured along -Y; the moved axis keeps that direction and reports its offset along the frame's own normal (+Y).
+    [Fact]
+    public void ShiftBackFromFrontLineKeepsReversedDirectionAndReportsFramePerp()
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 100));
+        RoomLineCornerJoin.AxisSpan reversed = pair.CreateSpanAtOffset(Mm(50)).Reversed;
+
+        (RoomLineCornerJoin.AxisSpan axis, double perpInFrame) = RoomMergePair.ShiftBackFromFrontLine(pair, reversed, Mm(200));
+
+        Assert.True(axis.ShiftNormal.Y < 0);
+        Assert.Equal(150, UnitManager.FootToWholeMm(perpInFrame));
+        Assert.Equal(-150, UnitManager.FootToWholeMm(axis.PerpOffset));
+    }
+
+    // A wall a parent already stands within 300 mm of is the pair's own wall: the strict 300 mm test leaves it to the ordinary near-wall check.
+    // A wall that no parent is that close to is a new obstacle and blocks the moved axis closer than 300 mm to it.
+    [Theory]
+    [InlineData(100, 150, 120, null)]
+    [InlineData(400, 450, 280, "other-wall 100")]
+    public void FrontShiftWallRejectionSkipsOnlyTheWallAParentAlreadyStandsNear(int firstMm, int secondMm, int movedMm, string? expected)
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, firstMm), Line(2, secondMm));
+
+        Assert.Equal(expected, RoomMergePair.GetFrontShiftWallRejection(pair, pair.CreateSpanAtOffset(Mm(movedMm)), [Wall(0, 100)]));
+    }
+
+    // The moved axis (y = -50) stands 280 mm from a wall at y = -330 that the ordinary 250 mm near-wall limit allows: the 300 mm test refuses it.
+    [Fact]
+    public void StageElevenRefusesFrontShiftedAxisCloserThanFloorToAnotherWall()
+    {
+        using var scope = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 120, wallAhead: 250, wallBehind: 250);
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms(
+            [Line(1, 0), Line(2, 100), Line(9, -250, -1, 2000)],
+            Context(new DimensionReferenceCounter(), [Wall(-330, 100)]));
+
+        // Without the wall the parents merge at y = -50 (StageElevenMovesAxisBackToFrontFloorFromOpposingLineAhead); with it that axis is refused.
+        Assert.DoesNotContain(result, line => Position(line) == -50);
+    }
+
+    // A line 250 mm ahead of every candidate axis (0, 50, 100 for the parents at 0 and 100 mm): the axis moves back to 300 mm from it, y = -50.
+    [Fact]
+    public void StageElevenMovesAxisBackToFrontFloorFromOpposingLineAhead()
+    {
+        // The perpendicular merge limit (120 mm) lets the two parents merge but keeps the opposing line, 150 mm and farther from them, out of the merge.
+        using var scope = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 120);
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms(
+            [Line(1, 0), Line(2, 100), Line(9, -250, -1, 2000)],
+            Context(new DimensionReferenceCounter()));
+
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, line => line.TraceId != 9 && Position(line) == -50);
+    }
+
     [Fact]
     public void FloorIsCappedWhenBothSideLimitsAreBelowIt()
     {

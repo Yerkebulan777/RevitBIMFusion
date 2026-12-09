@@ -389,19 +389,31 @@ internal static class RoomLineMerger
         CachedPair cached = candidate.Cached;
         MergeFrame pair = cached.Pair;
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(spec.PerpInFrame);
-        int normalSign = spec.FixedNormal is XYZ intended && frameAxis.ShiftNormal.DotProduct(intended) < 0 ? -1 : 1;
-        if ((RoomMergePair.GetAxisRejectionReason(pair, frameAxis, state.Context.GapWalls, state.Context.Own, normalSign)
-                ?? RoomMergePair.GetColumnRejectionReason(pair, frameAxis, state.Context.ColumnCenters, normalSign)) is string axisMiss)
-        {
-            StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), axisMiss) : null;
-            return new(null, null, why);
-        }
-
         DimLine left = state.Lines[candidate.Head];
         DimLine right = state.Lines[candidate.Partner];
         RoomLineCornerJoin.AxisSpan chosenAxis = spec.FixedNormal is XYZ normal
             ? (frameAxis.ShiftNormal.DotProduct(normal) < 0 ? frameAxis.Reversed : frameAxis)
             : ChoosePlanMergeAxis(pair, spec.PerpInFrame, left, right, state.Context, left.HasOpposingShift(right) ? OtherLines(state, candidate) : null);
+
+        // The front floor (same as SharedFaceMerger.ChooseAxis): an axis closer than MergeFrontFloorMm to an opposing line ahead moves back to the floor,
+        // and the checks below judge the moved axis only.
+        bool frontShifted = false;
+        if (FindFrontFloorGap(state, candidate, chosenAxis) is double aheadFt)
+        {
+            (chosenAxis, double movedPerp) = RoomMergePair.ShiftBackFromFrontLine(pair, chosenAxis, aheadFt);
+            spec = spec with { PerpInFrame = movedPerp };
+            frameAxis = pair.CreateSpanAtOffset(movedPerp);
+            frontShifted = true;
+        }
+
+        int normalSign = spec.FixedNormal is XYZ intended && frameAxis.ShiftNormal.DotProduct(intended) < 0 ? -1 : 1;
+        if ((RoomMergePair.GetAxisRejectionReason(pair, frameAxis, state.Context.GapWalls, state.Context.Own, normalSign)
+                ?? RoomMergePair.GetColumnRejectionReason(pair, frameAxis, state.Context.ColumnCenters, normalSign)
+                ?? (frontShifted ? RoomMergePair.GetFrontShiftWallRejection(pair, frameAxis, state.Context.GapWalls) : null)) is string axisMiss)
+        {
+            StayReason? why = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), axisMiss) : null;
+            return new(null, null, why);
+        }
 
         DimLine built = WithPerimeterWallAxes(BuildMergedLine(pair, chosenAxis), state.Context.GapWalls);
         if (!state.Counts.Exhaustive)
@@ -598,6 +610,21 @@ internal static class RoomLineMerger
         });
 
         return new(nearest, nearestTrace);
+    }
+
+    // The nearest line that the front floor protects and that stands closer than MergeFrontFloorMm ahead of the axis (see RoomMergePair.FindFrontFloorGap).
+    private static double? FindFrontFloorGap(MergePassState state, MergeCandidate candidate, RoomLineCornerJoin.AxisSpan span)
+    {
+        double? nearest = null;
+        state.Index.Visit(RoomLineCornerJoin.CreatePaddedBounds(span, UnitManager.MmToFoot(DimensionThresholds.MergeFrontFloorMm)), k =>
+        {
+            if (k != candidate.Head && k != candidate.Partner)
+            {
+                nearest = RoomMergePair.NearerFrontFloorGap(nearest, span, state.Lines[k]);
+            }
+        });
+
+        return nearest;
     }
 
     private static void CollectNeighbours(MergePassState state, XyBox crossingBounds, int head, int partner)

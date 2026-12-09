@@ -228,10 +228,20 @@ internal static class SharedFaceMerger
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
         {
             RoomLineCornerJoin.AxisSpan axis = RoomMergePair.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring, sideNeighbours);
+            // The same front floor as stage 11 (EvaluateAxis): an axis closer than MergeFrontFloorMm to an opposing line ahead moves back to the floor.
+            double frameOffset = offset;
+            bool frontShifted = false;
+            if (FindFrontFloorGap(axis, neighbours) is double aheadFt)
+            {
+                (axis, frameOffset) = RoomMergePair.ShiftBackFromFrontLine(frame, axis, aheadFt);
+                frontShifted = true;
+            }
+
             // The same near-wall check as stage 11 (EvaluateAxis): the side of the shift decides which wall threshold is ahead.
-            RoomLineCornerJoin.AxisSpan frameAxis = frame.CreateSpanAtOffset(offset);
+            RoomLineCornerJoin.AxisSpan frameAxis = frame.CreateSpanAtOffset(frameOffset);
             int normalSign = frameAxis.ShiftNormal.DotProduct(axis.ShiftNormal) < 0 ? -1 : 1;
-            if (RoomMergePair.GetAxisRejectionReason(frame, frameAxis, context.Scoring.GapWalls, context.Scoring.Own, normalSign) is { } axisMiss)
+            if ((RoomMergePair.GetAxisRejectionReason(frame, frameAxis, context.Scoring.GapWalls, context.Scoring.Own, normalSign)
+                    ?? (frontShifted ? RoomMergePair.GetFrontShiftWallRejection(frame, frameAxis, context.Scoring.GapWalls) : null)) is { } axisMiss)
             {
                 Reject(axisMiss);
                 continue;
@@ -280,6 +290,17 @@ internal static class SharedFaceMerger
         }
 
         return best;
+    }
+
+    private static double? FindFrontFloorGap(RoomLineCornerJoin.AxisSpan span, DimLine[] lines)
+    {
+        double? nearest = null;
+        foreach (DimLine line in lines)
+        {
+            nearest = RoomMergePair.NearerFrontFloorGap(nearest, span, line);
+        }
+
+        return nearest;
     }
 
     private static bool AddsDuplicateSegments(MergeCache cache, ChainFact first, ChainFact second, ChainFact joined, DimLine[] neighbours)

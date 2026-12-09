@@ -73,6 +73,12 @@ internal static class DimensionThresholds
     public const int MergeFrontLineClearanceMm = 1500;
     public const int MergeFrontLineMinLengthMm = 500;
 
+    // A merged axis is never closer than MergeFrontFloorMm to a dimension line ahead that faces the opposite way, is at least MergeFrontFloorMinLengthMm long
+    // and overlaps the axis along more than MergeFrontFloorOverlapShare of its length: such an axis moves back to the floor (stages 11 and 12). Fixed policy.
+    public const double MergeFrontFloorMm = 300.0;
+    public const double MergeFrontFloorMinLengthMm = 1500.0;
+    public const double MergeFrontFloorOverlapShare = 0.5;
+
     // Stage 07 extra shift: only short light-weight lines in a big room with a large gap; capped and snapped to 50 mm.
     // Length bounds are fixed policy, not settings: strictly inside (RoomOffsetExtraLineMinMm, max by weight).
     private const double RoomOffsetExtraLineMinMm = 500.0;
