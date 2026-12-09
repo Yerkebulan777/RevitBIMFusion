@@ -63,19 +63,34 @@ internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>>
         onCompleted(tests);
     }
 
+    private readonly record struct LinkedModel(Document Document, string Name, string Path, string? Central, string? TypeName);
+
     // Insulation lives in the model of its service, usually a link: only loaded models can tell which rows belong together.
     private static void MergeLayers(Document document, IReadOnlyList<ClashTest> tests,
         (string ModelName, string ModelPath, string? CentralPath) project)
     {
-        var models = new List<(Document Document, string Name, string Path, string? Central)>
+        var linkedModels = new List<LinkedModel>();
+        var indexByDocument = new Dictionary<Document, int>();
+        foreach ((RevitLinkInstance instance, Document linkDocument) in LinkHelper.EnumerateLoadedLinks(document))
         {
-            (document, project.ModelName, project.ModelPath, project.CentralPath),
-        };
-        models.AddRange(LinkHelper.EnumerateLoadedLinks(document)
-            .Select(link => link.LinkedDocument)
-            .Distinct()
-            .Select(linked => (linked, ClashReportReader.GetExportModelName(linked.Title) ?? linked.Title,
-                linked.PathName, FilePathHelper.TryGetCentralModelPath(linked, _logger))));
+            string? typeName = ClashFocusHandler.TryGetLinkTypeName(document, instance);
+            if (indexByDocument.TryGetValue(linkDocument, out int existingIndex))
+            {
+                if (string.IsNullOrWhiteSpace(linkedModels[existingIndex].TypeName) && !string.IsNullOrWhiteSpace(typeName))
+                {
+                    linkedModels[existingIndex] = linkedModels[existingIndex] with { TypeName = typeName };
+                }
+                continue;
+            }
+
+            indexByDocument.Add(linkDocument, linkedModels.Count);
+            linkedModels.Add(new LinkedModel(
+                linkDocument,
+                ClashReportReader.GetExportModelName(linkDocument.Title) ?? linkDocument.Title,
+                linkDocument.PathName,
+                FilePathHelper.TryGetCentralModelPath(linkDocument, _logger),
+                typeName));
+        }
 
         foreach (ClashTest test in tests)
         {
@@ -91,14 +106,48 @@ internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>>
                 return null;
             }
 
-            Element? element = models
-                .Where(model => item.MatchesProject(model.Name, model.Path, model.Central))
-                .Select(model => id.ToElementOrDefault(model.Document))
-                .FirstOrDefault(found => found is not null);
+            Element? element = item.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath)
+                ? id.ToElementOrDefault(document)
+                : FindInLinkedModels(id, item, linkedModels);
+
             return element is InsulationLiningBase layer
                 ? (ElementIdHelper.GetRaw(layer.HostElementId), layer is DuctLining ? ClashLayer.Lining : ClashLayer.Insulation)
                 : null;
         }
+    }
+
+    private static Element? FindInLinkedModels(ElementId id, ClashElement item, IReadOnlyList<LinkedModel> linkedModels)
+    {
+        bool anyExact = false;
+        foreach (LinkedModel model in linkedModels)
+        {
+            if (!item.MatchesProject(model.Name, model.Path, model.Central))
+            {
+                continue;
+            }
+
+            anyExact = true;
+            if (id.ToElementOrDefault(model.Document) is { } found)
+            {
+                return found;
+            }
+        }
+
+        if (anyExact)
+        {
+            return null;
+        }
+
+        foreach (LinkedModel model in linkedModels)
+        {
+            if (item.MatchesLink(model.Name, model.Path, model.Central, model.TypeName)
+                && id.ToElementOrDefault(model.Document) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static ClashListPlacement? ReadPlacement(Document document, long rawId, bool? bySystem)

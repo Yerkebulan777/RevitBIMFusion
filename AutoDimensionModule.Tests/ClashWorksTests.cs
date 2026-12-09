@@ -809,6 +809,23 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void MatchesLinkPrefersPathAndFallsBackToModelOrTypeName()
+    {
+        var withRevitPath = new ClashElement(10, "AR", @"B:\01_PROJECT\AR\AR.rvt");
+        var byNameOnly = new ClashElement(11, "AR");
+        var unrecognized = new ClashElement(12, "AR", HasUnrecognizedPath: true);
+
+        Assert.True(withRevitPath.MatchesLink("AR", @"B:\01_PROJECT\AR\AR.rvt", null));
+        Assert.True(withRevitPath.MatchesLink("AR", @"\\192.168.0.44\Share\01_PROJECT\AR\AR.rvt", null));
+        Assert.True(withRevitPath.MatchesLink("OtherTitle", @"C:\temp\Other.rvt", @"\\server\AR.rvt"));
+        Assert.True(withRevitPath.MatchesLink("OtherTitle", @"C:\temp\Other.rvt", null, typeName: "AR.rvt"));
+        Assert.True(byNameOnly.MatchesLink("OtherTitle", @"C:\temp\Other.rvt", null, typeName: "AR.rvt"));
+        Assert.False(withRevitPath.MatchesLink("KR", @"C:\Proj\KR.rvt", null, typeName: "KR.rvt"));
+        Assert.False(unrecognized.MatchesLink("AR", @"B:\01_PROJECT\AR\AR.rvt", null, typeName: "AR.rvt"));
+        Assert.False(new ClashElement(13, null).MatchesLink("AR", @"C:\Proj\AR.rvt", null, typeName: "AR.rvt"));
+    }
+
+    [Fact]
     public void NotifiesOnlyWhenIsLinkMissingChanges()
     {
         var issue = new ClashIssue("Clash", "", ClashStatus.New, "", null, null, null);

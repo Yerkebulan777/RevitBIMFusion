@@ -1,3 +1,4 @@
+using RevitUtils.Helpers;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
 
@@ -25,6 +26,39 @@ internal sealed record ClashElement(long Id, string? SourceModel, string? RevitP
             || string.Equals(SourceModel, modelName, StringComparison.OrdinalIgnoreCase)
             || string.Equals(SourceModel, centralName, StringComparison.OrdinalIgnoreCase);
 
+    }
+
+    public bool MatchesLink(string modelName, string modelPath, string? centralPath, string? typeName = null)
+    {
+        if (HasUnrecognizedPath || (SourceModel is null && RevitPath is null))
+        {
+            return false;
+        }
+        if (MatchesProject(modelName, modelPath, centralPath))
+        {
+            return true;
+        }
+
+        string? expectedName = SourceModel ?? (RevitPath is null ? null : ClashReportReader.GetExportModelName(RevitPath));
+        if (string.IsNullOrWhiteSpace(expectedName))
+        {
+            return false;
+        }
+
+        string expectedStem = LinkFileRules.GetModelName(expectedName!);
+        if (expectedStem.Length == 0)
+        {
+            return false;
+        }
+
+        return SameModelName(expectedStem, modelName)
+            || SameModelName(expectedStem, modelPath)
+            || SameModelName(expectedStem, centralPath)
+            || SameModelName(expectedStem, typeName);
+
+        static bool SameModelName(string expectedStem, string? candidate) =>
+            !string.IsNullOrWhiteSpace(candidate)
+            && string.Equals(expectedStem, LinkFileRules.GetModelName(candidate!), StringComparison.OrdinalIgnoreCase);
     }
 }
 

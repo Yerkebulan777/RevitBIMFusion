@@ -30,11 +30,93 @@ public sealed class LinkFileRulesTests
     }
 
     [Fact]
-    public void SameNameUnderAnotherPathIsAMismatchAndNeverLoaded()
+    public void SameNameUnderAnotherPathReusesLoadedOrManageLinksEntry()
     {
-        LinkEntry[] links = [Link(@"\\server\proj\AR.rvt", loaded: false)];
+        LinkEntry[] loaded = [Link(@"\\server\proj\AR.rvt", loaded: true)];
+        Assert.Equal((Decision.Loaded, 0), Decide(loaded, ReportPath, "AR", _ => throw new InvalidOperationException("fileExists should not run for loaded link")));
 
-        Assert.Equal((Decision.PathMismatch, 0), Decide(links, ReportPath, "AR", Exists));
+        LinkEntry[] unloaded = [Link(@"\\server\proj\AR.rvt", loaded: false)];
+        Assert.Equal((Decision.NeedsLoad, 0), Decide(unloaded, ReportPath, "AR", Exists));
+        Assert.Equal((Decision.FileNotFound, 0), Decide(unloaded, ReportPath, "AR", Missing));
+    }
+
+    [Fact]
+    public void LoadedLinkByNameWinsOverUnloadedExactPathDuplicate()
+    {
+        LinkEntry[] links =
+        [
+            Link(ReportPath, loaded: false),
+            Link(@"\\server\proj\AR.rvt", loaded: true),
+        ];
+
+        Assert.Equal((Decision.Loaded, 1), Decide(links, ReportPath, "AR", Missing));
+    }
+
+    [Fact]
+    public void NestedLinksAreReusedAndTopLevelLinksTakePrecedence()
+    {
+        LinkEntry nestedLoaded = new(null, "AR", true) { TypeName = "AR.rvt", IsNested = true };
+        LinkEntry topLoaded = Link(@"C:\b\AR.rvt", loaded: true);
+        Assert.Equal((Decision.Loaded, 0), Decide([nestedLoaded], ReportPath, "AR", Missing));
+        Assert.Equal((Decision.Loaded, 1), Decide([nestedLoaded, topLoaded], ReportPath, "AR", Missing));
+
+        LinkEntry nestedUnloaded = new(null, "AR", false) { TypeName = "AR.rvt", IsNested = true };
+        LinkEntry topUnloaded = Link(@"C:\b\AR.rvt", loaded: false);
+        Assert.Equal((Decision.NeedsLoad, 0), Decide([nestedUnloaded], null, "AR", Missing));
+        Assert.Equal((Decision.NeedsLoad, 1), Decide([nestedUnloaded, topUnloaded], null, "AR", Exists));
+    }
+
+    [Fact]
+    public void MatchesLinksByTypeNameDocumentPathAndCentralPath()
+    {
+        LinkEntry cloudNamed = new("BIM 360://guid-123/model.rvt", "model.rvt", true) { TypeName = "AR.rvt" };
+        Assert.Equal((Decision.Loaded, 0), Decide([cloudNamed], null, "AR", Missing));
+
+        LinkEntry byCentral = new(null, "LocalCopy", false) { CentralPath = @"\\server\proj\AR.rvt", DocumentPath = @"C:\local\AR_user.rvt" };
+        Assert.Equal((Decision.NeedsLoad, 0), Decide([byCentral], @"\\server\proj\AR.rvt", "AR", Missing));
+    }
+
+    [Fact]
+    public void HasMatchingLinkDetectsAnyExistingLinkRegardlessOfLoadOrNestingState()
+    {
+        LinkEntry[] links =
+        [
+            new(@"\\server\proj\AR.rvt", "AR", false) { TypeName = "AR_Link.rvt", IsNested = true },
+            new("BIM 360://guid/file.rvt", "file", true) { CentralPath = @"\\server\proj\KR.rvt" },
+        ];
+
+        Assert.True(HasMatchingLink(links, @"Z:\other\AR.rvt"));
+        Assert.True(HasMatchingLink(links, null, "AR_Link"));
+        Assert.True(HasMatchingLink(links, @"\\server\proj\KR.rvt"));
+        Assert.True(HasMatchingLink(links, null, "KR"));
+        Assert.False(HasMatchingLink(links, @"Z:\proj\OV.rvt", "OV"));
+        Assert.False(HasMatchingLink(links, " ", null));
+    }
+
+    [Fact]
+    public void UnloadableEntryFallsBackToLoadableNameOrNestedManageLinksEntry()
+    {
+        LinkEntry[] brokenPathWithValidName =
+        [
+            Link(ReportPath, loaded: false),
+            Link(@"\\server\proj\AR.rvt", loaded: false),
+        ];
+        Assert.Equal((Decision.NeedsLoad, 1), Decide(brokenPathWithValidName, ReportPath, "AR", path => !SamePath(path, ReportPath)));
+
+        LinkEntry[] brokenTopWithNested =
+        [
+            Link(@"C:\missing\AR.rvt", loaded: false),
+            new(null, "AR", false) { TypeName = "AR.rvt", IsNested = true },
+        ];
+        Assert.Equal((Decision.NeedsLoad, 1), Decide(brokenTopWithNested, ReportPath, "AR", Missing));
+    }
+
+    [Fact]
+    public void EmptyModelStemsNeverMatchEachOther()
+    {
+        LinkEntry[] links = [Link(@"C:\dir\", loaded: true), Link(".rvt", loaded: false)];
+        Assert.Equal((Decision.NotInProject, -1), Decide(links, @"Z:\other\.rvt", ".rvt", Exists));
+        Assert.False(HasMatchingLink(links, @"C:\other\", ".rvt"));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using CommonUtils.FileSystem;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using System.IO;
 
 namespace RevitUtils.Helpers;
@@ -29,49 +30,100 @@ public static class LinkHelper
     }
 
     /// <summary>
-    /// Checks the link a report names by path or model name against Manage Links and the disk,
-    /// and loads it when it is listed but unloaded and its file exists. Must run outside a transaction.
+    /// Checks the link a report names by path or model name against Manage Links (including nested and loaded links)
+    /// and the disk, and loads it when it is listed but unloaded and its file exists. Must run outside a transaction.
     /// </summary>
     public static LinkFileCheck EnsureLinkLoaded(Document document, string? reportPath, string? reportName, ILogger? logger = null, string? context = null)
     {
-        var linkTypes = new List<RevitLinkType>();
-        var entries = new List<LinkEntry>();
-        using (FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkType>())
-        {
-            // Nested links load only with their parent and never show as top-level link documents.
-            foreach (RevitLinkType linkType in collector.Cast<RevitLinkType>().Where(type => type.IsValidObject && !type.IsNestedLink))
-            {
-                string? path = TryGetExternalFileReference(linkType, out ExternalFileReference? reference) && reference is not null
-                    ? TryReadPath(reference)
-                    : null;
-                linkTypes.Add(linkType);
-                entries.Add(new LinkEntry(path, path ?? linkType.Name, RevitLinkType.IsLoaded(document, linkType.Id)));
-            }
-        }
+        List<(RevitLinkType? LinkType, LinkEntry Entry)> manageLinks = CollectManageLinks(document, logger);
+        List<LinkEntry> entries = manageLinks.Select(item => item.Entry).ToList();
 
         // shortcut: File.Exists on a dead network share can block for seconds; it runs only for links not found loaded.
         (LinkFileRules.Decision decision, int index) = LinkFileRules.Decide(entries, reportPath, reportName, File.Exists);
         string? linkPath = index >= 0 ? entries[index].Path : null;
-        LinkFileStatus status = decision switch
+        long elapsedMs = 0;
+        LinkFileStatus status;
+        if (decision == LinkFileRules.Decision.NeedsLoad)
         {
-            LinkFileRules.Decision.Loaded => LinkFileStatus.Loaded,
-            LinkFileRules.Decision.NeedsLoad => TryLoad(linkTypes[index], linkPath, logger),
-            LinkFileRules.Decision.PathMismatch => LinkFileStatus.PathMismatch,
-            LinkFileRules.Decision.NotInProject => LinkFileStatus.NotInProject,
-            LinkFileRules.Decision.FileNotFound => LinkFileStatus.FileNotFound,
-            _ => LinkFileStatus.Unidentified,
-        };
-        logger?.LogInformation("Link check {Context}: report {ReportPath} / {ReportName} -> {Status} ({LinkPath})",
-            context ?? "-", reportPath ?? "-", reportName ?? "-", status, linkPath ?? "-");
+            var stopwatch = Stopwatch.StartNew();
+            status = TryLoadLink(document, manageLinks[index].LinkType, linkPath, logger);
+            elapsedMs = stopwatch.ElapsedMilliseconds;
+        }
+        else
+        {
+            status = decision switch
+            {
+                LinkFileRules.Decision.Loaded => LinkFileStatus.Loaded,
+                LinkFileRules.Decision.PathMismatch => LinkFileStatus.PathMismatch,
+                LinkFileRules.Decision.NotInProject => LinkFileStatus.NotInProject,
+                LinkFileRules.Decision.FileNotFound => LinkFileStatus.FileNotFound,
+                _ => LinkFileStatus.Unidentified,
+            };
+        }
+
+        LogLinkCheck(logger, context, reportPath, reportName, entries, index, linkPath, status, elapsedMs);
         return new LinkFileCheck(status, linkPath);
     }
 
+    private static void LogLinkCheck(ILogger? logger, string? context, string? reportPath, string? reportName, IReadOnlyList<LinkEntry> entries, int index, string? linkPath, LinkFileStatus status, long elapsedMs)
+    {
+        if (logger is null)
+        {
+            return;
+        }
+
+        string ctx = context ?? "-";
+        string target = !string.IsNullOrWhiteSpace(reportPath) ? reportPath! : (!string.IsNullOrWhiteSpace(reportName) ? reportName! : "-");
+        if (index >= 0)
+        {
+            string matched = FormatEntry(entries[index]);
+            if (status == LinkFileStatus.Loaded)
+            {
+                logger.LogInformation("Link check [{Context}] {Target} -> Loaded (match={Match}, path={Path})",
+                    ctx, target, matched, linkPath ?? "-");
+            }
+            else if (status == LinkFileStatus.LoadedNow)
+            {
+                logger.LogInformation("Link check [{Context}] {Target} -> LoadedNow in {ElapsedMs}ms (match={Match}, path={Path})",
+                    ctx, target, elapsedMs, matched, linkPath ?? "-");
+            }
+            else
+            {
+                logger.LogWarning("Link check [{Context}] {Target} -> {Status} (match={Match}, path={Path})",
+                    ctx, target, status, matched, linkPath ?? "-");
+            }
+            return;
+        }
+
+        string existing = entries.Count == 0 ? "none" : string.Join(", ", entries.Select(FormatEntry));
+        if (status == LinkFileStatus.NotInProject)
+        {
+            logger.LogInformation("Link check [{Context}] {Target} -> NotInProject (manageLinks={Count}: {ManageLinks})",
+                ctx, target, entries.Count, existing);
+        }
+        else
+        {
+            logger.LogWarning("Link check [{Context}] {Target} -> {Status} (manageLinks={Count}: {ManageLinks})",
+                ctx, target, status, entries.Count, existing);
+        }
+    }
+
+    private static string FormatEntry(LinkEntry entry) =>
+        $"{entry.TypeName ?? entry.Name}[{(entry.IsLoaded ? 'L' : 'U')}{(entry.IsNested ? ",N" : "")}]";
+
     /// <summary>
     /// Adds an RVT link at shared coordinates and validates its loaded document before committing.
+    /// Rejects adding if a matching link already exists in Manage Links.
     /// Call outside a transaction. Validation must throw to reject the link and roll back the transaction.
     /// </summary>
     public static bool AddLink(Document document, string path, string transactionName, Action<Document> validate)
     {
+        List<LinkEntry> existing = CollectManageLinks(document, logger: null).Select(item => item.Entry).ToList();
+        if (LinkFileRules.HasMatchingLink(existing, path))
+        {
+            throw new InvalidOperationException($"Revit link '{LinkFileRules.GetModelName(path)}' already exists in Manage Links.");
+        }
+
         return TransactionHelper.CreateTransaction(document, transactionName, () =>
         {
             using ModelPath modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(path);
@@ -90,6 +142,129 @@ public static class LinkHelper
 
             validate(linkedDocument);
         }, rollbackOnError: true);
+    }
+
+    private static List<(RevitLinkType? LinkType, LinkEntry Entry)> CollectManageLinks(Document document, ILogger? logger)
+    {
+        var loadedDocsByTypeId = new Dictionary<ElementId, Document>();
+        foreach ((RevitLinkInstance instance, Document linkDocument) in EnumerateLoadedLinks(document))
+        {
+            ElementId typeId = instance.GetTypeId();
+            if (typeId != ElementId.InvalidElementId && !loadedDocsByTypeId.ContainsKey(typeId))
+            {
+                loadedDocsByTypeId.Add(typeId, linkDocument);
+            }
+        }
+
+        var result = new List<(RevitLinkType? LinkType, LinkEntry Entry)>();
+        var visitedTypeIds = new HashSet<ElementId>();
+        using (FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkType>())
+        {
+            foreach (RevitLinkType linkType in collector.Cast<RevitLinkType>().Where(type => type.IsValidObject))
+            {
+                _ = visitedTypeIds.Add(linkType.Id);
+                string? externalPath = TryReadLinkPath(linkType);
+                bool hasLoadedDoc = loadedDocsByTypeId.TryGetValue(linkType.Id, out Document? loadedDoc);
+                bool isLoaded = hasLoadedDoc || RevitLinkType.IsLoaded(document, linkType.Id);
+                string? docPath = hasLoadedDoc && !string.IsNullOrWhiteSpace(loadedDoc!.PathName) ? loadedDoc.PathName : null;
+                string? path = externalPath ?? docPath;
+                string? centralPath = hasLoadedDoc ? FilePathHelper.TryGetCentralModelPath(loadedDoc!, logger) : null;
+                string name = hasLoadedDoc && !string.IsNullOrWhiteSpace(loadedDoc!.Title)
+                    ? loadedDoc.Title
+                    : (path ?? linkType.Name);
+
+                result.Add((linkType, new LinkEntry(path, name, isLoaded)
+                {
+                    TypeName = linkType.Name,
+                    DocumentPath = docPath,
+                    CentralPath = centralPath,
+                    IsNested = linkType.IsNestedLink,
+                }));
+            }
+        }
+
+        foreach (KeyValuePair<ElementId, Document> pair in loadedDocsByTypeId)
+        {
+            if (visitedTypeIds.Contains(pair.Key))
+            {
+                continue;
+            }
+
+            Document loadedDoc = pair.Value;
+            string? docPath = !string.IsNullOrWhiteSpace(loadedDoc.PathName) ? loadedDoc.PathName : null;
+            string? centralPath = FilePathHelper.TryGetCentralModelPath(loadedDoc, logger);
+            string name = !string.IsNullOrWhiteSpace(loadedDoc.Title) ? loadedDoc.Title : (docPath ?? Unknown);
+            result.Add((null, new LinkEntry(docPath, name, true)
+            {
+                DocumentPath = docPath,
+                CentralPath = centralPath,
+                IsNested = true,
+            }));
+        }
+
+        return result;
+    }
+
+    private static string? TryReadLinkPath(RevitLinkType linkType)
+    {
+        if (!linkType.IsValidObject)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!linkType.IsExternalFileReference()
+                || !TryGetExternalFileReference(linkType, out ExternalFileReference? reference)
+                || reference is null)
+            {
+                return null;
+            }
+
+            using (reference)
+            {
+                return TryReadPath(reference);
+            }
+        }
+        catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static LinkFileStatus TryLoadLink(Document document, RevitLinkType? linkType, string? path, ILogger? logger)
+    {
+        if (linkType is null || !linkType.IsValidObject)
+        {
+            return LinkFileStatus.LoadFailed;
+        }
+
+        if (!linkType.IsNestedLink)
+        {
+            return TryLoad(linkType, path, logger);
+        }
+
+        ElementId linkTypeId = linkType.Id;
+        ElementId rootId = linkType.GetRootId();
+        if (rootId == ElementId.InvalidElementId || document.GetElement(rootId) is not RevitLinkType rootType || !rootType.IsValidObject)
+        {
+            logger?.LogWarning("Nested link {LinkName} has no valid root link to load", SafeLinkName(linkType));
+            return LinkFileStatus.LoadFailed;
+        }
+
+        if (RevitLinkType.IsLoaded(document, rootId))
+        {
+            logger?.LogWarning("Nested link {LinkName} is unloaded while parent link {RootName} is already loaded",
+                SafeLinkName(linkType), SafeLinkName(rootType));
+            return LinkFileStatus.LoadFailed;
+        }
+
+        logger?.LogInformation("Loading parent link {RootName} for nested link {LinkName}",
+            SafeLinkName(rootType), SafeLinkName(linkType));
+        _ = TryLoad(rootType, TryReadLinkPath(rootType), logger);
+        return document.GetElement(linkTypeId) is RevitLinkType { IsValidObject: true } && RevitLinkType.IsLoaded(document, linkTypeId)
+            ? LinkFileStatus.LoadedNow
+            : LinkFileStatus.LoadFailed;
     }
 
     private static LinkFileStatus TryLoad(RevitLinkType linkType, string? path, ILogger? logger)

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using RevitUtils.Helpers;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -777,14 +778,40 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         UpdateProgress();
         IReadOnlyList<ClashTest> report = _reportTests;
         Dictionary<ClashElement, string[]>? files = null;
+        string[] activeAnchors = anchorPaths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Cast<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        _logger.LogInformation("Link search start: targets=[{Targets}], anchors=[{Anchors}]",
+            string.Join(", ", missing.Select(item => item.RevitPath ?? item.SourceModel)),
+            string.Join("; ", activeAnchors));
+
         try
         {
-            files = await Task.Run(() => missing.ToDictionary(item => item, item => LinkFileSearch.Find(item.RevitPath, item.SourceModel, anchorPaths)))
-                .ConfigureAwait(false);
-            foreach (KeyValuePair<ClashElement, string[]> pair in files)
+            var results = await Task.Run(() => missing.Select(item =>
             {
-                _logger.LogInformation("Link search for {Source} found {Count} file(s): {Files}",
-                    pair.Key.RevitPath ?? pair.Key.SourceModel, pair.Value.Length, string.Join("; ", pair.Value));
+                var stopwatch = Stopwatch.StartNew();
+                string[] matches = LinkFileSearch.Find(item.RevitPath, item.SourceModel, activeAnchors);
+                return (Item: item, Matches: matches, ElapsedMs: stopwatch.ElapsedMilliseconds);
+            }).ToArray()).ConfigureAwait(false);
+
+            files = new Dictionary<ClashElement, string[]>(results.Length);
+            foreach (var result in results)
+            {
+                files[result.Item] = result.Matches;
+                string source = result.Item.RevitPath ?? result.Item.SourceModel ?? "-";
+                string foundList = result.Matches.Length == 0 ? "-" : string.Join("; ", result.Matches);
+                if (result.Matches.Length == 1)
+                {
+                    _logger.LogInformation("Link search {Source}: 1 match in {ElapsedMs}ms -> {Files}",
+                        source, result.ElapsedMs, foundList);
+                }
+                else
+                {
+                    _logger.LogWarning("Link search {Source}: {Count} match(es) in {ElapsedMs}ms -> {Files}",
+                        source, result.Matches.Length, result.ElapsedMs, foundList);
+                }
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -802,11 +829,13 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
             _linkSearch = null;
             if (!ReferenceEquals(_reportTests, report))
             {
+                _logger.LogInformation("Link search discarded: report changed");
                 return;
             }
             string retry = request is ClashFocusRequest ? "повторите переход к коллизии" : "загрузите отчёт снова";
             if (_activeDocument is null || !request.Document.Equals(_activeDocument))
             {
+                _logger.LogInformation("Link search discarded: active document changed");
                 SetStatus($"Откройте модель, для которой загружен этот отчёт, и {retry}.");
                 return;
             }

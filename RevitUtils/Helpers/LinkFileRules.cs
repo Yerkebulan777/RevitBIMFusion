@@ -22,11 +22,18 @@ public enum LinkFileStatus
 public readonly record struct LinkFileCheck(LinkFileStatus Status, string? LinkPath);
 
 /// <summary>A link from Manage Links. Path is null when Revit cannot tell where the file is.</summary>
-public readonly record struct LinkEntry(string? Path, string Name, bool IsLoaded);
+public readonly record struct LinkEntry(string? Path, string Name, bool IsLoaded)
+{
+    public string? TypeName { get; init; }
+    public string? DocumentPath { get; init; }
+    public string? CentralPath { get; init; }
+    public bool IsNested { get; init; }
+}
 
 /// <summary>
 /// Decides what a link named by an external report (Navisworks) needs. Kept free of the Revit API so it can be tested.
-/// A report path must match exactly: two models with the same file name in different folders are different links.
+/// Already-loaded links (including nested) and existing Manage Links entries matching by path or model name take priority
+/// over disk additions, preventing duplicate links in the project.
 /// </summary>
 public static class LinkFileRules
 {
@@ -35,47 +42,132 @@ public static class LinkFileRules
 
     public static (Decision Decision, int Index) Decide(IReadOnlyList<LinkEntry> links, string? reportPath, string? reportName, Func<string, bool> fileExists)
     {
-        if (!string.IsNullOrWhiteSpace(reportPath))
+        string? targetPath = string.IsNullOrWhiteSpace(reportPath) ? null : reportPath;
+        string? pathModelName = targetPath is not null ? GetModelName(targetPath) : null;
+        string? targetName = !string.IsNullOrWhiteSpace(reportName) ? GetModelName(reportName!) : pathModelName;
+
+        if (targetPath is null && targetName is null)
         {
-            int exact = IndexOf(links, link => link.Path is not null && SamePath(link.Path, reportPath!));
-            if (exact >= 0)
-            {
-                return links[exact].IsLoaded ? (Decision.Loaded, exact)
-                    : fileExists(reportPath!) ? (Decision.NeedsLoad, exact)
-                    : (Decision.FileNotFound, exact);
-            }
-
-            string name = GetModelName(reportPath!);
-            int sameName = IndexOf(links, link => SameName(link.Name, name));
-            if (sameName >= 0)
-            {
-                return (Decision.PathMismatch, sameName);
-            }
-
-            return fileExists(reportPath!) ? (Decision.NotInProject, -1) : (Decision.FileNotFound, -1);
+            return (Decision.Unidentified, -1);
         }
 
-        if (!string.IsNullOrWhiteSpace(reportName))
+        // Priority 1: already-loaded links (top-level before nested, exact path before model name).
+        int loadedExactTop = FindFirst(links, link => link.IsLoaded && !link.IsNested && MatchesPath(link, targetPath));
+        if (loadedExactTop >= 0)
         {
-            // Without a path the name is all we have; a loaded copy wins over an unloaded duplicate.
-            int loaded = IndexOf(links, link => link.IsLoaded && SameName(link.Name, reportName!));
-            if (loaded >= 0)
-            {
-                return (Decision.Loaded, loaded);
-            }
-
-            int unloaded = IndexOf(links, link => SameName(link.Name, reportName!));
-            if (unloaded < 0)
-            {
-                return (Decision.NotInProject, -1);
-            }
-
-            string? path = links[unloaded].Path;
-            // A cloud or Revit Server path (BIM 360://...) is not on disk, so only Revit can tell whether it loads.
-            return path is null || !IsDiskPath(path) || fileExists(path) ? (Decision.NeedsLoad, unloaded) : (Decision.FileNotFound, unloaded);
+            return (Decision.Loaded, loadedExactTop);
         }
 
-        return (Decision.Unidentified, -1);
+        int loadedExactNested = FindFirst(links, link => link.IsLoaded && link.IsNested && MatchesPath(link, targetPath));
+        if (loadedExactNested >= 0)
+        {
+            return (Decision.Loaded, loadedExactNested);
+        }
+
+        int loadedNameTop = FindFirst(links, link => link.IsLoaded && !link.IsNested && MatchesName(link, targetName, pathModelName));
+        if (loadedNameTop >= 0)
+        {
+            return (Decision.Loaded, loadedNameTop);
+        }
+
+        int loadedNameNested = FindFirst(links, link => link.IsLoaded && link.IsNested && MatchesName(link, targetName, pathModelName));
+        if (loadedNameNested >= 0)
+        {
+            return (Decision.Loaded, loadedNameNested);
+        }
+
+        // Priority 2: unloaded links already in Manage Links (loadable entries first, never NotInProject if any entry matches).
+        int loadableTopPath = FindFirst(links, link => !link.IsLoaded && !link.IsNested && MatchesPath(link, targetPath) && CanLoad(link, fileExists));
+        if (loadableTopPath >= 0)
+        {
+            return (Decision.NeedsLoad, loadableTopPath);
+        }
+
+        int loadableTopName = FindFirst(links, link => !link.IsLoaded && !link.IsNested && MatchesName(link, targetName, pathModelName) && CanLoad(link, fileExists));
+        if (loadableTopName >= 0)
+        {
+            return (Decision.NeedsLoad, loadableTopName);
+        }
+
+        int loadableNestedPath = FindFirst(links, link => !link.IsLoaded && link.IsNested && MatchesPath(link, targetPath));
+        if (loadableNestedPath >= 0)
+        {
+            return (Decision.NeedsLoad, loadableNestedPath);
+        }
+
+        int loadableNestedName = FindFirst(links, link => !link.IsLoaded && link.IsNested && MatchesName(link, targetName, pathModelName));
+        if (loadableNestedName >= 0)
+        {
+            return (Decision.NeedsLoad, loadableNestedName);
+        }
+
+        int unloadablePath = FindFirst(links, link => !link.IsLoaded && MatchesPath(link, targetPath));
+        if (unloadablePath >= 0)
+        {
+            return (Decision.FileNotFound, unloadablePath);
+        }
+
+        int unloadableName = FindFirst(links, link => !link.IsLoaded && MatchesName(link, targetName, pathModelName));
+        if (unloadableName >= 0)
+        {
+            return (Decision.FileNotFound, unloadableName);
+        }
+
+        // Priority 3: absent from Manage Links.
+        if (targetPath is not null)
+        {
+            return !IsDiskPath(targetPath) || fileExists(targetPath)
+                ? (Decision.NotInProject, -1)
+                : (Decision.FileNotFound, -1);
+        }
+
+        return (Decision.NotInProject, -1);
+    }
+
+    public static bool HasMatchingLink(IReadOnlyList<LinkEntry> links, string? reportPath, string? reportName = null)
+    {
+        string? targetPath = string.IsNullOrWhiteSpace(reportPath) ? null : reportPath;
+        string? pathModelName = targetPath is not null ? GetModelName(targetPath) : null;
+        string? targetName = !string.IsNullOrWhiteSpace(reportName) ? GetModelName(reportName!) : pathModelName;
+
+        if (targetPath is null && targetName is null)
+        {
+            return false;
+        }
+
+        return FindFirst(links, link => MatchesPath(link, targetPath) || MatchesName(link, targetName, pathModelName)) >= 0;
+    }
+
+    private static bool CanLoad(LinkEntry link, Func<string, bool> fileExists) =>
+        link.IsNested || link.Path is null || !IsDiskPath(link.Path) || fileExists(link.Path);
+
+    private static bool MatchesPath(LinkEntry link, string? targetPath)
+    {
+        if (targetPath is null)
+        {
+            return false;
+        }
+
+        return (link.Path is not null && SamePath(link.Path, targetPath))
+            || (link.DocumentPath is not null && SamePath(link.DocumentPath, targetPath))
+            || (link.CentralPath is not null && SamePath(link.CentralPath, targetPath));
+    }
+
+    private static bool MatchesName(LinkEntry link, string? targetName, string? pathModelName) =>
+        MatchesCandidateName(link, targetName) || MatchesCandidateName(link, pathModelName);
+
+    private static bool MatchesCandidateName(LinkEntry link, string? expectedName)
+    {
+        if (string.IsNullOrWhiteSpace(expectedName))
+        {
+            return false;
+        }
+
+        return (!string.IsNullOrWhiteSpace(link.Name) && SameName(link.Name, expectedName!))
+            || (!string.IsNullOrWhiteSpace(link.Path) && SameName(link.Path!, expectedName!))
+            || (!string.IsNullOrWhiteSpace(link.TypeName) && SameName(link.TypeName!, expectedName!))
+            || (!string.IsNullOrWhiteSpace(link.DocumentPath) && SameName(link.DocumentPath!, expectedName!))
+            || (!string.IsNullOrWhiteSpace(link.CentralPath) && SameName(link.CentralPath!, expectedName!));
     }
 
     /// <summary>File name without ".rvt"; never throws on characters that Path.GetFileName rejects on .NET Framework.</summary>
@@ -93,10 +185,14 @@ public static class LinkFileRules
     public static bool SamePath(string first, string second) =>
         string.Equals(first.Trim().Replace('/', '\\'), second.Trim().Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
 
-    private static bool SameName(string linkName, string reportName) =>
-        string.Equals(GetModelName(linkName), GetModelName(reportName), StringComparison.OrdinalIgnoreCase);
+    private static bool SameName(string linkName, string reportName)
+    {
+        string first = GetModelName(linkName);
+        string second = GetModelName(reportName);
+        return first.Length > 0 && string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+    }
 
-    private static int IndexOf(IReadOnlyList<LinkEntry> links, Func<LinkEntry, bool> match)
+    private static int FindFirst(IReadOnlyList<LinkEntry> links, Func<LinkEntry, bool> match)
     {
         for (int index = 0; index < links.Count; index++)
         {
