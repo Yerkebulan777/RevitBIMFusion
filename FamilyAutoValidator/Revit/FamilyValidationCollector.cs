@@ -31,7 +31,7 @@ public static class FamilyValidationCollector
     public static FmCollectedFamilies Collect(Document doc)
     {
         // 1. Размещённые индивидуальные семейства.
-        IEnumerable<Family> placed = new FilteredElementCollector(doc)
+        ILookup<ElementId, Family> placedByFamily = new FilteredElementCollector(doc)
             .OfCategory(BuiltInCategory.INVALID)
             .OfClass(typeof(FamilyInstance))
             .WhereElementIsNotElementType()
@@ -40,11 +40,8 @@ public static class FamilyValidationCollector
             .Where(c => !string.IsNullOrEmpty(c.Name) && c.DemolishedPhaseId == ElementId.InvalidElementId && !string.IsNullOrEmpty(c.Category?.Name))
             .Cast<FamilyInstance>()
             .Where(e => e.SuperComponent is null && e.Category.CategoryType == CategoryType.Model && !e.Symbol.Family.IsInPlace)
-            .Select(e => e.Symbol.Family);
-
-        List<Family> distinct = [.. placed
-            .GroupBy(static family => family.Name, StringComparer.Ordinal)
-            .Select(static group => group.First())];
+            .Select(e => e.Symbol.Family)
+            .ToLookup(static family => family.Id);
 
         // 2. Все созданные пользователем редактируемые семейства — уходят серверу как all_families.
         List<string> allFamilies = [.. new FilteredElementCollector(doc)
@@ -55,9 +52,11 @@ public static class FamilyValidationCollector
             .Select(family => family.Name)];
 
         var entries = new List<FmFamilyEntry>();
-        foreach (Family family in distinct)
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (IGrouping<ElementId, Family> placements in placedByFamily)
         {
-            if (!family.IsEditable)
+            Family family = placements.First();
+            if (!seenNames.Add(family.Name) || !family.IsEditable)
             {
                 continue;
             }
@@ -74,7 +73,7 @@ public static class FamilyValidationCollector
             {
                 FamilyName = family.Name,
                 RevitCategoryName = family.FamilyCategory.Name,
-                CountOfElement = placed.Count(placedFamily => placedFamily.Id == family.Id),
+                CountOfElement = placements.Count(),
             };
             FamilyRegistrationReader.Read(family, entry);
             entry.Types = CollectFamilyTypes(doc, family, instanceIds, entry.TypeData);

@@ -166,28 +166,29 @@ internal sealed class ClashFocusHandler(
                 {
                     pendingUpdate = new ClashHandlerUpdate("Откройте модель, для которой загружен этот отчёт.", null, false);
                 }
-                return;
             }
+            else
+            {
+                // Outside every transaction below: Revit opens the bundled family file to read the types the first preview offers.
+                ClashOpeningFamilies.ReadTypeNames(uiDocument.Document, ClashOpeningTask.TaskFamilyName);
 
-            // Outside every transaction below: Revit opens the bundled family file to read the types the first preview offers.
-            ClashOpeningFamilies.ReadTypeNames(uiDocument.Document, ClashOpeningTask.TaskFamilyName);
-
-            if (request is ClashFocusRequest focusRequest)
-            {
-                pendingUpdate = Focus(uiDocument, focusRequest);
-            }
-            else if (request is ClashOpeningPreviewRequest previewRequest)
-            {
-                pendingUpdate = HandleOpeningPreview(uiDocument, previewRequest);
-            }
-            else if (request is ClashOpeningExecuteRequest executeRequest)
-            {
-                pendingUpdate = HandleOpeningExecute(uiDocument, executeRequest);
-            }
-            else if (request is ClashLoadLinksRequest links)
-            {
-                (pendingUpdate, missingLinkNames) = LoadReportLinks(links);
-                showMissingLinksDialog = missingLinkNames.Length > 0;
+                if (request is ClashFocusRequest focusRequest)
+                {
+                    pendingUpdate = Focus(uiDocument, focusRequest);
+                }
+                else if (request is ClashOpeningPreviewRequest previewRequest)
+                {
+                    pendingUpdate = HandleOpeningPreview(uiDocument, previewRequest);
+                }
+                else if (request is ClashOpeningExecuteRequest executeRequest)
+                {
+                    pendingUpdate = HandleOpeningExecute(uiDocument, executeRequest);
+                }
+                else if (request is ClashLoadLinksRequest links)
+                {
+                    (pendingUpdate, missingLinkNames) = LoadReportLinks(links);
+                    showMissingLinksDialog = missingLinkNames.Length > 0;
+                }
             }
         }
         catch (ClashOpeningException ex)

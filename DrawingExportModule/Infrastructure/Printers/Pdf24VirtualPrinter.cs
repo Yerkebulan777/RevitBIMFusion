@@ -150,7 +150,8 @@ internal sealed class Pdf24VirtualPrinter
     {
         try
         {
-            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree);
+            return Registry.CurrentUser.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree)
+                ?? throw new IOException("The registry operation returned no key.");
         }
         catch (Exception ex)
         {
