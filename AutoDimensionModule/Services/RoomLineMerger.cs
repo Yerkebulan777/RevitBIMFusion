@@ -92,7 +92,8 @@ internal static class RoomLineMerger
                 "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
                 + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")"
                 + DescribeSideChoice(left, right, best.Line, lines, context)
-                + DescribeAxisChoice(left, right, best.Line, best.Rung));
+                + DescribeAxisChoice(left, right, best.Line, best.Rung)
+                + (best.Misses?.Invoke() is { Length: > 0 } misses ? " rejected: " + misses : string.Empty));
             lines.RemoveAt(best.Partner);
             lines.RemoveAt(best.Head);
             InsertSorted(lines, merged);
@@ -236,6 +237,32 @@ internal static class RoomLineMerger
             sameAsMid ? "=mid" : DescribeAxisScore(parent.Option, parentFront, frontLimit),
             otherTried ? DescribeAxisScore(other.Option, otherFront, frontLimit) : "=other");
 
+        // Why the axes that failed did so; re-evaluated lazily, only for the merge the journal prints.
+        string Misses()
+        {
+            var parts = new List<string>();
+            void Note(string name, AxisAttempt attempt, double perp)
+            {
+                if (attempt.Option is null)
+                {
+                    parts.Add(name + " " + DescribeMiss(EvaluateAxis(state, candidate, bestParent, new(perp, shiftNormal, cached.Kind, true)).Why));
+                }
+            }
+
+            Note("mid", mid, pair.MidPerpOffset);
+            if (!sameAsMid)
+            {
+                Note("parent", parent, bestParentPerp);
+            }
+
+            if (otherTried)
+            {
+                Note("other", other, otherPerp);
+            }
+
+            return string.Join("; ", parts);
+        }
+
         // Distance beats score: the clear axes compete on score; with none clear, the ones farthest from the line ahead compete.
         // A tie keeps the midpoint axis unless one parent clearly outscores the other; then the merge stays on a parent's axis.
         AxisAttempt[] axes = [mid, sameAsMid ? default : parent, other];
@@ -287,7 +314,7 @@ internal static class RoomLineMerger
                     && (baseline is not { } baseOption || !baselineClear || shiftedOption.Total > baseOption.Total))
                 {
                     rejectWhy = null;
-                    return shiftedOption with { Rung = Rung("shift") };
+                    return shiftedOption with { Rung = Rung("shift"), Misses = Misses };
                 }
             }
         }
@@ -295,7 +322,7 @@ internal static class RoomLineMerger
         if (baseline is not null)
         {
             rejectWhy = null;
-            return baseline.Value with { Rung = Rung("baseline") };
+            return baseline.Value with { Rung = Rung("baseline"), Misses = Misses };
         }
 
         StayReason? wallFallbackWhy = null;
@@ -486,6 +513,9 @@ internal static class RoomLineMerger
         return DimLine.ShiftDirectionScore(center, baseAxis.ShiftNormal, baseAxis.PerpOffset) < 0
             ? baseAxis.Reversed : baseAxis;
     }
+
+    private static string DescribeMiss(StayReason? why)
+        => why is null ? "?" : why.Kind == StayKind.Axis || why.Detail.Length == 0 ? why.Text : why.Code + " " + why.Detail;
 
     private static string DescribeRung(string rung, string mid, string parent, string other)
         => rung + " mid=" + mid + " parent=" + parent + " other=" + other;
@@ -983,7 +1013,8 @@ internal static class RoomLineMerger
         DimPairScore Pair,
         double BestParentScore = 0,
         double BestParentAxisDistance = 0,
-        string? Rung = null)
+        string? Rung = null,
+        Func<string>? Misses = null)
     {
         public DimLineScore Score => Line.Score!.Value;
 
