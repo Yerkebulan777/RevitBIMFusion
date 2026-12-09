@@ -8,11 +8,11 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class RetainedMergeTests
 {
-    [Theory]
-    [InlineData(0, 1)]
-    [InlineData(1, 0)]
-    public void CommitRecordsBothParentsKeepsBothRemovedKeysAndJournalsOnce(int leftIndex, int rightIndex)
+    [Fact]
+    public void CommitRecordsBothParentsKeepsBothRemovedKeysAndJournalsOnce()
     {
+        const int leftIndex = 0;
+        const int rightIndex = 1;
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = SharedFaceMergerTests.CreateContext([]);
         DimLine first = SharedFaceMergerTests.Chain(context, 11, 0, 0, 1500, ["A", "B"]) with { RemovedReferenceKeys = ["X"] };

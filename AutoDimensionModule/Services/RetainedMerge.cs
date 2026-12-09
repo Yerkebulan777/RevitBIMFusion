@@ -35,20 +35,19 @@ internal static class RetainedMerge
     }
 
     // Replaces the two parents with the merged line: records both parents on its TraceId, keeps the removed face keys of both, journals one line.
+    // leftIndex < rightIndex: removing the right one first keeps the left index valid.
     internal static DimLine Commit(DimensionRunContext context, List<DimLine> lines, int leftIndex, int rightIndex, DimLine merged, string section, Func<DimLine, string> describe)
     {
-        int low = Math.Min(leftIndex, rightIndex);
-        int high = Math.Max(leftIndex, rightIndex);
-        DimLine left = lines[low];
-        DimLine right = lines[high];
+        DimLine left = lines[leftIndex];
+        DimLine right = lines[rightIndex];
         DimLine joined = merged with
         {
             TraceId = context.Scoring.TraceIds.Allocate(left.TraceId, right.TraceId),
             RemovedReferenceKeys = [.. left.RemovedReferenceKeys.Union(right.RemovedReferenceKeys, StringComparer.Ordinal)],
         };
         DimLineJournal.LogStageMessage(section, describe(joined));
-        lines.RemoveAt(high);
-        lines.RemoveAt(low);
+        lines.RemoveAt(rightIndex);
+        lines.RemoveAt(leftIndex);
         lines.Add(joined);
         return joined;
     }
