@@ -43,7 +43,8 @@ internal static class PlanLineDimensioner
 
     internal readonly record struct FaceCandidate(PickedFace Face, DimensionFacePick Pick, long RawId);
 
-    internal sealed class GeometryCache(double cutZ) : IDisposable
+    /// <param name="wallMerge">Short walls merged into longer ones (<see cref="WallStubMerge"/>).</param>
+    internal sealed class GeometryCache(double cutZ, WallStubMerge.Plan wallMerge) : IDisposable
     {
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
@@ -52,28 +53,12 @@ internal static class PlanLineDimensioner
         private readonly Dictionary<Reference, string> _stableKeys = [];
         private readonly Dictionary<long, string> _gridNotes = [];
         private readonly Dictionary<long, BoundaryWeight> _weights = [];
-        private readonly Dictionary<long, WallStubMerge.Keeper> _mergedInto = [];
-
-        /// <summary>Short walls merged into longer ones (<see cref="WallStubMerge"/>): set before any face is cached.</summary>
-        internal WallStubMerge.Plan WallMerge { get; private set; } = WallStubMerge.Plan.Empty;
-
-        internal void SetWallMerge(WallStubMerge.Plan plan)
-        {
-            WallMerge = plan;
-            _mergedInto.Clear();
-            foreach (KeyValuePair<long, WallStubMerge.Keeper> pair in plan.Keepers)
-            {
-                foreach (long member in plan.Members(pair.Key))
-                {
-                    _mergedInto[member] = pair.Value;
-                }
-            }
-        }
+        internal WallStubMerge.Plan WallMerge { get; } = wallMerge;
 
         // The merged wall counts as one: the end faces where its walls meet are not references.
         private bool IsJointFace(CachedFace face)
-            => _mergedInto.TryGetValue(face.HostId, out WallStubMerge.Keeper keeper)
-                && WallStubMerge.IsJointFace(face.Normal, face.Center, keeper, UnitManager.MmToFoot(DimensionThresholds.WallStubJoinToleranceMm));
+            => WallMerge.Keepers.TryGetValue(WallMerge.KeeperOf(face.HostId), out WallStubMerge.Keeper keeper)
+                && WallStubMerge.IsJointFace(face.Normal, face.Center, keeper, WallMerge.ToleranceFt);
 
         internal BoundaryWeight GetWeight(PickedFace face, View view) => BoundaryWeightResolver.ResolveFaceCached(face.HostId, face.Reference, view, _weights);
 
@@ -211,11 +196,17 @@ internal static class PlanLineDimensioner
 
             int before = faces.Count;
             string? skip = null;
-            foreach (long member in cache.WallMerge.Members(rawId))
+            IReadOnlyList<long> members = cache.WallMerge.Members(rawId);
+            foreach (long member in members)
             {
                 // Every member is tried: the line may meet only a dropped wall.
                 string? reason = GetWitnessRejectionReason(view, line, cache, member, faces);
                 skip ??= reason;
+            }
+
+            if (members.Count > 1)
+            {
+                KeepNearestCoplanar(faces, before);
             }
 
             if (faces.Count == before)
@@ -229,13 +220,33 @@ internal static class PlanLineDimensioner
             {
                 for (int index = before; index < faces.Count; index++)
                 {
-                    PickedFace face = faces[index].Face with { Weight = cache.GetWeight(faces[index].Face, view) };
-                    candidates.Add(new FaceCandidate(face, faces[index].Pick with { Weight = face.Weight }, rawId));
+                    // Reference stays on the real wall; the host id is the merged wall's, so "same wall" checks see one wall.
+                    PickedFace face = faces[index].Face with { Weight = cache.GetWeight(faces[index].Face, view), HostId = rawId };
+                    candidates.Add(new FaceCandidate(face, faces[index].Pick with { Weight = face.Weight, HostId = rawId }, rawId));
                 }
             }
         }
 
         return candidates;
+    }
+
+    // Walls of one merged wall share face planes: only the face nearest the line stays, so the other is not logged as a lost face.
+    private static void KeepNearestCoplanar(List<(PickedFace Face, DimensionFacePick Pick)> faces, int from)
+    {
+        for (int i = faces.Count - 1; i >= from; i--)
+        {
+            DimensionFacePick pick = faces[i].Pick;
+            for (int j = from; j < faces.Count; j++)
+            {
+                DimensionFacePick other = faces[j].Pick;
+                if (j != i && Math.Abs(other.Along - pick.Along) <= 1
+                    && (other.LineDistance < pick.LineDistance || (other.LineDistance == pick.LineDistance && j < i)))
+                {
+                    faces.RemoveAt(i);
+                    break;
+                }
+            }
+        }
     }
 
     private static string? GetWitnessRejectionReason(

@@ -40,7 +40,7 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
         _view = view;
         CutZ = cutZ;
         _hosts = hosts;
-        _cache = new PlanLineDimensioner.GeometryCache(cutZ);
+        _cache = new PlanLineDimensioner.GeometryCache(cutZ, WallStubMerge.Plan.Empty);
         Collect();
     }
 

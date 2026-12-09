@@ -15,9 +15,12 @@ internal static class WallStubMerge
     /// <param name="Joints">Ends of the merged walls inside the new axis: their end faces there are not references.</param>
     internal readonly record struct Keeper(XYZ Start, XYZ End, long[] Absorbed, XYZ[] Joints);
 
-    internal sealed class Plan(IReadOnlyDictionary<long, Keeper> keepers, IReadOnlyDictionary<long, long> removed)
+    internal sealed class Plan(IReadOnlyDictionary<long, Keeper> keepers, IReadOnlyDictionary<long, long> removed, double toleranceFt)
     {
-        internal static Plan Empty { get; } = new(new Dictionary<long, Keeper>(), new Dictionary<long, long>());
+        internal static Plan Empty { get; } = new(new Dictionary<long, Keeper>(), new Dictionary<long, long>(), 0);
+
+        /// <summary>The join tolerance the walls were merged with; the joint faces are matched with it too.</summary>
+        internal double ToleranceFt => toleranceFt;
 
         /// <summary>Extended walls, by raw id: the new axis ends and the ids of the walls they took over.</summary>
         internal IReadOnlyDictionary<long, Keeper> Keepers => keepers;
@@ -105,7 +108,7 @@ internal static class WallStubMerge
                 item.Wall.End,
                 [.. item.Absorbed],
                 FindJoints(item.Wall, item.Absorbed.Append(item.Wall.Id).Select(id => original[id]), toleranceFt)));
-        return new Plan(keepers, removed);
+        return new Plan(keepers, removed, toleranceFt);
     }
 
     private static XYZ[] FindJoints(Segment joined, IEnumerable<Segment> members, double toleranceFt)

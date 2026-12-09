@@ -62,6 +62,7 @@ internal sealed class PlanHostSnapshot : IDisposable
     /// <param name="merge">Short walls dropped into their longer neighbours (<see cref="WallStubMerge"/>); null keeps every wall.</param>
     internal static PlanHostSnapshot CaptureVisibleHosts(ViewPlan view, double cutElevation, bool includeThinWalls = false, WallStubMerge.Plan? merge = null)
     {
+        merge ??= WallStubMerge.Plan.Empty;
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
         var hosts = new List<Host>();
         double minWallX = double.PositiveInfinity;
@@ -84,7 +85,7 @@ internal sealed class PlanHostSnapshot : IDisposable
                 minWallY = Math.Min(minWallY, min.Y);
                 maxWallX = Math.Max(maxWallX, max.X);
                 maxWallY = Math.Max(maxWallY, max.Y);
-                if ((!includeThinWalls && BoundaryWeightResolver.IsThinWall(wall)) || merge?.IsRemoved(wall.Id) == true)
+                if ((!includeThinWalls && BoundaryWeightResolver.IsThinWall(wall)) || merge.IsRemoved(wall.Id))
                 {
                     continue;
                 }
@@ -92,9 +93,9 @@ internal sealed class PlanHostSnapshot : IDisposable
 
             Curve? locationCurve = (element.Location as LocationCurve)?.Curve;
             ElementId[]? absorbed = null;
-            if (merge is not null && merge.TryGetKeeper(element.Id, out WallStubMerge.Keeper keeper))
+            if (merge.TryGetKeeper(element.Id, out WallStubMerge.Keeper keeper))
             {
-                locationCurve = Line.CreateBound(keeper.Start, keeper.End);
+                locationCurve = merge.AxisFor(element.Id, locationCurve);
                 absorbed = [.. keeper.Absorbed.Select(ElementIdHelper.Create)];
                 foreach (ElementId id in absorbed)
                 {

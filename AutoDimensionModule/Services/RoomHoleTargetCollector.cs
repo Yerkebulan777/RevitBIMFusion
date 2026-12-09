@@ -48,28 +48,20 @@ internal static class RoomHoleTargetCollector
         return grids;
     }
 
-    /// <param name="merge">Short walls dropped into their longer neighbours (<see cref="WallStubMerge"/>); null keeps every wall.</param>
-    public static List<PlanWallAxes.Axis> CollectThickWallAxes(View view, double cutZ, WallStubMerge.Plan? merge = null)
+    /// <param name="merge">Short walls dropped into their longer neighbours (<see cref="WallStubMerge"/>).</param>
+    public static List<PlanWallAxes.Axis> CollectThickWallAxes(View view, double cutZ, WallStubMerge.Plan merge)
     {
         var walls = new List<PlanWallAxes.Axis>();
 
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
             if (element is not Wall wall
-                || wall.Location is not LocationCurve { Curve: Line axis }
-                || !view.IsElementVisibleInView(wall))
+                || wall.Location is not LocationCurve { Curve: Line location }
+                || !view.IsElementVisibleInView(wall)
+                || BoundaryWeightResolver.IsThinWall(wall)
+                || merge.AxisFor(wall.Id, location) is not Line axis)
             {
                 continue;
-            }
-
-            if (BoundaryWeightResolver.IsThinWall(wall) || merge?.IsRemoved(wall.Id) == true)
-            {
-                continue;
-            }
-
-            if (merge is not null && merge.TryGetKeeper(wall.Id, out WallStubMerge.Keeper keeper))
-            {
-                axis = Line.CreateBound(keeper.Start, keeper.End);
             }
 
             double halfWidth = BoundaryWeightResolver.IsCurtain(wall) ? 0 : wall.Width / 2.0;
@@ -81,6 +73,13 @@ internal static class RoomHoleTargetCollector
 
         return walls;
     }
+
+    /// <summary>The axis the run uses for a wall: null for a dropped wall, the merged axis for a kept one, else <paramref name="original"/>.</summary>
+    /// <remarks>A merged axis is a new Line nobody disposes: a view has few kept walls, and a host snapshot keeps it.</remarks>
+    internal static Curve? AxisFor(this WallStubMerge.Plan merge, ElementId id, Curve? original)
+        => merge.IsRemoved(id) ? null
+            : merge.TryGetKeeper(id, out WallStubMerge.Keeper keeper) ? Line.CreateBound(keeper.Start, keeper.End)
+            : original;
 
     /// <summary>Visible basic walls 30..150 mm thick, for <see cref="WallStubMerge"/>; the plan is shared by the outlines and the gap walls.</summary>
     internal static WallStubMerge.Plan CollectWallStubMerge(View view, double cutZ)
@@ -169,13 +168,13 @@ internal static class RoomHoleTargetCollector
 
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
-            if (element is not Wall wall || wall.Location is not LocationCurve { Curve: Curve curve } || merge.IsRemoved(wall.Id))
+            if (element is not Wall wall
+                || wall.Location is not LocationCurve { Curve: Curve location }
+                || merge.AxisFor(wall.Id, location) is not Curve curve)
             {
                 continue;
             }
 
-            using Line? merged = merge.TryGetKeeper(wall.Id, out WallStubMerge.Keeper keeper) ? Line.CreateBound(keeper.Start, keeper.End) : null;
-            curve = merged ?? curve;
             bool includeAxis = !BoundaryWeightResolver.IsCurtain(wall) && !BoundaryWeightResolver.IsThinWall(wall);
             BoundingBoxXYZ? box = collectClearance ? wall.get_BoundingBox(view) : null;
             bool includeClearance = box is not null && cutZ >= box.Min.Z && cutZ <= box.Max.Z;

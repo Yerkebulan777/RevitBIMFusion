@@ -200,10 +200,9 @@ public static class PlanDimensionCoordinator
                     existingDimensionLines: existingLines);
                 DimensionRunContext placementContext;
                 IReadOnlyList<PlanWallAxes.Axis> clearance = [];
-                using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
+                using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ, wallMerge))
                 {
                     gridNotes = geometry.GridNotes;
-                    geometry.SetWallMerge(wallMerge);
                     foreach (DimStepState step in algorithm.GetStepsInGroup(StageGroup.Preparation))
                     {
                         if (step.Enabled && algorithm.PerimeterEnabled)
