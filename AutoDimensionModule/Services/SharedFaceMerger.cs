@@ -222,7 +222,10 @@ internal static class SharedFaceMerger
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
         {
             RoomLineCornerJoin.AxisSpan axis = RoomMergePair.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring, sideNeighbours);
-            if (RoomMergePair.GetAxisRejectionReason(frame, frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls, context.Scoring.Own) is { } axisMiss)
+            // The same near-wall check as stage 11 (EvaluateAxis): the side of the shift decides which wall threshold is ahead.
+            RoomLineCornerJoin.AxisSpan frameAxis = frame.CreateSpanAtOffset(offset);
+            int normalSign = frameAxis.ShiftNormal.DotProduct(axis.ShiftNormal) < 0 ? -1 : 1;
+            if (RoomMergePair.GetAxisRejectionReason(frame, frameAxis, context.Scoring.GapWalls, context.Scoring.Own, normalSign) is { } axisMiss)
             {
                 Reject(axisMiss);
                 continue;
