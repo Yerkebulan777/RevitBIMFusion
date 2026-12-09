@@ -183,7 +183,7 @@ internal static class UnifiedDuplicateMerge
             ChainFact[] originalArray = [.. _originalFacts];
             // Audit stays on _working, not kept: deliberate short and Auxiliary-only drops must not roll the view back.
             ChainFact[] retainedFacts = [.. _working.Select(line => GetFactAndOrder(line).Fact).OfType<ChainFact>()];
-            PlanVerification.Measurements rawAudit = PlanVerification.VerifyMeasurements(originalArray, retainedFacts, unread: 0);
+            PlanVerification.Measurements rawAudit = PlanVerification.VerifyMeasurements(originalArray, retainedFacts, unread: 0, _context.Scoring.TraceIds);
             PlanVerification.Measurements audit = FilterExcused(rawAudit, _excused);
 
             int requiredBefore = PlanCoverage.CollectMeasuredPairs(originalArray).Count;

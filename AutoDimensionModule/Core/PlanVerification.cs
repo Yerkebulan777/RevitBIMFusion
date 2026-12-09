@@ -181,19 +181,18 @@ internal static class PlanVerification
         HashSet<PlanMeasure> baseline = PlanCoverage.CollectMeasuredPairs(expected);
         HashSet<PlanMeasure> landed = PlanCoverage.CollectMeasuredPairs(actual);
         PlanMeasure[] exactLost = PlanCoverage.FindLostMeasures(baseline, landed);
-        PlanMeasure[] lost = FindLostMeasurements(expected, actual);
+        PlanMeasure[] lost = FindLostMeasurements(expected, actual, traceIds);
         return new Measurements(lost, exactLost, unread) { DuplicateFaces = faces, DuplicateSegments = segments, X = crossings,
             HasNewDuplicates = segments > 0 && FaceDuplicates.HasNewSegments(expected, actual, traceIds) };
     }
 
-    private static PlanMeasure[] FindLostMeasurements(ChainFact[] expected, ChainFact[] actual)
+    private static PlanMeasure[] FindLostMeasurements(ChainFact[] expected, ChainFact[] actual, TraceIds? traceIds = null)
     {
         var lost = new HashSet<PlanMeasure>();
+        HashSet<PlanMeasure>?[]? candidateMeasures = null;
         foreach (ChainFact source in expected)
         {
             WitnessFact[] supports = [.. source.Witnesses.OrderBy(static witness => witness.AlongMm)];
-            HashSet<PlanMeasure> ownMeasures = source.TraceId == 0 ? []
-                : PlanCoverage.CollectMeasuredPairs(actual.Where(candidate => candidate.TraceId == source.TraceId));
             bool[] covered = new bool[Math.Max(0, supports.Length - 1)];
             foreach (ChainFact candidate in actual)
             {
@@ -222,7 +221,7 @@ internal static class PlanVerification
                 {
                     bool horizontal = Math.Abs(source.Dx) >= Math.Abs(source.Dy);
                     var measure = new PlanMeasure(horizontal, supports[i].HostId, (long)Math.Round(supports[i].AlongMm), supports[i + 1].HostId, (long)Math.Round(supports[i + 1].AlongMm));
-                    if (!ownMeasures.Contains(measure))
+                    if (!HasExactMeasureOnNeighborOrDescendant(source, measure, actual, traceIds, ref candidateMeasures))
                     {
                         _ = lost.Add(measure);
                     }
@@ -231,5 +230,35 @@ internal static class PlanVerification
         }
 
         return [.. lost.OrderBy(static measure => !measure.Horizontal).ThenBy(static measure => measure.AlongA).ThenBy(static measure => measure.HostA).ThenBy(static measure => measure.AlongB)];
+    }
+
+    // Covers exact adjacent segments when FaceDuplicates.FindMatch pairs a Grid witness with a nearby stronger wall,
+    // and keeps measurements carried by own/merged descendants even outside the neighbor perp range.
+    private static bool HasExactMeasureOnNeighborOrDescendant(
+        ChainFact source,
+        PlanMeasure measure,
+        ChainFact[] actual,
+        TraceIds? traceIds,
+        ref HashSet<PlanMeasure>?[]? candidateMeasures)
+    {
+        for (int index = 0; index < actual.Length; index++)
+        {
+            ChainFact candidate = actual[index];
+            bool sameOrDescendant = source.TraceId != 0
+                && (candidate.TraceId == source.TraceId || (traceIds is not null && traceIds.DescendsFrom(candidate.TraceId, source.TraceId)));
+            if (!sameOrDescendant && !DimensionAnalysis.AreNeighboringChains(source, candidate))
+            {
+                continue;
+            }
+
+            candidateMeasures ??= new HashSet<PlanMeasure>?[actual.Length];
+            HashSet<PlanMeasure> measures = candidateMeasures[index] ??= PlanCoverage.CollectMeasuredPairs([candidate]);
+            if (measures.Contains(measure))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

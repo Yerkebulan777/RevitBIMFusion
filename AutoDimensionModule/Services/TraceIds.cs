@@ -18,4 +18,8 @@ internal sealed class TraceIds
 
     internal bool TryGetParents(int id, out int[] parents)
         => _parents.TryGetValue(id, out parents!);
+
+    internal bool DescendsFrom(int child, int ancestor)
+        => child == ancestor
+            || (_parents.TryGetValue(child, out int[]? parents) && parents.Any(parent => DescendsFrom(parent, ancestor)));
 }

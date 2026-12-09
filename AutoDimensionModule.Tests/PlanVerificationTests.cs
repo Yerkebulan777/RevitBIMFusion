@@ -1,4 +1,6 @@
 using AutoDimensionModule.Core;
+using AutoDimensionModule.Models;
+using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 
@@ -191,5 +193,62 @@ public sealed class PlanVerificationTests
 
         Assert.Equal(lost, measured.MustRollback);
         Assert.Empty(measured.ExactLost);
+    }
+
+    [Fact]
+    public void ExactAdjacentSegmentWithGridNextToStrongerWallOnMergedChainIsPreserved()
+    {
+        var source = new ChainFact(
+            1,
+            false,
+            1,
+            0,
+            0,
+            [
+                new WitnessFact(5375, 0, 0, 6283177, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork },
+                new WitnessFact(7200, 0, 0, 5113563, WitnessHost.Grid) { Weight = BoundaryWeight.Auxiliary },
+            ],
+            3000,
+            TraceId: 396);
+        var merged = new ChainFact(
+            2,
+            false,
+            1,
+            0,
+            0,
+            [
+                new WitnessFact(5375, 0, 0, 6283177, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork },
+                new WitnessFact(7200, 0, 0, 5113563, WitnessHost.Grid) { Weight = BoundaryWeight.Auxiliary },
+                new WitnessFact(7230, 0, 0, 6282886, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork },
+            ],
+            3000,
+            TraceId: 424);
+
+        PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([source], [merged], 0);
+
+        Assert.False(measured.MustRollback);
+        Assert.Empty(measured.Lost);
+        Assert.Empty(measured.ExactLost);
+    }
+
+    [Fact]
+    public void MergedDescendantMayKeepExactMeasurementOutsideNeighbourRange()
+    {
+        var ids = new TraceIds();
+        int p1 = ids.Allocate();
+        int p2 = ids.Allocate();
+        int mergedId = ids.Allocate(p1, p2);
+        int otherId = ids.Allocate();
+        ChainFact baseline = Chain(1, 2) with { TraceId = p1 };
+        ChainFact movedDescendant = baseline with { TraceId = mergedId, PerpMm = 3000.1 };
+        ChainFact movedOther = baseline with { TraceId = otherId, PerpMm = 3000.1 };
+
+        PlanVerification.Measurements kept = PlanVerification.VerifyMeasurements([baseline], [movedDescendant], 0, ids);
+        PlanVerification.Measurements lost = PlanVerification.VerifyMeasurements([baseline], [movedOther], 0, ids);
+
+        Assert.False(kept.MustRollback);
+        Assert.Empty(kept.Lost);
+        Assert.True(lost.MustRollback);
+        Assert.Single(lost.Lost);
     }
 }
