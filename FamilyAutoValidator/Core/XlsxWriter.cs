@@ -1,10 +1,13 @@
 using System.Globalization;
+#if NETFRAMEWORK || WINDOWS
+// WPF projects do not import System.IO implicitly.
+using System.IO;
+#endif
 using System.IO.Compression;
 using System.Security;
 using System.Text;
 using System.Xml;
 using CommonUtils.FileSystem;
-using IO = System.IO;
 
 namespace FamilyAutoValidator.Core;
 
@@ -36,7 +39,7 @@ public static class XlsxWriter
     public static void Write(string path, IReadOnlyList<XlsxSheet> sheets)
     {
         string tmpPath = path + ".tmp";
-        using (IO.FileStream stream = new(tmpPath, IO.FileMode.Create))
+        using (FileStream stream = new(tmpPath, FileMode.Create))
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
         {
             WriteEntry(zip, "[Content_Types].xml", BuildContentTypes(sheets));
@@ -178,13 +181,19 @@ public static class XlsxWriter
             }
         }
 
-        return SecurityElement.Escape(filtered.ToString())!;
+        string? escaped = SecurityElement.Escape(filtered.ToString());
+#if NETFRAMEWORK
+        // .NET Framework does not annotate Escape as non-null for non-null input.
+        return escaped!;
+#else
+        return escaped;
+#endif
     }
 
     private static void WriteEntry(ZipArchive zip, string entryName, string content)
     {
         ZipArchiveEntry entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
-        using var writer = new IO.StreamWriter(entry.Open(), new UTF8Encoding(false));
+        using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
         writer.Write(content);
     }
 }

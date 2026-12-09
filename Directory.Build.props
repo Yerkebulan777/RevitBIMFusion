@@ -79,9 +79,12 @@
     -->
     <PropertyGroup>
         <_Net4x Condition="'$(TargetFramework)' == 'net47' Or '$(TargetFramework)' == 'net48'">true</_Net4x>
-        <EnableNETAnalyzers Condition="'$(_Net4x)' != 'true'">true</EnableNETAnalyzers>
-        <AnalysisLevel Condition="'$(_Net4x)' != 'true'">latest</AnalysisLevel>
-        <AnalysisMode Condition="'$(_Net4x)' != 'true'">Default</AnalysisMode>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(_Net4x)' != 'true'">
+        <EnableNETAnalyzers>true</EnableNETAnalyzers>
+        <AnalysisLevel>latest</AnalysisLevel>
+        <AnalysisMode>Default</AnalysisMode>
     </PropertyGroup>
 
 </Project>
