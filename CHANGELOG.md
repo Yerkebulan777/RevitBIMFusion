@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- AutoDIM: a short visible wall (30–150 mm thick, at most 1500 mm long, no openings) that continues a wall of the same thickness (±5 mm, any type) end to end counts as part of that wall. The run sees one longer wall for outlines, gap walls and crossings, and the model is not changed. Dimensions still reference the real wall the dimension line meets. End faces at the joint are not references. [Wall lists](Docs/AutoDimension-Model.md#списки-стен).
 - **ClashWorks** imports tabular Navisworks HTML reports, focuses clashes in a Revit 3D view, and remembers local resolutions. [ClashWorks](Docs/ClashWorks.md).
 - **RESAVE** deletes imported DWG files and imported JPG, JPEG and BMP images before the purge; linked files stay. [Contract](Docs/BimPluginContract.md#resave).
 - **RESAVE** purges unused elements before saving, including loaded but unplaced families and types; unplaced attached detail group types are not deleted directly, but can go with an unused parent model group type. Deleted items are listed in the task log. Materials and material assets are purged too; Revit 2019–2023 uses internal API methods for them. [Contract](Docs/BimPluginContract.md#resave).

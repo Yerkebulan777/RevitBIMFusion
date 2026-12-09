@@ -52,6 +52,28 @@ internal static class PlanLineDimensioner
         private readonly Dictionary<Reference, string> _stableKeys = [];
         private readonly Dictionary<long, string> _gridNotes = [];
         private readonly Dictionary<long, BoundaryWeight> _weights = [];
+        private readonly Dictionary<long, WallStubMerge.Keeper> _mergedInto = [];
+
+        /// <summary>Short walls merged into longer ones (<see cref="WallStubMerge"/>): set before any face is cached.</summary>
+        internal WallStubMerge.Plan WallMerge { get; private set; } = WallStubMerge.Plan.Empty;
+
+        internal void SetWallMerge(WallStubMerge.Plan plan)
+        {
+            WallMerge = plan;
+            _mergedInto.Clear();
+            foreach (KeyValuePair<long, WallStubMerge.Keeper> pair in plan.Keepers)
+            {
+                foreach (long member in plan.Members(pair.Key))
+                {
+                    _mergedInto[member] = pair.Value;
+                }
+            }
+        }
+
+        // The merged wall counts as one: the end faces where its walls meet are not references.
+        private bool IsJointFace(CachedFace face)
+            => _mergedInto.TryGetValue(face.HostId, out WallStubMerge.Keeper keeper)
+                && WallStubMerge.IsJointFace(face.Normal, face.Center, keeper, UnitManager.MmToFoot(DimensionThresholds.WallStubJoinToleranceMm));
 
         internal BoundaryWeight GetWeight(PickedFace face, View view) => BoundaryWeightResolver.ResolveFaceCached(face.HostId, face.Reference, view, _weights);
 
@@ -101,6 +123,7 @@ internal static class PlanLineDimensioner
                 }
             }
 
+            _ = faces.RemoveAll(IsJointFace);
             _sideFaces[wall.Id] = faces;
             return faces;
         }
@@ -120,6 +143,7 @@ internal static class PlanLineDimensioner
                 CollectSolidFaces(geometry, wall, faces);
             }
 
+            _ = faces.RemoveAll(IsJointFace);
             _solidFaces[wall.Id] = faces;
             return faces;
         }
@@ -177,7 +201,8 @@ internal static class PlanLineDimensioner
         var faces = new List<(PickedFace Face, DimensionFacePick Pick)>();
         var candidates = new List<FaceCandidate>();
 
-        foreach (long rawId in elementIds)
+        // A merged wall is one witness under the kept wall's id; its faces come from whichever real wall the line meets.
+        foreach (long rawId in elementIds.Select(cache.WallMerge.KeeperOf).Distinct())
         {
             if (rawId == 0)
             {
@@ -185,7 +210,14 @@ internal static class PlanLineDimensioner
             }
 
             int before = faces.Count;
-            string? skip = GetWitnessRejectionReason(view, line, cache, rawId, faces);
+            string? skip = null;
+            foreach (long member in cache.WallMerge.Members(rawId))
+            {
+                // Every member is tried: the line may meet only a dropped wall.
+                string? reason = GetWitnessRejectionReason(view, line, cache, member, faces);
+                skip ??= reason;
+            }
+
             if (faces.Count == before)
             {
                 if (miss is not null && skip is not null)

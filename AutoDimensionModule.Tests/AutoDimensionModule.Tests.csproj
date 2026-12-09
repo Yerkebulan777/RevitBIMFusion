@@ -51,6 +51,7 @@
         <Compile Include="..\AutoDimensionModule\Services\LineDimensionWitness.cs" Link="Services\LineDimensionWitness.cs" />
         <Compile Include="..\AutoDimensionModule\Services\OutlineObstacleSet.cs" Link="Services\OutlineObstacleSet.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanWallAxes.cs" Link="Services\PlanWallAxes.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\WallStubMerge.cs" Link="Services\WallStubMerge.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomOffsetLineBuilder.cs" Link="Services\RoomOffsetLineBuilder.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomLineReach.cs" Link="Services\RoomLineReach.cs" />
         <Compile Include="..\AutoDimensionModule\Services\RoomBoundaryFilter.cs" Link="Services\RoomBoundaryFilter.cs" />

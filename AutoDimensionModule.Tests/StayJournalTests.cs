@@ -111,7 +111,7 @@ public sealed class StayJournalTests
         ],
         ["axis"] =
         [
-            @"11 DIM CrossMerge #2+1 stay axis 150 [wall-axis #1 1 10150>1500]; axis 200 [wall-axis #1 1 10200>1500]",
+            @"11 DIM CrossMerge #2+1 stay axis 150 [wall-axis #1 1 10150>1500 @(0,-10000)-(10000,-10000)]; axis 200 [wall-axis #1 1 10200>1500 @(0,-10000)-(10000,-10000)]",
             @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 0..900/200",
             @"11 DIM CrossMerge #1 stay 1: wall 1 H n=+Y 0..900/100",
         ],

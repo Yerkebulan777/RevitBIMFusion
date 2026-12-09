@@ -107,13 +107,21 @@ public static class PlanDimensionCoordinator
         }
 
         Document doc = view.Document;
+        WallStubMerge.Plan wallMerge = DimensionRunProfile.MeasureDuration("Wall stubs", () => RoomHoleTargetCollector.CollectWallStubMerge(view));
+        if (wallMerge.Removed.Count > 0)
+        {
+            _logger.LogInformation(
+                "Short walls merged into collinear walls of the same type (dropped→kept): {Pairs}.",
+                string.Join(", ", wallMerge.Removed.Select(static pair => pair.Key + "→" + pair.Value)));
+        }
+
         using PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
             "Plan geometry",
-            () => PlanHostSnapshot.CaptureVisibleHosts(view, run.CutZ));
+            () => PlanHostSnapshot.CaptureVisibleHosts(view, run.CutZ, merge: wallMerge));
         IList<Element> collected = algorithm.PerimeterEnabled
             ? DimensionRunProfile.MeasureDuration("View elements", () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories))
             : [];
-        List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ);
+        List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ, wallMerge);
         var traceIds = new TraceIds();
         DimLineJournal.SetTraceIds(traceIds);
         List<DimLine> perimeterLines = algorithm.PerimeterEnabled
@@ -195,6 +203,7 @@ public static class PlanDimensionCoordinator
                 using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ))
                 {
                     gridNotes = geometry.GridNotes;
+                    geometry.SetWallMerge(wallMerge);
                     foreach (DimStepState step in algorithm.GetStepsInGroup(StageGroup.Preparation))
                     {
                         if (step.Enabled && algorithm.PerimeterEnabled)

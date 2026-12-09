@@ -48,7 +48,8 @@ internal static class RoomHoleTargetCollector
         return grids;
     }
 
-    public static List<PlanWallAxes.Axis> CollectThickWallAxes(View view, double cutZ)
+    /// <param name="merge">Short walls dropped into their longer neighbours (<see cref="WallStubMerge"/>); null keeps every wall.</param>
+    public static List<PlanWallAxes.Axis> CollectThickWallAxes(View view, double cutZ, WallStubMerge.Plan? merge = null)
     {
         var walls = new List<PlanWallAxes.Axis>();
 
@@ -61,9 +62,14 @@ internal static class RoomHoleTargetCollector
                 continue;
             }
 
-            if (BoundaryWeightResolver.IsThinWall(wall))
+            if (BoundaryWeightResolver.IsThinWall(wall) || merge?.IsRemoved(wall.Id) == true)
             {
                 continue;
+            }
+
+            if (merge is not null && merge.TryGetKeeper(wall.Id, out WallStubMerge.Keeper keeper))
+            {
+                axis = Line.CreateBound(keeper.Start, keeper.End);
             }
 
             double halfWidth = BoundaryWeightResolver.IsCurtain(wall) ? 0 : wall.Width / 2.0;
@@ -74,6 +80,37 @@ internal static class RoomHoleTargetCollector
         }
 
         return walls;
+    }
+
+    /// <summary>Visible basic walls 30..150 mm thick, for <see cref="WallStubMerge"/>; the plan is shared by the outlines and the gap walls.</summary>
+    internal static WallStubMerge.Plan CollectWallStubMerge(View view)
+    {
+        double maxWidth = UnitManager.MmToFoot(DimensionThresholds.WallStubMaxWidthMm);
+        double maxLength = UnitManager.MmToFoot(DimensionThresholds.WallStubMaxLengthMm);
+        var segments = new List<WallStubMerge.Segment>();
+        foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
+        {
+            if (element is not Wall { Location: LocationCurve { Curve: Line axis } } wall
+                || wall.WallType?.Kind != WallKind.Basic
+                || BoundaryWeightResolver.IsThinWall(wall)
+                || wall.Width > maxWidth
+                || !view.IsElementVisibleInView(wall))
+            {
+                continue;
+            }
+
+            // Only a wall short enough to be dropped needs its openings; a longer one only grows.
+            bool hasOpenings = axis.Length <= maxLength
+                && wall.FindInserts(addRectOpenings: true, includeShadows: false, includeEmbeddedWalls: true, includeSharedEmbeddedInserts: true).Count > 0;
+            segments.Add(new WallStubMerge.Segment(
+                ElementIdHelper.GetRaw(wall.Id),
+                wall.Width,
+                axis.GetEndPoint(0),
+                axis.GetEndPoint(1),
+                hasOpenings));
+        }
+
+        return WallStubMerge.Find(segments, maxLength, UnitManager.MmToFoot(DimensionThresholds.WallStubJoinToleranceMm));
     }
 
     // shortcut: faces of the world-aligned view box, so a rotated column counts by its bounding square; use real faces if rotated columns matter.

@@ -25,14 +25,24 @@ public sealed class OwnWallAxisTests
         string? atKept = RoomMergePair.GetPairWallDistanceRejection([near], [far], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
         string? atMiddle = RoomMergePair.GetPairWallDistanceRejection([near], [far], North, farPerp / 2, frameTraceId: 10, itemTraceId: 11);
 
-        Assert.Equal("wall-axis #11 2 " + Gap(farPerp) + ">" + Mm(limit), atKept);
-        Assert.Equal("wall-axis #10 1 " + Gap(farPerp) + ">" + Mm(limit), atMiddle);
+        Assert.StartsWith("wall-axis #11 2 " + Gap(farPerp) + ">" + Mm(limit) + " @", atKept);
+        Assert.StartsWith("wall-axis #10 1 " + Gap(farPerp) + ">" + Mm(limit) + " @", atMiddle);
 
         PlanWallAxes.Axis withinSpan = Wall(limit, hostId: 3);
         double withinPerp = UnitManager.MmToFoot(limit);
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([near], [withinSpan], North, withinPerp / 2, frameTraceId: 10, itemTraceId: 11));
-        Assert.Equal("wall-axis #11 3 1600>" + Mm(limit),
+        Assert.StartsWith("wall-axis #11 3 1600>" + Mm(limit) + " @",
             RoomMergePair.GetPairWallDistanceRejection([near], [withinSpan], North, UnitManager.MmToFoot(-100), frameTraceId: 10, itemTraceId: 11));
+    }
+
+    [Fact]
+    public void RejectionNamesTheWallEndPointsInMillimeters()
+    {
+        PlanWallAxes.Axis wall = new(new XYZ(UnitManager.MmToFoot(1000), UnitManager.MmToFoot(-3000), 0), new XYZ(1, 0, 0), UnitManager.MmToFoot(2000), 0, HostId: 5);
+
+        string? rejection = RoomMergePair.GetPairWallDistanceRejection([wall], [], North, newPerp: 0, frameTraceId: 7, itemTraceId: 8);
+
+        Assert.Equal("wall-axis #7 5 3000>1500 @(1000,-3000)-(3000,-3000)", rejection);
     }
 
     [Fact]
@@ -54,7 +64,7 @@ public sealed class OwnWallAxisTests
         double beyondLimit = UnitManager.MmToFoot(limit + 1);
 
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([wall], [], North, atLimit, frameTraceId: 3, itemTraceId: 4));
-        Assert.Equal("wall-axis #3 4 " + Gap(beyondLimit) + ">" + Mm(limit),
+        Assert.StartsWith("wall-axis #3 4 " + Gap(beyondLimit) + ">" + Mm(limit) + " @",
             RoomMergePair.GetPairWallDistanceRejection([wall], [], North, beyondLimit, frameTraceId: 3, itemTraceId: 4));
     }
 
@@ -63,7 +73,7 @@ public sealed class OwnWallAxisTests
     {
         PlanWallAxes.Axis end = new(new XYZ(0, 0, 0), new XYZ(0, 1, 0), 10, 0, HostId: 8);
 
-        Assert.Equal("wall-axis #1 8 " + Gap(UnitManager.MmToFoot(149352)) + ">1500",
+        Assert.StartsWith("wall-axis #1 8 " + Gap(UnitManager.MmToFoot(149352)) + ">1500 @",
             RoomMergePair.GetPairWallDistanceRejection([end], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([end], [], North, newPerp: 5, frameTraceId: 1, itemTraceId: 2));
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([], [], North, newPerp: 500, frameTraceId: 1, itemTraceId: 2));

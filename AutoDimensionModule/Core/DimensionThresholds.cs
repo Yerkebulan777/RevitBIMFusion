@@ -132,6 +132,9 @@ internal static class DimensionThresholds
     public static double RoomOffsetShortLineMm { get; set; } = 1000.0;
     public static double RoomOffsetShortLineCorrectionMm { get; set; } = 150.0;
     public static double WallMinWidthMm { get; set; } = 30.0;
+    public static double WallStubMaxWidthMm { get; set; } = 150.0;
+    public static double WallStubMaxLengthMm { get; set; } = 1500.0;
+    public static double WallStubJoinToleranceMm { get; set; } = 5.0;
     public static double AlongProbeStepMm { get; set; } = 1000.0;
 
     public static double ResolveRoomOffsetMm(double inwardNormalX, double inwardNormalY)

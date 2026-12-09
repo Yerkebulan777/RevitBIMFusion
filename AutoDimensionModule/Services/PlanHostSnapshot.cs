@@ -25,7 +25,8 @@ internal sealed class PlanHostSnapshot : IDisposable
         IReadOnlyList<RoomBoundaryWallProbe.WallAxis> WallAxes,
         Curve? LocationCurve,
         XYZ? LocationPoint,
-        bool IsWall);
+        bool IsWall,
+        IReadOnlyList<ElementId>? Absorbed = null);
 
     private readonly PlanXyIndex _index;
     private readonly View _view;
@@ -58,7 +59,8 @@ internal sealed class PlanHostSnapshot : IDisposable
         }
     }
 
-    internal static PlanHostSnapshot CaptureVisibleHosts(ViewPlan view, double cutElevation, bool includeThinWalls = false)
+    /// <param name="merge">Short walls dropped into their longer neighbours (<see cref="WallStubMerge"/>); null keeps every wall.</param>
+    internal static PlanHostSnapshot CaptureVisibleHosts(ViewPlan view, double cutElevation, bool includeThinWalls = false, WallStubMerge.Plan? merge = null)
     {
         double shortCurveTolerance = view.Document.Application.ShortCurveTolerance;
         var hosts = new List<Host>();
@@ -82,13 +84,30 @@ internal sealed class PlanHostSnapshot : IDisposable
                 minWallY = Math.Min(minWallY, min.Y);
                 maxWallX = Math.Max(maxWallX, max.X);
                 maxWallY = Math.Max(maxWallY, max.Y);
-                if (!includeThinWalls && BoundaryWeightResolver.IsThinWall(wall))
+                if ((!includeThinWalls && BoundaryWeightResolver.IsThinWall(wall)) || merge?.IsRemoved(wall.Id) == true)
                 {
                     continue;
                 }
             }
 
             Curve? locationCurve = (element.Location as LocationCurve)?.Curve;
+            ElementId[]? absorbed = null;
+            if (merge is not null && merge.TryGetKeeper(element.Id, out WallStubMerge.Keeper keeper))
+            {
+                locationCurve = Line.CreateBound(keeper.Start, keeper.End);
+                absorbed = [.. keeper.Absorbed.Select(ElementIdHelper.Create)];
+                foreach (ElementId id in absorbed)
+                {
+                    if (view.Document.GetElement(id)?.get_BoundingBox(view) is BoundingBoxXYZ part)
+                    {
+                        min = new XYZ(Math.Min(min.X, part.Min.X), Math.Min(min.Y, part.Min.Y), Math.Min(min.Z, part.Min.Z));
+                        max = new XYZ(Math.Max(max.X, part.Max.X), Math.Max(max.Y, part.Max.Y), Math.Max(max.Z, part.Max.Z));
+                    }
+                }
+
+                viewBox = new BoundingBoxXYZ { Min = min, Max = max };
+            }
+
             bool isWall = element is Wall;
             IReadOnlyList<RoomBoundaryWallProbe.WallAxis> axes = element switch
             {
@@ -104,7 +123,8 @@ internal sealed class PlanHostSnapshot : IDisposable
                 axes,
                 locationCurve,
                 (element.Location as LocationPoint)?.Point,
-                isWall));
+                isWall,
+                absorbed));
         }
 
         var index = new PlanXyIndex(HostCellFt);
@@ -172,6 +192,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             if (IntersectsHostSolids(index, segment, options, minOverlap))
             {
                 ids.Add(ElementIdHelper.GetRaw(Hosts[index].Id));
+                ids.UnionWith((Hosts[index].Absorbed ?? []).Select(ElementIdHelper.GetRaw));
             }
         });
 
@@ -223,11 +244,15 @@ internal sealed class PlanHostSnapshot : IDisposable
     {
         var solids = new List<Solid>();
         using var options = new Options();
-        GeometryElement? geometry = _view.Document.GetElement(Hosts[index].Id)?.get_Geometry(options);
-        if (geometry is not null)
+        ElementId[] ids = [Hosts[index].Id, .. Hosts[index].Absorbed ?? []];
+        foreach (ElementId id in ids)
         {
-            _owned.Add(geometry);
-            CollectSolids(geometry, solids);
+            GeometryElement? geometry = _view.Document.GetElement(id)?.get_Geometry(options);
+            if (geometry is not null)
+            {
+                _owned.Add(geometry);
+                CollectSolids(geometry, solids);
+            }
         }
 
         return [.. solids];
