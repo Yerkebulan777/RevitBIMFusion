@@ -104,7 +104,7 @@ internal static class RoomBoundaryCollector
         }
 
         (List<List<DimLine>> scoredRooms, List<DimLine> scoredPerimeter) =
-            RoomBoundaryFilter.ScoreAllLines(preSmallRoom, perimeter, context, logToSmallRoom: smallRoomEnabled);
+            RoomBoundaryFilter.ScoreAllLines(preSmallRoom, perimeter, context, logToSmallRoom: false);
         if (!smallRoomEnabled)
         {
             return new RunLines([.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);

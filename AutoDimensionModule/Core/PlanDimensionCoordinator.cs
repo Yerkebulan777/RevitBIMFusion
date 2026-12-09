@@ -312,7 +312,7 @@ public static class PlanDimensionCoordinator
                 PlanVerification.Forecast? planForecast = linePlacement?.Verification;
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
                     {
-                        DimLineJournal.DrawLines(doc, view, lines.Rooms, traceIds, run);
+                        DimLineJournal.DrawLines(doc, view, traceIds, run);
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
                     }))
                 {
@@ -343,7 +343,7 @@ public static class PlanDimensionCoordinator
                         LogGrids(placement.Grids, gridNotes, placement.GridRetries);
                         lines = RunLines.FromLines(placement.Lines);
                         DimLineJournal.CaptureSnapshot(DimLineStyles.Text, lines.Rooms, lines.Perimeter);
-                        DimLineJournal.DrawLines(doc, view, [], traceIds, run);
+                        DimLineJournal.DrawLines(doc, view, traceIds, run);
                         DimStyleToggle.ShowLayers(doc, view, algorithm);
                         textCaptured = DimensionRunProfile.MeasureDuration("Read dimension text", session.CaptureTextPositions);
                         return session;

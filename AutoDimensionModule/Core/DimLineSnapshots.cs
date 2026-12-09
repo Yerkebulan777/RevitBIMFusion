@@ -140,9 +140,11 @@ internal sealed class DimLineSnapshots
             }
         }
 
-        if (line.DimensionElementIds.Count > 0)
+        HashSet<long> boundary = line.BoundaryRawIds;
+        long[] extraWitnesses = [.. line.DimensionElementIds.Where(id => !boundary.Contains(id))];
+        if (extraWitnesses.Length > 0)
         {
-            text += " witnesses=" + string.Join(",", line.DimensionElementIds);
+            text += " witnesses+=" + string.Join(",", extraWitnesses);
         }
 
         if (line.DuplicateFaces > 0)

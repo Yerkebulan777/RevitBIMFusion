@@ -147,13 +147,20 @@ internal static class RoomBoundaryFilter
         {
             DimLine won = facts[winner].Line;
             DimLine lost = facts[loser].Line;
+            if (GetAxisRejectionReason(won, lost, context.Own) is string miss)
+            {
+                int firstTrace = Math.Min(won.TraceId, lost.TraceId);
+                int secondTrace = Math.Max(won.TraceId, lost.TraceId);
+                DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + firstTrace + "+#" + secondTrace + " small-room stay " + miss);
+                return false;
+            }
+
             DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + won.TraceId + ">#" + lost.TraceId
-                + " small-room score=" + DimLineScore.FormatValue(won.Score!.Value.Total)
+                + " small-room " + DimLineScore.FormatValue(won.Score!.Value.Total)
                 + "/" + DimLineScore.FormatValue(lost.Score!.Value.Total)
-                + " " + won.Score?.ToCompactString() + " / " + lost.Score?.ToCompactString()
                 + " len " + DimLineScore.FormatValue(UnitManager.FootToWholeMm(won.Length))
                 + "/" + DimLineScore.FormatValue(UnitManager.FootToWholeMm(lost.Length)));
-            return CanRetainAxis(won, lost, context.Own);
+            return true;
         }
     }
 
@@ -164,22 +171,11 @@ internal static class RoomBoundaryFilter
             && pair.HaveMatchingEnds(DimensionThresholds.CollinearGapMm);
     }
 
-    private static bool CanRetainAxis(DimLine winner, DimLine loser, ILookup<long, PlanWallAxes.Axis> own)
-    {
-        string? miss = RoomMergePair.GetPairWallDistanceRejection(
+    private static string? GetAxisRejectionReason(DimLine winner, DimLine loser, ILookup<long, PlanWallAxes.Axis> own)
+        => RoomMergePair.GetPairWallDistanceRejection(
             winner.BoundaryRawIds.SelectMany(id => own[id]),
             loser.BoundaryRawIds.SelectMany(id => own[id]),
             winner.ShiftNormal, winner.PerpOffset, winner.TraceId, loser.TraceId);
-        if (miss is null)
-        {
-            return true;
-        }
-
-        int firstTrace = Math.Min(winner.TraceId, loser.TraceId);
-        int secondTrace = Math.Max(winner.TraceId, loser.TraceId);
-        DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + firstTrace + "+#" + secondTrace + " " + miss);
-        return false;
-    }
 
     private static DimLine AbsorbLineData(DimLine won, DimLine lost)
     {

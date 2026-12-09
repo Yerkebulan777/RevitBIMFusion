@@ -347,6 +347,34 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.False(FaceDuplicateRule.IsDuplicate(roomHoleSameHost, brickworkOtherHost, 10));
     }
 
+    [Fact]
+    public void MergeSkippedLogsPlainNearMissAndSummarizesFarGaps()
+    {
+        DimLineJournal.Lines.Clear();
+        DimensionRunContext context = CreateContext([]);
+        DimLine winner = Chain(context, 11, 0, 0, 1500, ["A1", "B1"], [101, 102], BoundaryWeight.RoomHole) with
+        {
+            Rooms = [new RoomRef(new ElementId(101), 100)],
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
+        DimLine near = Chain(context, 12, 2000, 0, 1500, ["A2", "B2"], [101, 102], BoundaryWeight.Brickwork) with
+        {
+            Rooms = [new RoomRef(new ElementId(102), 100)],
+        };
+        DimLine far = Chain(context, 13, 5000, 0, 1500, ["A3", "B3"], [101, 102], BoundaryWeight.Auxiliary) with
+        {
+            Rooms = [new RoomRef(new ElementId(103), 100)],
+            Score = new DimLineScore(-1, -1, 50, CollisionCount: 2),
+        };
+
+        _ = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, near, far], []), _ => false);
+
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("merge skipped: perp 2000>1500", StringComparison.Ordinal));
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("merge skipped: far gap x", StringComparison.Ordinal));
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("StayReason", StringComparison.Ordinal));
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("perp 5000>1500", StringComparison.Ordinal));
+    }
+
     private static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)
     {
         DimLineContext scoring = Context(new DimensionReferenceCounter(), own: own);

@@ -79,8 +79,17 @@ internal static class SharedFaceMerger
         private readonly Dictionary<DimLine, XYZ[]> _pairingFaceCenters = [];
 
         private readonly HashSet<(int Left, int Right, string Reason)> _skipped = [];
+        private int _farGapSkipped;
 
         internal DimensionRunContext Context { get; } = context;
+
+        internal void LogSummary()
+        {
+            if (_farGapSkipped > 0)
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.References, $"merge skipped: far gap x{_farGapSkipped}");
+            }
+        }
 
         // Pairs with coinciding faces that were not merged: one journal line per pair and reason.
         internal void Skip(DimLine left, DimLine right, string reason)
@@ -106,7 +115,15 @@ internal static class SharedFaceMerger
                 }
                 else
                 {
-                    Skip(left, right, $"gap: {gapMiss} (max perp {maxPerpMm} mm)");
+                    double nearMissLimit = gapMiss.Kind == StayKind.Perp ? maxPerpMm : DimensionThresholds.CollinearGapMm;
+                    if (gapMiss.Miss <= nearMissLimit)
+                    {
+                        Skip(left, right, gapMiss.Text);
+                    }
+                    else if (_skipped.Add((left.TraceId, right.TraceId, "far-gap")))
+                    {
+                        _farGapSkipped++;
+                    }
                 }
 
                 _pairs.Add((left, right), found);
@@ -222,7 +239,7 @@ internal static class SharedFaceMerger
             DimLineScore score = scored.Score!.Value;
             if (!RoomMergePair.PassesSharedMergeScore(score.Total, DimensionThresholds.MergeLineMinScore))
             {
-                Reject($"line score{DimLineScore.FormatValue(score.Total)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
+                Reject($"line score {DimLineScore.FormatValue(score.Total)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
             }
             else if (score.Total < average)
             {
@@ -312,7 +329,7 @@ internal static class SharedFaceMerger
         if (gapMm <= DimensionThresholds.NearMissEndsMm
             && UnitManager.WholeMmWithin(frame.Frame.PerpOffset, frame.ItemPerpOffset, DimensionThresholds.NearMissEndsMm))
         {
-            cache.Skip(left, right, $"no shared face, ends {DimLineScore.FormatValue(gapMm)} mm apart (needs <= {DimensionThresholds.CommonEndTouchMm} mm)");
+            cache.Skip(left, right, $"no shared face, ends {DimLineScore.FormatValue(gapMm)}>{DimensionThresholds.CommonEndTouchMm} mm");
         }
 
         return false;

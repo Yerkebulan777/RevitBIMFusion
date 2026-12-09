@@ -95,7 +95,7 @@ internal static class DimLineJournal
         return parts.Count == 0 ? string.Empty : "hosts " + string.Join(" ", parts);
     }
 
-    internal static void DrawLines(Document doc, ViewPlan view, IReadOnlyList<DimLine> witnesses, TraceIds traceIds, PlanViewRun run)
+    internal static void DrawLines(Document doc, ViewPlan view, TraceIds traceIds, PlanViewRun run)
     {
         if (!LogManager.IsEnabled(LogLevel.Debug))
         {
@@ -135,17 +135,6 @@ internal static class DimLineJournal
                 }
 
                 HideStage(view, appearance);
-            }
-        }
-
-        if (IsDebugEnabled(DimStep.Creation))
-        {
-            foreach (DimLine line in witnesses)
-            {
-                if (line.TraceId != 0 && line.DimensionElementIds.Count > 0)
-                {
-                    _log.Add((CreateDimensions, "#" + line.TraceId + " witnesses=" + string.Join(",", line.DimensionElementIds)));
-                }
             }
         }
     }

@@ -111,49 +111,49 @@ public sealed class StayJournalTests
         ],
         ["axis"] =
         [
-            @"11 DIM CrossMerge #2+1 stay axis 150 [wall-axis #1 1 10150>1500 @(0,-10000)-(10000,-10000)]; axis 200 [wall-axis #1 1 10200>1500 @(0,-10000)-(10000,-10000)]",
+            @"11 DIM CrossMerge #2+#1 stay axis 150 [wall-axis #1 1 10150>1500 @(0,-10000)-(10000,-10000)]; axis 200 [wall-axis #1 1 10200>1500 @(0,-10000)-(10000,-10000)]",
             @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 0..900/200",
             @"11 DIM CrossMerge #1 stay 1: wall 1 H n=+Y 0..900/100",
         ],
         ["upperLine"] =
         [
-            @"11 DIM CrossMerge #2+1 stay upper-bound line-score 7<100 gap=1 + own=0 + area=1 + stepDens=1 + meanDens=1 + clash=1 + prop=1 + mass=0 + crowd=1; rows=0 (not in total) short 93 pair Rooms=1 + Overlap=1 + Shift=1 + Collinearity=0.87 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=900mm + EndGap=1 + WallBetween=1 + Duplicates=1 + Center=1 | #2 rooms=100 H n=+Y 0..900/660 ; #1 rooms=100 H n=+Y 0..900/160",
+            @"11 DIM CrossMerge #2+#1 stay upper-bound line-score 7<100 (g=1 o=0 a=1 sd=1 md=1 cl=1 p=1 m=0 cr=1) pair=8.01 | #2 rooms=100 H n=+Y 0..900/660 ; #1 rooms=100 H n=+Y 0..900/160",
             @"11 DIM CrossMerge #2 stay 1: line-score 1 (7<100) H n=+Y 0..900/660",
             @"11 DIM CrossMerge #1 stay 1: line-score 1 (7<100) H n=+Y 0..900/160",
         ],
         ["upperPair"] =
         [
-            @"11 DIM CrossMerge #1+2 stay upper-bound pair-score 9<100 Rooms=1 + Overlap=1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=900mm + EndGap=1 + WallBetween=1 + Duplicates=1 + Center=1 short 91 inputs: Rooms(#1 [100] vs #2 [100], shared=True) Overlap(900/900 mm of the shorter) Shift(opposing=False, weights=Brickwork/Brickwork) Collinearity(perp 100 mm) WallBetween(ids , count 0) Duplicates(reference faces 2/2) Center(distance 100 mm) EndGap(0 mm) | #1 rooms=100 H n=+Y 0..900/0 ; #2 rooms=100 H n=+Y 0..900/100",
-            @"11 DIM CrossMerge #1 stay 1: pair-score 1 (9<100) H n=+Y 0..900/0",
-            @"11 DIM CrossMerge #2 stay 1: pair-score 1 (9<100) H n=+Y 0..900/100",
+            @"11 DIM CrossMerge #1+#2 stay upper-bound pair-score 8.82<100 Rooms=1 + Overlap=1 + Shift=1 + Collinearity=0.82 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=900mm + EndGap=1 + WallBetween=1 + Duplicates=1 + Center=1 short 91.18 inputs: Rooms(#1 [100] vs #2 [100], shared=True) Overlap(900/900 mm of the shorter) Shift(opposing=False, weights=Brickwork/Brickwork) Collinearity(perp 100 mm) WallBetween(ids , count 0) Duplicates(reference faces 2/2) Center(distance 100 mm) EndGap(0 mm) | #1 rooms=100 H n=+Y 0..900/0 ; #2 rooms=100 H n=+Y 0..900/100",
+            @"11 DIM CrossMerge #1 stay 1: pair-score 1 (8.82<100) H n=+Y 0..900/0",
+            @"11 DIM CrossMerge #2 stay 1: pair-score 1 (8.82<100) H n=+Y 0..900/100",
         ],
         ["upperLineSameAxis"] =
         [
-            @"11 DIM CrossMerge #1+2 stay upper-bound line-score 7<100 gap=1 + own=0 + area=1 + stepDens=1 + meanDens=1 + clash=1 + prop=1 + mass=0 + crowd=1; rows=0 (not in total) short 93 pair Rooms=1 + Overlap=1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=900mm + EndGap=1 + WallBetween=1 + Duplicates=1 + Center=1 | #1 rooms=100 H n=+Y 0..900/0 ; #2 rooms=100 H n=+Y 0..900/100",
+            @"11 DIM CrossMerge #1+#2 stay upper-bound line-score 7<100 (g=1 o=0 a=1 sd=1 md=1 cl=1 p=1 m=0 cr=1) pair=8.82 | #1 rooms=100 H n=+Y 0..900/0 ; #2 rooms=100 H n=+Y 0..900/100",
             @"11 DIM CrossMerge #1 stay 1: line-score 1 (7<100) H n=+Y 0..900/0",
             @"11 DIM CrossMerge #2 stay 1: line-score 1 (7<100) H n=+Y 0..900/100",
         ],
         ["exhaustive"] =
         [
-            @"11 DIM CrossMerge #1+2 stay line-score 5.03<100 gap=1 + own=0 + area=0.53 + stepDens=1 + meanDens=1 + clash=1 + prop=0 + mass=-0.5 + crowd=1; rows=1 (not in total) short 94.97 pair Rooms=1 + Overlap=1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=900mm + EndGap=1 + WallBetween=1 + Duplicates=1 + Center=1; line-score 5.03<100 gap=1 + own=0 + area=0.53 + stepDens=1 + meanDens=1 + clash=1 + prop=0 + mass=-0.5 + crowd=1; rows=1 (not in total) short 94.97 pair Rooms=1 + Overlap=1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=900mm + EndGap=1 + WallBetween=1 + Duplicates=1 + Center=1; line-score 5.03<100 gap=1 + own=0 + area=0.53 + stepDens=1 + meanDens=1 + clash=1 + prop=0 + mass=-0.5 + crowd=1; rows=1 (not in total) short 94.97 pair Rooms=1 + Overlap=1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=900mm + EndGap=1 + WallBetween=1 + Duplicates=1 + Center=1",
+            @"11 DIM CrossMerge #1+#2 stay line-score 5.03<100 (g=1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.5 cr=1) pair=8.82; line-score 5.03<100 (g=1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.5 cr=1) pair=8.82; line-score 5.03<100 (g=1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.5 cr=1) pair=8.82",
             @"11 DIM CrossMerge #1 stay 1: line-score 1 (5.03<100) H n=+Y 0..900/0",
             @"11 DIM CrossMerge #2 stay 1: line-score 1 (5.03<100) H n=+Y 0..900/100",
         ],
         ["shiftExhaustive"] =
         [
-            @"11 DIM CrossMerge #2+1 stay axis 210 [near-wall 100 10<300]; axis 260 [near-wall 100 60<300]; line-score 5.14<100 gap=1 + own=0 + area=0.53 + stepDens=1 + meanDens=1 + clash=1 + prop=0 + mass=-0.39 + crowd=1; rows=1 (not in total) short 94.86 pair Rooms=1 + Overlap=-1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=100mm + EndGap=1 + WallBetween=0 + Duplicates=-1 + Center=0.99; line-score 1.22<100 gap=-1 + own=0 + area=0.53 + stepDens=1 + meanDens=1 + clash=1 + prop=0 + mass=-0.39 + crowd=-0.92; rows=1 (not in total) short 98.78 pair Rooms=1 + Overlap=-1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=100mm + EndGap=1 + WallBetween=0 + Duplicates=-1 + Center=0.99",
+            @"11 DIM CrossMerge #2+#1 stay axis 210 [near-wall 100 10<300]; axis 260 [near-wall 100 60<300]; line-score 5.14<100 (g=1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.39 cr=1) pair=3.81; line-score 1.22<100 (g=-1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.39 cr=-0.92) pair=3.81",
             @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 1000..2000/260",
             @"11 DIM CrossMerge #1 stay 1: wall 1 H n=+Y 0..900/160",
         ],
         ["shiftUpperBound"] =
         [
-            @"11 DIM CrossMerge #2+1 stay upper-bound line-score 7.11<100 gap=1 + own=0 + area=1 + stepDens=1 + meanDens=1 + clash=1 + prop=1 + mass=0.11 + crowd=1; rows=0 (not in total) short 92.89 pair Rooms=1 + Overlap=-1 + Shift=1 + Collinearity=1 + Common=1 faces=1 bonus=0 supports=[900:2] evidence=1 geo=100mm + EndGap=1 + WallBetween=0 + Duplicates=-1 + Center=0.99 | #2 rooms=100 H n=+Y 1000..2000/260 ; #1 rooms=100 H n=+Y 0..900/160",
+            @"11 DIM CrossMerge #2+#1 stay upper-bound line-score 7.11<100 (g=1 o=0 a=1 sd=1 md=1 cl=1 p=1 m=0.11 cr=1) pair=3.81 | #2 rooms=100 H n=+Y 1000..2000/260 ; #1 rooms=100 H n=+Y 0..900/160",
             @"11 DIM CrossMerge #2 stay 1: line-score 1 (7.11<100) H n=+Y 1000..2000/260",
             @"11 DIM CrossMerge #1 stay 1: line-score 1 (7.11<100) H n=+Y 0..900/160",
         ],
         ["shiftBlocked"] =
         [
-            @"11 DIM CrossMerge #2+1 stay axis 210 [near-wall 100 10<300]; axis 260 [near-wall 100 60<300]; shift near-wall 101 0<240, shift near-wall 102 0<260",
+            @"11 DIM CrossMerge #2+#1 stay axis 210 [near-wall 100 10<300]; axis 260 [near-wall 100 60<300]; shift near-wall 101 0<240, shift near-wall 102 0<260",
             @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 1000..2000/260",
             @"11 DIM CrossMerge #1 stay 1: wall 1 H n=+Y 0..900/160",
         ],
@@ -164,4 +164,20 @@ public sealed class StayJournalTests
     [Theory]
     [MemberData(nameof(Scenarios))]
     public void StayRowsKeepTheirText(string name) => Assert.Equal(Expected[name], Run(name));
+
+    [Fact]
+    public void OffsetTallyCountsAllMissesWhenCloserMissArrivesSecond()
+    {
+        using var scope = new PairMinScoreScope(maxPerp: 300);
+        DimLine[] lines =
+        [
+            Line(2, 1000) with { Weight = BoundaryWeight.Insulation, Rooms = [new(new ElementId(200), 200)] },
+            Line(3, 600) with { Weight = BoundaryWeight.Brickwork, Rooms = [new(new ElementId(300), 300)] },
+            Line(1, 0) with { Weight = BoundaryWeight.Auxiliary, Rooms = [new(new ElementId(100), 100)] },
+        ];
+
+        string[] stays = StayRows(lines, Context(Refs()));
+
+        Assert.Contains(@"11 DIM CrossMerge #1 stay 2: offset 2 (600>300) H n=+Y 0..900/0", stays);
+    }
 }

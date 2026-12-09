@@ -372,7 +372,7 @@ public sealed class MergeInsideRoomTests
     public void WallBetweenPairUsesScoreInsteadOfHardRejection(int wallCount, string score, int expectedCount)
     {
         // Segments here share no faces (Duplicates = -1) and touch end to end (EndGap = +1); the minimum keeps the test about WallBetween only.
-        using var pairMin = new PairMinScoreScope(pairMin: 3.0);
+        using var pairMin = new PairMinScoreScope(pairMin: 2.0);
         DimLine first = Segment(1, along0: 0, along1: 3000, yMm: 250, normalY: 1);
         DimLine second = Segment(2, along0: 3000, along1: 4000, yMm: -250, normalY: 1);
         PlanWallAxes.Axis[] walls = wallCount == 1

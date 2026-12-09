@@ -249,33 +249,21 @@ internal static class DuplicateLineSelection
         return text.Length > 0 ? text : "-";
     }
 
-    // One row per notable line, so it can be followed through stage 09: removed with the reason and winners, or kept without any references.
+    // One row per removed duplicate line, so it can be followed through stage 09 with its reason and winners.
     private static void LogDecision(DimLine[] lines, int index, DimensionReferenceSelection.LineDecision decision)
     {
-        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.SmallRoom))
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.SmallRoom) || decision.Removal is not { } removal)
         {
             return;
         }
 
         DimLine line = lines[index];
-        bool removed = decision.Removal is not null;
-        // Kept lines with references are visible in the snapshot dup rows; per-face miss codes are ubiquitous and stay out of the log.
-        bool referenceless = decision.References.Selected.Faces.Count == 0 && decision.TransferredFaces.Count == 0;
-        if (!removed && !referenceless)
-        {
-            return;
-        }
-
-        string state = removed
-            ? "removed " + (decision.Removal!.Value.Similar ? "similar" : decision.Removal.Value.SameFaces ? "same faces" : "covered")
-            : "kept";
+        string state = "removed " + (removal.Similar ? "similar" : removal.SameFaces ? "same faces" : "covered");
         string total = "L=" + DimLineScore.FormatValue(line.Score!.Value.Total);
         // Lost faces of kept hosts (face-…) are long and belong to the final dimension row only.
         string[] reasons = [.. decision.Miss.Values.Where(static reason => !reason.StartsWith(DimensionReferenceSelection.PartialMissPrefix, StringComparison.Ordinal)).Distinct()];
         string miss = reasons.Length == 0 ? string.Empty : " miss " + string.Join("; ", reasons);
-        string winners = removed
-            ? " by " + string.Join(" ", decision.Removal!.Value.CoveringLines.Select(other => "#" + lines[other].TraceId))
-            : " no references";
+        string winners = " by " + string.Join(" ", removal.CoveringLines.Select(other => "#" + lines[other].TraceId));
         DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + " " + state + " " + total + miss + winners);
     }
 }

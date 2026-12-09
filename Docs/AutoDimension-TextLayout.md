@@ -146,8 +146,8 @@
 
 ## Отладка
 
-- **14 «Создание размеров и раскладка текста»:** рисует фактические рамки и выводит в журнал только неразмещённые подписи с причиной отказа: `Text <i> <seg> mm wide <w> mm <chars> chars <role>: no space (obstacle <n>, text <n> [own <n>, other <n>], probes <n>)`.
-- Итог в секции `## Text layout (N)`: `Moved: N; not placed: M (rejects: obstacle, own chain, other chains).`
+- **14 «Создание размеров и раскладка текста»:** рисует фактические рамки и выводит в журнал неразмещённые подписи с причиной отказа (`Text <i> <seg> mm wide <w> mm <chars> chars <role>: no space (obstacle <n>, text <n> [own <n>, other <n>], probes <n>)`), а также слоты уровня `row > 1` (`Slot ...`).
+- Итог в секции `## Text layout (N)`: `Moved: N (row0 …, row1 …, row2+ …); not placed: M (rejects: obstacle, own chain, other chains).`
 
 ## Код
 

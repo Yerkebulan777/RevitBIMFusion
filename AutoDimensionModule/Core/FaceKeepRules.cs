@@ -44,9 +44,14 @@ internal static class FaceKeepRules
 
             bool inRange = length < DimensionThresholds.LedgerConnectorMaxMm;
             string? similar = inRange ? FindSimilarConnectorSegment(facts, piece, fact.Witnesses[current].AlongMm, fact.Witnesses[to].AlongMm, length) : null;
-            log("connector #" + fact.TraceId + " " + FormatWitness(fact.Witnesses[from]) + " segment " + FormatWitness(fact.Witnesses[current]) + ".." + FormatWitness(fact.Witnesses[to]) + " " + FormatMillimeters(length)
-                + ": " + (!inRange ? "too long" : similar ?? "unique, kept"));
-            return inRange && similar is null;
+            if (inRange && similar is null)
+            {
+                log("connector #" + fact.TraceId + " " + FormatWitness(fact.Witnesses[from]) + " segment " + FormatWitness(fact.Witnesses[current]) + ".." + FormatWitness(fact.Witnesses[to]) + " " + FormatMillimeters(length)
+                    + ": unique, kept");
+                return true;
+            }
+
+            return false;
         }
 
         return false;

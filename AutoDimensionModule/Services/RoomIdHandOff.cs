@@ -68,7 +68,7 @@ internal static class RoomIdHandOff
                     {
                         picks.Add((found, raw));
                     }
-                    else
+                    else if (why.Length > 0)
                     {
                         Log(line, "wall " + raw + " kept: " + why);
                     }
@@ -169,7 +169,7 @@ internal static class RoomIdHandOff
             }
         }
 
-        if (best is not null)
+        if (best is not null || (parallel > 0 && notCovering == 0 && wallTooFar == 0))
         {
             return (best, string.Empty);
         }

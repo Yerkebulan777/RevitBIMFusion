@@ -189,6 +189,7 @@ internal static class UnifiedDuplicateMerge
             int requiredBefore = PlanCoverage.CollectMeasuredPairs(originalArray).Count;
             int requiredAfter = PlanCoverage.CollectMeasuredPairs(retainedFacts).Count;
             string summary = $"Segments: merged {_mergedCount}, removed faces {_removedFaces}, pieces {refreshed.Count}, dropped Auxiliary-only {_droppedAuxiliary}, dropped short {_droppedShort}, unresolved {_issues.Count}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; ties kept {_tiesKept}.";
+            _mergeCache.LogSummary();
             DimLineJournal.LogStageMessage(DimLineStyles.References, summary);
             WarnAboutIssues(summary);
             ThrowIfMeasurementsLost(audit, originalArray, retainedFacts);

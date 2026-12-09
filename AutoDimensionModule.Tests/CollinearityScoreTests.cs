@@ -12,16 +12,16 @@ namespace AutoDimensionModule.Tests;
 public sealed class CollinearityScoreTests
 {
     [Theory]
-    [InlineData(-825, 0.5)]
-    [InlineData(-150, 1)]
+    [InlineData(-505, 0)]
+    [InlineData(-10, 1)]
     [InlineData(0, 1)]
-    [InlineData(100, 1)]
-    [InlineData(150, 1)]
-    [InlineData(487.5, 0.875)]
-    [InlineData(825, 0.5)]
-    [InlineData(1162.5, -0.125)]
+    [InlineData(5, 1)]
+    [InlineData(10, 1)]
+    [InlineData(257.5, 0.5)]
+    [InlineData(505, 0)]
+    [InlineData(752.5, -0.5)]
+    [InlineData(1000, -1)]
     [InlineData(1500, -1)]
-    [InlineData(2000, -1)]
     public void CollinearityUsesTransverseDistance(double perpGap, double expected)
         => Assert.Equal(expected, DimPairScore.CollinearityShare(perpGap), 9);
 
@@ -34,16 +34,16 @@ public sealed class CollinearityScoreTests
     }
 
     [Theory]
-    [InlineData(150, 0, false, 1)]
-    [InlineData(150, 500, false, 1)]
-    [InlineData(150, 500, true, 1)]
-    [InlineData(825, 0, false, 0.5)]
-    [InlineData(825, 500, false, 0.5)]
-    [InlineData(-825, 0, false, 0.5)]
-    [InlineData(825, 0, true, 0.5)]
-    [InlineData(1500, -500, false, -1)]
-    [InlineData(1500, 0, true, -1)]
-    [InlineData(2000, 0, false, -1)]
+    [InlineData(10, 0, false, 1)]
+    [InlineData(10, 500, false, 1)]
+    [InlineData(10, 500, true, 1)]
+    [InlineData(505, 0, false, 0)]
+    [InlineData(505, 500, false, 0)]
+    [InlineData(-505, 0, false, 0)]
+    [InlineData(505, 0, true, 0)]
+    [InlineData(1000, -500, false, -1)]
+    [InlineData(1000, 0, true, -1)]
+    [InlineData(1500, 0, false, -1)]
     public void MergeCollinearityDependsOnlyOnTransverseGapNotAlongGap(double secondY, double alongShiftMm, bool opposing, double expected)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);

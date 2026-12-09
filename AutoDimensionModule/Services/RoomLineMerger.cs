@@ -784,7 +784,7 @@ internal static class RoomLineMerger
             }
 
             DimLineJournal.LogStageMessage(
-                DimLineStyles.CrossMerge, "#" + first + "+" + second + " stay " + why.Text);
+                DimLineStyles.CrossMerge, "#" + first + "+#" + second + " stay " + why.Text);
         }
 
         foreach (KeyValuePair<string, int> stay in thresholdStays
@@ -822,8 +822,10 @@ internal static class RoomLineMerger
         }
 
         string code = why.Code;
-        reasons[code] = reasons.TryGetValue(code, out StayTally seen) && seen.Miss <= why.Miss
-            ? seen with { Count = seen.Count + 1 }
+        reasons[code] = reasons.TryGetValue(code, out StayTally seen)
+            ? seen.Miss <= why.Miss
+                ? seen with { Count = seen.Count + 1 }
+                : new StayTally(seen.Count + 1, why.Detail, why.Miss)
             : new StayTally(1, why.Detail, why.Miss);
     }
 
@@ -863,7 +865,7 @@ internal static class RoomLineMerger
         if (line.Total < lineMin)
         {
             return StayReason.LineScore(DimLineScore.FormatValue(line.Total), DimLineScore.FormatValue(lineMin),
-                " " + line.FormatFactors() + " short " + DimLineScore.FormatValue(lineMin - line.Total) + " pair " + pair.FormatFactors());
+                " (" + line.FormatCompactFactors() + ") pair=" + DimLineScore.FormatValue(pair.Total));
         }
 
         return null;

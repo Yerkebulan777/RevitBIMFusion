@@ -151,14 +151,16 @@ internal readonly record struct DimLineScore(
             + (IsCritical ? " crowded " + CrowdedCount : "") + (LineCrossings > 0 ? " crossLines " + LineCrossings : "") + ")";
 
     /// <summary>Compact single-line score breakdown without non-scored rows or density step.</summary>
-    internal string ToCompactString()
+    internal string ToCompactString() => FormatValue(Total) + " (" + FormatCompactFactors() + ")";
+
+    internal string FormatCompactFactors()
     {
         string factors = "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " a=" + FormatValue(Area)
             + " sd=" + FormatValue(StepDensity) + " md=" + FormatValue(MeanDensity) + " cl=" + FormatValue(Collision)
             + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass) + " cr=" + FormatValue(Crowding);
         string extras = (IsCritical ? " crowded=" + CrowdedCount : string.Empty)
             + (LineCrossings > 0 ? " cross=" + LineCrossings : string.Empty);
-        return FormatValue(Total) + " (" + factors + extras + ")";
+        return factors + extras;
     }
 
     internal string FormatFactors()

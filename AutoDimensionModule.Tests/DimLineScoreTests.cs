@@ -249,7 +249,7 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 gap=2.49 + own=0 + area=0 + stepDens=0 + meanDens=0 + clash=0 + prop=0 + mass=0; rows=0 (not in total) short 0.01")]
+    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 (g=2.49 o=0 a=0 sd=0 md=0 cl=0 p=0 m=0 cr=0) pair=7")]
     [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Collinearity=3.49 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]
@@ -258,9 +258,7 @@ public class DimLineScoreTests
         using var minimums = PairMinScoreScope.Legacy();
         DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) with { Mass = length };
         DimPairScore pairScore = Pair(collinearity: pair);
-        // line-score дописывает факторы пары; pair-score печатает их сам.
-        string? expected = why is null || why.StartsWith("pair-score", StringComparison.Ordinal) ? why : why + " pair " + pairScore.FormatFactors();
-        Assert.Equal(expected, RoomLineMerger.ScoreRejection(score, pairScore)?.Text);
+        Assert.Equal(why, RoomLineMerger.ScoreRejection(score, pairScore)?.Text);
     }
 
     private static DimPairScore Pair(double collinearity = 0) => new DimPairScore(0, 0) with { Collinearity = collinearity };

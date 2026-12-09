@@ -20,15 +20,16 @@ public sealed class MergeAxisStepRuleTests
     public void MidpointYieldsToClearParentAxisWhenDimensionLineIsCloseAhead(int aheadLengthMm, int aheadPerpMm, int expectedMm, int aheadNormalY = -1)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        RoomRef[] sharedRoom = [new(new ElementId(100), Mm(10000) * Mm(10000))];
         DimLine first = Line(1, 0, length: 6000) with
         {
-            Rooms = [],
+            Rooms = sharedRoom,
             Weight = BoundaryWeight.Insulation,
             ElementWeights = new Dictionary<long, BoundaryWeightVote> { [1] = new(BoundaryWeight.Insulation, "прослойка") },
         };
         DimLine second = Line(2, 1000, length: 6000) with
         {
-            Rooms = [],
+            Rooms = sharedRoom,
             AlongMin = Mm(6000),
             AlongMax = Mm(12000),
             Weight = BoundaryWeight.Insulation,
@@ -71,15 +72,16 @@ public sealed class MergeAxisStepRuleTests
         // Midpoint is 500 mm; its line gate reaches the 7-of-8 ceiling: roomless, Insulation, 12000 mm,
         // own wall under the midpoint, walls ahead/behind at the golden-ratio depths (own walls stay out of crowd probes),
         // so parent axes (0 mm and 1000 mm) must not be evaluated.
+        RoomRef[] sharedRoom = [new(new ElementId(100), Mm(10000) * Mm(10000))];
         DimLine first = Line(1, 0, length: 6000) with
         {
-            Rooms = [],
+            Rooms = sharedRoom,
             Weight = BoundaryWeight.Insulation,
             ElementWeights = new Dictionary<long, BoundaryWeightVote> { [1] = new(BoundaryWeight.Insulation, "прослойка") },
         };
         DimLine second = Line(2, 1000, length: 6000) with
         {
-            Rooms = [],
+            Rooms = sharedRoom,
             AlongMin = Mm(6000),
             AlongMax = Mm(12000),
             Weight = BoundaryWeight.Insulation,

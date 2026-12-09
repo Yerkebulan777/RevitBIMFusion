@@ -260,20 +260,20 @@ internal sealed class DimensionTextLayoutSession(
         return applied;
     }
 
-    // Id live here, not in static LabelApply: one line per label that was moved off its default spot.
+    // Id live here, not in static LabelApply: one line per escalated label (row > 1).
     private IEnumerable<string> DescribeChosenSlots(LabelLayoutResult result)
     {
         LabelCandidate?[] placements = result.Placements;
         for (int i = 0; i < Math.Min(_pending.Count, placements.Length); i++)
         {
-            if (placements[i] is not { } c || (c.Position - _pending[i].Snapshot.Position).Length <= LabelLayoutConfig.ApplyTolerance)
+            if (placements[i] is not { } c || c.Row <= 1 || (c.Position - _pending[i].Snapshot.Position).Length <= LabelLayoutConfig.ApplyTolerance)
             {
                 continue;
             }
 
             double moveMm = UnitManager.FootToMm((c.Position - _pending[i].Snapshot.Position).Length);
             yield return $"Slot {FormatNumber(i)} \"{_pending[i].Label.CharCount} chars\": row {c.Row} step {c.Step} side {c.Side} along {UnitManager.FootToMm(c.AlongShift):0} mm, moved {moveMm:0} mm, leader {c.HasLeader}, reach {c.Reach:0.##}"
-                + (c.Row > 1 && result.Traces is { } traces && i < traces.Count && traces[i].Slots is { } slots
+                + (result.Traces is { } traces && i < traces.Count && traces[i].Slots is { } slots
                     ? $"; rejected (row/step/side/along: blocker): {string.Join(", ", slots.Select(r => $"{r.Candidate.Row}/{r.Candidate.Step}/{(r.Candidate.Side > 0 ? '+' : '-')}/{(r.Candidate.AlongShift > 0 ? '+' : r.Candidate.AlongShift < 0 ? '-' : '0')}: {(r.Blocker < 0 ? "obstacle" : FormatNumber(r.Blocker))}").Distinct())}"
                     : string.Empty);
         }
@@ -307,6 +307,9 @@ internal sealed class DimensionTextLayoutSession(
     private string DescribeStationary(LabelLayoutResult result, LabelViewApplyResult applied)
     {
         int writes = 0;
+        int row0 = 0;
+        int row1 = 0;
+        int row2Plus = 0;
         for (int p = 0; p < result.Plans.Count; p++)
         {
             LabelComponentPlan plan = result.Plans[p];
@@ -324,6 +327,18 @@ internal sealed class DimensionTextLayoutSession(
                     && candidate is { HasLeader: true } && shift > LabelLayoutConfig.ApplyTolerance)
                 {
                     writes++;
+                    if (candidate.Row == 0)
+                    {
+                        row0++;
+                    }
+                    else if (candidate.Row == 1)
+                    {
+                        row1++;
+                    }
+                    else
+                    {
+                        row2Plus++;
+                    }
                 }
             }
         }
@@ -332,7 +347,8 @@ internal sealed class DimensionTextLayoutSession(
         string reasons = blocked.Length == 0
             ? string.Empty
             : $" (rejects: obstacle {blocked.Sum(static t => t.ByObstacle)}, own chain {blocked.Sum(static t => t.ByPlaced - t.ByOtherChain)}, other chains {blocked.Sum(static t => t.ByOtherChain)})";
-        return $"Moved: {writes}; not placed: {applied.UnresolvedCount}{reasons}.";
+        string rowSummary = writes > 0 ? $" (row0 {row0}, row1 {row1}, row2+ {row2Plus})" : string.Empty;
+        return $"Moved: {writes}{rowSummary}; not placed: {applied.UnresolvedCount}{reasons}.";
     }
 
     private void RegisterSegmentLabels(Dimension dimension, TextLayoutChainAxes context, List<TextLayoutSegment> layoutSegments, List<DimensionSegment?> handles, ChainFact? landed)

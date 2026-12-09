@@ -53,6 +53,18 @@ public sealed class SmallRoomFilterTests
         Assert.Contains(WinnerHost, Ids(winner));
         Assert.Contains(LoserHost, Ids(winner));
         Assert.Contains(DimLineJournal.Lines, static line => line.Contains("small-room", StringComparison.Ordinal));
+        Assert.DoesNotContain(DimLineJournal.Lines, static line => line.Contains("small-room score=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void WallRejectedSmallPairLogsSingleCompactStayRow()
+    {
+        DimLineJournal.Lines.Clear();
+        List<DimLine> kept = Drop(smallRoom: true, winnerYMm: 2000);
+
+        Assert.Equal(2, kept.Count);
+        string stay = Assert.Single(DimLineJournal.Lines, static line => line.Contains("small-room stay", StringComparison.Ordinal));
+        Assert.Contains("#11+#22 small-room stay wall-axis", stay, StringComparison.Ordinal);
     }
 
     [Fact]

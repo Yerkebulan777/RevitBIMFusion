@@ -23,7 +23,7 @@ public sealed class RetainedMergeCharacterizationTests
         Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
         Assert.True(context.Scoring.TraceIds.TryGetParents(joined.TraceId, out int[] parents));
         Assert.Equal([first.TraceId, second.TraceId], parents);
-        Assert.Equal(["12 DIM References #1+#2->#3 pair 5.5, line 5.31"], DimLineJournal.Lines);
+        Assert.Equal(["12 DIM References #1+#2->#3 pair 5.32, line 5.31"], DimLineJournal.Lines);
     }
 
     [Fact]

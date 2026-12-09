@@ -58,7 +58,7 @@ internal static class DimensionThresholds
     public const double FaceHostMm = 30.0;
 
     // Stage 13 journals a line pair without a shared face when its ends are this close along and across; diagnostics only.
-    public const double NearMissEndsMm = 1500.0;
+    public const double NearMissEndsMm = 500.0;
 
     public const double CornerJoinMm = 30.0;
 
