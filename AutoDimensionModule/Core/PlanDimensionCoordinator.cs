@@ -107,11 +107,11 @@ public static class PlanDimensionCoordinator
         }
 
         Document doc = view.Document;
-        WallStubMerge.Plan wallMerge = DimensionRunProfile.MeasureDuration("Wall stubs", () => RoomHoleTargetCollector.CollectWallStubMerge(view));
+        WallStubMerge.Plan wallMerge = DimensionRunProfile.MeasureDuration("Wall stubs", () => RoomHoleTargetCollector.CollectWallStubMerge(view, run.CutZ));
         if (wallMerge.Removed.Count > 0)
         {
             _logger.LogInformation(
-                "Short walls merged into collinear walls of the same type (dropped→kept): {Pairs}.",
+                "Short walls merged into collinear walls of the same thickness (dropped→kept): {Pairs}.",
                 string.Join(", ", wallMerge.Removed.Select(static pair => pair.Key + "→" + pair.Value)));
         }
 
@@ -216,7 +216,7 @@ public static class PlanDimensionCoordinator
 
                     var references = new DimensionReferenceCounter(view, geometry, hosts, run, lockedOutlines);
                     RoomHoleTargetCollector.RunWallSets wallSets = RoomHoleTargetCollector.CollectRunWallSets(
-                        view, run.CutZ, thickWalls, dimensionAxes, algorithm.IsEnabled(DimStep.Planning));
+                        view, run.CutZ, thickWalls, dimensionAxes, algorithm.IsEnabled(DimStep.Planning), wallMerge);
                     clearance = wallSets.ClearanceWalls;
                     var scoring = new DimLineContext(view, references, wallSets.WallAxes, thickWalls, traceIds)
                     {

@@ -55,7 +55,8 @@ internal static class WallStubMerge
         while (changed)
         {
             changed = false;
-            long[] ids = [.. live.Keys.OrderBy(static id => id)];
+            // Longest first, so a stub joins the long wall it touches before another stub.
+            long[] ids = [.. live.Keys.OrderByDescending(id => Length(live[id].Wall)).ThenBy(static id => id)];
             for (int i = 0; i < ids.Length; i++)
             {
                 for (int j = i + 1; j < ids.Length; j++)

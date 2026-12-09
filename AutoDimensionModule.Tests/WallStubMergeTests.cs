@@ -71,6 +71,16 @@ public sealed class WallStubMergeTests
     }
 
     [Fact]
+    public void StubsInARowJoinTheLongWallNotEachOther()
+    {
+        WallStubMerge.Plan plan = Find(Wall(1, 0, 1000), Wall(2, 1000, 2000), Wall(3, 2000, 5000));
+
+        Assert.Equal(3, plan.Removed[1]);
+        Assert.Equal(3, plan.Removed[2]);
+        AssertSpan(plan.Keepers[3], 0, 5000);
+    }
+
+    [Fact]
     public void MergedWallCountsUnderTheKeptIdAndListsItsRealWalls()
     {
         WallStubMerge.Plan plan = Find(Wall(1, 0, 3000), Wall(2, 3000, 4000), Wall(3, 9000, 9500));

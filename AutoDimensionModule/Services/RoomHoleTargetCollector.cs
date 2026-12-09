@@ -21,9 +21,9 @@ internal static class RoomHoleTargetCollector
 
     /// <param name="gapWalls">Gap walls: <see cref="CollectThickWallAxes"/>, collected once per run.</param>
     internal static RunWallSets CollectRunWallSets(
-        View view, double cutZ, IReadOnlyList<PlanWallAxes.Axis> gapWalls, IReadOnlyList<PlanWallAxes.Axis> dimensionAxes, bool planning)
+        View view, double cutZ, IReadOnlyList<PlanWallAxes.Axis> gapWalls, IReadOnlyList<PlanWallAxes.Axis> dimensionAxes, bool planning, WallStubMerge.Plan merge)
     {
-        List<PlanWallAxes.Axis> wallAxes = CollectWallAxes(view, cutZ, planning, out List<PlanWallAxes.Axis> clearance);
+        List<PlanWallAxes.Axis> wallAxes = CollectWallAxes(view, cutZ, planning, merge, out List<PlanWallAxes.Axis> clearance);
         if (planning)
         {
             clearance.AddRange(dimensionAxes);
@@ -83,7 +83,7 @@ internal static class RoomHoleTargetCollector
     }
 
     /// <summary>Visible basic walls 30..150 mm thick, for <see cref="WallStubMerge"/>; the plan is shared by the outlines and the gap walls.</summary>
-    internal static WallStubMerge.Plan CollectWallStubMerge(View view)
+    internal static WallStubMerge.Plan CollectWallStubMerge(View view, double cutZ)
     {
         double maxWidth = UnitManager.MmToFoot(DimensionThresholds.WallStubMaxWidthMm);
         double maxLength = UnitManager.MmToFoot(DimensionThresholds.WallStubMaxLengthMm);
@@ -94,7 +94,10 @@ internal static class RoomHoleTargetCollector
                 || wall.WallType?.Kind != WallKind.Basic
                 || BoundaryWeightResolver.IsThinWall(wall)
                 || wall.Width > maxWidth
-                || !view.IsElementVisibleInView(wall))
+                || !view.IsElementVisibleInView(wall)
+                || wall.get_BoundingBox(view) is not BoundingBoxXYZ box
+                || cutZ < box.Min.Z
+                || cutZ > box.Max.Z)
             {
                 continue;
             }
@@ -157,7 +160,8 @@ internal static class RoomHoleTargetCollector
         return centers;
     }
 
-    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, bool collectClearance, out List<PlanWallAxes.Axis> clearance)
+    /// <param name="merge">Short walls dropped into their longer neighbours: a dropped wall is skipped, its keeper gets the merged axis.</param>
+    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, bool collectClearance, WallStubMerge.Plan merge, out List<PlanWallAxes.Axis> clearance)
     {
         var axes = new List<PlanWallAxes.Axis>();
         clearance = [];
@@ -165,11 +169,13 @@ internal static class RoomHoleTargetCollector
 
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_Walls]))
         {
-            if (element is not Wall wall || wall.Location is not LocationCurve { Curve: Curve curve })
+            if (element is not Wall wall || wall.Location is not LocationCurve { Curve: Curve curve } || merge.IsRemoved(wall.Id))
             {
                 continue;
             }
 
+            using Line? merged = merge.TryGetKeeper(wall.Id, out WallStubMerge.Keeper keeper) ? Line.CreateBound(keeper.Start, keeper.End) : null;
+            curve = merged ?? curve;
             bool includeAxis = !BoundaryWeightResolver.IsCurtain(wall) && !BoundaryWeightResolver.IsThinWall(wall);
             BoundingBoxXYZ? box = collectClearance ? wall.get_BoundingBox(view) : null;
             bool includeClearance = box is not null && cutZ >= box.Min.Z && cutZ <= box.Max.Z;
