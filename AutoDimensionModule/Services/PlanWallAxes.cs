@@ -433,6 +433,13 @@ internal static class PlanWallAxes
     private static bool HasAxisMoved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
         => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
 
+    // The near-parents rule is defined here once, for the axis check (CalculatePairWallLimitMm) and for the candidate axis (RoomMergePair.FindWallFloorOffset):
+    // a parent is near when it runs along the wall and its face gap is above 0 and below the limit; the axis of two near parents keeps the floor bound.
+    internal static bool IsNearParentGap(int gapMm, int limitBound) => gapMm > 0 && gapMm < limitBound;
+
+    internal static int NearParentsBoundMm(int farthestNearMm, int limitBound)
+        => Math.Min(limitBound, Math.Max(farthestNearMm, (int)DimensionThresholds.MergeWallFloorMm));
+
     private static int CalculatePairWallLimitMm(
         RoomLineCornerJoin.AxisSpan axis,
         RoomLineCornerJoin.AxisSpan frame,
@@ -463,7 +470,7 @@ internal static class PlanWallAxes
             int priorSign = Math.Sign(priorOffset);
             int newSign = Math.Sign(newOffset);
             int priorMm = (int)UnitManager.FootToWholeMm(WallFaceGap(line.PerpOffset, wallPerp, wallHalfWidth));
-            if (priorMm > 0 && priorMm < limitBound)
+            if (IsNearParentGap(priorMm, limitBound))
             {
                 nearCount++;
                 farthestNearMm = Math.Max(farthestNearMm, priorMm);
@@ -487,7 +494,7 @@ internal static class PlanWallAxes
         // and never closer than MergeWallFloorMm (the side limit caps the floor, so the rule is never stricter than the full limit).
         if (movedParentCrossesWall)
         {
-            return nearCount == 2 ? Math.Min(limitBound, Math.Max(farthestNearMm, (int)DimensionThresholds.MergeWallFloorMm)) : limitBound;
+            return nearCount == 2 ? NearParentsBoundMm(farthestNearMm, limitBound) : limitBound;
         }
 
         return closestPriorMm is int prior ? Math.Min(prior, limitBound) : 0;

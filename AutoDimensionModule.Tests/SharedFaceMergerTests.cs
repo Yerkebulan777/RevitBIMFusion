@@ -188,6 +188,23 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(-300, Position(Assert.Single(result.Rooms)));
     }
 
+    // The same pair with parents pointing at each other: the reversed direction must not turn the floor axis down.
+    [Fact]
+    public void OpposingNearParentsAcrossWallMergeAtFloor()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, 0, 0), XYZ.BasisX, Mm(5000), HalfWidth: 0, HostId: 12);
+        DimLineContext scoring = Context(new DimensionReferenceCounter(), [wall]);
+        var type = new DimensionType(new ElementId(1), 0.003, 1);
+        var context = new DimensionRunContext(new DimensionTextLayoutSession(), new PlanViewRun(0, type, type, 1e-6), scoring, new FaceTable());
+        DimLine first = Chain(context, 11, 100, 0, 600, ["A", "B"]);
+        // Offsets run along each line's normal: this one points down, so offset 150 stands at y = -150.
+        DimLine second = Chain(context, 12, 150, 600, 2000, ["B", "C"]) with { ShiftNormal = new XYZ(0, -1, 0) };
+
+        RunLines result = MergeAtFace(context, 600, [first, second]);
+
+        Assert.Equal(300, Math.Abs(Position(Assert.Single(result.Rooms))));
+    }
+
     internal static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)
     {
         var faceCenter = new XYZ(Mm(alongMm), 0, 0);

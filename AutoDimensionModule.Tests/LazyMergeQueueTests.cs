@@ -169,7 +169,7 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void EnumeratePlanAxisOffsetsReturnsOnlyParentsAndMidpoint()
+    public void EnumeratePlanAxisOffsetsReturnsParentsMidpointAndFloorLast()
     {
         MergeFrame pair = MergeFrame.Create(MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 2000));
 

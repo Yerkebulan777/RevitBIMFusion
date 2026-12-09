@@ -381,6 +381,52 @@ public sealed class MergeAxisWallTests
         Assert.Equal(300, Math.Abs(Position(merged)));
     }
 
+    // Parents that point toward or away from each other can reverse the merged line's direction, which flips which side of the wall is "ahead";
+    // the floor candidate must pass the real wall check either way.
+    [Theory]
+    [InlineData(1, -1)]
+    [InlineData(-1, 1)]
+    public void StageElevenMergesNearOpposingParentsAcrossWallAtFloor(int firstSign, int secondSign)
+    {
+        using var scope = new PairMinScoreScope(lineMin: -100, pairMin: -100, wallAhead: 500, wallBehind: 250);
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms(
+            // The offset is measured along each line's own normal: the lines stand at y = 100 and y = -150 on both sides of the wall at y = 0.
+            [Line(1, 100 * firstSign, firstSign), Line(2, -150 * secondSign, secondSign) with { AlongMin = Mm(1000), AlongMax = Mm(2000) }],
+            Context(new DimensionReferenceCounter(), [Wall(0, 100)])));
+        Assert.Equal(300, Math.Abs(Position(merged)));
+    }
+
+    [Fact]
+    public void FloorIsCappedWhenBothSideLimitsAreBelowIt()
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 250, wallBehind: 250);
+        MergeFrame pair = MergeFrame.Create(Line(1, 100), Line(2, -150) with { AlongMin = Mm(1000), AlongMax = Mm(2000) });
+
+        Assert.Equal(-250, (int)UnitManager.FootToWholeMm(RoomMergePair.FindWallFloorOffset(pair, [Wall(0, 100)]).Perp!.Value));
+    }
+
+    // The candidate axis (FindWallFloorOffset) and the axis check (PlanWallAxes.FindBlockingParallelWall) share one near-parents rule:
+    // an offered floor axis is never blocked by the wall it was made for, whichever way the merged line points.
+    [Theory]
+    [InlineData(50, -50)]
+    [InlineData(100, -150)]
+    [InlineData(299, -100)]
+    [InlineData(-200, 250)]
+    [InlineData(-299, 299)]
+    public void OfferedFloorAxisIsNeverBlockedByItsOwnWall(int firstMm, int secondMm)
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        PlanWallAxes.Axis[] walls = [Wall(0, 100)];
+        MergeFrame pair = MergeFrame.Create(Line(1, firstMm), Line(2, secondMm) with { AlongMin = Mm(1000), AlongMax = Mm(2000) });
+        double? perp = RoomMergePair.FindWallFloorOffset(pair, walls).Perp;
+
+        Assert.NotNull(perp);
+        foreach (int sign in new[] { 1, -1 })
+        {
+            Assert.Null(PlanWallAxes.FindBlockingParallelWall(pair.CreateSpanAtOffset(perp!.Value), pair.Frame.Span, pair.ItemSpan, walls, 500, 250, sign));
+        }
+    }
+
     [Fact]
     public void RejectedPairLogsEveryAxisInsteadOfOnlyLastFailure()
     {

@@ -188,7 +188,7 @@ internal static class RoomMergePair
     }
 
     // The near-parents rule: a wall stands between two parents that both run along it and already stand inside its limit. The merged axis is then
-    // never closer to that wall face than MergeWallFloorMm (capped by the side limit, enforced by PlanWallAxes); when the farther parent is closer
+    // never closer to that wall face than MergeWallFloorMm (capped by the side limit; PlanWallAxes enforces it and owns the near test, see IsNearParentGap); when the farther parent is closer
     // than that, the rule adds one more axis candidate at the floor on its side, unless another parallel wall facing the pair is closer than the
     // floor there (Why). The candidate then goes through the same wall check and score as the parent and midpoint axes. Applies is false for every other pair.
     internal static (bool Applies, double? Perp, string? Why) FindWallFloorOffset(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -211,19 +211,23 @@ internal static class RoomMergePair
                 continue;
             }
 
-            double frameMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.Frame.PerpOffset, wallPerp, wall.HalfWidth));
-            double itemMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.ItemPerpOffset, wallPerp, wall.HalfWidth));
-            (double farMm, int side) = frameMm >= itemMm ? (frameMm, frameSide) : (itemMm, itemSide);
-            double limitMm = DimensionThresholds.ResolveMergeAxisClearanceMm(normal.X, normal.Y, wallPerp + side, wallPerp);
-            double floorMm = Math.Min(DimensionThresholds.MergeWallFloorMm, limitMm);
-            // Not the near-parents rule (a parent inside the wall body or outside the limit), or the farther parent's axis already keeps the floor.
-            if (Math.Min(frameMm, itemMm) <= 0 || farMm >= limitMm || farMm >= floorMm)
+            int frameMm = (int)UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.Frame.PerpOffset, wallPerp, wall.HalfWidth));
+            int itemMm = (int)UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.ItemPerpOffset, wallPerp, wall.HalfWidth));
+            (int farMm, int side) = frameMm >= itemMm ? (frameMm, frameSide) : (itemMm, itemSide);
+            // The side limit also depends on the direction the merged line takes (opposing parents may reverse it), which is not known yet:
+            // the larger limit of both directions makes the candidate, and PlanWallAxes.FindBlockingParallelWall judges it with the real one.
+            int limitMm = (int)Math.Round(Math.Max(
+                DimensionThresholds.ResolveMergeAxisClearanceMm(normal.X, normal.Y, wallPerp + side, wallPerp),
+                DimensionThresholds.ResolveMergeAxisClearanceMm(normal.X, normal.Y, wallPerp + side, wallPerp, -1)), MidpointRounding.AwayFromZero);
+            // Not the near-parents rule, or the farther parent's axis already keeps the bound.
+            int boundMm = PlanWallAxes.NearParentsBoundMm(farMm, limitMm);
+            if (!PlanWallAxes.IsNearParentGap(frameMm, limitMm) || !PlanWallAxes.IsNearParentGap(itemMm, limitMm) || boundMm <= farMm)
             {
                 continue;
             }
 
-            double perp = wallPerp + side * (wall.HalfWidth + UnitManager.MmToFoot(floorMm));
-            return FindNearbyParallelWall(pair.CreateSpanAtOffset(perp), pair.Frame.Span, pair.ItemSpan, wallPerp, walls, floorMm) is PlanWallAxes.Axis other
+            double perp = wallPerp + side * (wall.HalfWidth + UnitManager.MmToFoot(boundMm));
+            return FindNearbyParallelWall(pair.CreateSpanAtOffset(perp), pair.Frame.Span, pair.ItemSpan, wallPerp, walls, boundMm) is PlanWallAxes.Axis other
                 ? (true, null, "other-wall " + other.HostId)
                 : (true, perp, null);
         }
