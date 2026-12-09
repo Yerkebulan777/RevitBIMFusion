@@ -24,11 +24,11 @@ public class RetainedTrimRulesTests
     }
 
     [Theory]
-    [InlineData(1000, 499, true)]
-    [InlineData(1000, 500, false)]
-    [InlineData(1000, 501, false)]
-    [InlineData(499, 499, false)]
-    public void OnlyShortenedLinesBelowFiveHundredMillimetresAreDropped(double originalMm, double retainedMm, bool dropped)
+    [InlineData(3000, 999, true)]
+    [InlineData(3000, 1000, false)]
+    [InlineData(3000, 1001, false)]
+    [InlineData(999, 999, false)]
+    public void OnlyShortenedLinesBelowOneThousandMillimetresAreDropped(double originalMm, double retainedMm, bool dropped)
     {
         Assert.Equal(dropped, FaceKeepRules.IsShortenedBelowMinimum(
             RevitUtils.Helpers.UnitManager.MmToFoot(originalMm), RevitUtils.Helpers.UnitManager.MmToFoot(retainedMm)));

@@ -120,7 +120,7 @@ internal static class DimensionThresholds
     public static double RoomHoleMinLengthMm { get; set; } = 150.0;
     public static double BrickworkMinLengthMm { get; set; } = 300.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 500.0;
-    public static double RetainedLineMinLengthMm { get; set; } = 500.0;
+    public static double RetainedLineMinLengthMm { get; set; } = 1000.0;
     public static double EdgeGridSegmentMaxMm { get; set; } = 3000.0;
 
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
