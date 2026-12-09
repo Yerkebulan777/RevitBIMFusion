@@ -312,14 +312,18 @@ public static class DimensionCopyCoordinator
             if (transaction.Commit() == TransactionStatus.Committed)
             {
                 // Commit уже пересчитал Revit: фиксируем фактический текст, не вызывая дополнительную регенерацию.
-                var text = new StringBuilder();
-                foreach (var copy in copied)
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
-                    text.AppendLine().Append("Copy text ").Append(copy.SourceId).Append(" -> ").Append(copy.DimensionId)
-                        .Append(": after view commit: ").Append(DimensionCopyTextLog.Capture(doc, copy.DimensionId));
+                    var text = new StringBuilder();
+                    foreach (var copy in copied)
+                    {
+                        text.AppendLine().Append("Copy text ").Append(copy.SourceId).Append(" -> ").Append(copy.DimensionId)
+                            .Append(": after view commit: ").Append(DimensionCopyTextLog.Capture(doc, copy.DimensionId));
+                    }
+
+                    _logger.LogDebug("Copy text view {ViewId}: final positions {Positions}", target.ViewId, text.ToString());
                 }
 
-                _logger.LogInformation("Copy text view {ViewId}: final positions {Positions}", target.ViewId, text.ToString());
                 return (created, skipped, 0, notes);
             }
 

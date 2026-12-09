@@ -130,22 +130,31 @@ internal static class DimensionCopyCreator
 
         // Раскладка текста — после проверки привязок: текст не меняет геометрию, а отказ не отменяет размер.
         long dimensionId = ElementIdHelper.GetRaw(created.Id);
-        string sourceText = DimensionCopyTextLog.Capture(doc, plan.Source.DimensionId);
-        string sourceGeometry = DimensionCopyTextLog.SourceGeometry(plan.Source);
-        string beforeText = DimensionCopyTextLog.Capture(doc, dimensionId);
+        // Диагностика читает Revit API на каждую копию: только при включённом Debug.
+        bool detail = logger.IsEnabled(LogLevel.Debug);
+        string sourceText = detail ? DimensionCopyTextLog.Capture(doc, plan.Source.DimensionId) : string.Empty;
+        string sourceGeometry = detail ? DimensionCopyTextLog.SourceGeometry(plan.Source) : string.Empty;
+        string beforeText = detail ? DimensionCopyTextLog.Capture(doc, dimensionId) : string.Empty;
         DimensionCopyText.Result text = DimensionCopyText.Apply(created, plan.Source.Text, line, [.. plan.Picks.Select(static pick => pick.Along)], tolerances);
-        string afterText = DimensionCopyTextLog.Capture(doc, dimensionId);
+        // Короткая строка (applied/missed) остаётся на Information: по ней виден сбой раскладки.
         logger.LogInformation(
-            "Copy text {SourceId} -> {DimensionId}: text layout applied {Applied}, missed {Missed}. Source: {Source}. Source geometry: {Geometry}. Before: {Before}. Apply: {Detail}. After apply: {After}",
+            "Copy text {SourceId} -> {DimensionId}: text layout applied {Applied}, missed {Missed}. Apply: {Detail}",
             plan.Source.DimensionId,
             dimensionId,
             text.Applied,
             text.Missed,
-            sourceText,
-            sourceGeometry,
-            beforeText,
-            text.Detail,
-            afterText);
+            text.Detail);
+        if (detail)
+        {
+            logger.LogDebug(
+                "Copy text {SourceId} -> {DimensionId}: Source: {Source}. Source geometry: {Geometry}. Before: {Before}. After apply: {After}",
+                plan.Source.DimensionId,
+                dimensionId,
+                sourceText,
+                sourceGeometry,
+                beforeText,
+                DimensionCopyTextLog.Capture(doc, dimensionId));
+        }
 
         ExistingLinearDimensionPolicy.MarkAsAutoDimension(created);
         if (!DimensionCopyProvenance.Write(created, plan.ProvenanceKey))
