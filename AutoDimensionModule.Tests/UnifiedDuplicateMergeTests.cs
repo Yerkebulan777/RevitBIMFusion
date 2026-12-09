@@ -251,6 +251,50 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.Equal(winner.TraceId, Assert.Single(result.Rooms).TraceId);
     }
 
+    [Fact]
+    public void AuxiliaryOnlyLineWithUniqueMeasurementsIsDroppedWithoutRollingBack()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine room = Chain(context, 11, 0, [0, 1500], ["A", "B"], [101, 102], BoundaryWeight.Brickwork);
+        DimLine auxPerimeter = Chain(context, 1, 5000, [0, 3000, 6000], ["P1", "P2", "P3"], [501, 502, 503], BoundaryWeight.Auxiliary) with
+        {
+            Rooms = [],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(
+            context,
+            new RunLines([room], [auxPerimeter]),
+            faces => faces.All(static f => f.Weight == BoundaryWeight.Auxiliary));
+
+        Assert.Empty(result.Perimeter);
+        Assert.Equal(room.TraceId, Assert.Single(result.Rooms).TraceId);
+    }
+
+    [Fact]
+    public void ShortenedLineDroppedBelowMinimumAcrossSeparateWinnersDoesNotRollBack()
+    {
+        DimLineJournal.Lines.Clear();
+        DimensionRunContext context = CreateContext([]);
+        DimLine winnerA = Chain(context, 11, 0, [0, 2000], ["A1", "C1"], [101, 103], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["C1"],
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
+        DimLine winnerB = Chain(context, 12, 4000, [-500, 150], ["X1", "B1"], [105, 102], BoundaryWeight.Brickwork) with
+        {
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
+        DimLine loser = Chain(context, 13, 2000, [0, 150, 2000], ["A2", "B2", "C2"], [101, 102, 103], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A2", "B2"],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winnerA, winnerB, loser], []), _ => false);
+
+        Assert.Equal([winnerA.TraceId, winnerB.TraceId], result.Rooms.Select(static line => line.TraceId));
+        Assert.Contains(DimLineJournal.Lines, static line => line.Contains("dropped: shortened line below minimum length"));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
