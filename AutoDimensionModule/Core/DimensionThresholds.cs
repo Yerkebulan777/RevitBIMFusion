@@ -137,12 +137,12 @@ internal static class DimensionThresholds
     public static double WallStubJoinToleranceMm { get; set; } = 5.0;
     public static double AlongProbeStepMm { get; set; } = 1000.0;
 
+    private static bool IsRightOrBelowNormal(double normalX, double normalY)
+        => normalX > SegmentMergePredicate.AlmostEqualTolerance
+            || normalY < -SegmentMergePredicate.AlmostEqualTolerance;
+
     public static double ResolveRoomOffsetMm(double inwardNormalX, double inwardNormalY)
-    {
-        bool rightOrBelow = inwardNormalX > SegmentMergePredicate.AlmostEqualTolerance
-            || inwardNormalY < -SegmentMergePredicate.AlmostEqualTolerance;
-        return rightOrBelow ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
-    }
+        => IsRightOrBelowNormal(inwardNormalX, inwardNormalY) ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
 
     public static double ResolveRoomOffsetShortLineMm(double lengthMm)
         => lengthMm < RoomOffsetShortLineMm ? -RoomOffsetShortLineCorrectionMm : 0;
@@ -175,8 +175,23 @@ internal static class DimensionThresholds
     public static double ReachPastWallMm { get; set; } = 150.0;
 
     public static double MergeMaxPerpMm { get; set; } = 1500.0;
-    // Hard ban on a merged axis next to a parallel wall axis or a column centre: the room-shift base distances, 500 mm when the wall lies ahead along the shift normal, 250 mm when behind.
-    internal static double ResolveMergeAxisClearanceMm(bool ahead) => ahead ? RoomOffsetBaseRightOrBelowMm : RoomOffsetBaseLeftOrAboveMm;
+    // Hard ban on a merged axis next to a parallel wall face or a column face:
+    // 500 mm (largeLimitMm) when the obstacle is ahead along the effective shift normal OR on Revit's text side (-X for vertical, +Y for horizontal),
+    // 250 mm (smallLimitMm) only when behind the shift normal on the non-text side.
+    internal static double ResolveMergeAxisClearanceMm(
+        double shiftNormalX,
+        double shiftNormalY,
+        double axisPerp,
+        double obstaclePerp,
+        int normalSign = 1,
+        double? largeLimitMm = null,
+        double? smallLimitMm = null)
+    {
+        int awaySign = axisPerp > obstaclePerp ? 1 : -1;
+        bool ahead = (obstaclePerp - axisPerp) * normalSign > 0;
+        bool onTextSide = IsRightOrBelowNormal(shiftNormalX * awaySign, shiftNormalY * awaySign);
+        return (ahead || onTextSide) ? largeLimitMm ?? RoomOffsetBaseRightOrBelowMm : smallLimitMm ?? RoomOffsetBaseLeftOrAboveMm;
+    }
 
     public static double DimLineScoreTieShare { get; set; } = 0.025;
     public static double SimilarLineLengthMm { get; set; } = 500;

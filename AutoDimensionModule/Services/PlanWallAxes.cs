@@ -125,6 +125,10 @@ internal static class PlanWallAxes
     internal static bool IsWithinWallAxisLimit(double perpDistance) =>
         IsWithinWallAxisLimit(perpDistance, DimensionThresholds.ParallelWallAxisMaxMm);
 
+    // Distance from an axis to the face of a wall (0 inside the wall body).
+    internal static double WallFaceGap(double axisPerp, double wallPerp, double halfWidth)
+        => Math.Max(0, Math.Abs(axisPerp - wallPerp) - halfWidth);
+
     internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
 
     internal static ParallelWallBlock? FindBlockingParallelWall(
@@ -152,18 +156,18 @@ internal static class PlanWallAxes
             }
 
             double wallPerp = wall.Start.DotProduct(axis.ShiftNormal);
-            double gap = Math.Abs(wallPerp - axis.PerpOffset);
+            double gap = WallFaceGap(axis.PerpOffset, wallPerp, wall.HalfWidth);
             int gapMm = (int)UnitManager.FootToWholeMm(gap);
-            // A wall ahead along the shift normal keeps limitMm; one behind it keeps behindLimitMm (when given).
-            bool ahead = (wallPerp - axis.PerpOffset) * normalSign > 0;
-            int limitBound = (int)Math.Round(ahead ? limitMm : behindLimitMm ?? limitMm, MidpointRounding.AwayFromZero);
+            // A wall ahead along the shift normal or on Revit's text side keeps limitMm; behind on the non-text side keeps behindLimitMm (when given).
+            double resolvedLimit = DimensionThresholds.ResolveMergeAxisClearanceMm(axis.ShiftNormal.X, axis.ShiftNormal.Y, axis.PerpOffset, wallPerp, normalSign, limitMm, behindLimitMm ?? limitMm);
+            int limitBound = (int)Math.Round(resolvedLimit, MidpointRounding.AwayFromZero);
             if (gapMm >= limitBound || (blocking is not null && gap >= blocking.Value.Gap))
             {
                 continue;
             }
 
             (double wallMin, double wallMax) = ProjectWallAlongLine(axis, wall);
-            int boundMm = CalculatePairWallLimitMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, limitBound);
+            int boundMm = CalculatePairWallLimitMm(axis, frame, item, frameMoved, itemMoved, wallMin, wallMax, wallPerp, limitBound, wall.HalfWidth);
             if (boundMm == 0 && OverlapsAnyLine(frame, item, wallMin, wallMax))
             {
                 boundMm = limitBound;
@@ -438,7 +442,8 @@ internal static class PlanWallAxes
         double wallMin,
         double wallMax,
         double wallPerp,
-        int limitBound)
+        int limitBound,
+        double wallHalfWidth)
     {
         int? closestPriorMm = null;
         for (int i = 0; i < 2; i++)
@@ -464,7 +469,7 @@ internal static class PlanWallAxes
                 continue;
             }
 
-            int priorMm = (int)UnitManager.FootToWholeMm(Math.Abs(priorOffset));
+            int priorMm = (int)UnitManager.FootToWholeMm(WallFaceGap(line.PerpOffset, wallPerp, wallHalfWidth));
             if (priorMm == 0 || (closestPriorMm is int have && priorMm >= have))
             {
                 continue;

@@ -34,10 +34,10 @@ internal sealed class DimLineContext(
     /// <summary>Shift obstacles: gap walls plus the axes of existing dimensions; placement shifts stop at them.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = gapWalls;
 
-    /// <summary>Gap obstacles: gap walls plus column edges; obstacles for the score Gap, Proportion and Crowding; a column constrains a merged axis only through its centre (<see cref="ColumnCenters"/>), never through these edges.</summary>
+    /// <summary>Gap obstacles: gap walls plus column edges; obstacles for the score Gap, Proportion and Crowding; a column constrains a merged axis through its centre and half-extents (<see cref="ColumnCenters"/>), never through these edges.</summary>
     internal IReadOnlyList<PlanWallAxes.Axis> GapObstacles { get; init; } = gapWalls;
 
-    /// <summary>Column centres in plan: a merged axis that runs past a column keeps <see cref="DimensionThresholds.RoomOffsetBaseRightOrBelowMm"/> ahead and <see cref="DimensionThresholds.RoomOffsetBaseLeftOrAboveMm"/> behind from its centre.</summary>
+    /// <summary>Column centres and half-extents in plan: a merged axis that runs past a column keeps <see cref="DimensionThresholds.RoomOffsetBaseRightOrBelowMm"/> ahead or on Revit's text side, and <see cref="DimensionThresholds.RoomOffsetBaseLeftOrAboveMm"/> behind on the non-text side from its face.</summary>
     internal IReadOnlyList<ColumnCenter> ColumnCenters { get; init; } = [];
 
     internal List<RoomOutline> RoomOutlines { get; } = [];

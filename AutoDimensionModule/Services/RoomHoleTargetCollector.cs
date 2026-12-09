@@ -143,7 +143,7 @@ internal static class RoomHoleTargetCollector
         return edges;
     }
 
-    // shortcut: the centre of the world-aligned view box, so a rotated column counts by its bounding square centre.
+    // shortcut: the centre and half-extents of the world-aligned view box, so a rotated column counts by its bounding square.
     public static List<ColumnCenter> CollectColumnCenters(View view, double cutZ)
     {
         var centers = new List<ColumnCenter>();
@@ -151,8 +151,11 @@ internal static class RoomHoleTargetCollector
         {
             if (element.get_BoundingBox(view) is BoundingBoxXYZ box)
             {
-                centers.Add(new(ElementIdHelper.GetRaw(element.Id), new XYZ(
-                    (box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, cutZ)));
+                centers.Add(new(
+                    ElementIdHelper.GetRaw(element.Id),
+                    new XYZ((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, cutZ),
+                    Math.Max(0, (box.Max.X - box.Min.X) / 2),
+                    Math.Max(0, (box.Max.Y - box.Min.Y) / 2)));
             }
         }
 

@@ -204,6 +204,40 @@ public class PlanWallAxesTests
         Assert.Equal(blocked, block is not null);
     }
 
+    // Revit always puts dimension text left of vertical lines (-X) and above horizontal lines (+Y).
+    // Even when a parallel wall sits behind the shift normal, the text side still requires 500 mm; 250 mm applies only behind on the non-text side.
+    [Theory]
+    [InlineData(0, 1, 1, 0, 1000, 1499, 1, true)]   // V, n=+X, wall left (text side, behind): 499 < 500
+    [InlineData(0, 1, 1, 0, 1000, 1500, 1, false)]  // V, n=+X, wall left (text side, behind): 500 passes
+    [InlineData(0, 1, -1, 0, 1000, -1499, -1, true)] // V, frame n=-X, effective n=+X (normalSign=-1): 499 < 500
+    [InlineData(0, 1, -1, 0, 1000, -1500, -1, false)]
+    [InlineData(0, 1, -1, 0, 1000, -751, 1, true)]   // V, n=-X, wall right (non-text side, behind): 249 < 250
+    [InlineData(0, 1, -1, 0, 1000, -750, 1, false)]  // V, n=-X, wall right (non-text side, behind): 250 passes
+    [InlineData(1, 0, 0, -1, 1000, -501, 1, true)]   // H, n=-Y, wall above (text side, behind): 499 < 500
+    [InlineData(1, 0, 0, -1, 1000, -500, 1, false)]  // H, n=-Y, wall above (text side, behind): 500 passes
+    [InlineData(1, 0, 0, 1, 1000, 501, -1, true)]    // H, frame n=+Y, effective n=-Y (normalSign=-1): 499 < 500
+    [InlineData(1, 0, 0, 1, 1000, 500, -1, false)]
+    public void TextSideAlwaysKeepsFiveHundredEvenBehindShiftNormal(
+        int dirX, int dirY, int normX, int normY, int wallWorldMm, int axisPerpMm, int normalSign, bool blocked)
+    {
+        var direction = new XYZ(dirX, dirY, 0);
+        var normal = new XYZ(normX, normY, 0);
+        var wallStart = new XYZ(
+            dirX == 0 ? UnitManager.MmToFoot(wallWorldMm) : UnitManager.MmToFoot(500),
+            dirY == 0 ? UnitManager.MmToFoot(wallWorldMm) : UnitManager.MmToFoot(500),
+            0);
+        var wall = new PlanWallAxes.Axis(wallStart, direction, UnitManager.MmToFoot(2000), 0, 7);
+        double alongMin = UnitManager.MmToFoot(0);
+        double alongMax = UnitManager.MmToFoot(3000);
+        var axis = new RoomLineCornerJoin.AxisSpan(direction, normal, alongMin, alongMax, UnitManager.MmToFoot(axisPerpMm));
+        var parent = new RoomLineCornerJoin.AxisSpan(direction, normal, alongMin, alongMax, 0);
+
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
+            axis, parent, parent, [wall], 500, 250, normalSign);
+
+        Assert.Equal(blocked, block is not null);
+    }
+
     [Fact]
     public void MovingAwayIsAllowedEvenInsideTheLimit()
     {
@@ -263,19 +297,27 @@ public class PlanWallAxesTests
         Assert.Equal(blocked, block is not null);
     }
 
+    // Wall at 0; clearance is measured from its face (HalfWidth), a parent inside the wall body has face gap 0.
     [Theory]
-    [InlineData(0)]
-    [InlineData(100)]
-    [InlineData(500)]
-    public void AxisClearanceDoesNotSubtractWallHalfWidth(int halfWidthMm)
+    [InlineData(100, 700, 800, 599, 499, 500)]   // 499 mm from the face is blocked
+    [InlineData(100, 700, 800, 600, -1, 0)]      // 500 mm from the face passes
+    [InlineData(100, 350, 450, 250, 150, 250)]   // parent 250 mm from the face: no closer than that
+    [InlineData(100, 350, 450, 350, -1, 0)]      // keeping the parent's own gap passes
+    [InlineData(500, 350, 450, 999, 499, 500)]   // parents inside the wall: full limit
+    [InlineData(500, 350, 450, 1000, -1, 0)]
+    public void AxisClearanceSubtractsWallHalfWidth(int halfWidthMm, int frameMm, int itemMm, int axisMm, int expectedGapMm, int expectedBoundMm)
     {
         PlanWallAxes.Axis wall = LongParallelWall(0) with { HalfWidth = UnitManager.MmToFoot(halfWidthMm) };
-        Assert.Null(PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 350), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500));
+
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 5000, 250), Span(0, 3000, 350), Span(3000, 5000, 450), [wall], 500);
-        Assert.Equal(250, UnitManager.FootToWholeMm(block!.Value.Gap));
-        Assert.Equal(350, block.Value.BoundMm);
+            Span(0, 5000, axisMm), Span(0, 3000, frameMm), Span(3000, 5000, itemMm), [wall], 500);
+
+        Assert.Equal(expectedGapMm >= 0, block is not null);
+        if (block is { } found)
+        {
+            Assert.Equal(expectedGapMm, UnitManager.FootToWholeMm(found.Gap));
+            Assert.Equal(expectedBoundMm, found.BoundMm);
+        }
     }
 
     [Fact]

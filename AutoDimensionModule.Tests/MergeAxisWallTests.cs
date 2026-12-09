@@ -80,6 +80,119 @@ public sealed class MergeAxisWallTests
         Assert.Equal(rejected, reason is not null);
     }
 
+    // Revit puts dimension text left of vertical lines (-X) and above horizontal lines (+Y), so a column on the text side keeps 500 mm even behind the shift normal.
+    [Theory]
+    [InlineData(0, 1, 1, 0, 1000, 1499, 1, true)]    // V, n=+X, column left (text side, behind): 499 < 500
+    [InlineData(0, 1, 1, 0, 1000, 1500, 1, false)]   // V, n=+X, column left (text side, behind): 500 passes
+    [InlineData(0, 1, -1, 0, 1000, -1499, -1, true)] // V, frame n=-X, effective n=+X (normalSign=-1): 499 < 500
+    [InlineData(0, 1, -1, 0, 1000, -1500, -1, false)]
+    [InlineData(0, 1, -1, 0, 1000, -751, 1, true)]   // V, n=-X, column right (non-text side, behind): 249 < 250
+    [InlineData(0, 1, -1, 0, 1000, -750, 1, false)]  // V, n=-X, column right (non-text side, behind): 250 passes
+    [InlineData(1, 0, 0, -1, 1000, -501, 1, true)]   // H, n=-Y, column above (text side, behind): 499 < 500
+    [InlineData(1, 0, 0, -1, 1000, -500, 1, false)]  // H, n=-Y, column above (text side, behind): 500 passes
+    public void ColumnCentreOnTextSideKeepsFiveHundredEvenBehindShiftNormal(
+        int dirX, int dirY, int normX, int normY, int columnWorldMm, int axisPerpMm, int normalSign, bool rejected)
+        => Assert.Equal(rejected, ColumnRejected(dirX, dirY, normX, normY, columnWorldMm, axisPerpMm, normalSign, 0, 0));
+
+    // 300x750 column (HalfX=150, HalfY=375): clearance is measured from the column face along the shift normal.
+    [Theory]
+    [InlineData(0, 1, 1, 0, 1000, 1649, 1, true)]  // V, n=+X, column left (face at 1150): 499 < 500
+    [InlineData(0, 1, 1, 0, 1000, 1650, 1, false)] // V, n=+X, column left (face at 1150): 500 passes
+    [InlineData(1, 0, 0, -1, 1000, -126, 1, true)] // H, n=-Y, column above (bottom face at 625): 499 < 500
+    [InlineData(1, 0, 0, -1, 1000, -125, 1, false)] // H, n=-Y, column above (bottom face at 625): 500 passes
+    public void ColumnFaceClearanceSubtractsColumnHalfExtent(
+        int dirX, int dirY, int normX, int normY, int columnWorldMm, int axisPerpMm, int normalSign, bool rejected)
+        => Assert.Equal(rejected, ColumnRejected(dirX, dirY, normX, normY, columnWorldMm, axisPerpMm, normalSign, 150, 375));
+
+    private static bool ColumnRejected(
+        int dirX, int dirY, int normX, int normY, int columnWorldMm, int axisPerpMm, int normalSign, double halfXMm, double halfYMm)
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        var frameLine = new DimLine(
+            new XYZ(dirX, dirY, 0),
+            new XYZ(normX, normY, 0),
+            0,
+            Mm(1800),
+            0,
+            [new(new ElementId(100), 100)])
+        {
+            TraceId = 1,
+            Weight = BoundaryWeight.Brickwork,
+        };
+        MergeFrame pair = MergeFrame.Create(frameLine, frameLine with { AlongMin = Mm(900), AlongMax = Mm(1800) });
+        var columnPoint = new XYZ(
+            dirX == 0 ? Mm(columnWorldMm) : Mm(900),
+            dirY == 0 ? Mm(columnWorldMm) : Mm(900),
+            0);
+        IReadOnlyList<ColumnCenter> columns = [new ColumnCenter(7, columnPoint, Mm(halfXMm), Mm(halfYMm))];
+
+        return RoomMergePair.GetColumnRejectionReason(pair, pair.CreateSpanAtOffset(Mm(axisPerpMm)), columns, normalSign) is not null;
+    }
+
+    [Theory]
+    [InlineData(1, 650)]  // Vertical, n=+X: wall (HalfWidth 150) is on the text side (left), so past its face the axis keeps 500 mm: 150 + 500
+    [InlineData(-1, -650)] // Shifting to the left side of the wall: it is ahead along the shift normal, 500 mm past the face
+    public void TryShiftAwayFromWallKeepsFiveHundredPastFaceOnTextSide(int shiftSide, int expectedMm)
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        PlanWallAxes.Axis[] walls = [new(new XYZ(0, 0, 0), XYZ.BasisY, Mm(3000), Mm(150), 8)];
+        MergeFrame pair = MergeFrame.Create(VerticalLine(1, 200), VerticalLine(2, 300));
+        var result = RoomMergePair.TryShiftAwayFromWall(
+            pair,
+            new(walls[0], Mm(50), 500),
+            walls,
+            Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId),
+            shiftSide: shiftSide);
+        Assert.NotNull(result.Axis);
+        Assert.Equal(expectedMm, UnitManager.FootToWholeMm(result.Axis!.Value.PerpOffset));
+    }
+
+    [Fact]
+    public void ShiftIsRejectedWhenAnotherThickWallIsWithinFaceClearance()
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(0, 0, 0), XYZ.BasisY, Mm(3000), Mm(150), 8),
+            new(new XYZ(Mm(900), 0, 0), XYZ.BasisY, Mm(3000), Mm(100), 9),
+        ];
+        MergeFrame pair = MergeFrame.Create(VerticalLine(1, 200), VerticalLine(2, 300));
+        var result = RoomMergePair.TryShiftAwayFromWall(
+            pair,
+            new(walls[0], Mm(50), 500),
+            walls,
+            Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId),
+            shiftSide: 1);
+        Assert.Null(result.Axis);
+    }
+
+    // Column centre at x=-1000, HalfX=150 (face at -850), shift normal +X. A parent already close to the face may stay there but not go closer;
+    // a parent inside the column (face gap 0) must not zero the limit.
+    [Theory]
+    [InlineData(-700, -700, false)] // parent at 150 mm from the face keeps its gap
+    [InlineData(-700, -701, true)]  // closer than the parent: 149 mm
+    [InlineData(-700, -699, false)] // further than the parent
+    [InlineData(-900, -700, true)]  // parent inside the column: full 500 mm limit applies
+    [InlineData(-900, -350, false)] // 500 mm from the face passes
+    public void ColumnFaceKeepsParentGapButInsideParentDoesNotZeroLimit(int parentPerpMm, int axisPerpMm, bool rejected)
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        DimLine parent = VerticalLine(1, parentPerpMm);
+        MergeFrame pair = MergeFrame.Create(parent, parent with { AlongMin = Mm(900), AlongMax = Mm(1800) });
+        IReadOnlyList<ColumnCenter> columns = [new ColumnCenter(7, new XYZ(Mm(-1000), Mm(900), 0), Mm(150), Mm(375))];
+
+        string? reason = RoomMergePair.GetColumnRejectionReason(pair, pair.CreateSpanAtOffset(Mm(axisPerpMm)), columns);
+
+        Assert.Equal(rejected, reason is not null);
+    }
+
+    private static DimLine VerticalLine(int id, double offsetMm)
+        => new(XYZ.BasisY, new XYZ(1, 0, 0), 0, Mm(1800), Mm(offsetMm), [new(new ElementId(100), 100)])
+        {
+            TraceId = id,
+            Weight = BoundaryWeight.Brickwork,
+        };
+
     [Theory]
     [InlineData(-1500, 1)] // The parent axis at 0 is still within the own-wall maximum, so the pair merges.
     [InlineData(-1501, 2)] // Every axis (0, midpoint, 1000) is beyond it.
@@ -183,6 +296,24 @@ public sealed class MergeAxisWallTests
         {
             Assert.Equal(300, UnitManager.FootToWholeMm(result.Axis!.Value.PerpOffset));
         }
+    }
+
+    [Theory]
+    [InlineData(1, 400)]   // Wall at y=0 (HalfWidth=150): axis shifts behind +Y (non-text side) to 150 + 250 = 400
+    [InlineData(-1, -650)] // Wall at y=0 (HalfWidth=150): axis shifts ahead of +Y (against normal) to -150 - 500 = -650
+    public void TryShiftAwayFromWallOffsetsPastWallHalfWidth(int shiftSide, int expectedMm)
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        PlanWallAxes.Axis[] walls = [Wall(0, 100) with { HalfWidth = Mm(150) }];
+        MergeFrame pair = MergeFrame.Create(Line(1, 200), Line(2, 300));
+        var result = RoomMergePair.TryShiftAwayFromWall(
+            pair,
+            new(walls[0], Mm(50), 250),
+            walls,
+            Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId),
+            shiftSide: shiftSide);
+        Assert.NotNull(result.Axis);
+        Assert.Equal(expectedMm, UnitManager.FootToWholeMm(result.Axis!.Value.PerpOffset));
     }
 
     [Theory]

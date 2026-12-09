@@ -83,6 +83,8 @@ internal sealed record ThresholdInfo(string Name, string Label, string Unit, Dim
 
 internal static class DimensionSettingsCatalog
 {
+    private const string RoomOffsetBaseNote = "База вдоль нормали внутрь комнаты. На склейке 11 та же пара значений — жёсткий запрет для оси: от грани параллельной стены и грани колонны не ближе правой/нижней базы (500) впереди по нормали сдвига или со стороны текста (слева от вертикальной, сверху от горизонтальной) и левой/верхней (250) позади с не-текстовой стороны.";
+
     private const string Mm = "мм";
     private const string M2 = "м²";
     private const string Deg = "°";
@@ -183,8 +185,8 @@ internal static class DimensionSettingsCatalog
         new(nameof(DimensionThresholds.BrickworkMinLengthMm), "Мин. длина линии кладки", Mm, [DimStep.Weight], "Короче порога снимается, равная остаётся."),
         new(nameof(DimensionThresholds.AuxiliaryMinLengthMm), "Мин. длина вспомогательной линии", Mm, [DimStep.Weight], "Короче порога снимается, равная остаётся."),
 
-        new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг внутрь помещения: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты. На склейке 11 та же пара значений — жёсткий запрет для оси: от оси параллельной стены и центра колонны не ближе правой/нижней базы (500) впереди по нормали сдвига и левой/верхней (250) позади.") { Summary = "База сдвига внутрь комнаты; на склейке — мин. зазор до оси стены/колонны впереди." },
-        new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг внутрь помещения: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], "База вдоль нормали внутрь комнаты. На склейке 11 та же пара значений — жёсткий запрет для оси: от оси параллельной стены и центра колонны не ближе правой/нижней базы (500) впереди по нормали сдвига и левой/верхней (250) позади.") { Summary = "База сдвига внутрь комнаты; на склейке — мин. зазор до оси стены/колонны позади." },
+        new(nameof(DimensionThresholds.RoomOffsetBaseRightOrBelowMm), "Сдвиг внутрь помещения: правая / нижняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], RoomOffsetBaseNote) { Summary = "База сдвига внутрь комнаты; на склейке — мин. зазор до грани стены/колонны впереди или со стороны текста." },
+        new(nameof(DimensionThresholds.RoomOffsetBaseLeftOrAboveMm), "Сдвиг внутрь помещения: левая / верхняя грань", Mm, [DimStep.Offset, DimStep.CrossMerge], RoomOffsetBaseNote) { Summary = "База сдвига внутрь комнаты; на склейке — мин. зазор до грани стены/колонны позади с не-текстовой стороны." },
         new(nameof(DimensionThresholds.RoomOffsetExtraAreaM2), "Доп. сдвиг внутрь помещения: площадь больше", M2, [DimStep.Offset], "Ровно порог доп. сдвига не даёт."),
         new(nameof(DimensionThresholds.RoomOffsetExtraMinGapMm), "Доп. сдвиг внутрь помещения: мин. зазор", Mm, [DimStep.Offset], "Зазор до оси стены (общий замер). Ровно порог доп. сдвиг даёт; меньше порога или стены нет — без него."),
         new(nameof(DimensionThresholds.RoomOffsetExtraGapShare), "Доп. сдвиг внутрь помещения: доля зазора", Share, [DimStep.Offset], "Доп. сдвиг = зазор × доля, округляется до 50 мм, не больше максимума.") { Max = 1, Summary = "Какую долю зазора до стены добавить к сдвигу." },

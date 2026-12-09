@@ -74,7 +74,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     }
 }
 
-internal readonly record struct ColumnCenter(long HostId, XYZ Point);
+internal readonly record struct ColumnCenter(long HostId, XYZ Point, double HalfX = 0, double HalfY = 0);
 
 internal static class RoomMergePair
 {
@@ -152,12 +152,12 @@ internal static class RoomMergePair
         }
 
         double wallPerp = block.Wall.Start.DotProduct(pair.Frame.ShiftNormal);
-        double frameMm = UnitManager.FootToWholeMm(Math.Abs(pair.Frame.PerpOffset - wallPerp));
-        double itemMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - wallPerp));
+        double frameMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.Frame.PerpOffset, wallPerp, block.Wall.HalfWidth));
+        double itemMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.ItemPerpOffset, wallPerp, block.Wall.HalfWidth));
         bool frameNear = PlanWallAxes.FacesLine(pair.Frame.Span, block.Wall)
-            && frameMm < DimensionThresholds.ResolveMergeAxisClearanceMm(wallPerp > pair.Frame.PerpOffset);
+            && frameMm < DimensionThresholds.ResolveMergeAxisClearanceMm(pair.Frame.ShiftNormal.X, pair.Frame.ShiftNormal.Y, pair.Frame.PerpOffset, wallPerp);
         bool itemNear = PlanWallAxes.FacesLine(pair.ItemSpan, block.Wall)
-            && itemMm < DimensionThresholds.ResolveMergeAxisClearanceMm(wallPerp > pair.ItemPerpOffset);
+            && itemMm < DimensionThresholds.ResolveMergeAxisClearanceMm(pair.Frame.ShiftNormal.X, pair.Frame.ShiftNormal.Y, pair.ItemPerpOffset, wallPerp);
 
         if (!(frameNear || itemNear))
         {
@@ -167,8 +167,9 @@ internal static class RoomMergePair
         int side = shiftSide ?? (pair.Item.HasOpposingShift(pair.Frame)
             ? ChooseOpposingShiftSide(pair, walls)
             : pair.MidPerpOffset < wallPerp ? -1 : 1);
-        // The axis lands on one side of the wall: with the wall ahead of it (side < 0) the ahead distance applies, otherwise the behind one.
-        double shiftedPerp = wallPerp + side * UnitManager.MmToFoot(DimensionThresholds.ResolveMergeAxisClearanceMm(side < 0));
+        // The axis lands on one side of the wall: keep the clearance required on that side past the wall face (ahead or text side = 500 mm, behind on non-text side = 250 mm).
+        double clearanceMm = DimensionThresholds.ResolveMergeAxisClearanceMm(pair.Frame.ShiftNormal.X, pair.Frame.ShiftNormal.Y, wallPerp + side, wallPerp);
+        double shiftedPerp = wallPerp + side * (block.Wall.HalfWidth + UnitManager.MmToFoot(clearanceMm));
         RoomLineCornerJoin.AxisSpan shifted = pair.CreateSpanAtOffset(shiftedPerp);
         string? axisWhy = GetAxisRejectionReason(pair, shifted, walls, own);
         if (axisWhy is not null)
@@ -341,7 +342,7 @@ internal static class RoomMergePair
         return null;
     }
 
-    // Like a parallel wall: the axis keeps the ahead/behind distance from the centre of a column it runs past, unless a parent line already stood that close (then no closer).
+    // Like a parallel wall: the axis keeps the ahead/behind/text-side distance from the face of a column it runs past, unless a parent line already stood that close (then no closer).
     internal static string? GetColumnRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<ColumnCenter> columns, int normalSign = 1)
     {
         foreach (ColumnCenter column in columns)
@@ -352,16 +353,16 @@ internal static class RoomMergePair
             }
 
             double columnPerp = column.Point.DotProduct(axis.ShiftNormal);
-            double gapMm = UnitManager.FootToWholeMm(Math.Abs(columnPerp - axis.PerpOffset));
-            double limitMm = DimensionThresholds.ResolveMergeAxisClearanceMm((columnPerp - axis.PerpOffset) * normalSign > 0);
+            double gapMm = ColumnGapMm(column, axis.ShiftNormal, axis.PerpOffset);
+            double limitMm = DimensionThresholds.ResolveMergeAxisClearanceMm(axis.ShiftNormal.X, axis.ShiftNormal.Y, axis.PerpOffset, columnPerp, normalSign);
             if (gapMm >= limitMm)
             {
                 continue;
             }
 
             double parentMm = Math.Min(
-                IsAlong(column.Point, axis.Direction, pair.Frame.AlongMin, pair.Frame.AlongMax) ? ColumnGapMm(column.Point, axis.ShiftNormal, pair.Frame.PerpOffset) : double.MaxValue,
-                IsAlong(column.Point, axis.Direction, pair.ItemAlongMin, pair.ItemAlongMax) ? ColumnGapMm(column.Point, axis.ShiftNormal, pair.ItemPerpOffset) : double.MaxValue);
+                PriorColumnGapMm(column, axis, pair.Frame.AlongMin, pair.Frame.AlongMax, pair.Frame.PerpOffset),
+                PriorColumnGapMm(column, axis, pair.ItemAlongMin, pair.ItemAlongMax, pair.ItemPerpOffset));
             if (gapMm < parentMm)
             {
                 return "near-column " + column.HostId + " " + gapMm + "<" + limitMm;
@@ -369,6 +370,12 @@ internal static class RoomMergePair
         }
 
         return null;
+
+        static double PriorColumnGapMm(ColumnCenter col, RoomLineCornerJoin.AxisSpan span, double alongMin, double alongMax, double perp)
+        {
+            double prior = IsAlong(col.Point, span.Direction, alongMin, alongMax) ? ColumnGapMm(col, span.ShiftNormal, perp) : 0;
+            return prior > 0 ? prior : double.MaxValue;
+        }
     }
 
     private static bool IsAlong(XYZ point, XYZ direction, double alongMin, double alongMax)
@@ -377,8 +384,11 @@ internal static class RoomMergePair
         return along >= alongMin && along <= alongMax;
     }
 
-    private static double ColumnGapMm(XYZ point, XYZ shiftNormal, double perpOffset)
-        => UnitManager.FootToWholeMm(Math.Abs(point.DotProduct(shiftNormal) - perpOffset));
+    private static double ColumnGapMm(ColumnCenter column, XYZ shiftNormal, double perpOffset)
+    {
+        double halfExtent = (Math.Abs(shiftNormal.X) * column.HalfX) + (Math.Abs(shiftNormal.Y) * column.HalfY);
+        return UnitManager.FootToWholeMm(Math.Max(0, Math.Abs(column.Point.DotProduct(shiftNormal) - perpOffset) - halfExtent));
+    }
 
     private static string DescribeNearbyWallBlock(PlanWallAxes.ParallelWallBlock block)
         => "near-wall " + block.Wall.HostId + " " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(block.Gap)) + "<" + block.BoundMm;
@@ -403,8 +413,9 @@ internal static class RoomMergePair
                 continue;
             }
 
-            if (UnitManager.FootToWholeMm(Math.Abs(perp - shifted.PerpOffset)) < DimensionThresholds.ResolveMergeAxisClearanceMm(perp > shifted.PerpOffset)
-                && PlanWallAxes.FacesPair(frame, item, wall))
+            double faceGapMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(shifted.PerpOffset, perp, wall.HalfWidth));
+            double clearanceMm = DimensionThresholds.ResolveMergeAxisClearanceMm(shifted.ShiftNormal.X, shifted.ShiftNormal.Y, shifted.PerpOffset, perp);
+            if (faceGapMm < clearanceMm && PlanWallAxes.FacesPair(frame, item, wall))
             {
                 return wall;
             }
