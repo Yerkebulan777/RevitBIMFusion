@@ -17,12 +17,12 @@ public sealed class PlanEvaluationTests
         ChainFact low = Fact(2, 100, 0, 1000) with { Score = new DimLineScore(-1, 0, double.PositiveInfinity) };
         var evaluation = new PlanEvaluation([Prepared(high, [0]), Prepared(low, [100])], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
-        PlanKey original = evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        PlanEvaluation.Result original = evaluation.EvaluatePlan([0, 1], [0, 0], true);
         var reordered = new PlanEvaluation([Prepared(low, [100]), Prepared(high, [0])], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
-        PlanKey expected = reordered.EvaluatePlan([0, 1], [0, 0], true);
+        PlanKey expected = reordered.EvaluatePlan([0, 1], [0, 0], true).Key;
 
-        Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
-        Assert.Equal(expected, original);
+        Assert.Equal(new[] { 2, 1 }, original.Details!.Layout!.Value.TraceIds);
+        Assert.Equal(expected, original.Key);
     }
     [Fact]
     public void EvaluationReordersWhenMovedLineScoreChanges()
@@ -36,10 +36,10 @@ public sealed class PlanEvaluationTests
             Prepared(low, [10000]) with { Source = second, Rescore = line => line },
         ], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
-        evaluation.EvaluatePlan([0, 1], [0, 0], true);
-        Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
-        evaluation.EvaluatePlan([0, 1], [1, 0], true);
-        Assert.Equal(new[] { 1, 2 }, evaluation.LastLayout!.Value.TraceIds);
+        PlanEvaluation.Result original = evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        PlanEvaluation.Result moved = evaluation.EvaluatePlan([0, 1], [1, 0], true);
+        Assert.Equal(new[] { 2, 1 }, original.Details!.Layout!.Value.TraceIds);
+        Assert.Equal(new[] { 1, 2 }, moved.Details!.Layout!.Value.TraceIds);
     }
     [Fact]
     public void MovingNeighborUpdatesStationaryLineScoreAndOrder()
@@ -54,21 +54,20 @@ public sealed class PlanEvaluationTests
             Prepared(stationary, [0]) with { Source = line, Rescore = source => source },
         ], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
-        evaluation.EvaluatePlan([0, 1], [0, 0], true);
-        Assert.Equal(new[] { 1, 2 }, evaluation.LastLayout!.Value.TraceIds);
-        evaluation.EvaluatePlan([0, 1], [1, 0], true);
-        Assert.Equal(new[] { 2, 1 }, evaluation.LastLayout!.Value.TraceIds);
+        PlanEvaluation.Result original = evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        PlanEvaluation.Result moved = evaluation.EvaluatePlan([0, 1], [1, 0], true);
+        Assert.Equal(new[] { 1, 2 }, original.Details!.Layout!.Value.TraceIds);
+        Assert.Equal(new[] { 2, 1 }, moved.Details!.Layout!.Value.TraceIds);
     }
     [Fact]
-    public void CachedViewRestoresItsOwnCapturedLayout()
+    public void CachedViewReturnsItsOwnCapturedLayout()
     {
         var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0, 5000])], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
-        evaluation.EvaluatePlan([0], [0], true);
-        var first = evaluation.LastLayout!.Value;
-        evaluation.EvaluatePlan([0], [1], true);
-        Assert.NotEqual(first.Labels[0].Origin, evaluation.LastLayout!.Value.Labels[0].Origin);
-        evaluation.EvaluatePlan([0], [0], true);
-        Assert.Equal(first.Labels[0].Origin, evaluation.LastLayout!.Value.Labels[0].Origin);
+        PlanEvaluation.Result first = evaluation.EvaluatePlan([0], [0], true);
+        PlanEvaluation.Result moved = evaluation.EvaluatePlan([0], [1], true);
+        PlanEvaluation.Result cached = evaluation.EvaluatePlan([0], [0], true);
+        Assert.NotEqual(first.Details!.Layout!.Value.Labels[0].Origin, moved.Details!.Layout!.Value.Labels[0].Origin);
+        Assert.Same(first.Details, cached.Details);
     }
     [Fact]
     public void MovingAnotherChainReusesUnchangedLabelCandidates()
@@ -97,16 +96,16 @@ public sealed class PlanEvaluationTests
     public void JointAxisDepthUsesEverySelectedNeighborPosition(double firstAxis, double secondAxis, bool allowed)
     {
         var evaluation = new PlanEvaluation(DepthChains(firstAxis, secondAxis), TextLayoutPreparation<string>.Forecast);
-        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false).Key;
 
-        PlanKey joint = evaluation.EvaluatePlan([0, 1], [1, 1], false);
+        PlanKey joint = evaluation.EvaluatePlan([0, 1], [1, 1], false).Key;
 
         Assert.Equal(allowed, joint.PreservesBaseline(baseline));
         Assert.Equal(allowed, evaluation.ScreenPlan([0, 1], [1, 1]).Key.PreservesBaseline(baseline));
         if (firstAxis == 400)
         {
-            Assert.True(evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
-            Assert.True(evaluation.EvaluatePlan([0, 1], [0, 1], false).PreservesBaseline(baseline));
+            Assert.True(evaluation.EvaluatePlan([0, 1], [1, 0], false).Key.PreservesBaseline(baseline));
+            Assert.True(evaluation.EvaluatePlan([0, 1], [0, 1], false).Key.PreservesBaseline(baseline));
         }
     }
 
@@ -120,7 +119,7 @@ public sealed class PlanEvaluationTests
         PlanChain[] chains = [new(1, [0, 400], 200) { Score = 2 }, new(2, [1200, 800], 200) { Score = 1 }];
 
         PlanResult result = PlanSearch.FindBestAxisPositions(chains, [(0, 1)],
-            choice => evaluation.EvaluatePlan([0, 1], choice, true),
+            choice => evaluation.EvaluatePlan([0, 1], choice, true).Key,
             choice => screen ? evaluation.ScreenPlan([0, 1], choice) : default, 50);
 
         Assert.Equal([0, 1], result.Choice);
@@ -132,9 +131,9 @@ public sealed class PlanEvaluationTests
     public void AxisMoveAlsoPreservesDepthForTheStationaryNeighbor()
     {
         var evaluation = new PlanEvaluation(DepthChains(800, 800), TextLayoutPreparation<string>.Forecast);
-        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false).Key;
 
-        Assert.False(evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
+        Assert.False(evaluation.EvaluatePlan([0, 1], [1, 0], false).Key.PreservesBaseline(baseline));
     }
 
     [Theory]
@@ -162,9 +161,9 @@ public sealed class PlanEvaluationTests
         DimLine merged = Assert.IsType<DimLine>(FinalCollinearMerge.BuildLine(first, second, axis, [])) with { TraceId = 4 };
         PlanEvaluation.Chain[] selected = [PrepareSource(merged, 0, 1000, 1500, 2000, 3000), baseline[2]];
         var evaluation = new PlanEvaluation(selected, TextLayoutPreparation<string>.Forecast, baseline);
-        PlanKey before = new PlanEvaluation(baseline, TextLayoutPreparation<string>.Forecast).EvaluatePlan([0, 1, 2], [0, 0, 0], false);
+        PlanKey before = new PlanEvaluation(baseline, TextLayoutPreparation<string>.Forecast).EvaluatePlan([0, 1, 2], [0, 0, 0], false).Key;
 
-        PlanKey final = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+        PlanKey final = evaluation.EvaluatePlan([0, 1], [0, 0], false).Key;
 
         Assert.Equal(603, PlanWallAxes.MeasureShiftDepthMm(neighbor, [], [first, second, neighbor]));
         Assert.Equal(allowed, final.PreservesBaseline(before));
@@ -183,9 +182,9 @@ public sealed class PlanEvaluationTests
             Source = chains[1].Source! with { PerpOffset = UnitManager.MmToFoot(-400) },
         };
         var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
-        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false).Key;
 
-        Assert.Equal(allowed, evaluation.EvaluatePlan([0, 1], [1, 0], false).PreservesBaseline(baseline));
+        Assert.Equal(allowed, evaluation.EvaluatePlan([0, 1], [1, 0], false).Key.PreservesBaseline(baseline));
     }
 
     [Fact]
@@ -237,9 +236,9 @@ public sealed class PlanEvaluationTests
         var evaluation = new PlanEvaluation([Prepared(first, [0]), Prepared(second, [100]),
             Prepared(third, [5000, 200, 5200]), Prepared(fourth, [10000, 11000])], TextLayoutPreparation<string>.Forecast);
         int[] group = [0, 1, 2, 3];
-        PlanKey baseline = evaluation.EvaluatePlan(group, [0, 0, 0, 0], false);
-        PlanKey unrelated = evaluation.EvaluatePlan(group, [0, 0, 0, 1], false);
-        PlanKey newDuplicate = evaluation.EvaluatePlan(group, [0, 0, 1, 0], false);
+        PlanKey baseline = evaluation.EvaluatePlan(group, [0, 0, 0, 0], false).Key;
+        PlanKey unrelated = evaluation.EvaluatePlan(group, [0, 0, 0, 1], false).Key;
+        PlanKey newDuplicate = evaluation.EvaluatePlan(group, [0, 0, 1, 0], false).Key;
 
         Assert.Equal(-1, baseline.D);
         Assert.True(unrelated.PreservesBaseline(baseline));
@@ -274,7 +273,7 @@ public sealed class PlanEvaluationTests
         Assert.False(PlanVerification.VerifyMeasurements([a, b], [mergedA, b], 0, ids).HasNewDuplicates);
         var evaluation = new PlanEvaluation([Prepared(mergedA, [0]), Prepared(b, [100])], (_, _, _) => [],
             [Prepared(a, [0]), Prepared(b, [100])], ids);
-        Assert.False(evaluation.EvaluatePlan([0, 1], [0, 0], false).HasNewDuplicates);
+        Assert.False(evaluation.EvaluatePlan([0, 1], [0, 0], false).Key.HasNewDuplicates);
         int unrelatedMerge = ids.Allocate(unrelated, ids.Allocate());
         Assert.True(FaceDuplicates.HasNewSegments([a, b], [a with { TraceId = unrelatedMerge }, b], ids));
         Assert.True(FaceDuplicates.HasNewSegments([a, b], [mergedA, b, b with { TraceId = ids.Allocate() }], ids));
@@ -308,17 +307,17 @@ public sealed class PlanEvaluationTests
     public void AxisMovementPreservesFixedReferencesAndEveryR0Pair()
     {
         var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 1000, 2000), [0, 5000]), Prepared(Fact(2, 100, 0, 1000, 2000, 4000), [100])], TextLayoutPreparation<string>.Forecast);
-        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
-        Assert.Equal(4, evaluation.LastLabels);
-        Assert.Equal(evaluation.R0.Count, baseline.H);
+        PlanEvaluation.Result baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+        Assert.Equal(4, baseline.Details!.Labels);
+        Assert.Equal(evaluation.R0.Count, baseline.Key.H);
         Assert.Empty(evaluation.FindLostMeasures([0, 0]));
-        PlanKey moved = evaluation.EvaluatePlan([0, 1], [1, 0], false);
-        Assert.Equal(4, evaluation.LastLabels);
-        Assert.Equal(baseline.H, moved.H);
+        PlanEvaluation.Result moved = evaluation.EvaluatePlan([0, 1], [1, 0], false);
+        Assert.Equal(4, moved.Details!.Labels);
+        Assert.Equal(baseline.Key.H, moved.Key.H);
         Assert.Empty(evaluation.FindLostMeasures([1, 0]));
         var losing = new PlanEvaluation([Prepared(Fact(1, 5000, 1100, 2100), [5000, 0]), Prepared(Fact(2, 100, 0, 1000, 1500, 2000, 4000), [100])], TextLayoutPreparation<string>.Forecast);
-        PlanKey original = losing.EvaluatePlan([0, 1], [0, 0], false);
-        PlanKey changed = losing.EvaluatePlan([0, 1], [1, 0], false);
+        PlanKey original = losing.EvaluatePlan([0, 1], [0, 0], false).Key;
+        PlanKey changed = losing.EvaluatePlan([0, 1], [1, 0], false).Key;
         Assert.Equal(original.H, changed.H);
         Assert.Empty(losing.FindLostMeasures([1, 0]));
         Assert.True(changed.PreservesBaseline(original));
@@ -331,17 +330,17 @@ public sealed class PlanEvaluationTests
         ChainFact second = Fact(2, 10000, 0, 1000);
         var obstacle = new LabelQuad(new LabelPoint(UnitManager.MmToFoot(500), 0), new LabelPoint(1, 0), 10, 10);
         var evaluation = new PlanEvaluation([Prepared(first, [0], new LabelObstacles([new LabelObstacle(obstacle, "body")])), Prepared(second, [10000])], TextLayoutPreparation<string>.Forecast);
-        PlanKey result = evaluation.EvaluatePlan([1, 0], [0, 0], true);
-        Assert.Equal(evaluation.R0.Count, result.H);
-        Assert.True(result.C > 0);
-        Assert.True(result.U > 0);
-        Assert.Equal(["#1@0", "#2@500"], evaluation.LastConflicts.Names);
-        ConflictReport previous = evaluation.LastConflicts;
-        PlanKey repeated = evaluation.EvaluatePlan([0, 1], [0, 0], true);
-        Assert.Equal(result, repeated);
-        Assert.Equal(previous.Names, evaluation.LastConflicts.Names);
-        Assert.Equal([0, 1], evaluation.LastConflicts.Inputs.Select(label => label.ChainId));
-        Assert.Equal([0, 1], evaluation.LastConflicts.Inputs.Select(label => label.Id));
+        PlanEvaluation.Result result = evaluation.EvaluatePlan([1, 0], [0, 0], true);
+        Assert.Equal(evaluation.R0.Count, result.Key.H);
+        Assert.True(result.Key.C > 0);
+        Assert.True(result.Key.U > 0);
+        Assert.Equal(["#1@0", "#2@500"], result.Details!.Conflicts.Names);
+        PlanEvaluation.Result repeated = evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        Assert.Equal(result.Key, repeated.Key);
+        ConflictReport conflicts = repeated.Details!.Conflicts;
+        Assert.Equal(result.Details.Conflicts.Names, conflicts.Names);
+        Assert.Equal([0, 1], conflicts.Inputs.Select(label => label.ChainId));
+        Assert.Equal([0, 1], conflicts.Inputs.Select(label => label.Id));
     }
 
     [Fact]
@@ -356,10 +355,9 @@ public sealed class PlanEvaluationTests
         ChainFact dense = Fact(1, -500, 0, 1000, 2000, 4000);
         ChainFact sparse = Fact(2, 500, -500, 1000, 2000, 4500);
         var evaluation = new PlanEvaluation([Prepared(dense, [-500]), Prepared(sparse, [500, 5000])], PrepareLabels);
-        evaluation.EvaluatePlan([0, 1], [0, 0], false);
-        int baselineLabels = evaluation.LastLabels;
-        evaluation.EvaluatePlan([0, 1], [0, 1], false);
-        Assert.Equal(baselineLabels, evaluation.LastLabels);
+        PlanEvaluation.Result baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+        PlanEvaluation.Result moved = evaluation.EvaluatePlan([0, 1], [0, 1], false);
+        Assert.Equal(baseline.Details!.Labels, moved.Details!.Labels);
         Assert.Equal(0, calls.Count(call => call == (1, 2)));
         Assert.Equal(1, calls.Count(call => call == (1, 4)));
         int count = calls.Count;
@@ -383,10 +381,10 @@ public sealed class PlanEvaluationTests
             new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
         var evaluation = new PlanEvaluation([Prepared(Fact(1, 0, 0, 1000), [0], obstacles)], (_, _, _) => [label]);
 
-        PlanKey result = evaluation.EvaluatePlan([0], [0], false);
+        PlanEvaluation.Result result = evaluation.EvaluatePlan([0], [0], false);
 
-        LabelCandidate candidate = Assert.Single(evaluation.LastConflicts.Final);
-        Assert.Equal(LabelGeometry.CountObstacleHits(candidate.Frame, frames), result.C);
+        LabelCandidate candidate = Assert.Single(result.Details!.Conflicts.Final);
+        Assert.Equal(LabelGeometry.CountObstacleHits(candidate.Frame, frames), result.Key.C);
     }
 
 
@@ -397,10 +395,10 @@ public sealed class PlanEvaluationTests
         ChainFact high = Fact(2, 100, 0, 1000, 2000, 4000) with { Score = new DimLineScore(0, 0.8, double.MaxValue) };
         var evaluation = new PlanEvaluation([Prepared(low, [0, 5000]), Prepared(high, [100])], TextLayoutPreparation<string>.Forecast);
 
-        evaluation.EvaluatePlan([0, 1], [0, 0], false);
-        Assert.Equal(4, evaluation.LastLabels);
-        evaluation.EvaluatePlan([0, 1], [1, 0], false);
-        Assert.Equal(4, evaluation.LastLabels);
+        PlanEvaluation.Result baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
+        PlanEvaluation.Result moved = evaluation.EvaluatePlan([0, 1], [1, 0], false);
+        Assert.Equal(4, baseline.Details!.Labels);
+        Assert.Equal(4, moved.Details!.Labels);
     }
 
     [Fact]
@@ -410,11 +408,11 @@ public sealed class PlanEvaluationTests
             new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
         var evaluation = new PlanEvaluation(
             [Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 5000, 0, 1000), [5000])], (_, _, _) => [label]);
-        PlanKey full = evaluation.EvaluatePlan([0, 1], [0, 0], false);
-        PlanKey partial = evaluation.EvaluatePlan([0], [0], false);
+        PlanKey full = evaluation.EvaluatePlan([0, 1], [0, 0], false).Key;
+        PlanEvaluation.Result partial = evaluation.EvaluatePlan([0], [0], false);
         Assert.True(full.C > 0);
-        Assert.Equal(full, partial);
-        Assert.Equal(2, evaluation.LastLabels);
+        Assert.Equal(full, partial.Key);
+        Assert.Equal(2, partial.Details!.Labels);
     }
 
     [Fact]
@@ -422,8 +420,8 @@ public sealed class PlanEvaluationTests
     {
         var evaluation = new PlanEvaluation(
             [Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 5000, 0, 1000), [5000, 100])], TextLayoutPreparation<string>.Forecast);
-        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false);
-        PlanKey moved = evaluation.EvaluatePlan([1], [1], false);
+        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], false).Key;
+        PlanKey moved = evaluation.EvaluatePlan([1], [1], false).Key;
         Assert.Equal(1, baseline.D);
         Assert.Equal(-1, moved.D);
         Assert.Equal(baseline.H, moved.H);
@@ -479,38 +477,30 @@ public sealed class PlanEvaluationTests
             cached.Current[0] = choice[0];
             cached.Current[1] = choice[1];
             var fresh = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
-            PlanKey reference = fresh.EvaluatePlan([0, 1, 2], choice, true);
-            PlanKey actual = cached.EvaluatePlan([2], [choice[2]], true);
-            Assert.Equal(reference, actual);
-            Assert.Equal(fresh.LastConflicts.Pairs, cached.LastConflicts.Pairs);
+            PlanEvaluation.Result reference = fresh.EvaluatePlan([0, 1, 2], choice, true);
+            PlanEvaluation.Result actual = cached.EvaluatePlan([2], [choice[2]], true);
+            Assert.Equal(reference.Key, actual.Key);
+            Assert.Equal(reference.Details!.Conflicts.Pairs, actual.Details!.Conflicts.Pairs);
             PlanScreen screen = cached.ScreenPlan([2], [choice[2]]);
-            Assert.Equal(reference.X, screen.Key.X);
-            Assert.Equal(reference.H, screen.Key.H);
-            Assert.Equal(reference.D, screen.Key.D);
+            Assert.Equal(reference.Key.X, screen.Key.X);
+            Assert.Equal(reference.Key.H, screen.Key.H);
+            Assert.Equal(reference.Key.D, screen.Key.D);
         }
     }
 
     [Fact]
-    public void CompleteViewCacheReusesAcrossPiecesAndRestoresDiagnostics()
+    public void CompleteViewCacheReusesScoreAndDiagnosticsAcrossPieces()
     {
         PlanEvaluation.Chain[] chains = [Prepared(Fact(1, 0, 0, 500, 1000), [0, 500]), Prepared(Fact(2, 5000, 0, 1000), [5000])];
         var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
-        PlanKey baseline = evaluation.EvaluatePlan([0, 1], [0, 0], true);
-        ConflictReport original = evaluation.LastConflicts;
-        string[] blocked = evaluation.LastBlocked;
-        var pairs = evaluation.LastBlockedPairs;
-        PlanFocus focus = evaluation.LastFocus;
-        int labels = evaluation.LastLabels;
-        evaluation.EvaluatePlan([0], [1], true);
-        PlanKey reused = evaluation.EvaluatePlan([1], [0], true);
-        Assert.Same(focus, evaluation.LastFocus);
+        PlanEvaluation.Result baseline = evaluation.EvaluatePlan([0, 1], [0, 0], true);
+        PlanEvaluation.Result moved = evaluation.EvaluatePlan([0], [1], true);
+        PlanEvaluation.Result reused = evaluation.EvaluatePlan([1], [0], true);
+        Assert.NotSame(baseline.Details, moved.Details);
         Assert.Equal(2, evaluation.LayoutEvaluations);
         Assert.Equal(1, evaluation.LayoutCacheHits);
-        Assert.Equal(baseline, reused);
-        Assert.Same(original, evaluation.LastConflicts);
-        Assert.Same(blocked, evaluation.LastBlocked);
-        Assert.Same(pairs, evaluation.LastBlockedPairs);
-        Assert.Equal(labels, evaluation.LastLabels);
+        Assert.Equal(baseline.Key, reused.Key);
+        Assert.Same(baseline.Details, reused.Details);
     }
 
     [Fact]
@@ -518,11 +508,11 @@ public sealed class PlanEvaluationTests
     {
         PlanEvaluation.Chain[] chains = [Prepared(Fact(1, 0, 0, 1000), [0]), Prepared(Fact(2, 5000, 0, 1000), [5000, 100])];
         var evaluation = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
-        PlanKey baseline = evaluation.EvaluatePlan([0], [0], true);
+        PlanKey baseline = evaluation.EvaluatePlan([0], [0], true).Key;
         evaluation.Current[1] = 1;
-        PlanKey changed = evaluation.EvaluatePlan([0], [0], true);
+        PlanKey changed = evaluation.EvaluatePlan([0], [0], true).Key;
         var reference = new PlanEvaluation(chains, TextLayoutPreparation<string>.Forecast);
-        Assert.Equal(reference.EvaluatePlan([0, 1], [0, 1], true), changed);
+        Assert.Equal(reference.EvaluatePlan([0, 1], [0, 1], true).Key, changed);
         Assert.Equal(1, baseline.D);
         Assert.Equal(-1, changed.D);
         Assert.Equal(2, evaluation.LayoutEvaluations);
@@ -550,11 +540,11 @@ public sealed class PlanEvaluationTests
         var limited = new PlanEvaluation(prepared, PrepareLabels);
         int truncatedBefore = limited.TruncatedLayouts;
         PlanResult aborted = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => limited.EvaluatePlan([0, 1], choice, true),
+            choice => limited.EvaluatePlan([0, 1], choice, true).Key,
             _ => default, 100,
-            (choice, limit) => limited.EvaluatePlan([0, 1], choice, true, abortUnresolved: limit));
+            (choice, limit) => limited.EvaluatePlan([0, 1], choice, true, abortUnresolved: limit).Key);
         PlanResult full = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan([0, 1], choice, true),
+            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan([0, 1], choice, true).Key,
             _ => default, 100);
         Assert.True(limited.TruncatedLayouts > truncatedBefore, "the limited search must truncate at least one layout");
         Assert.True(full.Key.U < full.Baseline.U, $"the full search must find a better plan; baseline={full.Baseline}, winner={full.Key}");
@@ -584,11 +574,11 @@ public sealed class PlanEvaluationTests
         int[] all = [0, 1, 2];
         var evaluation = new PlanEvaluation(prepared, PrepareLabels);
         PlanResult focused = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => evaluation.EvaluatePlan(all, choice, true), _ => default, 100,
+            choice => evaluation.EvaluatePlan(all, choice, true).Key, _ => default, 100,
             focus: choice => evaluation.FindFocus(all, choice));
         PlanFocus first = new PlanEvaluation(prepared, PrepareLabels).FindFocus(all, [0, 0, 0]);
         PlanResult exhaustive = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan(all, choice, true), _ => default, 100);
+            choice => new PlanEvaluation(prepared, PrepareLabels).EvaluatePlan(all, choice, true).Key, _ => default, 100);
         Assert.Equal([0], first.Chains);
         Assert.Empty(first.Collisions);
         Assert.Equal([1, 0, 0], focused.Choice);
@@ -597,7 +587,7 @@ public sealed class PlanEvaluationTests
     }
 
     [Fact]
-    public void LayoutAbortKeepsTheProvenUnresolvedLowerBound()
+    public void LayoutAbortReturnsOnlyTheProvenBoundAndKeepsTheFullResultInCache()
     {
         var wall = new LabelObstacles([new LabelObstacle(LabelQuad.FromBox(new XyBox(-10, -10, 10, 10)), "wall")]);
         PlanEvaluation.Chain[] chains = [Prepared(Fact(1, 0, 0, 1000), [0, 100], wall)];
@@ -607,20 +597,19 @@ public sealed class PlanEvaluationTests
             return [new LayoutLabel(0, 0, 0, 0.7, point, point, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1)];
         }
 
-        var evaluation = new PlanEvaluation(chains, PrepareLabels);
-        PlanKey full = evaluation.EvaluatePlan([0], [0], true);
-        int labels = evaluation.LastLabels;
-        ConflictReport conflicts = evaluation.LastConflicts;
-        string[] blocked = evaluation.LastBlocked;
-        var pairs = evaluation.LastBlockedPairs;
-        PlanKey aborted = evaluation.EvaluatePlan([0], [1], true, abortUnresolved: 0);
-        Assert.Equal(1, full.U);
-        Assert.InRange(aborted.U, 1, full.U);
+        var evaluation = new PlanEvaluation(chains, PrepareLabels) { CaptureLayout = true };
+        PlanEvaluation.Result full = evaluation.EvaluatePlan([0], [0], true);
+        PlanEvaluation.Result aborted = evaluation.EvaluatePlan([0], [1], true, abortUnresolved: 0);
+        PlanEvaluation.Result reused = evaluation.EvaluatePlan([0], [0], true);
+        Assert.Equal(1, full.Key.U);
+        Assert.InRange(aborted.Key.U, 1, full.Key.U);
+        Assert.Null(aborted.Details);
         Assert.Equal(1, evaluation.TruncatedLayouts);
-        Assert.Equal(labels, evaluation.LastLabels);
-        Assert.Same(conflicts, evaluation.LastConflicts);
-        Assert.Same(blocked, evaluation.LastBlocked);
-        Assert.Same(pairs, evaluation.LastBlockedPairs);
+        Assert.Equal(1, evaluation.LayoutCacheHits);
+        Assert.Equal(full.Key, reused.Key);
+        Assert.Same(full.Details, reused.Details);
+        Assert.NotNull(reused.Details!.Layout);
+        Assert.Equal([0], reused.Details.ChainRanks);
     }
 
     [Fact]
@@ -643,11 +632,11 @@ public sealed class PlanEvaluationTests
         PlanKey EvaluateAll(int[] choice)
         {
             var fresh = new PlanEvaluation(prepared, PrepareLabels);
-            return fresh.EvaluatePlan([0, 1], choice, true);
+            return fresh.EvaluatePlan([0, 1], choice, true).Key;
         }
 
         PlanResult optimized = PlanSearch.FindBestAxisPositions(chains, [],
-            choice => cached.EvaluatePlan([0, 1], choice, true),
+            choice => cached.EvaluatePlan([0, 1], choice, true).Key,
             choice => cached.ScreenPlan([0, 1], choice), 100);
         PlanResult reference = PlanSearch.FindBestAxisPositions(chains, [], EvaluateAll, _ => default, 100);
         Assert.True(reference.Baseline.U > 0 || reference.Baseline.C > 0);

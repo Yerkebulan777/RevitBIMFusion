@@ -9,8 +9,9 @@ namespace AutoDimensionModule.Services;
 
 internal static class PlanGridRemoval
 {
-    internal sealed record Result(PlanEvaluation.Chain[] Chains, int[][] References, ChainFact[] Required, PlanEvaluation Evaluation, PlanKey Key)
+    internal sealed record Result(PlanEvaluation.Chain[] Chains, int[][] References, ChainFact[] Required, PlanEvaluation.Result Evaluation)
     {
+        internal PlanKey Key => Evaluation.Key;
         internal double PerpendicularMm { get; init; }
         internal int Layouts { get; init; }
     }
@@ -24,10 +25,10 @@ internal static class PlanGridRemoval
         PlanEvaluation.Chain[] chains = [.. original];
         int[][] references = [.. original.Select(static chain => Enumerable.Range(0, chain.Fact.Witnesses.Count).ToArray())];
         ChainFact[] required = [.. original.Select(static chain => chain.Fact)];
-        var evaluation = new PlanEvaluation(chains, prepareLabels) { CaptureLayout = true };
-        PlanKey key = evaluation.EvaluatePlan(all, axes, layout: true);
-        var state = new Result(chains, references, required, evaluation, key) { PerpendicularMm = MeasurePerpendicular(evaluation) };
-        int layouts = evaluation.LayoutEvaluations;
+        var evaluator = new PlanEvaluation(chains, prepareLabels) { CaptureLayout = true };
+        PlanEvaluation.Result evaluation = evaluator.EvaluatePlan(all, axes, layout: true);
+        var state = new Result(chains, references, required, evaluation) { PerpendicularMm = MeasurePerpendicular(evaluation.Details?.Layout) };
+        int layouts = evaluator.LayoutEvaluations;
         bool changed;
         do
         {
@@ -71,18 +72,18 @@ internal static class PlanGridRemoval
         references[candidate.Chain] = kept;
         ChainFact[] required = [.. current.Required];
         required[candidate.Chain] = original[candidate.Chain].Fact with { Witnesses = expected };
-        var evaluation = new PlanEvaluation(chains, prepareLabels, original) { CaptureLayout = true };
+        var evaluator = new PlanEvaluation(chains, prepareLabels, original) { CaptureLayout = true };
         int[] all = [.. Enumerable.Range(0, original.Length)];
         int[] axes = new int[original.Length];
-        PlanKey key = evaluation.EvaluatePlan(all, axes, layout: true);
-        var next = new Result(chains, references, required, evaluation, key) { PerpendicularMm = MeasurePerpendicular(evaluation) };
+        PlanEvaluation.Result evaluation = evaluator.EvaluatePlan(all, axes, layout: true);
+        var next = new Result(chains, references, required, evaluation) { PerpendicularMm = MeasurePerpendicular(evaluation.Details?.Layout) };
         string rejection = GetRejection(next, current);
-        return new(next, rejection, evaluation.LayoutEvaluations);
+        return new(next, rejection, evaluator.LayoutEvaluations);
     }
 
     private static string GetRejection(Result next, Result before)
     {
-        if (next.Evaluation.TruncatedLayouts > 0 || next.Evaluation.LastLayout is null || double.IsNaN(next.PerpendicularMm) || double.IsInfinity(next.PerpendicularMm))
+        if (next.Evaluation.Details?.Layout is null || double.IsNaN(next.PerpendicularMm) || double.IsInfinity(next.PerpendicularMm))
         {
             return "incomplete layout";
         }
@@ -105,16 +106,16 @@ internal static class PlanGridRemoval
         string rejection = improves ? string.Empty : "no across improvement";
         return rejection;
     }
-    private static List<Candidate> FindCandidates(PlanEvaluation.Chain[] chains, PlanEvaluation evaluation)
+    private static List<Candidate> FindCandidates(PlanEvaluation.Chain[] chains, PlanEvaluation.Result evaluation)
     {
         var candidates = new List<Candidate>();
-        if (evaluation.LastLayout is not { } layout || layout.Result.Truncated)
+        if (evaluation.Details is not { Layout: { } layout } details)
         {
             return candidates;
         }
         LabelCandidate[] defaults = [.. layout.Labels.Select(LabelCandidates.CreateDefaultCandidate)];
         LabelCandidate[] placed = LabelForecast.BuildCandidates(layout.Result.Plans, defaults);
-        int[] ranks = evaluation.LastChainRanks;
+        int[] ranks = details.ChainRanks;
         for (int chain = 0; chain < chains.Length; chain++)
         {
             int chainRank = chain < ranks.Length ? ranks[chain] : chain;
@@ -175,9 +176,9 @@ internal static class PlanGridRemoval
         }
     }
 
-    private static double MeasurePerpendicular(PlanEvaluation evaluation)
+    private static double MeasurePerpendicular((LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? capturedLayout)
     {
-        if (evaluation.LastLayout is not { } layout)
+        if (capturedLayout is not { } layout)
         {
             return double.PositiveInfinity;
         }

@@ -40,20 +40,20 @@ public sealed class PlanEvaluationDimensionLineCollisionTests
 
         // When Chain 2 is at axis 0 (perp = 100 mm), its dimension line crosses Chain 1's text,
         // and the parallel line covers every line slot: with only a dimension line in the way the text keeps its default.
-        PlanKey keyColliding = evaluation.EvaluatePlan([0, 1], [0, 0], layout: true);
-        LabelCandidate placedWhenColliding = evaluation.LastLayout!.Value.Result.Placements[0]!;
+        PlanEvaluation.Result colliding = evaluation.EvaluatePlan([0, 1], [0, 0], layout: true);
+        LabelCandidate placedWhenColliding = colliding.Details!.Layout!.Value.Result.Placements[0]!;
         Assert.False(placedWhenColliding.HasLeader);
         Assert.Equal(0, placedWhenColliding.Row);
 
         // When Chain 2 is at axis 1 (perp = 2000 mm), its dimension line is far away,
         // so Chain 1's text stays at default row 0 with no leader.
-        PlanKey keyClear = evaluation.EvaluatePlan([0, 1], [0, 1], layout: true);
-        LabelCandidate placedWhenClear = evaluation.LastLayout!.Value.Result.Placements[0]!;
+        PlanEvaluation.Result clear = evaluation.EvaluatePlan([0, 1], [0, 1], layout: true);
+        LabelCandidate placedWhenClear = clear.Details!.Layout!.Value.Result.Placements[0]!;
         Assert.False(placedWhenClear.HasLeader);
         Assert.Equal(0, placedWhenClear.Row);
         // The crossing must still cost the plan, so the search prefers placing chain 2 away from the text.
-        Assert.Equal(1, keyColliding.C);
-        Assert.True(keyColliding.CompareTo(keyClear) < 0, $"{keyColliding} vs {keyClear}");
+        Assert.Equal(1, colliding.Key.C);
+        Assert.True(colliding.Key.CompareTo(clear.Key) < 0, $"{colliding.Key} vs {clear.Key}");
     }
 
     private static ChainFact CreateFact(int id, double perp, params double[] along) =>
