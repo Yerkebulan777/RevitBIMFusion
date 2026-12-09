@@ -123,6 +123,9 @@ internal static class DimensionThresholds
     public static double RetainedLineMinLengthMm { get; set; } = 1000.0;
     public static double EdgeGridSegmentMaxMm { get; set; } = 3000.0;
 
+    // A merge across a wall between two parents already inside its limit never puts the axis closer than this to the wall face (capped by the side limit).
+    public const double MergeWallFloorMm = 300.0;
+
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
     public static double RoomOffsetExtraAreaM2 { get; set; } = 5.0;

@@ -78,12 +78,14 @@ internal readonly record struct ColumnCenter(long HostId, XYZ Point, double Half
 
 internal static class RoomMergePair
 {
-    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair)
+    // Both parents, the midpoint and the wall floor axis (FindWallFloorOffset) when the near-parents rule gives one; it comes last, so a tie keeps a parent axis.
+    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair, double? floorPerp = null)
     {
         double lower = Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
         double upper = Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
         var seen = new List<double>();
-        foreach (double offset in new[] { upper, pair.MidPerpOffset, lower })
+        double[] candidates = floorPerp is double floor ? [upper, pair.MidPerpOffset, lower, floor] : [upper, pair.MidPerpOffset, lower];
+        foreach (double offset in candidates)
         {
             if (!seen.Any(value => Math.Abs(value - offset) < SegmentMergePredicate.AlmostEqualTolerance))
             {
@@ -183,6 +185,50 @@ internal static class RoomMergePair
         }
 
         return (shifted, null);
+    }
+
+    // The near-parents rule: a wall stands between two parents that both run along it and already stand inside its limit. The merged axis is then
+    // never closer to that wall face than MergeWallFloorMm (capped by the side limit, enforced by PlanWallAxes); when the farther parent is closer
+    // than that, the rule adds one more axis candidate at the floor on its side, unless another parallel wall facing the pair is closer than the
+    // floor there (Why). The candidate then goes through the same wall check and score as the parent and midpoint axes. Applies is false for every other pair.
+    internal static (bool Applies, double? Perp, string? Why) FindWallFloorOffset(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        XYZ normal = pair.Frame.ShiftNormal;
+        foreach (PlanWallAxes.Axis wall in walls)
+        {
+            if (!SegmentMergePredicate.ArePerpendicular(normal, wall.Direction)
+                || !PlanWallAxes.FacesLine(pair.Frame.Span, wall)
+                || !PlanWallAxes.FacesLine(pair.ItemSpan, wall))
+            {
+                continue;
+            }
+
+            double wallPerp = wall.Start.DotProduct(normal);
+            int frameSide = Math.Sign(pair.Frame.PerpOffset - wallPerp);
+            int itemSide = Math.Sign(pair.ItemPerpOffset - wallPerp);
+            if (frameSide == 0 || itemSide == 0 || frameSide == itemSide)
+            {
+                continue;
+            }
+
+            double frameMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.Frame.PerpOffset, wallPerp, wall.HalfWidth));
+            double itemMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(pair.ItemPerpOffset, wallPerp, wall.HalfWidth));
+            (double farMm, int side) = frameMm >= itemMm ? (frameMm, frameSide) : (itemMm, itemSide);
+            double limitMm = DimensionThresholds.ResolveMergeAxisClearanceMm(normal.X, normal.Y, wallPerp + side, wallPerp);
+            double floorMm = Math.Min(DimensionThresholds.MergeWallFloorMm, limitMm);
+            // Not the near-parents rule (a parent inside the wall body or outside the limit), or the farther parent's axis already keeps the floor.
+            if (Math.Min(frameMm, itemMm) <= 0 || farMm >= limitMm || farMm >= floorMm)
+            {
+                continue;
+            }
+
+            double perp = wallPerp + side * (wall.HalfWidth + UnitManager.MmToFoot(floorMm));
+            return FindNearbyParallelWall(pair.CreateSpanAtOffset(perp), pair.Frame.Span, pair.ItemSpan, wallPerp, walls, floorMm) is PlanWallAxes.Axis other
+                ? (true, null, "other-wall " + other.HostId)
+                : (true, perp, null);
+        }
+
+        return (false, null, null);
     }
 
     internal static bool PassesSharedMergeScore(double score, double minimum) => score > 1 && score >= minimum;
@@ -398,7 +444,8 @@ internal static class RoomMergePair
         RoomLineCornerJoin.AxisSpan frame,
         RoomLineCornerJoin.AxisSpan item,
         double wallPerp,
-        IReadOnlyList<PlanWallAxes.Axis> walls)
+        IReadOnlyList<PlanWallAxes.Axis> walls,
+        double minClearanceMm = 0)
     {
         foreach (PlanWallAxes.Axis wall in walls)
         {
@@ -414,7 +461,8 @@ internal static class RoomMergePair
             }
 
             double faceGapMm = UnitManager.FootToWholeMm(PlanWallAxes.WallFaceGap(shifted.PerpOffset, perp, wall.HalfWidth));
-            double clearanceMm = DimensionThresholds.ResolveMergeAxisClearanceMm(shifted.ShiftNormal.X, shifted.ShiftNormal.Y, shifted.PerpOffset, perp);
+            double clearanceMm = Math.Max(minClearanceMm,
+                DimensionThresholds.ResolveMergeAxisClearanceMm(shifted.ShiftNormal.X, shifted.ShiftNormal.Y, shifted.PerpOffset, perp));
             if (faceGapMm < clearanceMm && PlanWallAxes.FacesPair(frame, item, wall))
             {
                 return wall;

@@ -426,6 +426,18 @@ public class PlanWallAxesTests
         Assert.Equal(blocked, block is not null);
     }
 
+    [Theory]
+    [InlineData(200, true)]  // the farther parent (200 mm) is closer than the 300 mm floor: its axis is blocked
+    [InlineData(299, true)]
+    [InlineData(300, false)] // the floor itself passes
+    public void CrossingWallBetweenTwoNearParentsNeverGoesBelowFloor(int axisMm, bool blocked)
+    {
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
+            Span(0, 3000, axisMm), Span(0, 3000, 200), Span(0, 3000, -100), [ParallelWall(0)], 500);
+
+        Assert.Equal(blocked, block is not null);
+    }
+
     [Fact]
     public void CrossingWallWithOnlyOneNearParentOverlappingTakesFullLimit()
     {

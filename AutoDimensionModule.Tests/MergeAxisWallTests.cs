@@ -319,10 +319,10 @@ public sealed class MergeAxisWallTests
 
     [Theory]
     [InlineData(150, true)]
-    [InlineData(-249, false)] // both parents (150, 250) are inside the limit: a crossing axis must be no closer than the farthest one
-    [InlineData(-250, true)]
+    [InlineData(-250, false)] // both parents (150, 250) are inside the 300 mm limit: a crossing axis keeps the floor (here the limit), not the farther parent's 250
+    [InlineData(-299, false)]
     [InlineData(-300, true)]
-    public void CloserPriorSameSideGapRequiresFarthestParentGapOnWallCrossing(int targetMm, bool allowed)
+    public void CloserPriorSameSideGapRequiresFloorOnWallCrossing(int targetMm, bool allowed)
     {
         using var scope = new PairMinScoreScope();
         PlanWallAxes.Axis[] walls = [Wall(0, 100)];
@@ -343,6 +343,42 @@ public sealed class MergeAxisWallTests
             [Line(1, firstY), Line(2, secondY) with { AlongMin = Mm(1000), AlongMax = Mm(2000) }],
             Context(new DimensionReferenceCounter(), [Wall(0, 100), Wall(600, 101)])));
         Assert.Equal(expected, Position(merged));
+    }
+
+    // A wall at 0 between parents 100 and 150 mm from it: both are inside the 500 mm limit and closer than the 300 mm floor,
+    // so the axis moves to 300 mm past the face on the farther parent's side (-150 -> -300); another wall closer than 300 mm there stops the shift.
+    [Theory]
+    [InlineData(null, -300)]
+    [InlineData(-450, null)]
+    public void NearParentsAcrossWallShiftToFloorUnlessAnotherWallIsCloser(int? otherWallMm, int? expectedMm)
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        PlanWallAxes.Axis[] walls = otherWallMm is int other ? [Wall(0, 100), Wall(other, 101)] : [Wall(0, 100)];
+        MergeFrame pair = MergeFrame.Create(Line(1, 100), Line(2, -150) with { AlongMin = Mm(1000), AlongMax = Mm(2000) });
+
+        var result = RoomMergePair.FindWallFloorOffset(pair, walls);
+
+        Assert.True(result.Applies);
+        Assert.Equal(expectedMm, result.Perp is double perp ? (int)UnitManager.FootToWholeMm(perp) : null);
+    }
+
+    [Fact]
+    public void FloorShiftDoesNotApplyWhenFartherParentKeepsTheFloor()
+    {
+        using var scope = new PairMinScoreScope(wallAhead: 500, wallBehind: 250);
+        MergeFrame pair = MergeFrame.Create(Line(1, 100), Line(2, -350) with { AlongMin = Mm(1000), AlongMax = Mm(2000) });
+
+        Assert.False(RoomMergePair.FindWallFloorOffset(pair, [Wall(0, 100)]).Applies);
+    }
+
+    [Fact]
+    public void StageElevenMergesNearParentsAcrossWallAtFloor()
+    {
+        using var scope = new PairMinScoreScope(lineMin: -100, pairMin: -100, wallAhead: 500, wallBehind: 250);
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms(
+            [Line(1, 100), Line(2, -150) with { AlongMin = Mm(1000), AlongMax = Mm(2000) }],
+            Context(new DimensionReferenceCounter(), [Wall(0, 100)])));
+        Assert.Equal(300, Math.Abs(Position(merged)));
     }
 
     [Fact]

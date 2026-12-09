@@ -483,10 +483,11 @@ internal static class PlanWallAxes
             closestPriorMm = priorMm;
         }
 
-        // Crossing the wall takes the full limit, unless both parents already stand inside it: then the axis is no closer than the farther of them.
+        // Crossing the wall takes the full limit, unless both parents already stand inside it: then the axis is no closer than the farther of them
+        // and never closer than MergeWallFloorMm (the side limit caps the floor, so the rule is never stricter than the full limit).
         if (movedParentCrossesWall)
         {
-            return nearCount == 2 ? farthestNearMm : limitBound;
+            return nearCount == 2 ? Math.Min(limitBound, Math.Max(farthestNearMm, (int)DimensionThresholds.MergeWallFloorMm)) : limitBound;
         }
 
         return closestPriorMm is int prior ? Math.Min(prior, limitBound) : 0;

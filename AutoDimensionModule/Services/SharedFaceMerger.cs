@@ -219,7 +219,13 @@ internal static class SharedFaceMerger
         DimLine[]? sideNeighbours = left.HasOpposingShift(right) ? neighbours : null;
         DimLine? best = null;
         List<string>? why = null;
-        foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
+        (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(frame, context.Scoring.GapWalls);
+        if (floorRule && floorPerp is null)
+        {
+            (why ??= []).Add("floor: " + floorMiss);
+        }
+
+        foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
         {
             RoomLineCornerJoin.AxisSpan axis = RoomMergePair.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring, sideNeighbours);
             // The same near-wall check as stage 11 (EvaluateAxis): the side of the shift decides which wall threshold is ahead.

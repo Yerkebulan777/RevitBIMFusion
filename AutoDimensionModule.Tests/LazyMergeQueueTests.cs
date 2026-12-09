@@ -177,6 +177,9 @@ public sealed class LazyMergeQueueTests
             .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm)];
 
         Assert.Equal([2000.0, 1000.0, 0.0], offsetsMm);
+        // The wall floor axis joins as the last candidate, so a tied score keeps a parent axis.
+        Assert.Equal([2000.0, 1000.0, 0.0, -300.0], RoomMergePair.EnumeratePlanAxisOffsets(pair, RevitUtils.Helpers.UnitManager.MmToFoot(-300))
+            .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm));
     }
 
     [Fact]

@@ -194,11 +194,18 @@ internal static class RoomLineMerger
             ? EvaluateAxis(state, candidate, bestParent, new(otherPerp, shiftNormal, cached.Kind, collectStays))
             : default;
         FrontLine otherFront = otherTried ? FrontClearance(state, candidate, other.Axis, frontLimit) : new(frontLimit, 0);
+        // The near-parents rule adds the wall floor axis as one more candidate; it competes with the others on the same terms.
+        (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(pair, state.Context.GapWalls);
+        AxisAttempt floor = floorPerp is double floorAt
+            ? EvaluateAxis(state, candidate, bestParent, new(floorAt, shiftNormal, cached.Kind + " shift", collectStays))
+            : default;
+        FrontLine floorFront = floorPerp is not null ? FrontClearance(state, candidate, floor.Axis, frontLimit) : new(frontLimit, 0);
         // The journal shows which axis won and what each axis scored (gate score; "!" and the distance in mm when a dimension line ahead blocks it).
         string Rung(string rung) => DescribeRung(rung,
             DescribeAxisScore(mid.Option, midFront, frontLimit),
             sameAsMid ? "=mid" : DescribeAxisScore(parent.Option, parentFront, frontLimit),
-            otherTried ? DescribeAxisScore(other.Option, otherFront, frontLimit) : "=other");
+            otherTried ? DescribeAxisScore(other.Option, otherFront, frontLimit) : "=other")
+            + (floorPerp is null ? "" : " floor=" + DescribeAxisScore(floor.Option, floorFront, frontLimit));
 
         // Why the axes that failed did so; re-evaluated lazily, only for the merge the journal prints.
         string Misses()
@@ -223,13 +230,18 @@ internal static class RoomLineMerger
                 Note("other", other, otherPerp);
             }
 
+            if (floorPerp is double floorOffset)
+            {
+                Note("floor", floor, floorOffset);
+            }
+
             return string.Join("; ", parts);
         }
 
         // Distance beats score: the clear axes compete on score; with none clear, the ones farthest from the line ahead compete.
         // A tie keeps the midpoint axis unless one parent clearly outscores the other; then the merge stays on a parent's axis.
-        AxisAttempt[] axes = [mid, sameAsMid ? default : parent, other];
-        double[] clearances = [midFront.Distance, parentFront.Distance, otherFront.Distance];
+        AxisAttempt[] axes = [mid, sameAsMid ? default : parent, other, floor];
+        double[] clearances = [midFront.Distance, parentFront.Distance, otherFront.Distance, floorFront.Distance];
         double bestClearance = 0;
         for (int i = 0; i < axes.Length; i++)
         {
@@ -288,8 +300,9 @@ internal static class RoomLineMerger
             return baseline.Value with { Rung = Rung("baseline"), Misses = Misses };
         }
 
-        StayReason? wallFallbackWhy = null;
-        if (mid.Axis is null && parent.Axis is null)
+        // Under the near-parents rule the floor axis replaces the full-limit wall shift, which would move the line far from both parents.
+        StayReason? wallFallbackWhy = floorRule && collectStays ? floor.Why ?? StayReason.Shift("floor " + floorMiss) : null;
+        if (!floorRule && mid.Axis is null && parent.Axis is null)
         {
             JoinOption? wallFallback = TryEvaluateWallShiftFallback(state, candidate, bestParent, collectStays, out wallFallbackWhy);
             if (wallFallback is not null)

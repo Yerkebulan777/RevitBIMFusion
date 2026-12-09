@@ -171,6 +171,23 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(-400, Position(Assert.Single(result.Rooms)));
     }
 
+    // Parents 100 and 150 mm from the wall between them: every parent axis is closer than the 300 mm floor, so stage 12 shifts the axis
+    // to 300 mm past the face on the farther parent's side, as stage 11 does.
+    [Fact]
+    public void CrossingWallBetweenNearParentsBelowFloorMergesAtFloor()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, 0, 0), XYZ.BasisX, Mm(5000), HalfWidth: 0, HostId: 12);
+        DimLineContext scoring = Context(new DimensionReferenceCounter(), [wall]);
+        var type = new DimensionType(new ElementId(1), 0.003, 1);
+        var context = new DimensionRunContext(new DimensionTextLayoutSession(), new PlanViewRun(0, type, type, 1e-6), scoring, new FaceTable());
+        DimLine first = Chain(context, 11, 100, 0, 600, ["A", "B"]);
+        DimLine second = Chain(context, 12, -150, 600, 2000, ["B", "C"]);
+
+        RunLines result = MergeAtFace(context, 600, [first, second]);
+
+        Assert.Equal(-300, Position(Assert.Single(result.Rooms)));
+    }
+
     internal static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)
     {
         var faceCenter = new XYZ(Mm(alongMm), 0, 0);
