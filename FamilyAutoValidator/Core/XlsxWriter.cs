@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Security;
 using System.Text;
+using System.Xml;
 using CommonUtils.FileSystem;
 
 namespace FamilyAutoValidator.Core;
@@ -163,15 +164,21 @@ public static class XlsxWriter
         }
 
         var filtered = new StringBuilder(value.Length);
-        foreach (char character in value)
+        for (int index = 0; index < value.Length; index++)
         {
-            if (character is '\t' or '\n' or '\r' || character >= ' ')
+            char character = value[index];
+            if (XmlConvert.IsXmlChar(character))
             {
                 filtered.Append(character);
             }
+            else if (char.IsSurrogatePair(value, index))
+            {
+                filtered.Append(value, index, 2);
+                index++;
+            }
         }
 
-        return SecurityElement.Escape(filtered.ToString());
+        return SecurityElement.Escape(filtered.ToString()) ?? string.Empty;
     }
 
     private static void WriteEntry(ZipArchive zip, string entryName, string content)

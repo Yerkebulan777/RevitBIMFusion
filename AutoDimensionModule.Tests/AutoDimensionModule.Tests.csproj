@@ -27,6 +27,7 @@
         <Compile Include="..\ClashWorksModule\Core\*.cs" Link="ClashWorks\%(Filename)%(Extension)" />
         <Compile Include="..\RevitUtils\Helpers\NavisworksViewSelector.cs" Link="RevitUtils\NavisworksViewSelector.cs" />
         <Compile Include="..\FamilyAutoValidator\Core\Fm*.cs;..\FamilyAutoValidator\Core\XlsxCell.cs;..\FamilyAutoValidator\Core\XlsxSheet.cs;..\FamilyAutoValidator\Core\ProjectCodeResolver.cs" Link="FamilyAutoValidator\%(Filename)%(Extension)" />
+        <Compile Include="..\FamilyAutoValidator\Core\XlsxWriter.cs" Link="FamilyAutoValidator\XlsxWriter.cs" />
         <Compile Include="..\GeometryUtils\*.cs" Link="GeometryUtils\%(Filename)%(Extension)" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
         <Compile Include="..\CommonUtils\Helpers\NaturalStringComparer.cs" Link="CommonUtils\NaturalStringComparer.cs" />

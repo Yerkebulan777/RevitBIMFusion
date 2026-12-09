@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Xml.Linq;
 using FamilyAutoValidator.Core;
 using Newtonsoft.Json;
 using Xunit;
@@ -90,6 +92,28 @@ public sealed class FamilyValidationReportTests
         FmCauseCount cause = Assert.Single(FmSummaryCalculator.Compute(families).Causes);
         Assert.Equal(1, cause.FamilyCount);
         Assert.Equal(2, cause.TypeSizeCount);
+    }
+
+    [Fact]
+    public void XlsxReportOmitsInvalidXmlCharactersAndPreservesValidText()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+        try
+        {
+            const string text = "A\uFFFE\uFFFF\u0001\uD800&<\U0001F600";
+            XlsxWriter.Write(path, [new("Report", [[new(text)]])]);
+
+            using ZipArchive archive = ZipFile.OpenRead(path);
+            using Stream sheet = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+            XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            XElement cell = Assert.Single(XDocument.Load(sheet).Descendants(ns + "t"));
+            Assert.Equal("A&<\U0001F600", cell.Value);
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".tmp");
+        }
     }
 
     private static FmFamilyEntry Family(string name, string category, bool system, params string[] typeNames)
