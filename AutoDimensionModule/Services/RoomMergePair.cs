@@ -413,4 +413,220 @@ internal static class RoomMergePair
         return null;
     }
 
+
+    // Opposing parents use gap and crowding first, then the direction toward the building center.
+    internal static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(MergeFrame pair, double perpOffset, DimLine left, DimLine right, DimLineContext context, IReadOnlyList<DimLine>? neighbours = null)
+    {
+        RoomLineCornerJoin.AxisSpan baseAxis = pair.CreateSpanAtOffset(perpOffset);
+        if (left.ShiftNormal.DotProduct(right.ShiftNormal) >= 0)
+        {
+            return baseAxis.ShiftNormal.DotProduct(left.ShiftNormal) < 0 ? baseAxis.Reversed : baseAxis;
+        }
+
+        double forwardMean = MeanSideValue(pair, baseAxis, context, neighbours);
+        double reverseMean = MeanSideValue(pair, baseAxis.Reversed, context, neighbours);
+        if (Math.Abs(reverseMean - forwardMean) > 1e-9)
+        {
+            return reverseMean > forwardMean ? baseAxis.Reversed : baseAxis;
+        }
+
+        XYZ? center = right.FindLargestRoomWithCenter(left.FindLargestRoomWithCenter())?.DirectionCenter ?? context.BuildingCenter;
+        return DimLine.ShiftDirectionScore(center, baseAxis.ShiftNormal, baseAxis.PerpOffset) < 0
+            ? baseAxis.Reversed : baseAxis;
+    }
+
+    // Both terms are lengths in mm, capped at MaxDepthMm: the wall gap, and the intersection area of the depth rectangles as the depth of a 1 m wide strip.
+    internal static double MeanSideValue(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, DimLineContext context, IReadOnlyList<DimLine>? neighbours)
+    {
+        double gapMm = Math.Min(context.MeasureGapMm(axis), DimLineCrowding.MaxDepthMm);
+        if (neighbours is null)
+        {
+            return gapMm;
+        }
+
+        double depthMm = DimLineCrowding.MeasureRectangleDepthMm(BuildMergedLine(pair, axis), neighbours, context.GapObstacles);
+        return (gapMm + depthMm) / 2;
+    }
+
+    internal static (DimPairScore BasePair, double FacesShare) CalculateBasePairScore(DimLine left, DimLine right, MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        bool opposingShift = left.HasOpposingShift(right);
+        double perpGapMm = UnitManager.FootToWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset));
+        bool sharesRoom = SharesRoom(left, right);
+        double? roomCenterMm = sharesRoom ? null : MeasureRoomCenterDistanceMm(left, right);
+        double rooms = DimPairScore.RoomsShare(left.Rooms.Count > 0, right.Rooms.Count > 0, sharesRoom, roomCenterMm);
+        double shift = DimPairScore.ShiftShare(left.Weight, right.Weight, opposingShift);
+        double facesShare = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces);
+        PlanWallAxes.WallCoverage wallBetween = PlanWallAxes.MeasureWallsBetween(pair.Frame.Span, pair.ItemSpan, walls);
+        double centerDistanceMm = UnitManager.FootToWholeMm(PlanarMath.DistanceXy(left.CenterPoint, right.CenterPoint));
+        double endGapMm = UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap));
+        DimPairScore basePair = DimPairScore.Calculate(rooms, shift) with
+        {
+            Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
+            Collinearity = DimPairScore.CollinearityShare(perpGapMm),
+            Inputs = "Rooms(" + FormatRoomsInput(left, right, sharesRoom, roomCenterMm) + ") Overlap(" + UnitManager.FootToWholeMm(Math.Max(0, pair.AlongOverlap)) + "/" + UnitManager.FootToWholeMm(pair.ItemLength)
+                + " mm of the shorter) Shift(opposing=" + opposingShift + ", weights=" + left.Weight + "/" + right.Weight + ") Collinearity(perp "
+                + DimLineLogText.FormatMillimeters(perpGapMm) + " mm) WallBetween(" + wallBetween.Describe() + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ") Center(distance " + centerDistanceMm + " mm) EndGap(" + endGapMm + " mm)",
+            EndGap = DimPairScore.EndGapShare(endGapMm),
+            WallBetween = wallBetween.Score,
+            Duplicates = DimPairScore.DuplicatesShare(ReferencePlaced(left, left), ReferencePlaced(right, left)),
+            Center = DimPairScore.CenterShare(centerDistanceMm),
+        };
+        return (basePair, facesShare);
+    }
+
+    internal static DimPairScore CompletePairScore(DimPairScore basePair, double facesShare, MergeFrame pair, DimLine left, DimLine right, SupportUsage supportUsage)
+    {
+        (double supportShare, string supportDetails) = supportUsage.MeasureSharedSupports(left, right);
+        // Касание торцов — тот же вдоль-осевой признак пары, что и отбор кандидатов на этапе 12 (SharedFaceMerger.EndsMeet): +1 в Common, иначе −1 (нейтрально для максимума).
+        bool endsTouch = VectorHelper.IsParallel(left.Direction, right.Direction) && pair.AreEndsMetMm(DimensionThresholds.CommonEndTouchMm);
+        return basePair with
+        {
+            Common = DimPairScore.CommonShare(facesShare, supportShare, endsTouch ? 1 : -1),
+            CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails
+                + " geo=" + DimLineLogText.FormatMillimeters(pair.EndsGapMm()) + "mm",
+        };
+    }
+
+    internal static StayReason? GetGapRejectionReason(MergeFrame pair, double perpMm)
+    {
+        double gapMm = DimensionThresholds.CollinearGapMm;
+        if (!pair.AreParallelWithinGap(perpMm))
+        {
+            return StayReason.PerpOver(DimLineLogText.FormatFeetAsWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset)), DimLineLogText.FormatMillimeters(perpMm));
+        }
+
+        return pair.AreAlongRangesConnected(UnitManager.MmToFoot(gapMm))
+            ? null
+            : StayReason.AlongOver(DimLineLogText.FormatFeetAsWholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))), DimLineLogText.FormatMillimeters(gapMm));
+    }
+
+    // Наименьшее расстояние между центрами помещений двух линий, мм; null — у какого-то помещения нет центра.
+    internal static double? MeasureRoomCenterDistanceMm(DimLine left, DimLine right)
+    {
+        double? best = null;
+        foreach (RoomRef room in left.Rooms)
+        {
+            foreach (RoomRef other in right.Rooms)
+            {
+                if (room.Center is not XYZ a || other.Center is not XYZ b)
+                {
+                    return null;
+                }
+
+                double distance = UnitManager.FootToWholeMm(PlanarMath.DistanceXy(a, b));
+                best = best is double current ? Math.Min(current, distance) : distance;
+            }
+        }
+
+        return best;
+    }
+
+    internal static bool SharesRoom(DimLine left, DimLine right)
+    {
+        IReadOnlyList<RoomRef> leftRooms = left.Rooms;
+        IReadOnlyList<RoomRef> rightRooms = right.Rooms;
+        foreach (RoomRef room in leftRooms)
+        {
+            foreach (RoomRef other in rightRooms)
+            {
+                if (room.Id == other.Id)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    internal static DimLine WithPerimeterWallAxes(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        DimLine bare = line with { WallAxes = null };
+        return line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
+    }
+
+    internal static DimLine BuildMergedLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, bool preserveAxis = false)
+    {
+        DimLine frame = pair.Frame;
+        DimLine item = pair.Item;
+        XYZ direction = preserveAxis ? target.Direction : VectorHelper.MeanDirection(frame.Direction, item.Direction);
+        XYZ shiftNormal = preserveAxis ? target.ShiftNormal : VectorHelper.ShiftToward(direction, target.ShiftNormal);
+        (double alongMin, double alongMax, double perp) = preserveAxis
+            ? (target.AlongMin, target.AlongMax, target.PerpOffset)
+            : SegmentMergePredicate.ProjectInto(
+                direction,
+                shiftNormal,
+                target.Direction,
+                target.ShiftNormal,
+                target.AlongMin,
+                target.AlongMax,
+                target.PerpOffset);
+        DimLine[] lines = [frame, item];
+        Dictionary<long, BoundaryWeightVote> votes = DimLine.UnionVotes(lines);
+        (BoundaryWeight weight, long hostId, string why) = BoundaryWeightExtensions.ElectLineWeight(votes, frame.HostId)
+            ?? (frame.Weight, frame.HostId, frame.WeightWhy);
+        IReadOnlyList<ElementId> own = [.. frame.OwnBoundaryElementIds.Union(item.OwnBoundaryElementIds)];
+        Dictionary<long, string> adopted = DimLine.UnionAdopted(lines);
+        foreach (ElementId id in own)
+        {
+            adopted.Remove(ElementIdHelper.GetRaw(id));
+        }
+
+        return new DimLine(direction, shiftNormal, alongMin, alongMax, perp, DimLine.UnionRooms(frame, item))
+        {
+            Weight = weight,
+            HostId = hostId,
+            WeightWhy = why,
+            BuildingCenter = frame.BuildingCenter ?? item.BuildingCenter,
+            ElementWeights = votes,
+            EnteredRooms = DimLine.UnionEnteredRooms(frame, item),
+            RoomlessSpans = [.. frame.RetainedRoomlessSpans(), .. item.RetainedRoomlessSpans()],
+            DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
+            Chords = UnionDistinctChords(frame.Chords, item.Chords),
+            OwnBoundaryElementIds = own,
+            Adopted = adopted,
+            PerpendicularOnly = frame.PerpendicularOnly && item.PerpendicularOnly,
+            CrossingFaceReferences = [.. frame.CrossingFaceReferences.Union(item.CrossingFaceReferences)],
+            CornerFaceReferences = [.. frame.CornerFaceReferences.Union(item.CornerFaceReferences)],
+            Oppose = frame.Oppose ?? item.Oppose,
+        };
+    }
+
+    private static string FormatRoomsInput(DimLine left, DimLine right, bool sharesRoom, double? roomCenterMm)
+        => "#" + left.TraceId + " [" + DimLineSnapshots.FormatRoomIds(left) + "] vs #" + right.TraceId + " [" + DimLineSnapshots.FormatRoomIds(right) + "], shared=" + sharesRoom
+            + (roomCenterMm is double distance ? ", center-dist " + distance + " mm" : string.Empty);
+
+    // Позиции граней line вдоль оси frame, мм, по возрастанию; проекция та же, что у DimLine.ProjectInto.
+    // Линия без владельцев граней даёт default: её грани сравниваются только по расстоянию (FaceDuplicateRule.IsDuplicate).
+    private static FaceDuplicates.Placed[] ReferencePlaced(DimLine line, DimLine frame)
+    {
+        bool owned = line.ReferenceOwners.Count == line.ReferenceAlongFt.Count;
+        var placed = new FaceDuplicates.Placed[line.ReferenceAlongFt.Count];
+        for (int k = 0; k < placed.Length; k++)
+        {
+            double feet = line.ReferenceAlongFt[k];
+            double mm = UnitManager.FootToMm(ReferenceEquals(line, frame)
+                ? feet
+                : SegmentMergePredicate.ProjectInto(frame.Direction, frame.ShiftNormal, line.Direction, line.ShiftNormal, feet, feet, line.PerpOffset).AlongMin);
+            placed[k] = new(mm, owned ? line.ReferenceOwners[k] : default);
+        }
+
+        Array.Sort(placed, static (a, b) => a.Mm.CompareTo(b.Mm));
+        return placed;
+    }
+
+    private static List<Line> UnionDistinctChords(IReadOnlyList<Line> left, IReadOnlyList<Line> right)
+    {
+        var chords = new List<Line>(left);
+        foreach (Line chord in right)
+        {
+            if (!chords.Exists(have => ReferenceEquals(have, chord)))
+            {
+                chords.Add(chord);
+            }
+        }
+
+        return chords;
+    }
 }

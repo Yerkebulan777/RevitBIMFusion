@@ -159,7 +159,7 @@ public sealed class PlanEvaluationTests
         PlanEvaluation.Chain[] baseline = [PrepareSource(first, 0, 1000, 1500), PrepareSource(second, 1500, 2000, 3000), PrepareSource(neighbor, 0, 2300, 3000)];
         MergeFrame frame = MergeFrame.Create(first, second);
         var axis = frame.CreateSpanAtOffset(UnitManager.MmToFoot(mergedAxisMm));
-        DimLine merged = Assert.IsType<DimLine>(RoomLineMerger.BuildFinalCollinearLine(first, second, axis, [])) with { TraceId = 4 };
+        DimLine merged = Assert.IsType<DimLine>(FinalCollinearMerge.BuildLine(first, second, axis, [])) with { TraceId = 4 };
         PlanEvaluation.Chain[] selected = [PrepareSource(merged, 0, 1000, 1500, 2000, 3000), baseline[2]];
         var evaluation = new PlanEvaluation(selected, TextLayoutPreparation<string>.Forecast, baseline);
         PlanKey before = new PlanEvaluation(baseline, TextLayoutPreparation<string>.Forecast).EvaluatePlan([0, 1, 2], [0, 0, 0], false);

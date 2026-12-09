@@ -47,7 +47,7 @@ internal static class SharedFaceMerger
             }
 
             // Счёт пары не отсекает кандидата: пара уже отобрана по совпадению граней или стыку концов. Он только упорядочивает и пишется в журнал.
-            double score = RoomLineMerger.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
+            double score = RoomMergePair.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
             candidates.Add((leftIndex, rightIndex, geometry.Frame, geometry.DistanceSquared, score));
         }
 
@@ -62,18 +62,10 @@ internal static class SharedFaceMerger
 
     private static void ApplyMerge(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex, DimLine joinedLine, double pairScore, string logStyle)
     {
-        DimLine left = lines[leftIndex];
-        DimLine right = lines[rightIndex];
-        DimLine joined = joinedLine with
-        {
-            TraceId = cache.Context.Scoring.TraceIds.Allocate(left.TraceId, right.TraceId),
-            RemovedReferenceKeys = [.. left.RemovedReferenceKeys.Union(right.RemovedReferenceKeys, StringComparer.Ordinal)],
-        };
-        DimLineJournal.LogStageMessage(logStyle,
-            $"#{left.TraceId}+#{right.TraceId}->#{joined.TraceId} pair {DimLineScore.FormatValue(pairScore)}, line {DimLineScore.FormatValue(joined.Score!.Value.Total)}");
-        lines.RemoveAt(rightIndex);
-        lines.RemoveAt(leftIndex);
-        lines.Add(joined);
+        int leftId = lines[leftIndex].TraceId;
+        int rightId = lines[rightIndex].TraceId;
+        RetainedMerge.Commit(cache.Context, lines, leftIndex, rightIndex, joinedLine, logStyle,
+            joined => $"#{leftId}+#{rightId}->#{joined.TraceId} pair {DimLineScore.FormatValue(pairScore)}, line {DimLineScore.FormatValue(joined.Score!.Value.Total)}");
     }
 
     internal readonly record struct PairGeometry(MergeFrame Frame, double DistanceSquared, DimPairScore BaseScore, double FacesShare);
@@ -105,11 +97,11 @@ internal static class SharedFaceMerger
             {
                 MergeFrame frame = MergeFrame.Create(left, right);
                 double maxPerpMm = DimensionAnalysis.MaxCandidatePerpMm(DimensionAnalysis.ShareRoom(left, right));
-                if (RoomLineMerger.GetGapRejectionReason(frame, maxPerpMm) is not { } gapMiss)
+                if (RoomMergePair.GetGapRejectionReason(frame, maxPerpMm) is not { } gapMiss)
                 {
                     double along = Math.Max(0, -frame.AlongOverlap);
                     double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
-                    (DimPairScore score, double facesShare) = RoomLineMerger.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
+                    (DimPairScore score, double facesShare) = RoomMergePair.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
                     found = new(frame, along * along + across * across, score, facesShare);
                 }
                 else
@@ -212,25 +204,21 @@ internal static class SharedFaceMerger
         List<string>? why = null;
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
         {
-            RoomLineCornerJoin.AxisSpan axis = RoomLineMerger.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring, sideNeighbours);
+            RoomLineCornerJoin.AxisSpan axis = RoomMergePair.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring, sideNeighbours);
             if (RoomMergePair.GetAxisRejectionReason(frame, frame.CreateSpanAtOffset(offset), context.Scoring.GapWalls, context.Scoring.Own) is { } axisMiss)
             {
                 Reject(axisMiss);
                 continue;
             }
 
-            DimLine joined = RoomLineMerger.WithPerimeterWallAxes(RoomLineMerger.BuildMergedLine(frame, axis), context.Scoring.GapWalls) with
+            DimLine built = RoomMergePair.WithPerimeterWallAxes(RoomMergePair.BuildMergedLine(frame, axis), context.Scoring.GapWalls);
+            (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(context, built, references, parents, neighbours);
+            if (scored is null)
             {
-                ReferenceMiss = references.Miss,
-            };
-            (ChainFact? fact, string? joinMiss) = RoomLineMerger.GetJoinRejection(context, joined, references, parents);
-            if (joinMiss is not null)
-            {
-                Reject(joinMiss);
+                Reject(joinMiss!);
                 continue;
             }
 
-            DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
             DimLineScore score = scored.Score!.Value;
             if (!RoomMergePair.PassesSharedMergeScore(score.Total, DimensionThresholds.MergeLineMinScore))
             {

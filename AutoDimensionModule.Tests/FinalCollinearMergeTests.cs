@@ -32,7 +32,7 @@ public sealed class FinalCollinearMergeTests
             AlongMax = MergeAxisScoreTests.Mm(4000 + gap),
         };
         MergeFrame frame = MergeFrame.Create(left, right);
-        Assert.Equal(accepted, RoomLineMerger.BuildFinalCollinearLine(left, right, frame.CreateSpanAtOffset(frame.Frame.PerpOffset), []) is not null);
+        Assert.Equal(accepted, FinalCollinearMerge.BuildLine(left, right, frame.CreateSpanAtOffset(frame.Frame.PerpOffset), []) is not null);
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public sealed class FinalCollinearMergeTests
         PlanWallAxes.Axis parallel = new(new XYZ(0, MergeAxisScoreTests.Mm(20), 0), XYZ.BasisX, 10, 0, 100);
         PlanWallAxes.Axis partition = new(new XYZ(1, -10, 0), XYZ.BasisY, 20, 0, 101);
         RoomLineCornerJoin.AxisSpan axis = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
-        Assert.NotNull(RoomLineMerger.BuildFinalCollinearLine(left, right, axis, [partition]));
-        Assert.Null(RoomLineMerger.BuildFinalCollinearLine(left, right, axis, [parallel]));
+        Assert.NotNull(FinalCollinearMerge.BuildLine(left, right, axis, [partition]));
+        Assert.Null(FinalCollinearMerge.BuildLine(left, right, axis, [parallel]));
     }
 
     [Fact]
@@ -53,8 +53,8 @@ public sealed class FinalCollinearMergeTests
     {
         ChainFact aggregate = Fact(0, 0, 2000);
         ChainFact parts = Fact(1, 0, 1000, 2000);
-        Assert.False(RoomLineMerger.PreservesFinalMeasurements([aggregate, parts], parts));
-        Assert.True(RoomLineMerger.PreservesFinalMeasurements([Fact(0, 0, 1000), Fact(1, 1000, 2000)], parts));
+        Assert.False(RetainedMerge.PreservesFinalMeasurements([aggregate, parts], parts));
+        Assert.True(RetainedMerge.PreservesFinalMeasurements([Fact(0, 0, 1000), Fact(1, 1000, 2000)], parts));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class FinalCollinearMergeTests
         DimLine left = MergeAxisScoreTests.Line(1, 0) with { CrossingFaceReferences = ["left"], CornerFaceReferences = ["corner-left"] };
         DimLine right = MergeAxisScoreTests.Line(2, 0) with { CrossingFaceReferences = ["right"], CornerFaceReferences = ["corner-right"] };
         MergeFrame frame = MergeFrame.Create(left, right);
-        DimLine result = RoomLineMerger.BuildFinalCollinearLine(left, right, frame.CreateSpanAtOffset(0), [])!;
+        DimLine result = FinalCollinearMerge.BuildLine(left, right, frame.CreateSpanAtOffset(0), [])!;
         Assert.Equal(["left", "right"], result.CrossingFaceReferences);
         Assert.Equal(["corner-left", "corner-right"], result.CornerFaceReferences);
     }

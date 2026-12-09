@@ -70,7 +70,7 @@ internal static class DimensionPlan
         ChainFact[] original = grids.Required;
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(original);
         WarnNewNeighbourFaces(context, selected, original);
-        RunLines merged = MergeFinalCollinear(context, selected, clearance);
+        RunLines merged = FinalCollinearMerge.Run(context, selected, clearance);
         DimensionChainRequests.RefreshPlacementScores(context, merged);
         var final = ForecastFixed(document, context, merged, depthBaseline);
         int finalLayouts = final.FullLayouts;
@@ -198,79 +198,6 @@ internal static class DimensionPlan
         int[] all = [.. Enumerable.Range(0, chains.Count)];
         PlanKey key = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
         return (key, simulator.LastLabels, simulator.LastConflicts, [.. chains.Select(static chain => chain.Prepared.Fact)], simulator.LayoutEvaluations, simulator.LastLayout);
-    }
-
-    private static RunLines MergeFinalCollinear(DimensionRunContext context, RunLines input, IReadOnlyList<PlanWallAxes.Axis> clearance)
-    {
-        List<DimLine> lines = input.PerimeterFirst;
-        int accepted = 0;
-        var rejected = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        bool changed;
-        do
-        {
-            changed = false;
-            for (int i = 0; i < lines.Count && !changed; i++)
-            {
-                for (int j = i + 1; j < lines.Count && !changed; j++)
-                {
-                    MergeFrame frame = MergeFrame.Create(lines[i], lines[j]);
-                    if (!frame.HaveSameShiftWithinGap(DimensionThresholds.MergeMaxPerpMm) || !frame.AreAlongRangesConnected(UnitManager.MmToFoot(300)))
-                    {
-                        continue;
-                    }
-
-                    // The merged line takes the axis of the winner (the longer line); no 250 mm step rule.
-                    RoomLineCornerJoin.AxisSpan span = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
-                    if (RoomLineMerger.BuildFinalCollinearLine(lines[i], lines[j], span, context.Scoring.GapWalls) is not DimLine joined)
-                    {
-                        continue;
-                    }
-
-                    if (RoomMergePair.GetAxisRejectionReason(frame, span, context.Scoring.GapWalls, context.Scoring.Own) is not null)
-                    {
-                        Reject("own or nearby wall on the winner axis");
-                        continue;
-                    }
-
-                    DimLine[] neighbours = [.. lines.Where((_, k) => k != i && k != j)];
-                    if (!PlanWallAxes.HasMovementClearance(lines[i], joined, clearance, neighbours)
-                        || !PlanWallAxes.HasMovementClearance(lines[j], joined, clearance, neighbours))
-                    {
-                        Reject("clearance below max(1000 mm, shift)");
-                        continue;
-                    }
-
-                    PreparedDimensionReferences references = context.MergeReferences(lines[i], lines[j]);
-                    ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
-                    if (RoomLineMerger.GetJoinRejection(context, joined, references, parents).Why is { } joinMiss)
-                    {
-                        Reject(joinMiss);
-                        continue;
-                    }
-
-                    DimLine source = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours) with
-                    {
-                        TraceId = context.Scoring.TraceIds.Allocate(lines[i].TraceId, lines[j].TraceId),
-                        ReferenceKeys = [.. references.Faces.Select(static face => face.StableKey)],
-                        ReferenceMiss = references.Miss,
-                    };
-                    DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{lines[i].TraceId}+#{lines[j].TraceId}->#{source.TraceId} final collinear");
-                    lines.RemoveAt(j);
-                    lines.RemoveAt(i);
-                    lines.Add(source);
-                    accepted++;
-                    changed = true;
-                }
-            }
-        } while (changed);
-
-        DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"Final collinear: accepted {accepted}; skipped {string.Join(", ", rejected.Select(static pair => pair.Key + " " + pair.Value))}");
-        return RunLines.FromLines(lines);
-
-        void Reject(string reason) => rejected[reason] = rejected.TryGetValue(reason, out int count) ? count + 1 : 1;
-
-        ChainFact CreateFact(DimLine source)
-            => DimensionChainRequests.CreateRetainedChainFact(context, source, context.ReferencesOf(source))!;
     }
 
     private static double CalculateTotalShift(List<Chain> original, List<DimLine> final, TraceIds traceIds)

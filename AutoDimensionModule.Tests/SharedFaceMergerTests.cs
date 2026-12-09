@@ -130,7 +130,7 @@ public sealed class SharedFaceMergerTests
         Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [source, unrelated, near, far]), Measures(context, result.Rooms)));
     }
 
-    private static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)
+    internal static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)
     {
         var faceCenter = new XYZ(Mm(alongMm), 0, 0);
         var cache = new SharedFaceMerger.MergeCache(context);
@@ -143,14 +143,14 @@ public sealed class SharedFaceMergerTests
         return RunLines.FromLines(lines);
     }
 
-    private static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)
+    internal static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)
     {
         DimLineContext scoring = Context(new DimensionReferenceCounter(), own: own);
         var type = new DimensionType(new ElementId(1), 0.003, 1);
         return new DimensionRunContext(new DimensionTextLayoutSession(), new PlanViewRun(0, type, type, 1e-6), scoring, new FaceTable());
     }
 
-    private static DimLine Chain(DimensionRunContext context, int wall, double offset, double start, double end, string[] keys)
+    internal static DimLine Chain(DimensionRunContext context, int wall, double offset, double start, double end, string[] keys)
     {
         double[] along = [start, end];
         for (int i = 0; i < keys.Length; i++)
