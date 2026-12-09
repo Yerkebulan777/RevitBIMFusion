@@ -49,8 +49,7 @@ internal static class FaceDuplicates
             || current.LeftSegment == old.RightSegment && current.RightSegment == old.LeftSegment
                 && Descends(current.Left, old.Right) && Descends(current.Right, old.Left);
 
-        bool Descends(int child, int parent) => child == parent
-            || traceIds is not null && traceIds.TryGetParents(child, out int[] parents) && parents.Any(id => Descends(id, parent));
+        bool Descends(int child, int parent) => traceIds?.DescendsFrom(child, parent) ?? child == parent;
     }
 
     // Дубли граней (без сегментов) между соседними цепочками.

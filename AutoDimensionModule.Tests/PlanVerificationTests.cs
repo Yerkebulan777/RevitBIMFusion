@@ -198,31 +198,11 @@ public sealed class PlanVerificationTests
     [Fact]
     public void ExactAdjacentSegmentWithGridNextToStrongerWallOnMergedChainIsPreserved()
     {
-        var source = new ChainFact(
-            1,
-            false,
-            1,
-            0,
-            0,
-            [
-                new WitnessFact(5375, 0, 0, 6283177, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork },
-                new WitnessFact(7200, 0, 0, 5113563, WitnessHost.Grid) { Weight = BoundaryWeight.Auxiliary },
-            ],
-            3000,
-            TraceId: 396);
-        var merged = new ChainFact(
-            2,
-            false,
-            1,
-            0,
-            0,
-            [
-                new WitnessFact(5375, 0, 0, 6283177, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork },
-                new WitnessFact(7200, 0, 0, 5113563, WitnessHost.Grid) { Weight = BoundaryWeight.Auxiliary },
-                new WitnessFact(7230, 0, 0, 6282886, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork },
-            ],
-            3000,
-            TraceId: 424);
+        var wall = new WitnessFact(5375, 0, 0, 6283177, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork };
+        var grid = new WitnessFact(7200, 0, 0, 5113563, WitnessHost.Grid) { Weight = BoundaryWeight.Auxiliary };
+        var nearbyWall = new WitnessFact(7230, 0, 0, 6282886, WitnessHost.Crossing) { Weight = BoundaryWeight.Brickwork };
+        ChainFact source = Chain() with { TraceId = 396, Witnesses = [wall, grid] };
+        ChainFact merged = Chain() with { DimensionId = 2, TraceId = 424, Witnesses = [wall, grid, nearbyWall] };
 
         PlanVerification.Measurements measured = PlanVerification.VerifyMeasurements([source], [merged], 0);
 

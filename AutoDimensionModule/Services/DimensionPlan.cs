@@ -214,7 +214,7 @@ internal static class DimensionPlan
         double total = 0;
         foreach (Chain before in original)
         {
-            DimLine? after = final.FirstOrDefault(line => DescendsFrom(line.TraceId, before.Line.TraceId));
+            DimLine? after = final.FirstOrDefault(line => traceIds.DescendsFrom(line.TraceId, before.Line.TraceId));
             if (after is not null)
             {
                 double shift = UnitManager.FootToMm(after.ProjectInto(before.Line).PerpOffset - before.Line.PerpOffset);
@@ -222,8 +222,6 @@ internal static class DimensionPlan
             }
         }
         return total;
-
-        bool DescendsFrom(int child, int parent) => child == parent || (traceIds.TryGetParents(child, out int[] ancestors) && ancestors.Any(ancestor => DescendsFrom(ancestor, parent)));
     }
 
     private static void WarnNewNeighbourFaces(DimensionRunContext context, RunLines lines, ChainFact[] original)
