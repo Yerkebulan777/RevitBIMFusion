@@ -446,6 +446,9 @@ internal static class PlanWallAxes
         double wallHalfWidth)
     {
         int? closestPriorMm = null;
+        int farthestNearMm = 0;
+        int nearCount = 0;
+        bool movedParentCrossesWall = false;
         for (int i = 0; i < 2; i++)
         {
             RoomLineCornerJoin.AxisSpan line = i == 0 ? frame : item;
@@ -459,23 +462,31 @@ internal static class PlanWallAxes
             double newOffset = axis.PerpOffset - wallPerp;
             int priorSign = Math.Sign(priorOffset);
             int newSign = Math.Sign(newOffset);
+            int priorMm = (int)UnitManager.FootToWholeMm(WallFaceGap(line.PerpOffset, wallPerp, wallHalfWidth));
+            if (priorMm > 0 && priorMm < limitBound)
+            {
+                nearCount++;
+                farthestNearMm = Math.Max(farthestNearMm, priorMm);
+            }
+
             if (priorSign != 0 && newSign != 0 && priorSign != newSign)
             {
-                if (moved)
-                {
-                    return limitBound;
-                }
-
+                movedParentCrossesWall |= moved;
                 continue;
             }
 
-            int priorMm = (int)UnitManager.FootToWholeMm(WallFaceGap(line.PerpOffset, wallPerp, wallHalfWidth));
             if (priorMm == 0 || (closestPriorMm is int have && priorMm >= have))
             {
                 continue;
             }
 
             closestPriorMm = priorMm;
+        }
+
+        // Crossing the wall takes the full limit, unless both parents already stand inside it: then the axis is no closer than the farther of them.
+        if (movedParentCrossesWall)
+        {
+            return nearCount == 2 ? farthestNearMm : limitBound;
         }
 
         return closestPriorMm is int prior ? Math.Min(prior, limitBound) : 0;

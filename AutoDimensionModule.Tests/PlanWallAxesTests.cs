@@ -349,7 +349,7 @@ public class PlanWallAxesTests
         Assert.Equal(700, PlanWallAxes.FindBlockingParallelWall(
             Span(0, 3000, 600), Span(0, 3000, 900), Span(0, 3000, 800), [ParallelWall(0)], 700)?.BoundMm);
         Assert.Equal(700, PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 3000, -600), Span(0, 3000, 200), Span(0, 3000, -600), [ParallelWall(0)], 700)?.BoundMm);
+            Span(0, 3000, -600), Span(0, 3000, 900), Span(0, 3000, -600), [ParallelWall(0)], 700)?.BoundMm);
     }
 
     [Fact]
@@ -406,13 +406,45 @@ public class PlanWallAxesTests
         new(XYZ.BasisX, normal, 0, lengthFt, UnitManager.MmToFoot(perpMm), []);
 
     [Fact]
-    public void CrossingWallAxisTakesFullLimit()
+    public void CrossingWallAxisFromFarParentTakesFullLimit()
     {
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
-            Span(0, 3000, -400), Span(0, 3000, 200), Span(0, 3000, -400), [ParallelWall(0)], 500);
+            Span(0, 3000, -400), Span(0, 3000, 900), Span(0, 3000, -400), [ParallelWall(0)], 500);
 
         Assert.Equal(500, block?.BoundMm);
         Assert.Equal(400, UnitManager.FootToWholeMm(block!.Value.Gap));
+    }
+
+    [Theory]
+    [InlineData(-400, false)] // the farthest near parent (400 mm): allowed
+    [InlineData(-300, true)]  // closer than the farthest near parent: blocked
+    public void CrossingWallBetweenTwoNearParentsNeedsFarthestParentGap(int axisMm, bool blocked)
+    {
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
+            Span(0, 3000, axisMm), Span(0, 3000, 200), Span(0, 3000, -400), [ParallelWall(0)], 500);
+
+        Assert.Equal(blocked, block is not null);
+    }
+
+    [Fact]
+    public void CrossingWallWithOnlyOneNearParentOverlappingTakesFullLimit()
+    {
+        // The item does not run along the wall, so only the frame counts as a near parent: the relaxation needs both.
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
+            Span(0, 3000, -400), Span(0, 3000, 200), Span(5000, 8000, -400), [ParallelWall(0)], 500);
+
+        Assert.Equal(500, block?.BoundMm);
+    }
+
+    [Theory]
+    [InlineData(499, false)] // 1 mm inside the limit: near, the axis may sit at the farthest parent's gap
+    [InlineData(500, true)]  // exactly at the limit: not near, the full limit applies
+    public void NearParentBoundaryIsStrictlyInsideLimit(int frameMm, bool blocked)
+    {
+        PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
+            Span(0, 3000, -499), Span(0, 3000, frameMm), Span(0, 3000, -499), [ParallelWall(0)], 500);
+
+        Assert.Equal(blocked, block is not null);
     }
 
     [Fact]

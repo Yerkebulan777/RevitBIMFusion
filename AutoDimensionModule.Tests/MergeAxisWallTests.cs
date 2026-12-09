@@ -164,6 +164,7 @@ public sealed class MergeAxisWallTests
             Array.Empty<PlanWallAxes.Axis>().ToLookup(wall => wall.HostId),
             shiftSide: 1);
         Assert.Null(result.Axis);
+        Assert.Equal("near-wall 9 150<500", result.Why);
     }
 
     // Column centre at x=-1000, HalfX=150 (face at -850), shift normal +X. A parent already close to the face may stay there but not go closer;
@@ -318,9 +319,10 @@ public sealed class MergeAxisWallTests
 
     [Theory]
     [InlineData(150, true)]
-    [InlineData(-299, false)]
+    [InlineData(-249, false)] // both parents (150, 250) are inside the limit: a crossing axis must be no closer than the farthest one
+    [InlineData(-250, true)]
     [InlineData(-300, true)]
-    public void CloserPriorSameSideGapStillRequiresFullLimitOnWallCrossing(int targetMm, bool allowed)
+    public void CloserPriorSameSideGapRequiresFarthestParentGapOnWallCrossing(int targetMm, bool allowed)
     {
         using var scope = new PairMinScoreScope();
         PlanWallAxes.Axis[] walls = [Wall(0, 100)];

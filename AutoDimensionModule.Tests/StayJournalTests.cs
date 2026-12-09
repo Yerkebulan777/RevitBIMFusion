@@ -20,6 +20,9 @@ public sealed class StayJournalTests
 
     private static DimLine Across(int id) => Line(id, 0) with { Direction = XYZ.BasisY, ShiftNormal = XYZ.BasisX };
 
+    // Line 2 stands 500 mm from the wall (outside the 300 mm limit): the wall-crossing relaxation for two near parents does not apply.
+    private static DimLine[] TwoOneFarFromWall() => [Line(1, 160), Line(2, 700) with { AlongMin = Mm(1000), AlongMax = Mm(2000) }];
+
     private static DimLine[] Two() => [Line(1, 160), Line(2, 260) with { AlongMin = Mm(1000), AlongMax = Mm(2000) }];
 
     private static DimensionReferenceCounter Refs() => new();
@@ -68,17 +71,12 @@ public sealed class StayJournalTests
             case "shiftExhaustive":
                 using (new PairMinScoreScope(lineMin: 100, pairMin: -100))
                 {
-                    return StayRows(Two(), Context(Refs(), [Wall(200, 100)]), exhaustive: true);
+                    return StayRows(TwoOneFarFromWall(), Context(Refs(), [Wall(200, 100)]), exhaustive: true);
                 }
             case "shiftUpperBound":
                 using (new PairMinScoreScope(lineMin: 100, pairMin: -100))
                 {
                     return StayRows(Two(), Context(Refs(), [Wall(200, 100)]));
-                }
-            case "shiftBlocked":
-                using (new PairMinScoreScope(lineMin: -100, pairMin: -100))
-                {
-                    return StayRows(Two(), Context(Refs(), [Wall(200, 100), Wall(500, 101), Wall(-100, 102)]));
                 }
             case "exhaustive":
                 using (new PairMinScoreScope(lineMin: 100))
@@ -141,8 +139,8 @@ public sealed class StayJournalTests
         ],
         ["shiftExhaustive"] =
         [
-            @"11 DIM CrossMerge #2+#1 stay axis 210 [near-wall 100 10<300]; axis 260 [near-wall 100 60<300]; line-score 5.14<100 (g=1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.39 cr=1) pair=3.81; line-score 1.22<100 (g=-1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.39 cr=-0.92) pair=3.81",
-            @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 1000..2000/260",
+            @"11 DIM CrossMerge #2+#1 stay axis 430 [near-wall 100 230<300]; line-score 5.14<100 (g=1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.39 cr=1) pair=2.89; line-score 5.14<100 (g=1 o=0 a=0.53 sd=1 md=1 cl=1 p=0 m=-0.39 cr=1) pair=2.89",
+            @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 1000..2000/700",
             @"11 DIM CrossMerge #1 stay 1: wall 1 H n=+Y 0..900/160",
         ],
         ["shiftUpperBound"] =
@@ -151,15 +149,9 @@ public sealed class StayJournalTests
             @"11 DIM CrossMerge #2 stay 1: line-score 1 (7.11<100) H n=+Y 1000..2000/260",
             @"11 DIM CrossMerge #1 stay 1: line-score 1 (7.11<100) H n=+Y 0..900/160",
         ],
-        ["shiftBlocked"] =
-        [
-            @"11 DIM CrossMerge #2+#1 stay axis 210 [near-wall 100 10<300]; axis 260 [near-wall 100 60<300]; shift near-wall 101 0<240, shift near-wall 102 0<260",
-            @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 1000..2000/260",
-            @"11 DIM CrossMerge #1 stay 1: wall 1 H n=+Y 0..900/160",
-        ],
     };
 
-    public static TheoryData<string> Scenarios => new() { "par", "perp", "along", "axis", "upperLine", "upperPair", "upperLineSameAxis", "exhaustive", "shiftExhaustive", "shiftUpperBound", "shiftBlocked" };
+    public static TheoryData<string> Scenarios => new() { "par", "perp", "along", "axis", "upperLine", "upperPair", "upperLineSameAxis", "exhaustive", "shiftExhaustive", "shiftUpperBound" };
 
     [Theory]
     [MemberData(nameof(Scenarios))]
