@@ -95,6 +95,7 @@
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextOutline.cs" Link="Services\DimensionTextOutline.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimensionTextMetrics.cs" Link="Services\DimensionTextMetrics.cs" />
         <Compile Include="..\AutoDimensionModule\Services\TextLayout\TextLayoutPreparation.cs" Link="Services\TextLayout\TextLayoutPreparation.cs" />
+        <Compile Include="..\AutoDimensionModule\Services\DimensionPlan.cs" Link="Services\DimensionPlan.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanEvaluation.cs" Link="Services\PlanEvaluation.cs" />
         <Compile Include="..\AutoDimensionModule\Services\PlanGridRemoval.cs" Link="Services\PlanGridRemoval.cs" />
         <Compile Include="..\AutoDimensionModule\Core\PlanVerification.cs" Link="Core\PlanVerification.cs" />

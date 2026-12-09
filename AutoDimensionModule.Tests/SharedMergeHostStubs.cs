@@ -1,12 +1,20 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
 internal sealed class DimensionTextLayoutSession
 {
+    private readonly LabelObstacles _obstacles = new([]);
+    private readonly TextLayoutPreparation<ElementId> _preparation = new(new RoomPointIndex<ElementId>());
+
     internal DimensionTextMetrics Metrics { get; } = new(100);
+
+    internal LabelObstacles GetObstaclesForDirection(XYZ along) => _obstacles;
+
+    internal TextLayoutPreparation<ElementId> GetPreparation(Document document) => _preparation;
 }
 
 internal static class PlanLineDimensioner

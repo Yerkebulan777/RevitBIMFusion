@@ -27,7 +27,6 @@ internal sealed record DimensionRunContext(DimensionTextLayoutSession TextLayout
                 .GroupBy(static item => item.Key).ToDictionary(static group => group.Key, static group => group.First().Value));
 
     internal Dictionary<LabelObstacles, PlanXyIndex> ObstacleIndexes { get; } = [];
-    internal Dictionary<int, double> FineMovedAxes { get; } = [];
 }
 
 internal readonly record struct DimensionPlacementRequest(

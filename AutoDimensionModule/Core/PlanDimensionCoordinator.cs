@@ -282,11 +282,13 @@ public static class PlanDimensionCoordinator
                 }
                 DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
                 PlanVerification.Creation? creationCheck = null;
+                DimensionPlan.Result? linePlacement = null;
                 if (algorithm.IsEnabled(DimStep.Planning))
                 {
-                    lines = DimensionRunProfile.MeasureDuration(
+                    linePlacement = DimensionRunProfile.MeasureDuration(
                         DimensionSettingsCatalog.GetStage(DimStep.Planning).Title,
-                        () => DimensionPlan.OptimizeLinePositions(doc, placementContext, lines, clearance));
+                        () => DimensionPlan.OptimizeLinePositions(placementContext, lines, clearance));
+                    lines = linePlacement.Lines;
                     DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, lines.Rooms, lines.Perimeter);
                 }
 
@@ -296,7 +298,7 @@ public static class PlanDimensionCoordinator
                     if (skippedAfterPlanning > 0)
                     {
                         skippedExisting += skippedAfterPlanning;
-                        session.ClearForecast();
+                        linePlacement = null;
                         _logger.LogWarning("Existing dimensions: skipped {Count} chains after planning.", skippedAfterPlanning);
                     }
 
@@ -307,7 +309,7 @@ public static class PlanDimensionCoordinator
                     }
                 }
 
-                PlanVerification.Forecast? planForecast = session.PlanForecast;
+                PlanVerification.Forecast? planForecast = linePlacement?.Verification;
                 if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
                     {
                         DimLineJournal.DrawLines(doc, view, lines.Rooms, traceIds, run);
@@ -353,7 +355,8 @@ public static class PlanDimensionCoordinator
                     return false;
                 }
 
-                LabelLayoutResult solved = DimensionRunProfile.MeasureDuration("Find text positions", textLayout.CalculateTextLayout);
+                LabelLayoutResult solved = DimensionRunProfile.MeasureDuration(
+                    "Find text positions", () => textLayout.CalculateTextLayout(linePlacement?.TextLayout));
                 ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
                 if (planForecast is not null)
                 {
