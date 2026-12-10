@@ -57,22 +57,6 @@ internal static class BoundaryWeightResolver
         return ResolveWallWeight(wall);
     }
 
-    public static string GetElementTypeName(Element? element)
-    {
-        if (element is null)
-        {
-            return "?";
-        }
-
-        try
-        {
-            return element.Document.GetElement(element.GetTypeId()) is Element type ? type.Name : element.Name;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            return element.Name;
-        }
-    }
     public static bool IsCurtain(Wall wall) =>
         wall.WallType?.Kind == WallKind.Curtain;
 

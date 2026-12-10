@@ -235,6 +235,18 @@ internal static class RoomMergePair
         return (false, null, null);
     }
 
+    // Overlap (feet) of other's endpoints span with the axis along the line, and other's signed distance ahead along the shift normal.
+    internal static (double Overlap, double Ahead) AheadAndOverlap(RoomLineCornerJoin.AxisSpan span, DimLine other)
+    {
+        XYZ start = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin);
+        XYZ end = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMax);
+        double u1 = start.DotProduct(span.Direction);
+        double u2 = end.DotProduct(span.Direction);
+        return (
+            Math.Min(span.AlongMax, Math.Max(u1, u2)) - Math.Max(span.AlongMin, Math.Min(u1, u2)),
+            start.DotProduct(span.ShiftNormal) - span.PerpOffset);
+    }
+
     // Gap (feet) from the axis to a dimension line ahead that the front floor protects: parallel, facing the opposite way, at least MergeFrontFloorMinLengthMm long
     // and overlapping the axis along more than MergeFrontFloorOverlapShare of its length. Null for every other line and for a gap that already keeps the floor.
     internal static double? FindFrontFloorGap(RoomLineCornerJoin.AxisSpan span, DimLine other)
@@ -246,12 +258,7 @@ internal static class RoomMergePair
             return null;
         }
 
-        XYZ start = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin);
-        XYZ end = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMax);
-        double u1 = start.DotProduct(span.Direction);
-        double u2 = end.DotProduct(span.Direction);
-        double overlap = Math.Min(span.AlongMax, Math.Max(u1, u2)) - Math.Max(span.AlongMin, Math.Min(u1, u2));
-        double ahead = start.DotProduct(span.ShiftNormal) - span.PerpOffset;
+        (double overlap, double ahead) = AheadAndOverlap(span, other);
         // A gap within the tolerance of the floor keeps it: a moved axis stands at the floor only up to rounding and must not be flagged again when it is re-measured.
         return ahead > SegmentMergePredicate.AlmostEqualTolerance
             && ahead < UnitManager.MmToFoot(DimensionThresholds.MergeFrontFloorMm) - SegmentMergePredicate.AlmostEqualTolerance
@@ -588,7 +595,7 @@ internal static class RoomMergePair
         PlanWallAxes.WallCoverage wallBetween = PlanWallAxes.MeasureWallsBetween(pair.Frame.Span, pair.ItemSpan, walls);
         double centerDistanceMm = UnitManager.FootToWholeMm(PlanarMath.DistanceXy(left.CenterPoint, right.CenterPoint));
         double endGapMm = UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap));
-        DimPairScore basePair = DimPairScore.Calculate(rooms, shift) with
+        DimPairScore basePair = new DimPairScore(rooms, shift) with
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(perpGapMm),

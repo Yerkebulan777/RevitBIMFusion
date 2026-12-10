@@ -12,7 +12,7 @@ internal readonly record struct DimensionFacePick(
     BoundaryWeight Weight = BoundaryWeight.Auxiliary,
     double LineDistance = double.MaxValue)
 {
-    internal static IReadOnlyList<int> SelectUsableFaces(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? excluded = null, bool[]? protectedFaces = null)
+    internal static IReadOnlyList<int> SelectUsableFaces(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? protectedFaces = null)
     {
         if (faces.Count == 0)
         {
@@ -22,18 +22,9 @@ internal readonly record struct DimensionFacePick(
         var order = new List<int>(faces.Count);
         for (int index = 0; index < faces.Count; index++)
         {
-            if (excluded?[index] == true)
-            {
-                if (dropped is not null)
-                {
-                    dropped[index] = "crossing";
-                }
-            }
-            else
-            {
-                order.Add(index);
-            }
+            order.Add(index);
         }
+
         order.Sort((left, right) =>
         {
             int along = faces[left].Along.CompareTo(faces[right].Along);

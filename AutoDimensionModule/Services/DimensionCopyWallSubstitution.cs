@@ -5,9 +5,6 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-/// <summary>Режим подмены при чтении источника: радиус поиска ближайшей стены.</summary>
-internal sealed record WallSubstitution(double RadiusFt);
-
 /// <summary>
 /// Подмена ссылки источника ближайшей гранью стены: для не-стен (колонна, семейство, опорная плоскость)
 /// и для стен, ссылка на которые не читается. Только для чтения источника.
@@ -60,7 +57,7 @@ internal static class DimensionCopyWallSubstitution
 
     /// <summary>
     /// Ссылка на не-стену (колонна, семейство, опорная плоскость) или нечитаемая стена: берётся её грань (или габарит, см. <see cref="ReadSourceGeometry"/>)
-    /// и ближайшая к ней по линии грань стены, перекрывающая её поперёк (с зазором до радиуса);
+    /// и ближайшая к ней по линии грань стены, перекрывающая её поперёк (с зазором до <paramref name="radiusFt"/>);
     /// стены из <paramref name="excludedWalls"/> (уже указаны в этом размере) пропускаются.
     /// </summary>
     internal static bool TryRead(
@@ -68,7 +65,7 @@ internal static class DimensionCopyWallSubstitution
         CopyLinePlan line,
         Element element,
         Reference reference,
-        WallSubstitution substitution,
+        double radiusFt,
         HashSet<long> excludedWalls,
         out CopyWitness witness,
         out CopyHostAxis host)
@@ -91,7 +88,7 @@ internal static class DimensionCopyWallSubstitution
             high = new XYZ(Math.Max(high.X, corner.X), Math.Max(high.Y, corner.Y), Math.Max(high.Z, corner.Z));
         }
 
-        XYZ pad = new(substitution.RadiusFt, substitution.RadiusFt, 0);
+        XYZ pad = new(radiusFt, radiusFt, 0);
         Outline outline = new(low - pad, high + pad);
 
         var candidates = new List<(Wall Wall, Reference Reference, CopyFacePlan Plan)>();
@@ -117,7 +114,7 @@ internal static class DimensionCopyWallSubstitution
         }
 
         // Ближайшая грань может оказаться непригодной (стена без оси): берётся следующая по расстоянию.
-        foreach (int index in DimensionCopyGeometry.OrderNearestFaces(along, offsetMin, offsetMax, substitution.RadiusFt, [.. candidates.Select(static candidate => candidate.Plan)]))
+        foreach (int index in DimensionCopyGeometry.OrderNearestFaces(along, offsetMin, offsetMax, radiusFt, [.. candidates.Select(static candidate => candidate.Plan)]))
         {
             if (DimensionCopySourceReader.TryReadWallWitness(doc, line, candidates[index].Wall, candidates[index].Reference, out witness, out host, out _))
             {

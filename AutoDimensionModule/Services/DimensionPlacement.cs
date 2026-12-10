@@ -77,7 +77,7 @@ internal static class DimensionPlacement
             // С одной ссылкой размер в Revit не отправляется — ось не запрошена и не отвергнута.
             if (references.Count >= 2)
             {
-                UpdateGridStatistics(chainReferences.Faces, new GridStatistics(accepted, grids));
+                UpdateGridStatistics(chainReferences.Faces, accepted, grids);
             }
 
             if (made is Dimension dimension)
@@ -125,23 +125,21 @@ internal static class DimensionPlacement
         return new DimensionPlacementResult(created, [.. survivors.OfType<DimLine>()], grids, gridRetries) { Complete = complete, Expected = expected };
     }
 
-    private readonly record struct GridStatistics(HashSet<ElementId> Accepted, SortedDictionary<long, (int Requested, int Accepted)> Grids);
-
-    private static void UpdateGridStatistics(IReadOnlyList<PlanLineDimensioner.PickedFace> faces, GridStatistics stats)
+    private static void UpdateGridStatistics(IReadOnlyList<PlanLineDimensioner.PickedFace> faces, HashSet<ElementId> accepted, SortedDictionary<long, (int Requested, int Accepted)> grids)
     {
         foreach (PlanLineDimensioner.PickedFace face in faces)
         {
             if (face.Host == WitnessHost.Grid)
             {
-                (int requested, int taken) = stats.Grids.TryGetValue(face.HostId, out var count) ? count : (0, 0);
-                stats.Grids[face.HostId] = (requested + 1, taken + (stats.Accepted.Contains(face.Reference.ElementId) ? 1 : 0));
+                (int requested, int taken) = grids.TryGetValue(face.HostId, out var count) ? count : (0, 0);
+                grids[face.HostId] = (requested + 1, taken + (accepted.Contains(face.Reference.ElementId) ? 1 : 0));
             }
         }
     }
 
-    private static string FormatWitnesses(ChainFact fact, Func<int, bool> pick, Func<int, string>? suffix = null) =>
+    private static string FormatWitnesses(ChainFact fact, Func<int, bool> pick) =>
         string.Join(", ", Enumerable.Range(0, fact.Witnesses.Count).Where(pick)
-            .Select(k => fact.Witnesses[k].HostId + "@" + Math.Round(fact.Witnesses[k].AlongMm).ToString(CultureInfo.InvariantCulture) + (suffix?.Invoke(k) ?? string.Empty)));
+            .Select(k => fact.Witnesses[k].HostId + "@" + Math.Round(fact.Witnesses[k].AlongMm).ToString(CultureInfo.InvariantCulture)));
 
     private static string DescribeMissingReferences(PreparedDimensionReferences prepared)
     {

@@ -57,8 +57,7 @@ internal sealed record ThresholdInfo(string Name, string Label, string Unit, Dim
 
     public bool TryLoad(string text, out double value)
     {
-        string normalized = text.Trim().Replace(',', '.');
-        if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && IsValidValue(value))
+        if (TryParse(text, out value))
         {
             return true;
         }

@@ -47,29 +47,12 @@ internal readonly record struct DimPairScore(
     internal static double SharedFacesShare(IReadOnlyList<FaceKey> left, IReadOnlyList<FaceKey> right)
     {
         int fewer = Math.Min(left.Count, right.Count);
-        if (fewer == 0)
-        {
-            return 0;
-        }
-
-        int shared = 0;
-        foreach (FaceKey face in left)
-        {
-            if (right.Contains(face))
-            {
-                shared++;
-            }
-        }
-
-        return 2 * ((double)shared / fewer) - 1;
+        return fewer == 0 ? 0 : 2 * ((double)left.Count(right.Contains) / fewer) - 1;
     }
 
     // Линейно: +1 при ≤ BestPerpGap, −1 при ≥ MaxPerpGap.
     internal static double CollinearityShare(double perpGapMm)
         => 1 - 2 * DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestPerpGapMm, CollinearityMaxPerpGapMm);
-
-    internal static DimPairScore Calculate(double rooms, double shift)
-        => new(rooms, shift);
 
     // Разные помещения у обеих линий: +1 при расстоянии между центрами ≤ 1 м, −1 при ≥ 10 м, линейно между ними.
     // Расстояние неизвестно (null) — прежние 0,5.

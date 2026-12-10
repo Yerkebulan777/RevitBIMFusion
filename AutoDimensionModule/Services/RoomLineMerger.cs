@@ -593,12 +593,7 @@ internal static class RoomLineMerger
                 return;
             }
 
-            XYZ start = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMin);
-            XYZ end = RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMax);
-            double u1 = start.DotProduct(span.Direction);
-            double u2 = end.DotProduct(span.Direction);
-            double overlap = Math.Min(span.AlongMax, Math.Max(u1, u2)) - Math.Max(span.AlongMin, Math.Min(u1, u2));
-            double ahead = start.DotProduct(span.ShiftNormal) - span.PerpOffset;
+            (double overlap, double ahead) = RoomMergePair.AheadAndOverlap(span, other);
             if (overlap > SegmentMergePredicate.AlmostEqualTolerance && ahead > SegmentMergePredicate.AlmostEqualTolerance)
             {
                 if (ahead < nearest)
@@ -715,7 +710,7 @@ internal static class RoomLineMerger
             bool merge = !nested && pair.ItemAlongMax > pair.Frame.AlongMin && pair.ItemAlongMin < pair.Frame.AlongMax;
             string kind = nested ? "nest" : merge ? "merge" : "join";
             double massShare = DimLineScore.MassShareBound(UnitManager.FootToWholeMm(CalculateMergedLength(pair)));
-            double maxOwnWall = HasAnyOwnWall(left, right, context.Own) ? 1.0 : 0.0;
+            double maxOwnWall = (HasAnyOwnWall(left, context.Own) || HasAnyOwnWall(right, context.Own)) ? 1.0 : 0.0;
             created = new(basePair, facesShare, pair, kind, null, massShare, maxOwnWall, []);
         }
 
@@ -741,9 +736,6 @@ internal static class RoomLineMerger
             pair.MidPerpOffset);
         return Math.Max(0, alongMax - alongMin);
     }
-
-    private static bool HasAnyOwnWall(DimLine left, DimLine right, ILookup<long, PlanWallAxes.Axis> own)
-        => HasAnyOwnWall(left, own) || HasAnyOwnWall(right, own);
 
     private static bool HasAnyOwnWall(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
         => line.BoundaryRawIds.Any(id => own[id].Any())
@@ -1140,22 +1132,8 @@ internal static class RoomLineMerger
 
     private static (List<DimLine> Visible, List<DimLine> Invisible) SeparateInvisible(IReadOnlyList<DimLine> lines)
     {
-        var visible = new List<DimLine>(lines.Count);
-        var invisible = new List<DimLine>();
-
-        foreach (DimLine line in lines)
-        {
-            if (line.Weight == BoundaryWeight.Invisible)
-            {
-                invisible.Add(line);
-            }
-            else
-            {
-                visible.Add(line);
-            }
-        }
-
-        return (visible, invisible);
+        ILookup<bool, DimLine> byHidden = lines.ToLookup(static line => line.Weight == BoundaryWeight.Invisible);
+        return ([.. byHidden[false]], [.. byHidden[true]]);
     }
 
 

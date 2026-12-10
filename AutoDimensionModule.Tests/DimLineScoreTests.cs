@@ -243,7 +243,7 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalSumsOnlyPairShares()
     {
-        DimPairScore pair = DimPairScore.Calculate(rooms: 1, shift: 1);
+        DimPairScore pair = new DimPairScore(Rooms: 1, Shift: 1);
         Assert.Equal(2, pair.Total, 9);
         Assert.Equal("2 (Rooms=1 + Overlap=0 + Shift=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
     }
@@ -333,7 +333,7 @@ public class DimLineScoreTests
     [Fact]
     public void PairTotalAndFactorsIncludeOverlap()
     {
-        DimPairScore pair = DimPairScore.Calculate(rooms: 1, shift: 1) with { Overlap = 0.5 };
+        DimPairScore pair = new DimPairScore(Rooms: 1, Shift: 1) with { Overlap = 0.5 };
         Assert.Equal(2.5, pair.Total, 9);
         Assert.Contains(" + Overlap=0.5 ", pair.ToString());
     }

@@ -149,9 +149,7 @@ internal static class PerimeterElementFinder
 
         foreach (Footprint footprint in footprints)
         {
-            double dx = footprint.End.X - footprint.Start.X;
-            double dy = footprint.End.Y - footprint.Start.Y;
-            double axis = Math.Sqrt((dx * dx) + (dy * dy));
+            double axis = (footprint.End - footprint.Start).GetLength();
             if (axis < 1e-9)
             {
                 continue;

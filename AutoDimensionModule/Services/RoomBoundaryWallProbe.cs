@@ -25,11 +25,7 @@ internal static class RoomBoundaryWallProbe
             return false;
         }
 
-        XYZ fromStart = probe.Center - wall.Start;
-        double projectedAlong = fromStart.DotProduct(wallDirection);
-        double along = Math.Max(0, Math.Min(projectedAlong, wallLength));
-        XYZ closest = new(wall.Start.X + (wallDirection.X * along), wall.Start.Y + (wallDirection.Y * along), probe.Center.Z);
-        distance = PlanarMath.DistanceXy(probe.Center, closest);
+        distance = PlanarMath.DistanceToSegment(probe.Center, wall.Start, wall.End);
         return true;
     }
 

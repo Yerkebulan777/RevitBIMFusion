@@ -34,11 +34,6 @@ internal static class FinalCollinearMerge
                 for (int j = i + 1; j < lines.Count && !changed; j++)
                 {
                     MergeFrame frame = MergeFrame.Create(lines[i], lines[j]);
-                    if (!frame.HaveSameShiftWithinGap(DimensionThresholds.MergeMaxPerpMm) || !frame.AreAlongRangesConnected(UnitManager.MmToFoot(300)))
-                    {
-                        continue;
-                    }
-
                     // The merged line takes the axis of the winner (the longer line); no 250 mm step rule.
                     RoomLineCornerJoin.AxisSpan span = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
                     if (BuildLine(lines[i], lines[j], span, context.Scoring.GapWalls) is not DimLine joined)

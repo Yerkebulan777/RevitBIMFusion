@@ -37,10 +37,6 @@ internal sealed record ChainFact(
     int TraceId = 0,
     DimLineScore? Score = null)
 {
-    internal BoundaryWeight Weight { get; init; } = BoundaryWeight.Auxiliary;
-
-    internal LabelPoint ShiftNormal { get; init; }
-
     internal int ShiftScore { get; init; }
 
     internal IReadOnlyList<long> RoomIds { get; init; } = [];

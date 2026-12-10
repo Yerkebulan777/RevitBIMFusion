@@ -104,7 +104,7 @@ internal static class RoomBoundaryCollector
         }
 
         (List<List<DimLine>> scoredRooms, List<DimLine> scoredPerimeter) =
-            RoomBoundaryFilter.ScoreAllLines(preSmallRoom, perimeter, context, logToSmallRoom: false);
+            RoomBoundaryFilter.ScoreAllLines(preSmallRoom, perimeter, context);
         if (!smallRoomEnabled)
         {
             return new RunLines([.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);
@@ -178,7 +178,7 @@ internal static class RoomBoundaryCollector
                 curves.Add(points);
             }
 
-            double absArea = CalculatePolygonArea(polygon);
+            double absArea = polygon.Count < 3 ? 0 : Math.Abs(PlanarMath.SignedArea(polygon));
             loopBuffers.Add((curves, polygon, absArea));
         }
 
@@ -204,7 +204,6 @@ internal static class RoomBoundaryCollector
             : null;
         var roomRef = new RoomRef(room.Id, areaFtSq)
         {
-            ShapeComplexity = RoomShapeComplexity.From([.. loopBuffers.Select(static loop => loop.Polygon)]),
             Center = center,
             CenterWithHoles = centerWithHoles,
         };
@@ -302,11 +301,6 @@ internal static class RoomBoundaryCollector
 
         return (BoundaryWeight.RoomHole, "visible opening");
     }
-
-    private static double CalculatePolygonArea(List<XYZ> polygon) =>
-        polygon.Count < 3
-            ? 0
-            : Math.Abs(PlanarMath.SignedArea(polygon));
 
     private static void AppendPolygonPoints(IList<XYZ> points, List<XYZ> polygon)
     {

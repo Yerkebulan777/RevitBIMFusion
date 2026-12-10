@@ -168,9 +168,7 @@ public sealed class ThresholdRow : INotifyPropertyChanged
         }
         set
         {
-            int index = (int)Math.Round(value);
-            index = Math.Min(4, index);
-            index = Math.Max(0, index);
+            int index = Math.Max(0, Math.Min(4, (int)Math.Round(value)));
             double selected = SliderValues[index];
             if (!IsValid || Value != selected)
             {

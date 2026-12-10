@@ -8,5 +8,5 @@ internal interface IDimLineMeasurer
     /// <summary>With <paramref name="faces"/> null the measurer collects the faces itself; otherwise the stored list is measured as given.</summary>
     public DimLine MeasureAndScoreLine(DimLine line, IReadOnlyList<DimLineMeasurement.Face>? faces = null);
 
-    public PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer);
+    public PairTextPacking.Result EvaluateTextPacking(DimLine line);
 }

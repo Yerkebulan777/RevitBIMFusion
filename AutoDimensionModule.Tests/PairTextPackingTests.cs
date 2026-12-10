@@ -14,7 +14,7 @@ public class PairTextPackingTests
     [Fact]
     public void SparseChainNeedsOneRowAndHasFullBonuses()
     {
-        var result = Evaluate(new PairTextPacking(), [0, 10, 20], Frame, Metrics);
+        var result = Evaluate([0, 10, 20], Frame, Metrics);
         Assert.Equal(1, result.Rows);
         Assert.Equal(1, result.DensityRows);
     }
@@ -23,7 +23,7 @@ public class PairTextPackingTests
     public void DenseChainSaturatesPastLastRow()
     {
         double[] refs = [.. Enumerable.Range(0, 10).Select(i => i * 0.001)];
-        var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics);
+        var result = Evaluate(refs, Frame, Metrics);
         Assert.Equal(LabelLayoutConfig.MaxRows + 1, result.Rows);
         Assert.Equal(-1, result.DensityRows);
     }
@@ -31,7 +31,7 @@ public class PairTextPackingTests
     [Fact]
     public void DuplicateReferencesDoNotProduceExtraTexts()
     {
-        var result = Evaluate(new PairTextPacking(), [0, 0, 10, 10, 20], Frame, Metrics);
+        var result = Evaluate([0, 0, 10, 10, 20], Frame, Metrics);
         Assert.Equal(1, result.Rows);
     }
 
@@ -42,7 +42,7 @@ public class PairTextPackingTests
     public void ChainWithoutDistinctReferencesHasNoBonuses(int count)
     {
         double[] references = Enumerable.Repeat(0d, count).ToArray();
-        var result = Evaluate(new PairTextPacking(), references, Frame, Metrics);
+        var result = Evaluate(references, Frame, Metrics);
         Assert.Equal(0, result.Rows);
         Assert.Equal(0, result.DensityRows);
     }
@@ -65,13 +65,13 @@ public class PairTextPackingTests
     {
         int referenceCount = rows;
         double[] refs = [-10, .. Enumerable.Range(0, referenceCount).Select(i => i * 0.01), 10];
-        var result = Evaluate(new PairTextPacking(), refs, Frame, Metrics);
+        var result = Evaluate(refs, Frame, Metrics);
 
         Assert.Equal(rows, result.Rows);
         double expectedDensity = rows >= 5 ? -1 : 1 - (rows - 1) / 2.0;
         Assert.Equal(expectedDensity, result.DensityRows);
     }
 
-    private static PairTextPacking.Result Evaluate(PairTextPacking scorer, IReadOnlyList<double> references, PairTextPacking.Frame frame, LabelMetrics metrics)
-        => scorer.PackTextRows(references, frame, metrics, Enumerable.Repeat(3, Math.Max(0, references.Count - 1)).ToArray());
+    private static PairTextPacking.Result Evaluate(IReadOnlyList<double> references, PairTextPacking.Frame frame, LabelMetrics metrics)
+        => PairTextPacking.PackTextRows(references, frame, metrics, Enumerable.Repeat(3, Math.Max(0, references.Count - 1)).ToArray());
 }

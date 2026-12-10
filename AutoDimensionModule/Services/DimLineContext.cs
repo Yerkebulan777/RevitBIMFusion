@@ -14,7 +14,6 @@ internal sealed class DimLineContext(
 {
     private readonly record struct SpanKey(double Dx, double Dy, double Nx, double Ny, double AlongMin, double AlongMax, double PerpOffset);
 
-    private readonly PairTextPacking _packing = new();
     private readonly Dictionary<(SpanKey Span, bool Score), int> _axisGapCache = [];
 
     internal View View { get; } = view;
@@ -102,22 +101,19 @@ internal sealed class DimLineContext(
     internal DimLine CompleteMeasuredScore(DimLine measured)
     {
         double? ownWall = RoomMergePair.FindFarthestOwnWallGap(measured, Own);
-        DimLineScore score = measured.Score!.Value with { OwnWall = ownWall };
-        return AddTextAndGapScores(measured with
+        DimLineScore baseScore = measured.Score!.Value with
         {
             OwnWall = ownWall,
-            Score = score,
+            Proportion = MeasureProportion(measured.Span),
+            Mass = DimLineScore.MassShare(UnitManager.FootToWholeMm(measured.Length), measured.Weight),
+        };
+        PairTextPacking.Result text = Measurer.EvaluateTextPacking(measured);
+        return measured with
+        {
+            OwnWall = ownWall,
+            Score = baseScore with { DensityRows = text.DensityRows },
             BuildingCenter = BuildingCenter ?? measured.BuildingCenter,
-        });
-    }
-
-    private DimLine AddTextAndGapScores(DimLine line)
-    {
-        DimLineScore baseScore = CalculatePositionScore(line.Score!.Value, line);
-        PairTextPacking.Result text = Measurer.EvaluateTextPacking(line, _packing);
-
-        DimLineScore score = baseScore with { DensityRows = text.DensityRows };
-        return line with { Score = score };
+        };
     }
 
     private double MeasureProportion(RoomLineCornerJoin.AxisSpan span)
@@ -126,13 +122,6 @@ internal sealed class DimLineContext(
         int backwardMm = MeasureGapMm(span.Reversed);
         return forwardMm == int.MaxValue || backwardMm == int.MaxValue ? 0 : DimLineScore.ProportionShare(forwardMm, backwardMm);
     }
-
-    private DimLineScore CalculatePositionScore(DimLineScore score, DimLine line)
-        => score with
-        {
-            Proportion = MeasureProportion(line.Span),
-            Mass = DimLineScore.MassShare(UnitManager.FootToWholeMm(line.Length), line.Weight),
-        };
 
     internal DimLine ResolveBoundarySources(DimLine line)
         => line.WithoutParallelWalls(Own).WithBoundaryWeight(View);

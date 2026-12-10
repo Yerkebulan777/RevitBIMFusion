@@ -2,32 +2,23 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class PairTextPacking
+internal static class PairTextPacking
 {
     internal readonly record struct Frame(LabelPoint Along, LabelPoint Normal, double Offset);
 
     internal readonly record struct Result(int Rows, double DensityRows);
 
     internal const double Tolerance = LabelLayoutConfig.GeometryTolerance;
-    private readonly double[] _rowEnds = new double[LabelLayoutConfig.MaxRows];
-    private double[] _starts = [];
-    private double[] _ends = [];
-    private int[] _firstRows = [];
-    private int[] _packedRows = [];
-    private int[] _edgeSteps = [];
-    private int _textCount;
-    private double _halfPitch;
 
-    internal Result PackTextRows(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
+    internal static Result PackTextRows(IReadOnlyList<double> sortedReferences, Frame frame, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
     {
-        _textCount = 0;
         if (frame.Along.Length < Tolerance || frame.Normal.Length < Tolerance)
         {
             return default;
         }
 
-        BuildIntervals(sortedReferences, metrics, textCharacters);
-        int rows = PackRows();
+        List<(double Start, double End, int FirstRow, int EdgeStep)> intervals = BuildIntervals(sortedReferences, metrics, textCharacters);
+        int rows = PackRows(intervals);
         if (rows == 0)
         {
             return default;
@@ -37,28 +28,17 @@ internal sealed class PairTextPacking
         return new Result(rows, density);
     }
 
-    private void BuildIntervals(IReadOnlyList<double> references, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
+    private static List<(double Start, double End, int FirstRow, int EdgeStep)> BuildIntervals(
+        IReadOnlyList<double> references, LabelMetrics metrics, IReadOnlyList<int> textCharacters)
     {
-        int segmentCount = references.Count - 1;
-        int capacity = Math.Max(0, segmentCount);
-        if (_starts.Length < capacity)
-        {
-            int doubledSize = _starts.Length * 2;
-            int size = Math.Max(capacity, doubledSize);
-            _starts = new double[size];
-            _ends = new double[size];
-            _firstRows = new int[size];
-            _packedRows = new int[size];
-            _edgeSteps = new int[size];
-        }
-
-        _textCount = 0;
-        _halfPitch = LabelLayoutConfig.CalculateDefaultAlongPitch(metrics.Height) / 2;
+        var intervals = new List<(double Start, double End, int FirstRow, int EdgeStep)>(references.Count);
         if (references.Count == 0)
         {
-            return;
+            return intervals;
         }
 
+        double halfPitch = LabelLayoutConfig.CalculateDefaultAlongPitch(metrics.Height) / 2;
+        int textCount = 0;
         double left = references[0];
         for (int i = 1; i < references.Count; i++)
         {
@@ -70,11 +50,11 @@ internal sealed class PairTextPacking
 
             var text = new VisibleText(textCharacters[i - 1], false);
             double width = LabelLayoutConfig.CalculateReferenceWidth(metrics.Width, text);
-            double halfWidth = width / 2 + _halfPitch;
+            double halfWidth = width / 2 + halfPitch;
             double center = (left + right) / 2;
             bool shortText = right - left < width;
             int edgeStep = 0;
-            if (shortText && (_textCount == 0 || right >= references[^1] - Tolerance))
+            if (shortText && (textCount == 0 || right >= references[^1] - Tolerance))
             {
                 double endGap = metrics.Height * LabelLayoutConfig.SegmentEndGapHeightFactor;
                 double needed = (right - left + width) / 2 + endGap;
@@ -84,7 +64,7 @@ internal sealed class PairTextPacking
                     double shift = LabelLayoutConfig.CalculateAlongOffset(step, width, alongPitch);
                     if (shift + Tolerance >= needed)
                     {
-                        int sign = _textCount == 0 ? -1 : 1;
+                        int sign = textCount == 0 ? -1 : 1;
                         center += sign * shift;
                         edgeStep = sign * step;
                         break;
@@ -92,53 +72,36 @@ internal sealed class PairTextPacking
                 }
             }
 
-            double start = center - halfWidth;
-            double end = center + halfWidth;
-            InsertInterval(start, end, shortText && edgeStep == 0 ? 1 : 0, edgeStep);
+            intervals.Add((center - halfWidth, center + halfWidth, shortText && edgeStep == 0 ? 1 : 0, edgeStep));
+            textCount++;
             left = right;
         }
+
+        // Stable on purpose: equal starts keep the along order, the row assignment depends on it.
+        return [.. intervals.OrderBy(static interval => interval.Start)];
     }
 
-    private void InsertInterval(double start, double end, int firstRow, int edgeStep)
+    private static int PackRows(List<(double Start, double End, int FirstRow, int EdgeStep)> intervals)
     {
-        int position = _textCount;
-        while (position > 0 && _starts[position - 1] > start)
+        var rowEnds = new double[LabelLayoutConfig.MaxRows];
+        for (int row = 0; row < rowEnds.Length; row++)
         {
-            _starts[position] = _starts[position - 1];
-            _ends[position] = _ends[position - 1];
-            _firstRows[position] = _firstRows[position - 1];
-            _edgeSteps[position] = _edgeSteps[position - 1];
-            position--;
+            rowEnds[row] = double.NegativeInfinity;
         }
-
-        _starts[position] = start;
-        _ends[position] = end;
-        _firstRows[position] = firstRow;
-        _edgeSteps[position] = edgeStep;
-        _textCount++;
-    }
-
-    private int PackRows()
-    {
-        for (int row = 0; row < _rowEnds.Length; row++)
-        {
-            _rowEnds[row] = double.NegativeInfinity;
-        }
-
         int rows = 0;
-        for (int i = 0; i < _textCount; i++)
+        for (int i = 0; i < intervals.Count; i++)
         {
-            int row = _firstRows[i];
-            while (row < _rowEnds.Length && _rowEnds[row] > _starts[i] + Tolerance)
+            (double start, double end, int firstRow, _) = intervals[i];
+            int row = firstRow;
+            while (row < rowEnds.Length && rowEnds[row] > start + Tolerance)
             {
                 row++;
             }
 
-            _packedRows[i] = Math.Min(row, _rowEnds.Length - 1);
             rows = Math.Max(rows, row + 1);
-            if (row < _rowEnds.Length)
+            if (row < rowEnds.Length)
             {
-                _rowEnds[row] = _ends[i];
+                rowEnds[row] = end;
             }
         }
 

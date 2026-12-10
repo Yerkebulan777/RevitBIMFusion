@@ -160,7 +160,7 @@ internal static class DimensionPlan
     private static List<Chain> PrepareChains(DimensionRunContext context, IReadOnlyList<DimensionPlacementRequest> requests, IReadOnlyList<ChainFact> facts,
         IReadOnlyDictionary<int, double>? fineMoved = null)
     {
-        TextLayoutPreparation<ElementId> preparation = context.TextLayout.GetPreparation(context.Scoring.View.Document);
+        TextLayoutPreparation<ElementId> preparation = context.TextLayout.GetPreparation();
         Dictionary<LabelObstacles, PlanXyIndex> indexes = context.ObstacleIndexes;
         DimLine[] dimensionLines = fineMoved is not null ? [.. requests.Select(static request => request.Source)] : [];
         var chains = new List<Chain>();
@@ -260,7 +260,7 @@ internal static class DimensionPlan
         DimensionRunContext context, RunLines lines, List<Chain> chains, PlanEvaluation.Result baseline)
     {
         var fineMoved = new Dictionary<int, double>();
-        TextLayoutPreparation<ElementId> preparation = context.TextLayout.GetPreparation(context.Scoring.View.Document);
+        TextLayoutPreparation<ElementId> preparation = context.TextLayout.GetPreparation();
         (int blockedBefore, List<int> blockers) = FindBlockedFits(baseline);
         if (blockedBefore == 0 || blockers.Count == 0)
         {
@@ -454,7 +454,7 @@ internal static class DimensionPlan
         (new LabelPoint(fact.Dx, fact.Dy) * UnitManager.MmToFoot(alongMm)) + (new LabelPoint(-fact.Dy, fact.Dx) * UnitManager.MmToFoot(perpMm));
 
 
-    internal static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} R{key.R} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
+    private static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} R{key.R} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
 
     private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 

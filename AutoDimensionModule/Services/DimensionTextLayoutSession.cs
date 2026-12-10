@@ -410,11 +410,7 @@ internal sealed class DimensionTextLayoutSession(
 
     internal LabelObstacles GetObstaclesForDirection(XYZ along) => CollectObstacles(VectorHelper.CanonicalPlanAxis(along));
 
-    internal TextLayoutPreparation<ElementId> GetPreparation(Document document)
-    {
-        _ = document;
-        return _preparation ??= new TextLayoutPreparation<ElementId>(GetRoomIndex());
-    }
+    internal TextLayoutPreparation<ElementId> GetPreparation() => _preparation ??= new TextLayoutPreparation<ElementId>(GetRoomIndex());
 
     private static RoomPointIndex<ElementId> GetRoomIndex()
     {
@@ -499,7 +495,7 @@ internal sealed class DimensionTextLayoutSession(
         return obstacles;
     }
 
-    internal static int DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
+    private static int DrawFrame(Document doc, ViewPlan view, LabelQuad frame, double cutZ, double minLength, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         LabelPoint width = frame.Axis * frame.HalfWidth;
         LabelPoint height = frame.Up * frame.HalfHeight;

@@ -208,10 +208,8 @@ internal static class DimensionChainRequests
             request.Source.WallAxisGapMm)
         {
             TraceId = request.Source.TraceId,
-            Weight = request.Source.Weight,
             RoomIds = CollectRoomIds(request.Source),
             Score = request.Source.Score,
-            ShiftNormal = new LabelPoint(request.Source.ShiftNormal.X, request.Source.ShiftNormal.Y),
             ShiftScore = request.Source.ShiftScore,
         };
     }

@@ -359,60 +359,44 @@ internal sealed class DimensionAlgorithmSettings
 
     private static void ReadDebug(XElement? debug, DimensionAlgorithmSettings settings)
     {
-        foreach (XElement element in debug?.Elements("Step") ?? [])
+        ReadFlagMap(debug, "Step", settings.DebugEnabled);
+        // Прежняя отладка 14 «Общие грани и размеры» включала и журнал создания размеров.
+        if (settings.DebugEnabled.TryGetValue(DimStep.Dimensions, out bool dimensions) && dimensions)
         {
-            string name = (string?)element.Attribute("Name") ?? string.Empty;
-            if (name == "Text")
-            {
-                name = nameof(DimStep.Creation);
-            }
-            if (name is "Winner" or LineSelectionElement)
-            {
-                name = nameof(DimStep.SmallRoom);
-            }
-            if (name == "ShortMerge" || name == "SharedMerge")
-            {
-                name = nameof(DimStep.Dimensions);
-            }
-            if (Enum.TryParse(name, out DimStep step) && settings.DebugEnabled.ContainsKey(step))
-            {
-                settings.DebugEnabled[step] = IsXmlFlagEnabled(element)
-                    || ((step == DimStep.SmallRoom || step == DimStep.Creation) && settings.DebugEnabled[step]);
-                // Прежняя отладка 14 «Общие грани и размеры» включала и журнал создания размеров.
-                if (step == DimStep.Dimensions && settings.DebugEnabled[step])
-                {
-                    settings.DebugEnabled[DimStep.Creation] = true;
-                }
-            }
+            settings.DebugEnabled[DimStep.Creation] = true;
         }
     }
 
     private static void ReadShown(XElement? element, DimensionAlgorithmSettings settings)
+        => ReadFlagMap(element, "Layer", settings.Shown);
+
+    // Прежние имена слоёв и этапов в XML переназначаются на актуальные этапы.
+    private static string RemapStepName(string name)
     {
-        if (element is null)
+        if (name == "Text")
         {
-            return;
+            return nameof(DimStep.Creation);
         }
 
-        foreach (XElement layer in element.Elements("Layer"))
+        if (name is "Winner" or LineSelectionElement)
         {
-            string raw = (string?)layer.Attribute("Name") ?? string.Empty;
-            if (raw == "Text")
+            return nameof(DimStep.SmallRoom);
+        }
+
+        return name is "ShortMerge" or "14 DIM ShortMerge" or "SharedMerge" or "14 DIM SharedMerge"
+            ? nameof(DimStep.Dimensions)
+            : name;
+    }
+
+    private static void ReadFlagMap(XElement? parent, string elementName, IDictionary<DimStep, bool> map)
+    {
+        foreach (XElement element in parent?.Elements(elementName) ?? [])
+        {
+            string name = RemapStepName((string?)element.Attribute("Name") ?? string.Empty);
+            if (Enum.TryParse(name, out DimStep step) && map.ContainsKey(step))
             {
-                raw = nameof(DimStep.Creation);
-            }
-            if (raw is "Winner" or LineSelectionElement)
-            {
-                raw = nameof(DimStep.SmallRoom);
-            }
-            if (raw == "ShortMerge" || raw == "14 DIM ShortMerge" || raw == "SharedMerge" || raw == "14 DIM SharedMerge")
-            {
-                raw = nameof(DimStep.Dimensions);
-            }
-            if (Enum.TryParse(raw, out DimStep step) && settings.Shown.ContainsKey(step))
-            {
-                settings.Shown[step] = IsXmlFlagEnabled(layer)
-                    || ((step == DimStep.SmallRoom || step == DimStep.Creation) && settings.Shown[step]);
+                map[step] = IsXmlFlagEnabled(element)
+                    || ((step == DimStep.SmallRoom || step == DimStep.Creation) && map[step]);
             }
         }
     }

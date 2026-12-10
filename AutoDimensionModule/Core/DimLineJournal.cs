@@ -117,21 +117,7 @@ internal static class DimLineJournal
             {
                 foreach (DimLineSnapshots.Entry entry in batch.Lines)
                 {
-                    ElementId? detailId = null;
-                    using (Line? geometry = run.CreateLine(entry.Line))
-                    {
-                        if (geometry is not null)
-                        {
-                            using OverrideGraphicSettings paint = CreateStatusOverrides(entry.Line.Weight);
-                            detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
-                            DrawDirectionMark(doc, view, geometry, entry.Line, appearance.LineStyle);
-                        }
-                    }
-
-                    if (detailId is not null)
-                    {
-                        GetOrCreateDrawnLayer(batch.Style)[entry.Line.TraceId] = ElementIdHelper.GetRaw(detailId);
-                    }
+                    DrawOne(doc, view, entry.Line, run, batch.Style, appearance);
                 }
 
                 HideStage(view, appearance);
@@ -149,25 +135,33 @@ internal static class DimLineJournal
         DebugLineHelper.PlanDebugLineAppearance appearance = CreateStageAppearance(view, DimLineStyles.References);
         foreach (DimLine line in lines)
         {
-            using Line? geometry = run.CreateLine(line);
-            if (geometry is null)
-            {
-                continue;
-            }
-
-            using OverrideGraphicSettings paint = CreateStatusOverrides(line.Weight);
-            ElementId? id = DebugLineHelper.TryDraw(view.Document, view, geometry, paint, appearance.LineStyle);
-            DrawDirectionMark(view.Document, view, geometry, line, appearance.LineStyle);
-            if (id is not null)
-            {
-                long raw = ElementIdHelper.GetRaw(id);
-                GetOrCreateDrawnLayer(DimLineStyles.References)[line.TraceId] = raw;
-            }
-
-            LogStageMessage(DimLineStyles.References, FormatLineRow(line, "shared faces"));
+            DrawOne(view.Document, view, line, run, DimLineStyles.References, appearance, FormatLineRow(line, "shared faces"));
         }
 
         HideStage(view, appearance);
+    }
+
+    // Одна линия в стиле этапа: линия статуса, метка направления, запись нарисованного Id и, при заданном, строка журнала.
+    private static void DrawOne(Document doc, ViewPlan view, DimLine line, PlanViewRun run, string style, DebugLineHelper.PlanDebugLineAppearance appearance, string? logRow = null)
+    {
+        using Line? geometry = run.CreateLine(line);
+        if (geometry is null)
+        {
+            return;
+        }
+
+        using OverrideGraphicSettings paint = CreateStatusOverrides(line.Weight);
+        ElementId? detailId = DebugLineHelper.TryDraw(doc, view, geometry, paint, appearance.LineStyle);
+        DrawDirectionMark(doc, view, geometry, line, appearance.LineStyle);
+        if (detailId is not null)
+        {
+            GetOrCreateDrawnLayer(style)[line.TraceId] = ElementIdHelper.GetRaw(detailId);
+        }
+
+        if (logRow is not null)
+        {
+            LogStageMessage(style, logRow);
+        }
     }
 
     internal static void WriteLog()

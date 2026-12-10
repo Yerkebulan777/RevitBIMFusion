@@ -127,14 +127,7 @@ internal static class RoomBoundaryElementProbe
         double best = double.PositiveInfinity;
         for (int i = 1; i < points.Count; i++)
         {
-            XYZ start = points[i - 1];
-            XYZ end = points[i];
-            XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
-            double lengthSquared = delta.DotProduct(delta);
-            double fraction = lengthSquared > 0 ? (probe - start).DotProduct(delta) / lengthSquared : 0;
-            double along = Math.Max(0, Math.Min(1, fraction));
-            XYZ closest = new(start.X + (delta.X * along), start.Y + (delta.Y * along), probe.Z);
-            best = Math.Min(best, PlanarMath.DistanceXy(probe, closest));
+            best = Math.Min(best, PlanarMath.DistanceToSegment(probe, points[i - 1], points[i]));
         }
 
         return best;

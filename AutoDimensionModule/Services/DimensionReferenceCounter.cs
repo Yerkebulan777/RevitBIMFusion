@@ -71,7 +71,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
     private sealed record HostFrames(long[] Ids, LabelQuad[] Quads, PlanXyIndex Index);
 
-    public PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
+    public PairTextPacking.Result EvaluateTextPacking(DimLine line)
     {
         if (line.ReferenceAlongFt.Count < 2)
         {
@@ -85,7 +85,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
             new(line.Direction.X, line.Direction.Y),
             new(line.ShiftNormal.X, line.ShiftNormal.Y),
             line.PerpOffset);
-        return scorer.PackTextRows(line.ReferenceAlongFt, frame, metrics, _textCharacters);
+        return PairTextPacking.PackTextRows(line.ReferenceAlongFt, frame, metrics, _textCharacters);
     }
 
     private LabelMetrics GetPackingMetrics(DimensionType type) => type.Id == run.HorizontalType.Id
@@ -100,12 +100,9 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
 
     private void PrepareTextCharacterCounts(IReadOnlyList<double> references, DimensionType type)
     {
-        int capacity = references.Count - 1;
-        if (_textCharacters.Length < capacity)
+        if (_textCharacters.Length < references.Count - 1)
         {
-            int doubledSize = _textCharacters.Length * 2;
-            int size = Math.Max(capacity, doubledSize);
-            _textCharacters = new int[size];
+            _textCharacters = new int[references.Count - 1];
         }
 
         double left = references[0];

@@ -14,7 +14,7 @@ internal sealed class DimensionTextLayoutSession
 
     internal LabelObstacles GetObstaclesForDirection(XYZ along) => _obstacles;
 
-    internal TextLayoutPreparation<ElementId> GetPreparation(Document document) => _preparation;
+    internal TextLayoutPreparation<ElementId> GetPreparation() => _preparation;
 }
 
 internal static class PlanLineDimensioner

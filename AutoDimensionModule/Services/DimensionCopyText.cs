@@ -88,14 +88,16 @@ internal static class DimensionCopyText
     private static (bool Success, string Detail) TryApply(Dimension dimension, DimensionSegment? segment, (XYZ Mid, bool KeepDefaultPosition) placement, CopySegmentText source, DimensionCopyTolerances tolerances)
     {
         bool ok = true;
-        ok &= TrySetText(() => segment is null ? dimension.Prefix : segment.Prefix, value => SetPrefix(dimension, segment, value), source.Prefix);
-        ok &= TrySetText(() => segment is null ? dimension.Suffix : segment.Suffix, value => SetSuffix(dimension, segment, value), source.Suffix);
-        ok &= TrySetText(() => segment is null ? dimension.Above : segment.Above, value => SetAbove(dimension, segment, value), source.Above);
-        ok &= TrySetText(() => segment is null ? dimension.Below : segment.Below, value => SetBelow(dimension, segment, value), source.Below);
-        ok &= TrySetText(
-            () => segment is null ? dimension.ValueOverride : segment.ValueOverride,
-            value => SetValueOverride(dimension, segment, value),
-            source.ValueOverride);
+        ok &= TrySetText(() => segment is null ? dimension.Prefix : segment.Prefix,
+            value => Assign(dimension, segment, value, static (d, v) => d.Prefix = v, static (s, v) => s.Prefix = v), source.Prefix);
+        ok &= TrySetText(() => segment is null ? dimension.Suffix : segment.Suffix,
+            value => Assign(dimension, segment, value, static (d, v) => d.Suffix = v, static (s, v) => s.Suffix = v), source.Suffix);
+        ok &= TrySetText(() => segment is null ? dimension.Above : segment.Above,
+            value => Assign(dimension, segment, value, static (d, v) => d.Above = v, static (s, v) => s.Above = v), source.Above);
+        ok &= TrySetText(() => segment is null ? dimension.Below : segment.Below,
+            value => Assign(dimension, segment, value, static (d, v) => d.Below = v, static (s, v) => s.Below = v), source.Below);
+        ok &= TrySetText(() => segment is null ? dimension.ValueOverride : segment.ValueOverride,
+            value => Assign(dimension, segment, value, static (d, v) => d.ValueOverride = v, static (s, v) => s.ValueOverride = v), source.ValueOverride);
 
         if (placement.KeepDefaultPosition)
         {
@@ -108,7 +110,7 @@ internal static class DimensionCopyText
         bool labelsApplied = ok;
         var text = TrySetPoint(
             () => segment is null ? dimension.TextPosition : segment.TextPosition,
-            point => SetTextPosition(dimension, segment, point),
+            point => Assign(dimension, segment, point, static (d, v) => d.TextPosition = v, static (s, v) => s.TextPosition = v),
             mid,
             source.TextOffset,
             tolerances);
@@ -117,7 +119,7 @@ internal static class DimensionCopyText
 #if !REVIT2019
         var leader = TrySetPoint(
             () => segment is null ? dimension.LeaderEndPosition : segment.LeaderEndPosition,
-            point => SetLeaderEnd(dimension, segment, point),
+            point => Assign(dimension, segment, point, static (d, v) => d.LeaderEndPosition = v, static (s, v) => s.LeaderEndPosition = v),
             mid,
             source.LeaderOffset,
             tolerances);
@@ -186,89 +188,16 @@ internal static class DimensionCopyText
         }
     }
 
-    private static void SetPrefix(Dimension dimension, DimensionSegment? segment, string value)
+    /// <summary>Запись свойства: целый размер для цельной линии, иначе сопоставленный сегмент.</summary>
+    private static void Assign<T>(Dimension dimension, DimensionSegment? segment, T value, Action<Dimension, T> toDimension, Action<DimensionSegment, T> toSegment)
     {
         if (segment is null)
         {
-            dimension.Prefix = value;
+            toDimension(dimension, value);
         }
         else
         {
-            segment.Prefix = value;
+            toSegment(segment, value);
         }
     }
-
-    private static void SetSuffix(Dimension dimension, DimensionSegment? segment, string value)
-    {
-        if (segment is null)
-        {
-            dimension.Suffix = value;
-        }
-        else
-        {
-            segment.Suffix = value;
-        }
-    }
-
-    private static void SetAbove(Dimension dimension, DimensionSegment? segment, string value)
-    {
-        if (segment is null)
-        {
-            dimension.Above = value;
-        }
-        else
-        {
-            segment.Above = value;
-        }
-    }
-
-    private static void SetBelow(Dimension dimension, DimensionSegment? segment, string value)
-    {
-        if (segment is null)
-        {
-            dimension.Below = value;
-        }
-        else
-        {
-            segment.Below = value;
-        }
-    }
-
-    private static void SetValueOverride(Dimension dimension, DimensionSegment? segment, string value)
-    {
-        if (segment is null)
-        {
-            dimension.ValueOverride = value;
-        }
-        else
-        {
-            segment.ValueOverride = value;
-        }
-    }
-
-    private static void SetTextPosition(Dimension dimension, DimensionSegment? segment, XYZ point)
-    {
-        if (segment is null)
-        {
-            dimension.TextPosition = point;
-        }
-        else
-        {
-            segment.TextPosition = point;
-        }
-    }
-
-#if !REVIT2019
-    private static void SetLeaderEnd(Dimension dimension, DimensionSegment? segment, XYZ point)
-    {
-        if (segment is null)
-        {
-            dimension.LeaderEndPosition = point;
-        }
-        else
-        {
-            segment.LeaderEndPosition = point;
-        }
-    }
-#endif
 }

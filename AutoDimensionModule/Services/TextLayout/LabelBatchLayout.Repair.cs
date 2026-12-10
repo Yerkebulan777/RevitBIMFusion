@@ -159,19 +159,12 @@ internal static partial class LabelBatchLayout
                 || Math.Abs(far.AlongShift) <= LabelLayoutConfig.GeometryTolerance
                 || !IsCandidateFree(batch, i, near, placed))
             {
-                int blocker = !IsObstacleClear(batch, i, near) ? -1 : FindPlacedBlocker(batch, near, placed);
-                (batch.Traces[i].SwapRejected ??= []).Add((near, blocker, false));
                 continue;
             }
 
             placed.Add(i, near.Envelope);
             batch.Placements[i] = near;
-            if (!IsCandidateFree(batch, j, far, placed))
-            {
-                int blocker = !IsObstacleClear(batch, j, far) ? -1 : FindPlacedBlocker(batch, far, placed);
-                (batch.Traces[i].SwapRejected ??= []).Add((far, blocker, true));
-            }
-            else
+            if (IsCandidateFree(batch, j, far, placed))
             {
                 placed.Add(j, far.Envelope);
                 batch.Placements[j] = far;

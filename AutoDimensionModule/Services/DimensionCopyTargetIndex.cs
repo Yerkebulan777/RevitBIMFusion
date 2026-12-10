@@ -46,8 +46,6 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
 
     internal double CutZ { get; }
 
-    internal IReadOnlyList<CopyHostAxis> WallAxes => _wallAxes;
-
     internal static DimensionCopyTargetIndex Create(ViewPlan view, double cutZ)
     {
         PlanHostSnapshot hosts = PlanHostSnapshot.CaptureVisibleHosts(view, cutZ, includeThinWalls: true);
@@ -61,10 +59,6 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
             throw;
         }
     }
-
-    internal Line CreateLine(CopyLinePlan line) => Line.CreateBound(
-        new XYZ(line.Start.X, line.Start.Y, CutZ),
-        new XYZ(line.End.X, line.End.Y, CutZ));
 
     /// <summary>
     /// Грани стен цели, параллельные исходной грани и пересекающие Cut Plane, в окрестности центра

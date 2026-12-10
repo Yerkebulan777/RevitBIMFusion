@@ -553,33 +553,12 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     }
 
     private static bool HasMovedParallelNeighbour(ChainDepthState state, int[] axes)
-    {
-        for (int i = 0; i < state.ParallelChainIndices.Length; i++)
-        {
-            if (axes[state.ParallelChainIndices[i]] != 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => state.ParallelChainIndices.Any(i => axes[i] != 0);
 
     private static DimLine[] BuildRelevantSelected(ChainDepthState state, DimLine[] selected)
-    {
-        if (state.ParallelSelectedIndices.Length == 0)
-        {
-            return [];
-        }
-
-        var relevant = new DimLine[state.ParallelSelectedIndices.Length];
-        for (int i = 0; i < state.ParallelSelectedIndices.Length; i++)
-        {
-            relevant[i] = selected[state.ParallelSelectedIndices[i]];
-        }
-
-        return relevant;
-    }
+        => state.ParallelSelectedIndices.Length == 0
+            ? []
+            : [.. state.ParallelSelectedIndices.Select(i => selected[i])];
 
     private (int X, int Faces, FaceDuplicates.Duplicate[] Segments) GetGeometryPair(int a, int b, int[] axes, ChainFact[] facts)
     {

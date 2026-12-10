@@ -177,8 +177,6 @@ internal sealed class LabelTrace
     internal HashSet<int>? BlockingLineChains;
     internal readonly List<(LabelCandidate Candidate, int Blocker)> Rejected = [];
     internal List<(LabelCandidate Candidate, int Blocker)>? Slots;
-    // Log only: TrySwapColumn rejects (Far = the column partner's slot above).
-    internal List<(LabelCandidate Candidate, int Blocker, bool Far)>? SwapRejected;
 
     internal static string DescribeObstacles(LabelQuad frame, IReadOnlyList<LabelObstacle> obstacles) =>
         string.Join(" / ", obstacles

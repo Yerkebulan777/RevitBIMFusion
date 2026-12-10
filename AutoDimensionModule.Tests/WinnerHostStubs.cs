@@ -65,7 +65,7 @@ namespace AutoDimensionModule.Services
 
         internal Func<DimLine, PairTextPacking.Result>? PackingResult { get; init; }
 
-        public PairTextPacking.Result EvaluateTextPacking(DimLine line, PairTextPacking scorer)
+        public PairTextPacking.Result EvaluateTextPacking(DimLine line)
         {
             if (PackingResult is not null)
             {
@@ -78,7 +78,7 @@ namespace AutoDimensionModule.Services
                 new(line.Direction.X, line.Direction.Y),
                 new(line.ShiftNormal.X, line.ShiftNormal.Y),
                 line.PerpOffset);
-            return scorer.PackTextRows(line.ReferenceAlongFt, frame, metrics, characters);
+            return PairTextPacking.PackTextRows(line.ReferenceAlongFt, frame, metrics, characters);
         }
     }
 

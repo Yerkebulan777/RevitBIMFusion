@@ -53,7 +53,7 @@ internal static class DimensionCopySourceReader
             out List<CopyWitness> witnesses,
             out List<CopyHostAxis> hosts,
             out string detail,
-            substitution: new WallSubstitution(tolerances.FaceFt));
+            substitutionRadiusFt: tolerances.FaceFt);
         if (status != DimensionCopyStatus.Ready)
         {
             return Skipped(dimensionId, dimension.UniqueId, typeId, detail, ReadPlainLine(dimension));
@@ -162,7 +162,7 @@ internal static class DimensionCopySourceReader
         out List<CopyWitness> witnesses,
         out List<CopyHostAxis> hosts,
         out string detail,
-        WallSubstitution? substitution = null)
+        double? substitutionRadiusFt = null)
     {
         line = default;
         witnesses = [];
@@ -191,7 +191,7 @@ internal static class DimensionCopySourceReader
             return DimensionCopyStatus.Unsupported;
         }
 
-        DimensionCopyStatus status = TryReadWitnesses(doc, model, dimension.References, out witnesses, out hosts, out detail, substitution);
+        DimensionCopyStatus status = TryReadWitnesses(doc, model, dimension.References, out witnesses, out hosts, out detail, substitutionRadiusFt);
         if (status != DimensionCopyStatus.Ready)
         {
             return status;
@@ -223,7 +223,7 @@ internal static class DimensionCopySourceReader
 
     /// <summary>
     /// Ссылки размера разворачиваются в геометрию: стена — планарная грань, Grid — пересечение оси с линией.
-    /// Ссылки на прочие элементы — unsupported-reference; при заданной <paramref name="substitution"/> вместо отказа берётся
+    /// Ссылки на прочие элементы — unsupported-reference; при заданном радиусе <paramref name="substitutionRadiusFt"/> вместо отказа берётся
     /// ближайшая грань стены в её радиусе (только для чтения источника: у созданных и существующих размеров подмены нет).
     /// Непланарные грани и грани не перпендикулярные линии — unsupported-reference.
     /// </summary>
@@ -234,7 +234,7 @@ internal static class DimensionCopySourceReader
         out List<CopyWitness> witnesses,
         out List<CopyHostAxis> hosts,
         out string detail,
-        WallSubstitution? substitution = null)
+        double? substitutionRadiusFt = null)
     {
         witnesses = [];
         hosts = [];
@@ -247,7 +247,7 @@ internal static class DimensionCopySourceReader
 
         // Подмена не должна брать вторую грань стены, уже указанной в этом же размере: вышла бы толщина стены.
         var referencedWalls = new HashSet<long>();
-        if (substitution is not null)
+        if (substitutionRadiusFt is not null)
         {
             foreach (Reference reference in references)
             {
@@ -281,8 +281,8 @@ internal static class DimensionCopySourceReader
                         detail = "reference " + reference.ElementId + " is gone";
                         return DimensionCopyStatus.Unsupported;
                     case Element other:
-                        if (substitution is not null
-                            && DimensionCopyWallSubstitution.TryRead(doc, line, other, reference, substitution, referencedWalls, out CopyWitness nearWitness, out CopyHostAxis nearAxis))
+                        if (substitutionRadiusFt is not null
+                            && DimensionCopyWallSubstitution.TryRead(doc, line, other, reference, substitutionRadiusFt.Value, referencedWalls, out CopyWitness nearWitness, out CopyHostAxis nearAxis))
                         {
                             witnesses.Add(nearWitness);
                             AddHost(hosts, nearAxis);

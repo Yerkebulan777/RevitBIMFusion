@@ -120,44 +120,6 @@ public class DimensionFacePickTests
     }
 
     [Fact]
-    public void ExcludedThinFaceCannotSuppressUsableNeighbour()
-    {
-        DimensionFacePick[] faces =
-        [
-            new(100, 1000, 0, HostId: 1),
-            new(200, 1000, 10, HostId: 2),
-            new(200, 1000, 1000, HostId: 3),
-        ];
-        var dropped = new string?[faces.Length];
-
-        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(faces, 30, dropped, excluded: [true, false, false]);
-
-        Assert.Equal([1, 2], kept);
-        Assert.Equal("crossing", dropped[0]);
-        Assert.Null(dropped[1]);
-        Assert.Null(dropped[2]);
-    }
-
-    [Fact]
-    public void SelectedCrossingFaceStaysWhenExclusionRevealsAnotherShortEnd()
-    {
-        DimensionFacePick[] faces =
-        [
-            new(200, 200, 0, HostId: 1),
-            new(50, 1000, 40, HostId: 2),
-            new(200, 200, 40, HostId: 1),
-            new(200, 1000, 1000, HostId: 3),
-        ];
-        IReadOnlyList<int> original = DimensionFacePick.SelectUsableFaces(faces, 30);
-        Assert.Equal([0, 1, 3], original);
-
-        IReadOnlyList<int> selected = DimensionFacePick.SelectUsableFaces(faces, 30,
-            excluded: [false, true, false, false], protectedFaces: [true, false, false, false]);
-
-        Assert.Equal([0, 3], selected);
-    }
-
-    [Fact]
     public void CloseMainFacesKeepWallNearerToLine()
     {
         DimensionFacePick[] faces =

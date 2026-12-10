@@ -17,6 +17,17 @@ public static class PlanarMath
 
     public static double DistanceToLine(XYZ point, XYZ origin, XYZ direction) => Math.Abs(CrossZ(point - origin, direction));
 
+    // XY-расстояние до ближайшей точки отрезка (концы включены), по проекции с зажимом.
+    public static double DistanceToSegment(XYZ point, XYZ start, XYZ end)
+    {
+        XYZ delta = new(end.X - start.X, end.Y - start.Y, 0);
+        double lengthSquared = delta.DotProduct(delta);
+        double fraction = lengthSquared > 0 ? (point - start).DotProduct(delta) / lengthSquared : 0;
+        double along = Math.Max(0, Math.Min(1, fraction));
+        XYZ closest = new(start.X + (delta.X * along), start.Y + (delta.Y * along), point.Z);
+        return DistanceXy(point, closest);
+    }
+
     public static XYZ? LineIntersection(XYZ leftStart, XYZ leftDirection, XYZ rightStart, XYZ rightDirection, double parallelEpsilon)
     {
         double denominator = CrossZ(leftDirection, rightDirection);
