@@ -20,9 +20,6 @@ internal readonly record struct PlanKey(int U, int C, int H, int X, double M = 0
     internal bool DuplicatesNoWorseThan(PlanKey baseline) => !HasNewDuplicates && D >= baseline.D;
 
     internal bool PreservesBaseline(PlanKey baseline) => !HasDepthViolation && DuplicatesNoWorseThan(baseline) && U <= baseline.U && C <= baseline.C && X <= baseline.X && H == baseline.H;
-
-    // Final collinear merge stays only if this key keeps the view baseline and is no worse than the selected axes.
-    internal bool AcceptsFinalMerge(PlanKey viewBefore, PlanKey selected) => PreservesBaseline(viewBefore) && CompareTo(selected) >= 0;
 }
 
 internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm)

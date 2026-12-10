@@ -21,7 +21,6 @@ internal static class DimensionPlan
     {
         (lines, List<Chain> chains, ChainFact[] original, PlanEvaluation.Result baseline, int gridLayouts) =
             RemoveReferences(context, lines);
-        PlanKey viewBefore = baseline.Key;
         int[] all = [.. Enumerable.Range(0, chains.Count)];
         (RunLines fineLines, Dictionary<int, double> fineMoved, List<Chain> searchChains, PlanEvaluation searchSimulator, PlanKey searchBefore, int fineLayouts) =
             ShiftBlockingNeighborLines(context, lines, chains, baseline);
@@ -71,19 +70,6 @@ internal static class DimensionPlan
         RunLines merged = FinalCollinearMerge.Run(context, selected, clearance);
         DimensionChainRequests.RefreshPlacementScores(context, merged);
         (Result final, int finalLayouts) = Forecast(merged);
-        PlanKey rawSelected = coarseMoved.Count > 0 ? result.Key : searchBefore;
-        double coarseAxisShiftRows = searchChains.Select((chain, i) => chain.Prepared.CalculateShiftRows(searchSimulator.Current[i])).Sum();
-
-        PlanKey selectedKey = rawSelected with
-        {
-            M = rawSelected.M - coarseAxisShiftRows + CalculateTotalShift(chains, selected.PerimeterFirst, context.Scoring.TraceIds),
-        };
-        if (!final.Verification.Key.AcceptsFinalMerge(viewBefore, selectedKey))
-        {
-            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"Final collinear: view reject {DescribePlanKey(viewBefore)} -> {DescribePlanKey(final.Verification.Key)}, selected axes retained");
-            (final, int selectedLayouts) = Forecast(selected);
-            finalLayouts += selectedLayouts;
-        }
 
         int movedCount = 0;
         foreach (Chain chain in chains)
@@ -103,7 +89,7 @@ internal static class DimensionPlan
         string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), axes moved {movedCount}; " +
             $"candidate states {result.Simulations} of {budget}, screens {result.Screens}, proven pruned {result.Pruned}; " +
             $"full layouts {searchSimulator.LayoutEvaluations + gridLayouts + finalLayouts}, reused {searchSimulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
-            $"whole view {DescribePlanKey(viewBefore)} -> {DescribePlanKey(final.Verification.Key)}, labels {final.Verification.Labels}, stop {result.Stop}; key time, ms: {searchSimulator.Times}";
+            $"whole view {DescribePlanKey(baseline.Key)} -> {DescribePlanKey(final.Verification.Key)}, labels {final.Verification.Labels}, stop {result.Stop}; key time, ms: {searchSimulator.Times}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         return final;
 

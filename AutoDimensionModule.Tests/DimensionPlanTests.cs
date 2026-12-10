@@ -13,7 +13,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionPlanTests
 {
     [Fact]
-    public void RejectedFinalMergeKeepsTheSelectedAxesAndForecastAfterGridRemoval()
+    public void FinalMergeKeepsTheMergedLineAndForecastAfterGridRemoval()
     {
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = CreateContext([]);
@@ -32,24 +32,19 @@ public sealed class DimensionPlanTests
 
         DimensionPlan.Result result = DimensionPlan.OptimizeLinePositions(context, RunLines.FromLines([left, right]), []);
 
-        Assert.Contains(DimLineJournal.Lines, row => row.Contains("Final collinear: view reject"));
-        Assert.Equal(2, result.Lines.Rooms.Count);
-        DimLine selectedLeft = Assert.Single(result.Lines.Rooms, line => line.TraceId == left.TraceId);
-        DimLine selectedRight = Assert.Single(result.Lines.Rooms, line => line.TraceId == right.TraceId);
-        Assert.Equal(Mm(250), selectedLeft.PerpOffset, precision: 9);
-        Assert.Equal(0, selectedRight.PerpOffset, precision: 9);
-        Assert.Equal(["A", "B", "C"], selectedLeft.ReferenceKeys);
+        Assert.DoesNotContain(DimLineJournal.Lines, row => row.Contains("Final collinear: view reject"));
+        DimLine merged = Assert.Single(result.Lines.Rooms);
+        Assert.Contains("A", merged.ReferenceKeys);
+        Assert.Contains("D", merged.ReferenceKeys);
+        Assert.DoesNotContain("Grid", merged.ReferenceKeys);
 
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(result.Verification.R0Chains);
         Assert.DoesNotContain(required, measure => measure.HostA == gridId || measure.HostB == gridId);
         Assert.Contains(new PlanMeasure(true, 'B', 700, 'C', 1430), required);
 
         LabelLayoutReuse.Forecast text = Assert.IsType<LabelLayoutReuse.Forecast>(result.TextLayout);
-        Assert.Equal(2, text.Chains.Length);
-        ChainFact predictedLeft = Assert.Single(text.Chains, chain => chain.TraceId == selectedLeft.TraceId);
-        ChainFact predictedRight = Assert.Single(text.Chains, chain => chain.TraceId == selectedRight.TraceId);
-        Assert.Equal(250, predictedLeft.PerpMm, precision: 9);
-        Assert.Equal(0, predictedRight.PerpMm, precision: 9);
+        ChainFact predicted = Assert.Single(text.Chains, chain => chain.TraceId == merged.TraceId);
+        Assert.Equal(merged.TraceId, predicted.TraceId);
         Assert.Empty(PlanCoverage.FindLostMeasures(required, PlanCoverage.CollectMeasuredPairs(text.Chains)));
         Assert.Equal(text.Labels.Length, result.Verification.Labels);
     }

@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **AutoDIM final merge**: final collinear merges are no longer rolled back by the stage-13 whole-view forecast; merged lines proceed to stage 14.
 - **Worker export of structural models** (`_KJ`, `_KR`, `_KG`) keeps loaded structural links as well as electrical ones. Before, only electrical links stayed.
 - **NWC and VRPACK export** use the `3DNavisView` view first. When it is missing, it is created as a copy of `3D_Navisworks` or of another view with `Navisworks` in its name, without the view template. Later edits to the source view no longer reach the export. [Export](Docs/Export.md).
 - **AutoDIM `OwnWall` score**: the default score is +1 at 150 mm or less and −1 at 1500 mm or more, with linear interpolation in between. Saved threshold overrides still apply. [Model](Docs/AutoDimension-Model.md#свои-стены-ownwall).
