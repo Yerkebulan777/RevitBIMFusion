@@ -342,6 +342,43 @@ public sealed class DimLineCrowdingTests
         Assert.Equal(1400, PlanWallAxes.MeasureScoreGapMm(span, set));
     }
 
+    [Theory]
+    [InlineData(1100, 2900, 1000, 1000)]
+    [InlineData(0, 4000, 950, 900)]
+    public void WallOpeningBoundsDepthAtTheAxisAndSolidSectionsAtTheFace(
+        double startMm, double endMm, int gapMm, double depthMm)
+    {
+        DimLine line = Line(1, startMm, endMm, hosts: [OwnHost]);
+        PlanWallAxes.Axis own = Wall(OwnHost, yMm: 0, halfWidthMm: 0);
+        PlanWallAxes.Axis wall = Wall(OtherHost, yMm: 1000, halfWidthMm: 100);
+        var axis = new LabelPoint(1, 0);
+        (double A, double B)[] solidSpans = [(0, Mm(1000)), (Mm(3000), Mm(4000))];
+        LabelQuad[] openingAxes = LabelWallSection.OpeningAxes(0, Mm(4000), solidSpans, axis, Mm(1000));
+        var set = new OutlineObstacleSet([own, wall], _ =>
+        [
+            (OtherHost, new LabelQuad(new LabelPoint(Mm(500), Mm(1000)), axis, Mm(500), Mm(100))),
+            (OtherHost, new LabelQuad(new LabelPoint(Mm(3500), Mm(1000)), axis, Mm(500), Mm(100))),
+            .. openingAxes.Select(frame => (OtherHost, frame)),
+        ]);
+
+        Assert.Equal(gapMm, PlanWallAxes.MeasureScoreGapMm(line.Span, set));
+        Assert.Equal(depthMm, DimLineCrowding.MeasureRectangleDepthMm(line, [line], set), 3);
+        double areaScore = (2 * DimLineScore.NormalizeRange(depthMm / 1000, 0.5, 5)) - 1;
+        Assert.Equal((0.2 + areaScore) / 2, DimLineCrowding.Measure(line, [line], set), 3);
+    }
+
+    [Fact]
+    public void PerpendicularOpeningAxisBoundsDepthInsideTheSpan()
+    {
+        DimLine line = Line(1, 0, 4000);
+        var axis = new LabelPoint(0, 1);
+        LabelQuad inside = new(new LabelPoint(Mm(2000), Mm(1500)), axis, Mm(500), 0);
+        LabelQuad atEnd = new(new LabelPoint(0, Mm(500)), axis, Mm(250), 0);
+        var set = new OutlineObstacleSet([], _ => [(OtherHost, inside), (OtherHost, atEnd)]);
+
+        Assert.Equal(1000, DimLineCrowding.MeasureRectangleDepthMm(line, [line], set), 3);
+    }
+
     [Fact]
     public void GapClosesOverAForeignColumnOnTheAxisAndIgnoresASliverOverlap()
     {

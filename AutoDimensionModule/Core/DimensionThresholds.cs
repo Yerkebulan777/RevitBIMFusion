@@ -146,7 +146,7 @@ internal static class DimensionThresholds
     public static double WallStubJoinToleranceMm { get; set; } = 5.0;
     public static double AlongProbeStepMm { get; set; } = 1000.0;
 
-    private static bool IsRightOrBelowNormal(double normalX, double normalY)
+    internal static bool IsRightOrBelowNormal(double normalX, double normalY)
         => normalX > SegmentMergePredicate.AlmostEqualTolerance
             || normalY < -SegmentMergePredicate.AlmostEqualTolerance;
 

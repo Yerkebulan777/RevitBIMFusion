@@ -253,7 +253,7 @@
         </StackPanel>
         <Button x:Name="ButtonApply" Grid.Column="2" Content="Применить" Click="Apply_Click"
                 Style="{StaticResource PrimaryButton}"
-                ToolTip="Сохранить настройки и закрыть окно (Ctrl+S). Для построения размеров выберите «Размеры → Построить»."/>
+                ToolTip="Сохранить настройки и закрыть окно (Ctrl+S). Для построения размеров выберите «Кладочный → Построить»."/>
         <Button Grid.Column="3" Content="Отмена" IsCancel="True" Margin="8,0,0,0"/>
       </Grid>
     </Border>

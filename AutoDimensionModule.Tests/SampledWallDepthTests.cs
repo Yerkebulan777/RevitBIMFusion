@@ -180,7 +180,7 @@ public sealed class SampledWallDepthTests
         PlanWallAxes.Axis[] walls = [Wall(0, 2000, 2000), Wall(2000, 4000, 20000)];
 
         Assert.Equal(6000, PlanWallAxes.MeasureShiftDepthMm(source, walls, []));
-        Assert.Equal(5750, PlanWallAxes.MeasureShiftDepthMm(source, walls, [], shiftMm: 500));
+        Assert.Equal(5750, PlanWallAxes.MeasureShiftDepthMm(PlanEvaluation.MoveLine(source, 500), walls, []));
     }
 
     [Fact]
@@ -191,7 +191,8 @@ public sealed class SampledWallDepthTests
         PlanWallAxes.Axis[] walls = [Wall(0, 3000, 6500)];
 
         Assert.Equal(5000, PlanWallAxes.MeasureShiftDepthMm(source, walls, [source, other]));
-        Assert.Equal(200, PlanWallAxes.MeasureShiftDepthMm(source, walls, [source, other], shiftMm: -800));
+        DimLine shifted = DimLineCrowding.ReverseNormal(PlanEvaluation.MoveLine(source, -800));
+        Assert.Equal(200, PlanWallAxes.MeasureShiftDepthMm(shifted, walls, [source, other]));
     }
 
     [Fact]

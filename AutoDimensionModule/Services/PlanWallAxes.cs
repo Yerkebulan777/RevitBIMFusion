@@ -14,9 +14,15 @@ internal static class PlanWallAxes
 
     internal const double ParallelEpsilon = 1e-9;
 
-    internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0);
+    internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0)
+    {
+        internal bool IsAuxiliary { get; init; }
+    }
 
-    internal readonly record struct AxisHit(double Distance, long HostId);
+    internal readonly record struct AxisHit(double Distance, Axis Axis)
+    {
+        internal long HostId => Axis.HostId;
+    }
 
 
     internal static bool AreAllWallAxesWithinLimit(IReadOnlyList<double> axes, double newPerp)
@@ -25,9 +31,12 @@ internal static class PlanWallAxes
     internal static double CalculateWallGap(Axis wall, XYZ shiftNormal, double perpOffset)
         => Math.Abs(CalculateSignedWallGap(wall, shiftNormal, perpOffset));
 
+    internal static bool IsParallelToLine(Axis wall, XYZ shiftNormal)
+        => SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction);
+
     internal static double CalculateSignedWallGap(Axis wall, XYZ shiftNormal, double perpOffset)
     {
-        if (SegmentMergePredicate.ArePerpendicular(shiftNormal, wall.Direction))
+        if (IsParallelToLine(wall, shiftNormal))
         {
             return wall.Start.DotProduct(shiftNormal) - perpOffset;
         }
@@ -62,11 +71,21 @@ internal static class PlanWallAxes
         Axis negWall = default;
         foreach (Axis wall in ownWalls)
         {
+            if (wall.IsAuxiliary)
+            {
+                continue;
+            }
+
             double signedGap = CalculateSignedWallGap(wall, shiftNormal, newPerp);
             double gap = Math.Abs(signedGap);
             if (gap > 0 && !IsWithinWallAxisLimit(gap, limitMm))
             {
                 return new WallDistanceSummary((wall, gap), maxPos, posWall, maxNeg, negWall);
+            }
+
+            if (!IsParallelToLine(wall, shiftNormal))
+            {
+                continue;
             }
 
             if (signedGap > ParallelEpsilon && signedGap > maxPos)
@@ -88,17 +107,49 @@ internal static class PlanWallAxes
         return new WallDistanceSummary(spanViolation, maxPos, posWall, maxNeg, negWall);
     }
 
-    // Wall-to-wall span across the axis; 0 while all walls lie on one side.
+    // Wall-to-wall span across the axis for non-Auxiliary walls parallel to the line; 0 while all parallel walls lie on one side.
     internal static double OppositeSpan(IEnumerable<Axis> walls, XYZ shiftNormal, double perpOffset)
     {
         double maxPos = 0;
         double maxNeg = 0;
+        UpdateParallelSideExtremes(walls, shiftNormal, perpOffset, ref maxPos, ref maxNeg);
+        return OppositeSpan(maxPos, maxNeg);
+    }
+
+    internal static void UpdateParallelSideExtremes(IEnumerable<Axis> walls, XYZ shiftNormal, double perpOffset, ref double maxPos, ref double maxNeg)
+    {
         foreach (Axis wall in walls)
         {
-            UpdateSideExtremes(CalculateSignedWallGap(wall, shiftNormal, perpOffset), ref maxPos, ref maxNeg);
+            if (!wall.IsAuxiliary && IsParallelToLine(wall, shiftNormal))
+            {
+                UpdateSideExtremes(CalculateSignedWallGap(wall, shiftNormal, perpOffset), ref maxPos, ref maxNeg);
+            }
+        }
+    }
+
+    internal static bool IsAuxiliaryHost(IEnumerable<Axis> hostAxes)
+        => hostAxes.Aggregate((Any: false, All: true), static (acc, wall) => (true, acc.All && wall.IsAuxiliary)) is (true, true);
+
+    internal static bool IsFarAuxiliaryHost(ILookup<long, Axis>? wallAxes, long hostId, DimLine line)
+        => wallAxes is not null && hostId != 0
+            && IsFarAuxiliaryHost(wallAxes[hostId], line.ShiftNormal, line.PerpOffset, DimensionThresholds.OwnWallMaxMm);
+
+    internal static bool IsFarAuxiliaryHost(IEnumerable<Axis> hostAxes, XYZ shiftNormal, double perpOffset, double limitMm)
+    {
+        bool any = false;
+        double minGap = double.MaxValue;
+        foreach (Axis wall in hostAxes)
+        {
+            if (!wall.IsAuxiliary)
+            {
+                return false;
+            }
+
+            any = true;
+            minGap = Math.Min(minGap, CalculateWallGap(wall, shiftNormal, perpOffset));
         }
 
-        return OppositeSpan(maxPos, maxNeg);
+        return any && !IsWithinWallAxisLimit(minGap, limitMm);
     }
 
     internal static double OppositeSpan(double maxPos, double maxNeg) => maxPos > 0 && maxNeg > 0 ? maxPos + maxNeg : 0;
@@ -594,16 +645,8 @@ internal static class PlanWallAxes
         return HasPlacementClearance(toward, walls, dimensionLines, Math.Max(1000, UnitManager.FootToMm(Math.Abs(shift))));
     }
 
-    internal static int MeasureShiftDepthMm(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double shiftMm = 0)
-    {
-        RoomLineCornerJoin.AxisSpan span = line.Span with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(shiftMm) };
-        if (shiftMm < 0)
-        {
-            span = span.Reversed;
-        }
-
-        return MeasureWallDepthMm(span, walls, crossWalls: false, DimensionLineAxes(line, dimensionLines));
-    }
+    internal static int MeasureShiftDepthMm(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
+        => MeasureWallDepthMm(line.Span, walls, crossWalls: false, DimensionLineAxes(line, dimensionLines));
 
     private static IEnumerable<Axis> ShiftObstacles(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines) =>
         walls.Concat(DimensionLineAxes(line, dimensionLines));
@@ -632,9 +675,18 @@ internal static class PlanWallAxes
 
     private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)
     {
+        double depth = MeasureWallDepthFt(line, walls, crossWalls, extraObstacles);
+        return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
+    }
+
+    internal static double MeasureTextGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
+        => Math.Min(MeanGapCapMm, UnitManager.FootToMm(MeasureWallDepthFt(line, obstacles, crossWalls: true)));
+
+    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)
+    {
         if (line.Length <= 0)
         {
-            return int.MaxValue;
+            return double.PositiveInfinity;
         }
 
         List<MeanDepthProfile.Span> boundary = [];
@@ -663,9 +715,7 @@ internal static class PlanWallAxes
 
         double limit = UnitManager.MmToFoot(MeanGapCapMm);
         double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
-        var result = MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep);
-        double depth = result.Depth;
-        return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
+        return MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep).Depth;
     }
 
     // The gap to a visible wall or column is the depth to its outline: the four edges in front of the line.
@@ -700,6 +750,16 @@ internal static class PlanWallAxes
             if (compact)
             {
                 boundary.Add(new(start, finish, 0, 0));
+            }
+
+            return;
+        }
+
+        if (frame.HalfHeight <= ParallelEpsilon)
+        {
+            if (TryClipDepthSegment(line, points[0], points[1], out MeanDepthProfile.Span span))
+            {
+                boundary.Add(span);
             }
 
             return;
@@ -795,16 +855,14 @@ internal static class PlanWallAxes
         double along,
         XYZ rayDirection,
         IReadOnlyList<Axis> targets,
-        double? minHalfWidth,
-        bool padEnds,
-        bool includeOrigin = false)
+        double? minHalfWidth = null)
     {
         XYZ rayOrigin = RoomLineCornerJoin.GetPointAt(line, along);
         AxisHit? nearest = null;
 
         foreach (Axis target in targets)
         {
-            if (minHalfWidth is { } min && target.HalfWidth < min)
+            if (minHalfWidth is { } min && target.HalfWidth <= min)
             {
                 continue;
             }
@@ -821,15 +879,15 @@ internal static class PlanWallAxes
                 target.Direction,
                 target.Length,
                 ParallelEpsilon,
-                padEnds ? target.HalfWidth : 0,
-                includeOrigin);
+                target.HalfWidth,
+                includeOrigin: true);
 
             if (distance is null || (nearest is not null && distance >= nearest.Value.Distance))
             {
                 continue;
             }
 
-            nearest = new AxisHit(distance.Value, target.HostId);
+            nearest = new AxisHit(distance.Value, target);
         }
 
         return nearest;

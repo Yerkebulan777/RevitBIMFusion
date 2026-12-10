@@ -13,6 +13,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     internal sealed record Chain(ChainFact Fact, LabelMetrics Metrics, LabelPoint Normal, double RowPitchMm, double Sign, double[] AxesMm, LabelObstacles Obstacles, PlanXyIndex ObstacleIndex)
     {
         internal DimLine? Source { get; init; }
+        internal Func<double, DimLine>? PositionAtShift { get; init; }
         internal Func<DimLine, DimLine>? Rescore { get; init; }
         internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = [];
         internal IReadOnlyList<PlanWallAxes.Axis> ScoreObstacles { get; init; } = [];
@@ -21,10 +22,14 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
         internal double CalculateShiftMm(int axis) => Sign * (AxesMm[axis] - AxesMm[0]);
 
+        internal DimLine? GetLineAtAxis(int axis) => axis == 0 ? Source : PositionAtShift?.Invoke(CalculateShiftMm(axis))
+            ?? (Source is DimLine source ? MoveLine(source, CalculateShiftMm(axis)) : null);
+
         internal ChainFact GetFactAtAxis(int axis) => Fact with
         {
             PerpMm = AxesMm[axis],
-            FrontGapMm = Fact.FrontGapMm == int.MaxValue ? int.MaxValue : Fact.FrontGapMm - (int)Math.Round(CalculateShiftMm(axis)),
+            FrontGapMm = axis != 0 && PositionAtShift is not null ? GetLineAtAxis(axis)!.WallAxisGapMm
+                : Fact.FrontGapMm == int.MaxValue ? int.MaxValue : Fact.FrontGapMm - (int)Math.Round(CalculateShiftMm(axis)),
         };
     }
 
@@ -34,7 +39,6 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         (LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result)? Layout, int[] ChainRanks);
     private sealed record ChainDepthState(
         int ChainIndex,
-        DimLine Source,
         DimLine Before,
         bool HadSource,
         int BeforeDepthMm,
@@ -43,16 +47,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int[] ParallelChainIndices);
     private const int CachedViewCount = 2;
 
-    internal static readonly (double ShiftMm, double MinSpaceMm)[] FineNeighborShifts =
-    [
-        (25, 250),
-        (50, 500),
-        (100, 1000),
-        (150, 1500),
-        (200, 2000),
-        (250, 2500),
-        (300, 3000),
-    ];
+    internal static readonly double[] FineNeighborShifts = [25, 50, 100, 150, 200, 250, 300];
 
     internal static (int BlockedFits, List<int> BlockingChainIndexes) FindBlockedFitBlockers((LayoutLabel[] Labels, LabelLayoutResult Result)? layout, int[] chainRanks)
     {
@@ -134,13 +129,16 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     internal ChainFact[] R0Chains => _r0.Chains;
 
+    internal static DimLine MoveLine(DimLine source, double shiftMm)
+        => source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(shiftMm) };
+
     internal bool HasMoveClearance(int[] current, int[] next, IReadOnlyList<PlanWallAxes.Axis> obstacles)
     {
         if (_clearanceChoice is null || !_clearanceChoice.SequenceEqual(current))
         {
             _clearanceChoice = [.. current];
             _clearancePositions = [.. chains.Select((chain, i) => chain.Source is DimLine line
-                ? line with { PerpOffset = line.PerpOffset + UnitManager.MmToFoot(chain.CalculateShiftMm(current[i])) }
+                ? MoveLine(line, chain.CalculateShiftMm(current[i]))
                 : null)];
             _clearanceNeighbours = new DimLine[chains.Count][];
         }
@@ -153,7 +151,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
             DimLine line = _clearancePositions[i]!;
             double targetShift = chains[i].CalculateShiftMm(next[i]);
-            DimLine target = source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(targetShift) };
+            DimLine target = MoveLine(source, targetShift);
             DimLine[] neighbours = _clearanceNeighbours[i] ??= [.. _clearancePositions.Where((_, index) => index != i).OfType<DimLine>()];
             if (!PlanWallAxes.HasMovementClearance(line, target, obstacles, neighbours))
             {
@@ -294,7 +292,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         for (int i = 0; i < chains.Count; i++)
         {
             Chain chain = chains[i];
-            if (chain.Source is not DimLine source)
+            if (chain.GetLineAtAxis(axes[i]) is not DimLine line)
             {
                 continue;
             }
@@ -302,12 +300,11 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             var key = (i, axes[i]);
             if (chain.Rescore is null)
             {
-                positioned[i] = source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(chain.CalculateShiftMm(axes[i])) };
+                positioned[i] = line;
                 continue;
             }
             if (!_scoredLines.TryGetValue(key, out DimLineCrowding.PreparedLine scored))
             {
-                DimLine line = source with { PerpOffset = source.PerpOffset + UnitManager.MmToFoot(chain.CalculateShiftMm(axes[i])) };
                 DimLine rescored = chain.Rescore(line);
                 scored = DimLineCrowding.Prepare(rescored, chain.ScoreObstacles);
                 _scoredLines.Add(key, scored);
@@ -427,8 +424,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         for (int s = 0; s < states.Length; s++)
         {
             ChainDepthState state = states[s];
-            double shiftMm = chains[state.ChainIndex].CalculateShiftMm(axes[state.ChainIndex]);
-            selected[s] = state.Source with { PerpOffset = state.Source.PerpOffset + UnitManager.MmToFoot(shiftMm) };
+            selected[s] = chains[state.ChainIndex].GetLineAtAxis(axes[state.ChainIndex])!;
         }
 
         for (int s = 0; s < states.Length; s++)
@@ -449,15 +445,14 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             }
 
             DimLine[] relevantSelected = BuildRelevantSelected(state, selected);
-            double side = shiftMm < 0 ? -1 : 1;
-            double minDepthMm = DimensionThresholds.ResolveRoomOffsetMm(side * before.ShiftNormal.X, side * before.ShiftNormal.Y) + chain.RowPitchMm / 2;
+            double minDepthMm = DimensionThresholds.ResolveRoomOffsetMm(positioned.ShiftNormal.X, positioned.ShiftNormal.Y) + chain.RowPitchMm / 2;
             if (state.HadSource && shiftMm == 0)
             {
                 minDepthMm = Math.Min(minDepthMm, state.BeforeDepthMm);
             }
             else if (shiftMm != 0)
             {
-                DimLine toward = shiftMm < 0 ? before with { ShiftNormal = before.ShiftNormal.Negate(), PerpOffset = -before.PerpOffset } : before;
+                DimLine toward = shiftMm < 0 ? DimLineCrowding.ReverseNormal(before) : before;
                 int initialDepthMm = PlanWallAxes.MeasureShiftDepthMm(toward, state.FilteredWalls, relevantSelected);
                 if (Math.Abs(shiftMm) >= initialDepthMm)
                 {
@@ -465,7 +460,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
                 }
             }
 
-            int depthMm = PlanWallAxes.MeasureShiftDepthMm(before, state.FilteredWalls, relevantSelected, shiftMm);
+            int depthMm = PlanWallAxes.MeasureShiftDepthMm(positioned, state.FilteredWalls, relevantSelected);
             if (depthMm < minDepthMm)
             {
                 return true;
@@ -533,7 +528,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             }
 
             int beforeDepthMm = hadSource ? PlanWallAxes.MeasureShiftDepthMm(before, filteredWalls, _depthSources) : 0;
-            states[s] = new(chainIndex, source, before, hadSource, beforeDepthMm, filteredWalls, [.. parallelSelected], [.. parallelChains]);
+            states[s] = new(chainIndex, before, hadSource, beforeDepthMm, filteredWalls, [.. parallelSelected], [.. parallelChains]);
         }
 
         return states;
@@ -614,11 +609,19 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             .Select(item => $"{DescribeChainAxis(item.Key)} labels {item.Value.Count} <- {(item.Value.Blockers.Count == 0 ? "none" : string.Join(", ", item.Value.Blockers.Select(DescribeChainAxis)))}")];
         return (blocked, pairs);
 
-        string DescribeChainAxis(int chain) => $"#{chains[chain].Fact.TraceId} (axis +{FormatNumber(chains[chain].CalculateShiftRows(axes[chain]))} of +{FormatNumber(chains[chain].CalculateShiftRows(chains[chain].AxesMm.Length - 1))})";
+        string DescribeChainAxis(int chain)
+        {
+            Chain item = chains[chain];
+            double signedRows = item.CalculateShiftMm(axes[chain]) / item.RowPitchMm;
+            double maxRows = item.AxesMm.Max(perp => Math.Abs(perp - item.AxesMm[0])) / item.RowPitchMm;
+            bool hasNegative = item.AxesMm.Any(perp => item.Sign * (perp - item.AxesMm[0]) < -1e-9);
+            string range = hasNegative ? $"±{FormatNumber(maxRows)}" : $"+{FormatNumber(maxRows)}";
+            return $"#{item.Fact.TraceId} (axis {FormatShift(signedRows)} of {range})";
+        }
     }
 
     // Outline: line length x reference height H, from the axis at perpMm toward the shift-normal (Sign) side only.
-    internal static int CountOutlineObstacleHits(Chain chain, double perpMm)
+    internal static int CountOutlineObstacleHits(Chain chain, double perpMm, int side = 1)
     {
         ChainFact fact = chain.Fact;
         // 1 mm trim keeps a face at the line end from counting as a hit through float noise.
@@ -628,7 +631,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         }
 
         double heightFt = chain.Metrics.Height;
-        double centerPerpMm = perpMm + (chain.Sign * UnitManager.FootToMm(heightFt) / 2);
+        double centerPerpMm = perpMm + (side * chain.Sign * UnitManager.FootToMm(heightFt) / 2);
         LabelQuad outline = LabelGeometry.CreateDimensionLineQuad(fact.AlongMinMm, fact.AlongMaxMm, centerPerpMm, fact.Dx, fact.Dy, -OutlineEndTrimMm) with { HalfHeight = heightFt / 2 };
         return CountObstacleHits(chain, outline);
     }
@@ -652,7 +655,9 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         {
             Chain item = chains[chain];
             ChainFact fact = item.GetFactAtAxis(axis);
-            labels = fact.Witnesses.Count < 2 ? [] : prepareLabels(fact, item.Metrics, item.Normal);
+            LabelPoint normal = item.GetLineAtAxis(axis) is DimLine source
+                && item.Normal.Dot(new LabelPoint(source.ShiftNormal.X, source.ShiftNormal.Y)) < 0 ? item.Normal * -1 : item.Normal;
+            labels = fact.Witnesses.Count < 2 ? [] : prepareLabels(fact, item.Metrics, normal);
             _labels.Add((chain, axis), labels);
         }
 
@@ -660,4 +665,6 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     }
 
     private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string FormatShift(double value) => value.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture);
 }

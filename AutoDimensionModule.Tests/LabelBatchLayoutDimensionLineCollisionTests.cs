@@ -40,6 +40,22 @@ public class LabelBatchLayoutDimensionLineCollisionTests
     }
 
     [Fact]
+    public void FirstBlockingLineWinsWhenAnotherLineIsVisitedFirst()
+    {
+        var label = new LayoutLabel(0, 0, 0, 10, new LabelPoint(0, 0), new LabelPoint(0, 0),
+            new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1, ChainKey: "c0");
+        LabelPoint center = LabelCandidates.CreateDefaultCandidate(label).Frame.Center;
+        var nearby = new LabelQuad(center, new LabelPoint(0, 1), 5, 0.05);
+        // The long line is in the index's oversized list, visited after the nearby line.
+        LabelQuad oversized = nearby with { HalfWidth = 2000 };
+        ChainDimensionLine[] lines = [new(7, oversized), new(2, nearby)];
+
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[]], chainLines: lines);
+
+        Assert.Equal([7], result.Traces![0].BlockingLineChains);
+    }
+
+    [Fact]
     public void OwnDimensionLineBlocksRowCandidateWhenIntersects()
     {
         // If own dimension line is positioned where a row candidate would land, that row candidate must be blocked.

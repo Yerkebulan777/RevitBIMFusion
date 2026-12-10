@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
@@ -52,20 +51,14 @@ internal static class RoomLineWallExtender
 
     private static DimLine WithReachHosts(DimLine line, List<long> hosts)
     {
-        var elementIds = new HashSet<ElementId>();
-        var witnesses = new SortedSet<long>(line.DimensionElementIds);
-        foreach (long host in hosts)
-        {
-            elementIds.Add(ElementIdHelper.Create(host));
-            witnesses.Add(host);
-        }
-
-        if (elementIds.Count == 0)
+        if (hosts.Count == 0)
         {
             return line;
         }
 
-        DimLine adopted = line.WithAdopted(elementIds, "reach");
+        var witnesses = new SortedSet<long>(line.DimensionElementIds);
+        witnesses.UnionWith(hosts);
+        DimLine adopted = line.WithAdopted(hosts.Select(ElementIdHelper.Create), "reach");
         return witnesses.Count == line.DimensionElementIds.Count
             ? adopted
             : adopted with { DimensionElementIds = [.. witnesses] };

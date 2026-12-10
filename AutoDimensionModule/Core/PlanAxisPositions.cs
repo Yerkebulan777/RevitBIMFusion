@@ -9,21 +9,18 @@ internal static class PlanAxisPositions
     {
         var axes = new List<double> { origin };
         int count = Math.Min(steps, (int)(MaxShiftMm / StepMm));
-        for (int step = 1; step <= count; step++)
+        foreach (int side in (ReadOnlySpan<int>)[1, -1])
         {
-            double shiftMm = step * StepMm;
-            if (!allowed(shiftMm))
+            for (int step = 1; step <= count; step++)
             {
-                break;
+                double shiftMm = side * step * StepMm;
+                if (!allowed(shiftMm))
+                {
+                    break;
+                }
+                axes.Add(origin + sign * shiftMm);
             }
-            axes.Add(origin + sign * shiftMm);
         }
         return [.. axes];
-    }
-
-    internal static bool IsAllowedShift(double shiftMm)
-    {
-        double rounded = Math.Round(shiftMm / StepMm) * StepMm;
-        return rounded >= 0 && rounded <= MaxShiftMm && Math.Abs(shiftMm - rounded) <= 1e-6;
     }
 }

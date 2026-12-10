@@ -28,9 +28,11 @@ internal sealed class PlanHostSnapshot : IDisposable
         bool IsWall,
         IReadOnlyList<ElementId>? Absorbed = null);
 
+    private sealed record HostFootprints(LabelQuad[] Solid, LabelQuad[] OpeningAxes);
+
     private readonly PlanXyIndex _index;
     private readonly View _view;
-    private readonly LabelQuad[]?[] _footprints;
+    private readonly HostFootprints?[] _footprints;
     private readonly Solid[]?[] _solids;
     private readonly List<GeometryElement> _owned = [];
 
@@ -41,7 +43,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         VisibleWallCenter = visibleWallCenter;
         _index = index;
         _view = view;
-        _footprints = new LabelQuad[hosts.Count][];
+        _footprints = new HostFootprints?[hosts.Count];
         _solids = new Solid[hosts.Count][];
     }
 
@@ -320,7 +322,11 @@ internal sealed class PlanHostSnapshot : IDisposable
     internal List<(long HostId, LabelQuad Frame)> CollectHostFrames(XYZ dimensionDirection)
         => [.. EnumerateFootprints(dimensionDirection).Select(static item => (ElementIdHelper.GetRaw(item.Host.Id), item.Frame))];
 
-    private IEnumerable<(Host Host, LabelQuad Frame)> EnumerateFootprints(XYZ dimensionDirection)
+    /// <summary>Footprints for measuring free depth, with wall centreline segments across openings at the cut elevation.</summary>
+    internal List<(long HostId, LabelQuad Frame)> CollectDepthFrames(XYZ dimensionDirection)
+        => [.. EnumerateFootprints(dimensionDirection, includeOpeningAxes: true).Select(static item => (ElementIdHelper.GetRaw(item.Host.Id), item.Frame))];
+
+    private IEnumerable<(Host Host, LabelQuad Frame)> EnumerateFootprints(XYZ dimensionDirection, bool includeOpeningAxes = false)
     {
         for (int i = 0; i < Hosts.Count; i++)
         {
@@ -330,30 +336,38 @@ internal sealed class PlanHostSnapshot : IDisposable
                 continue;
             }
 
-            _footprints[i] ??= GetHostFootprints(i);
-            foreach (LabelQuad frame in _footprints[i]!)
+            HostFootprints footprints = _footprints[i] ??= GetHostFootprints(i);
+            foreach (LabelQuad frame in footprints.Solid)
             {
                 yield return (host, frame);
+            }
+
+            if (includeOpeningAxes)
+            {
+                foreach (LabelQuad axis in footprints.OpeningAxes)
+                {
+                    yield return (host, axis);
+                }
             }
         }
     }
 
-    private LabelQuad[] GetHostFootprints(int index)
+    private HostFootprints GetHostFootprints(int index)
     {
         Host host = Hosts[index];
         if (host.IsWall && host.LocationCurve is Line line)
         {
-            LabelQuad[]? section = GetSectionFrames(index, line);
+            HostFootprints? section = GetSectionFrames(index, line);
             if (section is not null)
             {
                 return section;
             }
         }
 
-        return [CreateHostFootprint(host, _view)];
+        return new([CreateHostFootprint(host, _view)], []);
     }
 
-    private LabelQuad[]? GetSectionFrames(int index, Line line)
+    private HostFootprints? GetSectionFrames(int index, Line line)
     {
         Host host = Hosts[index];
         if (CutElevation < host.ViewBox.Min.Z || CutElevation > host.ViewBox.Max.Z)
@@ -363,7 +377,7 @@ internal sealed class PlanHostSnapshot : IDisposable
 
         if (_view.Document.GetElement(host.Id) is Wall wall)
         {
-            LabelQuad[]? wallSection = TryGetWallSectionFrames(wall, line);
+            HostFootprints? wallSection = TryGetWallSectionFrames(wall, line);
             if (wallSection is not null)
             {
                 return wallSection;
@@ -371,10 +385,10 @@ internal sealed class PlanHostSnapshot : IDisposable
         }
 
         LabelQuad[] solidSection = BuildSolidSectionFrames(index, line);
-        return solidSection.Length > 0 ? solidSection : null;
+        return solidSection.Length > 0 ? new(solidSection, []) : null;
     }
 
-    private LabelQuad[]? TryGetWallSectionFrames(Wall wall, Line line)
+    private HostFootprints? TryGetWallSectionFrames(Wall wall, Line line)
     {
         if (!wall.IsValidObject || wall.IsStackedWall || BoundaryWeightResolver.IsCurtain(wall))
         {
@@ -410,6 +424,7 @@ internal sealed class PlanHostSnapshot : IDisposable
 
         double across = (line.GetEndPoint(0).DotProduct(up) + line.GetEndPoint(1).DotProduct(up)) / 2;
         double halfWidth = width / 2;
+        var planAxis = new LabelPoint(axis.X, axis.Y);
         var spans = new List<(double A, double B)> { (from, to) };
         try
         {
@@ -423,7 +438,6 @@ internal sealed class PlanHostSnapshot : IDisposable
                 }
 
                 var opening = new XyBox(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y);
-                var planAxis = new LabelPoint(axis.X, axis.Y);
                 spans = LabelWallSection.SubtractOpening(spans, opening, planAxis, SectionGapFt);
                 if (spans.Count == 0)
                 {
@@ -445,10 +459,10 @@ internal sealed class PlanHostSnapshot : IDisposable
             }
 
             XYZ center = (axis * ((A + B) / 2)) + (up * across);
-            result.Add(new LabelQuad(new LabelPoint(center.X, center.Y), new LabelPoint(axis.X, axis.Y), (B - A) / 2, halfWidth));
+            result.Add(new LabelQuad(new LabelPoint(center.X, center.Y), planAxis, (B - A) / 2, halfWidth));
         }
 
-        return [.. result];
+        return new([.. result], LabelWallSection.OpeningAxes(from, to, spans, planAxis, across));
     }
 
     private LabelQuad[] BuildSolidSectionFrames(int index, Line line)

@@ -169,6 +169,20 @@ public class DimLineSnapshotsTests
     }
 
     [Fact]
+    public void ReversedNormalReportsPhysicalOffsetChange()
+    {
+        var snapshots = new DimLineSnapshots();
+        var traces = new TraceIds();
+        DimLine line = Line(traces.Allocate()) with { PerpOffset = Mm(900) };
+        snapshots.Capture("before", [line]);
+        snapshots.Capture("after", [line with { ShiftNormal = XYZ.BasisY.Negate(), PerpOffset = Mm(-650) }]);
+
+        string change = Assert.Single(snapshots.WritePendingSnapshots(traces).Last().Lines).Change;
+
+        Assert.Equal(" Δperp=-250 mm Δnormal", change);
+    }
+
+    [Fact]
     public void OffsetReasonPrintsOnceNextToPerpDelta()
     {
         var snapshots = new DimLineSnapshots();

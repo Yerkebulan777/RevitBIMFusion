@@ -9,8 +9,21 @@ internal static class RetainedMerge
 {
     // The built line checked against its parents and rescored on the merged faces. Why is set, and Line is null, when the merge is refused.
     internal static (DimLine? Line, ChainFact? Fact, string? Why) Evaluate(
-        DimensionRunContext context, DimLine built, PreparedDimensionReferences references, ChainFact[] parents, DimLine[] neighbours)
+        DimensionRunContext context, DimLine built, PreparedDimensionReferences references, ChainFact[] parents, DimLine[] neighbours,
+        bool pruneFarAuxiliary = false)
     {
+        HashSet<long>? droppedAuxiliaryHosts = null;
+        if (pruneFarAuxiliary)
+        {
+            built = built.WithoutFarAuxiliaryWalls(context.Scoring.Own);
+            List<PlanLineDimensioner.PickedFace> kept = [.. references.Faces.Where(face => IsKeptAuxiliaryFace(face, built, context.Scoring.Own))];
+            if (kept.Count < references.Faces.Count)
+            {
+                droppedAuxiliaryHosts = [.. references.Faces.Where(face => !IsKeptAuxiliaryFace(face, built, context.Scoring.Own)).Select(static face => face.HostId)];
+                references = references with { Faces = kept };
+            }
+        }
+
         DimLine joined = built with { ReferenceMiss = references.Miss };
         if (DimensionChainRequests.CreateRetainedChainFact(context, joined, references) is not ChainFact fact)
         {
@@ -22,10 +35,19 @@ internal static class RetainedMerge
             return (null, null, "faces closer than FacePickMm");
         }
 
-        return PreservesFinalMeasurements(parents, fact)
+        ChainFact[] effectiveParents = droppedAuxiliaryHosts is { Count: > 0 }
+            ? [.. parents.Select(parent => parent with { Witnesses = [.. parent.Witnesses.Where(w => !droppedAuxiliaryHosts.Contains(w.HostId))] })]
+            : parents;
+
+        return PreservesFinalMeasurements(effectiveParents, fact)
             ? (DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours), fact, null)
             : (null, null, "required aggregate or segment would disappear");
     }
+
+    internal static bool IsKeptAuxiliaryFace(
+        PlanLineDimensioner.PickedFace face, DimLine line, ILookup<long, PlanWallAxes.Axis> own)
+        => face.Host == WitnessHost.Grid
+            || !PlanWallAxes.IsFarAuxiliaryHost(own, face.HostId, line);
 
     internal static bool PreservesFinalMeasurements(ChainFact[] parents, ChainFact joined)
     {

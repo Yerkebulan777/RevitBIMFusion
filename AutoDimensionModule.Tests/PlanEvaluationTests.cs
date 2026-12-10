@@ -10,6 +10,32 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class PlanEvaluationTests
 {
+    [Theory]
+    [InlineData(-50, 1449, -1)]
+    [InlineData(-50, -400, 1)]
+    [InlineData(50, 1549, -1)]
+    [InlineData(50, 1550, 1)]
+    [InlineData(50, 1551, 1)]
+    public void ShiftForecastRechecksTextSideWhenForwardGapIsBelow1500Mm(double shiftMm, double wallY, int expectedNormalY)
+    {
+        ChainFact fact = Fact(1, 0, 0, 1000);
+        var source = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(1000), 0, []) { TraceId = 1 };
+        PlanWallAxes.Axis[] walls = [new(new XYZ(0, UnitManager.MmToFoot(wallY), 0), XYZ.BasisX, UnitManager.MmToFoot(1000), 0)];
+        PlanEvaluation.Chain chain = Prepared(fact, [0, shiftMm]) with
+        {
+            Source = source,
+            PositionAtShift = shift => DimLineCrowding.OrientForText(PlanEvaluation.MoveLine(source, shift), [], walls, stopAtSufficientGap: true),
+            ShiftObstacles = walls,
+        };
+        var evaluation = new PlanEvaluation([chain], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
+
+        PlanEvaluation.Result result = evaluation.EvaluatePlan([0], [1], true);
+
+        Assert.Equal(new LabelPoint(0, expectedNormalY), Assert.Single(result.Details!.Layout!.Value.Labels).Normal);
+        Assert.Equal(shiftMm, UnitManager.FootToWholeMm(chain.GetLineAtAxis(1)!.CenterPoint.Y));
+        Assert.False(result.Key.HasDepthViolation);
+    }
+
     [Fact]
     public void EvaluationUsesScoreOrderWithoutChangingChainIndices()
     {
@@ -45,19 +71,19 @@ public sealed class PlanEvaluationTests
     public void MovingNeighborUpdatesStationaryLineScoreAndOrder()
     {
         var score = new DimLineScore(0, 0, double.PositiveInfinity);
-        ChainFact moving = Fact(1, 3000, 0, 1000) with { Score = score };
+        ChainFact moving = Fact(1, 300, 0, 1000) with { Score = score };
         ChainFact stationary = Fact(2, 0, 0, 1000) with { Score = score };
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { TraceId = 2, Score = score };
-        var neighbour = line with { TraceId = 1, PerpOffset = UnitManager.MmToFoot(3000) };
+        var neighbour = line with { TraceId = 1, PerpOffset = UnitManager.MmToFoot(300) };
         var evaluation = new PlanEvaluation([
-            Prepared(moving, [3000, 300]) with { Source = neighbour, Rescore = source => source },
+            Prepared(moving, [300, 3000]) with { Source = neighbour, Rescore = source => source },
             Prepared(stationary, [0]) with { Source = line, Rescore = source => source },
         ], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
         PlanEvaluation.Result original = evaluation.EvaluatePlan([0, 1], [0, 0], true);
         PlanEvaluation.Result moved = evaluation.EvaluatePlan([0, 1], [1, 0], true);
-        Assert.Equal(new[] { 1, 2 }, original.Details!.Layout!.Value.TraceIds);
-        Assert.Equal(new[] { 2, 1 }, moved.Details!.Layout!.Value.TraceIds);
+        Assert.Equal(new[] { 2, 1 }, original.Details!.Layout!.Value.TraceIds);
+        Assert.Equal(new[] { 1, 2 }, moved.Details!.Layout!.Value.TraceIds);
     }
     [Fact]
     public void CachedViewReturnsItsOwnCapturedLayout()
@@ -646,6 +672,26 @@ public sealed class PlanEvaluationTests
         Assert.Equal(reference.Baseline, optimized.Baseline);
         // Дубли исходного состояния не отсекают кандидатов: отсечение по D покрыто в PlanSearchTests.
         Assert.Equal(1, optimized.Key.D);
+    }
+
+    [Theory]
+    [InlineData(new double[] { 0, 500, 1000, -250 }, 3, "#1 (axis -2.5 of ±10)")]
+    [InlineData(new double[] { 0, 250, 500 }, 1, "#1 (axis +2.5 of +5)")]
+    public void DescribeBlockedLabelsFormatsSignedShiftAndRange(double[] axes, int selectedAxis, string expectedPrefix)
+    {
+        var wall = new LabelObstacles([new LabelObstacle(LabelQuad.FromBox(new XyBox(-10, -10, 10, 10)), "wall")]);
+        PlanEvaluation.Chain[] prepared = [Prepared(Fact(1, 0, 0, 1000), axes, wall)];
+        List<LayoutLabel> PrepareLabels(ChainFact fact, LabelMetrics _, LabelPoint __)
+        {
+            var point = new LabelPoint(UnitManager.MmToFoot(500), UnitManager.MmToFoot(fact.PerpMm));
+            return [new LayoutLabel(0, 0, 0, 0.7, point, point, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1)];
+        }
+
+        var evaluation = new PlanEvaluation(prepared, PrepareLabels);
+        PlanEvaluation.Result result = evaluation.EvaluatePlan([0], [selectedAxis], layout: true);
+
+        string entry = Assert.Single(result.Details!.Blocked);
+        Assert.StartsWith(expectedPrefix, entry, StringComparison.Ordinal);
     }
 
 }

@@ -98,7 +98,9 @@ internal static partial class LabelBatchLayout
     {
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
         internal readonly IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles = obstacles;
-        internal readonly IReadOnlyList<ChainDimensionLine>? ChainLines = chainLines;
+        internal readonly (IReadOnlyList<ChainDimensionLine> Lines, PlanXyIndex Index)? DimensionLines = chainLines is { Count: > 0 }
+            ? (chainLines, new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(labels[0].Height))) : null;
+        internal readonly ILookup<int, int> Chains = Enumerable.Range(0, labels.Count).ToLookup(i => labels[i].ChainId);
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal readonly LabelRole[] Roles = roles;
@@ -166,7 +168,7 @@ internal static partial class LabelBatchLayout
 
     private static void PrepareBatch(Batch batch)
     {
-        foreach (var chain in Enumerable.Range(0, batch.Labels.Count).GroupBy(i => batch.Labels[i].ChainId))
+        foreach (var chain in batch.Chains)
         {
             // Sequence grows along Label.Along (guaranteed by callers via OrderByAlong).
             int[] sequence = [.. chain.OrderBy(i => batch.Labels[i].Sequence)];
@@ -215,6 +217,13 @@ internal static partial class LabelBatchLayout
         }
 
         BuildObstacleIndexes(batch);
+        if (batch.DimensionLines is (var lines, var index))
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                index.Add(i, lines[i].Frame.Bounds);
+            }
+        }
     }
 
     private static void AddShortNeighbor(Batch batch, int label, int neighbor)
@@ -237,12 +246,7 @@ internal static partial class LabelBatchLayout
                 continue;
             }
 
-            var index = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[i].Height));
-            for (int j = 0; j < boxes.Count; j++)
-            {
-                index.Add(j, boxes[j].Bounds);
-            }
-
+            PlanXyIndex index = PlanXyIndex.FromQuads(boxes, LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[i].Height));
             batch.Indexes.Add(boxes, index);
             batch.OversizedObstacleCount += index.OversizedCount;
         }
@@ -282,28 +286,33 @@ internal static partial class LabelBatchLayout
     private static bool IsDimensionLineClear(Batch batch, int labelIndex, LabelCandidate candidate, out int blockingChainId)
     {
         blockingChainId = -1;
-        if (batch.ChainLines is null || batch.ChainLines.Count == 0)
+        if (batch.DimensionLines is not (var lines, var index))
         {
             return true;
         }
 
-        int ownChainId = batch.Labels[labelIndex].ChainId;
-        for (int i = 0; i < batch.ChainLines.Count; i++)
+        int? ignoredChain = candidate.Row == 0 && candidate.Side > 0 ? batch.Labels[labelIndex].ChainId : null;
+        var search = new DimensionLineSearch(lines, candidate.Frame, ignoredChain);
+        index.Visit(candidate.Box, ref search);
+        bool blocked = search.FirstHit < lines.Count;
+        blockingChainId = blocked ? lines[search.FirstHit].ChainId : -1;
+        return !blocked;
+    }
+
+    private struct DimensionLineSearch(IReadOnlyList<ChainDimensionLine> lines, LabelQuad frame, int? ignoredChain) : PlanXyIndex.IVisitor
+    {
+        internal int FirstHit = lines.Count;
+
+        public bool Visit(int id, XyBox box)
         {
-            ChainDimensionLine line = batch.ChainLines[i];
-            if (line.ChainId == ownChainId && candidate.Row == 0 && candidate.Side > 0)
+            // The first input line must win regardless of the order of grid cells.
+            if (id < FirstHit && lines[id].ChainId != ignoredChain && frame.Intersects(lines[id].Frame))
             {
-                continue;
+                FirstHit = id;
             }
 
-            if (candidate.Frame.Intersects(line.Frame))
-            {
-                blockingChainId = line.ChainId;
-                return false;
-            }
+            return FirstHit != 0;
         }
-
-        return true;
     }
 
     private static bool IsBlockedOnlyByDimensionLines(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
@@ -359,12 +368,11 @@ internal static partial class LabelBatchLayout
     {
         int[] order = SortLabelsForPlacement(batch);
         double cellSize = LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height);
-        var (competing, _, _) = FindCompetingLabels(batch);
         var ctx = new ArrangementContext
         {
             Order = order,
             Done = new bool[order.Length],
-            Competing = competing,
+            Competing = FindCompetingLabels(batch),
             Placed = new PlanXyIndex(cellSize),
             FreeCountIndex = new PlanXyIndex(cellSize),
             FreeCounts = [.. Enumerable.Repeat(-1, order.Length)],
@@ -447,16 +455,24 @@ internal static partial class LabelBatchLayout
 
     private static int SelectNextLabelToPlace(Batch batch, ArrangementContext ctx)
     {
-        if (FindMinimumPendingKind(batch, ctx, out int firstOfKind) is not { } minKind)
-        {
-            return -1;
-        }
-
+        int? firstOfKind = null;
         var eligible = new List<int>();
         HashSet<int>? chainsWithPositive = null;
         foreach (int i in ctx.Order)
         {
-            if (ctx.Done[i] || batch.Roles[i].Kind != minKind || !AnchorsReady(batch, i, ctx.Done))
+            if (ctx.Done[i])
+            {
+                continue;
+            }
+
+            // The order is sorted by kind, so only the first unfinished kind can place next.
+            firstOfKind ??= i;
+            if (batch.Roles[i].Kind != batch.Roles[firstOfKind.Value].Kind)
+            {
+                break;
+            }
+
+            if (!AnchorsReady(batch, i, ctx.Done))
             {
                 continue;
             }
@@ -479,29 +495,7 @@ internal static partial class LabelBatchLayout
         }
 
         int best = SelectBestEligibleLabel(batch, ctx, eligible, chainsWithPositive);
-        return best >= 0 ? best : firstOfKind;
-    }
-
-    private static LabelKind? FindMinimumPendingKind(Batch batch, ArrangementContext ctx, out int firstOfKind)
-    {
-        LabelKind? minKind = null;
-        firstOfKind = -1;
-        foreach (int i in ctx.Order)
-        {
-            if (ctx.Done[i])
-            {
-                continue;
-            }
-
-            LabelKind kind = batch.Roles[i].Kind;
-            if (minKind is null || kind < minKind)
-            {
-                minKind = kind;
-                firstOfKind = i;
-            }
-        }
-
-        return minKind;
+        return best >= 0 ? best : firstOfKind ?? -1;
     }
 
     private static int SelectBestEligibleLabel(
@@ -808,7 +802,7 @@ internal static partial class LabelBatchLayout
             }
         }
 
-        foreach (var chain in Enumerable.Range(0, batch.Labels.Count).GroupBy(i => batch.Labels[i].ChainId))
+        foreach (var chain in batch.Chains)
         {
             int[] items = [.. chain];
             for (int a = 0; a < items.Length; a++)
@@ -836,12 +830,16 @@ internal static partial class LabelBatchLayout
         return dependents;
     }
 
-    private static (bool[] Competing, XyBox[] Reaches, PlanXyIndex Index) FindCompetingLabels(Batch batch)
+    private static bool[] FindCompetingLabels(Batch batch)
     {
-        var bounds = new XyBox[batch.Labels.Count];
-        foreach (var chain in Enumerable.Range(0, batch.Labels.Count).GroupBy(i => batch.Labels[i].ChainId))
+        var competing = new bool[batch.Labels.Count];
+        var index = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
+        var singles = new List<(int Label, XyBox Reach)>();
+        foreach (var chain in batch.Chains)
         {
-            XyBox reach = batch.Defaults[chain.First()].Envelope;
+            int first = chain.First();
+            bool multiple = chain.Count() > 1;
+            XyBox reach = batch.Defaults[first].Envelope;
             double margin = 0;
             foreach (int i in chain)
             {
@@ -851,28 +849,24 @@ internal static partial class LabelBatchLayout
                     + (LabelLayoutConfig.MaxRows * label.AlongPitch);
                 double row = LabelLayoutConfig.CalculateRowOffset(LabelLayoutConfig.MaxRows, label.Height, label.RowPitch);
                 margin = Math.Max(margin, along + row + label.Height);
+                competing[i] = multiple;
             }
 
-            foreach (int i in chain)
+            // Labels on the same chain share one reach and already compete with each other.
+            reach = reach.Expand(margin);
+            index.Add(first, reach);
+            if (!multiple)
             {
-                bounds[i] = reach.Expand(margin);
+                singles.Add((first, reach));
             }
         }
 
-        var index = new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(batch.Labels[0].Height));
-        for (int i = 0; i < bounds.Length; i++)
+        foreach ((int label, XyBox reach) in singles)
         {
-            index.Add(i, bounds[i]);
+            competing[label] = !index.Visit(reach, other => other == label);
         }
 
-        var competing = new bool[bounds.Length];
-        for (int i = 0; i < bounds.Length; i++)
-        {
-            int current = i;
-            competing[i] = !index.Visit(bounds[i], other => other == current);
-        }
-
-        return (competing, bounds, index);
+        return competing;
     }
 
     private static bool AnchorsReady(Batch batch, int i, bool[] done)

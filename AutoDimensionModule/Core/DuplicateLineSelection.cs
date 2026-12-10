@@ -69,11 +69,16 @@ internal static class DuplicateLineSelection
 
             if (input.Decisions[i].AdoptedFromDuplicate)
             {
-                // Boundary sources change votes and ids only, never ReferenceKeys: the faces resolve from the line as it stands.
+                // Boundary sources change votes and ids only, never ReferenceKeys: resolve from the line as it stands,
+                // then drop any face whose host was removed as a far Auxiliary wall.
+                DimLine resolved = input.Context.ResolveBoundarySources(lines[i]);
+                List<PlanLineDimensioner.PickedFace> keptFaces = [.. input.Faces.Resolve(resolved.ReferenceKeys)
+                    .Where(face => RetainedMerge.IsKeptAuxiliaryFace(face, resolved, input.Context.Own))];
+                resolved = resolved with { ReferenceKeys = [.. keptFaces.Select(static face => face.StableKey)] };
                 lines[i] = input.Context.ScoreWithKnownFaces(
-                    lines[i],
-                    [.. input.Faces.Resolve(lines[i].ReferenceKeys).Select(static face => face.ToMeasurementFace())],
-                    resolveBoundarySources: true);
+                    resolved,
+                    [.. keptFaces.Select(static face => face.ToMeasurementFace())],
+                    resolveBoundarySources: false);
                 changed = true;
             }
 

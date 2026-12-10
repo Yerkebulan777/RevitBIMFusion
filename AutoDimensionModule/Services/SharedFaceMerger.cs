@@ -216,7 +216,6 @@ internal static class SharedFaceMerger
         }
 
         ChainFact[] parents = [first, second];
-        DimLine[]? sideNeighbours = left.HasOpposingShift(right) ? neighbours : null;
         DimLine? best = null;
         List<string>? why = null;
         (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(frame, context.Scoring.GapWalls);
@@ -227,28 +226,16 @@ internal static class SharedFaceMerger
 
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
         {
-            RoomLineCornerJoin.AxisSpan axis = RoomMergePair.ChoosePlanMergeAxis(frame, offset, left, right, context.Scoring, sideNeighbours);
-            // The same front floor as stage 11 (EvaluateAxis): an axis closer than MergeFrontFloorMm to an opposing line ahead moves back to the floor.
-            double frameOffset = offset;
-            bool frontShifted = false;
-            if (FindFrontFloorGap(axis, neighbours) is double aheadFt)
-            {
-                (axis, frameOffset) = RoomMergePair.ShiftBackFromFrontLine(frame, axis, aheadFt);
-                frontShifted = true;
-            }
-
-            // The same near-wall check as stage 11 (EvaluateAxis): the side of the shift decides which wall threshold is ahead.
-            RoomLineCornerJoin.AxisSpan frameAxis = frame.CreateSpanAtOffset(frameOffset);
-            int normalSign = frameAxis.ShiftNormal.DotProduct(axis.ShiftNormal) < 0 ? -1 : 1;
-            if ((RoomMergePair.GetAxisRejectionReason(frame, frameAxis, context.Scoring.GapWalls, context.Scoring.Own, normalSign)
-                    ?? (frontShifted ? RoomMergePair.GetFrontShiftWallRejection(frame, frameAxis, context.Scoring.GapWalls) : null)) is { } axisMiss)
+            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, offset, context.Scoring, neighbours, checkColumns: false);
+            if (axisMiss is not null)
             {
                 Reject(axisMiss);
                 continue;
             }
 
             DimLine built = RoomMergePair.WithPerimeterWallAxes(RoomMergePair.BuildMergedLine(frame, axis), context.Scoring.GapWalls);
-            (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(context, built, references, parents, neighbours);
+            (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(
+                context, built, references, parents, neighbours, pruneFarAuxiliary: true);
             if (scored is null)
             {
                 Reject(joinMiss!);
@@ -281,7 +268,7 @@ internal static class SharedFaceMerger
             }
 
             // The text is built only for a rejected axis, so accepted pairs pay nothing for the journal.
-            void Reject(string reason) => (why ??= []).Add($"axis {DimLineScore.FormatValue(UnitManager.FootToMm(offset))}: {reason}");
+            void Reject(string reason) => (why ??= []).Add($"axis {DimLineScore.FormatValue(UnitManager.FootToMm(frameOffset))}: {reason}");
         }
 
         if (best is null)
@@ -290,17 +277,6 @@ internal static class SharedFaceMerger
         }
 
         return best;
-    }
-
-    private static double? FindFrontFloorGap(RoomLineCornerJoin.AxisSpan span, DimLine[] lines)
-    {
-        double? nearest = null;
-        foreach (DimLine line in lines)
-        {
-            nearest = RoomMergePair.NearerFrontFloorGap(nearest, span, line);
-        }
-
-        return nearest;
     }
 
     private static bool AddsDuplicateSegments(MergeCache cache, ChainFact first, ChainFact second, ChainFact joined, DimLine[] neighbours)

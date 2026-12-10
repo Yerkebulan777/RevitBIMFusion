@@ -74,7 +74,7 @@ internal sealed class DimLineContext(
 
     internal DimLineScore CalculateMergeScoreUpperBound(DimLine line)
     {
-        DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own));
+        DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own).WithoutFarAuxiliaryWalls(Own));
         // The merge scores its lines in full (DimLineScore.Calculate), so every coefficient the bound does not measure stays optimistic (+1):
         // Collision, MeanDensity (no faces yet), Area, StepDensity, Crowding; Mass is optimistic too (weight share +1): the merged line re-resolves its weight after the merge.
         return DimLineScore.MergeUpperBound(
@@ -124,7 +124,7 @@ internal sealed class DimLineContext(
     }
 
     internal DimLine ResolveBoundarySources(DimLine line)
-        => line.WithoutParallelWalls(Own).WithBoundaryWeight(View);
+        => line.WithoutParallelWalls(Own).WithoutFarAuxiliaryWalls(Own).WithBoundaryWeight(View);
 
     internal DimLine EnsureScored(DimLine line)
         => line.Score is null ? RecalculateScore(WithWallAxisGap(line)) : line;

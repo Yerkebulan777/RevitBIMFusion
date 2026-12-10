@@ -507,6 +507,52 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
+    public void HandOffAllowsOppositeSideParallelWallWhenReceiverOnlyHasPerpendicularWall()
+    {
+        DimLine donor = Line(WinnerTrace, yMm: 900, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine receiver = Other(LoserTrace, yMm: 0, along1: 4000, SmallIsoFtSq, hosts: [LoserHost]);
+        PlanWallAxes.Axis receiverPerp = new(new XYZ(Mm(2000), Mm(-1900), 0), new XYZ(0, 1, 0), Mm(1000), 0, LoserHost);
+        var context = new DimLineContext(
+            new View(),
+            new DimensionReferenceCounter(),
+            [Wall(900, WinnerHost), receiverPerp, PerpWall(2000, PerpHost, 0)],
+            [],
+            new TraceIds());
+
+        (List<List<DimLine>> rooms, _) = RoomIdHandOff.Apply([[donor], [receiver]], [], context);
+
+        Assert.Contains(WinnerHost, Ids(rooms[1][0]));
+        Assert.DoesNotContain(WinnerHost, Ids(rooms[0][0]));
+    }
+
+    [Fact]
+    public void HandOffRefusesAuxiliaryWallBeyondLimitAndIgnoresAuxiliaryReceiverWallInSpan()
+    {
+        DimLine auxDonor = Line(WinnerTrace, yMm: 1600, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Auxiliary, [WinnerHost, PerpHost], SmallIsoFtSq);
+        DimLine receiver = Other(LoserTrace, yMm: 0, along1: 4000, SmallIsoFtSq, hosts: [LoserHost]);
+        var farContext = new DimLineContext(
+            new View(),
+            new DimensionReferenceCounter(),
+            [Wall(1600, WinnerHost) with { IsAuxiliary = true }, Wall(0, LoserHost), PerpWall(2000, PerpHost, 0)],
+            [],
+            new TraceIds());
+
+        (List<List<DimLine>> blockedRooms, _) = RoomIdHandOff.Apply([[auxDonor], [receiver]], [], farContext);
+        Assert.DoesNotContain(WinnerHost, Ids(blockedRooms[1][0]));
+
+        DimLine mainDonor = Line(WinnerTrace, yMm: 900, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
+        var auxOppositeContext = new DimLineContext(
+            new View(),
+            new DimensionReferenceCounter(),
+            [Wall(900, WinnerHost), Wall(-900, LoserHost) with { IsAuxiliary = true }, PerpWall(2000, PerpHost, 0)],
+            [],
+            new TraceIds());
+
+        (List<List<DimLine>> allowedRooms, _) = RoomIdHandOff.Apply([[mainDonor], [receiver]], [], auxOppositeContext);
+        Assert.Contains(WinnerHost, Ids(allowedRooms[1][0]));
+    }
+
+    [Fact]
     public void ReversedDirectionStillPairs()
     {
         DimLine loser = Line(LoserTrace, yMm: 0, normalY: 1, along0: -4000, along1: 0, BoundaryWeight.Auxiliary, [LoserHost], SmallIsoFtSq, directionX: -1);
@@ -594,6 +640,29 @@ public sealed class SmallRoomFilterTests
         Assert.Empty(refreshedRooms);
         double crowdingWithoutObstacle = Assert.Single(refreshedPerimeter).Score!.Value.Crowding;
         Assert.True(crowdingWithoutObstacle > crowdingWithObstacle);
+    }
+
+    [Fact]
+    public void OpposingSmallRoomMergeKeepsLongWinnerNormalAndStripsFarAuxiliaryWall()
+    {
+        const long FarAuxHost = 777;
+        DimLine winner = Line(WinnerTrace, yMm: 1000, normalY: 1, along0: 0, along1: 1600, BoundaryWeight.Brickwork, [WinnerHost], SmallIsoFtSq) with
+        {
+            Score = new DimLineScore(1, 0, 50),
+        };
+        DimLine loser = Line(LoserTrace, yMm: 1000, normalY: -1, along0: 0, along1: 3000, BoundaryWeight.Auxiliary, [FarAuxHost], SmallIsoFtSq) with
+        {
+            Score = new DimLineScore(-1, 0, 10),
+        };
+        PlanWallAxes.Axis[] own = [Wall(1000, WinnerHost), Wall(-600, FarAuxHost) with { IsAuxiliary = true }];
+        PlanWallAxes.Axis[] gapWalls = [Wall(1400, 999)];
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), own, gapWalls, new TraceIds());
+
+        DimLine merged = Assert.Single(RoomLineMerger.MergeInsideRoom(
+            [loser, winner], context, DimensionThresholds.CollinearGapMm, DimensionThresholds.SmallRoomCollinearPerpMm, smallRoom: true));
+
+        Assert.Equal(1, merged.ShiftNormal.Y, 9);
+        Assert.DoesNotContain(FarAuxHost, merged.BoundaryRawIds);
     }
 
     private static DimLine PerpOnlyLine() => Assert.Single(Drop(smallRoom: true, winnerYMm: 1000)) with { PerpendicularOnly = true };

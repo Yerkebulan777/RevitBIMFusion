@@ -125,5 +125,21 @@ public sealed class OwnWallScoreTests
         Assert.Equal(expectedScore, RoomMergePair.FindFarthestOwnWallGap(line, walls.ToLookup(wall => wall.HostId)) ?? double.NaN, 9);
     }
 
+    [Fact]
+    public void AuxiliaryWallsDoNotParticipateInOwnWallScore()
+    {
+        DimLine line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, Mm(300), [])
+        {
+            OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)],
+        };
+        PlanWallAxes.Axis auxOnly = new(new XYZ(0, Mm(600), 0), XYZ.BasisX, 10, 0, 1) { IsAuxiliary = true };
+        Assert.Null(RoomMergePair.FindFarthestOwnWallGap(line, new[] { auxOnly }.ToLookup(wall => wall.HostId)));
+
+        PlanWallAxes.Axis auxOpposite = new(new XYZ(0, Mm(-1000), 0), XYZ.BasisX, 10, 0, 1) { IsAuxiliary = true };
+        PlanWallAxes.Axis main = new(new XYZ(0, Mm(450), 0), XYZ.BasisX, 10, 0, 2);
+        double? score = RoomMergePair.FindFarthestOwnWallGap(line, new[] { auxOpposite, main }.ToLookup(wall => wall.HostId));
+        Assert.Equal(DimLineScore.OwnWallShare(150), score ?? double.NaN, 9);
+    }
+
     private static double Mm(double mm) => UnitManager.MmToFoot(mm);
 }

@@ -236,17 +236,19 @@ public sealed class MergeInsideRoomTests
         Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset));
     }
 
-    [Fact]
-    public void OpposedInsideRoomMergeKeepsNormalTowardCenter()
+    [Theory]
+    [InlineData(1000, 1)]
+    [InlineData(1500, -1)]
+    public void OpposedInsideRoomMergeUsesFreeSpaceUnlessTheAxisIsLongEnough(int lengthMm, int expectedNormalY)
     {
         DimLine first = Segment(1, along0: 0, along1: 1000, yMm: 160, normalY: 1) with { BuildingCenter = new XYZ(0, Mm(-500), 0) };
-        DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: -260, normalY: -1) with { BuildingCenter = first.BuildingCenter };
+        DimLine second = Segment(2, along0: 1000, along1: 1000 + lengthMm, yMm: -260, normalY: -1) with { BuildingCenter = first.BuildingCenter };
         PlanWallAxes.Axis nearWall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), 77, 0, 1);
 
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom([first, second], GapWallsOnly(nearWall), 1000, 500, smallRoom: true);
 
         DimLine line = Assert.Single(merged);
-        Assert.True(line.ShiftNormal.Y < 0);
+        Assert.Equal(expectedNormalY, line.ShiftNormal.Y);
         Assert.Equal(260d, UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y));
     }
 

@@ -305,6 +305,51 @@ public sealed class DuplicateLineGeometryTests
         Assert.NotNull(result[1].Removal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SimilarLineAllowsAdoptionWhenOppositeSideWallIsPerpendicular(bool winnerHasPerpendicular)
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 800, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99],
+        };
+        PlanWallAxes.Axis wall12 = winnerHasPerpendicular
+            ? new(new XYZ(UnitManager.MmToFoot(1000), UnitManager.MmToFoot(-1900), 0), XYZ.BasisY, UnitManager.MmToFoot(1000), 0, 12)
+            : new(new XYZ(0, UnitManager.MmToFoot(-900), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12);
+        PlanWallAxes.Axis wall99 = winnerHasPerpendicular
+            ? new(new XYZ(0, UnitManager.MmToFoot(900), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99)
+            : new(new XYZ(UnitManager.MmToFoot(1500), UnitManager.MmToFoot(900), 0), XYZ.BasisY, UnitManager.MmToFoot(1000), 0, 99);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], new[] { wall12, wall99 }.ToLookup(static w => w.HostId));
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarLineAllowsAdoptionWhenLoserOrOppositeSideWallIsAuxiliary()
+    {
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
+        {
+            FaceHostIds = [10, 11, 12],
+        };
+        var second = Line(2, 1, 2000, 800, [0, 500, 1500]) with
+        {
+            FaceHostIds = [10, 11, 99],
+        };
+        PlanWallAxes.Axis[] axes =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(-900), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12) { IsAuxiliary = true },
+            new(new XYZ(0, UnitManager.MmToFoot(2000), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99) { IsAuxiliary = true },
+        ];
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], axes.ToLookup(static w => w.HostId));
+        Assert.NotNull(result[1].Removal);
+    }
+
     [Fact]
     public void SimilarLineWithWallAxisWithinLimitIsRemoved()
     {
@@ -409,6 +454,69 @@ public sealed class DuplicateLineGeometryTests
 
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second], wallLookup);
         Assert.Null(result[1].Removal);
+    }
+
+    [Fact]
+    public void SimilarWinnerDoesNotAdoptFarAuxiliaryFaceOrFalselyCoverThirdLine()
+    {
+        var winner = Line(1, score: 10, length: 2000, offset: 0, [0, 500]) with { FaceHostIds = [10, 11] };
+        var loser = Line(2, score: 5, length: 2000, offset: 1000, [0, 500, 1500]) with { FaceHostIds = [10, 11, 99] };
+        var supporter = Line(4, score: 8, length: 3000, offset: 1700, [1600, 1900]) with { FaceHostIds = [12, 13] };
+        var third = Line(3, score: 1, length: 2000, offset: 1700, [1500, 1600]) with { FaceHostIds = [99, 12] };
+        var farAuxWall = new PlanWallAxes.Axis(new XYZ(0, UnitManager.MmToFoot(1800), 0), XYZ.BasisX, UnitManager.MmToFoot(2000), 0, HostId: 99) { IsAuxiliary = true };
+        var wallLookup = new[] { farAuxWall }.ToLookup(static w => w.HostId);
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([winner, loser, supporter, third], wallLookup);
+
+        Assert.Null(result[0].Removal);
+        Assert.NotNull(result[1].Removal);
+        Assert.Null(result[2].Removal);
+        Assert.Null(result[3].Removal);
+    }
+
+    [Fact]
+    public void SelectLinesAndReferencesSkipsFarAuxiliaryTransferStretchAndAlongClear()
+    {
+        var winnerLine = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(2000), 0, [])
+        {
+            TraceId = 1,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(10), new ElementId(11)],
+            PerpendicularOnly = true,
+            Score = new DimLineScore(1, 0, 1000),
+        };
+        var loserLine = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(2000), UnitManager.MmToFoot(1000), [])
+        {
+            TraceId = 2,
+            Weight = BoundaryWeight.Brickwork,
+            OwnBoundaryElementIds = [new ElementId(10), new ElementId(11), new ElementId(99)],
+            PerpendicularOnly = true,
+            Score = new DimLineScore(0, 0, 1000),
+        };
+        var winnerInput = new DimensionReferenceSelection.Input(
+            winnerLine,
+            [10, 11],
+            [Face("f10", 10, 0), Face("f11", 11, 500)]);
+        var loserInput = new DimensionReferenceSelection.Input(
+            loserLine,
+            [10, 11, 99],
+            [Face("f10", 10, 0), Face("f11", 11, 500), Face("f99", 99, 2200, WitnessHost.Along)]);
+        var farAuxWall = new PlanWallAxes.Axis(new XYZ(0, UnitManager.MmToFoot(1800), 0), XYZ.BasisX, UnitManager.MmToFoot(2500), 0, HostId: 99) { IsAuxiliary = true };
+
+        DimensionReferenceSelection.Batch batch = DimensionReferenceSelection.SelectLinesAndReferences(
+            [winnerInput, loserInput],
+            roomCount: 2,
+            filterEnabled: true,
+            wallAxes: new[] { farAuxWall }.ToLookup(static w => w.HostId));
+
+        DimLine keptWinner = Assert.Single(batch.Rooms);
+        Assert.Equal(["f10", "f11"], keptWinner.ReferenceKeys);
+        Assert.Equal(UnitManager.MmToFoot(2000), keptWinner.AlongMax, 6);
+        Assert.True(keptWinner.PerpendicularOnly);
+        Assert.DoesNotContain(keptWinner.BoundaryRawIds, static id => id == 99);
+
+        static DimensionReferenceSelection.Face Face(string key, long hostId, double alongMm, WitnessHost host = WitnessHost.Crossing)
+            => new(key, hostId, new DimensionFacePick(100, 1000, alongMm, hostId, Weight: hostId == 99 ? BoundaryWeight.Auxiliary : BoundaryWeight.Brickwork), CrossesLine: host == WitnessHost.Crossing) { Host = host };
     }
 
     private static DuplicateLineFilter.Candidate Line(int trace, double score, double length, double offset, double[] faces, BoundaryWeight weight = BoundaryWeight.RoomHole)

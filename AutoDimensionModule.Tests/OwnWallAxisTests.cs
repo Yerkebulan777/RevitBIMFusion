@@ -100,6 +100,57 @@ public sealed class OwnWallAxisTests
         }
     }
 
+    [Fact]
+    public void PerpendicularAndParallelWallsOnOppositeSidesDoNotTriggerSpanRejection()
+    {
+        PlanWallAxes.Axis perp = new(
+            new XYZ(UnitManager.MmToFoot(1000), UnitManager.MmToFoot(-1910), 0),
+            XYZ.BasisY,
+            UnitManager.MmToFoot(1000),
+            0,
+            HostId: 1);
+        PlanWallAxes.Axis parallel = Wall(900, hostId: 2);
+
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([perp], [parallel], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+
+        string? twoParallel = RoomMergePair.GetPairWallDistanceRejection([Wall(-910, hostId: 1)], [parallel], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
+        Assert.NotNull(twoParallel);
+        Assert.Contains("1810>" + Mm(DimensionThresholds.OwnWallMaxMm), twoParallel);
+    }
+
+    [Fact]
+    public void AuxiliaryWallsDoNotRejectPairAndAreRemovedWhenBeyondLimit()
+    {
+        PlanWallAxes.Axis auxFar = Wall(1600, hostId: 1) with { IsAuxiliary = true };
+        PlanWallAxes.Axis auxOpposite = Wall(-900, hostId: 2) with { IsAuxiliary = true };
+        PlanWallAxes.Axis mainNear = Wall(900, hostId: 3);
+
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([auxFar], [auxOpposite, mainNear], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+
+        PlanWallAxes.Axis auxAtLimit = Wall(1500, hostId: 4) with { IsAuxiliary = true };
+        PlanWallAxes.Axis mainFar = Wall(2000, hostId: 5);
+        ILookup<long, PlanWallAxes.Axis> own = new[] { auxFar, auxAtLimit, mainFar }.ToLookup(static wall => wall.HostId);
+        DimLine line = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(3000), 0, [])
+        {
+            OwnBoundaryElementIds = [new ElementId(1), new ElementId(4)],
+            Adopted = new Dictionary<long, string> { [5] = "corner" },
+            ElementWeights = new Dictionary<long, BoundaryWeightVote>
+            {
+                [1] = new(BoundaryWeight.Auxiliary, "aux"),
+                [4] = new(BoundaryWeight.Auxiliary, "aux"),
+                [5] = new(BoundaryWeight.Brickwork, "brick"),
+            },
+            DimensionElementIds = [1, 4, 5],
+        };
+
+        DimLine cleaned = line.WithoutFarAuxiliaryWalls(own);
+
+        Assert.Equal([4L], cleaned.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw));
+        Assert.Equal([5L], cleaned.Adopted.Keys);
+        Assert.Equal([4L, 5L], cleaned.ElementWeights.Keys.OrderBy(static id => id));
+        Assert.Equal([4L, 5L], cleaned.DimensionElementIds);
+    }
+
     [Theory]
     [InlineData(-800, 800, 2)]
     [InlineData(-750, 750, 1)]

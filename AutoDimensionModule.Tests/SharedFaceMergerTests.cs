@@ -168,7 +168,7 @@ public sealed class SharedFaceMergerTests
         RunLines result = MergeAtFace(context, 600, [first, second]);
 
         // The parents stand 150 and 400 mm from the wall (inside the 500 mm threshold): only the farther parent's axis (-400) passes.
-        Assert.Equal(-400, Position(Assert.Single(result.Rooms)));
+        Assert.Equal(-400, UnitManager.FootToWholeMm(Assert.Single(result.Rooms).CenterPoint.Y));
     }
 
     // Parents 100 and 150 mm from the wall between them: every parent axis is closer than the 300 mm floor, so stage 12 shifts the axis
@@ -185,7 +185,7 @@ public sealed class SharedFaceMergerTests
 
         RunLines result = MergeAtFace(context, 600, [first, second]);
 
-        Assert.Equal(-300, Position(Assert.Single(result.Rooms)));
+        Assert.Equal(-300, UnitManager.FootToWholeMm(Assert.Single(result.Rooms).CenterPoint.Y));
     }
 
     // The same pair with parents pointing at each other: the reversed direction must not turn the floor axis down.
@@ -209,7 +209,8 @@ public sealed class SharedFaceMergerTests
     [Fact]
     public void AxisMovesBackToFrontFloorFromOpposingLineAhead()
     {
-        DimLineContext scoring = Context(new DimensionReferenceCounter());
+        var behind = new PlanWallAxes.Axis(new XYZ(0, Mm(-700), 0), XYZ.BasisX, Mm(5000), HalfWidth: 0, HostId: 12);
+        DimLineContext scoring = Context(new DimensionReferenceCounter(), [behind]);
         var type = new DimensionType(new ElementId(1), 0.003, 1);
         var context = new DimensionRunContext(new DimensionTextLayoutSession(), new PlanViewRun(0, type, type, 1e-6), scoring, new FaceTable());
         DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
@@ -237,6 +238,71 @@ public sealed class SharedFaceMergerTests
         RunLines result = MergeAtFace(context, 600, [first, second, ahead]);
 
         Assert.DoesNotContain(result.Rooms, line => Position(line) == -50);
+    }
+
+    [Fact]
+    public void MergesWhenFarAuxiliaryFaceIsDroppedAfterAxisShift()
+    {
+        var auxWall = new PlanWallAxes.Axis(new XYZ(0, Mm(-1500), 0), XYZ.BasisX, Mm(3000), HalfWidth: 0, HostId: 'X') { IsAuxiliary = true };
+        DimensionRunContext context = CreateContext([auxWall]);
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
+        context.Faces.Add(new PlanLineDimensioner.PickedFace(new TestReference(new ElementId('X')), [new XYZ(Mm(300), Mm(-1500), 0)], 'X', WitnessHost.Crossing)
+        {
+            StableKey = "X",
+            Weight = BoundaryWeight.Auxiliary,
+        });
+        first = first with
+        {
+            OwnBoundaryElementIds = [new ElementId('A'), new ElementId('X'), new ElementId('B')],
+            ReferenceKeys = ["A", "X", "B"],
+            ReferenceAlongFt = [Mm(0), Mm(300), Mm(600)],
+            ReferenceOwners =
+            [
+                new FaceDuplicates.Owner('A', BoundaryWeight.Brickwork),
+                new FaceDuplicates.Owner('X', BoundaryWeight.Auxiliary),
+                new FaceDuplicates.Owner('B', BoundaryWeight.Brickwork),
+            ],
+            ReferenceFaces = [new FaceKey('A', Mm(0), 0, 0), new FaceKey('X', Mm(300), 0, 0), new FaceKey('B', Mm(600), 0, 0)],
+        };
+        DimLine second = Chain(context, 12, 200, 600, 2000, ["B", "C"]);
+
+        RunLines result = MergeAtFace(context, 600, [first, second]);
+
+        DimLine joined = Assert.Single(result.Rooms);
+        Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
+        Assert.DoesNotContain(joined.BoundaryElementIds, static id => id.Value == 'X');
+    }
+
+    [Fact]
+    public void FinalCollinearMergePreservesFrozenSupportsIncludingAuxiliary()
+    {
+        var auxWall = new PlanWallAxes.Axis(new XYZ(0, Mm(-1500), 0), XYZ.BasisX, Mm(3000), HalfWidth: 0, HostId: 'X') { IsAuxiliary = true };
+        DimensionRunContext context = CreateContext([auxWall]);
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
+        context.Faces.Add(new PlanLineDimensioner.PickedFace(new TestReference(new ElementId('X')), [new XYZ(Mm(300), Mm(-1500), 0)], 'X', WitnessHost.Crossing)
+        {
+            StableKey = "X",
+            Weight = BoundaryWeight.Auxiliary,
+        });
+        first = first with
+        {
+            OwnBoundaryElementIds = [new ElementId('A'), new ElementId('X'), new ElementId('B')],
+            ReferenceKeys = ["A", "X", "B"],
+            ReferenceAlongFt = [Mm(0), Mm(300), Mm(600)],
+            ReferenceOwners =
+            [
+                new FaceDuplicates.Owner('A', BoundaryWeight.Brickwork),
+                new FaceDuplicates.Owner('X', BoundaryWeight.Auxiliary),
+                new FaceDuplicates.Owner('B', BoundaryWeight.Brickwork),
+            ],
+            ReferenceFaces = [new FaceKey('A', Mm(0), 0, 0), new FaceKey('X', Mm(300), 0, 0), new FaceKey('B', Mm(600), 0, 0)],
+        };
+        DimLine second = Chain(context, 12, 200, 600, 2600, ["B", "C"]);
+
+        RunLines result = FinalCollinearMerge.Run(context, RunLines.FromLines([first, second]), []);
+
+        DimLine joined = Assert.Single(result.Rooms);
+        Assert.Equal(["A", "X", "B", "C"], joined.ReferenceKeys);
     }
 
     internal static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)

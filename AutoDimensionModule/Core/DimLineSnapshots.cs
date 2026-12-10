@@ -174,7 +174,7 @@ internal sealed class DimLineSnapshots
     private static string FormatGeometryChanges(DimLine previous, DimLine line)
     {
         var parts = new List<string>();
-        double perpMm = UnitManager.FootToWholeMm(line.PerpOffset - previous.PerpOffset);
+        double perpMm = UnitManager.FootToWholeMm(line.ProjectInto(previous).PerpOffset - previous.PerpOffset);
         if (Math.Abs(perpMm) >= ChangeMinMm)
         {
             parts.Add("Δperp=" + perpMm.ToString("+0;-0") + " mm");

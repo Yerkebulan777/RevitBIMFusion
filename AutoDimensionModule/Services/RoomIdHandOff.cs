@@ -151,8 +151,10 @@ internal static class RoomIdHandOff
                     .SelectMany(id => own[id])];
                 double spanBefore = PlanWallAxes.OppositeSpan(receiverWalls, other.ShiftNormal, other.PerpOffset);
                 double spanAfter = PlanWallAxes.OppositeSpan(receiverWalls.Concat(wallAxes), other.ShiftNormal, other.PerpOffset);
-                if (PlanWallAxes.FindOwnWallBeyondLimit(wallAxes, other.ShiftNormal, other.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null
-                    || PlanWallAxes.WidensSpanBeyondLimit(spanBefore, spanAfter, DimensionThresholds.OwnWallMaxMm))
+                bool handedTooFar = wallAxes.Any(axis => !PlanWallAxes.IsWithinWallAxisLimit(
+                    PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset),
+                    DimensionThresholds.OwnWallMaxMm));
+                if (handedTooFar || PlanWallAxes.WidensSpanBeyondLimit(spanBefore, spanAfter, DimensionThresholds.OwnWallMaxMm))
                 {
                     wallTooFar++;
                 }

@@ -35,7 +35,7 @@ public static class PlanDimensionCoordinator
         DimensionAlgorithmSettings algorithm = DimensionAlgorithmSettings.Load(settingsSnapshotPath ?? DimensionAlgorithmSettings.FilePath);
         if (FindSavedTypes(dimensionTypes, algorithm) is not (DimensionType horizontalType, DimensionType verticalType))
         {
-            return ReportFailure("Выберите типы размеров в меню «Размеры → Настройки».", "No saved linear dimension types selected.");
+            return ReportFailure("Выберите типы размеров в меню «Кладочный → Настройки».", "No saved linear dimension types selected.");
         }
 
         var run = new PlanViewRun(
@@ -221,7 +221,7 @@ public static class PlanDimensionCoordinator
                     {
                         BuildingCenter = hosts.VisibleWallCenter,
                         ShiftObstacles = wallSets.ShiftObstacles,
-                        GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectHostFrames),
+                        GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectDepthFrames),
                         ColumnCenters = RoomHoleTargetCollector.CollectColumnCenters(view, run.CutZ),
                     };
                     var dimensionContext = new DimensionRunContext(session, run, scoring, faceTable);

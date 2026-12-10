@@ -45,7 +45,7 @@ internal static class DimensionReferenceSelection
         LineDecision[] lines = EvaluateLineCandidates(inputs, selectDuplicates, wallAxes, roomCount);
         if (filterEnabled)
         {
-            GiveLoserFacesToWinners(inputs, lines);
+            GiveLoserFacesToWinners(inputs, lines, wallAxes);
         }
 
         var rooms = new List<DimLine>();
@@ -72,7 +72,8 @@ internal static class DimensionReferenceSelection
         LineDecision[] Lines,
         List<(int SourceLine, int FaceIndex)>[] ActiveFaces,
         List<(int SourceLine, int FaceIndex)>[] Transferred,
-        bool[] AdoptedFromDuplicate)
+        bool[] AdoptedFromDuplicate,
+        ILookup<long, PlanWallAxes.Axis>? WallAxes)
     {
         internal Face FaceOf((int SourceLine, int FaceIndex) item) => Inputs[item.SourceLine].Faces[item.FaceIndex];
 
@@ -82,14 +83,16 @@ internal static class DimensionReferenceSelection
 
     // Transfers all non-duplicate faces (including longitudinal walls) and element IDs/votes from removed duplicates to winners.
     // A taken face beyond the winner's span (ends differ by up to 500 mm) would be lost, so the winner is stretched to cover it.
-    private static void GiveLoserFacesToWinners(IReadOnlyList<Input> inputs, LineDecision[] lines)
+    private static void GiveLoserFacesToWinners(
+        IReadOnlyList<Input> inputs, LineDecision[] lines, ILookup<long, PlanWallAxes.Axis>? wallAxes)
     {
         var state = new TransferState(
             inputs,
             lines,
             [.. lines.Select((decision, i) => decision.References.Selected.Faces.Select(index => (i, index)).ToList())],
             [.. Enumerable.Range(0, lines.Length).Select(static _ => new List<(int, int)>())],
-            new bool[lines.Length]);
+            new bool[lines.Length],
+            wallAxes);
 
         // Single-winner removals (SameFaces and Similar) first, so multi-supporter removals see already-adopted faces and IDs.
         for (int loser = 0; loser < lines.Length; loser++)
@@ -163,12 +166,23 @@ internal static class DimensionReferenceSelection
         [
             .. candidates.Where(item =>
             {
+                Face face = state.FaceOf(item);
+                if (face.Host != WitnessHost.Grid && PlanWallAxes.IsFarAuxiliaryHost(state.WallAxes, face.RawId, winningLine))
+                {
+                    return false;
+                }
+
                 double position = state.PositionOf(item, axis);
                 return !heldMm.Any(mm => FaceDuplicateRule.IsGeometric(mm - position));
             }),
         ];
 
-        long[] donorIds = [.. lines[loser].Line.BoundaryRawIds, .. state.ActiveFaces[loser].Select(item => state.FaceOf(item).RawId)];
+        long[] donorIds =
+        [
+            .. lines[loser].Line.BoundaryRawIds
+                .Concat(state.ActiveFaces[loser].Select(item => state.FaceOf(item).RawId))
+                .Where(id => !PlanWallAxes.IsFarAuxiliaryHost(state.WallAxes, id, winningLine)),
+        ];
         DimLine updated = AdoptDuplicateIds(
             winningLine,
             lines[loser].Line,

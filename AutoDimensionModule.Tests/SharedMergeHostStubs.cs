@@ -5,9 +5,9 @@ using AutoDimensionModule.Services.TextLayout;
 
 namespace AutoDimensionModule.Services;
 
-internal sealed class DimensionTextLayoutSession
+internal sealed class DimensionTextLayoutSession(LabelObstacles? obstacles = null)
 {
-    private readonly LabelObstacles _obstacles = new([]);
+    private readonly LabelObstacles _obstacles = obstacles ?? new([]);
     private readonly TextLayoutPreparation<ElementId> _preparation = new(new RoomPointIndex<ElementId>());
 
     internal DimensionTextMetrics Metrics { get; } = new(100);

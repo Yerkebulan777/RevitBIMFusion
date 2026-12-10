@@ -23,9 +23,7 @@ public class PlanWallAxesTests
             Line(),
             5,
             new XYZ(0, 1, 0),
-            [HorizontalWall(10), HorizontalWall(4)],
-            minHalfWidth: null,
-            padEnds: false);
+            [HorizontalWall(10), HorizontalWall(4)]);
 
         Assert.Equal(4.0, hit.GetValueOrDefault().Distance, 6);
     }
@@ -719,6 +717,49 @@ public class PlanWallAxesTests
         {
             Assert.Equal(expectedGapMm, UnitManager.FootToWholeMm(gap));
         }
+    }
+
+    [Fact]
+    public void FindOwnWallBeyondLimitIgnoresPerpendicularWallInOppositeSideSpan()
+    {
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(900), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 1),
+            new(new XYZ(UnitManager.MmToFoot(1000), UnitManager.MmToFoot(-1900), 0), XYZ.BasisY, UnitManager.MmToFoot(1000), 0, 2),
+        ];
+
+        (PlanWallAxes.Axis Wall, double Gap)? found = PlanWallAxes.FindOwnWallBeyondLimit(
+            walls, XYZ.BasisY, 0, DimensionThresholds.OwnWallMaxMm);
+
+        Assert.Null(found);
+    }
+
+    [Fact]
+    public void OppositeSpanIgnoresPerpendicularWalls()
+    {
+        PlanWallAxes.Axis parallelPos = new(new XYZ(0, UnitManager.MmToFoot(900), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 1);
+        PlanWallAxes.Axis perpNeg = new(new XYZ(UnitManager.MmToFoot(1000), UnitManager.MmToFoot(-1900), 0), XYZ.BasisY, UnitManager.MmToFoot(1000), 0, 2);
+        PlanWallAxes.Axis parallelNeg = new(new XYZ(0, UnitManager.MmToFoot(-700), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 3);
+
+        Assert.Equal(0, PlanWallAxes.OppositeSpan([parallelPos, perpNeg], XYZ.BasisY, 0));
+        double bothParallel = PlanWallAxes.OppositeSpan([parallelPos, perpNeg, parallelNeg], XYZ.BasisY, 0);
+        Assert.Equal(1600, UnitManager.FootToWholeMm(bothParallel));
+    }
+
+    [Fact]
+    public void AuxiliaryWallsAreIgnoredByOwnWallLimitAndSpanButFlaggedWhenFar()
+    {
+        PlanWallAxes.Axis auxFar = new(new XYZ(0, UnitManager.MmToFoot(2000), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 1) { IsAuxiliary = true };
+        PlanWallAxes.Axis auxOpposite = new(new XYZ(0, UnitManager.MmToFoot(-900), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 2) { IsAuxiliary = true };
+        PlanWallAxes.Axis mainNear = new(new XYZ(0, UnitManager.MmToFoot(800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 3);
+        PlanWallAxes.Axis mainFar = new(new XYZ(0, UnitManager.MmToFoot(2000), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 4);
+        PlanWallAxes.Axis auxAtLimit = new(new XYZ(0, UnitManager.MmToFoot(1500), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 5) { IsAuxiliary = true };
+
+        Assert.Null(PlanWallAxes.FindOwnWallBeyondLimit([auxFar, auxOpposite, mainNear], XYZ.BasisY, 0, DimensionThresholds.OwnWallMaxMm));
+        Assert.Equal(0, PlanWallAxes.OppositeSpan([auxOpposite, mainNear], XYZ.BasisY, 0));
+        Assert.True(PlanWallAxes.IsFarAuxiliaryHost([auxFar], XYZ.BasisY, 0, DimensionThresholds.OwnWallMaxMm));
+        Assert.False(PlanWallAxes.IsFarAuxiliaryHost([auxAtLimit], XYZ.BasisY, 0, DimensionThresholds.OwnWallMaxMm));
+        Assert.False(PlanWallAxes.IsFarAuxiliaryHost([mainFar], XYZ.BasisY, 0, DimensionThresholds.OwnWallMaxMm));
     }
 
     private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>

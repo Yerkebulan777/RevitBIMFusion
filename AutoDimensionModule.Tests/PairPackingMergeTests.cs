@@ -91,7 +91,7 @@ public class PairPackingMergeTests
     [InlineData(false, -1, 2000, 1000, 1618, "1")]
     [InlineData(true, 1, 2000, 1000, 1618, "1")]
     [InlineData(true, -1, 2000, 1000, 1618, "1")]
-    [InlineData(false, 1, 4000, 1000, 1618, "1")]
+    [InlineData(false, 1, 4000, 1000, 1618, "-1")] // The 2000 mm parents share an axis whose inherited normal faces the nearer wall.
     [InlineData(false, 1, 2000, 1618, 1000, "1")]
     [InlineData(false, 1, 2000, 1000, 1000, "0")]
     [InlineData(false, 1, 2000, 1000, 0, "0")]

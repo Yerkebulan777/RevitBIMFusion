@@ -6,7 +6,7 @@ using GeometryUtils;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Gap obstacles that also carry the visible wall and column outlines (the footprints the dimension text collides with).
+/// Gap obstacles that also carry the visible wall and column outlines and wall centreline segments across openings.
 /// Crowding takes its depth-rectangle obstacles from <see cref="Outlines"/> when the list it receives is one of these; plain lists keep the wall-axis obstacles.
 /// </summary>
 internal sealed class OutlineObstacleSet(IReadOnlyList<PlanWallAxes.Axis> axes, Func<XYZ, IReadOnlyList<(long HostId, LabelQuad Frame)>> collect) : IReadOnlyList<PlanWallAxes.Axis>
@@ -17,7 +17,7 @@ internal sealed class OutlineObstacleSet(IReadOnlyList<PlanWallAxes.Axis> axes, 
 
     public PlanWallAxes.Axis this[int index] => axes[index];
 
-    /// <summary>Footprints of the walls and columns a dimension along <paramref name="direction"/> collides with, cached per plan axis.</summary>
+    /// <summary>Depth obstacles for a dimension along <paramref name="direction"/>, cached per plan axis.</summary>
     internal IReadOnlyList<(long HostId, LabelQuad Frame)> Outlines(XYZ direction)
     {
         XYZ axis = VectorHelper.CanonicalPlanAxis(direction);

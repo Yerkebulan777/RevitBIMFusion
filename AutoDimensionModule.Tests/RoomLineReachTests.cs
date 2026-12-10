@@ -68,14 +68,74 @@ public class RoomLineReachTests
     }
 
     [Fact]
-    public void WallAtMinWidthIsATarget()
+    public void WallAtMinWidthIsSkippedForFartherThickerWall()
     {
-        RoomLineReach.ReachTargets targets = new([], [ThickWall(12, halfWidth: MinHalf)]);
+        RoomLineReach.ReachTargets targets = new([], [ThickWall(11, MinHalf, hostId: 7), ThickWall(12, hostId: 8)]);
 
         RoomLineReach.Reach reach = MaxEndReach(targets);
 
         Assert.Equal(2.0, reach.Distance, 6);
         Assert.Equal(RoomLineReach.ReachTarget.Wall, reach.Target);
+        Assert.Equal(8, reach.HostId);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void AuxiliaryWallStopsAtNearFaceAndPreventsOppositeGridReach(bool atMinEnd, bool hasCrossingGrid)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [Room(1)]) { Weight = BoundaryWeight.RoomHole };
+        var grids = new List<PlanWallAxes.Axis> { VerticalAxis(atMinEnd ? 11 : -1, hostId: 41) };
+        if (hasCrossingGrid)
+        {
+            grids.Add(VerticalAxis(5, hostId: 42));
+        }
+        RoomLineReach.ReachTargets targets = new(
+            grids,
+            [ThickWall(atMinEnd ? -2 : 12, halfWidth: 0.4, hostId: 7) with { IsAuxiliary = true }]);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, Limits(12, 5));
+
+        double margin = UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm);
+        Assert.Equal(atMinEnd ? -(1.6 + margin) : 0, moved.AlongMin, 6);
+        Assert.Equal(atMinEnd ? 10 : 11.6 + margin, moved.AlongMax, 6);
+        Assert.Contains(7L, hosts);
+        Assert.DoesNotContain(41L, hosts);
+        Assert.Equal(hasCrossingGrid, hosts.Contains(42L));
+    }
+
+    [Fact]
+    public void AuxiliaryWallDoesNotPreventOppositeWallReach()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [Room(1)]) { Weight = BoundaryWeight.Brickwork };
+        RoomLineReach.ReachTargets targets = new(
+            [VerticalAxis(11, hostId: 41)],
+            [ThickWall(-2, halfWidth: 0.4, hostId: 7) with { IsAuxiliary = true }, ThickWall(-3, hostId: 8), ThickWall(13, hostId: 9)]);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, Limits(12, 5));
+
+        double margin = UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm);
+        Assert.Equal(-(1.6 + margin), moved.AlongMin, 6);
+        Assert.Equal(13.5, moved.AlongMax, 6);
+        Assert.Contains(7L, hosts);
+        Assert.Contains(9L, hosts);
+        Assert.DoesNotContain(8L, hosts);
+    }
+
+    [Fact]
+    public void AuxiliaryWallStopsAtZeroWhenEndAlreadyInsideNearFace()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [Room(1)]) { Weight = BoundaryWeight.RoomHole };
+        RoomLineReach.ReachTargets targets = new(
+            [],
+            [ThickWall(10.1, halfWidth: 0.4, hostId: 7) with { IsAuxiliary = true }]);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, Limits(12, 5));
+
+        Assert.Equal(10.0, moved.AlongMax, 6);
+        Assert.Equal([7L], hosts);
     }
 
     [Fact]
@@ -695,12 +755,26 @@ public class RoomLineReachTests
         Assert.Equal([7L], hosts);
     }
 
+    [Fact]
+    public void AppendEndHostsIgnoresWallAtExactMinWidth()
+    {
+        double half = UnitManager.MmToFoot(75);
+        PlanWallAxes.Axis exactMin = VerticalAxis(x: 10, halfWidth: MinHalf, hostId: 7);
+        PlanWallAxes.Axis justAbove = VerticalAxis(x: 10, halfWidth: MinHalf + 0.01, hostId: 8);
+        var hosts = new List<long>();
+        XYZ end = new(10, 0, 0);
+        RoomLineReach.AppendEndHosts(end, end, half, new([], [exactMin, justAbove]), MinHalf, hosts);
+
+        Assert.Equal([8L], hosts);
+    }
+
     [Theory]
     [InlineData(29.9, false)]
-    [InlineData(30.0, true)]
+    [InlineData(30.0, false)]
+    [InlineData(30.1, true)]
     [InlineData(40.0, true)]
     [InlineData(50.0, true)]
-    public void ResolveCollectsCrossingWallsFromThirtyMillimetres(double widthMm, bool expected)
+    public void ResolveCollectsCrossingWallsAboveThirtyMillimetres(double widthMm, bool expected)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         PlanWallAxes.Axis wall = VerticalAxis(5, UnitManager.MmToFoot(widthMm) / 2, hostId: 9);
@@ -718,7 +792,8 @@ public class RoomLineReachTests
     [Theory]
     [InlineData(20.0)]
     [InlineData(29.9)]
-    public void SubMinWidthWallAheadStillDoesNotExtendEnds(double widthMm)
+    [InlineData(30.0)]
+    public void WallAtOrBelowMinWidthDoesNotExtendEnds(double widthMm)
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         PlanWallAxes.Axis wall = VerticalAxis(12, UnitManager.MmToFoot(widthMm) / 2, hostId: 9);
@@ -731,10 +806,10 @@ public class RoomLineReachTests
     }
 
     [Fact]
-    public void MinWidthWallAheadExtendsEnd()
+    public void WallJustAboveMinWidthExtendsEnd()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
-        PlanWallAxes.Axis wall = VerticalAxis(12, UnitManager.MmToFoot(30.0) / 2, hostId: 9);
+        PlanWallAxes.Axis wall = VerticalAxis(12, UnitManager.MmToFoot(30.1) / 2, hostId: 9);
 
         (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
             line, new([], [wall]), RoomLineReach.Limits.FromThresholds());
@@ -753,16 +828,16 @@ public class RoomLineReachTests
     }
 
     [Fact]
-    public void CrossingTakesWallAtMinWidthAndAtFarEnd()
+    public void CrossingSkipsWallAtMinWidthAndTakesThickerWallAtFarEnd()
     {
         var hosts = new List<long>();
         RoomLineReach.AppendCrossingWallHosts(
             Line(),
-            [VerticalAxis(10, halfWidth: MinHalf, hostId: 9)],
+            [VerticalAxis(10, halfWidth: MinHalf, hostId: 9), VerticalAxis(10, halfWidth: MinHalf + 0.01, hostId: 10)],
             MinHalf,
             hosts);
 
-        Assert.Equal([9L], hosts);
+        Assert.Equal([10L], hosts);
     }
 
     [Fact]

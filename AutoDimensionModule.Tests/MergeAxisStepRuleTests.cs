@@ -151,6 +151,7 @@ public sealed class MergeAxisStepRuleTests
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         PlanWallAxes.Axis frontWall = new(new XYZ(Mm(-100), Mm(wallDistanceMm), 0), XYZ.BasisX, Mm(20000), 0, 100);
+        PlanWallAxes.Axis behind = new(new XYZ(Mm(-100), Mm(-500), 0), XYZ.BasisX, Mm(20000), 0, 101);
         DimLine[] lines =
         [
             Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] },
@@ -164,7 +165,7 @@ public sealed class MergeAxisStepRuleTests
             DimensionThresholds.PairOwnWallPenaltyGapMm = 301;
             int ownWallY = expectedShiftMm > 0 ? 300 + expectedShiftMm : 400;
             PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(ownWallY), 0), XYZ.BasisX, Mm(4000), 0, 1);
-            var context = Context(new DimensionReferenceCounter(), [frontWall], [ownWall]);
+            var context = Context(new DimensionReferenceCounter(), [frontWall, behind], [ownWall]);
 
             DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms(lines, context));
 
@@ -202,7 +203,8 @@ public sealed class MergeAxisStepRuleTests
                 OwnBoundaryElementIds = [new ElementId(3)],
                 ReferenceFaces = [new FaceKey(3, 0, 0, 0)],
             };
-            var context = Context(new DimensionReferenceCounter(), [], [ownWall, thirdOwnWall]);
+            PlanWallAxes.Axis behind = new(new XYZ(0, Mm(-900), 0), XYZ.BasisX, Mm(4000), 0, 100);
+            var context = Context(new DimensionReferenceCounter(), [behind], [ownWall, thirdOwnWall]);
 
             List<DimLine> result = RoomLineMerger.MergeAcrossRooms([first, second, aheadLine], context);
 
@@ -246,11 +248,10 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Fact]
-    public void SameShiftNormalIsPreservedEvenWhenOppositeSideHasMoreWallDistance()
+    public void MatchingNormalsAreRetainedWhenTheMergeStaysWithin300Mm()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         // Both parents have +Y normal. Wall in +Y is at 3000 mm, wall in -Y is at 8000 mm.
-        // Because normals do NOT differ, +Y must be preserved.
         PlanWallAxes.Axis[] walls =
         [
             new(new XYZ(0, Mm(-8000), 0), XYZ.BasisX, Mm(4000), 0, 100),
@@ -305,6 +306,7 @@ public sealed class MergeAxisStepRuleTests
                 .. Enumerable.Range(0, 5).Select(i => new DimLineMeasurement.Face([new XYZ(Mm(i * 150), 0, 0)], 100 + i, WitnessHost.Crossing)),
             ];
             PlanWallAxes.Axis frontWall = new(new XYZ(0, Mm(950), 0), XYZ.BasisX, Mm(5000), 0, 100);
+            PlanWallAxes.Axis behind = new(new XYZ(0, Mm(-550), 0), XYZ.BasisX, Mm(5000), 0, 101);
             PlanWallAxes.Axis ownWallAt320 = new(new XYZ(0, Mm(320), 0), XYZ.BasisX, Mm(5000), 0, 1);
             // Different weights keep the pair Shift factor neutral; Brickwork on line 1 keeps it bestParent.
             DimLine bestParent = Line(1, 0, length: 900) with
@@ -327,13 +329,12 @@ public sealed class MergeAxisStepRuleTests
                 Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 40 ? denseFaces : [],
             };
 
-            DimLine midWins = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], Context(references, [frontWall], [ownWallAt320])));
+            DimLine midWins = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], Context(references, [frontWall, behind], [ownWallAt320])));
             Assert.Equal(20, Position(midWins));
 
-            // Case B: OwnWall at y=0 gives both axes +1, and the front wall crowds the midpoint (y=20) a little more,
-            // so parent (y=0) has the higher Total -> parent 0 wins.
-            PlanWallAxes.Axis ownWallAt0 = new(XYZ.Zero, XYZ.BasisX, Mm(5000), 0, 1);
-            DimLine parentWins = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], Context(references, [frontWall], [ownWallAt0])));
+            // Case B: the own wall behind the pair gives the parent the higher score (300 mm vs 320 mm at the midpoint).
+            PlanWallAxes.Axis ownWallBehind = new(new XYZ(0, Mm(-300), 0), XYZ.BasisX, Mm(5000), 0, 1);
+            DimLine parentWins = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], Context(references, [frontWall, behind], [ownWallBehind])));
             Assert.Equal(0, Position(parentWins));
         }
         finally
@@ -401,8 +402,8 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Theory]
-    [InlineData(2000, -5000, -1, -500)]
-    [InlineData(5000, -2000, 1, 600)]
+    [InlineData(2000, -5000, -1, -400)]
+    [InlineData(5000, -2000, 1, 500)]
     public void DifferingShiftNormalsAndGapStepFollowTheLargerFrontGap(int upWallMm, int downWallMm, int expectedNormalY, int expectedWorldYMm)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
@@ -434,14 +435,15 @@ public sealed class MergeAxisStepRuleTests
             DimensionThresholds.PairOwnWallPenaltyGapMm = 301;
             // Merged span is 0..2700 mm (probes at 450, 1350, 2250).
             // Back parallel wall at y=4000 + short column obstacle at y=1000 over 1200..1500 (hits 1 probe) -> Gap = (4000 + 1000 + 4000)/3 = 3000 mm -> step 300.
-            PlanWallAxes.Axis backWall = new(new XYZ(0, Mm(4000), 0), XYZ.BasisX, Mm(4000), 0, 100);
+            PlanWallAxes.Axis frontWall = new(new XYZ(0, Mm(4000), 0), XYZ.BasisX, Mm(4000), 0, 100);
+            PlanWallAxes.Axis behind = new(new XYZ(0, Mm(-900), 0), XYZ.BasisX, Mm(4000), 0, 102);
             PlanWallAxes.Axis columnEdge = new(new XYZ(Mm(1200), Mm(1000), 0), XYZ.BasisX, Mm(300), 0, 101);
             PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(600), 0), XYZ.BasisX, Mm(4000), 0, 1);
             DimLine first = Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
             DimLine second = Line(2, 0, length: 900) with { AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
-            var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [ownWall], [backWall], new TraceIds())
+            var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [ownWall], [frontWall, behind], new TraceIds())
             {
-                GapObstacles = [backWall, columnEdge],
+                GapObstacles = [frontWall, behind, columnEdge],
             };
 
             DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));

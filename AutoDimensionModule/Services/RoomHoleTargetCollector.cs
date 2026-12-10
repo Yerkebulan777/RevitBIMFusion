@@ -57,7 +57,6 @@ internal static class RoomHoleTargetCollector
         {
             if (element is not Wall wall
                 || wall.Location is not LocationCurve { Curve: Line location }
-                || !view.IsElementVisibleInView(wall)
                 || BoundaryWeightResolver.IsThinWall(wall)
                 || merge.AxisFor(wall.Id, location) is not Line axis)
             {
@@ -65,7 +64,8 @@ internal static class RoomHoleTargetCollector
             }
 
             double halfWidth = BoundaryWeightResolver.IsCurtain(wall) ? 0 : wall.Width / 2.0;
-            if (TryCreate(axis, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target))
+            bool isAuxiliary = BoundaryWeightResolver.IsAuxiliaryWall(wall);
+            if (TryCreate(axis, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target, isAuxiliary))
             {
                 walls.Add(target);
             }
@@ -93,7 +93,6 @@ internal static class RoomHoleTargetCollector
                 || wall.WallType?.Kind != WallKind.Basic
                 || BoundaryWeightResolver.IsThinWall(wall)
                 || wall.Width > maxWidth
-                || !view.IsElementVisibleInView(wall)
                 || wall.get_BoundingBox(view) is not BoundingBoxXYZ box
                 || cutZ < box.Min.Z
                 || cutZ > box.Max.Z)
@@ -186,6 +185,7 @@ internal static class RoomHoleTargetCollector
                 continue;
             }
             double halfWidth = includeAxis ? wall.Width / 2.0 : 0;
+            bool isAuxiliary = includeAxis && BoundaryWeightResolver.IsAuxiliaryWall(wall);
 
             foreach ((XYZ start, XYZ end) in CurveHelper.TessellateSegments(curve, minSegmentLength: 0))
             {
@@ -196,7 +196,7 @@ internal static class RoomHoleTargetCollector
 
                 using var segment = Line.CreateBound(new XYZ(start.X, start.Y, cutZ), new XYZ(end.X, end.Y, cutZ));
                 if (includeAxis && TryCreate(
-                    segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target))
+                    segment, halfWidth, cutZ, ElementIdHelper.GetRaw(wall.Id), out PlanWallAxes.Axis target, isAuxiliary))
                 {
                     axes.Add(target);
                 }
@@ -211,7 +211,7 @@ internal static class RoomHoleTargetCollector
         return axes;
     }
 
-    internal static bool TryCreate(Line axis, double halfWidth, double cutZ, long hostId, out PlanWallAxes.Axis target)
+    internal static bool TryCreate(Line axis, double halfWidth, double cutZ, long hostId, out PlanWallAxes.Axis target, bool isAuxiliary = false)
     {
         XYZ start = axis.GetEndPoint(0);
         XYZ end = axis.GetEndPoint(1);
@@ -223,7 +223,10 @@ internal static class RoomHoleTargetCollector
         }
 
         target = new PlanWallAxes.Axis(
-            new XYZ(start.X, start.Y, cutZ), planarDelta.Normalize(), planarDelta.GetLength(), halfWidth, hostId);
+            new XYZ(start.X, start.Y, cutZ), planarDelta.Normalize(), planarDelta.GetLength(), halfWidth, hostId)
+        {
+            IsAuxiliary = isAuxiliary,
+        };
         return true;
     }
 }

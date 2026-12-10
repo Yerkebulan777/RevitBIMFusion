@@ -223,6 +223,21 @@ internal sealed record DimLine(
     internal DimLine WithoutParallelWalls(ILookup<long, PlanWallAxes.Axis> own)
         => PerpendicularOnly ? WithPerpendicularWallsOnly(raw => GetParallelAxisDirections(own[raw])) : this;
 
+    internal DimLine WithoutFarAuxiliaryWalls(ILookup<long, PlanWallAxes.Axis> own)
+    {
+        bool Keep(long raw) => !PlanWallAxes.IsFarAuxiliaryHost(own, raw, this);
+        DimLine kept = KeepBoundaryIds(Keep);
+        if (kept.DimensionElementIds.Count == 0)
+        {
+            return kept;
+        }
+
+        long[] keptDimIds = [.. kept.DimensionElementIds.Where(Keep)];
+        return keptDimIds.Length == kept.DimensionElementIds.Count
+            ? kept
+            : kept with { DimensionElementIds = keptDimIds };
+    }
+
     private bool IsPerpendicularOrAxisless(XYZ[] axes)
         => axes.Length == 0 || axes.Any(axis => SegmentMergePredicate.ArePerpendicular(Direction, axis));
 

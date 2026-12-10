@@ -11,6 +11,7 @@ internal static class DimLineCrowding
 {
     private const double MinDistanceMm = 250;
     private const double MaxDistanceMm = 1500;
+    private const double SufficientTextGapMm = 1500;
 
     // Area scale of the two-rectangle intersection: at or below the first area the score is −1, at or above the second +1.
     private const double MinSquareAreaM2 = 0.5;
@@ -30,13 +31,15 @@ internal static class DimLineCrowding
     // Text grows toward the shift normal, so only that side crowds it.
     // MeanOwnAxisFt is the mean own parallel wall axis the depth rectangles grow from; null when the line has none, and then the square is skipped.
     // SquareObstacles are framed and sorted against that axis once here and reused by every Measure pass: walls never change between them.
+    internal readonly record struct OutlinePolygon((double X, double Y)[] Corners, bool IsAxis);
+
     internal readonly record struct PreparedLine(
         DimLine Line,
         LabelPoint[] Probes,
         double[]?[] WallFactors,
         double? MeanOwnAxisFt,
         SquareObstacle[] SquareObstacles,
-        (double X, double Y)[][] Outlines);
+        OutlinePolygon[] Outlines);
 
     // A square obstacle in the line frame: a segment with the element half-width and its projections, prepared once.
     // LeftExtent (XMin − HalfWidth) doubles as the sort key: ordered by it, the fitting scan stops once the window is behind every rest.
@@ -93,7 +96,7 @@ internal static class DimLineCrowding
 
     // Visible wall and column outlines in the line frame (x along the line, y depth from the own axis toward the shift); empty without outlines.
     // The line's own hosts are skipped: the wall the dimension measures never bounds its own free depth.
-    private static (double X, double Y)[][] BuildOutlineObstacles(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
+    private static OutlinePolygon[] BuildOutlineObstacles(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
     {
         if (walls is not OutlineObstacleSet set)
         {
@@ -102,7 +105,7 @@ internal static class DimLineCrowding
 
         HashSet<long> own = line.BoundaryRawIds;
         double maxDepth = UnitManager.MmToFoot(MaxDepthMm);
-        var polygons = new List<(double X, double Y)[]>();
+        var polygons = new List<OutlinePolygon>();
         foreach ((long hostId, LabelQuad quad) in set.Outlines(line.Direction))
         {
             if (own.Contains(hostId))
@@ -126,12 +129,38 @@ internal static class DimLineCrowding
 
             if (maxX > line.AlongMin && minX < line.AlongMax && maxY >= 0 && minY < maxDepth)
             {
-                polygons.Add(corners);
+                polygons.Add(new(corners, quad.HalfHeight <= PlanWallAxes.ParallelEpsilon));
             }
         }
 
         return [.. polygons];
     }
+
+    internal static DimLine OrientForText(
+        DimLine line, IReadOnlyList<DimLine> neighbours, IReadOnlyList<PlanWallAxes.Axis> obstacles, bool stopAtSufficientGap)
+    {
+        double forwardGap = PlanWallAxes.MeasureTextGapMm(line.Span, obstacles);
+        if (stopAtSufficientGap && forwardGap >= SufficientTextGapMm - 1e-9)
+        {
+            return line;
+        }
+
+        DimLine reverse = ReverseNormal(line);
+        double forwardSpace = MeasureTextSide(line, neighbours, obstacles, forwardGap);
+        double reverseSpace = MeasureTextSide(reverse, neighbours, obstacles);
+        return reverseSpace - forwardSpace > 1e-9 ? reverse : line;
+    }
+
+    internal static DimLine ReverseNormal(DimLine line) => line with
+    {
+        ShiftNormal = line.ShiftNormal.Negate(),
+        PerpOffset = -line.PerpOffset,
+        WallAxes = line.WallAxes?.Select(static axis => -axis).ToArray(),
+    };
+
+    internal static double MeasureTextSide(
+        DimLine line, IReadOnlyList<DimLine> neighbours, IReadOnlyList<PlanWallAxes.Axis> obstacles, double? gap = null)
+        => ((gap ?? PlanWallAxes.MeasureTextGapMm(line.Span, obstacles)) + MeasureRectangleDepthMm(line, neighbours, obstacles)) / 2;
 
     /// <summary>
     /// The two-rectangle intersection area expressed as a length: area divided by the 1 m central strip, capped at MaxDepthMm.
@@ -145,7 +174,7 @@ internal static class DimLineCrowding
         for (int i = 0; i < lines.Count; i++)
         {
             DimLine other = lines[i];
-            if (other.TraceId != line.TraceId && IsObstacle(line, other))
+            if (!ReferenceEquals(other, line) && (line.TraceId <= 0 || other.TraceId != line.TraceId) && IsObstacle(line, other))
             {
                 candidates.Add((PointAt(other, other.AlongMin), PointAt(other, other.AlongMax)));
             }
@@ -354,10 +383,10 @@ internal static class DimLineCrowding
     }
 
     // Depth of the free rectangle over [low, high]: the nearest obstacle outline (segment dilated by its half-width) in front of the own axis, capped by maxDepth.
-    private static double MeasureDepth(List<SquareObstacle> obstacles, (double X, double Y)[][] outlines, double low, double high, double maxDepth)
+    private static double MeasureDepth(List<SquareObstacle> obstacles, OutlinePolygon[] outlines, double low, double high, double maxDepth)
     {
         double depth = maxDepth;
-        foreach ((double X, double Y)[] polygon in outlines)
+        foreach (OutlinePolygon polygon in outlines)
         {
             depth = Math.Min(depth, PolygonDepth(polygon, low, high));
         }
@@ -400,9 +429,9 @@ internal static class DimLineCrowding
     }
 
     // Depth of a convex outline over the strip [low, high]: its lowest point inside the strip; behind the own axis or barely touching the strip it does not bound the depth.
-    private static double PolygonDepth((double X, double Y)[] polygon, double low, double high)
+    private static double PolygonDepth(OutlinePolygon polygon, double low, double high)
     {
-        List<(double X, double Y)> clipped = ClipX(ClipX([.. polygon], low, keepGreater: true), high, keepGreater: false);
+        List<(double X, double Y)> clipped = ClipX(ClipX([.. polygon.Corners], low, keepGreater: true), high, keepGreater: false);
         if (clipped.Count == 0)
         {
             return double.PositiveInfinity;
@@ -417,7 +446,10 @@ internal static class DimLineCrowding
             maxY = Math.Max(maxY, y);
         }
 
-        if (maxX - minX < UnitManager.MmToFoot(PlanWallAxes.OutlineOverlapMinMm) || maxY < 0)
+        // A zero-width wall axis can cross the rectangle even when it has no along projection.
+        bool openingAxisInside = polygon.IsAxis
+            && minX > low + PlanWallAxes.ParallelEpsilon && maxX < high - PlanWallAxes.ParallelEpsilon;
+        if ((!openingAxisInside && maxX - minX < UnitManager.MmToFoot(PlanWallAxes.OutlineOverlapMinMm)) || maxY < 0)
         {
             return double.PositiveInfinity;
         }

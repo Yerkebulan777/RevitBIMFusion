@@ -23,7 +23,7 @@ public sealed class MergeAxisWallTests
     [InlineData(1000, 2000, 500, -1)]
     [InlineData(1000, 0, 500, -1)]
     [InlineData(1000, 500, 500, 1)]
-    public void BothNormalsAreScoredAtEveryPosition(int front, int back, int target, int expectedSign)
+    public void OpposingNormalsOnShortParentAxesUseFreeSpace(int front, int back, int target, int expectedSign)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         List<PlanWallAxes.Axis> walls = [];
@@ -36,8 +36,8 @@ public sealed class MergeAxisWallTests
             walls.Add(Wall(target - back, 101));
         }
 
-        DimLine first = Line(1, target, length: 9000);
-        DimLine second = Line(2, -target, -1, length: 9000) with { AlongMin = Mm(9000), AlongMax = Mm(18000) };
+        DimLine first = Line(1, target, length: 1000);
+        DimLine second = Line(2, -target, -1, length: 1000) with { AlongMin = Mm(1000), AlongMax = Mm(2000) };
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds()) { BuildingCenter = new XYZ(0, Mm(10000), 0) }));
         Assert.Equal(expectedSign, merged.ShiftNormal.Y, 9);
     }
@@ -242,6 +242,130 @@ public sealed class MergeAxisWallTests
         if (expectedCount == 1)
         {
             Assert.Equal(0, UnitManager.FootToWholeMm(result[0].PerpOffset * result[0].ShiftNormal.Y));
+        }
+    }
+
+    [Fact]
+    public void ParentAxisUsesItsOwnNormalWhenMidpointIsRejected()
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
+        DimLine first = Line(1, 0);
+        DimLine second = Line(2, -1000, -1) with { AlongMin = Mm(1000), AlongMax = Mm(2000) };
+        DimLineContext context = Context(new DimensionReferenceCounter(), [Wall(-3000, 10), Wall(3500, 11)], [Wall(-1500, 1)]);
+        MergeFrame frame = MergeFrame.Create(first, second);
+        Assert.True(RoomMergePair.ChoosePlanMergeAxis(frame, frame.CreateSpanAtOffset(frame.MidPerpOffset), context.GapObstacles, []).ShiftNormal.Y < 0);
+
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
+
+        Assert.Equal(0, UnitManager.FootToWholeMm(merged.CenterPoint.Y));
+        Assert.Equal(1, merged.ShiftNormal.Y);
+    }
+
+    [Theory]
+    [InlineData(100, 1000, 1)]
+    [InlineData(150, 1649, -1)]
+    [InlineData(150, 1650, 1)]
+    [InlineData(150, 1651, 1)]
+    public void MatchingParentNormalsCheckForwardGapAfterAnyAxisShift(int offsetMm, int wallMm, int expectedNormalY)
+    {
+        DimLine first = Line(1, 0);
+        DimLine second = Line(2, 100);
+        DimLineContext context = Context(new DimensionReferenceCounter(), [Wall(-4500, 10), Wall(wallMm, 11)]);
+        MergeFrame pair = MergeFrame.Create(first, second);
+
+        var (axis, _, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, Mm(offsetMm), context, [], checkColumns: true);
+
+        Assert.Null(rejection);
+        Assert.Equal(expectedNormalY, axis.ShiftNormal.Y);
+        Assert.Equal(offsetMm, UnitManager.FootToWholeMm(RoomLineCornerJoin.GetPointAt(axis, axis.AlongMin).Y));
+    }
+
+    [Theory]
+    [InlineData(1499, -1)]
+    [InlineData(1500, 1)]
+    [InlineData(1501, 1)]
+    public void ExistingAxisFrom1500MmKeepsItsNormalOverTheFreerSide(int lengthMm, int expectedNormalY)
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0, length: lengthMm), Line(2, -100, -1));
+        DimLineContext context = Context(new DimensionReferenceCounter(), [Wall(-4500, 10), Wall(1000, 11)]);
+
+        Assert.Equal(expectedNormalY, RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(0), context.GapObstacles, []).ShiftNormal.Y);
+    }
+
+    [Theory]
+    [InlineData(1499, -1)]
+    [InlineData(1500, 1)]
+    public void LongAxisNormalTakesPriorityEvenAfterMovingMoreThan300Mm(int lengthMm, int expectedNormalY)
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0, length: lengthMm), Line(2, -350));
+        DimLineContext context = Context(new DimensionReferenceCounter(), [Wall(-4500, 10), Wall(1000, 11)]);
+
+        var (axis, _, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, 0, context, [], checkColumns: true, startOffset: Mm(-350));
+
+        Assert.Null(rejection);
+        Assert.Equal(expectedNormalY, axis.ShiftNormal.Y);
+    }
+
+    [Fact]
+    public void ColumnClearanceRejectsTheAxisWithoutChangingTheTextNormal()
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 100), Line(2, -200, -1));
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], [Wall(-4500, 10), Wall(1000, 11)], new TraceIds())
+        {
+            ColumnCenters = [new ColumnCenter(100, new XYZ(Mm(500), Mm(-350), 0))],
+        };
+        Assert.Equal(-1, RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(0), context.GapObstacles, []).ShiftNormal.Y);
+
+        var (axis, offset, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, 0, context, [], checkColumns: true);
+
+        Assert.StartsWith("near-column 100", rejection);
+        Assert.Equal(0, offset);
+        Assert.Equal(-1, axis.ShiftNormal.Y);
+    }
+
+    [Fact]
+    public void SubMillimetreGapDifferenceBeyondRectangleDepthStillDecidesTheSide()
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 0, -1));
+        DimLineContext context = Context(new DimensionReferenceCounter(), [Wall(-6000.4, 10), Wall(6000, 11)]);
+
+        Assert.Equal(-1, RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(0), context.GapObstacles, []).ShiftNormal.Y);
+    }
+
+    [Fact]
+    public void NeighbourCrowdingDecidesTheSideWhenWallGapsAreEqual()
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 0, -1));
+        DimLineContext context = Context(new DimensionReferenceCounter());
+
+        Assert.Equal(-1, RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(0), context.GapObstacles, [Line(3, 600)]).ShiftNormal.Y);
+    }
+
+    [Theory]
+    [InlineData(100, -1)]
+    [InlineData(50, 1)]
+    public void EqualSpacePrefersTheNearestParentAndThenTheLongest(double offsetMm, int expectedNormal)
+    {
+        DimLine longer = Line(1, 0, length: 4000);
+        DimLine shorter = Line(2, -100, -1);
+        MergeFrame pair = MergeFrame.Create(longer, shorter);
+        DimLineContext context = Context(new DimensionReferenceCounter());
+
+        Assert.Equal(expectedNormal, RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(Mm(offsetMm)), context.GapObstacles, []).ShiftNormal.Y);
+    }
+
+    [Fact]
+    public void OpposingParentNormalsWithEqualSpaceAreIndependentOfParentOrder()
+    {
+        DimLine first = Line(1, 0, -1);
+        DimLine second = Line(2, 0);
+        DimLineContext context = Context(new DimensionReferenceCounter());
+
+        foreach (MergeFrame pair in new[] { MergeFrame.Create(first, second), MergeFrame.Create(second, first) })
+        {
+            var (axis, _, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, 0, context, [], checkColumns: true);
+            Assert.Null(rejection);
+            Assert.Equal(1, axis.ShiftNormal.Y);
         }
     }
 
@@ -473,7 +597,7 @@ public sealed class MergeAxisWallTests
         using var scope = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 120);
         List<DimLine> result = RoomLineMerger.MergeAcrossRooms(
             [Line(1, 0), Line(2, 100), Line(9, -250, -1, 2000)],
-            Context(new DimensionReferenceCounter()));
+            Context(new DimensionReferenceCounter(), [Wall(-700, 100)]));
 
         Assert.Equal(2, result.Count);
         Assert.Contains(result, line => line.TraceId != 9 && Position(line) == -50);

@@ -36,4 +36,29 @@ internal static class LabelWallSection
 
         return kept;
     }
+
+    // The solid spans are ordered and clipped to the wall. Their complement lies on the LocationCurve.
+    internal static LabelQuad[] OpeningAxes(
+        double wallStart, double wallEnd, IReadOnlyList<(double A, double B)> solidSpans, LabelPoint axis, double across)
+    {
+        List<LabelQuad>? openings = null;
+        LabelPoint origin = axis.Perp * across;
+        double start = wallStart;
+        for (int i = 0; i <= solidSpans.Count; i++)
+        {
+            double end = i < solidSpans.Count ? solidSpans[i].A : wallEnd;
+            if (end > start)
+            {
+                LabelPoint center = origin + (axis * ((start + end) / 2));
+                (openings ??= []).Add(new LabelQuad(center, axis, (end - start) / 2, 0));
+            }
+
+            if (i < solidSpans.Count)
+            {
+                start = solidSpans[i].B;
+            }
+        }
+
+        return openings is null ? [] : [.. openings];
+    }
 }

@@ -190,9 +190,7 @@ public sealed class LabelFiveCategoryLayoutTests
     [Fact]
     public void FineNeighborShiftsCover25To300MmAndDetectBlockedFitChain()
     {
-        Assert.Equal(
-            new (double, double)[] { (25, 250), (50, 500), (100, 1000), (150, 1500), (200, 2000), (250, 2500), (300, 3000) },
-            PlanEvaluation.FineNeighborShifts);
+        Assert.Equal([25d, 50d, 100d, 150d, 200d, 250d, 300d], PlanEvaluation.FineNeighborShifts);
 
         // Victim FitMedium (ChainId 20) default slot and along-segment slots are blocked by blocker chain (ChainId 10)
         // placed text, bumping the victim off Row 0 and recording ChainId 10 in BlockingLineChains.
