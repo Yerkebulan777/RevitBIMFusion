@@ -93,12 +93,12 @@ public sealed class DimLineMeasurementTests
     [Fact]
     public void AcquiredCollisionsReachLineScore()
     {
-        var counter = new DimensionReferenceCounter { CollisionCount = 6, Faces = _ => [] };
+        var counter = new DimensionReferenceCounter { CollisionCount = 2, Faces = _ => [] };
 
         DimLine measured = counter.MeasureAndScoreLine(Line());
 
-        Assert.Equal(6, measured.Score!.Value.CollisionCount);
-        Assert.Equal(-0.2, measured.Score.Value.Collision, 10);
+        Assert.Equal(2, measured.Score!.Value.CollisionCount);
+        Assert.Equal(-0.4, measured.Score.Value.Collision, 10);
     }
 
     [Fact]

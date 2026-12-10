@@ -184,14 +184,12 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(1, 0.8)]
-    [InlineData(3, 0.4)]
-    [InlineData(5, 0)]
-    [InlineData(9, -0.8)]
-    [InlineData(10, -1)]
-    [InlineData(12, -1)]
-    public void CollisionIsOneAt0ZeroAt5AndMinusOneFrom10(int collisions, double expected) =>
+    [InlineData(0, 0)]
+    [InlineData(1, -0.2)]
+    [InlineData(3, -0.6)]
+    [InlineData(5, -1)]
+    [InlineData(9, -1)]
+    public void CollisionIsZeroAt0AndMinusOneFrom5BlockingHits(int collisions, double expected) =>
         Assert.Equal(expected, Of(collisions: collisions).Collision, 9);
 
     [Theory]
@@ -256,7 +254,7 @@ public class DimLineScoreTests
     public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) with { Mass = length };
+        DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0) with { Mass = length };
         DimPairScore pairScore = Pair(collinearity: pair);
         Assert.Equal(why, RoomLineMerger.ScoreRejection(score, pairScore)?.Text);
     }
@@ -317,7 +315,7 @@ public class DimLineScoreTests
     public void TotalAndFactorsIncludeProportionAndMass()
     {
         DimLineScore merge = new DimLineScore(0, 0, double.PositiveInfinity) with { Proportion = 0.5, Mass = 0.5 };
-        Assert.Equal(3, merge.Total, 9);
+        Assert.Equal(2, merge.Total, 9);
         Assert.Contains("prop=0.5 + mass=0.5; rows=0 (not in total)", merge.FormatFactors());
     }
 
@@ -412,7 +410,7 @@ public class DimLineScoreTests
 
     [Fact]
     public void LineTotalSumsOnlyLineShares() =>
-        Assert.Equal(0.5 * 2 + 1 + 1, Base.Total, 9);
+        Assert.Equal(0.5 * 2 + 1, Base.Total, 9);
 
     [Fact]
     public void HigherTotalWins()
@@ -440,13 +438,13 @@ public class DimLineScoreTests
             Mass = -0.5,
             DensityRows = 2,
         };
-        Assert.Equal("3.25 (g=0.5 o=0.75 a=0.25 sd=1 md=0.5 cl=1 p=0.25 m=-0.5 cr=-0.5)", score.ToCompactString());
+        Assert.Equal("2.25 (g=0.5 o=0.75 a=0.25 sd=1 md=0.5 cl=0 p=0.25 m=-0.5 cr=-0.5)", score.ToCompactString());
 
         DimLineScore critical = score with { DensityStepMm = 20, CrowdedCount = 2, LineCrossings = 1 };
-        Assert.Equal("1.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=0.8 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
+        Assert.Equal("0.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=-0.2 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
     }
 
     [Fact]
-    public void MergeUpperBoundReachesTheCeilingOnOptimisticCoefficients()
-        => Assert.Equal(DimLineScore.Ceiling, DimLineScore.MergeUpperBound(1, 1, 1, 1).Total, 9);
+    public void MergeUpperBoundIsOneBelowTheCeilingBecauseCollisionStaysZero()
+        => Assert.Equal(DimLineScore.Ceiling - 1, DimLineScore.MergeUpperBound(1, 1, 1, 1).Total, 9);
 }

@@ -357,6 +357,7 @@ internal sealed record DimLine(
             Crowding = Score?.Crowding ?? 0,
             LineCrossings = Score?.LineCrossings ?? 0,
             OutlineHeightFt = Score?.OutlineHeightFt ?? 0,
+            CrossingWalls = Score?.CrossingWalls ?? 0,
         };
         return this with { Score = score };
     }

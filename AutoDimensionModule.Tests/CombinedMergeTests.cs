@@ -53,7 +53,7 @@ public sealed class CombinedMergeTests
     public void LineAndPairMinimumsAreIndependent()
     {
         using var pairMin = new PairMinScoreScope();
-        var line = new DimLineScore(1, 1, CoefficientContractTests.NeutralStepMm, CollisionCount: 5) { MeanDensity = 0.5 };
+        var line = new DimLineScore(1, 1, CoefficientContractTests.NeutralStepMm, CollisionCount: 0) { MeanDensity = 0.5 };
         var pair = new DimPairScore(1, 1) { Collinearity = 1 };
         DimensionThresholds.MergeLineMinScore = 3;
         DimensionThresholds.MergePairMinScore = 3;

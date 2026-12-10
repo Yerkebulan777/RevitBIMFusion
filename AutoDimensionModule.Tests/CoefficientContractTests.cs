@@ -38,7 +38,7 @@ public sealed class CoefficientContractTests
     [InlineData("Crowding")]
     public void EachLineCoefficientContributesExactlyOnce(string factor)
     {
-        var zero = new DimLineScore(0, 0, NeutralStepMm, CollisionCount: 5);
+        var zero = new DimLineScore(0, 0, NeutralStepMm, CollisionCount: 0);
         DimLineScore score = factor switch
         {
             "Gap" => zero with { Gap = 1 },
@@ -46,7 +46,7 @@ public sealed class CoefficientContractTests
             "Area" => zero with { Area = 1 },
             "MeanDensity" => zero with { MeanDensity = 1 },
             "Density" => zero with { DensityStepMm = double.PositiveInfinity },
-            "Collision" => zero with { CollisionCount = 0 },
+            "Collision" => zero with { CrossingWalls = DimLineScore.WorstCollisions },
             "Crowding" => zero with { Crowding = 1 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
@@ -94,7 +94,7 @@ public sealed class CoefficientContractTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0,
             [new(new ElementId(1), MidAreaSquareFeet * Math.PI / 4)]) { Weight = BoundaryWeight.Brickwork };
         PlanWallAxes.Axis wall = new(new XYZ(-1, Math.Max(gapFt, 0.001 / 304.8), 0), XYZ.BasisX, 12, 100 / 304.8);
-        var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 5 }, [], [wall], new TraceIds());
+        var context = new DimLineContext(new View(), new DimensionReferenceCounter { Faces = _ => [], CollisionCount = 0 }, [], [wall], new TraceIds());
 
         DimLineScore score = context.PrepareAndScoreLine(line).Score!.Value;
 

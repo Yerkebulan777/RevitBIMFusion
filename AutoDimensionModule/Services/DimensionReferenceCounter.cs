@@ -32,6 +32,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         XYZ end = geometry.GetEndPoint(1);
         double height = 0;
         int collisions = 0;
+        int crossingWalls = 0;
         if (!line.ShiftNormal.IsZeroLength())
         {
             height = GetPackingMetrics(run.GetDimensionType(line.Direction)).Height;
@@ -40,27 +41,36 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
                 new LabelPoint(end.X, end.Y),
                 new LabelPoint(line.ShiftNormal.X, line.ShiftNormal.Y),
                 height);
-            collisions = CountHostHits(outline, line.Direction, [.. bound]) + CountForeignTextHits(outline);
+            (int blocking, crossingWalls) = CountHostHits(outline, line.Direction, [.. bound]);
+            collisions = blocking + CountForeignTextHits(outline);
         }
 
         DimLine measured = DimLineMeasurement.MeasureAndScoreLine(line, geometry, measuredFaces, collisions);
-        return measured with { Score = measured.Score!.Value with { OutlineHeightFt = height } };
+        return measured with { Score = measured.Score!.Value with { OutlineHeightFt = height, CrossingWalls = crossingWalls } };
     }
 
-    // Wall and column footprints the outline overlaps; the measured hosts and a host with several footprints count once.
-    private int CountHostHits(LabelQuad outline, XYZ direction, HashSet<long> bound)
+    // Footprints the outline overlaps; the measured hosts and a host with several footprints count once.
+    // Blocking: columns and walls not perpendicular to the line; Crossing: perpendicular walls (they raise the Collision coefficient).
+    private (int Blocking, int Crossing) CountHostHits(LabelQuad outline, XYZ direction, HashSet<long> bound)
     {
         XYZ axis = VectorHelper.CanonicalPlanAxis(direction);
         var key = new LabelPoint(axis.X, axis.Y);
         if (!_hostFrames.TryGetValue(key, out HostFrames? frames))
         {
-            List<(long HostId, LabelQuad Frame)> collected = hosts.CollectHostFrames(axis);
+            List<(long HostId, LabelQuad Frame, bool Crossing)> collected = hosts.CollectHostFrames(axis);
             LabelQuad[] quads = [.. collected.Select(static item => item.Frame)];
-            frames = new([.. collected.Select(static item => item.HostId)], quads, PlanXyIndex.FromQuads(quads, ForeignCellFt));
+            frames = new(
+                [.. collected.Select(static item => item.HostId)],
+                [.. collected.Select(static item => item.Crossing)],
+                quads,
+                PlanXyIndex.FromQuads(quads, ForeignCellFt));
             _hostFrames.Add(key, frames);
         }
 
-        return DimLineCrowding.CountOutlineHits(outline, frames.Quads, frames.Index, i => bound.Contains(frames.Ids[i]) ? null : frames.Ids[i]);
+        int Count(bool crossing) => DimLineCrowding.CountOutlineHits(
+            outline, frames.Quads, frames.Index,
+            i => bound.Contains(frames.Ids[i]) || frames.Crossing[i] != crossing ? null : frames.Ids[i]);
+        return (Count(false), Count(true));
     }
 
     private int CountForeignTextHits(LabelQuad outline)
@@ -69,7 +79,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         return DimLineCrowding.CountOutlineHits(outline, _foreignQuads, index);
     }
 
-    private sealed record HostFrames(long[] Ids, LabelQuad[] Quads, PlanXyIndex Index);
+    private sealed record HostFrames(long[] Ids, bool[] Crossing, LabelQuad[] Quads, PlanXyIndex Index);
 
     public PairTextPacking.Result EvaluateTextPacking(DimLine line)
     {

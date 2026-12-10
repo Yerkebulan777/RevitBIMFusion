@@ -90,7 +90,7 @@ internal static class RoomLineMerger
     }
 
     // Accept the current axis without trying the next step when its line score is within one point of DimLineScore.Ceiling.
-    private const double SufficientMergeScore = DimLineScore.Ceiling - 1;
+    private const double SufficientMergeScore = DimLineScore.Ceiling - 2;
 
     private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
     {

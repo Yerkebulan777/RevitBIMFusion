@@ -76,7 +76,7 @@ internal sealed class DimLineContext(
     {
         DimLine prepared = WithWallAxisGap(line.WithoutParallelWalls(Own).WithoutFarAuxiliaryWalls(Own));
         // The merge scores its lines in full (DimLineScore.Calculate), so every coefficient the bound does not measure stays optimistic (+1):
-        // Collision, MeanDensity (no faces yet), Area, StepDensity, Crowding; Mass is optimistic too (weight share +1): the merged line re-resolves its weight after the merge.
+        // MeanDensity (no faces yet), Area, StepDensity, Crowding; Collision stays 0 (no collisions; +1 needs measured perpendicular walls); Mass is optimistic too (weight share +1): the merged line re-resolves its weight after the merge.
         return DimLineScore.MergeUpperBound(
             DimLineScore.GapShare(prepared.ScoreGapMm),
             RoomMergePair.FindFarthestOwnWallGap(prepared, Own),

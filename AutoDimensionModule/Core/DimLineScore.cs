@@ -19,7 +19,7 @@ internal readonly record struct DimLineScore(
     internal const double BestStepMm = DimensionReferenceDensity.ShortDimensionMaxMm;
     private const double MinSquareM2 = 1.5;
     private const double MaxSquareM2 = 15;
-    internal const int WorstCollisions = 10;
+    internal const int WorstCollisions = 5;
     private const double ShortLineMm = 1000;
     private const double LongLineMm = 10000;
     private static readonly double GoldenRatio = (1 + Math.Sqrt(5)) / 2;
@@ -30,9 +30,14 @@ internal readonly record struct DimLineScore(
 
     public bool IsCritical => CrowdedCount > 0;
 
-    public double Collision => 1 - 2 * NormalizeRange(CollisionCount + LineCrossings, 0, WorstCollisions);
+    // -1 at >= WorstCollisions blocking hits (other lines' outlines, columns, texts, walls not perpendicular to the line),
+    // +1 at >= WorstCollisions perpendicular walls crossed, 0 with none of either; the two sides offset each other.
+    public double Collision => NormalizeRange(CrossingWalls, 0, WorstCollisions) - NormalizeRange(CollisionCount + LineCrossings, 0, WorstCollisions);
 
     internal int LineCrossings { get; init; }
+
+    // Walls perpendicular to the line whose footprint the Outline crosses.
+    internal int CrossingWalls { get; init; }
 
     // Height H of the line's Outline (line length x H toward ShiftNormal): the one frame Collision counts walls, columns, texts and other lines' outlines against.
     internal double OutlineHeightFt { get; init; }
@@ -77,7 +82,7 @@ internal readonly record struct DimLineScore(
     internal static double MassShareBound(double lengthMm) => (LengthPart(lengthMm) + 1) / 2;
 
     // Optimistic line bound for the merge queue: coefficients the queue has not measured yet stay at +1
-    // (Collision stays optimistic through the CollisionCount = 0 default).
+    // (Collision stays at 0: +1 needs measured perpendicular walls, so the bound's Total is Ceiling - 1).
     internal static DimLineScore MergeUpperBound(double gap, double? ownWall, double proportion, double mass)
         => new(gap, 1, BestStepMm)
         {

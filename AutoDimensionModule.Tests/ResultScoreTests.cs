@@ -39,7 +39,7 @@ public sealed class ResultScoreTests
     public void EachScorePassesItsOwnMinimum(double lineTotal, double pairTotal, string? rejection)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        var line = new DimLineScore(lineTotal, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 5);
+        var line = new DimLineScore(lineTotal, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0);
         var pair = new DimPairScore(pairTotal, 0);
         string? why = RoomLineMerger.ScoreRejection(line, pair)?.Text;
         if (rejection is null)

@@ -174,15 +174,16 @@ public sealed class DimLineCrowdingTests
     }
 
     [Theory]
-    [InlineData(0, 0, 1)]
-    [InlineData(1, 0, 0.8)]
-    [InlineData(5, 0, 0)]
-    [InlineData(3, 2, 0)]
-    [InlineData(9, 0, -0.8)]
-    [InlineData(4, 6, -1)]
-    public void CollisionRunsFromOneToMinusOneAndCountsLineCrossings(int hosts, int crossings, double expected)
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(1, 0, 0, -0.2)]
+    [InlineData(3, 2, 0, -1)]
+    [InlineData(9, 0, 0, -1)]
+    [InlineData(0, 0, 3, 0.6)]
+    [InlineData(0, 0, 9, 1)]
+    [InlineData(2, 0, 3, 0.2)]
+    public void CollisionBalancesPerpendicularWallsAgainstBlockingHits(int hosts, int crossings, int perpendicular, double expected)
     {
-        DimLineScore score = new DimLineScore(0, 0, 0, CollisionCount: hosts) with { LineCrossings = crossings };
+        DimLineScore score = new DimLineScore(0, 0, 0, CollisionCount: hosts) with { LineCrossings = crossings, CrossingWalls = perpendicular };
 
         Assert.Equal(expected, score.Collision, 9);
     }

@@ -318,20 +318,28 @@ internal sealed class PlanHostSnapshot : IDisposable
         return obstacles;
     }
 
-    /// <summary>The same visible wall and column footprints the dimension text collides with, tagged with the raw host id.</summary>
-    internal List<(long HostId, LabelQuad Frame)> CollectHostFrames(XYZ dimensionDirection)
-        => [.. EnumerateFootprints(dimensionDirection).Select(static item => (ElementIdHelper.GetRaw(item.Host.Id), item.Frame))];
+    /// <summary>
+    /// Every visible wall (oblique ones too) and column footprint, tagged with the raw host id;
+    /// Crossing is true for a wall perpendicular to the dimension direction.
+    /// </summary>
+    internal List<(long HostId, LabelQuad Frame, bool Crossing)> CollectHostFrames(XYZ dimensionDirection)
+        => [.. EnumerateFootprints(dimensionDirection, includeOblique: true).Select(item => (
+            ElementIdHelper.GetRaw(item.Host.Id),
+            item.Frame,
+            item.Host.IsWall && item.Host.WallAxes.Any(axis =>
+                LineDimensionWitness.ClassifyHostDirection(dimensionDirection, axis.End - axis.Start) == WitnessHost.Crossing)))];
 
     /// <summary>Footprints for measuring free depth, with wall centreline segments across openings at the cut elevation.</summary>
     internal List<(long HostId, LabelQuad Frame)> CollectDepthFrames(XYZ dimensionDirection)
         => [.. EnumerateFootprints(dimensionDirection, includeOpeningAxes: true).Select(static item => (ElementIdHelper.GetRaw(item.Host.Id), item.Frame))];
 
-    private IEnumerable<(Host Host, LabelQuad Frame)> EnumerateFootprints(XYZ dimensionDirection, bool includeOpeningAxes = false)
+    private IEnumerable<(Host Host, LabelQuad Frame)> EnumerateFootprints(
+        XYZ dimensionDirection, bool includeOpeningAxes = false, bool includeOblique = false)
     {
         for (int i = 0; i < Hosts.Count; i++)
         {
             Host host = Hosts[i];
-            if (host.IsWall && !CanReferenceWall(host, dimensionDirection))
+            if (!includeOblique && host.IsWall && !CanReferenceWall(host, dimensionDirection))
             {
                 continue;
             }

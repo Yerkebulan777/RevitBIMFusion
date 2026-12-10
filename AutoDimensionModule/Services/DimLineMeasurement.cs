@@ -35,7 +35,9 @@ internal static class DimLineMeasurement
     {
         if (geometry is null)
         {
-            return line.WithScore([], DimLineScore.WorstCollisions) with { ReferenceAlongFt = [], ReferenceOwners = [], ReferenceFaces = [] };
+            DimLine unmeasured = line.WithScore([], DimLineScore.WorstCollisions);
+            // No geometry, no outline: a stale perpendicular-wall bonus must not offset the unknown-collision penalty.
+            return unmeasured with { Score = unmeasured.Score!.Value with { CrossingWalls = 0 }, ReferenceAlongFt = [], ReferenceOwners = [], ReferenceFaces = [] };
         }
 
         XYZ origin = geometry.GetEndPoint(0);
