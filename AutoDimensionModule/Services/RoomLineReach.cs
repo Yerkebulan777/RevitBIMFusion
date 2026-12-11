@@ -137,7 +137,7 @@ internal static class RoomLineReach
 
         void AddSelectedHost(Reach reach)
         {
-            if (reach.Target is ReachTarget.CrossingGrid or ReachTarget.AuxiliaryWall
+            if (reach.Target is ReachTarget.Grid or ReachTarget.CrossingGrid or ReachTarget.AuxiliaryWall
                 && reach.HostId != 0 && !hosts.Contains(reach.HostId))
             {
                 hosts.Add(reach.HostId);
@@ -237,11 +237,6 @@ internal static class RoomLineReach
             {
                 TryAddReachHost(wall);
             }
-        }
-
-        foreach (PlanWallAxes.Axis grid in targets.Grids)
-        {
-            TryAddReachHost(grid);
         }
 
         void TryAddReachHost(PlanWallAxes.Axis axis)

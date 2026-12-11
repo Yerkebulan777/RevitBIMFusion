@@ -692,7 +692,7 @@ public class RoomLineReachTests
     }
 
     [Fact]
-    public void BothEndsWriteWallBeforeGrid()
+    public void BothEndSquaresIgnoreGrids()
     {
         double half = UnitManager.MmToFoot(75);
         var hosts = new List<long>();
@@ -706,23 +706,21 @@ public class RoomLineReachTests
             MinHalf,
             hosts);
 
-        Assert.Equal([7L, 41L, 42L], hosts);
+        Assert.Equal([7L], hosts);
     }
 
     [Fact]
-    public void SquareAtEndTakesWallBeforeGrid()
+    public void ReachToWallDoesNotAdoptNearbyGrid()
     {
-        double half = UnitManager.MmToFoot(75);
-        var hosts = new List<long>();
-        RoomLineReach.AppendEndHosts(
-            new XYZ(12, 0, 0),
-            new XYZ(12, 0, 0),
-            half,
-            new RoomLineReach.ReachTargets([VerticalAxis(12.1, hostId: 41)], [ThickWall(12, hostId: 7)]),
-            MinHalf,
-            hosts);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Weight = BoundaryWeight.Brickwork };
+        RoomLineReach.Limits limits = Limits(12, 5) with { HalfSquare = UnitManager.MmToFoot(75) };
 
-        Assert.Equal([7L, 41L], hosts);
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(
+            line, new([VerticalAxis(12.1, hostId: 41)], [ThickWall(12, hostId: 7)]), limits);
+
+        Assert.Equal(12 + limits.PastWall, moved.AlongMax, 6);
+
+        Assert.Equal([7L], hosts);
     }
 
     [Fact]
