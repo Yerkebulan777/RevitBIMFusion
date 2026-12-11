@@ -64,6 +64,7 @@ internal static class UnifiedDuplicateMerge
         private readonly SharedFaceMerger.MergeCache _mergeCache;
         private readonly List<DimLine> _working;
         private readonly Dictionary<DimLine, (ChainFact? Fact, int[] Order)> _factCache = [];
+        private readonly Dictionary<(DimLine, DimLine), bool> _duplicatePairs = [];
         private readonly List<ChainFact> _originalFacts;
         private readonly double _averageScore;
         private readonly HashSet<((long, long), (long, long))> _excused = [];
@@ -105,35 +106,94 @@ internal static class UnifiedDuplicateMerge
             _averageScore = scoredCount > 0 ? Math.Round(scoreSum / scoredCount, MidpointRounding.AwayFromZero) : 0;
         }
 
-        // Greedy loop: merge the weakest line with a higher-score partner first, otherwise remove its repeated faces.
         internal void MergeAndRemoveDuplicates()
         {
-            while (SelectNextLineIndex() is int lineIndex)
+            int? trimming = null;
+            while ((trimming ?? SelectNextLineIndex()) is int lineIndex)
             {
-                DimLine selected = _working[lineIndex];
-                if (SharedFaceMerger.TryMergeLine(_mergeCache, _working, lineIndex, DimLineStyles.References))
+                if ((_attempted.Count == 0 && TryMergeNearestDuplicatePair())
+                    || (trimming is null && SharedFaceMerger.TryMergeLine(_mergeCache, _working, lineIndex, DimLineStyles.References)))
                 {
                     _mergedCount++;
                     _attempted.Clear();
+                    trimming = null;
                     continue;
                 }
 
-                (bool lineRemoved, bool removedAny) = RemoveDuplicatesFromSelectedLine(lineIndex);
-                if (lineRemoved)
+                Removal removal = RemoveNextDuplicate(lineIndex);
+                trimming = removal == Removal.Trimmed ? lineIndex : null;
+                if (removal == Removal.None)
                 {
-                    _attempted.Clear();
-                }
-                else if (removedAny)
-                {
-                    _attempted.Clear();
                     _attempted.Add(_working[lineIndex]);
                 }
                 else
                 {
-                    _attempted.Add(selected);
+                    _attempted.Clear();
                 }
             }
         }
+
+        private bool TryMergeNearestDuplicatePair()
+        {
+            var pairs = new List<(int Left, int Right, SharedFaceMerger.PairGeometry Geometry)>();
+            for (int i = 0; i < _working.Count; i++)
+            {
+                DimLine left = _working[i];
+                if (left.Weight == BoundaryWeight.Invisible)
+                {
+                    continue;
+                }
+
+                for (int j = i + 1; j < _working.Count; j++)
+                {
+                    DimLine right = _working[j];
+                    if (right.Weight != BoundaryWeight.Invisible && (CanProcess(left) || CanProcess(right))
+                        && HaveDuplicateSegment(left, right) && _mergeCache.GetPair(left, right) is { } geometry)
+                    {
+                        pairs.Add((i, j, geometry));
+                    }
+                }
+            }
+
+            if (pairs.Count == 0)
+            {
+                return false;
+            }
+
+            var support = new SupportUsage();
+            foreach (DimLine line in _working)
+            {
+                support.Add(line);
+            }
+
+            ChainFact?[] facts = [.. _working.Select(line => GetFactAndOrder(line).Fact)];
+            foreach (var pair in pairs.OrderBy(pair => pair.Geometry.DistanceSquared))
+            {
+                if (SharedFaceMerger.TryMergePair(_mergeCache, _working, pair.Left, pair.Right, pair.Geometry, support, facts))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HaveDuplicateSegment(DimLine left, DimLine right)
+        {
+            if (!_duplicatePairs.TryGetValue((left, right), out bool duplicate))
+            {
+                var (first, firstOrder) = GetFactAndOrder(left);
+                var (second, secondOrder) = GetFactAndOrder(right);
+                duplicate = first is not null && second is not null && FaceKeepRules.AreComparableChains(first, second)
+                    && FaceKeepRules.CollectDuplicateSegmentMatches(first, firstOrder, second, secondOrder).Count > 0;
+                _duplicatePairs.Add((left, right), duplicate);
+            }
+
+            return duplicate;
+        }
+
+        private bool CanProcess(DimLine line) => line.Score is DimLineScore score
+            && (score.Total <= _averageScore || score.Total <= DimensionThresholds.MergeLineMinScore);
 
         // Drops unusable lines, writes the summary and verifies that no required measurement was lost.
         internal RunLines Complete(Func<IReadOnlyList<PlanLineDimensioner.PickedFace>, bool> hasOnlyAuxiliaryFaces)
@@ -224,15 +284,12 @@ internal static class UnifiedDuplicateMerge
             for (int i = 0; i < _working.Count; i++)
             {
                 DimLine candidate = _working[i];
-                if (_attempted.Contains(candidate) || candidate.Score is not DimLineScore score)
+                if (_attempted.Contains(candidate) || !CanProcess(candidate))
                 {
                     continue;
                 }
 
-                if (score.Total > _averageScore && score.Total > DimensionThresholds.MergeLineMinScore)
-                {
-                    continue;
-                }
+                DimLineScore score = candidate.Score!.Value;
 
                 if (bestIndex < 0 || score.Total < bestScore)
                 {
@@ -242,25 +299,6 @@ internal static class UnifiedDuplicateMerge
             }
 
             return bestIndex >= 0 ? bestIndex : null;
-        }
-
-        // Re-read facts after each accepted trim.
-        private (bool LineRemoved, bool RemovedAny) RemoveDuplicatesFromSelectedLine(int lineIndex)
-        {
-            bool removedAny = false;
-            while (true)
-            {
-                switch (RemoveNextDuplicate(lineIndex))
-                {
-                    case Removal.Line:
-                        return (true, true);
-                    case Removal.Trimmed:
-                        removedAny = true;
-                        break;
-                    default:
-                        return (false, removedAny);
-                }
-            }
         }
 
         private Removal RemoveNextDuplicate(int lineIndex)

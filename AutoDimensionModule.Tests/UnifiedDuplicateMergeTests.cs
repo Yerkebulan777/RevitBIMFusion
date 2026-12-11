@@ -11,6 +11,33 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class UnifiedDuplicateMergeTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void NearestDuplicatePairMergesBeforeTheWeakestLineChoosesItsPartner(bool reverseInput, bool rejectClosest)
+    {
+        DimLineJournal.Lines.Clear();
+        DimensionRunContext context = CreateContext([]);
+        DimLine far = Chain(context, 11, 800, [0, 600], ["A", "B"], [101, 102], BoundaryWeight.Brickwork) with
+        {
+            Score = new DimLineScore(-1, -1, 50, CollisionCount: 2),
+        };
+        DimLine middle = Chain(context, 12, 100, [0, 600], rejectClosest ? ["A2", "B2"] : ["A", "B"], [101, 102], BoundaryWeight.Brickwork);
+        DimLine near = Chain(context, 13, 0, [0, 600], ["A", "B"], [101, 102], BoundaryWeight.Brickwork) with
+        {
+            Score = new DimLineScore(-1, -1, 50, CollisionCount: 1),
+        };
+        List<DimLine> lines = reverseInput ? [near, middle, far] : [far, middle, near];
+
+        UnifiedDuplicateMerge.Resolve(context, RunLines.FromLines(lines), _ => false);
+
+        string first = DimLineJournal.Lines.First(row => row.Contains("->#", StringComparison.Ordinal)
+            || row.Contains("removed from #", StringComparison.Ordinal));
+        string expectedPair = rejectClosest ? "#11+#13->" : reverseInput ? "#13+#12->" : "#12+#13->";
+        Assert.Contains(expectedPair, first, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void PriorityOneMergesChainsWithDuplicateFaceInsteadOfRemoving()
     {
