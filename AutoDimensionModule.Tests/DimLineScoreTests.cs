@@ -194,8 +194,8 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(false, false, false, -1)]
-    [InlineData(true, false, false, 0)]
-    [InlineData(false, true, false, 0)]
+    [InlineData(true, false, false, 0.5)]
+    [InlineData(false, true, false, 0.5)]
     [InlineData(true, true, false, 0.5)]
     [InlineData(true, true, true, 1)]
     public void RoomsShareByPairRooms(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double expected) =>
@@ -230,11 +230,24 @@ public class DimLineScoreTests
         Assert.Null(RoomMergePair.MeasureRoomCenterDistanceMm(left, right));
     }
 
+    [Theory]
+    [InlineData(1000, 1)]
+    [InlineData(3250.5, 0.499888888888889)]
+    [InlineData(5500, 0)]
+    [InlineData(10000, -1)]
+    public void RoomsShareUsesLineMidpointWhenOnlyOneLineHasRooms(double distanceMm, double expected)
+    {
+        DimLine line = LineWithRooms() with { AlongMin = UnitManager.MmToFoot(3000), AlongMax = UnitManager.MmToFoot(5000) };
+        DimLine rooms = LineWithRooms(RoomAt(1, 4000 + distanceMm + 1000), RoomAt(2, 4000 + distanceMm));
+
+        Assert.Equal(expected, MergePairFactors.Of(line, rooms).Rooms, 9);
+        Assert.Equal(expected, MergePairFactors.Of(rooms, line).Rooms, 9);
+    }
+
     [Fact]
-    public void RoomsShareIgnoresCenterDistanceForSharedOrMissingRooms()
+    public void RoomsShareIgnoresCenterDistanceForSharedRoomOrWhenNeitherLineHasRooms()
     {
         Assert.Equal(1, DimPairScore.RoomsShare(true, true, true, 50000));
-        Assert.Equal(0, DimPairScore.RoomsShare(true, false, false, 50000));
         Assert.Equal(-1, DimPairScore.RoomsShare(false, false, false, 50000));
     }
 

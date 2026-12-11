@@ -54,13 +54,12 @@ internal readonly record struct DimPairScore(
     internal static double CollinearityShare(double perpGapMm)
         => 1 - 2 * DimLineScore.NormalizeRange(Math.Abs(perpGapMm), CollinearityBestPerpGapMm, CollinearityMaxPerpGapMm);
 
-    // Разные помещения у обеих линий: +1 при расстоянии между центрами ≤ 1 м, −1 при ≥ 10 м, линейно между ними.
+    // Центры помещений или середина линии без помещения: +1 при ≤ 1 м, −1 при ≥ 10 м.
     // Расстояние неизвестно (null) — прежние 0,5.
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double? roomCenterDistanceMm = null)
         => !leftHasRoom && !rightHasRoom ? -1
-            : !leftHasRoom || !rightHasRoom ? 0
             : sharesRoom ? 1
-            : roomCenterDistanceMm is double distance ? 1 - 2 * DimLineScore.NormalizeRange(distance, BestCenterMm, MaxCenterMm)
+            : roomCenterDistanceMm is double distance ? CenterShare(distance)
             : 0.5;
 
     // Доля дублей меньшей линии на шкале -1…1: нет дублей — штраф, все повторены — максимум. Нет граней — нейтрально 0.

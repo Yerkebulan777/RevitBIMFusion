@@ -676,10 +676,33 @@ internal static class RoomMergePair
             : StayReason.AlongOver(DimLineLogText.FormatFeetAsWholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))), DimLineLogText.FormatMillimeters(gapMm));
     }
 
-    // Наименьшее расстояние между центрами помещений двух линий, мм; null — у какого-то помещения нет центра.
+    // Минимум между центрами в плане. Для линии без помещений берётся её середина.
     internal static double? MeasureRoomCenterDistanceMm(DimLine left, DimLine right)
     {
-        double? best = null;
+        if (left.Rooms.Count == 0 && right.Rooms.Count == 0)
+        {
+            return null;
+        }
+
+        if (left.Rooms.Count == 0 || right.Rooms.Count == 0)
+        {
+            DimLine roomLine = left.Rooms.Count > 0 ? left : right;
+            XYZ lineCenter = (left.Rooms.Count == 0 ? left : right).CenterPoint;
+            double nearestFt = double.PositiveInfinity;
+            foreach (RoomRef room in roomLine.Rooms)
+            {
+                if (room.Center is not XYZ center)
+                {
+                    return null;
+                }
+
+                nearestFt = Math.Min(nearestFt, PlanarMath.DistanceXy(center, lineCenter));
+            }
+
+            return UnitManager.FootToMm(nearestFt);
+        }
+
+        double bestFt = double.PositiveInfinity;
         foreach (RoomRef room in left.Rooms)
         {
             foreach (RoomRef other in right.Rooms)
@@ -689,12 +712,11 @@ internal static class RoomMergePair
                     return null;
                 }
 
-                double distance = UnitManager.FootToWholeMm(PlanarMath.DistanceXy(a, b));
-                best = best is double current ? Math.Min(current, distance) : distance;
+                bestFt = Math.Min(bestFt, PlanarMath.DistanceXy(a, b));
             }
         }
 
-        return best;
+        return UnitManager.FootToMm(bestFt);
     }
 
     internal static bool SharesRoom(DimLine left, DimLine right)
