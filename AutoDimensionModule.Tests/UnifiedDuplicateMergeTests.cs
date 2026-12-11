@@ -361,12 +361,10 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Fact]
-    public void ReverseFaceRankOrderRemovesEndBeforeCorner()
+    public void AdjacentDuplicateSegmentsAreRemovedTogether()
     {
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = CreateContext([]);
-        // All three faces on loser (Corner at 0, Inner at 600, End at 1200; all segments < 1500 mm) match winner,
-        // so all are removable. Reverse order removes End (103@1200) first, before Inner/Corner.
         DimLine winner = Chain(context, 11, 0, [0, 600, 1200], ["A1", "B1", "C1"], [101, 102, 103], BoundaryWeight.Brickwork) with
         {
             CornerFaceReferences = ["A1", "B1", "C1"],
@@ -380,17 +378,17 @@ public sealed class UnifiedDuplicateMergeTests
         RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
 
         Assert.Single(result.Rooms);
-        string firstRemoval = DimLineJournal.Lines.First(static line => line.Contains("removed from #12", StringComparison.Ordinal));
+        string firstRemoval = DimLineJournal.Lines.Single(static line => line.Contains("removed from #12", StringComparison.Ordinal));
+        Assert.Contains("101@0", firstRemoval, StringComparison.Ordinal);
+        Assert.Contains("102@600", firstRemoval, StringComparison.Ordinal);
         Assert.Contains("103@1200", firstRemoval, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void InteriorCrossingWallThicknessFaceIsRemovedEvenWhenMatchedFaceIsRemovedFirst()
+    public void CutEndsAtOppositeFaceWhenItAnchorsAProtectedConnector()
     {
         DimensionRunContext context = CreateContext([]);
-        // Loser has interior crossing wall 102 at 1500 (matched) and 1620 (thickness face).
-        // Both 1500 and 1620 have FaceRank.Cross, so 1500 (smaller AlongMm) is removed first;
-        // 1620 must still be cascaded and removed on the next pass, leaving [A2, X2].
+        // The opposite face at 1620 anchors the uncovered connector to 4000.
         DimLine winner = Chain(context, 11, 0, [0, 1500, 3500], ["A1", "B1", "X1"], [101, 102, 201], BoundaryWeight.Brickwork) with
         {
             CornerFaceReferences = ["A1", "B1", "X1"],
@@ -404,7 +402,7 @@ public sealed class UnifiedDuplicateMergeTests
         RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
 
         DimLine trimmed = Assert.Single(result.Rooms, line => line.TraceId == loser.TraceId);
-        Assert.Equal(["A2", "Z2"], trimmed.ReferenceKeys);
+        Assert.Equal(["B2_t", "Z2"], trimmed.ReferenceKeys);
     }
 
     [Fact]
@@ -517,7 +515,7 @@ public sealed class UnifiedDuplicateMergeTests
 
         List<FaceKeepRules.SegmentMatch> matches = FaceKeepRules.CollectDuplicateSegmentMatches(line, [0, 1], other, [0, 1]);
 
-        Assert.Equal(2, matches.Count);
+        Assert.Single(matches);
     }
 
     [Fact]
@@ -549,8 +547,57 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.True(FaceKeepRules.AreComparableChains(line1, line2));
         Assert.Equal(1, FaceKeepRules.FindDuplicateWitnessIndex(line1, 0, line2));
         Assert.Equal(0, FaceKeepRules.FindDuplicateWitnessIndex(line1, 1, line2));
-        Assert.Equal(2, FaceKeepRules.CollectDuplicateSegmentMatches(line1, [0, 1], line2, [0, 1]).Count);
+        Assert.Equal(new FaceKeepRules.SegmentMatch(0, 1, 1, 0), Assert.Single(FaceKeepRules.CollectDuplicateSegmentMatches(line1, [0, 1], line2, [0, 1])));
         Assert.False(FaceKeepRules.IsUniqueConnectorSegment([line1, line2], 0, 0, 1));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public void TrimsBothSegmentFacesAndOnlyTheSameHostAtTheNewEnd(bool reverse, bool sameHost)
+    {
+        DimensionRunContext context = CreateContext([]);
+        double[] positions = reverse ? [0, 600, 1200, 1325, 3380] : [0, 2055, 2180, 2780, 3380];
+        double[] span = reverse ? positions[^2..] : positions[..2];
+        var winner = Chain(context, 11, 0, span, reverse ? ["B", "A"] : ["A", "B"],
+            reverse ? [102, 101] : [101, 102], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A", "B"],
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
+        long host = sameHost ? 102 : 103;
+        var loser = Chain(context, 12, 2000, positions,
+            reverse ? ["e", "d", "c", "b", "a"] : ["a", "b", "c", "d", "e"],
+            reverse ? [105, 104, host, 102, 101] : [101, 102, host, 104, 105], BoundaryWeight.Brickwork)
+            with { CornerFaceReferences = ["c"] };
+
+        var result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
+
+        var trimmed = Assert.Single(result.Rooms, line => line.TraceId == loser.TraceId);
+        double expectedLengthMm = sameHost ? 600 : 1200;
+        Assert.Equal(Mm(expectedLengthMm + DimensionChainRequests.TrimTailMm), trimmed.AlongMax - trimmed.AlongMin, 6);
+        Assert.Equal(sameHost ? new[] { "d", "e" } : ["c", "d", "e"], trimmed.ReferenceKeys.OrderBy(key => key));
+    }
+
+    [Fact]
+    public void RemovingAnInteriorDuplicateKeepsBothEnds()
+    {
+        DimensionRunContext context = CreateContext([]);
+        var winner = Chain(context, 11, 0, [600, 2655], ["A", "B"], [102, 103], BoundaryWeight.Brickwork) with
+        {
+            Score = new DimLineScore(1, 1, 500),
+        };
+        var loser = Chain(context, 12, 2000, [0, 600, 2655, 3255], ["left", "a", "b", "right"],
+            [101, 102, 103, 104], BoundaryWeight.Brickwork);
+
+        var result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, loser], []), _ => false);
+
+        var retained = Assert.Single(result.Rooms, line => line.TraceId == loser.TraceId);
+        Assert.Equal(["left", "right"], retained.ReferenceKeys);
+        Assert.Equal(loser.AlongMin, retained.AlongMin);
+        Assert.Equal(loser.AlongMax, retained.AlongMax);
     }
 
     [Fact]
@@ -567,9 +614,7 @@ public sealed class UnifiedDuplicateMergeTests
 
         List<FaceKeepRules.SegmentMatch> matches = FaceKeepRules.CollectDuplicateSegmentMatches(line, [0, 1], other, [0, 1, 2]);
 
-        Assert.Equal(2, matches.Count);
-        Assert.Contains(matches, m => m.LineWitness == 0 && m.OtherWitness == 0 && !m.IsIntermediate);
-        Assert.Contains(matches, m => m.LineWitness == 1 && m.OtherWitness == 2 && !m.IsIntermediate);
+        Assert.Equal(new FaceKeepRules.SegmentMatch(0, 1, 0, 2), Assert.Single(matches));
     }
 
     [Fact]

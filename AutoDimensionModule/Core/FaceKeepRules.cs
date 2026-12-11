@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Core;
 // уникальные пролёты и укорочение до коротких сегментов.
 internal static class FaceKeepRules
 {
-    internal readonly record struct SegmentMatch(int LineWitness, int OtherWitness, bool IsIntermediate);
+    internal readonly record struct SegmentMatch(int Start, int End, int OtherStart, int OtherEnd);
 
     // Внутренняя пересекаемая грань стены, чья противоположная грань сохранена на краю цепочки
     // (или, при allowInteriorNonAuxiliary, как соседняя не-Auxiliary грань), пропуская промежуточные Grid.
@@ -164,15 +164,7 @@ internal static class FaceKeepRules
             matchOtherPos[p] = matchedWitness >= 0 ? otherPosByIndex[matchedWitness] : -1;
         }
 
-        var byWitness = new Dictionary<int, SegmentMatch>();
-
-        void AddMatch(int lineWitness, int otherWitness, bool isIntermediate)
-        {
-            if (!byWitness.TryGetValue(lineWitness, out SegmentMatch existing) || (existing.IsIntermediate && !isIntermediate))
-            {
-                byWitness[lineWitness] = new SegmentMatch(lineWitness, otherWitness, isIntermediate);
-            }
-        }
+        var matches = new List<SegmentMatch>();
 
         // 1. Совпадение сегмент-к-сегменту (1-к-1) и 1-к-N-коротким на other.
         for (int p = 0; p < lineOrder.Length - 1; p++)
@@ -203,8 +195,7 @@ internal static class FaceKeepRules
             double otherSpanLen = Math.Abs(other.Witnesses[otherOrder[qMax]].AlongMm - other.Witnesses[otherOrder[qMin]].AlongMm);
             if (Math.Abs(lineSegLen - otherSpanLen) <= DimensionThresholds.FaceGeometryMm + 1e-9)
             {
-                AddMatch(lineOrder[p], otherOrder[q0], isIntermediate: false);
-                AddMatch(lineOrder[p + 1], otherOrder[q1], isIntermediate: false);
+                matches.Add(new SegmentMatch(p, p + 1, otherOrder[q0], otherOrder[q1]));
             }
         }
 
@@ -241,20 +232,12 @@ internal static class FaceKeepRules
                 double otherSegLen = Math.Abs(other.Witnesses[otherOrder[qEnd]].AlongMm - other.Witnesses[otherOrder[qStart]].AlongMm);
                 if (Math.Abs(lineSpanLen - otherSegLen) <= DimensionThresholds.FaceGeometryMm + 1e-9)
                 {
-                    int oStart = otherOrder[qStart];
-                    int oEnd = otherOrder[qEnd];
-                    AddMatch(lineOrder[pStart], oStart, isIntermediate: false);
-                    AddMatch(lineOrder[pEnd], oEnd, isIntermediate: false);
-                    int bestOtherEnd = FacePriority(other, oStart) <= FacePriority(other, oEnd) ? oStart : oEnd;
-                    for (int t = pStart + 1; t < pEnd; t++)
-                    {
-                        AddMatch(lineOrder[t], bestOtherEnd, isIntermediate: true);
-                    }
+                    matches.Add(new SegmentMatch(pStart, pEnd, otherOrder[qStart], otherOrder[qEnd]));
                 }
             }
         }
 
-        return [.. byWitness.Values];
+        return matches;
     }
 
     // Пролёт длиной ≥ 1500 мм с хотя бы одной гранью Corner/WallEnd/Cross считается уникальным,

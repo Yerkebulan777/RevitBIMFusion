@@ -262,8 +262,14 @@ public static class PlanDimensionCoordinator
                         }
                     }
                     LogLinesFingerprint(lines.Rooms, lines.Perimeter);
+                    int removedShortReferences = DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, lines);
                     if (algorithm.IsEnabled(DimStep.Dimensions))
                     {
+                        if (removedShortReferences > 0)
+                        {
+                            DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
+                        }
+
                         lines = DimensionRunProfile.MeasureDuration(
                             DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
                             () => DuplicateSegmentRemoval.RemoveDuplicateSegments(placementContext, lines));
@@ -275,7 +281,6 @@ public static class PlanDimensionCoordinator
                     }
                 }
                 hosts.DropSolids();
-                DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, lines);
                 if (algorithm.IsEnabled(DimStep.Dimensions))
                 {
                     DimLineJournal.CaptureSnapshot(DimLineStyles.References, lines.Rooms, lines.Perimeter);
