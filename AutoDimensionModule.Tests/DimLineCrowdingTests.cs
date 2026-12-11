@@ -42,7 +42,7 @@ public sealed class DimLineCrowdingTests
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine crossing = Line(2, along0Mm: -1000, along1Mm: 4000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -2000);
 
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, crossing], []), 9);
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line, crossing], []), 9);
     }
 
     [Fact]
@@ -51,10 +51,10 @@ public sealed class DimLineCrowdingTests
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine neighbour = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 300);
 
-        Assert.Equal(AreaScore(0.8), DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -200)], []), 9);
-        Assert.Equal(AreaScore(1), DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -250)], []), 9);
-        Assert.Equal(AreaScore(1.2), DimLineCrowding.Measure(line, [line, neighbour], []), 9);
-        Assert.Equal(AreaScore(3.5), DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 875)], []), 9);
+        Assert.Equal(RoomlessScore(0.8), DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -200)], []), 9);
+        Assert.Equal(RoomlessScore(1), DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -250)], []), 9);
+        Assert.Equal(RoomlessScore(1.2), DimLineCrowding.Measure(line, [line, neighbour], []), 9);
+        Assert.Equal(RoomlessScore(3.5), DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 875)], []), 9);
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 1500)], []), 9);
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 2000)], []), 9);
     }
@@ -69,7 +69,7 @@ public sealed class DimLineCrowdingTests
         DimLine inside = Line(5, along0Mm: 0, along1Mm: 2000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -800);
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, corner, beyondEnd, parallelAhead], []));
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, inside], []), 9);
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line, inside], []), 9);
     }
 
     [Fact]
@@ -82,8 +82,8 @@ public sealed class DimLineCrowdingTests
         DimLine opposingDirection = Line(5, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -290);
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, overlap, endToEnd], []));
-        Assert.Equal(AreaScore(1.2), DimLineCrowding.Measure(line, [line, offAxis], []), 6);
-        Assert.InRange(DimLineCrowding.Measure(line, [line, opposingDirection], []), -1, 0);
+        Assert.Equal(RoomlessScore(1.2), DimLineCrowding.Measure(line, [line, offAxis], []), 6);
+        Assert.Equal(RoomlessScore(1.16), DimLineCrowding.Measure(line, [line, opposingDirection], []), 9);
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class DimLineCrowdingTests
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         PlanWallAxes.Axis wall = Wall(hostId: OtherHost, yMm: 600, halfWidthMm: 200);
-        Assert.Equal(AreaScore(1.6), DimLineCrowding.Measure(line, [line], [wall]), 9);
+        Assert.Equal(RoomlessScore(1.6), DimLineCrowding.Measure(line, [line], [wall]), 9);
     }
     [Fact]
     public void OwnWallIsIgnoredAndOtherWallCountsAfterHalfWidth()
@@ -113,12 +113,12 @@ public sealed class DimLineCrowdingTests
         DimLine crossing = Line(4, along0Mm: -1000, along1Mm: 1000, direction: new XYZ(0, 1, 0), normal: new XYZ(-1, 0, 0), perpMm: -2000);
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, behind], []));
-        Assert.Equal(AreaScore(1.2), DimLineCrowding.Measure(line, [line, ahead], []), 9);
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, crossing], []), 9);
+        Assert.Equal(RoomlessScore(1.2), DimLineCrowding.Measure(line, [line, ahead], []), 9);
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line, crossing], []), 9);
     }
 
     [Theory]
-    [InlineData(1600, -1)]
+    [InlineData(1600, 0)]
     [InlineData(0, 1)]
     [InlineData(4000, 1)]
     public void OwnCrossWallCrowdsInsideTheLineButNotAtItsCorner(double xMm, double expected)
@@ -141,8 +141,8 @@ public sealed class DimLineCrowdingTests
             new(new XYZ(Mm(2200), Mm(800), 0), XYZ.BasisY, Mm(400), 0, OtherHost),
         ];
 
-        Assert.Equal(AreaScore(3.2), DimLineCrowding.Measure(line, [line], column), 9);
-        Assert.Equal(AreaScore(3.2), DimLineCrowding.Measure(line, [line], [column[0]]), 9);
+        Assert.Equal(RoomlessScore(3.2), DimLineCrowding.Measure(line, [line], column), 9);
+        Assert.Equal(RoomlessScore(3.2), DimLineCrowding.Measure(line, [line], [column[0]]), 9);
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class DimLineCrowdingTests
 
         DimLine applied = DimLineCrowding.RecalculateCrowdingAndCrossings(line, [line, neighbour], []);
 
-        Assert.Equal(AreaScore(1.2), applied.Score!.Value.Crowding, 9);
+        Assert.Equal(RoomlessScore(1.2), applied.Score!.Value.Crowding, 9);
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis face = Wall(OtherHost, yMm: 125, halfWidthMm: 0);
 
         // A line 4 m long with 125 mm of depth has half a square metre of free area.
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line], [own, face]), 9);
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line], [own, face]), 9);
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis face = Wall(OtherHost, yMm: 1200, halfWidthMm: 0);
 
         // Depth from the mean axis at 300 mm is 900 mm.
-        Assert.Equal(AreaScore(3.6), DimLineCrowding.Measure(line, [line], [ownBelow, ownAbove, face]), 9);
+        Assert.Equal(RoomlessScore(3.6), DimLineCrowding.Measure(line, [line], [ownBelow, ownAbove, face]), 9);
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis cross = new(new XYZ(Mm(600), 0, 0), XYZ.BasisY, Mm(2000), 0, OtherHost);
 
         // The wall touches the base within the span and blocks the rectangle.
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line], [own, cross]), 9);
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line], [own, cross]), 9);
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public sealed class DimLineCrowdingTests
         PlanWallAxes.Axis face = Wall(OtherHost, yMm: 800, halfWidthMm: 0);
 
         // Use the entire 4.025 m span at a depth of 800 mm.
-        Assert.Equal(AreaScore(3.22), DimLineCrowding.Measure(line, [line], [own, face]), 9);
+        Assert.Equal(RoomlessScore(3.22), DimLineCrowding.Measure(line, [line], [own, face]), 9);
     }
 
     [Theory]
@@ -345,7 +345,7 @@ public sealed class DimLineCrowdingTests
         DimLine other = Line(2, 0, 4000, perpMm: -400);
         other = other with { Score = other.Score!.Value with { OutlineHeightFt = Mm(600) } };
 
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, other], []), 9);
+        Assert.Equal(0, DimLineCrowding.Measure(line, [line, other], []), 9);
     }
 
     [Fact]
@@ -355,11 +355,31 @@ public sealed class DimLineCrowdingTests
         var obstacle = new LabelQuad(new LabelPoint(Mm(15), Mm(500)), new LabelPoint(1, 0), Mm(4), Mm(100));
         var walls = new OutlineObstacleSet([], _ => [], _ => [(OtherHost, obstacle)]);
 
-        Assert.Equal(AreaScore(1.6), DimLineCrowding.Measure(line, [line], walls), 9);
+        Assert.Equal(RoomlessScore(1.6), DimLineCrowding.Measure(line, [line], walls), 9);
     }
 
-    private static double AreaScore(double squareMetres)
-        => 2 * DimLineScore.NormalizeRange(squareMetres, 0.5, 5) - 1;
+    [Fact]
+    public void ObliqueOutlineDepthUsesOnlyThePartInsideTheSpan()
+    {
+        DimLine line = Line(1, 0, 4000);
+        double diagonal = Math.Sqrt(0.5);
+        var outline = new LabelQuad(new LabelPoint(Mm(4000), Mm(1000)), new LabelPoint(diagonal, -diagonal), Mm(1000) / diagonal, 0);
+        var walls = new OutlineObstacleSet([], _ => [(OtherHost, outline)]);
+
+        Assert.Equal(RoomlessScore(4), DimLineCrowding.Measure(line, [line], walls), 9);
+    }
+
+    [Fact]
+    public void ZeroRoomAreaStillContributesTheFullRatioScore()
+    {
+        DimLine line = Line(1, 0, 4000) with { Rooms = [new RoomRef(new ElementId(11), 0)] };
+        PlanWallAxes.Axis wall = Wall(OtherHost, yMm: 500, halfWidthMm: 0);
+
+        Assert.Equal(1.0 / 3, DimLineCrowding.Measure(line, [line], [wall]), 9);
+    }
+
+    private static double RoomlessScore(double squareMetres)
+        => DimLineScore.NormalizeRange(squareMetres, 0.5, 5);
 
     private static double SquareMetresInSquareFeet(double squareMetres)
         => squareMetres / UnitManager.FootSqToMeterSq(1);
@@ -438,7 +458,7 @@ public sealed class DimLineCrowdingTests
 
         Assert.Equal(gapMm, PlanWallAxes.MeasureScoreGapMm(line.Span, set));
         Assert.Equal(depthMm, DimLineCrowding.MeasureRectangleDepthMm(line, [line], set), 3);
-        Assert.Equal(AreaScore((endMm - startMm) * depthMm / 1_000_000), DimLineCrowding.Measure(line, [line], set), 9);
+        Assert.Equal(RoomlessScore((endMm - startMm) * depthMm / 1_000_000), DimLineCrowding.Measure(line, [line], set), 9);
     }
 
     [Fact]

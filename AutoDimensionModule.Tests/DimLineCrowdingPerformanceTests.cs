@@ -37,7 +37,7 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
         output.WriteLine($"crowding lines={count} walls={walls.Length} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms");
 
         Assert.InRange(sum / count, -1, 1);
-        Assert.Equal(24.222222222, sum, 3);
+        Assert.Equal(87.111111111, sum, 3);
     }
 
     private static DimLine Line(int trace, double along0Mm, double along1Mm, double perpMm, long host)
