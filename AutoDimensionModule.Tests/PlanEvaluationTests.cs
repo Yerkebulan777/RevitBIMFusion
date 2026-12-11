@@ -55,11 +55,27 @@ public sealed class PlanEvaluationTests
     {
         ChainFact high = Fact(1, 0, 0, 1000) with { Score = new DimLineScore(1, 0, double.PositiveInfinity) };
         ChainFact low = Fact(2, 10000, 0, 1000) with { Score = new DimLineScore(0, 0, double.PositiveInfinity) };
-        var first = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { TraceId = 1, Score = high.Score };
-        var second = first with { TraceId = 2, PerpOffset = UnitManager.MmToFoot(10000), Score = low.Score };
+        PlanWallAxes.Axis[] gapWalls =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(5300), 0), XYZ.BasisX, 10, 0),
+            new(new XYZ(0, UnitManager.MmToFoot(11650), 0), XYZ.BasisX, 10, 0),
+        ];
+        var first = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { TraceId = 1, ScoreGapMm = 5300, Score = high.Score };
+        var second = first with { TraceId = 2, PerpOffset = UnitManager.MmToFoot(10000), ScoreGapMm = 1650, Score = low.Score };
+        Assert.Equal(1, DimLineCrowding.RecalculateCrowdingAndCrossings(first, [first, second], gapWalls).Score!.Value.Gap, 9);
+        Assert.Equal(0, DimLineCrowding.RecalculateCrowdingAndCrossings(second, [first, second], gapWalls).Score!.Value.Gap, 9);
         var evaluation = new PlanEvaluation([
-            Prepared(high, [0, 5000]) with { Source = first, Rescore = line => line with { Score = new DimLineScore(line.PerpOffset > 0 ? -1 : 1, 0, double.PositiveInfinity) } },
-            Prepared(low, [10000]) with { Source = second, Rescore = line => line },
+            Prepared(high, [0, 5000]) with
+            {
+                Source = first,
+                ScoreObstacles = gapWalls,
+                Rescore = line => line with
+                {
+                    ScoreGapMm = line.PerpOffset > 0 ? 300 : 3000,
+                    Score = new DimLineScore(line.PerpOffset > 0 ? -1 : 1, 0, double.PositiveInfinity),
+                },
+            },
+            Prepared(low, [10000]) with { Source = second, ScoreObstacles = gapWalls, Rescore = line => line },
         ], TextLayoutPreparation<string>.Forecast) { CaptureLayout = true };
 
         PlanEvaluation.Result original = evaluation.EvaluatePlan([0, 1], [0, 0], true);

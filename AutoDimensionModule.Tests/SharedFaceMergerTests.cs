@@ -205,9 +205,9 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(300, Math.Abs(Position(Assert.Single(result.Rooms))));
     }
 
-    // An opposing line 2000 mm long stands 250 mm ahead of the parents (y = 0 and 100): the merged axis moves back to 300 mm from it, y = -50.
+    // The opposing line ahead leaves the front-floor candidate with Gap = -1, so it no longer meets the default line-score threshold.
     [Fact]
-    public void AxisMovesBackToFrontFloorFromOpposingLineAhead()
+    public void OpposingLineAheadCanRejectTheFrontFloorCandidateByGap()
     {
         var behind = new PlanWallAxes.Axis(new XYZ(0, Mm(-700), 0), XYZ.BasisX, Mm(5000), HalfWidth: 0, HostId: 12);
         DimLineContext scoring = Context(new DimensionReferenceCounter(), [behind]);
@@ -219,7 +219,7 @@ public sealed class SharedFaceMergerTests
 
         RunLines result = MergeAtFace(context, 600, [first, second, ahead]);
 
-        Assert.Contains(result.Rooms, line => Position(line) == -50);
+        Assert.Equal([1, 2, 3], result.Rooms.Select(static line => line.TraceId));
     }
 
     // The moved axis (y = -50) stands 280 mm from a wall at y = -330 that the 250 mm near-wall limit allows: the 300 mm test refuses it, as on stage 11.

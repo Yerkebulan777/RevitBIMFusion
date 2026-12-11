@@ -94,7 +94,7 @@ internal sealed class DimLineContext(
         return CompleteMeasuredScore(Measurer.MeasureAndScoreLine(WithWallAxisGap(prepared), faces));
     }
 
-    /// <summary>Refreshes Crowding and LineCrossings of a set of lines against <see cref="GapObstacles"/>; the result keeps the input order.</summary>
+    /// <summary>Refreshes Gap, Crowding and LineCrossings of a set of lines against <see cref="GapObstacles"/>; the result keeps the input order.</summary>
     internal List<DimLine> RefreshCrowding(IReadOnlyList<DimLine> lines)
         => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, GapObstacles);
 

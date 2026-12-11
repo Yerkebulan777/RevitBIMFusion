@@ -25,8 +25,8 @@ internal static class DimLineCrowding
 
     // An outline must overlap the strip by at least this much to bound it: walls that only meet the line end do not.
 
-    // A parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
-    private const double SameAxisPerpMm = 150;
+    // A same-direction parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
+    private const double SameAxisPerpMm = 300;
 
     // Text grows toward the shift normal, so only that side crowds it.
     // MeanOwnAxisFt is the mean own parallel wall axis the depth rectangles grow from; null when the line has none, and then the square is skipped.
@@ -35,6 +35,7 @@ internal static class DimLineCrowding
 
     internal readonly record struct PreparedLine(
         DimLine Line,
+        IReadOnlyList<PlanWallAxes.Axis> GapObstacles,
         LabelPoint[] Probes,
         double[]?[] WallFactors,
         double? MeanOwnAxisFt,
@@ -74,11 +75,20 @@ internal static class DimLineCrowding
             return line;
         }
 
+        PlanWallAxes.Axis[] gapLines = [.. lines
+            .Where(other => other.TraceId != line.TraceId
+                && SegmentMergePredicate.AreParallel(line.Direction, other.Direction)
+                && IsObstacle(line, other))
+            .Select(PlanWallAxes.ToAxis)];
+        int gapMm = gapLines.Length == 0
+            ? line.ScoreGapMm
+            : PlanWallAxes.MeasureScoreGapMm(line.Span, prepared.GapObstacles, gapLines);
+        double gap = DimLineScore.GapShare(gapMm);
         double crowding = Measure(prepared, lines);
         int crossings = CountCrossings(line, lines);
-        return Math.Abs(crowding - score.Crowding) < 1e-9 && crossings == score.LineCrossings
+        return Math.Abs(gap - score.Gap) < 1e-9 && Math.Abs(crowding - score.Crowding) < 1e-9 && crossings == score.LineCrossings
             ? line
-            : line with { Score = score with { Crowding = crowding, LineCrossings = crossings } };
+            : line with { Score = score with { Gap = gap, Crowding = crowding, LineCrossings = crossings } };
     }
 
     internal static PreparedLine Prepare(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -87,6 +97,7 @@ internal static class DimLineCrowding
         double? ownAxis = MeanOwnParallelAxisFt(line, walls);
         return new(
             line,
+            walls,
             probes,
             BuildWallFactors(line, probes, walls),
             ownAxis,
@@ -180,7 +191,7 @@ internal static class DimLineCrowding
             }
         }
 
-        PreparedLine prepared = new(line, [], [], ownAxis, BuildSquareObstacles(line, walls, ownAxis), BuildOutlineObstacles(line, walls, ownAxis));
+        PreparedLine prepared = new(line, walls, [], [], ownAxis, BuildSquareObstacles(line, walls, ownAxis), BuildOutlineObstacles(line, walls, ownAxis));
         double areaM2 = UnitManager.FootSqToMeterSq(MeasureIntersectionAreaFt(prepared, candidates, ownAxis));
         return Math.Min(MaxDepthMm, areaM2 * 1000 / (CentralStripWidthMm / 1000));
     }
@@ -624,7 +635,8 @@ internal static class DimLineCrowding
         }
 
         return !SegmentMergePredicate.AreParallel(line.Direction, other.Direction)
-            || Math.Abs(perp - line.PerpOffset) > UnitManager.MmToFoot(SameAxisPerpMm);
+            || other.HasOpposingShift(line)
+            || Math.Abs(perp - line.PerpOffset) >= UnitManager.MmToFoot(SameAxisPerpMm - 0.5);
     }
 
     // An own parallel wall or column face is the line's host; an own cross wall crowds like a crossing line unless it only meets the line's end.

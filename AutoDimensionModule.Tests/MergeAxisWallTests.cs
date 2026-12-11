@@ -589,9 +589,9 @@ public sealed class MergeAxisWallTests
         Assert.DoesNotContain(result, line => Position(line) == -50);
     }
 
-    // A line 250 mm ahead of every candidate axis (0, 50, 100 for the parents at 0 and 100 mm): the axis moves back to 300 mm from it, y = -50.
+    // Re-scoring against the opposing line changes the chosen axis, allowing all three close lines to merge as a single result.
     [Fact]
-    public void StageElevenMovesAxisBackToFrontFloorFromOpposingLineAhead()
+    public void StageElevenRescoresAgainstAnOpposingLineBeforeChoosingTheMerge()
     {
         // The perpendicular merge limit (120 mm) lets the two parents merge but keeps the opposing line, 150 mm and farther from them, out of the merge.
         using var scope = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 120);
@@ -599,8 +599,7 @@ public sealed class MergeAxisWallTests
             [Line(1, 0), Line(2, 100), Line(9, -250, -1, 2000)],
             Context(new DimensionReferenceCounter(), [Wall(-700, 100)]));
 
-        Assert.Equal(2, result.Count);
-        Assert.Contains(result, line => line.TraceId != 9 && Position(line) == -50);
+        Assert.Equal([1L, 2L, 9L], Assert.Single(result).OwnBoundaryElementIds.Select(static id => id.Value).Order());
     }
 
     [Fact]
@@ -662,8 +661,9 @@ public sealed class MergeAxisWallTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 60), Line(2, 260), Line(3, 460)], Context(new DimensionReferenceCounter(), [Wall(0, 100)]));
-        // Full scores merge the wider pair first; what the test pins is an ordinary axis winning without a wall shift.
-        Assert.Contains("#3+#2", DimLineJournal.Lines.First(text => text.Contains("→")));
+        // Same-direction neighbours 200 mm apart are duplicates for crowding, so full scores merge the pair nearest the wall first;
+        // what the test pins is an ordinary axis winning without a wall shift.
+        Assert.Contains("#2+#1", DimLineJournal.Lines.First(text => text.Contains("→")));
         Assert.DoesNotContain(" shift", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 

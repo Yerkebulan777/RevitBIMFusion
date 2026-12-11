@@ -33,8 +33,8 @@ public sealed class CombinedMergeTests
         DimLineJournal.Lines.Clear();
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([Line(1, 0, 1000), Line(2, 1000, 2000), Line(3, 0, 1000, 1500)], Context(references));
         Assert.Single(merged);
-        // The collinear #1+#3 has the larger line + pair total.
-        Assert.Contains("#1+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
+        // The collinear #1+#3 has the larger line + pair total; rescoring may reverse the log order.
+        Assert.Matches(@"#1\+#3|#3\+#1", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 
     [Fact]

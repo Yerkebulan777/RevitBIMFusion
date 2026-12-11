@@ -22,6 +22,21 @@ public sealed class DimLineCrowdingTests
     }
 
     [Fact]
+    public void GapIncludesOnlyRelevantParallelDimensionLines()
+    {
+        DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
+        DimLine ahead = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 1000);
+        DimLine sameDirectionDuplicate = Line(3, along0Mm: 0, along1Mm: 4000, perpMm: 290);
+        DimLine opposingDirection = Line(4, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -290);
+        DimLine behind = Line(5, along0Mm: 0, along1Mm: 4000, perpMm: -1000);
+
+        Assert.Equal(DimLineScore.GapShare(1000), Rescore(line, [line, ahead]).Score!.Value.Gap, 9);
+        Assert.Equal(1, Rescore(line, [line, sameDirectionDuplicate]).Score!.Value.Gap, 9);
+        Assert.Equal(DimLineScore.GapShare(290), Rescore(line, [line, opposingDirection]).Score!.Value.Gap, 9);
+        Assert.Equal(1, Rescore(line, [line, behind]).Score!.Value.Gap, 9);
+    }
+
+    [Fact]
     public void PerpendicularNeighbourCountsAsCrowding()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
@@ -36,8 +51,8 @@ public sealed class DimLineCrowdingTests
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
         DimLine neighbour = Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 300);
 
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 200)], []), 9);
-        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 250)], []), 9);
+        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -200)], []), 9);
+        Assert.Equal(-1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -250)], []), 9);
         Assert.Equal(-0.92, DimLineCrowding.Measure(line, [line, neighbour], []), 9);
         Assert.Equal(0, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 875)], []), 9);
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, Line(2, along0Mm: 0, along1Mm: 4000, perpMm: 1500)], []), 9);
@@ -61,12 +76,14 @@ public sealed class DimLineCrowdingTests
     public void SameAxisNeighbourIsNotCrowding()
     {
         DimLine line = Line(1, along0Mm: 0, along1Mm: 4000);
-        DimLine overlap = Line(2, along0Mm: 1000, along1Mm: 3000, perpMm: 150);
+        DimLine overlap = Line(2, along0Mm: 1000, along1Mm: 3000, perpMm: 290);
         DimLine endToEnd = Line(3, along0Mm: 4500, along1Mm: 8000);
-        DimLine offAxis = Line(4, along0Mm: 1000, along1Mm: 3000, perpMm: 200);
+        DimLine offAxis = Line(4, along0Mm: 1000, along1Mm: 3000, perpMm: 300);
+        DimLine opposingDirection = Line(5, along0Mm: 0, along1Mm: 4000, normal: new XYZ(0, -1, 0), perpMm: -290);
 
         Assert.Equal(1, DimLineCrowding.Measure(line, [line, overlap, endToEnd], []));
-        Assert.Equal(-0.7691872, DimLineCrowding.Measure(line, [line, offAxis], []), 6);
+        Assert.Equal(-0.693524, DimLineCrowding.Measure(line, [line, offAxis], []), 6);
+        Assert.InRange(DimLineCrowding.Measure(line, [line, opposingDirection], []), -1, 0);
     }
 
     [Fact]
@@ -306,8 +323,12 @@ public sealed class DimLineCrowdingTests
         {
             TraceId = trace,
             OwnBoundaryElementIds = [.. (hosts ?? []).Select(static host => new ElementId(host))],
+            ScoreGapMm = 3000,
             Score = DimLineScore.Calculate(3000, [20], new(double.PositiveInfinity, 0)),
         };
+
+    private static DimLine Rescore(DimLine line, IReadOnlyList<DimLine> lines)
+        => DimLineCrowding.RecalculateCrowdingAndCrossings(line, lines, []);
 
     [Fact]
     public void OutlinesBoundTheDepthAndOwnHostsAreSkipped()
