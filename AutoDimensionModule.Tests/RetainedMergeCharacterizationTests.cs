@@ -17,7 +17,7 @@ public sealed class RetainedMergeCharacterizationTests
         DimLine first = SharedFaceMergerTests.Chain(context, 11, 0, 0, 1500, ["A", "B"]);
         DimLine second = SharedFaceMergerTests.Chain(context, 12, 100, 1500, 3500, ["B", "C"]);
 
-        RunLines result = SharedFaceMergerTests.MergeAtFace(context, 1500, [first, second]);
+        RunLines result = SharedFaceMergerTests.MergeLines(context, [first, second]);
 
         DimLine joined = Assert.Single(result.Rooms);
         Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);

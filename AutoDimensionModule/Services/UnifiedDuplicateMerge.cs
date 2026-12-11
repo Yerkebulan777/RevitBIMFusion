@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
-using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -10,12 +9,20 @@ internal static class UnifiedDuplicateMerge
 {
     private readonly record struct WinnerMatch(
         int WinnerIndex,
-        int WinnerWitness,
-        int Priority,
+        double Margin,
         string WinnerKey);
 
+    private readonly record struct CarriedPartner(int TraceId, string WitnessKey, bool RequireAdjacentHost);
+
     // The line being cleaned and the facts of all working lines in one pass; a null fact marks a line without a witness pair.
-    private readonly record struct RemovalPass(int LineIndex, DimLine Line, ChainFact Fact, int[] Order, ChainFact[] Facts);
+    private readonly record struct RemovalPass(
+        int LineIndex,
+        DimLine Line,
+        ChainFact Fact,
+        int[] Order,
+        ChainFact?[] Facts,
+        Dictionary<int, WinnerMatch> MatchesByWitness,
+        Dictionary<string, CarriedPartner> Carry);
 
     private enum Removal
     {
@@ -58,31 +65,6 @@ internal static class UnifiedDuplicateMerge
         return DimensionChainRequests.ScoreRetainedSource(context, retained.Source, retained.References.Faces, neighbours);
     }
 
-    private static bool HasNonDuplicateWitness(ChainFact trimmedFact, ChainFact[] facts, IReadOnlyList<DimLine> working, int ownIndex)
-    {
-        for (int k = 0; k < trimmedFact.Witnesses.Count; k++)
-        {
-            bool hasDuplicate = false;
-            for (int j = 0; j < working.Count; j++)
-            {
-                if (j != ownIndex && facts[j] is not null
-                    && FaceKeepRules.AreComparableChains(trimmedFact, facts[j])
-                    && DimensionAnalysis.FindDuplicateIndex(trimmedFact, k, facts[j]) >= 0)
-                {
-                    hasDuplicate = true;
-                    break;
-                }
-            }
-
-            if (!hasDuplicate)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static (long, long) MeasureKey(WitnessFact witness) => (witness.HostId, (long)Math.Round(witness.AlongMm));
 
     private static PlanVerification.Measurements FilterExcused(
@@ -101,9 +83,7 @@ internal static class UnifiedDuplicateMerge
         private readonly List<DimLine> _working;
         private readonly Dictionary<DimLine, (ChainFact? Fact, int[] Order)> _factCache = [];
         private readonly List<ChainFact> _originalFacts;
-        private readonly Dictionary<int, double> _originalLengthByTraceId;
         private readonly double _averageScore;
-        private readonly HashSet<(int TraceId, string StableKey)> _keptAsWinner = [];
         private readonly HashSet<(int TraceId, string StableKey)> _blocked = [];
         private readonly HashSet<((long, long), (long, long))> _excused = [];
         private readonly HashSet<string> _loggedRows = new(StringComparer.Ordinal);
@@ -121,12 +101,10 @@ internal static class UnifiedDuplicateMerge
             _working = [.. lines.Select(context.Scoring.EnsureScored)];
             _mergeCache = new SharedFaceMerger.MergeCache(context);
             _originalFacts = new List<ChainFact>(_working.Count);
-            _originalLengthByTraceId = new Dictionary<int, double>(_working.Count);
             double scoreSum = 0;
             int scoredCount = 0;
             foreach (DimLine line in _working)
             {
-                _originalLengthByTraceId[line.TraceId] = line.Length;
                 if (line.Score is DimLineScore lineScore)
                 {
                     scoreSum += lineScore.Total;
@@ -143,17 +121,18 @@ internal static class UnifiedDuplicateMerge
                 }
             }
 
-            _averageScore = scoredCount > 0 ? scoreSum / scoredCount : 0;
+            _averageScore = scoredCount > 0 ? Math.Round(scoreSum / scoredCount, MidpointRounding.AwayFromZero) : 0;
         }
 
-        // Greedy loop: merge the weakest line at a shared face, otherwise remove its repeated faces.
+        // Greedy loop: merge the weakest line with a higher-score partner first, otherwise remove its repeated faces.
         internal void MergeAndRemoveDuplicates()
         {
             while (SelectNextLineIndex() is int lineIndex)
             {
                 DimLine selected = _working[lineIndex];
-                if (TryMergeSelectedLine(lineIndex))
+                if (SharedFaceMerger.TryMergeLine(_mergeCache, _working, lineIndex, DimLineStyles.References))
                 {
+                    _mergedCount++;
                     _attempted.Clear();
                     continue;
                 }
@@ -201,14 +180,6 @@ internal static class UnifiedDuplicateMerge
             var kept = new List<DimLine>(_working.Count);
             foreach (DimLine line in _working)
             {
-                if (_originalLengthByTraceId.TryGetValue(line.TraceId, out double originalLengthFt)
-                    && FaceKeepRules.IsShortenedBelowMinimum(originalLengthFt, line.Length))
-                {
-                    _droppedShort++;
-                    DimLineJournal.LogStageMessage(DimLineStyles.References, $"#{line.TraceId} dropped: shortened line below minimum length");
-                    continue;
-                }
-
                 List<PlanLineDimensioner.PickedFace> faces = _context.FacesOf(line);
                 if (hasOnlyAuxiliaryFaces(faces))
                 {
@@ -292,113 +263,14 @@ internal static class UnifiedDuplicateMerge
             return bestIndex >= 0 ? bestIndex : null;
         }
 
-        private bool TryMergeSelectedLine(int lineIndex)
-        {
-            DimLine line = _working[lineIndex];
-            if (line.Weight == BoundaryWeight.Invisible)
-            {
-                return false;
-            }
-
-            (ChainFact? fact, _) = GetFactAndOrder(line);
-            if (fact is null || fact.Witnesses.Count < 2)
-            {
-                return false;
-            }
-
-            PreparedDimensionReferences refs = _context.ReferencesOf(line);
-            return TryMergeAtOwnFaces(lineIndex, fact, refs) || TryMergeAtRemovedFaces(lineIndex, line, refs);
-        }
-
-        // Faces are tried from Corner to End; Grid faces never start a merge.
-        private bool TryMergeAtOwnFaces(int lineIndex, ChainFact fact, PreparedDimensionReferences refs)
-        {
-            var faceIndices = new List<int>(fact.Witnesses.Count);
-            for (int k = 0; k < fact.Witnesses.Count; k++)
-            {
-                if (refs.Faces[k].Host != WitnessHost.Grid)
-                {
-                    faceIndices.Add(k);
-                }
-            }
-
-            faceIndices.Sort((left, right) =>
-            {
-                int rank = FaceKeepRules.FacePriority(fact, left).CompareTo(FaceKeepRules.FacePriority(fact, right));
-                if (rank != 0)
-                {
-                    return rank;
-                }
-
-                int weight = fact.Witnesses[left].ElementWeight.CompareTo(fact.Witnesses[right].ElementWeight);
-                return weight != 0 ? weight : fact.Witnesses[left].AlongMm.CompareTo(fact.Witnesses[right].AlongMm);
-            });
-
-            foreach (int k in faceIndices)
-            {
-                XYZ faceCenter = VectorHelper.CalculateCentroid(refs.Faces[k].Corners);
-                if (TryMergeAtCenter(lineIndex, faceCenter))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private bool TryMergeAtRemovedFaces(int lineIndex, DimLine line, PreparedDimensionReferences refs)
-        {
-            if (line.RemovedReferenceKeys.Count == 0)
-            {
-                return false;
-            }
-
-            HashSet<string> retained = [.. refs.Faces.Select(static face => face.StableKey)];
-            foreach (PlanLineDimensioner.PickedFace removedFace in _context.Faces.Resolve(line.RemovedReferenceKeys))
-            {
-                if (removedFace.Host == WitnessHost.Grid || retained.Contains(removedFace.StableKey))
-                {
-                    continue;
-                }
-
-                XYZ faceCenter = VectorHelper.CalculateCentroid(removedFace.Corners);
-                if (TryMergeAtCenter(lineIndex, faceCenter))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private bool TryMergeAtCenter(int lineIndex, XYZ faceCenter)
-        {
-            if (!SharedFaceMerger.TryMergeLineAtFace(_mergeCache, _working, lineIndex, faceCenter, DimLineStyles.References))
-            {
-                return false;
-            }
-
-            DimLine joined = _working[^1];
-            _originalLengthByTraceId[joined.TraceId] = joined.Length;
-            foreach (string key in joined.ReferenceKeys)
-            {
-                if (_keptAsWinner.Any(entry => entry.StableKey == key))
-                {
-                    _keptAsWinner.Add((joined.TraceId, key));
-                }
-            }
-
-            _mergedCount++;
-            return true;
-        }
-
         // Removes one face per pass until the line is gone or nothing more can be removed.
         private (bool LineRemoved, bool RemovedAny) RemoveDuplicatesFromSelectedLine(int lineIndex)
         {
             bool removedAny = false;
+            var carry = new Dictionary<string, CarriedPartner>(StringComparer.Ordinal);
             while (true)
             {
-                switch (RemoveNextDuplicate(lineIndex))
+                switch (RemoveNextDuplicate(lineIndex, carry))
                 {
                     case Removal.Line:
                         return (true, true);
@@ -412,16 +284,19 @@ internal static class UnifiedDuplicateMerge
         }
 
         // Faces are tried from End to Corner.
-        private Removal RemoveNextDuplicate(int lineIndex)
+        private Removal RemoveNextDuplicate(int lineIndex, Dictionary<string, CarriedPartner> carry)
         {
-            ChainFact[] facts = ReadWitnessPairFacts();
+            (ChainFact?[] facts, int[][] orders) = ReadWitnessPairFacts();
             if (facts[lineIndex] is not ChainFact lineFact)
             {
                 return Removal.None;
             }
 
             DimLine line = _working[lineIndex];
-            var pass = new RemovalPass(lineIndex, line, lineFact, GetFactAndOrder(line).Order, facts);
+            int[] lineOrder = orders[lineIndex];
+            Dictionary<int, WinnerMatch> matches = BuildWinnerMatches(lineIndex, lineOrder, facts, orders, carry);
+            var pass = new RemovalPass(lineIndex, line, lineFact, lineOrder, facts, matches, carry);
+
             List<int> faceOrder = [.. Enumerable.Range(0, lineFact.Witnesses.Count)];
             faceOrder.Sort((left, right) =>
             {
@@ -429,12 +304,6 @@ internal static class UnifiedDuplicateMerge
                 if (rank != 0)
                 {
                     return rank;
-                }
-
-                int weight = lineFact.Witnesses[right].ElementWeight.CompareTo(lineFact.Witnesses[left].ElementWeight);
-                if (weight != 0)
-                {
-                    return weight;
                 }
 
                 bool leftEnd = pass.Order[0] == left || pass.Order[^1] == left;
@@ -459,28 +328,268 @@ internal static class UnifiedDuplicateMerge
             return Removal.None;
         }
 
-        private ChainFact[] ReadWitnessPairFacts()
+        private (ChainFact?[] Facts, int[][] Orders) ReadWitnessPairFacts()
         {
-            var facts = new ChainFact[_working.Count];
+            var facts = new ChainFact?[_working.Count];
+            var orders = new int[_working.Count][];
             for (int i = 0; i < _working.Count; i++)
             {
-                ChainFact? fact = GetFactAndOrder(_working[i]).Fact;
+                (ChainFact? fact, int[] order) = GetFactAndOrder(_working[i]);
                 if (fact is not null && fact.Witnesses.Count >= 2)
                 {
                     facts[i] = fact;
+                    orders[i] = order;
+                }
+                else
+                {
+                    orders[i] = [];
                 }
             }
 
-            return facts;
+            return (facts, orders);
+        }
+
+        private Dictionary<int, WinnerMatch> BuildWinnerMatches(
+            int lineIndex,
+            int[] lineOrder,
+            ChainFact?[] facts,
+            int[][] orders,
+            Dictionary<string, CarriedPartner> carry)
+        {
+            ChainFact lineFact = facts[lineIndex]!;
+            var matchesByWitness = new Dictionary<int, WinnerMatch>();
+            int[] orderPosByWitness = new int[lineFact.Witnesses.Count];
+            for (int pos = 0; pos < lineOrder.Length; pos++)
+            {
+                orderPosByWitness[lineOrder[pos]] = pos;
+            }
+
+            for (int j = 0; j < _working.Count; j++)
+            {
+                if (j == lineIndex || facts[j] is not ChainFact otherFact || !FaceKeepRules.AreComparableChains(lineFact, otherFact))
+                {
+                    continue;
+                }
+
+                CollectSegmentWinnersForPartner(lineIndex, lineOrder, orderPosByWitness, facts, j, orders[j], carry, matchesByWitness);
+            }
+
+            AddCarriedMatches(lineIndex, lineFact, lineOrder, facts, carry, matchesByWitness);
+            return matchesByWitness;
+        }
+
+        private void CollectSegmentWinnersForPartner(
+            int lineIndex,
+            int[] lineOrder,
+            int[] orderPosByWitness,
+            ChainFact?[] facts,
+            int partnerIndex,
+            int[] partnerOrder,
+            Dictionary<string, CarriedPartner> carry,
+            Dictionary<int, WinnerMatch> matchesByWitness)
+        {
+            ChainFact lineFact = facts[lineIndex]!;
+            ChainFact otherFact = facts[partnerIndex]!;
+            int otherId = _working[partnerIndex].TraceId;
+
+            foreach (FaceKeepRules.SegmentMatch segMatch in FaceKeepRules.CollectDuplicateSegmentMatches(lineFact, lineOrder, otherFact, partnerOrder))
+            {
+                int w = segMatch.LineWitness;
+                int b = segMatch.OtherWitness;
+                WitnessFact loserFact = lineFact.Witnesses[w];
+                WitnessFact winnerFact = otherFact.Witnesses[b];
+                if (lineFact.Score is null || otherFact.Score is null)
+                {
+                    _issues.Add((lineFact.TraceId, otherId, $"#{lineFact.TraceId} {FaceKeepRules.FormatWitness(loserFact)}: line score unavailable"));
+                    _blocked.Add((lineFact.TraceId, loserFact.ReferenceKey));
+                    _blocked.Add((otherId, winnerFact.ReferenceKey));
+                    continue;
+                }
+
+                if (_blocked.Contains((otherId, winnerFact.ReferenceKey)))
+                {
+                    continue;
+                }
+
+                int priority = FaceKeepRules.CompareWitnessPriority(lineFact, w, otherFact, b);
+                if (priority == 0)
+                {
+                    _tiesKept++;
+                    LogOnce($"face {FaceKeepRules.FormatWitness(loserFact)} kept on #{lineFact.TraceId}: tie with #{otherId} {FaceKeepRules.FormatWitness(winnerFact)}");
+                    continue;
+                }
+
+                if (priority > 0)
+                {
+                    continue;
+                }
+
+                double margin = FaceKeepRules.WitnessScore(otherFact, b) - FaceKeepRules.WitnessScore(lineFact, w);
+                AddMatch(matchesByWitness, w, new WinnerMatch(partnerIndex, margin, winnerFact.ReferenceKey));
+                if (segMatch.IsIntermediate)
+                {
+                    RecordCarry(carry, loserFact.ReferenceKey, otherId, winnerFact.ReferenceKey, requireAdjacentHost: false);
+                    continue;
+                }
+
+                RecordCarry(carry, loserFact.ReferenceKey, otherId, winnerFact.ReferenceKey, requireAdjacentHost: true);
+
+                // Не каскадируем удаление толщины элемента, если сама совпавшая грань защищена от снятия.
+                if (loserFact.HostId == 0
+                    || _blocked.Contains((lineFact.TraceId, loserFact.ReferenceKey))
+                    || FaceKeepRules.HasProtectedConnectorIncident(facts, lineIndex, w, lineOrder))
+                {
+                    continue;
+                }
+
+                AddAdjacentElementThicknessMatches(
+                    lineFact, lineOrder, orderPosByWitness[w], loserFact.HostId, partnerIndex, otherFact, b, matchesByWitness);
+            }
+        }
+
+        private static void RecordCarry(
+            Dictionary<string, CarriedPartner> carry,
+            string key,
+            int traceId,
+            string witnessKey,
+            bool requireAdjacentHost)
+        {
+            if (!carry.TryGetValue(key, out CarriedPartner existing) || (existing.RequireAdjacentHost && !requireAdjacentHost))
+            {
+                carry[key] = new CarriedPartner(traceId, witnessKey, requireAdjacentHost);
+            }
+        }
+
+        private static void AddAdjacentElementThicknessMatches(
+            ChainFact sourceFact,
+            int[] sourceOrder,
+            int sourcePos,
+            long hostId,
+            int partnerIndex,
+            ChainFact partnerFact,
+            int partnerWitnessIndex,
+            Dictionary<int, WinnerMatch> matchesByWitness)
+        {
+            WitnessFact partnerWitness = partnerFact.Witnesses[partnerWitnessIndex];
+            foreach (int adjWitness in AdjacentSameHostCrossOrEnd(sourceFact, sourceOrder, sourcePos, hostId))
+            {
+                if (FaceKeepRules.CompareWitnessPriority(sourceFact, adjWitness, partnerFact, partnerWitnessIndex) < 0)
+                {
+                    double margin = FaceKeepRules.WitnessScore(partnerFact, partnerWitnessIndex)
+                        - FaceKeepRules.WitnessScore(sourceFact, adjWitness);
+                    AddMatch(matchesByWitness, adjWitness, new WinnerMatch(partnerIndex, margin, partnerWitness.ReferenceKey));
+                }
+            }
+        }
+
+        private void AddCarriedMatches(
+            int lineIndex,
+            ChainFact sourceFact,
+            int[] sourceOrder,
+            ChainFact?[] allFacts,
+            Dictionary<string, CarriedPartner> carried,
+            Dictionary<int, WinnerMatch> matchesByWitness)
+        {
+            if (carried.Count == 0 || sourceFact.Score is null)
+            {
+                return;
+            }
+
+            for (int pos = 0; pos < sourceOrder.Length; pos++)
+            {
+                int w = sourceOrder[pos];
+                if (matchesByWitness.ContainsKey(w))
+                {
+                    continue;
+                }
+
+                WitnessFact witness = sourceFact.Witnesses[w];
+                if (!carried.TryGetValue(witness.ReferenceKey, out CarriedPartner partner))
+                {
+                    continue;
+                }
+
+                if (partner.RequireAdjacentHost && !AdjacentSameHostCrossOrEnd(sourceFact, sourceOrder, pos, witness.HostId).Any())
+                {
+                    continue;
+                }
+
+                int partnerIndex = _working.FindIndex(line => line.TraceId == partner.TraceId);
+                if (partnerIndex < 0
+                    || partnerIndex == lineIndex
+                    || allFacts[partnerIndex] is not ChainFact partnerFact
+                    || partnerFact.Score is null)
+                {
+                    continue;
+                }
+
+                int b = FindWitnessByKey(partnerFact, partner.WitnessKey);
+                if (b < 0 || _blocked.Contains((partner.TraceId, partner.WitnessKey)))
+                {
+                    continue;
+                }
+
+                if (FaceKeepRules.CompareWitnessPriority(sourceFact, w, partnerFact, b) < 0)
+                {
+                    double margin = FaceKeepRules.WitnessScore(partnerFact, b) - FaceKeepRules.WitnessScore(sourceFact, w);
+                    AddMatch(matchesByWitness, w, new WinnerMatch(partnerIndex, margin, partner.WitnessKey));
+                }
+            }
+
+            static int FindWitnessByKey(ChainFact fact, string key)
+            {
+                for (int k = 0; k < fact.Witnesses.Count; k++)
+                {
+                    if (string.Equals(fact.Witnesses[k].ReferenceKey, key, StringComparison.Ordinal))
+                    {
+                        return k;
+                    }
+                }
+
+                return -1;
+            }
+        }
+
+        private static void AddMatch(Dictionary<int, WinnerMatch> matchesByWitness, int witnessIndex, WinnerMatch match)
+        {
+            if (!matchesByWitness.TryGetValue(witnessIndex, out WinnerMatch existing)
+                || match.Margin > existing.Margin
+                || (match.Margin == existing.Margin && string.CompareOrdinal(match.WinnerKey, existing.WinnerKey) < 0))
+            {
+                matchesByWitness[witnessIndex] = match;
+            }
+        }
+
+        private static IEnumerable<int> AdjacentSameHostCrossOrEnd(ChainFact fact, int[] order, int pos, long hostId)
+        {
+            if (hostId == 0)
+            {
+                yield break;
+            }
+
+            for (int delta = -1; delta <= 1; delta += 2)
+            {
+                int adjPos = pos + delta;
+                if (adjPos < 0 || adjPos >= order.Length)
+                {
+                    continue;
+                }
+
+                int adjWitness = order[adjPos];
+                if (fact.Witnesses[adjWitness].HostId == hostId
+                    && FaceKeepRules.FacePriority(fact, adjWitness) is FaceKeepRules.FaceRank.Cross or FaceKeepRules.FaceRank.End)
+                {
+                    yield return adjWitness;
+                }
+            }
         }
 
         private Removal TryRemoveFace(RemovalPass pass, int a)
         {
             string loserKey = pass.Fact.Witnesses[a].ReferenceKey;
             if (_blocked.Contains((pass.Line.TraceId, loserKey))
-                || WouldDropKeptWinner(pass, a)
-                || FaceKeepRules.IsInnerFaceOfEdgeWall(pass.Fact.Witnesses, pass.Order, a)
-                || FindWinner(pass, a) is not WinnerMatch winner)
+                || !pass.MatchesByWitness.TryGetValue(a, out WinnerMatch winner)
+                || FaceKeepRules.HasProtectedConnectorIncident(pass.Facts, pass.LineIndex, a, pass.Order, LogOnce))
             {
                 return Removal.None;
             }
@@ -491,98 +600,7 @@ internal static class UnifiedDuplicateMerge
                 return Removal.Line;
             }
 
-            return TryTrimLine(pass, a, winner) ? Removal.Face : Removal.None;
-        }
-
-        // Removing a face of a two-face line drops the whole line, including a face already kept here for another chain.
-        private bool WouldDropKeptWinner(RemovalPass pass, int a)
-        {
-            if (pass.Fact.Witnesses.Count != 2)
-            {
-                return false;
-            }
-
-            int survivingWitness = pass.Order[pass.Order[0] == a ? 1 : 0];
-            return _keptAsWinner.Contains((pass.Line.TraceId, pass.Fact.Witnesses[survivingWitness].ReferenceKey));
-        }
-
-        // Every other line is checked even after a winner is found: each check may log or block a face.
-        private WinnerMatch? FindWinner(RemovalPass pass, int a)
-        {
-            var winners = new List<WinnerMatch>();
-            for (int j = 0; j < _working.Count; j++)
-            {
-                if (MatchWinner(pass, a, j) is WinnerMatch match)
-                {
-                    winners.Add(match);
-                }
-            }
-
-            if (winners.Count == 0)
-            {
-                return null;
-            }
-
-            winners.Sort(static (left, right) =>
-            {
-                int p = right.Priority.CompareTo(left.Priority);
-                return p != 0 ? p : string.CompareOrdinal(left.WinnerKey, right.WinnerKey);
-            });
-            return winners[0];
-        }
-
-        // The duplicate of face `a` on line `j`, when that line is the one to keep it.
-        private WinnerMatch? MatchWinner(RemovalPass pass, int a, int j)
-        {
-            ChainFact otherFact = pass.Facts[j];
-            if (j == pass.LineIndex || otherFact is null || !FaceKeepRules.AreComparableChains(pass.Fact, otherFact))
-            {
-                return null;
-            }
-
-            int b = DimensionAnalysis.FindDuplicateIndex(pass.Fact, a, otherFact);
-            int otherId = _working[j].TraceId;
-            if (b < 0 || _blocked.Contains((otherId, otherFact.Witnesses[b].ReferenceKey)))
-            {
-                return null;
-            }
-
-            int lineId = pass.Line.TraceId;
-            WitnessFact loserFact = pass.Fact.Witnesses[a];
-            WitnessFact winnerFact = otherFact.Witnesses[b];
-            if (pass.Fact.Score is null || otherFact.Score is null)
-            {
-                _issues.Add((lineId, otherId, $"#{lineId} {FaceKeepRules.FormatWitness(loserFact)}: line score unavailable"));
-                _blocked.Add((lineId, loserFact.ReferenceKey));
-                _blocked.Add((otherId, winnerFact.ReferenceKey));
-                return null;
-            }
-
-            int priority = FaceKeepRules.CompareWitnessPriority(pass.Fact, a, otherFact, b);
-            if (priority == 0)
-            {
-                _tiesKept++;
-                LogOnce($"face {FaceKeepRules.FormatWitness(loserFact)} kept on #{lineId}: tie with #{otherId} {FaceKeepRules.FormatWitness(winnerFact)}");
-                return null;
-            }
-
-            if (priority > 0)
-            {
-                return null;
-            }
-
-            return IsOnUniqueConnector(pass, a) ? null : new WinnerMatch(j, b, -priority, winnerFact.ReferenceKey);
-        }
-
-        // An end face is checked towards the inside of the chain, an inner face in both directions.
-        private bool IsOnUniqueConnector(RemovalPass pass, int a)
-        {
-            bool isStart = pass.Order[0] == a;
-            bool isEnd = pass.Order[^1] == a;
-            return (isStart || !isEnd)
-                && FaceKeepRules.IsUniqueConnectorSegment(pass.Facts, pass.LineIndex, a, true, LogOnce, pass.Order)
-                || (isEnd || !isStart)
-                && FaceKeepRules.IsUniqueConnectorSegment(pass.Facts, pass.LineIndex, a, false, LogOnce, pass.Order);
+            return TryTrimLine(pass, a, winner);
         }
 
         private void RemoveLine(RemovalPass pass, int a, WinnerMatch winner)
@@ -594,40 +612,58 @@ internal static class UnifiedDuplicateMerge
         }
 
         // A refused trim blocks the face, so later passes do not try it again.
-        private bool TryTrimLine(RemovalPass pass, int a, WinnerMatch winner)
+        // If only segments <= 300 mm remain after removing a face, the entire line is dropped immediately.
+        private Removal TryTrimLine(RemovalPass pass, int a, WinnerMatch winner)
         {
             DimLine line = pass.Line;
             WitnessFact loserFact = pass.Fact.Witnesses[a];
             if (BuildTrimmedLine(_context, line, pass.Fact, a, _working, pass.LineIndex) is not DimLine trimmed)
             {
                 _blocked.Add((line.TraceId, loserFact.ReferenceKey));
-                return false;
+                return Removal.None;
             }
 
-            if (_originalLengthByTraceId.TryGetValue(line.TraceId, out double origLen)
-                && FaceKeepRules.IsShortenedBelowMinimum(origLen, trimmed.Length)
-                && GetFactAndOrder(trimmed).Fact is ChainFact trimmedFact
-                && HasNonDuplicateWitness(trimmedFact, pass.Facts, _working, pass.LineIndex))
+            (ChainFact? trimmedFact, int[] trimmedOrder) = GetFactAndOrder(trimmed);
+            if (trimmedFact is null || FaceKeepRules.HasOnlyShortSegments(trimmedFact, trimmedOrder))
             {
-                _blocked.Add((line.TraceId, loserFact.ReferenceKey));
-                _issues.Add((line.TraceId, _working[winner.WinnerIndex].TraceId,
-                    $"#{line.TraceId} {FaceKeepRules.FormatWitness(loserFact)}: shortened line would drop its other faces"));
-                return false;
+                AcceptRemoval(pass, a, winner);
+                RecordExcusedAll(pass.Fact);
+                _droppedShort++;
+                DimLineJournal.LogStageMessage(DimLineStyles.References,
+                    $"#{line.TraceId} dropped: only segments <= {DimensionThresholds.RetainedMaxShortSegmentMm:0} mm left");
+                _working.RemoveAt(pass.LineIndex);
+                return Removal.Line;
             }
 
+            RecordCascadedThicknessFaces(pass, a, winner);
             AcceptRemoval(pass, a, winner);
-            _originalLengthByTraceId[trimmed.TraceId] = _originalLengthByTraceId.TryGetValue(line.TraceId, out double orig) ? orig : line.Length;
             _working[pass.LineIndex] = trimmed;
-            return true;
+            return Removal.Face;
+        }
+
+        // Когда внутренняя совпавшая грань элемента снимается, вторая грань этого же элемента (Cross/End) переносится
+        // для удаления на следующем проходе, чтобы не остаться осиротевшей.
+        private void RecordCascadedThicknessFaces(RemovalPass pass, int removedWitness, WinnerMatch winner)
+        {
+            long hostId = pass.Fact.Witnesses[removedWitness].HostId;
+            int pos = Array.IndexOf(pass.Order, removedWitness);
+            if (hostId == 0 || pos <= 0 || pos >= pass.Order.Length - 1)
+            {
+                return;
+            }
+
+            int winnerTraceId = _working[winner.WinnerIndex].TraceId;
+            foreach (int adjWitness in AdjacentSameHostCrossOrEnd(pass.Fact, pass.Order, pos, hostId))
+            {
+                RecordCarry(pass.Carry, pass.Fact.Witnesses[adjWitness].ReferenceKey, winnerTraceId, winner.WinnerKey, requireAdjacentHost: false);
+            }
         }
 
         // Call before changing the working lines: the winner is addressed by its index.
         private void AcceptRemoval(RemovalPass pass, int a, WinnerMatch winner)
         {
             DimLine winnerLine = _working[winner.WinnerIndex];
-            WitnessFact keptWitness = pass.Facts[winner.WinnerIndex].Witnesses[winner.WinnerWitness];
             RecordExcused(pass.Fact, a);
-            _keptAsWinner.Add((winnerLine.TraceId, keptWitness.ReferenceKey));
             DimLineJournal.LogStageMessage(DimLineStyles.References,
                 $"face {FaceKeepRules.FormatWitness(pass.Fact.Witnesses[a])} removed from #{pass.Line.TraceId}, kept on #{winnerLine.TraceId}");
             _removedFaces++;
@@ -646,6 +682,14 @@ internal static class UnifiedDuplicateMerge
                 WitnessFact other = chain.Witnesses[k];
                 _excused.Add((MeasureKey(removed), MeasureKey(other)));
                 _excused.Add((MeasureKey(other), MeasureKey(removed)));
+            }
+        }
+
+        private void RecordExcusedAll(ChainFact chain)
+        {
+            for (int i = 0; i < chain.Witnesses.Count; i++)
+            {
+                RecordExcused(chain, i);
             }
         }
     }

@@ -209,6 +209,7 @@ internal static class DimensionChainRequests
         {
             TraceId = request.Source.TraceId,
             RoomIds = CollectRoomIds(request.Source),
+            ElementIds = [.. request.Source.BoundaryRawIds.Where(static id => id != 0)],
             Score = request.Source.Score,
             ShiftScore = request.Source.ShiftScore,
         };

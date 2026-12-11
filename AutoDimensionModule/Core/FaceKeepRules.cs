@@ -4,16 +4,15 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Правила этапа 12: какая из двух цепочек оставляет повторённую грань (вес → ранг грани → счёт линии → нормаль сдвига) и когда грань защищена от снятия.
+// Правила этапа 12: сравнимость цепочек, дубли граней и сегментов, комбинированный счёт (DimLineScore + FaceRank),
+// уникальные пролёты и укорочение до коротких сегментов.
 internal static class FaceKeepRules
 {
-    private const double MinimumComparableOverlapMm = 30;
-
-    internal static bool IsShortenedBelowMinimum(double originalLength, double retainedLength)
-        => retainedLength < originalLength && UnitManager.FootToMm(retainedLength, 9) < DimensionThresholds.RetainedLineMinLengthMm;
+    internal readonly record struct SegmentMatch(int LineWitness, int OtherWitness, bool IsIntermediate);
 
     // Внутренняя пересекаемая грань стены, чья противоположная грань сохранена на краю цепочки
     // (или, при allowInteriorNonAuxiliary, как соседняя не-Auxiliary грань), пропуская промежуточные Grid.
+    // Используется в PlanGridRemoval (пост-фильтр Auxiliary и этап 13).
     internal static bool IsInnerFaceOfEdgeWall(
         IReadOnlyList<WitnessFact> witnesses,
         int[] order,
@@ -66,117 +65,410 @@ internal static class FaceKeepRules
         }
     }
 
-    internal static bool AreComparableChains(ChainFact first, ChainFact second)
-        => DimensionAnalysis.AreNeighboringChains(first, second)
-            && Math.Min(first.AlongMaxMm, second.AlongMaxMm) - Math.Max(first.AlongMinMm, second.AlongMinMm) > MinimumComparableOverlapMm;
+    internal static int DirectionSign(ChainFact first, ChainFact second)
+        => (first.Dx * second.Dx) + (first.Dy * second.Dy) < 0 ? -1 : 1;
 
-    internal static bool IsUniqueConnectorSegment(IReadOnlyList<ChainFact> facts, int piece, int from, bool fromStart, Action<string> log, int[] order)
+    internal static bool AreComparableChains(ChainFact first, ChainFact second)
     {
-        ChainFact fact = facts[piece];
-        int pos = Array.IndexOf(order, from);
-        if (pos < 0 || FacePriority(fact, from) > FaceRank.Cross)
+        if (!DimensionAnalysis.IsParallel(first, second))
         {
             return false;
         }
 
-        int step = fromStart ? 1 : -1;
-        int current = from;
-        for (int nextPos = pos + step; nextPos >= 0 && nextPos < order.Length; nextPos += step)
+        double sign = DirectionSign(first, second);
+        double perpMm = Math.Abs(first.PerpMm - (sign * second.PerpMm));
+        bool extended = DimensionAnalysis.ShareRoom(first, second) || DimensionAnalysis.ShareElement(first, second);
+        double maxPerpMm = extended ? DimensionThresholds.MergeMaxPerpMm * 2 : DimensionThresholds.MergeMaxPerpMm;
+        if (perpMm > maxPerpMm + 1e-9)
         {
-            int to = order[nextPos];
-            if (FacePriority(fact, to) > FaceRank.Cross)
+            return false;
+        }
+
+        double secondMin = sign > 0 ? second.AlongMinMm : -second.AlongMaxMm;
+        double secondMax = sign > 0 ? second.AlongMaxMm : -second.AlongMinMm;
+        double overlapMm = Math.Min(first.AlongMaxMm, secondMax) - Math.Max(first.AlongMinMm, secondMin);
+        double minLengthMm = Math.Min(first.LengthMm, second.LengthMm);
+        return minLengthMm > 0
+            && overlapMm > 0
+            && overlapMm + 1e-9 >= Math.Min(DimensionThresholds.ComparableMinOverlapMm, minLengthMm);
+    }
+
+    // Взаимный 1-к-1 поиск дубля грани на этапе 12 (без проверки веса):
+    // одинаковый HostId до ±30 мм вдоль и 3000 мм поперёк, либо геометрически до ±50 мм вдоль и 1500 мм поперёк.
+    internal static int FindDuplicateWitnessIndex(ChainFact first, int witnessIndex, ChainFact second)
+    {
+        double sign = DirectionSign(first, second);
+        double perpMm = Math.Abs(first.PerpMm - (sign * second.PerpMm));
+        int matched = FindNearest(second, first.Witnesses[witnessIndex], sign, perpMm);
+        if (matched < 0)
+        {
+            return -1;
+        }
+
+        return FindNearest(first, second.Witnesses[matched], sign, perpMm) == witnessIndex ? matched : -1;
+
+        static int FindNearest(ChainFact target, WitnessFact anchor, double directionSign, double acrossMm)
+        {
+            double anchorAlong = anchor.AlongMm;
+            int found = -1;
+            bool bestSameHost = false;
+            double nearest = double.PositiveInfinity;
+            for (int k = 0; k < target.Witnesses.Count; k++)
             {
-                break;
+                WitnessFact candidate = target.Witnesses[k];
+                double alongDistance = Math.Abs((directionSign * candidate.AlongMm) - anchorAlong);
+                if (!FaceDuplicateRule.IsStage12Duplicate(anchor.HostId, candidate.HostId, alongDistance, acrossMm))
+                {
+                    continue;
+                }
+
+                bool sameHost = anchor.HostId != 0 && anchor.HostId == candidate.HostId;
+                bool better = found < 0
+                    || (sameHost && !bestSameHost)
+                    || (sameHost == bestSameHost && alongDistance < nearest);
+                if (better)
+                {
+                    found = k;
+                    bestSameHost = sameHost;
+                    nearest = alongDistance;
+                }
             }
 
-            double length = Math.Abs(fact.Witnesses[to].AlongMm - fact.Witnesses[current].AlongMm);
-            if (length <= DimensionThresholds.LedgerConnectorMinMm)
+            return found;
+        }
+    }
+
+    // Сопоставляет грани `line` с `other` через совпавшие сегменты (1-к-1 ±50 мм, либо группа подряд идущих
+    // сегментов ≤ 500 мм против одного сегмента ±50 мм — с включением промежуточных граней).
+    internal static List<SegmentMatch> CollectDuplicateSegmentMatches(
+        ChainFact line,
+        int[] lineOrder,
+        ChainFact other,
+        int[] otherOrder)
+    {
+        if (lineOrder.Length < 2 || otherOrder.Length < 2)
+        {
+            return [];
+        }
+
+        int[] otherPosByIndex = new int[other.Witnesses.Count];
+        for (int q = 0; q < otherOrder.Length; q++)
+        {
+            otherPosByIndex[otherOrder[q]] = q;
+        }
+
+        int[] matchOtherPos = new int[lineOrder.Length];
+        for (int p = 0; p < lineOrder.Length; p++)
+        {
+            int matchedWitness = FindDuplicateWitnessIndex(line, lineOrder[p], other);
+            matchOtherPos[p] = matchedWitness >= 0 ? otherPosByIndex[matchedWitness] : -1;
+        }
+
+        var byWitness = new Dictionary<int, SegmentMatch>();
+
+        void AddMatch(int lineWitness, int otherWitness, bool isIntermediate)
+        {
+            if (!byWitness.TryGetValue(lineWitness, out SegmentMatch existing) || (existing.IsIntermediate && !isIntermediate))
             {
-                current = to;
+                byWitness[lineWitness] = new SegmentMatch(lineWitness, otherWitness, isIntermediate);
+            }
+        }
+
+        // 1. Совпадение сегмент-к-сегменту (1-к-1) и 1-к-N-коротким на other.
+        for (int p = 0; p < lineOrder.Length - 1; p++)
+        {
+            int q0 = matchOtherPos[p];
+            int q1 = matchOtherPos[p + 1];
+            int diff = Math.Abs(q1 - q0);
+            if (q0 < 0 || q1 < 0 || diff == 0)
+            {
                 continue;
             }
 
-            bool inRange = length < DimensionThresholds.LedgerConnectorMaxMm;
-            string? similar = inRange ? FindSimilarConnectorSegment(facts, piece, fact.Witnesses[current].AlongMm, fact.Witnesses[to].AlongMm, length) : null;
-            if (inRange && similar is null)
+            int qMin = Math.Min(q0, q1);
+            int qMax = Math.Max(q0, q1);
+            bool allShort = true;
+            for (int q = qMin; diff >= 2 && q < qMax && allShort; q++)
             {
-                log("connector #" + fact.TraceId + " " + FormatWitness(fact.Witnesses[from]) + " segment " + FormatWitness(fact.Witnesses[current]) + ".." + FormatWitness(fact.Witnesses[to]) + " " + FormatMillimeters(length)
-                    + ": unique, kept");
-                return true;
+                allShort = Math.Abs(other.Witnesses[otherOrder[q + 1]].AlongMm - other.Witnesses[otherOrder[q]].AlongMm)
+                    <= DimensionThresholds.DuplicateShortSegmentMaxMm + 1e-9;
             }
 
+            if (!allShort)
+            {
+                continue;
+            }
+
+            double lineSegLen = Math.Abs(line.Witnesses[lineOrder[p + 1]].AlongMm - line.Witnesses[lineOrder[p]].AlongMm);
+            double otherSpanLen = Math.Abs(other.Witnesses[otherOrder[qMax]].AlongMm - other.Witnesses[otherOrder[qMin]].AlongMm);
+            if (Math.Abs(lineSegLen - otherSpanLen) <= DimensionThresholds.FaceGeometryMm + 1e-9)
+            {
+                AddMatch(lineOrder[p], otherOrder[q0], isIntermediate: false);
+                AddMatch(lineOrder[p + 1], otherOrder[q1], isIntermediate: false);
+            }
+        }
+
+        // 2. Совпадение N-коротких сегментов (≤ 500 мм каждый) на line против одного сегмента на other.
+        for (int pStart = 0; pStart < lineOrder.Length - 2; pStart++)
+        {
+            int qStart = matchOtherPos[pStart];
+            if (qStart < 0)
+            {
+                continue;
+            }
+
+            double firstSubLen = Math.Abs(line.Witnesses[lineOrder[pStart + 1]].AlongMm - line.Witnesses[lineOrder[pStart]].AlongMm);
+            if (firstSubLen > DimensionThresholds.DuplicateShortSegmentMaxMm + 1e-9)
+            {
+                continue;
+            }
+
+            for (int pEnd = pStart + 2; pEnd < lineOrder.Length; pEnd++)
+            {
+                double lastSubLen = Math.Abs(line.Witnesses[lineOrder[pEnd]].AlongMm - line.Witnesses[lineOrder[pEnd - 1]].AlongMm);
+                if (lastSubLen > DimensionThresholds.DuplicateShortSegmentMaxMm + 1e-9)
+                {
+                    break;
+                }
+
+                int qEnd = matchOtherPos[pEnd];
+                if (qEnd < 0 || Math.Abs(qEnd - qStart) != 1)
+                {
+                    continue;
+                }
+
+                double lineSpanLen = Math.Abs(line.Witnesses[lineOrder[pEnd]].AlongMm - line.Witnesses[lineOrder[pStart]].AlongMm);
+                double otherSegLen = Math.Abs(other.Witnesses[otherOrder[qEnd]].AlongMm - other.Witnesses[otherOrder[qStart]].AlongMm);
+                if (Math.Abs(lineSpanLen - otherSegLen) <= DimensionThresholds.FaceGeometryMm + 1e-9)
+                {
+                    int oStart = otherOrder[qStart];
+                    int oEnd = otherOrder[qEnd];
+                    AddMatch(lineOrder[pStart], oStart, isIntermediate: false);
+                    AddMatch(lineOrder[pEnd], oEnd, isIntermediate: false);
+                    int bestOtherEnd = FacePriority(other, oStart) <= FacePriority(other, oEnd) ? oStart : oEnd;
+                    for (int t = pStart + 1; t < pEnd; t++)
+                    {
+                        AddMatch(lineOrder[t], bestOtherEnd, isIntermediate: true);
+                    }
+                }
+            }
+        }
+
+        return [.. byWitness.Values];
+    }
+
+    // Пролёт длиной ≥ 1500 мм с хотя бы одной гранью Corner/WallEnd/Cross считается уникальным,
+    // если нет сравнимой цепочки, полностью перекрывающей этот пролёт без:
+    // - привязок по обе стороны от оси соседней линии;
+    // - перекрывающих сегментов длиной < 500 мм.
+    internal static bool IsUniqueConnectorSegment(
+        IReadOnlyList<ChainFact?> facts,
+        int piece,
+        int startWitness,
+        int endWitness,
+        Action<string>? log = null,
+        int excludedOtherIndex = -1)
+    {
+        if (facts[piece] is not ChainFact fact)
+        {
             return false;
+        }
+
+        if (FacePriority(fact, startWitness) > FaceRank.Cross && FacePriority(fact, endWitness) > FaceRank.Cross)
+        {
+            return false;
+        }
+
+        double a = fact.Witnesses[startWitness].AlongMm;
+        double b = fact.Witnesses[endWitness].AlongMm;
+        double sMin = Math.Min(a, b);
+        double sMax = Math.Max(a, b);
+        double length = sMax - sMin;
+        if (length < DimensionThresholds.LedgerConnectorMinMm - 1e-9)
+        {
+            return false;
+        }
+
+        for (int j = 0; j < facts.Count; j++)
+        {
+            if (j == piece || j == excludedOtherIndex || facts[j] is not ChainFact other || !AreComparableChains(fact, other) || other.Witnesses.Count < 2)
+            {
+                continue;
+            }
+
+            if (CleanlyCoversSpan(fact, other, sMin, sMax))
+            {
+                return false;
+            }
+        }
+
+        log?.Invoke("connector #" + fact.TraceId + " segment " + FormatWitness(fact.Witnesses[startWitness])
+            + ".." + FormatWitness(fact.Witnesses[endWitness]) + " " + FormatMillimeters(length) + ": unique, kept");
+        return true;
+    }
+
+    internal static bool HasProtectedConnectorIncident(
+        IReadOnlyList<ChainFact?> facts,
+        int piece,
+        int witnessIndex,
+        int[] order,
+        Action<string>? log = null)
+    {
+        int pos = Array.IndexOf(order, witnessIndex);
+        if (pos < 0)
+        {
+            return false;
+        }
+
+        return (pos > 0 && IsUniqueConnectorSegment(facts, piece, order[pos - 1], order[pos], log))
+            || (pos < order.Length - 1 && IsUniqueConnectorSegment(facts, piece, order[pos], order[pos + 1], log));
+    }
+
+    internal static bool BreaksUniqueConnectorSegment(IReadOnlyList<ChainFact?> allFacts, int parentIndex, int otherParentIndex, ChainFact joined)
+    {
+        if (allFacts[parentIndex] is not ChainFact parent || parent.Witnesses.Count < 2)
+        {
+            return false;
+        }
+
+        int[] parentOrder = [.. Enumerable.Range(0, parent.Witnesses.Count).OrderBy(k => parent.Witnesses[k].AlongMm)];
+        double sign = DirectionSign(parent, joined);
+        double[] joinedAlong = [.. joined.Witnesses.Select(w => sign * w.AlongMm).OrderBy(static x => x)];
+
+        for (int p = 0; p < parentOrder.Length - 1; p++)
+        {
+            int w0 = parentOrder[p];
+            int w1 = parentOrder[p + 1];
+            if (!IsUniqueConnectorSegment(allFacts, parentIndex, w0, w1, excludedOtherIndex: otherParentIndex))
+            {
+                continue;
+            }
+
+            double sMin = parent.Witnesses[w0].AlongMm;
+            double sMax = parent.Witnesses[w1].AlongMm;
+            bool preserved = false;
+            for (int k = 0; k < joinedAlong.Length - 1; k++)
+            {
+                if (Math.Abs(joinedAlong[k] - sMin) <= DimensionThresholds.FaceGeometryMm + 1e-9
+                    && Math.Abs(joinedAlong[k + 1] - sMax) <= DimensionThresholds.FaceGeometryMm + 1e-9)
+                {
+                    preserved = true;
+                    break;
+                }
+            }
+
+            if (!preserved)
+            {
+                return true;
+            }
         }
 
         return false;
     }
 
-    private static string? FindSimilarConnectorSegment(IReadOnlyList<ChainFact> facts, int piece, double fromMm, double toMm, double length)
+    private static bool CleanlyCoversSpan(ChainFact source, ChainFact other, double sMin, double sMax)
     {
-        ChainFact fact = facts[piece];
-        double low = Math.Min(fromMm, toMm);
-        for (int j = 0; j < facts.Count; j++)
+        double sign = DirectionSign(source, other);
+        (double Along, WitnessFact Witness)[] sorted =
+        [
+            .. other.Witnesses
+                .Select(witness => (Along: sign * witness.AlongMm, Witness: witness))
+                .OrderBy(static entry => entry.Along),
+        ];
+
+        int kStart = Array.FindLastIndex(sorted, entry => entry.Along <= sMin + DimensionThresholds.FaceGeometryMm + 1e-9);
+        int kEnd = Array.FindIndex(sorted, entry => entry.Along >= sMax - DimensionThresholds.FaceGeometryMm - 1e-9);
+
+        if (kStart < 0 || kEnd <= kStart)
         {
-            // UnifiedDuplicateMerge передаёт массив с null для линий без пары свидетелей.
-            if (j == piece || facts[j] is null || !AreComparableChains(fact, facts[j]))
-            {
-                continue;
-            }
+            return false;
+        }
 
-            IReadOnlyList<WitnessFact> otherWitnesses = facts[j].Witnesses;
-            for (int k = 1; k < otherWitnesses.Count; k++)
+        for (int k = kStart; k < kEnd; k++)
+        {
+            if (sorted[k + 1].Along - sorted[k].Along < DimensionThresholds.DuplicateShortSegmentMaxMm - 1e-9)
             {
-                if (FacePriority(facts[j], k) > FaceRank.Cross || FacePriority(facts[j], k - 1) > FaceRank.Cross)
-                {
-                    continue;
-                }
-
-                double other = Math.Abs(otherWitnesses[k].AlongMm - otherWitnesses[k - 1].AlongMm);
-                double otherLow = Math.Min(otherWitnesses[k].AlongMm, otherWitnesses[k - 1].AlongMm);
-                if (Math.Abs(other - length) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm
-                    && Math.Abs(otherLow - low) <= DimensionThresholds.LedgerUniqueSegmentToleranceMm)
-                {
-                    return "similar #" + facts[j].TraceId + " " + FormatWitness(otherWitnesses[k - 1]) + ".." + FormatWitness(otherWitnesses[k]) + " " + FormatMillimeters(other);
-                }
+                return false;
             }
         }
 
-        return null;
+        bool hasNegSide = false;
+        bool hasPosSide = false;
+        for (int k = kStart; k <= kEnd; k++)
+        {
+            WitnessFact witness = sorted[k].Witness;
+            if (witness.PerpMaxMm < other.PerpMm - 1e-6)
+            {
+                hasNegSide = true;
+            }
+
+            if (witness.PerpMinMm > other.PerpMm + 1e-6)
+            {
+                hasPosSide = true;
+            }
+
+            if (hasNegSide && hasPosSide)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
+    internal static bool HasOnlyShortSegments(ChainFact fact, int[] order)
+    {
+        if (order.Length < 2)
+        {
+            return true;
+        }
+
+        for (int p = 0; p < order.Length - 1; p++)
+        {
+            double len = fact.Witnesses[order[p + 1]].AlongMm - fact.Witnesses[order[p]].AlongMm;
+            if (len > DimensionThresholds.RetainedMaxShortSegmentMm + 1e-9)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Комбинированный подсчёт: DimLineScore.Total + FaceRankScore(FaceRank), без сравнения веса элемента.
     // Лучший: >0 — первая грань, <0 — вторая, 0 — равенство.
     internal static int CompareWitnessPriority(ChainFact first, int a, ChainFact second, int b)
     {
-        int weight = CompareWeight(first.Witnesses[a], second.Witnesses[b]);
-        if (weight != 0)
+        double diff = WitnessScore(first, a) - WitnessScore(second, b);
+        if (diff != 0 && Math.Abs(diff) >= DimensionThresholds.DimLineScoreTieShare)
         {
-            return weight;
-        }
-
-        int byPriority = FacePriority(second, b).CompareTo(FacePriority(first, a));
-        if (byPriority != 0)
-        {
-            return byPriority;
-        }
-
-        double left = first.Score!.Value.Total;
-        double right = second.Score!.Value.Total;
-        if (Math.Abs(left - right) >= DimensionThresholds.DimLineScoreTieShare)
-        {
-            return left > right ? 1 : -1;
+            return diff > 0 ? 1 : -1;
         }
 
         return first.ShiftScore.CompareTo(second.ShiftScore);
     }
 
-    // Вес грани по приоритету: меньше — важнее.
+    internal static double WitnessScore(ChainFact chain, int index)
+        => chain.Score!.Value.Total + FaceRankScore(FacePriority(chain, index));
+
+    internal static double FaceRankScore(FaceRank rank) => rank switch
+    {
+        FaceRank.Corner => 1.0,
+        FaceRank.WallEnd => 0.5,
+        FaceRank.Cross => 0.0,
+        FaceRank.Inner => -0.5,
+        FaceRank.End => -1.0,
+        _ => 0.0,
+    };
+
+    // Ранг грани по приоритету: меньше — важнее.
     internal enum FaceRank
     {
         Corner = 1, // угол помещения
-        Cross, // грань поперечной стены
-        Line, // через грань проходит линия
-        Inner, // внутренняя
-        End, // конечная (начало/конец цепочки)
+        WallEnd = 2, // грань в торце стены (WitnessHost.Along)
+        Cross = 3, // грань поперечной стены (измеренная стена с >= 2 гранями)
+        Inner = 4, // любая внутренняя грань в середине цепочки
+        End = 5, // конечная (начало/конец цепочки)
     }
 
     internal static FaceRank FacePriority(ChainFact chain, int index)
@@ -187,16 +479,16 @@ internal static class FaceKeepRules
             return FaceRank.Corner;
         }
 
+        if (witness.Host == WitnessHost.Along)
+        {
+            return FaceRank.WallEnd;
+        }
+
         bool measuredWall = witness.Host == WitnessHost.Crossing && chain.Witnesses.Any(other => other.Host == WitnessHost.Crossing
             && other.HostId == witness.HostId && Math.Abs(other.AlongMm - witness.AlongMm) > DimensionThresholds.CornerJoinMm);
         if (measuredWall)
         {
             return FaceRank.Cross;
-        }
-
-        if (witness.CrossesLine)
-        {
-            return FaceRank.Line;
         }
 
         return DimensionAnalysis.IsEnd(chain, witness) ? FaceRank.End : FaceRank.Inner;
@@ -205,7 +497,4 @@ internal static class FaceKeepRules
     internal static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);
 
     private static string FormatMillimeters(double value) => Math.Round(value).ToString(CultureInfo.InvariantCulture);
-
-    // Грань с меньшим номером веса важнее (Grid = Auxiliary); остальные свойства грани входят в FacePriority.
-    private static int CompareWeight(WitnessFact witness, WitnessFact other) => other.ElementWeight.CompareTo(witness.ElementWeight);
 }

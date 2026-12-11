@@ -8,7 +8,16 @@ namespace AutoDimensionModule.Services;
 
 internal static class SharedFaceMerger
 {
-    internal static bool TryMergeLineAtFace(MergeCache cache, List<DimLine> lines, int lineIndex, XYZ faceCenter, string logStyle)
+    private readonly record struct MergeCandidate(
+        int Left,
+        int Right,
+        MergeFrame Frame,
+        double DistanceSquared,
+        double PairScore,
+        double PartnerLineScore,
+        int BestRank);
+
+    internal static bool TryMergeLine(MergeCache cache, List<DimLine> lines, int lineIndex, string logStyle)
     {
         DimLine source = lines[lineIndex];
         if (source.Weight == BoundaryWeight.Invisible)
@@ -16,13 +25,16 @@ internal static class SharedFaceMerger
             return false;
         }
 
+        ChainFact? sourceFact = cache.GetFact(source);
+        PreparedDimensionReferences sourceRefs = cache.Context.ReferencesOf(source);
         var support = new SupportUsage();
         foreach (DimLine line in lines)
         {
             support.Add(line);
         }
 
-        var candidates = new List<(int Left, int Right, MergeFrame Frame, double DistanceSquared, double Score)>();
+        XYZ[] removedCenters = [.. NonGridCenters(ResolveRemovedFaces(cache.Context, source, sourceRefs.Faces))];
+        var candidates = new List<MergeCandidate>();
         for (int j = 0; j < lines.Count; j++)
         {
             if (j == lineIndex)
@@ -31,8 +43,17 @@ internal static class SharedFaceMerger
             }
 
             DimLine other = lines[j];
-            if (other.Weight == BoundaryWeight.Invisible
-                || !(FaceCoincidesWithAny(faceCenter, cache.GetPairingFaceCenters(other)) || EndsMeet(cache, source, other)))
+            if (other.Weight == BoundaryWeight.Invisible)
+            {
+                continue;
+            }
+
+            XYZ[] otherCenters = cache.GetPairingFaceCenters(other);
+            FaceKeepRules.FaceRank? bestRank = FindBestCoincidingRank(sourceFact, sourceRefs, otherCenters);
+            bool coincides = bestRank is not null
+                || removedCenters.Any(center => FaceCoincidesWithAny(center, otherCenters))
+                || EndsMeet(cache, source, other);
+            if (!coincides)
             {
                 continue;
             }
@@ -46,9 +67,22 @@ internal static class SharedFaceMerger
                 continue;
             }
 
-            // Счёт пары не отсекает кандидата: пара уже отобрана по совпадению граней или стыку концов. Он только упорядочивает и пишется в журнал.
-            double score = RoomMergePair.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
-            candidates.Add((leftIndex, rightIndex, geometry.Frame, geometry.DistanceSquared, score));
+            double pairScore = RoomMergePair.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
+            if (pairScore < DimensionThresholds.MergePairMinScore)
+            {
+                cache.Skip(left, right, $"pair score {DimLineScore.FormatValue(pairScore)} (min {DimLineScore.FormatValue(DimensionThresholds.MergePairMinScore)})");
+                continue;
+            }
+
+            double partnerScore = cache.CurrentTotal(other, lines);
+            candidates.Add(new MergeCandidate(
+                leftIndex,
+                rightIndex,
+                geometry.Frame,
+                geometry.DistanceSquared,
+                pairScore,
+                partnerScore,
+                bestRank is { } r ? (int)r : int.MaxValue));
         }
 
         if (FindBestCandidate(cache, lines, candidates) is not { } next)
@@ -58,6 +92,56 @@ internal static class SharedFaceMerger
 
         ApplyMerge(cache, lines, next.Left, next.Right, next.Line, next.PairScore, logStyle);
         return true;
+    }
+
+    private static FaceKeepRules.FaceRank? FindBestCoincidingRank(
+        ChainFact? sourceFact,
+        PreparedDimensionReferences sourceRefs,
+        XYZ[] otherCenters)
+    {
+        if (sourceFact is null || sourceFact.Witnesses.Count != sourceRefs.Faces.Count)
+        {
+            return null;
+        }
+
+        FaceKeepRules.FaceRank? best = null;
+        for (int k = 0; k < sourceRefs.Faces.Count; k++)
+        {
+            if (sourceRefs.Faces[k].Host == WitnessHost.Grid)
+            {
+                continue;
+            }
+
+            XYZ center = VectorHelper.CalculateCentroid(sourceRefs.Faces[k].Corners);
+            if (!FaceCoincidesWithAny(center, otherCenters))
+            {
+                continue;
+            }
+
+            FaceKeepRules.FaceRank rank = FaceKeepRules.FacePriority(sourceFact, k);
+            if (best is null || rank < best.Value)
+            {
+                best = rank;
+            }
+        }
+
+        return best;
+    }
+
+    private static IEnumerable<XYZ> NonGridCenters(IEnumerable<PlanLineDimensioner.PickedFace> faces)
+        => faces.Where(static face => face.Host != WitnessHost.Grid)
+            .Select(static face => VectorHelper.CalculateCentroid(face.Corners));
+
+    private static IEnumerable<PlanLineDimensioner.PickedFace> ResolveRemovedFaces(
+        DimensionRunContext context, DimLine line, IReadOnlyList<PlanLineDimensioner.PickedFace> retainedFaces)
+    {
+        if (line.RemovedReferenceKeys.Count == 0)
+        {
+            return [];
+        }
+
+        HashSet<string> retained = [.. retainedFaces.Select(static face => face.StableKey)];
+        return context.Faces.Resolve(line.RemovedReferenceKeys).Where(face => !retained.Contains(face.StableKey));
     }
 
     private static void ApplyMerge(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex, DimLine joinedLine, double pairScore, string logStyle)
@@ -169,37 +253,43 @@ internal static class SharedFaceMerger
     private static (int Left, int Right, DimLine Line, double PairScore)? FindBestCandidate(
         MergeCache cache,
         List<DimLine> lines,
-        List<(int Left, int Right, MergeFrame Frame, double DistanceSquared, double Score)> candidates)
+        List<MergeCandidate> candidates)
     {
-        var totals = new Dictionary<DimLine, double>();
-        foreach (var candidate in candidates.OrderBy(static pair => pair.DistanceSquared).ThenByDescending(static pair => pair.Score)
-                     .ThenBy(static pair => pair.Left).ThenBy(static pair => pair.Right))
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        ChainFact?[] allFacts = [.. lines.Select(cache.GetFact)];
+        foreach (MergeCandidate candidate in candidates
+                     .OrderByDescending(static pair => pair.PartnerLineScore)
+                     .ThenBy(static pair => pair.BestRank)
+                     .ThenBy(static pair => pair.DistanceSquared)
+                     .ThenByDescending(static pair => pair.PairScore)
+                     .ThenBy(static pair => pair.Left)
+                     .ThenBy(static pair => pair.Right))
         {
             DimLine left = lines[candidate.Left];
             DimLine right = lines[candidate.Right];
             DimLine[] neighbours = [.. lines.Where((_, index) => index != candidate.Left && index != candidate.Right)];
-            double average = (GetTotal(left) + GetTotal(right)) / 2;
-            if (ChooseAxis(cache, candidate.Frame, left, right, neighbours, average) is DimLine joined)
+            if (ChooseAxis(cache, candidate.Frame, candidate.Left, candidate.Right, left, right, neighbours, allFacts) is DimLine joined)
             {
-                return (candidate.Left, candidate.Right, joined, candidate.Score);
+                return (candidate.Left, candidate.Right, joined, candidate.PairScore);
             }
         }
 
         return null;
-
-        double GetTotal(DimLine line)
-        {
-            if (!totals.TryGetValue(line, out double total))
-            {
-                total = cache.CurrentTotal(line, lines);
-                totals.Add(line, total);
-            }
-
-            return total;
-        }
     }
 
-    private static DimLine? ChooseAxis(MergeCache cache, MergeFrame frame, DimLine left, DimLine right, DimLine[] neighbours, double average)
+    private static DimLine? ChooseAxis(
+        MergeCache cache,
+        MergeFrame frame,
+        int leftIndex,
+        int rightIndex,
+        DimLine left,
+        DimLine right,
+        DimLine[] neighbours,
+        ChainFact?[] allFacts)
     {
         DimensionRunContext context = cache.Context;
         PreparedDimensionReferences references = context.MergeReferences(left, right);
@@ -209,7 +299,7 @@ internal static class SharedFaceMerger
             return null;
         }
 
-        if (cache.GetFact(left) is not ChainFact first || cache.GetFact(right) is not ChainFact second)
+        if (allFacts[leftIndex] is not ChainFact first || allFacts[rightIndex] is not ChainFact second)
         {
             cache.Skip(left, right, "no chain fact for a parent");
             return null;
@@ -226,7 +316,7 @@ internal static class SharedFaceMerger
 
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
         {
-            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, offset, context.Scoring, neighbours, checkColumns: false);
+            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, offset, context.Scoring, neighbours);
             if (axisMiss is not null)
             {
                 Reject(axisMiss);
@@ -243,17 +333,18 @@ internal static class SharedFaceMerger
             }
 
             DimLineScore score = scored.Score!.Value;
-            if (!RoomMergePair.PassesSharedMergeScore(score.Total, DimensionThresholds.MergeLineMinScore))
+            if (score.Total < DimensionThresholds.MergeLineMinScore)
             {
                 Reject($"line score {DimLineScore.FormatValue(score.Total)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
-            }
-            else if (score.Total < average)
-            {
-                Reject($"line score {DimLineScore.FormatValue(score.Total)} below parents average {DimLineScore.FormatValue(average)}");
             }
             else if (best is not null && score.Total <= best.Score!.Value.Total)
             {
                 Reject("not better than the best axis so far");
+            }
+            else if (FaceKeepRules.BreaksUniqueConnectorSegment(allFacts, leftIndex, rightIndex, fact!)
+                || FaceKeepRules.BreaksUniqueConnectorSegment(allFacts, rightIndex, leftIndex, fact!))
+            {
+                Reject("breaks unique connector segment");
             }
             else if (AddsDuplicateSegments(cache, first, second, fact!, neighbours))
             {
@@ -307,12 +398,7 @@ internal static class SharedFaceMerger
     private static XYZ[] PairingFaceCenters(DimensionRunContext context, DimLine line)
     {
         List<PlanLineDimensioner.PickedFace> faces = context.FacesOf(line);
-        HashSet<string> retained = [.. faces.Select(static face => face.StableKey)];
-        List<PlanLineDimensioner.PickedFace> removed = context.Faces.Resolve(line.RemovedReferenceKeys)
-            .Where(face => !retained.Contains(face.StableKey)).ToList();
-        return [.. faces.Concat(removed)
-            .Where(static face => face.Host != WitnessHost.Grid)
-            .Select(static face => VectorHelper.CalculateCentroid(face.Corners))];
+        return [.. NonGridCenters(faces.Concat(ResolveRemovedFaces(context, line, faces)))];
     }
 
     // Запасной признак пары, когда общей грани нет (грань снята или передана раньше): параллельные линии стыкуются концами,

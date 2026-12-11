@@ -18,4 +18,11 @@ internal static class FaceDuplicateRule
     // Host duplicate: the same wall host Id (0 = unknown) at a tighter position; one matching face is enough for two lines to be duplicates under either rule.
     internal static bool IsSameHost(long firstHostId, long secondHostId, double distanceMm)
         => firstHostId != 0 && firstHostId == secondHostId && Math.Abs(distanceMm) <= DimensionThresholds.FaceHostMm + 1e-9;
+
+    // Stage 12 duplicate rule (independent of BoundaryWeight):
+    // same non-zero HostId within FaceHostMm along and 3000 mm across, or geometric within FaceGeometryMm along and 1500 mm across.
+    internal static bool IsStage12Duplicate(long firstHostId, long secondHostId, double alongDistanceMm, double perpDistanceMm)
+        => firstHostId != 0 && firstHostId == secondHostId
+            ? IsSameHost(firstHostId, secondHostId, alongDistanceMm) && perpDistanceMm <= DimensionThresholds.MergeMaxPerpMm * 2 + 1e-9
+            : IsGeometric(alongDistanceMm) && perpDistanceMm <= DimensionThresholds.MergeMaxPerpMm + 1e-9;
 }

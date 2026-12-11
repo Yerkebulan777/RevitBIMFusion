@@ -389,7 +389,7 @@ internal static class RoomLineMerger
         double pad = DimLineCrowding.ObstaclePadFt(frameAxis.Length) + UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm + DimensionThresholds.MergeFrontFloorMm);
         CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(frameAxis, pad), candidate.Head, candidate.Partner);
         var (chosenAxis, offset, axisMiss) = EvaluatePlanMergeAxis(pair, spec.PerpInFrame, state.Context, state.Neighbours,
-            checkColumns: true, startOffset: spec.StartOffset);
+            startOffset: spec.StartOffset);
         spec = spec with { PerpInFrame = offset };
         if (axisMiss is not null)
         {

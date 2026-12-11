@@ -313,8 +313,6 @@ internal static class RoomMergePair
             : null;
     }
 
-    internal static bool PassesSharedMergeScore(double score, double minimum) => score > 1 && score >= minimum;
-
     internal static (RoomLineCornerJoin.AxisSpan? Axis, string? Why) TryShiftPlanAxis(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan middle, IReadOnlyList<PlanWallAxes.Axis> walls,
         ILookup<long, PlanWallAxes.Axis> own, int side)
@@ -567,7 +565,7 @@ internal static class RoomMergePair
 
 
     internal static (RoomLineCornerJoin.AxisSpan Axis, double FrameOffset, string? Rejection) EvaluatePlanMergeAxis(
-        MergeFrame pair, double offset, DimLineContext context, IReadOnlyList<DimLine> neighbours, bool checkColumns, double? startOffset = null)
+        MergeFrame pair, double offset, DimLineContext context, IReadOnlyList<DimLine> neighbours, double? startOffset = null)
     {
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(offset);
         RoomLineCornerJoin.AxisSpan axis = ChoosePlanMergeAxis(pair, frameAxis, context.GapObstacles, neighbours, startOffset);
@@ -582,7 +580,7 @@ internal static class RoomMergePair
 
         int sign = frameAxis.ShiftNormal.DotProduct(axis.ShiftNormal) < 0 ? -1 : 1;
         string? rejection = GetAxisRejectionReason(pair, frameAxis, context.GapWalls, context.Own, sign)
-            ?? (checkColumns ? GetColumnRejectionReason(pair, frameAxis, context.ColumnCenters, sign) : null)
+            ?? GetColumnRejectionReason(pair, frameAxis, context.ColumnCenters, sign)
             ?? (frontGap.HasValue && FindFrontFloorGap(axis, neighbours) is not null ? "front-floor" : null)
             ?? (frontGap.HasValue ? GetFrontShiftWallRejection(pair, frameAxis, context.GapWalls) : null);
         return (axis, offset, rejection);

@@ -41,6 +41,8 @@ internal sealed record ChainFact(
 
     internal IReadOnlyList<long> RoomIds { get; init; } = [];
 
+    internal IReadOnlyList<long> ElementIds { get; init; } = [];
+
     internal double AlongMinMm => Witnesses.Count == 0 ? 0 : Witnesses.Min(static witness => witness.AlongMm);
 
     internal double AlongMaxMm => Witnesses.Count == 0 ? 0 : Witnesses.Max(static witness => witness.AlongMm);
@@ -76,6 +78,12 @@ internal static class DimensionAnalysis
 
         return false;
     }
+
+    internal static bool ShareElement(ChainFact first, ChainFact second)
+        => Elements(first).Intersect(Elements(second)).Any();
+
+    private static IEnumerable<long> Elements(ChainFact chain)
+        => chain.ElementIds.Concat(chain.Witnesses.Select(static witness => witness.HostId)).Where(static id => id != 0);
 
     internal static bool ShareRoom(DimLine first, DimLine second)
     {

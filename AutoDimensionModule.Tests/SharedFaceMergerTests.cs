@@ -19,7 +19,7 @@ public sealed class SharedFaceMergerTests
         DimLine first = Chain(context, 11, 0, 0, 1500, ["A", "B"]);
         DimLine second = Chain(context, 12, 100, 1500, 3500, ["B", "C"]);
 
-        RunLines result = MergeAtFace(context, 1500, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         DimLine joined = Assert.Single(result.Rooms);
         Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
@@ -41,7 +41,7 @@ public sealed class SharedFaceMergerTests
         };
         DimLine second = Chain(context, 12, 100, 600, 2000, ["C", "D"]);
 
-        RunLines result = MergeAtFace(context, 600, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         DimLine joined = Assert.Single(result.Rooms);
         Assert.Equal(["A", "C", "D"], joined.ReferenceKeys);
@@ -64,7 +64,7 @@ public sealed class SharedFaceMergerTests
         };
         DimLine second = Chain(context, 12, 100, secondStart, secondStart + 1400, ["C", "D"]);
 
-        RunLines result = MergeAtFace(context, 600, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         Assert.Equal(merges ? 1 : 2, result.Rooms.Count);
         if (merges)
@@ -73,61 +73,175 @@ public sealed class SharedFaceMergerTests
         }
     }
 
-    [Theory]
-    [InlineData(3300, false)]
-    [InlineData(2600, true)]
-    public void RejectsNewDuplicateButAllowsExistingDuplicate(double neighbourOffset, bool merges)
+    [Fact]
+    public void RejectsNewDuplicateButAllowsExistingDuplicate()
     {
         var wall = new PlanWallAxes.Axis(new XYZ(0, Mm(1700), 0), XYZ.BasisX, Mm(3000), HalfWidth: 0, HostId: 12);
         DimensionRunContext context = CreateContext([wall]);
         DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
         DimLine second = Chain(context, 12, 1000, 600, 2000, ["B", "C"]);
-        DimLine neighbour = Chain(context, 13, neighbourOffset, 0, 600, ["A", "B"]) with
+        // neighbour is 3300 mm from line 11 (out of range), 2300 mm from line 12 (out of range for shared-room-less line),
+        // and 1300 mm from the joined line at y = 2000 (or 3300 - 2000 = 1300): joined adds a new duplicate segment with neighbour.
+        DimLine neighbour = Chain(context, 13, 3300, 0, 600, ["A", "B"]) with
         {
             AlongMax = Mm(1100),
             Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
         };
 
-        RunLines result = MergeAtFace(context, 600, [first, second, neighbour]);
+        RunLines result = MergeLines(context, [first, second, neighbour]);
 
-        Assert.Equal(merges ? 2 : 3, result.Rooms.Count);
+        Assert.Equal(3, result.Rooms.Count);
         Assert.Contains(result.Rooms, line => line.TraceId == neighbour.TraceId);
-        if (merges)
-        {
-            Assert.Contains(result.Rooms, line => line.ReferenceKeys.SequenceEqual(["A", "B", "C"]));
-        }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TriesNextSharedFacePairAfterRejectingTheNearestByItsAverage(bool rejectNearest)
+    [Fact]
+    public void AllowsMergeWhenDuplicateSegmentAlreadyExisted()
+    {
+        var wall = new PlanWallAxes.Axis(new XYZ(0, Mm(1700), 0), XYZ.BasisX, Mm(3000), HalfWidth: 0, HostId: 12);
+        DimensionRunContext context = CreateContext([wall]);
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
+        DimLine second = Chain(context, 12, 1000, 600, 2000, ["B", "C"]);
+        // neighbour at y = 2600 shares room 100 and duplicates first's A-B before merge,
+        // so merging first+second is allowed; equal score lets closer second be tried before neighbour.
+        DimLine neighbour = Chain(context, 13, 2600, 0, 600, ["A", "B"]) with
+        {
+            AlongMax = Mm(1100),
+            Score = new DimLineScore(-1, -1, 50),
+        };
+
+        List<DimLine> lines = [first, second, neighbour];
+        var cache = new SharedFaceMerger.MergeCache(context);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+
+        Assert.True(merged);
+        Assert.Equal(2, lines.Count);
+        Assert.Contains(lines, line => line.TraceId == neighbour.TraceId);
+        Assert.Contains(lines, line => line.ReferenceKeys.SequenceEqual(["A", "B", "C"]));
+    }
+
+    [Fact]
+    public void MergesWithHigherScorePartnerFirst()
     {
         DimensionRunContext context = CreateContext([]);
-        DimLine source = Chain(context, 11, 0, 0, 600, ["A", "B"]);
-        DimLine unrelated = Chain(context, 12, 50, 0, 1500, ["X", "Y"]);
-        DimLine near = Chain(context, 13, 100, 600, 2000, ["B", "C"]) with
+        // source has score -4; lowPartner is closer (100 mm) with lower score (-1),
+        // highPartner is farther (750 mm) with higher score (+4).
+        // Stage 12 tries partners with higher score first, so source merges with highPartner.
+        DimLine source = Chain(context, 11, 0, 0, 600, ["A", "B"]) with
         {
-            Score = rejectNearest ? new DimLineScore(12, 12, 500) : new DimLineScore(-1, -1, 50),
+            Score = new DimLineScore(-1, -1, 50, CollisionCount: 2),
         };
-        DimLine far = Chain(context, 14, 750, -1400, 0, ["D", "A"]);
-
-        RunLines result = MergeAtFace(context, 600, [source, unrelated, near, far]);
-
-        if (rejectNearest)
+        DimLine lowPartner = Chain(context, 13, 100, 600, 2000, ["B", "C"]) with
         {
-            DimLine joined = Assert.Single(result.Rooms, line => line.ReferenceKeys.Count == 3);
-            Assert.Equal(["D", "A", "B"], joined.ReferenceKeys);
-            Assert.Contains(result.Rooms, line => line.TraceId == near.TraceId);
-        }
-        else
+            Score = new DimLineScore(-1, -1, 50),
+        };
+        DimLine highPartner = Chain(context, 14, 750, -1400, 0, ["D", "A"]) with
         {
-            DimLine joined = Assert.Single(result.Rooms, line => line.ReferenceKeys.Count == 4);
-            Assert.Equal(["D", "A", "B", "C"], joined.ReferenceKeys);
-        }
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
 
-        Assert.Contains(result.Rooms, line => line.TraceId == unrelated.TraceId);
-        Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [source, unrelated, near, far]), Measures(context, result.Rooms)));
+        List<DimLine> lines = [source, lowPartner, highPartner];
+        var cache = new SharedFaceMerger.MergeCache(context);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+
+        Assert.True(merged);
+        DimLine joined = Assert.Single(lines, line => line.ReferenceKeys.Count == 3);
+        Assert.Equal(["D", "A", "B"], joined.ReferenceKeys);
+        Assert.Contains(lines, line => line.TraceId == lowPartner.TraceId);
+        Assert.Empty(PlanCoverage.FindLostMeasures(Measures(context, [source, lowPartner, highPartner]), Measures(context, lines)));
+    }
+
+    [Fact]
+    public void AllowsMergeBelowParentsAverageAndWithScoreBetweenZeroAndOne()
+    {
+        DimensionRunContext context = CreateContext([]);
+        // Stage 12 uses Stage 11 thresholds (MergeLineMinScore = 0), no longer requiring > 1 or >= parents average.
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
+        DimLine second = Chain(context, 12, 100, 600, 2000, ["B", "C"]) with
+        {
+            Score = new DimLineScore(12, 12, 500),
+        };
+
+        RunLines result = MergeLines(context, [first, second]);
+
+        DimLine joined = Assert.Single(result.Rooms);
+        Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
+    }
+
+    [Fact]
+    public void RejectsMergeWhenLineScoreBelowMergeLineMinScore()
+    {
+        using var scope = new PairMinScoreScope(lineMin: 5);
+        DimensionRunContext context = CreateContext([]);
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
+        DimLine second = Chain(context, 12, 100, 600, 2000, ["B", "C"]);
+
+        RunLines result = MergeLines(context, [first, second]);
+
+        Assert.Equal(2, result.Rooms.Count);
+    }
+
+    [Fact]
+    public void RejectsMergeWhenOtherMergeParentWasSoleCleanCoverOfUniqueConnector()
+    {
+        DimensionRunContext context = CreateContext([]);
+        // Line 1 has a 2000 mm Corner->Corner segment ("A".."C" at 0..2000).
+        // Line 2 cleanly covers 0..2000, so if Line 2 were counted as a surviving neighbor, the segment would look non-unique;
+        // excluding Line 2 keeps the protection active and rejects the merge that splits 0..2000 at 1000 mm.
+        DimLine first = Chain(context, 11, 0, 0, 2000, ["A", "C"]) with
+        {
+            CornerFaceReferences = ["A", "C"],
+        };
+        DimLine second = Chain(context, 12, 100, 0, 2000, ["A2", "C2"]) with
+        {
+            CornerFaceReferences = ["A2", "C2"],
+        };
+        context.Faces.Add(new PlanLineDimensioner.PickedFace(new TestReference(new ElementId('M')), [new XYZ(Mm(1000), 0, 0)], 'M', WitnessHost.Crossing)
+        {
+            StableKey = "M",
+            Weight = BoundaryWeight.Brickwork,
+        });
+        second = second with
+        {
+            ReferenceKeys = ["A2", "M", "C2"],
+            ReferenceAlongFt = [Mm(0), Mm(1000), Mm(2000)],
+            ReferenceOwners =
+            [
+                new FaceDuplicates.Owner('A', BoundaryWeight.Brickwork),
+                new FaceDuplicates.Owner('M', BoundaryWeight.Brickwork),
+                new FaceDuplicates.Owner('C', BoundaryWeight.Brickwork),
+            ],
+            ReferenceFaces = [new FaceKey('A', Mm(0), 0, 0), new FaceKey('M', Mm(1000), 0, 0), new FaceKey('C', Mm(2000), 0, 0)],
+        };
+
+        List<DimLine> lines = [first, second];
+        var cache = new SharedFaceMerger.MergeCache(context);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+
+        Assert.False(merged);
+        Assert.Equal(2, lines.Count);
+    }
+
+    [Fact]
+    public void RejectsMergeThatSplitsUniqueConnectorSegment()
+    {
+        DimensionRunContext context = CreateContext([]);
+        // Parent 1 has a unique 2000 mm Corner->Corner segment ("A".."C" at 0..2000).
+        // Parent 2 brings face "M" at 1000 mm inside that span, which would split the unique 2000 mm segment into 1000+1000.
+        DimLine first = Chain(context, 11, 0, 0, 2000, ["A", "C"]) with
+        {
+            CornerFaceReferences = ["A", "C"],
+        };
+        DimLine second = Chain(context, 12, 100, 1000, 2000, ["M", "C"]) with
+        {
+            CornerFaceReferences = ["M", "C"],
+        };
+
+        List<DimLine> lines = [first, second];
+        var cache = new SharedFaceMerger.MergeCache(context);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+
+        Assert.False(merged);
+        Assert.Equal(2, lines.Count);
     }
 
     [Theory]
@@ -149,7 +263,7 @@ public sealed class SharedFaceMergerTests
             OwnBoundaryElementIds = sharePerpWall ? [new ElementId(12), new ElementId(500)] : [new ElementId(12)],
         };
 
-        RunLines result = MergeAtFace(context, 1500, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         Assert.Equal(expectedCount, result.Rooms.Count);
     }
@@ -165,7 +279,7 @@ public sealed class SharedFaceMergerTests
         DimLine first = Chain(context, 11, 150, 0, 600, ["A", "B"]);
         DimLine second = Chain(context, 12, -400, 600, 2000, ["B", "C"]);
 
-        RunLines result = MergeAtFace(context, 600, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         // The parents stand 150 and 400 mm from the wall (inside the 500 mm threshold): only the farther parent's axis (-400) passes.
         Assert.Equal(-400, UnitManager.FootToWholeMm(Assert.Single(result.Rooms).CenterPoint.Y));
@@ -183,7 +297,7 @@ public sealed class SharedFaceMergerTests
         DimLine first = Chain(context, 11, 100, 0, 600, ["A", "B"]);
         DimLine second = Chain(context, 12, -150, 600, 2000, ["B", "C"]);
 
-        RunLines result = MergeAtFace(context, 600, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         Assert.Equal(-300, UnitManager.FootToWholeMm(Assert.Single(result.Rooms).CenterPoint.Y));
     }
@@ -200,15 +314,16 @@ public sealed class SharedFaceMergerTests
         // Offsets run along each line's normal: this one points down, so offset 150 stands at y = -150.
         DimLine second = Chain(context, 12, 150, 600, 2000, ["B", "C"]) with { ShiftNormal = new XYZ(0, -1, 0) };
 
-        RunLines result = MergeAtFace(context, 600, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         Assert.Equal(300, Math.Abs(Position(Assert.Single(result.Rooms))));
     }
 
-    // The opposing line ahead leaves the front-floor candidate with Gap = -1, so it no longer meets the default line-score threshold.
+    // The opposing line ahead leaves the front-floor candidate with Gap = -1 and total below MergeLineMinScore = 1.
     [Fact]
     public void OpposingLineAheadCanRejectTheFrontFloorCandidateByGap()
     {
+        using var scope = new PairMinScoreScope(lineMin: 1);
         var behind = new PlanWallAxes.Axis(new XYZ(0, Mm(-700), 0), XYZ.BasisX, Mm(5000), HalfWidth: 0, HostId: 12);
         DimLineContext scoring = Context(new DimensionReferenceCounter(), [behind]);
         var type = new DimensionType(new ElementId(1), 0.003, 1);
@@ -217,7 +332,7 @@ public sealed class SharedFaceMergerTests
         DimLine second = Chain(context, 12, 100, 600, 2000, ["B", "C"]);
         DimLine ahead = Chain(context, 13, -250, 0, 2000, ["D", "E"]) with { ShiftNormal = new XYZ(0, -1, 0) };
 
-        RunLines result = MergeAtFace(context, 600, [first, second, ahead]);
+        RunLines result = MergeLines(context, [first, second, ahead]);
 
         Assert.Equal([1, 2, 3], result.Rooms.Select(static line => line.TraceId));
     }
@@ -235,7 +350,7 @@ public sealed class SharedFaceMergerTests
         DimLine second = Chain(context, 12, 100, 600, 2000, ["B", "C"]);
         DimLine ahead = Chain(context, 13, -250, 0, 2000, ["D", "E"]) with { ShiftNormal = new XYZ(0, -1, 0) };
 
-        RunLines result = MergeAtFace(context, 600, [first, second, ahead]);
+        RunLines result = MergeLines(context, [first, second, ahead]);
 
         Assert.DoesNotContain(result.Rooms, line => Position(line) == -50);
     }
@@ -266,7 +381,7 @@ public sealed class SharedFaceMergerTests
         };
         DimLine second = Chain(context, 12, 200, 600, 2000, ["B", "C"]);
 
-        RunLines result = MergeAtFace(context, 600, [first, second]);
+        RunLines result = MergeLines(context, [first, second]);
 
         DimLine joined = Assert.Single(result.Rooms);
         Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
@@ -305,12 +420,11 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(["A", "X", "B", "C"], joined.ReferenceKeys);
     }
 
-    internal static RunLines MergeAtFace(DimensionRunContext context, double alongMm, List<DimLine> lines)
+    internal static RunLines MergeLines(DimensionRunContext context, List<DimLine> lines)
     {
-        var faceCenter = new XYZ(Mm(alongMm), 0, 0);
         var cache = new SharedFaceMerger.MergeCache(context);
         int sourceIndex = 0;
-        while (SharedFaceMerger.TryMergeLineAtFace(cache, lines, sourceIndex, faceCenter, DimLineStyles.References))
+        while (SharedFaceMerger.TryMergeLine(cache, lines, sourceIndex, DimLineStyles.References))
         {
             sourceIndex = lines.Count - 1;
         }

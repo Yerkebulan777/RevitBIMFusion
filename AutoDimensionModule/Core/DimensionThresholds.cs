@@ -62,11 +62,13 @@ internal static class DimensionThresholds
 
     public const double CornerJoinMm = 30.0;
 
-    // Stage 12: an edge Corner/Cross face is kept when the first segment past the short Corner/Cross tail is in this range and unique.
-    // Unique: no comparable line has a Corner/Cross segment whose length and start are both within LedgerUniqueSegmentToleranceMm.
+    // Stage 12: comparable chains require at least ComparableMinOverlapMm along overlap (or full length of the shorter chain),
+    // duplicate short segments up to DuplicateShortSegmentMaxMm, immediate drop when only RetainedMaxShortSegmentMm segments remain,
+    // and unique connector segments >= LedgerConnectorMinMm (no upper cap).
+    public const double ComparableMinOverlapMm = 500.0;
+    public const double DuplicateShortSegmentMaxMm = 500.0;
+    public const double RetainedMaxShortSegmentMm = 300.0;
     public const double LedgerConnectorMinMm = 1500.0;
-    public const double LedgerConnectorMaxMm = 3000.0;
-    public const double LedgerUniqueSegmentToleranceMm = 500.0;
     public const int MinAlongDepthProbeCount = 3;
 
     // Stage 10 merge: between the midpoint and the better parent axis, the one with no parallel dimension line this close ahead wins over the score. Fixed policy, not settings (no catalog row).
@@ -126,7 +128,6 @@ internal static class DimensionThresholds
     public static double RoomHoleMinLengthMm { get; set; } = 150.0;
     public static double BrickworkMinLengthMm { get; set; } = 300.0;
     public static double AuxiliaryMinLengthMm { get; set; } = 500.0;
-    public static double RetainedLineMinLengthMm { get; set; } = 1000.0;
     public static double EdgeGridSegmentMaxMm { get; set; } = 3000.0;
 
     // A merge across a wall between two parents already inside its limit never puts the axis closer than this to the wall face (capped by the side limit).

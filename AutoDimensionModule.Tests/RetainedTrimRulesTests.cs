@@ -24,14 +24,16 @@ public class RetainedTrimRulesTests
     }
 
     [Theory]
-    [InlineData(3000, 999, true)]
-    [InlineData(3000, 1000, false)]
-    [InlineData(3000, 1001, false)]
-    [InlineData(999, 999, false)]
-    public void OnlyShortenedLinesBelowOneThousandMillimetresAreDropped(double originalMm, double retainedMm, bool dropped)
+    [InlineData(new double[] { 0, 200, 500 }, true)]
+    [InlineData(new double[] { 0, 300 }, true)]
+    [InlineData(new double[] { 0, 301 }, false)]
+    [InlineData(new double[] { 0, 200, 501 }, false)]
+    public void OnlyLinesWithAllSegmentsAtMostThreeHundredMmAreShort(double[] positions, bool shortOnly)
     {
-        Assert.Equal(dropped, FaceKeepRules.IsShortenedBelowMinimum(
-            RevitUtils.Helpers.UnitManager.MmToFoot(originalMm), RevitUtils.Helpers.UnitManager.MmToFoot(retainedMm)));
+        ChainFact chain = Chain(0, -500, positions);
+        int[] order = [.. Enumerable.Range(0, chain.Witnesses.Count)];
+
+        Assert.Equal(shortOnly, FaceKeepRules.HasOnlyShortSegments(chain, order));
     }
 
     [Fact]
