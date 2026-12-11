@@ -221,7 +221,12 @@ public static class PlanDimensionCoordinator
                     {
                         BuildingCenter = hosts.VisibleWallCenter,
                         ShiftObstacles = wallSets.ShiftObstacles,
-                        GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectDepthFrames),
+                        GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectDepthFrames, direction =>
+                        [
+                            .. hosts.CollectHostFrames(direction).Select(static host => (host.HostId, host.Frame)),
+                            .. lockedOutlines.Select(static text => (0L, text.ToQuad())),
+                            .. existingLines.Select(static outline => (0L, outline)),
+                        ]),
                         ColumnCenters = RoomHoleTargetCollector.CollectColumnCenters(view, run.CutZ),
                     };
                     var dimensionContext = new DimensionRunContext(session, run, scoring, faceTable);

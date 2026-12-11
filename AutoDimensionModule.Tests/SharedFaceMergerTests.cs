@@ -100,9 +100,12 @@ public sealed class SharedFaceMergerTests
         var wall = new PlanWallAxes.Axis(new XYZ(0, Mm(1700), 0), XYZ.BasisX, Mm(3000), HalfWidth: 0, HostId: 12);
         DimensionRunContext context = CreateContext([wall]);
         DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
-        DimLine second = Chain(context, 12, 1000, 600, 2000, ["B", "C"]);
+        DimLine second = Chain(context, 12, 1000, 600, 2000, ["B", "C"]) with
+        {
+            Score = new DimLineScore(1, 1, 500),
+        };
         // neighbour at y = 2600 shares room 100 and duplicates first's A-B before merge,
-        // so merging first+second is allowed; equal score lets closer second be tried before neighbour.
+        // so merging first+second is allowed. The stronger partner is considered first.
         DimLine neighbour = Chain(context, 13, 2600, 0, 600, ["A", "B"]) with
         {
             AlongMax = Mm(1100),

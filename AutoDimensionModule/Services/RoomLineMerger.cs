@@ -86,6 +86,8 @@ internal static class RoomLineMerger
         internal PlanXyIndex Index { get; } = new(MergeEnvelopeFt);
         internal SupportUsage Supports { get; } = new();
         internal List<DimLine> Neighbours { get; } = [];
+        internal List<DimLine> CrowdingNeighbours { get; } = [];
+        internal double MaxOutlineHeightFt { get; } = lines.Select(static line => line.Score?.OutlineHeightFt ?? 0).DefaultIfEmpty().Max();
         internal List<PlanWallAxes.Axis> OpposingObstacles { get; } = [];
     }
 
@@ -411,8 +413,16 @@ internal static class RoomLineMerger
         }
 
         DimLineCrowding.PreparedLine prepared = GetOrScoreMergedLine(state, cached, built, spec);
-        // Neighbours were already collected at the top of EvaluateAxis over a strictly larger pad covering ObstaclePadFt(built.Length) plus OwnWallMaxMm and MergeFrontFloorMm.
-        DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours);
+        double crowdingPad = prepared.WallDepthFt + Math.Abs(prepared.OwnAxisFt - prepared.Line.PerpOffset) + state.MaxOutlineHeightFt;
+        IReadOnlyList<DimLine> crowdingNeighbours = state.Neighbours;
+        if (crowdingPad + Math.Abs(offset - frameAxis.PerpOffset) > pad)
+        {
+            CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(prepared.Line.Span, crowdingPad),
+                candidate.Head, candidate.Partner, state.CrowdingNeighbours);
+            crowdingNeighbours = state.CrowdingNeighbours;
+        }
+
+        DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours, crowdingNeighbours);
         if (IsScoreRejected(joined.Score!.Value, candidate.Pair))
         {
             StayReason? scoreWhy = spec.CollectStays ? ScoreRejection(joined.Score!.Value, candidate.Pair) : null;
@@ -573,14 +583,15 @@ internal static class RoomLineMerger
         return new(nearest, nearestTrace);
     }
 
-    private static void CollectNeighbours(MergePassState state, XyBox crossingBounds, int head, int partner)
+    private static void CollectNeighbours(MergePassState state, XyBox crossingBounds, int head, int partner, List<DimLine>? into = null)
     {
-        state.Neighbours.Clear();
+        List<DimLine> neighbours = into ?? state.Neighbours;
+        neighbours.Clear();
         state.Index.Visit(crossingBounds, k =>
         {
             if (k != head && k != partner)
             {
-                state.Neighbours.Add(state.Lines[k]);
+                neighbours.Add(state.Lines[k]);
             }
         });
     }

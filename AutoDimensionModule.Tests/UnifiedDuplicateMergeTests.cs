@@ -17,6 +17,8 @@ public sealed class UnifiedDuplicateMergeTests
     [InlineData(false, true)]
     public void NearestDuplicatePairMergesBeforeTheWeakestLineChoosesItsPartner(bool reverseInput, bool rejectClosest)
     {
+        // Keep the score gate out of this test of partner ordering.
+        using var scores = new PairMinScoreScope(lineMin: -100);
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = CreateContext([]);
         DimLine far = Chain(context, 11, 800, [0, 600], ["A", "B"], [101, 102], BoundaryWeight.Brickwork) with

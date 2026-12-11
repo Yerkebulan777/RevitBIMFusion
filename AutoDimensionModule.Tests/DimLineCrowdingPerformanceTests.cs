@@ -8,11 +8,11 @@ using Xunit.Abstractions;
 
 namespace AutoDimensionModule.Tests;
 
-// Timing guard of the combined crowding: the inscribed square must not turn scoring passes into a hotspot.
+// Scoring fixture for a dense plan with many lines and walls.
 public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
 {
     [Fact]
-    public void ManyLinesAndWallsStayWithinProbePassCost()
+    public void MeasureCrowdingOnDensePlan()
     {
         const int count = 150;
         const double lengthMm = 10000;
@@ -34,23 +34,10 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
         }
 
         watch.Stop();
-        double probesOnly = ProbePass(lines);
-        output.WriteLine(
-            $"crowding combined lines={count} walls={walls.Length} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms; probes only={probesOnly:F1}ms");
+        output.WriteLine($"crowding lines={count} walls={walls.Length} elapsed={watch.Elapsed.TotalMilliseconds:F1}ms");
 
         Assert.InRange(sum / count, -1, 1);
-        Assert.Equal(-145.84, sum, 3);
-    }
-
-    private static double ProbePass(DimLine[] lines)
-    {
-        var watch = Stopwatch.StartNew();
-        foreach (DimLine line in lines)
-        {
-            _ = DimLineCrowding.Measure(line, lines, []);
-        }
-
-        return watch.Elapsed.TotalMilliseconds;
+        Assert.Equal(24.222222222, sum, 3);
     }
 
     private static DimLine Line(int trace, double along0Mm, double along1Mm, double perpMm, long host)

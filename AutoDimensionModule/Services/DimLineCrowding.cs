@@ -9,57 +9,33 @@ namespace AutoDimensionModule.Services;
 
 internal static class DimLineCrowding
 {
-    private const double MinDistanceMm = 250;
-    private const double MaxDistanceMm = 1500;
     private const double SufficientTextGapMm = 1500;
 
-    // Area scale of the two-rectangle intersection: at or below the first area the score is −1, at or above the second +1.
-    private const double MinSquareAreaM2 = 0.5;
-    private const double MaxSquareAreaM2 = 5;
+    private const double MinFreeAreaM2 = 0.5;
+    private const double MaxFreeAreaM2 = 5;
+    private const double MinFreeToRoomAreaRatio = 1.0 / 3;
 
     // Width of the central depth rectangle.
     private const double CentralStripWidthMm = 1000;
 
-    // The depth rectangles stop here when nothing is in front: 1 m wide times this depth already reaches the top of the area scale.
+    // Search depth for choosing the text side.
     internal const double MaxDepthMm = 5000;
-
-    // An outline must overlap the strip by at least this much to bound it: walls that only meet the line end do not.
 
     // A same-direction parallel line this close to the axis is a merge or duplicate partner, not an obstacle for the text.
     private const double SameAxisPerpMm = 300;
 
-    // Text grows toward the shift normal, so only that side crowds it.
-    // MeanOwnAxisFt is the mean own parallel wall axis the depth rectangles grow from; null when the line has none, and then the square is skipped.
-    // SquareObstacles are framed and sorted against that axis once here and reused by every Measure pass: walls never change between them.
     internal readonly record struct OutlinePolygon((double X, double Y)[] Corners, bool IsAxis);
 
     internal readonly record struct PreparedLine(
         DimLine Line,
         IReadOnlyList<PlanWallAxes.Axis> GapObstacles,
-        LabelPoint[] Probes,
-        double[]?[] WallFactors,
-        double? MeanOwnAxisFt,
-        SquareObstacle[] SquareObstacles,
-        OutlinePolygon[] Outlines);
+        double OwnAxisFt,
+        double RoomAreaFtSq,
+        double WallDepthFt);
 
-    // A square obstacle in the line frame: a segment with the element half-width and its projections, prepared once.
-    // LeftExtent (XMin − HalfWidth) doubles as the sort key: ordered by it, the fitting scan stops once the window is behind every rest.
-    internal readonly record struct SquareObstacle(
-        double X0, double Y0, double X1, double Y1, double HalfWidth, double XMin, double XMax, double YMin, double YMax, double LeftExtent)
-    {
-        public SquareObstacle(double x0, double y0, double x1, double y1, double halfWidth)
-            : this(
-                x0, y0, x1, y1, halfWidth,
-                Math.Min(x0, x1), Math.Max(x0, x1), Math.Min(y0, y1), Math.Max(y0, y1),
-                Math.Min(x0, x1) - halfWidth)
-        {
-        }
-    }
+    private readonly record struct AxisObstacle(double X0, double Y0, double X1, double Y1, double HalfWidth);
 
-    // Neighbours and walls are framed this far around a line: the depth rectangles reach MaxDepthMm, the probes ReachFt.
-    internal static double ObstaclePadFt(double lineLengthFt) => Math.Max(ReachFt, Math.Max(lineLengthFt, UnitManager.MmToFoot(MaxDepthMm)));
-
-    internal static double ReachFt => UnitManager.MmToFoot(MaxDistanceMm);
+    internal static double ObstaclePadFt(double lineLengthFt) => Math.Max(lineLengthFt, UnitManager.MmToFoot(MaxDepthMm));
 
     internal static List<DimLine> RecalculateCrowdingAndCrossings(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
         => [.. lines.Select(line => RecalculateCrowdingAndCrossings(line, lines, walls))];
@@ -67,7 +43,8 @@ internal static class DimLineCrowding
     internal static DimLine RecalculateCrowdingAndCrossings(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
         => line.Score is null ? line : RecalculateCrowdingAndCrossings(Prepare(line, walls), lines);
 
-    internal static DimLine RecalculateCrowdingAndCrossings(PreparedLine prepared, IReadOnlyList<DimLine> lines)
+    internal static DimLine RecalculateCrowdingAndCrossings(
+        PreparedLine prepared, IReadOnlyList<DimLine> lines, IReadOnlyList<DimLine>? crowdingNeighbours = null)
     {
         DimLine line = prepared.Line;
         if (line.Score is not DimLineScore score)
@@ -84,7 +61,7 @@ internal static class DimLineCrowding
             ? line.ScoreGapMm
             : PlanWallAxes.MeasureScoreGapMm(line.Span, prepared.GapObstacles, gapLines);
         double gap = DimLineScore.GapShare(gapMm);
-        double crowding = Measure(prepared, lines);
+        double crowding = Measure(prepared, crowdingNeighbours ?? lines);
         int crossings = CountCrossings(line, lines);
         return Math.Abs(gap - score.Gap) < 1e-9 && Math.Abs(crowding - score.Crowding) < 1e-9 && crossings == score.LineCrossings
             ? line
@@ -93,21 +70,36 @@ internal static class DimLineCrowding
 
     internal static PreparedLine Prepare(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        LabelPoint[] probes = BuildProbes(line);
-        double? ownAxis = MeanOwnParallelAxisFt(line, walls);
-        return new(
-            line,
-            walls,
-            probes,
-            BuildWallFactors(line, probes, walls),
-            ownAxis,
-            ownAxis is null ? [] : BuildSquareObstacles(line, walls, ownAxis.Value),
-            ownAxis is null ? [] : BuildOutlineObstacles(line, walls, ownAxis.Value));
+        double ownAxis = MeanOwnParallelAxisFt(line, walls) ?? line.PerpOffset;
+        var roomIds = new HashSet<ElementId>();
+        double roomArea = 0;
+        foreach (RoomRef room in line.Rooms.Concat(line.EnteredRooms))
+        {
+            if (roomIds.Add(room.Id))
+            {
+                roomArea += room.IsoperimetricAreaFtSq;
+            }
+        }
+
+        if (line.Length <= PlanWallAxes.ParallelEpsilon)
+        {
+            return new(line, walls, ownAxis, roomArea, 0);
+        }
+
+        // Beyond this depth both area scores have reached +1.
+        double maxScoredArea = MaxFreeAreaM2 / UnitManager.FootSqToMeterSq(1);
+        double depthLimit = Math.Max(maxScoredArea, roomArea) / line.Length;
+        double wallDepth = MeasureDepth(
+            BuildAxisObstacles(line, walls, ownAxis, depthLimit),
+            BuildOutlineObstacles(line, walls, ownAxis, depthLimit, crowding: true),
+            line.AlongMin, line.AlongMax, depthLimit, PlanWallAxes.ParallelEpsilon);
+        return new(line, walls, ownAxis, roomArea, wallDepth);
     }
 
     // Visible wall and column outlines in the line frame (x along the line, y depth from the own axis toward the shift); empty without outlines.
     // The line's own hosts are skipped: the wall the dimension measures never bounds its own free depth.
-    private static OutlinePolygon[] BuildOutlineObstacles(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
+    private static OutlinePolygon[] BuildOutlineObstacles(
+        DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis, double maxDepth, bool crowding = false)
     {
         if (walls is not OutlineObstacleSet set)
         {
@@ -115,36 +107,40 @@ internal static class DimLineCrowding
         }
 
         HashSet<long> own = line.BoundaryRawIds;
-        double maxDepth = UnitManager.MmToFoot(MaxDepthMm);
         var polygons = new List<OutlinePolygon>();
-        foreach ((long hostId, LabelQuad quad) in set.Outlines(line.Direction))
+        foreach ((long hostId, LabelQuad quad) in set.Outlines(line.Direction, crowding))
         {
             if (own.Contains(hostId))
             {
                 continue;
             }
 
-            LabelPoint[] quadCorners = quad.Corners();
-            var corners = new (double X, double Y)[4];
-            double minX = double.MaxValue, maxX = double.MinValue, minY = double.MaxValue, maxY = double.MinValue;
-            for (int c = 0; c < 4; c++)
+            OutlinePolygon polygon = FrameOutline(line, quad, ownAxis);
+            if (polygon.Corners.Any(p => p.X > line.AlongMin)
+                && polygon.Corners.Any(p => p.X < line.AlongMax)
+                && polygon.Corners.Any(p => p.Y >= 0)
+                && polygon.Corners.Any(p => p.Y < maxDepth))
             {
-                double x = (quadCorners[c].X * line.Direction.X) + (quadCorners[c].Y * line.Direction.Y);
-                double y = (quadCorners[c].X * line.ShiftNormal.X) + (quadCorners[c].Y * line.ShiftNormal.Y) - ownAxis;
-                corners[c] = (x, y);
-                minX = Math.Min(minX, x);
-                maxX = Math.Max(maxX, x);
-                minY = Math.Min(minY, y);
-                maxY = Math.Max(maxY, y);
-            }
-
-            if (maxX > line.AlongMin && minX < line.AlongMax && maxY >= 0 && minY < maxDepth)
-            {
-                polygons.Add(new(corners, quad.HalfHeight <= PlanWallAxes.ParallelEpsilon));
+                polygons.Add(polygon);
             }
         }
 
         return [.. polygons];
+    }
+
+    private static OutlinePolygon FrameOutline(DimLine line, LabelQuad quad, double origin)
+    {
+        var corners = new (double X, double Y)[4];
+        LabelPoint[] quadCorners = quad.Corners();
+        for (int i = 0; i < corners.Length; i++)
+        {
+            LabelPoint point = quadCorners[i];
+            corners[i] = (
+                (point.X * line.Direction.X) + (point.Y * line.Direction.Y),
+                (point.X * line.ShiftNormal.X) + (point.Y * line.ShiftNormal.Y) - origin);
+        }
+
+        return new(corners, quad.HalfHeight <= PlanWallAxes.ParallelEpsilon);
     }
 
     internal static DimLine OrientForText(
@@ -191,8 +187,15 @@ internal static class DimLineCrowding
             }
         }
 
-        PreparedLine prepared = new(line, walls, [], [], ownAxis, BuildSquareObstacles(line, walls, ownAxis), BuildOutlineObstacles(line, walls, ownAxis));
-        double areaM2 = UnitManager.FootSqToMeterSq(MeasureIntersectionAreaFt(prepared, candidates, ownAxis));
+        double maxDepth = UnitManager.MmToFoot(MaxDepthMm);
+        var obstacles = new List<AxisObstacle>(BuildAxisObstacles(line, walls, ownAxis, maxDepth));
+        foreach ((LabelPoint start, LabelPoint end) in candidates)
+        {
+            obstacles.Add(FrameAxis(line, start, end, ownAxis, 0));
+        }
+
+        OutlinePolygon[] outlines = BuildOutlineObstacles(line, walls, ownAxis, maxDepth);
+        double areaM2 = UnitManager.FootSqToMeterSq(MeasureIntersectionAreaFt(line, obstacles, outlines, maxDepth));
         return Math.Min(MaxDepthMm, areaM2 * 1000 / (CentralStripWidthMm / 1000));
     }
 
@@ -272,36 +275,30 @@ internal static class DimLineCrowding
     internal static double Measure(PreparedLine prepared, IReadOnlyList<DimLine> lines)
     {
         DimLine line = prepared.Line;
-        var candidates = new List<(LabelPoint Start, LabelPoint End)>();
-        for (int i = 0; i < lines.Count; i++)
+        double depth = prepared.WallDepthFt;
+        for (int i = 0; i < lines.Count && depth > 0; i++)
         {
             DimLine other = lines[i];
-            if (other.TraceId != line.TraceId && IsObstacle(line, other))
+            if (ReferenceEquals(other, line) || (line.TraceId > 0 && other.TraceId == line.TraceId)
+                || IsSameAxisPartner(line, other, other.CenterPoint.DotProduct(line.ShiftNormal)))
             {
-                candidates.Add((PointAt(other, other.AlongMin), PointAt(other, other.AlongMax)));
+                continue;
             }
+
+            LabelQuad outline = LineOutline(other, PointAt(other, other.AlongMin), PointAt(other, other.AlongMax));
+            OutlinePolygon polygon = FrameOutline(line, outline, prepared.OwnAxisFt);
+            depth = Math.Min(depth, PolygonDepth(polygon, line.AlongMin, line.AlongMax, PlanWallAxes.ParallelEpsilon));
         }
 
-        double crowding = MeasureProbes(prepared, candidates);
-
-        // The square adds the free space from the mean own-wall axis; without own parallel walls the probe score stands alone.
-        return prepared.MeanOwnAxisFt is not double ownAxis ? crowding : (crowding + MeasureSquare(prepared, candidates, ownAxis)) / 2;
-    }
-
-    private static double MeasureProbes(PreparedLine prepared, List<(LabelPoint Start, LabelPoint End)> candidates)
-    {
-        DimLine line = prepared.Line;
-        var obstacles = new List<(LabelPoint Start, LabelPoint End)>(candidates.Count);
-        foreach ((LabelPoint start, LabelPoint end) in candidates)
+        double freeArea = line.Length * depth;
+        double areaScore = 2 * DimLineScore.NormalizeRange(UnitManager.FootSqToMeterSq(freeArea), MinFreeAreaM2, MaxFreeAreaM2) - 1;
+        if (prepared.RoomAreaFtSq <= 0)
         {
-            LabelPoint clippedStart = start, clippedEnd = end;
-            if (TryClipToSide(line, ref clippedStart, ref clippedEnd))
-            {
-                obstacles.Add((clippedStart, clippedEnd));
-            }
+            return areaScore;
         }
 
-        return MeasureSide(prepared.Probes, obstacles, prepared.WallFactors);
+        double ratioScore = 2 * DimLineScore.NormalizeRange(freeArea / prepared.RoomAreaFtSq, MinFreeToRoomAreaRatio, 1) - 1;
+        return (areaScore + ratioScore) / 2;
     }
 
     // The mean axis of the own parallel walls: the average of their signed offsets along the shift normal.
@@ -326,8 +323,9 @@ internal static class DimLineCrowding
         return count == 0 ? null : sum / count;
     }
 
-    // Square obstacles are the crowding wall candidates framed against the own axis; nothing is built in the model.
-    private static SquareObstacle[] BuildSquareObstacles(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis)
+    // Axis-only callers supply segments and half-widths in place of plan outlines.
+    private static AxisObstacle[] BuildAxisObstacles(
+        DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis, double depthLimit)
     {
         if (walls is OutlineObstacleSet)
         {
@@ -335,17 +333,17 @@ internal static class DimLineCrowding
         }
 
         HashSet<long> own = line.BoundaryRawIds;
-        var obstacles = new List<SquareObstacle>();
-        double pad = ObstaclePadFt(line.Length);
+        var obstacles = new List<AxisObstacle>();
+        double pad = Math.Max(line.Length, depthLimit);
         for (int i = 0; i < walls.Count; i++)
         {
             PlanWallAxes.Axis wall = walls[i];
             var start = new LabelPoint(wall.Start.X, wall.Start.Y);
             var end = new LabelPoint(start.X + (wall.Direction.X * wall.Length), start.Y + (wall.Direction.Y * wall.Length));
-            SquareObstacle framed = ToSquareFrame(line, start, end, ownAxis, wall.HalfWidth);
+            AxisObstacle framed = FrameAxis(line, start, end, ownAxis, wall.HalfWidth);
             double reach = pad + wall.HalfWidth;
-            if (framed.XMax < line.AlongMin - reach || framed.XMin > line.AlongMax + reach
-                || framed.YMax < -wall.HalfWidth || framed.YMin > reach)
+            if (Math.Max(framed.X0, framed.X1) < line.AlongMin - reach || Math.Min(framed.X0, framed.X1) > line.AlongMax + reach
+                || Math.Max(framed.Y0, framed.Y1) < -wall.HalfWidth || Math.Min(framed.Y0, framed.Y1) > reach)
             {
                 continue;
             }
@@ -358,53 +356,38 @@ internal static class DimLineCrowding
             obstacles.Add(framed);
         }
 
-        SquareObstacle[] array = [.. obstacles];
-        Array.Sort(array, static (left, right) => left.LeftExtent < right.LeftExtent ? -1 : left.LeftExtent > right.LeftExtent ? 1 : 0);
-        return array;
+        return [.. obstacles];
     }
 
-    // Two depth rectangles from the own axis toward the shift, each ending at the first obstacle outline: a 1 m wide one centred on the line and one as wide as the line.
-    // The score comes from the area of their intersection.
-    private static double MeasureSquare(PreparedLine prepared, List<(LabelPoint Start, LabelPoint End)> candidates, double ownAxis)
-        => SquareScore(MeasureIntersectionAreaFt(prepared, candidates, ownAxis));
-
+    // Text-side selection scores the depth over the central metre, limited by the tightest spot along the span.
     private static double MeasureIntersectionAreaFt(
-        PreparedLine prepared,
-        List<(LabelPoint Start, LabelPoint End)> candidates,
-        double ownAxis)
+        DimLine line, List<AxisObstacle> obstacles, OutlinePolygon[] outlines, double maxDepth)
     {
-        DimLine line = prepared.Line;
-        var obstacles = new List<SquareObstacle>(prepared.SquareObstacles.Length + candidates.Count);
-        obstacles.AddRange(prepared.SquareObstacles);
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            obstacles.Add(ToSquareFrame(line, candidates[i].Start, candidates[i].End, ownAxis, 0));
-        }
-
-        double maxDepth = UnitManager.MmToFoot(MaxDepthMm);
         double centre = (line.AlongMin + line.AlongMax) / 2;
         double half = UnitManager.MmToFoot(CentralStripWidthMm) / 2;
         double stripLow = Math.Max(line.AlongMin, centre - half);
         double stripHigh = Math.Min(line.AlongMax, centre + half);
-        double centralDepth = MeasureDepth(obstacles, prepared.Outlines, stripLow, stripHigh, maxDepth);
-        double fullDepth = MeasureDepth(obstacles, prepared.Outlines, line.AlongMin, line.AlongMax, maxDepth);
+        double minOverlap = UnitManager.MmToFoot(PlanWallAxes.OutlineOverlapMinMm);
+        double centralDepth = MeasureDepth(obstacles, outlines, stripLow, stripHigh, maxDepth, minOverlap);
+        double fullDepth = MeasureDepth(obstacles, outlines, line.AlongMin, line.AlongMax, maxDepth, minOverlap);
 
         // Both rectangles start on the own axis and the central strip lies inside the line span, so the intersection is the strip times the shallower depth.
         return (stripHigh - stripLow) * Math.Min(centralDepth, fullDepth);
     }
 
     // Depth of the free rectangle over [low, high]: the nearest obstacle outline (segment dilated by its half-width) in front of the own axis, capped by maxDepth.
-    private static double MeasureDepth(List<SquareObstacle> obstacles, OutlinePolygon[] outlines, double low, double high, double maxDepth)
+    private static double MeasureDepth(
+        IReadOnlyList<AxisObstacle> obstacles, OutlinePolygon[] outlines, double low, double high, double maxDepth, double minOverlap)
     {
         double depth = maxDepth;
         foreach (OutlinePolygon polygon in outlines)
         {
-            depth = Math.Min(depth, PolygonDepth(polygon, low, high));
+            depth = Math.Min(depth, PolygonDepth(polygon, low, high, minOverlap));
         }
 
         for (int i = 0; i < obstacles.Count; i++)
         {
-            SquareObstacle obstacle = obstacles[i];
+            AxisObstacle obstacle = obstacles[i];
             double from = low - obstacle.HalfWidth;
             double to = high + obstacle.HalfWidth;
             double spanX = obstacle.X1 - obstacle.X0;
@@ -440,7 +423,7 @@ internal static class DimLineCrowding
     }
 
     // Depth of a convex outline over the strip [low, high]: its lowest point inside the strip; behind the own axis or barely touching the strip it does not bound the depth.
-    private static double PolygonDepth(OutlinePolygon polygon, double low, double high)
+    private static double PolygonDepth(OutlinePolygon polygon, double low, double high, double minOverlap)
     {
         List<(double X, double Y)> clipped = ClipX(ClipX([.. polygon.Corners], low, keepGreater: true), high, keepGreater: false);
         if (clipped.Count == 0)
@@ -460,7 +443,7 @@ internal static class DimLineCrowding
         // A zero-width wall axis can cross the rectangle even when it has no along projection.
         bool openingAxisInside = polygon.IsAxis
             && minX > low + PlanWallAxes.ParallelEpsilon && maxX < high - PlanWallAxes.ParallelEpsilon;
-        if ((!openingAxisInside && maxX - minX < UnitManager.MmToFoot(PlanWallAxes.OutlineOverlapMinMm)) || maxY < 0)
+        if ((!openingAxisInside && maxX - minX < minOverlap) || maxY < 0)
         {
             return double.PositiveInfinity;
         }
@@ -493,8 +476,7 @@ internal static class DimLineCrowding
         return result;
     }
 
-    // Line frame of a square obstacle: x along the line, y depth from the own axis toward the shift.
-    private static SquareObstacle ToSquareFrame(DimLine line, LabelPoint start, LabelPoint end, double ownAxis, double halfWidth)
+    private static AxisObstacle FrameAxis(DimLine line, LabelPoint start, LabelPoint end, double ownAxis, double halfWidth)
         => new(
             (start.X * line.Direction.X) + (start.Y * line.Direction.Y),
             (start.X * line.ShiftNormal.X) + (start.Y * line.ShiftNormal.Y) - ownAxis,
@@ -502,129 +484,6 @@ internal static class DimLineCrowding
             (end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - ownAxis,
             halfWidth);
 
-    private static double SquareScore(double areaFtSq)
-    {
-        double areaM2 = UnitManager.FootSqToMeterSq(areaFtSq);
-        return (2 * DimLineScore.NormalizeRange(areaM2, MinSquareAreaM2, MaxSquareAreaM2)) - 1;
-    }
-
-    private static double MeasureSide(LabelPoint[] probes, List<(LabelPoint Start, LabelPoint End)> obstacles, double[]?[] wallFactors)
-    {
-        double reach = ReachFt;
-        double sum = 0;
-        for (int c = 0; c < probes.Length; c++)
-        {
-            LabelPoint probe = probes[c];
-            double open = 1;
-            for (int i = 0; i < obstacles.Count; i++)
-            {
-                (LabelPoint start, LabelPoint end) = obstacles[i];
-                if (IsNear(probe, start, end, reach))
-                {
-                    open *= 1 - Weight(Distance(probe, start, end));
-                }
-            }
-
-            double[]? probeFactors = wallFactors[c];
-            if (probeFactors is not null)
-            {
-                for (int i = 0; i < probeFactors.Length; i++)
-                {
-                    open *= probeFactors[i];
-                }
-            }
-
-            sum += (2 * Math.Max(0, open)) - 1;
-        }
-
-        return sum / probes.Length;
-    }
-
-    private static double[]?[] BuildWallFactors(DimLine line, LabelPoint[] probes, IReadOnlyList<PlanWallAxes.Axis> walls)
-    {
-        var factors = new double[]?[probes.Length];
-        if (walls.Count == 0 || probes.Length == 0)
-        {
-            return factors;
-        }
-
-        double reach = ReachFt;
-        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
-        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
-        for (int i = 0; i < probes.Length; i++)
-        {
-            LabelPoint probe = probes[i];
-            minX = Math.Min(minX, probe.X);
-            maxX = Math.Max(maxX, probe.X);
-            minY = Math.Min(minY, probe.Y);
-            maxY = Math.Max(maxY, probe.Y);
-        }
-
-        minX -= reach;
-        maxX += reach;
-        minY -= reach;
-        maxY += reach;
-        HashSet<long>? own = null;
-        List<(LabelPoint Start, LabelPoint End, long HostId)>? nearbyWalls = null;
-        for (int i = 0; i < walls.Count; i++)
-        {
-            PlanWallAxes.Axis wall = walls[i];
-            var start = new LabelPoint(wall.Start.X, wall.Start.Y);
-            var end = new LabelPoint(start.X + (wall.Direction.X * wall.Length), start.Y + (wall.Direction.Y * wall.Length));
-            if (Math.Max(start.X, end.X) < minX || Math.Min(start.X, end.X) > maxX
-                || Math.Max(start.Y, end.Y) < minY || Math.Min(start.Y, end.Y) > maxY)
-            {
-                continue;
-            }
-
-            own ??= line.BoundaryRawIds;
-            if (own.Contains(wall.HostId) && !IsOwnCrossObstacle(line, wall, start, end))
-            {
-                continue;
-            }
-
-            // Host 0 is an anonymous axis: it gets a key of its own and never merges with another.
-            nearbyWalls ??= [];
-            nearbyWalls.Add((start, end, wall.HostId == 0 ? ~(long)i : wall.HostId));
-        }
-
-        if (nearbyWalls is null)
-        {
-            return factors;
-        }
-
-        var sideWalls = new List<(LabelPoint Start, LabelPoint End, long Key)>(nearbyWalls.Count);
-        foreach ((LabelPoint start, LabelPoint end, long key) in nearbyWalls)
-        {
-            LabelPoint clippedStart = start, clippedEnd = end;
-            if (TryClipToSide(line, ref clippedStart, ref clippedEnd))
-            {
-                sideWalls.Add((clippedStart, clippedEnd, key));
-            }
-        }
-
-        var nearestByKey = new Dictionary<long, double>();
-        for (int c = 0; c < probes.Length; c++)
-        {
-            LabelPoint probe = probes[c];
-            nearestByKey.Clear();
-            foreach ((LabelPoint start, LabelPoint end, long key) in sideWalls)
-            {
-                if (IsNear(probe, start, end, reach))
-                {
-                    // One element is one obstacle: the four faces of a column count once, by the nearest.
-                    double distance = Distance(probe, start, end);
-                    nearestByKey[key] = nearestByKey.TryGetValue(key, out double known) ? Math.Min(known, distance) : distance;
-                }
-            }
-
-            factors[c] = nearestByKey.Count == 0 ? null : [.. nearestByKey.Values.Select(static distance => 1 - Weight(distance))];
-        }
-
-        return factors;
-    }
-
-    // Only a line inside this line's along range crowds its text; ends touching at a corner do not.
     private static bool IsObstacle(DimLine line, DimLine other)
     {
         (double alongMin, double alongMax, double perp) = other.ProjectInto(line);
@@ -634,10 +493,13 @@ internal static class DimLineCrowding
             return false;
         }
 
-        return !SegmentMergePredicate.AreParallel(line.Direction, other.Direction)
-            || other.HasOpposingShift(line)
-            || Math.Abs(perp - line.PerpOffset) >= UnitManager.MmToFoot(SameAxisPerpMm - 0.5);
+        return !IsSameAxisPartner(line, other, perp);
     }
+
+    private static bool IsSameAxisPartner(DimLine line, DimLine other, double perp)
+        => SegmentMergePredicate.AreParallel(line.Direction, other.Direction)
+            && !other.HasOpposingShift(line)
+            && Math.Abs(perp - line.PerpOffset) < UnitManager.MmToFoot(SameAxisPerpMm - 0.5);
 
     // An own parallel wall or column face is the line's host; an own cross wall crowds like a crossing line unless it only meets the line's end.
     private static bool IsOwnCrossObstacle(DimLine line, PlanWallAxes.Axis wall, LabelPoint start, LabelPoint end)
@@ -653,68 +515,11 @@ internal static class DimLineCrowding
         return Math.Max(along0, along1) > line.AlongMin + tolerance && Math.Min(along0, along1) < line.AlongMax - tolerance;
     }
 
-    // Keeps the part of an obstacle on the shift-normal side of the line, where the text grows.
-    private static bool TryClipToSide(DimLine line, ref LabelPoint start, ref LabelPoint end)
-    {
-        double v0 = (start.X * line.ShiftNormal.X) + (start.Y * line.ShiftNormal.Y) - line.PerpOffset;
-        double v1 = (end.X * line.ShiftNormal.X) + (end.Y * line.ShiftNormal.Y) - line.PerpOffset;
-        if (Math.Max(v0, v1) <= 1e-9)
-        {
-            return false;
-        }
-
-        if (v0 < 0)
-        {
-            start += (end - start) * (v0 / (v0 - v1));
-        }
-        else if (v1 < 0)
-        {
-            end += (start - end) * (v1 / (v1 - v0));
-        }
-
-        return true;
-    }
-
-    private static bool IsNear(LabelPoint point, LabelPoint start, LabelPoint end, double pad)
-        => point.X >= Math.Min(start.X, end.X) - pad && point.X <= Math.Max(start.X, end.X) + pad
-            && point.Y >= Math.Min(start.Y, end.Y) - pad && point.Y <= Math.Max(start.Y, end.Y) + pad;
-
-    // The same probes as the mean depth: the middle of each equal piece of about AlongProbeStepMm.
-    private static LabelPoint[] BuildProbes(DimLine line)
-    {
-        int count = DimensionThresholds.CalculateProbePieceCount(
-            line.AlongMax - line.AlongMin,
-            UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm),
-            DimensionThresholds.MinAlongDepthProbeCount);
-        var probes = new LabelPoint[count];
-        for (int i = 0; i < count; i++)
-        {
-            probes[i] = PointAt(line, MeanDepthProfile.ProbeAlong(line.AlongMin, line.AlongMax, count, i));
-        }
-
-        return probes;
-    }
-
     private static LabelPoint PointAt(DimLine line, double along)
     {
         var point = RoomLineCornerJoin.GetPointAt(line.Span, along);
         return new(point.X, point.Y);
     }
 
-    private static double Distance(LabelPoint point, LabelPoint start, LabelPoint end)
-    {
-        LabelPoint span = end - start;
-        double lengthSquared = span.Dot(span);
-        double along = lengthSquared <= 1e-12 ? 0 : Math.Max(0, Math.Min(1, (point - start).Dot(span) / lengthSquared));
-        return (point - (start + (span * along))).Length;
-    }
 
-    private static double Weight(double distanceFt)
-    {
-        double millimeters = UnitManager.FootToMm(Math.Max(0, distanceFt));
-        return 1 - DimLineScore.NormalizeRange(
-            millimeters,
-            MinDistanceMm,
-            MaxDistanceMm);
-    }
 }
