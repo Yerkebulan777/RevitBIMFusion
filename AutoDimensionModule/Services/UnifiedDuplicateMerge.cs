@@ -1,4 +1,3 @@
-using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using RevitUtils.Helpers;
@@ -32,12 +31,6 @@ internal static class UnifiedDuplicateMerge
         IReadOnlyList<DimLine> working,
         int sourceIndex)
     {
-        using Line? geometry = context.Run.CreateLine(source);
-        if (geometry is null)
-        {
-            return null;
-        }
-
         if (DimensionChainRequests.PrepareRetainedSource(source, context.ReferencesOf(source), fact, keptIndices, rememberRemoved: true) is not { } retained)
         {
             return null;
@@ -258,7 +251,7 @@ internal static class UnifiedDuplicateMerge
         {
             if (!_factCache.TryGetValue(line, out (ChainFact? Fact, int[] Order) cached))
             {
-                ChainFact? fact = DimensionChainRequests.CreateRetainedChainFact(_context, line, _context.ReferencesOf(line));
+                ChainFact? fact = _mergeCache.GetFact(line);
                 int[] order = fact is null
                     ? []
                     : [.. Enumerable.Range(0, fact.Witnesses.Count).OrderBy(k => fact.Witnesses[k].AlongMm)];
