@@ -49,6 +49,7 @@ internal static class PlanLineDimensioner
         private readonly Options _options = new() { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _sideFaces = [];
         private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _solidFaces = [];
+        private readonly Dictionary<ElementId, IReadOnlyList<CachedFace>> _columnFaces = [];
         private readonly Dictionary<ElementId, Reference?> _gridReferences = [];
         private readonly Dictionary<Reference, string> _stableKeys = [];
         private readonly Dictionary<long, string> _gridNotes = [];
@@ -145,10 +146,69 @@ internal static class PlanLineDimensioner
             }
         }
 
+        internal IReadOnlyList<CachedFace> GetColumnFaces(FamilyInstance column)
+        {
+            if (_columnFaces.TryGetValue(column.Id, out IReadOnlyList<CachedFace>? cached))
+            {
+                return cached;
+            }
+
+            var faces = new List<CachedFace>();
+            using GeometryElement? geometry = column.get_Geometry(_options);
+            if (geometry is not null)
+            {
+                Collect(geometry, Transform.Identity);
+            }
+
+            _columnFaces.Add(column.Id, faces);
+            return faces;
+
+            void Collect(GeometryElement elements, Transform transform)
+            {
+                foreach (GeometryObject element in elements)
+                {
+                    if (element is GeometryInstance instance)
+                    {
+                        // Transform the points, keeping references from the original symbol geometry.
+                        using GeometryElement symbol = instance.GetSymbolGeometry();
+                        Collect(symbol, transform.Multiply(instance.Transform));
+                    }
+                    else if (element is Solid solid)
+                    {
+                        foreach (Face face in solid.Faces)
+                        {
+                            if (face is not PlanarFace { Reference: { } reference } planar || reference.ElementId != column.Id)
+                            {
+                                continue;
+                            }
+
+                            XYZ normal = transform.OfVector(planar.FaceNormal);
+                            if (Math.Abs(normal.Z) > Epsilon)
+                            {
+                                continue;
+                            }
+
+                            XYZ[] corners = GetFaceCorners(planar);
+                            for (int i = 0; i < corners.Length; i++)
+                            {
+                                corners[i] = transform.OfPoint(corners[i]);
+                            }
+
+                            faces.Add(new CachedFace(
+                                reference, normal, transform.OfPoint(GetFaceCenter(planar)), 0,
+                                CalculateFaceLengthMm(planar), corners.Min(static point => point.Z),
+                                corners.Max(static point => point.Z), corners, ElementIdHelper.GetRaw(column.Id)));
+                        }
+                    }
+                }
+            }
+        }
+
         public void Dispose()
         {
             _sideFaces.Clear();
             _solidFaces.Clear();
+            _columnFaces.Clear();
             _gridReferences.Clear();
             _weights.Clear();
             _stableKeys.Clear();
@@ -277,7 +337,55 @@ internal static class PlanLineDimensioner
             return AppendGrid(grid, line, view, cache, faces) ? null : "grid";
         }
 
+        if (element is FamilyInstance column
+            && column.Category is { } category
+            && (category.Id == new ElementId(BuiltInCategory.OST_StructuralColumns)
+                || category.Id == new ElementId(BuiltInCategory.OST_Columns)))
+        {
+            return AppendColumnWitnesses(column, line, cache, faces);
+        }
+
         return "skip";
+    }
+
+    private static string? AppendColumnWitnesses(
+        FamilyInstance column,
+        Line line,
+        GeometryCache cache,
+        List<(PickedFace Face, DimensionFacePick Pick)> faces)
+    {
+        XYZ direction = line.Direction;
+        XYZ start = line.GetEndPoint(0);
+        XYZ end = line.GetEndPoint(1);
+        double margin = UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm);
+        CachedFace[] sides = [.. cache.GetColumnFaces(column)
+            .Where(face => face.ZMin <= cache.CutZ + Epsilon && face.ZMax >= cache.CutZ - Epsilon
+                && VectorHelper.IsParallel(face.Normal, direction))];
+        if (sides.Length == 0)
+        {
+            return "noface";
+        }
+
+        double min = sides.Min(face => face.Center.DotProduct(direction));
+        double max = sides.Max(face => face.Center.DotProduct(direction));
+        double startAlong = start.DotProduct(direction);
+        double endAlong = end.DotProduct(direction);
+        int before = faces.Count;
+        int flags = 0;
+        var planes = new List<(XYZ Origin, XYZ Normal)>();
+        foreach (CachedFace side in sides)
+        {
+            bool atStart = side.Normal.DotProduct(direction) > 0;
+            double endPosition = atStart ? startAlong : endAlong;
+            double outerFace = atStart ? max : min;
+            if (endPosition >= min - margin && endPosition <= max + margin
+                && Math.Abs(side.Center.DotProduct(direction) - outerFace) <= Epsilon)
+            {
+                TryAddCachedFace(side, WitnessHost.Crossing, direction, line, cache.CutZ, planes, faces, ref flags);
+            }
+        }
+
+        return faces.Count > before ? null : "clip";
     }
 
     internal static Dimension? TryCreateDimension(

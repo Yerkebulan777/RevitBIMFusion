@@ -25,7 +25,8 @@ internal static class RoomLineReach
 
     internal readonly record struct ReachTargets(
         IReadOnlyList<PlanWallAxes.Axis> Grids,
-        IReadOnlyList<PlanWallAxes.Axis> Walls);
+        IReadOnlyList<PlanWallAxes.Axis> Walls,
+        IReadOnlyList<ColumnCenter>? Columns = null);
 
     internal enum ReachTarget
     {
@@ -34,6 +35,7 @@ internal static class RoomLineReach
         Wall,
         CrossingGrid,
         AuxiliaryWall,
+        Column,
     }
 
     internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
@@ -137,7 +139,7 @@ internal static class RoomLineReach
 
         void AddSelectedHost(Reach reach)
         {
-            if (reach.Target is ReachTarget.Grid or ReachTarget.CrossingGrid or ReachTarget.AuxiliaryWall
+            if (reach.Target is ReachTarget.Grid or ReachTarget.CrossingGrid or ReachTarget.AuxiliaryWall or ReachTarget.Column
                 && reach.HostId != 0 && !hosts.Contains(reach.HostId))
             {
                 hosts.Add(reach.HostId);
@@ -157,8 +159,8 @@ internal static class RoomLineReach
     {
         var minRay = new EndRay(line, line.AlongMin, line.Direction.Negate());
         var maxRay = new EndRay(line, line.AlongMax, line.Direction);
-        Reach min = FindWallReach(minRay, targets, limits);
-        Reach max = FindWallReach(maxRay, targets, limits);
+        Reach min = FindSolidReach(minRay, targets, limits);
+        Reach max = FindSolidReach(maxRay, targets, limits);
         if ((min.Target != ReachTarget.None && max.Target != ReachTarget.None)
             || targets.Grids.Count == 0
             || GetForwardGridMaxDistance(weight) is not double maxGridDistance)
@@ -167,8 +169,8 @@ internal static class RoomLineReach
         }
 
         double? forwardGridMaxDistance = line.Length < limits.MaxReach - DistanceEpsilon
-            && min.Target != ReachTarget.AuxiliaryWall
-            && max.Target != ReachTarget.AuxiliaryWall
+            && min.Target is not (ReachTarget.AuxiliaryWall or ReachTarget.Column)
+            && max.Target is not (ReachTarget.AuxiliaryWall or ReachTarget.Column)
             ? maxGridDistance
             : null;
 
@@ -177,24 +179,69 @@ internal static class RoomLineReach
             max.Target == ReachTarget.None ? FindGridReach(maxRay, targets.Grids, forwardGridMaxDistance) : max);
     }
 
-    private static Reach FindWallReach(EndRay ray, ReachTargets targets, Limits limits)
+    private static Reach FindSolidReach(EndRay ray, ReachTargets targets, Limits limits)
     {
         PlanWallAxes.AxisHit? wall = PlanWallAxes.FindNearestAxisAlongRay(ray.Line, ray.Along, ray.Direction, targets.Walls, limits.MinHalfWidth);
-        if (wall is not { } hitWall || hitWall.Distance > limits.WallMaxReach)
+        Reach reach = default;
+        double nearestFace = double.PositiveInfinity;
+        if (wall is { } hitWall && hitWall.Distance <= limits.WallMaxReach)
         {
-            return default;
+            double halfThickness = hitWall.Axis.HalfWidth / Math.Abs(PlanarMath.CrossZ(ray.Direction, hitWall.Axis.Direction));
+            nearestFace = Math.Max(0, hitWall.Distance - halfThickness);
+            reach = hitWall.Axis.IsAuxiliary
+                ? new Reach(NearFaceStop(hitWall.Distance - halfThickness, halfThickness), ReachTarget.AuxiliaryWall, hitWall.HostId)
+                : new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
         }
 
-        if (hitWall.Axis.IsAuxiliary)
+        if (targets.Columns is not { Count: > 0 } columns)
         {
-            double halfThicknessAlongRay = hitWall.Axis.HalfWidth / Math.Abs(PlanarMath.CrossZ(ray.Direction, hitWall.Axis.Direction));
-            double nearFace = hitWall.Distance - halfThicknessAlongRay;
-            double margin = Math.Min(UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm), halfThicknessAlongRay * 0.5);
-            double faceDistance = Math.Max(0, nearFace + margin);
-            return new Reach(faceDistance, ReachTarget.AuxiliaryWall, hitWall.HostId);
+            return reach;
         }
 
-        return new Reach(hitWall.Distance, ReachTarget.Wall, hitWall.HostId);
+        XYZ origin = RoomLineCornerJoin.GetPointAt(ray.Line, ray.Along);
+        bool alongX = Math.Abs(ray.Direction.X) > Math.Abs(ray.Direction.Y);
+        XYZ axis = alongX ? XYZ.BasisY : XYZ.BasisX;
+        if (!SegmentMergePredicate.ArePerpendicular(ray.Direction, axis))
+        {
+            return reach;
+        }
+
+        double across = Math.Abs(PlanarMath.CrossZ(ray.Direction, axis));
+        foreach (ColumnCenter column in columns)
+        {
+            double halfWidth = alongX ? column.HalfX : column.HalfY;
+            double halfLength = alongX ? column.HalfY : column.HalfX;
+            if (halfWidth <= limits.MinHalfWidth || halfLength <= 0)
+            {
+                continue;
+            }
+
+            // Start one half-width back so the ray also sees the axis when its end is inside the column.
+            double halfThickness = halfWidth / across;
+            double? hit = PlanarMath.RayHitDistance(
+                origin - ray.Direction * halfThickness, ray.Direction,
+                column.Point - axis * halfLength, axis, 2 * halfLength,
+                PlanWallAxes.ParallelEpsilon, includeOrigin: true);
+            if (hit is not double distance || distance - halfThickness > limits.WallMaxReach)
+            {
+                continue;
+            }
+
+            double nearFace = distance - 2 * halfThickness;
+            if (Math.Max(0, nearFace) <= nearestFace)
+            {
+                nearestFace = Math.Max(0, nearFace);
+                reach = new Reach(NearFaceStop(nearFace, halfThickness), ReachTarget.Column, column.HostId);
+            }
+        }
+
+        return reach;
+
+        static double NearFaceStop(double nearFace, double halfThickness)
+        {
+            double margin = Math.Min(UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm), halfThickness * 0.5);
+            return Math.Max(0, nearFace + margin);
+        }
     }
 
     private static Reach FindGridReach(EndRay ray, IReadOnlyList<PlanWallAxes.Axis> grids, double? forwardGridMaxDistance)

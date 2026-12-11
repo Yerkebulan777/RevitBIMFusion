@@ -106,6 +106,51 @@ public class RoomLineReachTests
         Assert.Equal(hasCrossingGrid, hosts.Contains(42L));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ColumnStopsAtNearFaceBeforeWall(bool atMinEnd)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [Room(1)]) { Weight = BoundaryWeight.RoomHole };
+        var column = new ColumnCenter(7, new XYZ(atMinEnd ? -2 : 12, 0, 0), HalfX: 1, HalfY: 0.5);
+        var targets = new RoomLineReach.ReachTargets(
+            [VerticalAxis(atMinEnd ? 11 : -1, hostId: 41)],
+            [ThickWall(atMinEnd ? -1.9 : 11.9, hostId: 8)],
+            [column]);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, Limits(12, 5));
+
+        double margin = UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm);
+        Assert.Equal(atMinEnd ? -1 - margin : 0, moved.AlongMin, 6);
+        Assert.Equal(atMinEnd ? 10 : 11 + margin, moved.AlongMax, 6);
+        Assert.Equal([7L], hosts);
+    }
+
+    [Fact]
+    public void ColumnBesideRayDoesNotBlockWallReach()
+    {
+        var column = new ColumnCenter(7, new XYZ(11, 0.6, 0), HalfX: 0.4, HalfY: 0.5);
+        var targets = new RoomLineReach.ReachTargets([], [ThickWall(12, hostId: 8)], [column]);
+
+        RoomLineReach.Reach reach = MaxEndReach(targets);
+
+        Assert.Equal(RoomLineReach.ReachTarget.Wall, reach.Target);
+        Assert.Equal(8, reach.HostId);
+    }
+
+    [Fact]
+    public void EndInsideColumnBeyondItsAxisDoesNotExtendToWall()
+    {
+        var column = new ColumnCenter(7, new XYZ(9.8, 0, 0), HalfX: 0.4, HalfY: 0.5);
+        var targets = new RoomLineReach.ReachTargets([], [ThickWall(12, hostId: 8)], [column]);
+
+        RoomLineReach.Reach reach = MaxEndReach(targets);
+
+        Assert.Equal(RoomLineReach.ReachTarget.Column, reach.Target);
+        Assert.Equal(0, reach.Distance);
+        Assert.Equal(7, reach.HostId);
+    }
+
     [Fact]
     public void AuxiliaryWallDoesNotPreventOppositeWallReach()
     {

@@ -12,7 +12,7 @@ internal static class RoomLineWallExtender
         DimLineContext context)
     {
         RoomLineReach.Limits limits = RoomLineReach.Limits.FromThresholds();
-        var targets = new RoomLineReach.ReachTargets(grids, context.WallAxes);
+        var targets = new RoomLineReach.ReachTargets(grids, context.WallAxes, context.ColumnCenters);
         var extended = new List<DimLine>(lines.Count);
 
         foreach (DimLine line in lines)
