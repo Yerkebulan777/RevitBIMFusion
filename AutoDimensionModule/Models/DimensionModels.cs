@@ -10,8 +10,6 @@ internal readonly record struct FaceKey(long HostId, double X, double Y, double 
 
 internal readonly record struct RoomRef(ElementId Id, double IsoperimetricAreaFtSq)
 {
-    public double ShapeComplexity { get; init; }
-
     // Центроид внешнего контура в плане; null — неизвестен (Rooms у разных помещений тогда без поправки на расстояние).
     public XYZ? Center { get; init; }
 
@@ -104,8 +102,9 @@ internal sealed record DimLine(
     internal int ShiftScore => ShiftDirectionScore(
         FindLargestRoomWithCenter()?.DirectionCenter ?? BuildingCenter, ShiftNormal, PerpOffset);
 
-    internal RoomRef? FindLargestRoomWithCenter(RoomRef? largest = null)
+    private RoomRef? FindLargestRoomWithCenter()
     {
+        RoomRef? largest = null;
         foreach (RoomRef room in Rooms)
         {
             if (room.DirectionCenter is null || RoomIsoperimetricArea.Classify(UnitManager.FootSqToMeterSq(room.IsoperimetricAreaFtSq)) != RoomSize.Large)

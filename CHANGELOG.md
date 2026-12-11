@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **AutoDIM `Rooms` pair score** uses the midpoint of a line without rooms and the nearest room center on the other line. The score runs linearly from +1 at 1000 mm or less to −1 at 10000 mm or more. Two lines without rooms score −1. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
 - **AutoDIM final merge**: final collinear merges are no longer rolled back by the stage-13 whole-view forecast; merged lines proceed to stage 14.
 - **Worker export of structural models** (`_KJ`, `_KR`, `_KG`) keeps loaded structural links as well as electrical ones. Before, only electrical links stayed.
 - **NWC and VRPACK export** use the `3DNavisView` view first. When it is missing, it is created as a copy of `3D_Navisworks` or of another view with `Navisworks` in its name, without the view template. Later edits to the source view no longer reach the export. [Export](Docs/Export.md).
