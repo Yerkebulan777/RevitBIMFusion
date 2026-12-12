@@ -107,9 +107,11 @@ internal static class DuplicateLineSelection
         PlanLineDimensioner.GeometryCache cache,
         PlanHostSnapshot hosts,
         PlanViewRun run,
-        FaceTable faces)
+        FaceTable faces,
+        bool includeCrossingWalls)
     {
-        DimensionReferenceSelection.Batch selection = Evaluate(view, input.Rooms, input.Perimeter, cache, hosts, run, faces, filterEnabled: false, selectDuplicates: false);
+        DimensionReferenceSelection.Batch selection = Evaluate(view, input.Rooms, input.Perimeter, cache, hosts, run, faces,
+            filterEnabled: false, selectDuplicates: false, includeCrossingWalls: includeCrossingWalls);
         return new RunLines(selection.Rooms, selection.Perimeter);
     }
 
@@ -123,9 +125,10 @@ internal static class DuplicateLineSelection
         FaceTable faces,
         bool filterEnabled,
         ILookup<long, PlanWallAxes.Axis>? ownWalls = null,
-        bool selectDuplicates = true)
+        bool selectDuplicates = true,
+        bool includeCrossingWalls = false)
     {
-        CollectedReferences[] collected = CollectCandidates(view, [.. rooms, .. perimeter], cache, hosts, run);
+        CollectedReferences[] collected = CollectCandidates(view, [.. rooms, .. perimeter], cache, hosts, run, includeCrossingWalls);
         DimensionReferenceSelection.Input[] inputs = [.. collected.Select(static item => item.Input)];
         DimensionReferenceSelection.Batch selection = DimensionReferenceSelection.SelectLinesAndReferences(inputs, rooms.Count, filterEnabled, selectDuplicates, ownWalls);
         for (int i = 0; i < selection.Lines.Length; i++)
@@ -146,19 +149,26 @@ internal static class DuplicateLineSelection
     }
 
     private static CollectedReferences[] CollectCandidates(
-        View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run)
+        View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run,
+        bool includeCrossingWalls)
     {
+        var wallDirections = includeCrossingWalls ? RoomLineDimensionIdCollector.CollectWallDirections(hosts) : null;
         var collected = new CollectedReferences[lines.Length];
         for (int i = 0; i < lines.Length; i++)
         {
             DimLine line = lines[i];
-            IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
             using Line? segment = run.CreateLine(line);
+            HashSet<long> crossingIds = segment is null ? [] : hosts.CollectCrossingHostIds(segment);
+            if (wallDirections is not null && crossingIds.Count > 0)
+            {
+                line = line.WithCrossingWalls(crossingIds, wallDirections);
+            }
+
+            IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
             var miss = new Dictionary<long, string>();
             List<PlanLineDimensioner.FaceCandidate> all = segment is null
                 ? []
                 : PlanLineDimensioner.CollectCandidates(view, segment, [.. bound], cache, miss);
-            HashSet<long> crossingIds = segment is null ? [] : hosts.CollectCrossingHostIds(segment);
             var faces = new DimensionReferenceSelection.Face[all.Count];
             for (int index = 0; index < all.Count; index++)
             {

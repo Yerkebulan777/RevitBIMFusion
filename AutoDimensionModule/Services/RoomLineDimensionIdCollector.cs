@@ -32,7 +32,7 @@ internal static class RoomLineDimensionIdCollector
         return result;
     }
 
-    private static Dictionary<long, XYZ> CollectWallDirections(PlanHostSnapshot hosts)
+    internal static Dictionary<long, XYZ> CollectWallDirections(PlanHostSnapshot hosts)
     {
         var directions = new Dictionary<long, XYZ>();
         foreach (PlanHostSnapshot.Host host in hosts.Hosts)

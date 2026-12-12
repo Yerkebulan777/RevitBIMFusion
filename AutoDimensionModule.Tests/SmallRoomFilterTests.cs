@@ -22,6 +22,29 @@ public sealed class SmallRoomFilterTests
     private const double BigIsoFtSq = 120;
 
     [Fact]
+    public void Stage12CrossingAddsOnlyIntersectedPerpendicularWallsAndKeepsExistingReasons()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 100, 0, [])
+        {
+            OwnBoundaryElementIds = [new ElementId(1)],
+            Adopted = new Dictionary<long, string> { [2] = "corner" },
+        };
+        var walls = new Dictionary<long, XYZ>
+        {
+            [1] = XYZ.BasisY, [2] = XYZ.BasisY, [3] = XYZ.BasisY, [4] = new XYZ(0, -1, 0),
+            [5] = XYZ.BasisX, [6] = new XYZ(1, 1, 0).Normalize(), [7] = XYZ.BasisY,
+        };
+        long[] crossings = [1, 2, 3, 4, 5, 6, 8];
+
+        DimLine result = line.WithCrossingWalls(crossings, walls);
+
+        Assert.Equal([1L, 2, 3, 4], result.BoundaryRawIds.Order());
+        Assert.Equal("corner", result.Adopted[2]);
+        Assert.Equal("crossing", result.Adopted[3]);
+        Assert.Same(result, result.WithCrossingWalls(crossings, walls));
+    }
+
+    [Fact]
     public void HigherScoringShorterLineExtendsOnItsOwnAxisWithoutFlipping()
     {
         DimLine winner = Line(WinnerTrace, 1000, -1, 500, 3500, BoundaryWeight.Brickwork, [], SmallIsoFtSq)

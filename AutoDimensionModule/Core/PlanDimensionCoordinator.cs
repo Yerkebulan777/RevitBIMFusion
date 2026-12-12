@@ -250,7 +250,8 @@ public static class PlanDimensionCoordinator
                     // Merged lines are new, so their references are prepared again; removal already ran in stage 09.
                     lines = DimensionRunProfile.MeasureDuration(
                         "Reference faces",
-                        () => DuplicateLineSelection.PrepareReferences(view, lines, geometry, hosts, run, faceTable));
+                        () => DuplicateLineSelection.PrepareReferences(view, lines, geometry, hosts, run, faceTable,
+                            includeCrossingWalls: algorithm.IsEnabled(DimStep.Dimensions)));
                     if (existingPairs is not null)
                     {
                         // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.

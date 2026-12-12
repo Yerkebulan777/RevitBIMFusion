@@ -216,6 +216,10 @@ internal sealed record DimLine(
         return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, ElementWeights = votes };
     }
 
+    internal DimLine WithCrossingWalls(IEnumerable<long> crossings, IReadOnlyDictionary<long, XYZ> wallDirections)
+        => WithAdopted(crossings.Where(id => wallDirections.TryGetValue(id, out XYZ? axis)
+            && SegmentMergePredicate.ArePerpendicular(Direction, axis)).Select(ElementIdHelper.Create), "crossing");
+
     internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)
         => KeepBoundaryIds(raw => IsPerpendicularOrAxisless(axesOf(raw)));
 
