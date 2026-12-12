@@ -3,6 +3,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -766,6 +767,4 @@ public sealed class SmallRoomFilterTests
         new(new XYZ(Mm(xMm), 0, 0), new XYZ(0, 1, 0), 10, Mm(halfWidthMm), hostId);
 
     private static List<long> Ids(DimLine line) => [.. line.BoundaryElementIds.Select(ElementIdHelper.GetRaw)];
-
-    private static double Mm(double millimeters) => UnitManager.MmToFoot(millimeters);
 }

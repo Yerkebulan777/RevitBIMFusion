@@ -339,7 +339,7 @@ internal static class RoomMergePair
         return (null, why);
     }
 
-    internal static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
+    private static string? GetOwnWallRejectionReason(MergeFrame pair, double newPerp, ILookup<long, PlanWallAxes.Axis> own)
         => GetPairWallDistanceRejection(
             pair.Frame.BoundaryRawIds.SelectMany(id => own[id]),
             pair.Item.BoundaryRawIds.SelectMany(id => own[id]),
@@ -719,7 +719,7 @@ internal static class RoomMergePair
         return UnitManager.FootToMm(bestFt);
     }
 
-    internal static bool SharesRoom(DimLine left, DimLine right)
+    private static bool SharesRoom(DimLine left, DimLine right)
     {
         IReadOnlyList<RoomRef> leftRooms = left.Rooms;
         IReadOnlyList<RoomRef> rightRooms = right.Rooms;

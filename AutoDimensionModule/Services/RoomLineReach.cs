@@ -337,7 +337,7 @@ internal static class RoomLineReach
 
     private static bool OverlapsSquare(PlanWallAxes.Axis axis, XYZ squareCenter, double halfSize)
     {
-        if (axis.Length <= 1e-9)
+        if (axis.Length <= DistanceEpsilon)
         {
             return false;
         }

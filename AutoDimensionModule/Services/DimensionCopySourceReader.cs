@@ -41,7 +41,7 @@ internal static class DimensionCopySourceReader
         return chains;
     }
 
-    internal static CopyChainSource ReadChain(Document doc, Dimension dimension, DimensionCopyTolerances tolerances)
+    private static CopyChainSource ReadChain(Document doc, Dimension dimension, DimensionCopyTolerances tolerances)
     {
         long dimensionId = ElementIdHelper.GetRaw(dimension.Id);
         long typeId = ElementIdHelper.GetRaw(dimension.DimensionType.Id);
@@ -77,7 +77,7 @@ internal static class DimensionCopySourceReader
     /// Раскладка текста: по сегменту (у единичного размера — сам размер) смещения текста и выноски
     /// от середины сегмента на линии (по привязкам) и надписи. Нечитаемое свойство даёт null/пустую строку, а не отказ всей цепочки.
     /// </summary>
-    internal static CopyTextLayout? ReadText(Dimension dimension, CopyLinePlan line, IReadOnlyList<CopyWitness> witnesses, DimensionCopyTolerances tolerances)
+    private static CopyTextLayout? ReadText(Dimension dimension, CopyLinePlan line, IReadOnlyList<CopyWitness> witnesses, DimensionCopyTolerances tolerances)
     {
         try
         {
@@ -227,7 +227,7 @@ internal static class DimensionCopySourceReader
     /// ближайшая грань стены в её радиусе (только для чтения источника: у созданных и существующих размеров подмены нет).
     /// Непланарные грани и грани не перпендикулярные линии — unsupported-reference.
     /// </summary>
-    internal static DimensionCopyStatus TryReadWitnesses(
+    private static DimensionCopyStatus TryReadWitnesses(
         Document doc,
         CopyLinePlan line,
         ReferenceArray references,

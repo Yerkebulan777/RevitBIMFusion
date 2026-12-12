@@ -13,7 +13,7 @@ internal static class SharedFaceMerger
         int Right,
         MergeFrame Frame,
         double DistanceSquared,
-        double PairScore,
+        DimPairScore Pair,
         double PartnerLineScore,
         int BestRank);
 
@@ -67,7 +67,7 @@ internal static class SharedFaceMerger
                 continue;
             }
 
-            if (AcceptedPairScore(cache, left, right, geometry, support) is not double pairScore)
+            if (AcceptedPairScore(cache, left, right, geometry, support) is not { } pair)
             {
                 continue;
             }
@@ -78,7 +78,7 @@ internal static class SharedFaceMerger
                 rightIndex,
                 geometry.Frame,
                 geometry.DistanceSquared,
-                pairScore,
+                pair,
                 partnerScore,
                 bestRank is { } r ? (int)r : int.MaxValue));
         }
@@ -93,11 +93,11 @@ internal static class SharedFaceMerger
                      .OrderByDescending(static pair => pair.PartnerLineScore)
                      .ThenBy(static pair => pair.BestRank)
                      .ThenBy(static pair => pair.DistanceSquared)
-                     .ThenByDescending(static pair => pair.PairScore)
+                     .ThenByDescending(static pair => pair.Pair.Total)
                      .ThenBy(static pair => pair.Left)
                      .ThenBy(static pair => pair.Right))
         {
-            if (TryCommitPair(cache, lines, candidate.Left, candidate.Right, candidate.Frame, candidate.PairScore, facts, logStyle))
+            if (TryCommitPair(cache, lines, candidate.Left, candidate.Right, candidate.Frame, candidate.Pair, facts, logStyle))
             {
                 return true;
             }
@@ -106,37 +106,37 @@ internal static class SharedFaceMerger
         return false;
     }
 
-    private static double? AcceptedPairScore(MergeCache cache, DimLine left, DimLine right, PairGeometry geometry, SupportUsage support)
+    private static DimPairScore? AcceptedPairScore(MergeCache cache, DimLine left, DimLine right, PairGeometry geometry, SupportUsage support)
     {
-        double score = RoomMergePair.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support).Total;
-        if (score < DimensionThresholds.MergePairMinScore)
+        DimPairScore pair = RoomMergePair.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support);
+        if (MergeScoreGate.Pair(pair) is not { } rejected)
         {
-            cache.Skip(left, right, $"pair score {DimLineScore.FormatValue(score)} (min {DimLineScore.FormatValue(DimensionThresholds.MergePairMinScore)})");
-            return null;
+            return pair;
         }
 
-        return score;
+        cache.Skip(left, right, rejected.Text);
+        return null;
     }
 
     internal static bool TryMergePair(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex,
         PairGeometry geometry, SupportUsage support, ChainFact?[] facts)
     {
-        return AcceptedPairScore(cache, lines[leftIndex], lines[rightIndex], geometry, support) is double score
-            && TryCommitPair(cache, lines, leftIndex, rightIndex, geometry.Frame, score, facts, DimLineStyles.References);
+        return AcceptedPairScore(cache, lines[leftIndex], lines[rightIndex], geometry, support) is { } pair
+            && TryCommitPair(cache, lines, leftIndex, rightIndex, geometry.Frame, pair, facts, DimLineStyles.References);
     }
 
     private static bool TryCommitPair(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex,
-        MergeFrame frame, double score, ChainFact?[] facts, string logStyle)
+        MergeFrame frame, DimPairScore pair, ChainFact?[] facts, string logStyle)
     {
         DimLine left = lines[leftIndex];
         DimLine right = lines[rightIndex];
         DimLine[] neighbours = [.. lines.Where((_, index) => index != leftIndex && index != rightIndex)];
-        if (ChooseAxis(cache, frame, leftIndex, rightIndex, left, right, neighbours, facts) is not DimLine joined)
+        if (ChooseAxis(cache, frame, leftIndex, rightIndex, left, right, neighbours, pair, facts) is not DimLine joined)
         {
             return false;
         }
 
-        ApplyMerge(cache, lines, leftIndex, rightIndex, joined, score, logStyle);
+        ApplyMerge(cache, lines, leftIndex, rightIndex, joined, pair.Total, logStyle);
         return true;
     }
 
@@ -304,6 +304,7 @@ internal static class SharedFaceMerger
         DimLine left,
         DimLine right,
         DimLine[] neighbours,
+        DimPairScore pair,
         ChainFact?[] allFacts)
     {
         DimensionRunContext context = cache.Context;
@@ -348,9 +349,9 @@ internal static class SharedFaceMerger
             }
 
             DimLineScore score = scored.Score!.Value;
-            if (score.Total < DimensionThresholds.MergeLineMinScore)
+            if (MergeScoreGate.Line(score, pair) is { } lineReject)
             {
-                Reject($"line score {DimLineScore.FormatValue(score.Total)} (min {DimLineScore.FormatValue(DimensionThresholds.MergeLineMinScore)})");
+                Reject(lineReject.Text);
             }
             else if (best is not null && score.Total <= best.Score!.Value.Total)
             {

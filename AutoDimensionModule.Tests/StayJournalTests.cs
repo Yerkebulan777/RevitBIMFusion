@@ -3,6 +3,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Xunit;
+using static AutoDimensionModule.Tests.TestUnits;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 
 namespace AutoDimensionModule.Tests;
@@ -26,8 +27,6 @@ public sealed class StayJournalTests
     private static DimLine[] Two() => [Line(1, 160), Line(2, 260) with { AlongMin = Mm(1000), AlongMax = Mm(2000) }];
 
     private static DimensionReferenceCounter Refs() => new();
-
-    private static PlanWallAxes.Axis Wall(double y, long id) => new(new XYZ(0, Mm(y), 0), XYZ.BasisX, Mm(10000), 0, id);
 
     private static string[] Run(string name)
     {

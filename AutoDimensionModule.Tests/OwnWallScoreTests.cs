@@ -3,6 +3,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -140,6 +141,4 @@ public sealed class OwnWallScoreTests
         double? score = RoomMergePair.FindFarthestOwnWallGap(line, new[] { auxOpposite, main }.ToLookup(wall => wall.HostId));
         Assert.Equal(DimLineScore.OwnWallShare(150), score ?? double.NaN, 9);
     }
-
-    private static double Mm(double mm) => UnitManager.MmToFoot(mm);
 }

@@ -2,6 +2,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -183,6 +184,4 @@ public sealed class CornerBoundaryIdsTests
     }
 
     private static long[] Ids(DimLine line) => [.. line.BoundaryRawIds.OrderBy(static id => id)];
-
-    private static double Mm(double value) => UnitManager.MmToFoot(value);
 }

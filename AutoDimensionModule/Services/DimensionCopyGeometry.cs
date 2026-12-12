@@ -48,7 +48,7 @@ internal static class DimensionCopyGeometry
         return intervals;
     }
 
-    internal static bool IsReversed(CopyLinePlan line) =>
+    private static bool IsReversed(CopyLinePlan line) =>
         line.Direction.X < -DimensionCopyTolerances.SemanticEpsilon
         || (Math.Abs(line.Direction.X) <= DimensionCopyTolerances.SemanticEpsilon
             && line.Direction.Y < -DimensionCopyTolerances.SemanticEpsilon);
@@ -322,7 +322,7 @@ internal static class DimensionCopyGeometry
     /// и она проходит через <paramref name="anchor"/> (точку привязки на линии размера): длина и стыки
     /// стен на этажах разные. Grid — только линией: концы оси в виде могут отличаться.
     /// </summary>
-    internal static bool SameHostAxis(CopyHostAxis source, XYZ anchor, CopyHostAxis target, DimensionCopyTolerances tolerances)
+    private static bool SameHostAxis(CopyHostAxis source, XYZ anchor, CopyHostAxis target, DimensionCopyTolerances tolerances)
     {
         if (source.IsGrid != target.IsGrid)
         {

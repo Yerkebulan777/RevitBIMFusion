@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using Xunit;
+using static AutoDimensionModule.Tests.TestUnits;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 
 namespace AutoDimensionModule.Tests;

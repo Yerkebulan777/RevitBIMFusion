@@ -89,389 +89,503 @@ public static class PlanDimensionCoordinator
     private static DimensionResult RunDimensioningPipeline(ViewPlan view, DimensionAlgorithmSettings algorithm, PlanViewRun run,
         bool? replaceForeignDimensions)
     {
+        var state = new DimensionRunState(view, algorithm, run, replaceForeignDimensions);
+        try
+        {
+            if (PrepareRunInputs(state) is { } earlyResult)
+            {
+                return earlyResult;
+            }
+
+            if (ConfirmForeignReplacement(state) is { } declined)
+            {
+                return declined;
+            }
+
+            bool groupSucceeded = TransactionHelper.TryTransactionGroup(state.Doc, "AUTODIM", () =>
+            {
+                RunGroupPhases(state);
+                return !state.Stopped;
+            });
+
+            if (groupSucceeded && algorithm.DimensionsEnabled && state.TextContourLineCount > 0)
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + state.TextContourLineCount + ".");
+            }
+
+            return new RunCompletion(groupSucceeded, algorithm.DimensionsEnabled, state.Outcome, state.SkippedExisting, state.CompletedResult, state.Failure)
+                .Resolve();
+        }
+        finally
+        {
+            state.Hosts?.Dispose();
+        }
+    }
+
+    // Pre-group inputs: existing dimensions, wall geometry, visible elements, perimeter. A result here skips the whole group.
+    private static DimensionResult? PrepareRunInputs(DimensionRunState state)
+    {
+        DimensionAlgorithmSettings algorithm = state.Algorithm;
         if (!algorithm.PerimeterEnabled && !algorithm.RoomsEnabled)
         {
             return new DimensionResult(true, "Группы периметра и помещений отключены; существующие размеры сохранены.") { IsComplete = false };
         }
 
-        DimensionReferencePairs? existingPairs = null;
-        int existingCount = 0;
         if (algorithm.DimensionsEnabled && !algorithm.ReplaceExistingDimensions)
         {
-            if (!ExistingLinearDimensionPolicy.TryCollectReferencePairs(view, out DimensionReferencePairs pairs, out existingCount))
+            if (!ExistingLinearDimensionPolicy.TryCollectReferencePairs(state.View, out DimensionReferencePairs pairs, out int existingCount))
             {
                 return new DimensionResult(true, "Не удалось прочитать привязки существующих размеров; новые размеры не созданы.") { IsComplete = false };
             }
 
-            existingPairs = pairs;
+            state.ExistingPairs = pairs;
+            state.ExistingCount = existingCount;
         }
 
-        Document doc = view.Document;
-        WallStubMerge.Plan wallMerge = DimensionRunProfile.MeasureDuration("Wall stubs", () => RoomHoleTargetCollector.CollectWallStubMerge(view, run.CutZ));
-        if (wallMerge.Removed.Count > 0)
+        PlanViewRun run = state.Run;
+        state.WallMerge = DimensionRunProfile.MeasureDuration("Wall stubs", () => RoomHoleTargetCollector.CollectWallStubMerge(state.View, run.CutZ));
+        if (state.WallMerge.Removed.Count > 0)
         {
             _logger.LogInformation(
                 "Short walls merged into collinear walls of the same thickness (dropped→kept): {Pairs}.",
-                string.Join(", ", wallMerge.Removed.Select(static pair => pair.Key + "→" + pair.Value)));
+                string.Join(", ", state.WallMerge.Removed.Select(static pair => pair.Key + "→" + pair.Value)));
         }
 
-        using PlanHostSnapshot hosts = DimensionRunProfile.MeasureDuration(
-            "Plan geometry",
-            () => PlanHostSnapshot.CaptureVisibleHosts(view, run.CutZ, merge: wallMerge));
+        state.Hosts = DimensionRunProfile.MeasureDuration("Plan geometry", () => PlanHostSnapshot.CaptureVisibleHosts(state.View, run.CutZ, merge: state.WallMerge));
         IList<Element> collected = algorithm.PerimeterEnabled
-            ? DimensionRunProfile.MeasureDuration("View elements", () => ViewHelper.CollectVisibleElements(doc, view, _collectCategories))
+            ? DimensionRunProfile.MeasureDuration("View elements", () => ViewHelper.CollectVisibleElements(state.Doc, state.View, _collectCategories))
             : [];
-        List<PlanWallAxes.Axis> thickWalls = RoomHoleTargetCollector.CollectThickWallAxes(view, run.CutZ, wallMerge);
-        var traceIds = new TraceIds();
-        DimLineJournal.SetTraceIds(traceIds);
-        List<DimLine> perimeterLines = algorithm.PerimeterEnabled
-            ? DimensionRunProfile.MeasureDuration("Perimeter", () => BuildPerimeter(view, collected, hosts, thickWalls, traceIds).ToList())
+        state.ThickWalls = RoomHoleTargetCollector.CollectThickWallAxes(state.View, run.CutZ, state.WallMerge);
+        state.TraceIds = new TraceIds();
+        DimLineJournal.SetTraceIds(state.TraceIds);
+        state.PerimeterLines = algorithm.PerimeterEnabled
+            ? DimensionRunProfile.MeasureDuration("Perimeter", () => BuildPerimeter(state.View, collected, state.Hosts, state.ThickWalls, state.TraceIds).ToList())
             : [];
-        if (algorithm.PerimeterEnabled && perimeterLines.Count == 0)
+        if (algorithm.PerimeterEnabled && state.PerimeterLines.Count == 0)
         {
             return ReportFailure("Не удалось определить наружный контур здания.", "No outer perimeter found.");
         }
 
-        string failure = "Не удалось сохранить размеры. Изменения вида отменены.";
-        LabelViewApplyResult textResult = LabelApply.SummarizeResults([], abortTransaction: false);
-        int textContourLineCount = 0;
-        int createdDimensions = 0;
-        bool dimensionsComplete = true;
-        bool textCaptured = false;
-        DimensionResult? completedResult = null;
-        bool noLines = false;
-        bool noDimensions = false;
-        int skippedExisting = 0;
-        ChainFact[] placementExpected = [];
+        return null;
+    }
 
-        int foreign = algorithm.ReplaceExistingDimensions ? ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(view) : 0;
-        if (foreign > 0 && !(replaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
+    private static DimensionResult? ConfirmForeignReplacement(DimensionRunState state)
+    {
+        int foreign = state.Algorithm.ReplaceExistingDimensions ? ExistingLinearDimensionPolicy.CountReplaceableForeignDimensions(state.View) : 0;
+        if (foreign > 0 && !(state.ReplaceForeignDimensions ?? ConfirmForeignDimensionDeletion(foreign)))
         {
             return ReportFailure("Построение отменено. Существующие размеры сохранены.", $"Replacement of {foreign} existing linear dimensions declined.");
         }
 
-        if (TransactionHelper.TryTransactionGroup(doc, "AUTODIM", () =>
+        return null;
+    }
+
+    // The group body: each phase either proceeds or stops the run; a stop rolls the whole group back.
+    private static void RunGroupPhases(DimensionRunState state)
+    {
+        DeletePreviousDimensions(state);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        CollectFaceInputs(state);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        using (var geometry = new PlanLineDimensioner.GeometryCache(state.Run.CutZ, state.WallMerge))
+        {
+            BuildRunContexts(state, geometry);
+            if (state.Stopped)
             {
-                List<TextOutline> lockedOutlines = DimensionRunProfile.MeasureDuration(
-                    "Delete previous AUTODIM",
-                    () => TransactionHelper.CreateTransaction(
-                        doc,
-                        "Delete Previous AUTODIM",
-                        () =>
-                        {
-                            DebugLineHelper.RemovePreviousDebugLines(doc, view, extraStyleNames: DimLineStyles.Previous);
-                            return algorithm.ReplaceExistingDimensions
-                                ? ExistingLinearDimensionPolicy.DeleteReplaceableDimensions(view, run.CutZ)
-                                : algorithm.DimensionsEnabled ? ExistingLinearDimensionPolicy.CollectExistingOutlines(view, run.CutZ) : [];
-                        }));
+                return;
+            }
 
-                RunLines lines;
-                var faceTable = new FaceTable();
-                bool CoveredByExisting(DimLine line)
+            BuildAndSelectLines(state, geometry);
+            if (state.Stopped)
+            {
+                return;
+            }
+
+            SkipCoveredChains(state, afterPlanning: false);
+            if (state.Stopped)
+            {
+                return;
+            }
+
+            PrepareChains(state);
+            if (state.Stopped)
+            {
+                return;
+            }
+        }
+
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        state.Hosts!.DropSolids();
+        RefreshRetainedScores(state);
+        PlanPositions(state);
+        SkipCoveredChains(state, afterPlanning: true);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        state.PlanForecast = state.LinePlacement?.Verification;
+        DrawDiagnosticLines(state);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        if (!state.Algorithm.DimensionsEnabled)
+        {
+            // The group commits with only diagnostic lines and layers; the dispatch resolves the disabled notice.
+            return;
+        }
+
+        CreateDimensions(state);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        SolveTextLayout(state);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        ApplyText(state);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        VerifyRun(state);
+        if (state.Stopped)
+        {
+            return;
+        }
+
+        RestoreVisibility(state);
+    }
+
+    private static void DeletePreviousDimensions(DimensionRunState state)
+    {
+        state.LockedOutlines = DimensionRunProfile.MeasureDuration(
+            "Delete previous AUTODIM",
+            () => TransactionHelper.CreateTransaction(
+                state.Doc,
+                "Delete Previous AUTODIM",
+                () =>
                 {
-                    string[] references = [.. faceTable.Resolve(line.ReferenceKeys).Select(face =>
-                        ExistingLinearDimensionPolicy.ReferenceKey(doc, face.Reference))];
-                    bool covered = existingPairs!.Covers(references);
-                    if (covered)
-                    {
-                        _logger.LogWarning("Existing dimensions: chain #{Trace} skipped, all {Count} references already measured.", line.TraceId, references.Length);
-                    }
+                    DebugLineHelper.RemovePreviousDebugLines(state.Doc, state.View, extraStyleNames: DimLineStyles.Previous);
+                    return state.Algorithm.ReplaceExistingDimensions
+                        ? ExistingLinearDimensionPolicy.DeleteReplaceableDimensions(state.View, state.Run.CutZ)
+                        : state.Algorithm.DimensionsEnabled ? ExistingLinearDimensionPolicy.CollectExistingOutlines(state.View, state.Run.CutZ) : [];
+                }));
+    }
 
-                    return covered;
-                }
+    private static void CollectFaceInputs(DimensionRunState state)
+    {
+        state.FaceTable = new FaceTable();
+        state.DimensionAxes = ExistingLinearDimensionPolicy.CollectDimensionAxes(state.View);
+        state.ExistingLines = [.. state.DimensionAxes.Select(static axis =>
+        {
+            double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
+            XYZ mid = axis.Start + (axis.Direction * (axis.Length * 0.5));
+            return LabelGeometry.CreateDimensionLineQuad(
+                new LabelPoint(mid.X, mid.Y),
+                new LabelPoint(axis.Direction.X, axis.Direction.Y),
+                axis.Length * 0.5,
+                overhangFt);
+        })];
+        state.Session = new DimensionTextLayoutSession(
+            state.View.Scale,
+            state.Hosts!,
+            state.LockedOutlines,
+            logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
+            existingDimensionLines: state.ExistingLines);
+    }
 
-                IReadOnlyDictionary<long, string> gridNotes;
-                List<PlanWallAxes.Axis> dimensionAxes = ExistingLinearDimensionPolicy.CollectDimensionAxes(view);
-                List<LabelQuad> existingLines = [.. dimensionAxes.Select(static axis =>
-                {
-                    double overhangFt = UnitManager.MmToFoot(DimensionThresholds.DimensionLineOverhangMm);
-                    XYZ mid = axis.Start + (axis.Direction * (axis.Length * 0.5));
-                    return LabelGeometry.CreateDimensionLineQuad(
-                        new LabelPoint(mid.X, mid.Y),
-                        new LabelPoint(axis.Direction.X, axis.Direction.Y),
-                        axis.Length * 0.5,
-                        overhangFt);
-                })];
-                var session = new DimensionTextLayoutSession(
-                    view.Scale,
-                    hosts,
-                    lockedOutlines,
-                    logLayoutDetail: DimLineJournal.IsDebugEnabled(DimStep.Creation),
-                    existingDimensionLines: existingLines);
-                DimensionRunContext placementContext;
-                IReadOnlyList<PlanWallAxes.Axis> clearance = [];
-                using (var geometry = new PlanLineDimensioner.GeometryCache(run.CutZ, wallMerge))
-                {
-                    gridNotes = geometry.GridNotes;
-                    foreach (DimStepState step in algorithm.GetStepsInGroup(StageGroup.Preparation))
-                    {
-                        if (step.Enabled && algorithm.PerimeterEnabled)
-                        {
-                            DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(step.Step).Title, () => geometry.LoadWalls(doc, hosts));
-                            DimLineJournal.LogStageMessage(DimLineStyles.Faces, $"cached {geometry.WallCount} walls ({geometry.SideFaceCount} side faces, {geometry.SolidFaceCount} solid faces)");
-                            DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, perimeterLines);
-                        }
-                    }
+    private static void BuildRunContexts(DimensionRunState state, PlanLineDimensioner.GeometryCache geometry)
+    {
+        state.GridNotes = geometry.GridNotes;
+        foreach (DimStepState step in state.Algorithm.GetStepsInGroup(StageGroup.Preparation))
+        {
+            if (step.Enabled && state.Algorithm.PerimeterEnabled)
+            {
+                DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(step.Step).Title, () => geometry.LoadWalls(state.Doc, state.Hosts!));
+                DimLineJournal.LogStageMessage(DimLineStyles.Faces, $"cached {geometry.WallCount} walls ({geometry.SideFaceCount} side faces, {geometry.SolidFaceCount} solid faces)");
+                DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, state.PerimeterLines);
+            }
+        }
 
-                    var references = new DimensionReferenceCounter(view, geometry, hosts, run, lockedOutlines);
-                    RoomHoleTargetCollector.RunWallSets wallSets = RoomHoleTargetCollector.CollectRunWallSets(
-                        view, run.CutZ, thickWalls, dimensionAxes, algorithm.IsEnabled(DimStep.Planning), wallMerge);
-                    clearance = wallSets.ClearanceWalls;
-                    var scoring = new DimLineContext(view, references, wallSets.WallAxes, thickWalls, traceIds)
-                    {
-                        BuildingCenter = hosts.VisibleWallCenter,
-                        ShiftObstacles = wallSets.ShiftObstacles,
-                        GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, hosts.CollectDepthFrames, direction =>
-                        [
-                            .. hosts.CollectHostFrames(direction).Select(static host => (host.HostId, host.Frame)),
-                            .. lockedOutlines.Select(static text => (0L, text.ToQuad())),
-                            .. existingLines.Select(static outline => (0L, outline)),
-                        ]),
-                        ColumnCenters = RoomHoleTargetCollector.CollectColumnCenters(view, run.CutZ),
-                    };
-                    var dimensionContext = new DimensionRunContext(session, run, scoring, faceTable);
-                    placementContext = dimensionContext;
-                    lines = DimensionRunProfile.MeasureDuration(
-                        "Room lines and duplicate selection",
-                        () => RoomBoundaryPipeline.BuildAndSelectLines(view, hosts, algorithm, perimeterLines, geometry, dimensionContext));
-                    if (lines.IsEmpty)
-                    {
-                        noLines = true;
-                        return false;
-                    }
+        var references = new DimensionReferenceCounter(state.View, geometry, state.Hosts!, state.Run, state.LockedOutlines);
+        RoomHoleTargetCollector.RunWallSets wallSets = RoomHoleTargetCollector.CollectRunWallSets(
+            state.View, state.Run.CutZ, state.ThickWalls, state.DimensionAxes, state.Algorithm.IsEnabled(DimStep.Planning), state.WallMerge);
+        state.Clearance = wallSets.ClearanceWalls;
+        state.Scoring = new DimLineContext(state.View, references, wallSets.WallAxes, state.ThickWalls, state.TraceIds)
+        {
+            BuildingCenter = state.Hosts!.VisibleWallCenter,
+            ShiftObstacles = wallSets.ShiftObstacles,
+            GapObstacles = new OutlineObstacleSet(wallSets.GapObstacles, state.Hosts.CollectDepthFrames, direction =>
+            [
+                .. state.Hosts.CollectHostFrames(direction).Select(static host => (host.HostId, host.Frame)),
+                .. state.LockedOutlines.Select(static text => (0L, text.ToQuad())),
+                .. state.ExistingLines.Select(static outline => (0L, outline)),
+            ]),
+            ColumnCenters = RoomHoleTargetCollector.CollectColumnCenters(state.View, state.Run.CutZ),
+        };
+        state.PlacementContext = new DimensionRunContext(state.Session, state.Run, state.Scoring, state.FaceTable);
+    }
 
-                    lines = RoomBoundaryPipeline.MergeAcrossPlan(hosts, algorithm, lines, scoring);
-                    if (lines.IsEmpty)
-                    {
-                        noLines = true;
-                        return false;
-                    }
+    private static void BuildAndSelectLines(DimensionRunState state, PlanLineDimensioner.GeometryCache geometry)
+    {
+        state.Lines = DimensionRunProfile.MeasureDuration(
+            "Room lines and duplicate selection",
+            () => RoomBoundaryPipeline.BuildAndSelectLines(state.View, state.Hosts!, state.Algorithm, state.PerimeterLines, geometry, state.PlacementContext));
+        if (state.Lines.IsEmpty)
+        {
+            state.Stop(RunOutcome.NoLines);
+            return;
+        }
 
-                    // Merged lines are new, so their references are prepared again; removal already ran in stage 09.
-                    lines = DimensionRunProfile.MeasureDuration(
-                        "Reference faces",
-                        () => DuplicateLineSelection.PrepareReferences(view, lines, geometry, hosts, run, faceTable,
-                            includeCrossingWalls: algorithm.IsEnabled(DimStep.Dimensions)));
-                    if (existingPairs is not null)
-                    {
-                        // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.
-                        skippedExisting += lines.RemoveAll(CoveredByExisting);
-                        if (skippedExisting > 0)
-                        {
-                            _logger.LogWarning("Existing dimensions: skipped {Count} chains already covered.", skippedExisting);
-                        }
+        state.Lines = RoomBoundaryPipeline.MergeAcrossPlan(state.Hosts!, state.Algorithm, state.Lines, state.Scoring);
+        if (state.Lines.IsEmpty)
+        {
+            state.Stop(RunOutcome.NoLines);
+            return;
+        }
 
-                        if (lines.IsEmpty)
-                        {
-                            noLines = true;
-                            return false;
-                        }
-                    }
-                    LogLinesFingerprint(lines.Rooms, lines.Perimeter);
-                    int removedShortReferences = DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(placementContext, lines);
-                    if (algorithm.IsEnabled(DimStep.Dimensions))
-                    {
-                        if (removedShortReferences > 0)
-                        {
-                            DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
-                        }
+        // Merged lines are new, so their references are prepared again; removal already ran in stage 09.
+        state.Lines = DimensionRunProfile.MeasureDuration(
+            "Reference faces",
+            () => DuplicateLineSelection.PrepareReferences(state.View, state.Lines, geometry, state.Hosts!, state.Run, state.FaceTable,
+                includeCrossingWalls: state.Algorithm.IsEnabled(DimStep.Dimensions)));
+    }
 
-                        lines = DimensionRunProfile.MeasureDuration(
-                            DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
-                            () => DuplicateSegmentRemoval.RemoveDuplicateSegments(placementContext, lines));
-                    }
-                    if (lines.IsEmpty)
-                    {
-                        noLines = true;
-                        return false;
-                    }
-                }
-                hosts.DropSolids();
-                if (algorithm.IsEnabled(DimStep.Dimensions))
-                {
-                    DimLineJournal.CaptureSnapshot(DimLineStyles.References, lines.Rooms, lines.Perimeter);
-                }
-                DimensionChainRequests.RefreshPlacementScores(placementContext, lines);
-                PlanVerification.Creation? creationCheck = null;
-                DimensionPlan.Result? linePlacement = null;
-                if (algorithm.IsEnabled(DimStep.Planning))
-                {
-                    linePlacement = DimensionRunProfile.MeasureDuration(
-                        DimensionSettingsCatalog.GetStage(DimStep.Planning).Title,
-                        () => DimensionPlan.OptimizeLinePositions(placementContext, lines, clearance));
-                    lines = linePlacement.Lines;
-                    DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, lines.Rooms, lines.Perimeter);
-                }
+    private static void SkipCoveredChains(DimensionRunState state, bool afterPlanning)
+    {
+        if (state.ExistingPairs is null)
+        {
+            return;
+        }
 
-                if (existingPairs is not null)
-                {
-                    int skippedAfterPlanning = lines.RemoveAll(CoveredByExisting);
-                    if (skippedAfterPlanning > 0)
-                    {
-                        skippedExisting += skippedAfterPlanning;
-                        linePlacement = null;
-                        _logger.LogWarning("Existing dimensions: skipped {Count} chains after planning.", skippedAfterPlanning);
-                    }
+        // shortcut: skip only a chain whose faces existing dimensions already join; a partly covered chain stays whole, not trimmed.
+        int skipped = state.Lines.RemoveAll(line => CoveredByExisting(state, line));
+        if (skipped > 0)
+        {
+            state.SkippedExisting += skipped;
+            if (afterPlanning)
+            {
+                state.LinePlacement = null;
+                _logger.LogWarning("Existing dimensions: skipped {Count} chains after planning.", skipped);
+            }
+            else
+            {
+                _logger.LogWarning("Existing dimensions: skipped {Count} chains already covered.", state.SkippedExisting);
+            }
+        }
 
-                    if (lines.IsEmpty)
-                    {
-                        noLines = true;
-                        return false;
-                    }
-                }
+        if (state.Lines.IsEmpty)
+        {
+            state.Stop(RunOutcome.NoLines);
+        }
+    }
 
-                PlanVerification.Forecast? planForecast = linePlacement?.Verification;
-                if (!TransactionHelper.CreateTransaction(doc, "AutoDIM lines", () =>
-                    {
-                        DimLineJournal.DrawLines(doc, view, traceIds, run);
-                        DimStyleToggle.ShowLayers(doc, view, algorithm);
-                    }))
-                {
-                    failure = "Не удалось сохранить диагностические линии. Изменения вида отменены.";
-                    return false;
-                }
+    private static bool CoveredByExisting(DimensionRunState state, DimLine line)
+    {
+        string[] references = [.. state.FaceTable.Resolve(line.ReferenceKeys).Select(face =>
+            ExistingLinearDimensionPolicy.ReferenceKey(state.Doc, face.Reference))];
+        bool covered = state.ExistingPairs!.Covers(references);
+        if (covered)
+        {
+            _logger.LogWarning("Existing dimensions: chain #{Trace} skipped, all {Count} references already measured.", line.TraceId, references.Length);
+        }
 
-                if (!algorithm.DimensionsEnabled)
-                {
-                    return true;
-                }
+        return covered;
+    }
 
-                DimensionCategoryVisibility categoryVisibility = new(view, DimStyleToggle.GetDimensionsCategory(doc).Id);
-                DimensionTextLayoutSession textLayout = DimensionRunProfile.MeasureDuration(
-                    "Create dimensions",
-                    () => TransactionHelper.CreateTransaction(doc, "Create Dimensions", () =>
-                    {
-                        DimStyleToggle.SetShown(view, DimStyleToggle.GetDimensionsCategory(doc), shown: true);
-                        _ = TextShiftHelper.TryEnableTypeLeader(run.HorizontalType);
-                        _ = TextShiftHelper.TryEnableTypeLeader(run.VerticalType);
+    private static void PrepareChains(DimensionRunState state)
+    {
+        LogLinesFingerprint(state.Lines.Rooms, state.Lines.Perimeter);
+        int removedShortReferences = DuplicateSegmentRemoval.RemoveShortAuxiliaryReferences(state.PlacementContext, state.Lines);
+        if (state.Algorithm.IsEnabled(DimStep.Dimensions))
+        {
+            if (removedShortReferences > 0)
+            {
+                DimensionChainRequests.RefreshPlacementScores(state.PlacementContext, state.Lines);
+            }
 
-                        DimensionPlacementResult placement = DimensionRunProfile.MeasureDuration(
-                            "Dimension chains",
-                            () => DimensionPlacement.CreateDimensionsInOrder(view, placementContext, lines));
-                        placementExpected = placement.Expected;
-                        dimensionsComplete = placement.Complete;
-                        createdDimensions = placement.Created.Count;
-                        LogGrids(placement.Grids, gridNotes, placement.GridRetries);
-                        lines = RunLines.FromLines(placement.Lines);
-                        DimLineJournal.CaptureSnapshot(DimLineStyles.Text, lines.Rooms, lines.Perimeter);
-                        DimLineJournal.DrawLines(doc, view, traceIds, run);
-                        DimStyleToggle.ShowLayers(doc, view, algorithm);
-                        textCaptured = DimensionRunProfile.MeasureDuration("Read dimension text", session.CaptureTextPositions);
-                        return session;
-                    }));
+            state.Lines = DimensionRunProfile.MeasureDuration(
+                DimensionSettingsCatalog.GetStage(DimStep.Dimensions).Title,
+                () => DuplicateSegmentRemoval.RemoveDuplicateSegments(state.PlacementContext, state.Lines));
+        }
 
-                if (createdDimensions == 0)
-                {
-                    noDimensions = true;
-                    return false;
-                }
+        if (state.Lines.IsEmpty)
+        {
+            state.Stop(RunOutcome.NoLines);
+        }
+    }
 
-                LabelLayoutResult solved = DimensionRunProfile.MeasureDuration(
-                    "Find text positions", () => textLayout.CalculateTextLayout(linePlacement?.TextLayout));
-                ConflictReport factConflicts = textLayout.BuildConflictReport(solved);
-                if (planForecast is not null)
-                {
-                    PlanVerification.Creation comparison = PlanVerification.CompareCreation(planForecast, [.. textLayout.Landed], solved, factConflicts);
-                    creationCheck = comparison;
-                    foreach ((bool warning, string text) in PlanVerification.DescribeCreation(planForecast, comparison, solved.UnresolvedCount, factConflicts.Pairs.Length, solved.Placements.Length))
-                    {
-                        if (warning)
-                        {
-                            _logger.LogWarning("{Placement}", text);
-                        }
-                        else
-                        {
-                            _logger.LogInformation("{Placement}", text);
-                        }
-                    }
-                }
+    private static void RefreshRetainedScores(DimensionRunState state)
+    {
+        if (state.Algorithm.IsEnabled(DimStep.Dimensions))
+        {
+            DimLineJournal.CaptureSnapshot(DimLineStyles.References, state.Lines.Rooms, state.Lines.Perimeter);
+        }
 
-                textResult = DimensionRunProfile.MeasureDuration(
-                    "Apply text positions",
-                    () => TransactionHelper.CreateTransaction(doc, "Apply Dimension Text", () =>
-                    {
-                        LabelViewApplyResult applied = textLayout.ApplyTextPositions(solved);
-                        if (algorithm.DebugEnabled[DimStep.Creation])
-                        {
-                            DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.CreateStageAppearance(view, DimLineStyles.Text);
-                            textContourLineCount = textLayout.DrawTextContours(view, text);
-                        }
+        DimensionChainRequests.RefreshPlacementScores(state.PlacementContext, state.Lines);
+    }
 
-                        return applied;
-                    }));
-                if (textResult.AbortTransaction)
-                {
-                    failure = "Не удалось применить позиции размерного текста. Изменения вида отменены.";
-                    return false;
-                }
+    private static void PlanPositions(DimensionRunState state)
+    {
+        if (state.Algorithm.IsEnabled(DimStep.Planning))
+        {
+            DimensionPlan.Result placement = DimensionRunProfile.MeasureDuration(
+                DimensionSettingsCatalog.GetStage(DimStep.Planning).Title,
+                () => DimensionPlan.OptimizeLinePositions(state.PlacementContext, state.Lines, state.Clearance));
+            state.LinePlacement = placement;
+            state.Lines = placement.Lines;
+            DimLineJournal.CaptureSnapshot(DimLineStyles.Planning, state.Lines.Rooms, state.Lines.Perimeter);
+        }
+    }
 
-                (int confirmedU, int confirmedC, int unreadText) = textLayout.MeasureAppliedLayout(solved, textResult);
-                (ChainFact[] confirmedChains, int unreadMeasurements) = textLayout.ReadAcceptedMeasurements();
-                PlanVerification.Verdict verdict = DimensionRunProfile.MeasureDuration(
-                    "Verify measurements",
-                    () => PlanVerification.Judge(planForecast, creationCheck, placementExpected,
-                        new(confirmedChains, unreadMeasurements, solved.UnresolvedCount, factConflicts.Pairs.Length, new(confirmedU, confirmedC, unreadText)),
-                        new(textResult, dimensionsComplete, textCaptured, existingCount, skippedExisting), traceIds));
-                PlanVerification.Measurements measurements = verdict.Measurements;
-                _logger.LogInformation(
-                    "Quality after Apply: U {U}, C {C}, X {X}, D {D}; required {Kept}/{Required}, exact R0 lost {ExactLost}; duplicate faces {Faces}, segments {Segments}; unread measurements {Unread}, text {UnreadText}.",
-                    confirmedU, confirmedC, measurements.X, measurements.D, verdict.Required - measurements.Lost.Length, verdict.Required, measurements.ExactLost.Length,
-                    measurements.DuplicateFaces, measurements.DuplicateSegments, measurements.Unread, unreadText);
-                if (verdict.RollbackMessage is not null)
-                {
-                    _logger.LogError("Measurements not preserved: lost {Lost}, unread {Unread}; {Measures}. Rolling back view.", measurements.Lost.Length, measurements.Unread, measurements.LostDetails);
-                    failure = verdict.RollbackMessage;
-                    return false;
-                }
-
-                completedResult = verdict.Result;
-                if (!verdict.QualityComplete)
-                {
-                    if (existingCount > 0)
-                    {
-                        _logger.LogWarning("Existing dimensions are preserved but not included in the quality audit; review the result.");
-                    }
-                    else
-                    {
-                        _logger.LogWarning("Quality needs review; required measurements are preserved. Keeping dimensions with diagnostics.");
-                    }
-                }
-
-                bool visibilityCommitted = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
-                    categoryVisibility.Restore());
-                if (!visibilityCommitted)
-                {
-                    failure = "Не удалось применить видимость размеров. Изменения вида отменены.";
-                    return false;
-                }
-
-                return true;
+    private static void DrawDiagnosticLines(DimensionRunState state)
+    {
+        if (!TransactionHelper.CreateTransaction(state.Doc, "AutoDIM lines", () =>
+            {
+                DimLineJournal.DrawLines(state.Doc, state.View, state.TraceIds, state.Run);
+                DimStyleToggle.ShowLayers(state.Doc, state.View, state.Algorithm);
             }))
         {
-            if (!algorithm.DimensionsEnabled)
-            {
-                return new DimensionResult(true, "Создание размеров отключено; существующие размеры сохранены.") { IsComplete = false };
-            }
-
-            if (textContourLineCount > 0)
-            {
-                DimLineJournal.LogStageMessage(DimLineStyles.Text, "Reference text outline lines created: " + textContourLineCount + ".");
-            }
-
-            return completedResult!;
+            state.Fail("Не удалось сохранить диагностические линии. Изменения вида отменены.");
         }
+    }
 
-        if (noLines)
+    private static void CreateDimensions(DimensionRunState state)
+    {
+        state.CategoryVisibility = new DimensionCategoryVisibility(state.View, DimStyleToggle.GetDimensionsCategory(state.Doc).Id);
+        DimensionRunProfile.MeasureDuration("Create dimensions", () => TransactionHelper.CreateTransaction(state.Doc, "Create Dimensions", () =>
         {
-            return DimensionResult.NoLines(skippedExisting > 0);
-        }
+            DimStyleToggle.SetShown(state.View, DimStyleToggle.GetDimensionsCategory(state.Doc), shown: true);
+            _ = TextShiftHelper.TryEnableTypeLeader(state.Run.HorizontalType);
+            _ = TextShiftHelper.TryEnableTypeLeader(state.Run.VerticalType);
 
-        if (noDimensions)
+            DimensionPlacementResult placement = DimensionRunProfile.MeasureDuration(
+                "Dimension chains",
+                () => DimensionPlacement.CreateDimensionsInOrder(state.View, state.PlacementContext, state.Lines));
+            state.PlacementExpected = placement.Expected;
+            state.DimensionsComplete = placement.Complete;
+            state.CreatedDimensions = placement.Created.Count;
+            LogGrids(placement.Grids, state.GridNotes, placement.GridRetries);
+            state.Lines = RunLines.FromLines(placement.Lines);
+            DimLineJournal.CaptureSnapshot(DimLineStyles.Text, state.Lines.Rooms, state.Lines.Perimeter);
+            DimLineJournal.DrawLines(state.Doc, state.View, state.TraceIds, state.Run);
+            DimStyleToggle.ShowLayers(state.Doc, state.View, state.Algorithm);
+            state.TextCaptured = DimensionRunProfile.MeasureDuration("Read dimension text", state.Session.CaptureTextPositions);
+            return state.Session;
+        }));
+
+        if (state.CreatedDimensions == 0)
         {
-            return DimensionResult.NoDimensions();
+            state.Stop(RunOutcome.NoDimensions);
+        }
+    }
+
+    private static void SolveTextLayout(DimensionRunState state)
+    {
+        state.Solved = DimensionRunProfile.MeasureDuration(
+            "Find text positions", () => state.Session.CalculateTextLayout(state.LinePlacement?.TextLayout));
+        state.FactConflicts = state.Session.BuildConflictReport(state.Solved);
+        if (state.PlanForecast is not null)
+        {
+            PlanVerification.Creation comparison = PlanVerification.CompareCreation(state.PlanForecast, [.. state.Session.Landed], state.Solved, state.FactConflicts);
+            state.CreationCheck = comparison;
+            foreach ((bool warning, string text) in PlanVerification.DescribeCreation(state.PlanForecast, comparison, state.Solved.UnresolvedCount, state.FactConflicts.Pairs.Length, state.Solved.Placements.Length))
+            {
+                if (warning)
+                {
+                    _logger.LogWarning("{Placement}", text);
+                }
+                else
+                {
+                    _logger.LogInformation("{Placement}", text);
+                }
+            }
+        }
+    }
+
+    private static void ApplyText(DimensionRunState state)
+    {
+        state.TextResult = DimensionRunProfile.MeasureDuration(
+            "Apply text positions",
+            () => TransactionHelper.CreateTransaction(state.Doc, "Apply Dimension Text", () =>
+            {
+                LabelViewApplyResult applied = state.Session.ApplyTextPositions(state.Solved);
+                if (state.Algorithm.DebugEnabled[DimStep.Creation])
+                {
+                    DebugLineHelper.PlanDebugLineAppearance text = DimLineJournal.CreateStageAppearance(state.View, DimLineStyles.Text);
+                    state.TextContourLineCount = state.Session.DrawTextContours(state.View, text);
+                }
+
+                return applied;
+            }));
+        if (state.TextResult.AbortTransaction)
+        {
+            state.Fail("Не удалось применить позиции размерного текста. Изменения вида отменены.");
+        }
+    }
+
+    private static void VerifyRun(DimensionRunState state)
+    {
+        (int confirmedU, int confirmedC, int unreadText) = state.Session.MeasureAppliedLayout(state.Solved, state.TextResult);
+        (ChainFact[] confirmedChains, int unreadMeasurements) = state.Session.ReadAcceptedMeasurements();
+        PlanVerification.Verdict verdict = DimensionRunProfile.MeasureDuration(
+            "Verify measurements",
+            () => PlanVerification.Judge(state.PlanForecast, state.CreationCheck, state.PlacementExpected,
+                new(confirmedChains, unreadMeasurements, state.Solved.UnresolvedCount, state.FactConflicts.Pairs.Length, new(confirmedU, confirmedC, unreadText)),
+                new(state.TextResult, state.DimensionsComplete, state.TextCaptured, state.ExistingCount, state.SkippedExisting), state.TraceIds));
+        PlanVerification.Measurements measurements = verdict.Measurements;
+        _logger.LogInformation(
+            "Quality after Apply: U {U}, C {C}, X {X}, D {D}; required {Kept}/{Required}, exact R0 lost {ExactLost}; duplicate faces {Faces}, segments {Segments}; unread measurements {Unread}, text {UnreadText}.",
+            confirmedU, confirmedC, measurements.X, measurements.D, verdict.Required - measurements.Lost.Length, verdict.Required, measurements.ExactLost.Length,
+            measurements.DuplicateFaces, measurements.DuplicateSegments, measurements.Unread, unreadText);
+        if (verdict.RollbackMessage is not null)
+        {
+            _logger.LogError("Measurements not preserved: lost {Lost}, unread {Unread}; {Measures}. Rolling back view.", measurements.Lost.Length, measurements.Unread, measurements.LostDetails);
+            state.Fail(verdict.RollbackMessage);
+            return;
         }
 
-        return ReportFailure(failure);
+        state.CompletedResult = verdict.Result;
+        if (!verdict.QualityComplete)
+        {
+            if (state.ExistingCount > 0)
+            {
+                _logger.LogWarning("Existing dimensions are preserved but not included in the quality audit; review the result.");
+            }
+            else
+            {
+                _logger.LogWarning("Quality needs review; required measurements are preserved. Keeping dimensions with diagnostics.");
+            }
+        }
+    }
+
+    private static void RestoreVisibility(DimensionRunState state)
+    {
+        bool visibilityCommitted = TransactionHelper.CreateTransaction(state.Doc, "DIM visibility", () => state.CategoryVisibility!.Restore());
+        if (!visibilityCommitted)
+        {
+            state.Fail("Не удалось применить видимость размеров. Изменения вида отменены.");
+        }
     }
 
     private static void LogGrids(IReadOnlyDictionary<long, (int Requested, int Accepted)> grids, IReadOnlyDictionary<long, string> notes, (int Tried, int Helped) retries)

@@ -130,7 +130,7 @@ internal static class DuplicateLineFilter
             && HasSimilarGeometry(first.Line, second.Line);
     }
 
-    internal static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
+    private static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
     {
         wallAxes ??= winner.WallAxes ?? loser.WallAxes;
         double maxPos = 0;

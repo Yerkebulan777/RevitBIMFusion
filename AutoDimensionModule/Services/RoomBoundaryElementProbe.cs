@@ -34,7 +34,7 @@ internal static class RoomBoundaryElementProbe
             return pieces;
         }
 
-        public ElementId FindNearestElement(XYZ midpoint, IList<XYZ> points)
+        private ElementId FindNearestElement(XYZ midpoint, IList<XYZ> points)
         {
             ElementId best = ElementId.InvalidElementId;
             double bestDistance = double.PositiveInfinity;

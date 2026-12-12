@@ -186,7 +186,7 @@ internal static class UnifiedDuplicateMerge
         }
 
         private bool CanProcess(DimLine line) => line.Score is DimLineScore score
-            && (score.Total <= _averageScore || score.Total <= DimensionThresholds.MergeLineMinScore);
+            && MergeScoreGate.IsProcessable(score.Total, _averageScore);
 
         // Drops unusable lines, writes the summary and verifies that no required measurement was lost.
         internal RunLines Complete(Func<IReadOnlyList<PlanLineDimensioner.PickedFace>, bool> hasOnlyAuxiliaryFaces)

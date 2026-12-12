@@ -65,7 +65,7 @@ internal static class FaceKeepRules
         }
     }
 
-    internal static int DirectionSign(ChainFact first, ChainFact second)
+    private static int DirectionSign(ChainFact first, ChainFact second)
         => (first.Dx * second.Dx) + (first.Dy * second.Dy) < 0 ? -1 : 1;
 
     internal static bool AreComparableChains(ChainFact first, ChainFact second)
@@ -431,10 +431,10 @@ internal static class FaceKeepRules
         return first.ShiftScore.CompareTo(second.ShiftScore);
     }
 
-    internal static double WitnessScore(ChainFact chain, int index)
+    private static double WitnessScore(ChainFact chain, int index)
         => chain.Score!.Value.Total + FaceRankScore(FacePriority(chain, index));
 
-    internal static double FaceRankScore(FaceRank rank) => rank switch
+    private static double FaceRankScore(FaceRank rank) => rank switch
     {
         FaceRank.Corner => 1.0,
         FaceRank.WallEnd => 0.5,

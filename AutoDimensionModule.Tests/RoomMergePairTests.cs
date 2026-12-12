@@ -3,6 +3,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -88,6 +89,4 @@ public sealed class RoomMergePairTests
             TraceId = trace,
             OwnBoundaryElementIds = [new ElementId(trace)],
         }.WithScore([], 0);
-
-    private static double Mm(double millimeters) => UnitManager.MmToFoot(millimeters);
 }

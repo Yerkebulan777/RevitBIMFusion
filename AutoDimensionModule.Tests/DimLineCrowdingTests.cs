@@ -4,6 +4,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -490,6 +491,4 @@ public sealed class DimLineCrowdingTests
 
     private static PlanWallAxes.Axis Wall(long hostId, double yMm, double halfWidthMm)
         => new(new XYZ(0, Mm(yMm), 0), XYZ.BasisX, Mm(4000), Mm(halfWidthMm), hostId);
-
-    private static double Mm(double millimeters) => UnitManager.MmToFoot(millimeters);
 }

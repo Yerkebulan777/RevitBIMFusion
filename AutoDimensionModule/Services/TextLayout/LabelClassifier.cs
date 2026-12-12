@@ -17,7 +17,7 @@ internal static class LabelClassifier
 
     internal static bool FitsOnSegment(LayoutLabel label) => label.Length >= label.Width;
 
-    internal static bool IsLongFit(LayoutLabel label) => FitsOnSegment(label) && LabelLayoutConfig.IsLineNeighbor(label.Length);
+    private static bool IsLongFit(LayoutLabel label) => FitsOnSegment(label) && LabelLayoutConfig.IsLineNeighbor(label.Length);
 
     internal static LabelRole[] ClassifyLabels(IReadOnlyList<LayoutLabel> labels)
     {

@@ -1,6 +1,7 @@
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -127,8 +128,6 @@ public class RoomBoundaryProbeSquareTests
         Assert.Equal(Mm(120), farDistance, 6);
         Assert.True(nearDistance < farDistance);
     }
-
-    private static double Mm(double value) => UnitManager.MmToFoot(value);
 
     private static RoomBoundaryWallProbe.ProbeSquare Probe(XYZ center, XYZ direction) => new(center, direction);
 

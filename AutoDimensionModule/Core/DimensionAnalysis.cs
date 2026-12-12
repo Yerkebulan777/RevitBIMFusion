@@ -61,7 +61,7 @@ internal static class DimensionAnalysis
 {
     internal const double ParallelSin = 0.00175;
 
-    internal static double MaxCandidatePerpMm(bool shareRoom, bool sharePerpendicularWall = false)
+    private static double MaxCandidatePerpMm(bool shareRoom, bool sharePerpendicularWall = false)
         => shareRoom ? DimensionThresholds.MergeMaxPerpMm * 2
             : sharePerpendicularWall ? DimensionThresholds.RoundMm(DimensionThresholds.MergeMaxPerpMm * 1.5)
             : DimensionThresholds.MergeMaxPerpMm;
@@ -132,7 +132,7 @@ internal static class DimensionAnalysis
             ? MaxCandidatePerpMm(shareRoom: true)
             : MaxCandidatePerpMm(shareRoom: false, SharePerpendicularWall(first, second, own));
 
-    internal static bool SharePerpendicularWall(DimLine first, DimLine second, ILookup<long, PlanWallAxes.Axis> own)
+    private static bool SharePerpendicularWall(DimLine first, DimLine second, ILookup<long, PlanWallAxes.Axis> own)
     {
         HashSet<long> other = second.BoundaryRawIds;
         return first.BoundaryRawIds.Any(id => other.Contains(id) && own.Contains(id)

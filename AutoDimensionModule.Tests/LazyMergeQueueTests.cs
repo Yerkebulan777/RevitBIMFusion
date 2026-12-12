@@ -33,8 +33,8 @@ public sealed class LazyMergeQueueTests
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4);
         var pair = new DimPairScore(1, 1) { Duplicates = 1, Collinearity = 1 };
         Assert.Equal(4, pair.Total);
-        Assert.Null(RoomLineMerger.ScoreRejection(default, pair)?.Text);
-        Assert.StartsWith("pair-score", RoomLineMerger.ScoreRejection(default, pair with { Duplicates = 0.99 })?.Text);
+        Assert.Null(MergeScoreGate.Evaluate(default, pair)?.Text);
+        Assert.StartsWith("pair-score", MergeScoreGate.Evaluate(default, pair with { Duplicates = 0.99 })?.Text);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class LazyMergeQueueTests
     [Fact]
     public void GateBoundCoversOwnWalls()
     {
-        PlanWallAxes.Axis own = new(new XYZ(0, MergeAxisScoreTests.Mm(-500), 0), XYZ.BasisX, MergeAxisScoreTests.Mm(10000), 0, 1);
+        PlanWallAxes.Axis own = new(new XYZ(0, TestUnits.Mm(-500), 0), XYZ.BasisX, TestUnits.Mm(10000), 0, 1);
         DimLineContext context = MergeAxisScoreTests.Context(new DimensionReferenceCounter(), own: [own]);
         foreach (double offset in new[] { 0d, 100, 750, 1500 })
         {
@@ -107,7 +107,7 @@ public sealed class LazyMergeQueueTests
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine a = MergeAxisScoreTests.Line(1, 0, length: 10000) with { Rooms = [new(new ElementId(100), 1)] };
         DimLine b = a with { TraceId = 2, OwnBoundaryElementIds = [new ElementId(2)] };
-        DimLine c = MergeAxisScoreTests.Line(3, 0, length: 1000) with { AlongMin = 100, AlongMax = 100 + MergeAxisScoreTests.Mm(1000), Rooms = [new(new ElementId(200), 10000)] };
+        DimLine c = MergeAxisScoreTests.Line(3, 0, length: 1000) with { AlongMin = 100, AlongMax = 100 + TestUnits.Mm(1000), Rooms = [new(new ElementId(200), 10000)] };
         DimLine d = c with { TraceId = 4, OwnBoundaryElementIds = [new ElementId(4)] };
         int measurements = 0;
         var references = new DimensionReferenceCounter
@@ -155,7 +155,7 @@ public sealed class LazyMergeQueueTests
     public void GapStepMovesOffMidpointWhenProportionPrefersIt()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
-        PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
+        PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, TestUnits.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
         PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];
         DimLine[] lines = [MergeAxisScoreTests.Line(1, 0, length: 4000), MergeAxisScoreTests.Line(2, 2000, length: 4000)];
         var references = new DimensionReferenceCounter();
@@ -212,7 +212,7 @@ public sealed class LazyMergeQueueTests
     {
         using var minimums = new PairMinScoreScope(lineMin, pairMin);
         var random = new Random(951);
-        PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, MergeAxisScoreTests.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
+        PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, TestUnits.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
         PlanWallAxes.Axis[] walls = [Wall(-2000), Wall(4000)];
         for (int sample = 0; sample < 15; sample++)
         {

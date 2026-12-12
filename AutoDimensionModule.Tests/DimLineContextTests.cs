@@ -119,6 +119,41 @@ public class DimLineContextTests
         Assert.Equal(expected.Select(static line => line.Score!.Value.Crowding), refreshed.Select(static line => line.Score!.Value.Crowding));
     }
 
+    [Fact]
+    public void RescoreAfterSetChangeMatchesScoreFromScratch()
+    {
+        DimLineContext context = Context(wallAxes: [], gapWalls: []);
+        DimLine horizontal = PlainLine(1, new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 4000, 0);
+        DimLine crossing = PlainLine(2, new XYZ(0, 1, 0), new XYZ(-1, 0, 0), -1000, 1000, -2000);
+
+        List<DimLine> both = context.Score([horizontal, crossing]);
+        List<DimLine> survivor = context.Rescore([both[0]]);
+        List<DimLine> fresh = context.Score([horizontal]);
+
+        Assert.Equal(1, both[0].Score!.Value.LineCrossings);
+        Assert.NotEqual(both[0].Score!.Value.Crowding, survivor[0].Score!.Value.Crowding);
+        Assert.Equal(fresh[0].Score!.Value.Gap, survivor[0].Score!.Value.Gap, 9);
+        Assert.Equal(fresh[0].Score!.Value.Crowding, survivor[0].Score!.Value.Crowding, 9);
+        Assert.Equal(fresh[0].Score!.Value.LineCrossings, survivor[0].Score!.Value.LineCrossings);
+        Assert.Equal([1], survivor.Select(static line => line.TraceId));
+    }
+
+    [Fact]
+    public void RescoreGivesUnscoredLinesOnlyWallAxisGaps()
+    {
+        DimLineContext context = Context(wallAxes: [], gapWalls: [Wall(ParallelHost)]);
+        DimLine scored = context.PrepareAndScoreLine(PerpendicularOnlyLine() with { TraceId = 1 });
+        DimLine unscored = PlainLine(2, new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 2000, 0);
+
+        List<DimLine> rescored = context.Rescore([scored, unscored]);
+
+        Assert.NotNull(rescored[0].Score);
+        Assert.Null(rescored[1].Score);
+        Assert.Equal(500, rescored[1].WallAxisGapMm);
+        Assert.Equal(500, rescored[1].ScoreGapMm);
+        Assert.Equal([1, 2], rescored.Select(static line => line.TraceId));
+    }
+
     private static DimLineContext Context(PlanWallAxes.Axis[] wallAxes, PlanWallAxes.Axis[] gapWalls)
         => new(new View(), new DimensionReferenceCounter(), wallAxes, gapWalls, new TraceIds());
 
@@ -135,6 +170,13 @@ public class DimLineContextTests
             Weight = BoundaryWeight.Brickwork,
             OwnBoundaryElementIds = [new ElementId(ParallelHost), new ElementId(PerpHost)],
             PerpendicularOnly = true,
+        };
+
+    private static DimLine PlainLine(int traceId, XYZ direction, XYZ normal, double along0Mm, double along1Mm, double perpMm)
+        => new(direction, normal, UnitManager.MmToFoot(along0Mm), UnitManager.MmToFoot(along1Mm), UnitManager.MmToFoot(perpMm), [])
+        {
+            TraceId = traceId,
+            Weight = BoundaryWeight.Brickwork,
         };
 
     private static long[] Ids(DimLine line)

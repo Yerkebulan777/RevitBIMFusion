@@ -4,6 +4,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
+using static AutoDimensionModule.Tests.TestUnits;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 
 namespace AutoDimensionModule.Tests;
@@ -657,6 +658,4 @@ public sealed class MergeAxisWallTests
         Assert.Contains("#2+#1", DimLineJournal.Lines.First(text => text.Contains("→")));
         Assert.DoesNotContain(" shift", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
-
-    private static PlanWallAxes.Axis Wall(double y, long id) => new(new XYZ(0, Mm(y), 0), XYZ.BasisX, Mm(10000), 0, id);
 }

@@ -21,7 +21,7 @@ public sealed class RetainedLineScoreTests
         DimLine source = MergeAxisScoreTests.Line(1, 0) with { OwnBoundaryElementIds = [new ElementId(1), new ElementId(2)] };
         DimLine measured = source.WithScore([0, 1000], collisionCount: 3) with
         {
-            ReferenceAlongFt = [0, MergeAxisScoreTests.Mm(1000)],
+            ReferenceAlongFt = [0, TestUnits.Mm(1000)],
             ReferenceFaces = [new FaceKey(2, 0, 0, 0), new FaceKey(2, 1, 0, 0)],
         };
         DimLine completed = context.CompleteMeasuredScore(measured);
@@ -50,9 +50,9 @@ public sealed class RetainedLineScoreTests
     {
         var counter = new DimensionReferenceCounter { PackingResult = line => MergeAxisScoreTests.F(line, 1) };
         DimLineContext context = MergeAxisScoreTests.Context(counter);
-        DimLine source = MergeAxisScoreTests.Line(1, 0, length: 2000).WithScore([0, 2000], 3) with { ReferenceAlongFt = [0, MergeAxisScoreTests.Mm(2000)] };
+        DimLine source = MergeAxisScoreTests.Line(1, 0, length: 2000).WithScore([0, 2000], 3) with { ReferenceAlongFt = [0, TestUnits.Mm(2000)] };
         DimLine completed = context.CompleteMeasuredScore(source);
-        DimLine obstacle = new(XYZ.BasisY, XYZ.BasisX.Negate(), MergeAxisScoreTests.Mm(-300), MergeAxisScoreTests.Mm(2000), MergeAxisScoreTests.Mm(-1000), []) { TraceId = 2 };
+        DimLine obstacle = new(XYZ.BasisY, XYZ.BasisX.Negate(), TestUnits.Mm(-300), TestUnits.Mm(2000), TestUnits.Mm(-1000), []) { TraceId = 2 };
         DimLine crowded = DimLineCrowding.RecalculateCrowdingAndCrossings(completed, [obstacle], []);
         DimLine freed = DimLineCrowding.RecalculateCrowdingAndCrossings(completed, [], []);
         Assert.True(crowded.Score!.Value.Crowding < freed.Score!.Value.Crowding);

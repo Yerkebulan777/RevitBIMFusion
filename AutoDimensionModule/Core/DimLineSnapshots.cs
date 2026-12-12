@@ -126,7 +126,7 @@ internal sealed class DimLineSnapshots
             ? string.Empty
             : string.Join(",", line.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id)));
 
-    internal static string FormatLineFacts(DimLine line)
+    private static string FormatLineFacts(DimLine line)
     {
         string length = UnitManager.FootToWholeMm(line.Length).ToString("0") + " mm";
         string text = line.Weight + " " + length;

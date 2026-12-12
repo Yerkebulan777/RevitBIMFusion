@@ -269,7 +269,7 @@ public class DimLineScoreTests
         using var minimums = PairMinScoreScope.Legacy();
         DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0) with { Mass = length };
         DimPairScore pairScore = Pair(collinearity: pair);
-        Assert.Equal(why, RoomLineMerger.ScoreRejection(score, pairScore)?.Text);
+        Assert.Equal(why, MergeScoreGate.Evaluate(score, pairScore)?.Text);
     }
 
     private static DimPairScore Pair(double collinearity = 0) => new DimPairScore(0, 0) with { Collinearity = collinearity };

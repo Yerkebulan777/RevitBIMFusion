@@ -84,7 +84,7 @@ internal sealed class DimLineContext(
             DimLineScore.MassShareBound(UnitManager.FootToWholeMm(prepared.Length)));
     }
 
-    internal DimLine RecalculateScore(DimLine line)
+    private DimLine RecalculateScore(DimLine line)
         => CompleteMeasuredScore(Measurer.MeasureAndScoreLine(line));
 
     /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. Stage 09 winners resolve boundary sources first. Stages 12-14 use the retained sources.</summary>
@@ -94,7 +94,24 @@ internal sealed class DimLineContext(
         return CompleteMeasuredScore(Measurer.MeasureAndScoreLine(WithWallAxisGap(prepared), faces));
     }
 
-    /// <summary>Refreshes Gap, Crowding and LineCrossings of a set of lines against <see cref="GapObstacles"/>; the result keeps the input order.</summary>
+    /// <summary>Scores a fresh line set: <see cref="PrepareAndScoreLine"/> per line, then one crowding and crossing refresh of the whole set. Order is preserved.</summary>
+    internal List<DimLine> Score(IReadOnlyList<DimLine> lines)
+        => RefreshCrowding([.. lines.Select(PrepareAndScoreLine)]);
+
+    /// <summary>
+    /// The completion boundary after merges and trims: re-measures every scored line (the measurer once per line),
+    /// gives unscored lines only wall-axis gaps, and refreshes the whole set against <see cref="GapObstacles"/>.
+    /// </summary>
+    internal List<DimLine> Rescore(IReadOnlyList<DimLine> lines)
+        => RefreshCrowding([.. lines.Select(RescoredLine)]);
+
+    private DimLine RescoredLine(DimLine line)
+        => line.Score is null ? WithWallAxisGap(line) : RecalculateScore(line);
+
+    /// <summary>
+    /// Refreshes Gap, Crowding and LineCrossings of a set of lines against <see cref="GapObstacles"/>; the result keeps the input order.
+    /// The completion boundary after a line set changed: <see cref="Score"/> and <see cref="Rescore"/> bundle it — call directly only right after a set mutation.
+    /// </summary>
     internal List<DimLine> RefreshCrowding(IReadOnlyList<DimLine> lines)
         => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, GapObstacles);
 

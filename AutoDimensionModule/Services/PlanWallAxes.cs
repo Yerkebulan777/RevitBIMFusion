@@ -277,7 +277,7 @@ internal static class PlanWallAxes
             }
 
             double dirLen = Math.Sqrt((wall.Direction.X * wall.Direction.X) + (wall.Direction.Y * wall.Direction.Y));
-            if (dirLen <= 1e-9)
+            if (dirLen <= ParallelEpsilon)
             {
                 continue;
             }
@@ -298,7 +298,7 @@ internal static class PlanWallAxes
             }
 
             // Каноническое направление оси стены: одинаковое для соосных участков независимо от порядка концов.
-            if (dx < -1e-9 || (Math.Abs(dx) <= 1e-9 && dy < 0))
+            if (dx < -ParallelEpsilon || (Math.Abs(dx) <= ParallelEpsilon && dy < 0))
             {
                 dx = -dx;
                 dy = -dy;
@@ -624,7 +624,7 @@ internal static class PlanWallAxes
             double slope = (v2 - v1) / (u2 - u1);
             double near = Math.Min(v1 + slope * (start - u1), v1 + slope * (finish - u1));
             double far = Math.Max(v1 + slope * (start - u1), v1 + slope * (finish - u1));
-            if (far >= -1e-9 && near < UnitManager.MmToFoot(minClearanceMm) - 1e-9)
+            if (far >= -ParallelEpsilon && near < UnitManager.MmToFoot(minClearanceMm) - ParallelEpsilon)
             {
                 return false;
             }
@@ -636,7 +636,7 @@ internal static class PlanWallAxes
     internal static bool HasMovementClearance(DimLine before, DimLine after, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
     {
         double shift = after.ProjectInto(before).PerpOffset - before.PerpOffset;
-        if (Math.Abs(shift) < 1e-9)
+        if (Math.Abs(shift) < ParallelEpsilon)
         {
             return true;
         }
@@ -670,7 +670,7 @@ internal static class PlanWallAxes
         double v1 = a.DotProduct(line.ShiftNormal) - line.PerpOffset;
         double v2 = b.DotProduct(line.ShiftNormal) - line.PerpOffset;
         projection = u1 <= u2 ? (u1, u2, v1, v2) : (u2, u1, v2, v1);
-        return Math.Abs(u1 - u2) > 1e-9;
+        return Math.Abs(u1 - u2) > ParallelEpsilon;
     }
 
     private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)

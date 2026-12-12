@@ -3,6 +3,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -70,8 +71,6 @@ public sealed class MergeAxisScoreTests
 
     internal static DimLineContext Context(DimensionReferenceCounter references, IReadOnlyList<PlanWallAxes.Axis>? walls = null,
         IReadOnlyList<PlanWallAxes.Axis>? own = null) => new(new View(), references, own ?? [], walls ?? [], new TraceIds());
-
-    internal static double Mm(double value) => UnitManager.MmToFoot(value);
 
     internal static double Position(DimLine line) => UnitManager.FootToWholeMm(line.PerpOffset);
 }

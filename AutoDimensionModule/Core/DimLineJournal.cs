@@ -51,7 +51,7 @@ internal static class DimLineJournal
     internal static DebugLineHelper.PlanDebugLineAppearance CreateStageAppearance(View view, string style)
         => DebugLineHelper.CreateAppearance(view, style, DimLineStyles.GetColor(style), lineWeight: 5, showCategory: false);
 
-    internal static void HideStage(View view, DebugLineHelper.PlanDebugLineAppearance appearance)
+    private static void HideStage(View view, DebugLineHelper.PlanDebugLineAppearance appearance)
     {
         if (appearance.LineStyle is GraphicsStyle graphics && graphics.GraphicsStyleCategory is Category category)
         {

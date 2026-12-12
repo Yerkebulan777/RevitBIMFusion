@@ -5,6 +5,7 @@ using AutoDimensionModule.Services;
 using AutoDimensionModule.Services.TextLayout;
 using Xunit;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
+using static AutoDimensionModule.Tests.TestUnits;
 using static AutoDimensionModule.Tests.SharedFaceMergerTests;
 
 namespace AutoDimensionModule.Tests;

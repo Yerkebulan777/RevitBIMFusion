@@ -65,7 +65,7 @@ internal static class RoomLineMerger
         return
         [
             // Candidate scores were measured against intermediate line sets; final lines are rescored in full against the final set.
-            .. context.RefreshCrowding([.. lines.Select(context.RecalculateScore)]),
+            .. context.Rescore(lines),
             .. invisible.Select(context.WithWallAxisGap),
         ];
     }
@@ -73,7 +73,7 @@ internal static class RoomLineMerger
     private static List<DimLine> ScoreInitialLines(IReadOnlyList<DimLine> visible, DimLineContext context)
     {
         // Merged candidates re-measure crowding and crossings against the current set; source lines start with the full set.
-        List<DimLine> lines = context.RefreshCrowding([.. visible.Select(context.PrepareAndScoreLine)]);
+        List<DimLine> lines = context.Score(visible);
         lines.Sort(LineScoreComparer);
         return lines;
     }
@@ -403,10 +403,11 @@ internal static class RoomLineMerger
         if (!state.Counts.Exhaustive)
         {
             DimLineScore upper = state.Context.CalculateMergeScoreUpperBound(built);
-            if (IsScoreRejected(upper, candidate.Pair))
+            StayReason? upperReject = MergeScoreGate.Evaluate(upper, candidate.Pair);
+            if (upperReject is not null)
             {
                 StayReason? upperWhy = spec.CollectStays
-                    ? ScoreRejection(upper, candidate.Pair)!.AsUpperBound(DescribePair(left, right))
+                    ? upperReject.AsUpperBound(DescribePair(left, right))
                     : null;
                 return new(null, chosenAxis, upperWhy);
             }
@@ -423,10 +424,10 @@ internal static class RoomLineMerger
         }
 
         DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours, crowdingNeighbours);
-        if (IsScoreRejected(joined.Score!.Value, candidate.Pair))
+        StayReason? scoreWhy = MergeScoreGate.Evaluate(joined.Score!.Value, candidate.Pair);
+        if (scoreWhy is not null)
         {
-            StayReason? scoreWhy = spec.CollectStays ? ScoreRejection(joined.Score!.Value, candidate.Pair) : null;
-            return new(null, chosenAxis, scoreWhy);
+            return new(null, chosenAxis, spec.CollectStays ? scoreWhy : null);
         }
 
         double axisOffsetFt = Math.Abs(joined.ProjectInto(bestParent).PerpOffset - bestParent.PerpOffset);
@@ -626,7 +627,7 @@ internal static class RoomLineMerger
 
                 DimPairScore pair = CompletePairScore(cachedPair.BasePair, cachedPair.FacesShare, cachedPair.Pair, left, right, state.Supports);
                 DimLineScore maxLineUpper = DimLineScore.MergeUpperBound(1, cachedPair.MaxOwnWall, 1, cachedPair.MassShare);
-                if (!state.Counts.Exhaustive && IsScoreRejected(maxLineUpper, pair))
+                if (!state.Counts.Exhaustive && MergeScoreGate.Evaluate(maxLineUpper, pair) is { } upperReject)
                 {
                     if (recordStats)
                     {
@@ -634,7 +635,7 @@ internal static class RoomLineMerger
                     }
                     if (collectStays)
                     {
-                        state.Counts.NoteStay(left.TraceId, right.TraceId, ScoreRejection(maxLineUpper, pair)!.AsUpperBound(DescribePair(left, right)));
+                        state.Counts.NoteStay(left.TraceId, right.TraceId, upperReject.AsUpperBound(DescribePair(left, right)));
                     }
                     continue;
                 }
@@ -841,29 +842,6 @@ internal static class RoomLineMerger
     private static string DescribeLine(DimLine line)
         => "#" + line.TraceId + " rooms=" + DimLineSnapshots.FormatRoomIds(line) + " "
             + DimLineLogText.FormatGeometry(line.Direction, line.ShiftNormal, line.AlongMin, line.AlongMax, line.PerpOffset);
-
-    private static bool IsScoreRejected(DimLineScore line, DimPairScore pair)
-        => pair.Total < DimensionThresholds.MergePairMinScore || line.Total < DimensionThresholds.MergeLineMinScore;
-
-    internal static StayReason? ScoreRejection(DimLineScore line, DimPairScore pair)
-    {
-        double pairMin = DimensionThresholds.MergePairMinScore;
-        double pairTotal = pair.Total;
-        if (pairTotal < pairMin)
-        {
-            return StayReason.PairScore(DimLineScore.FormatValue(pairTotal), DimLineScore.FormatValue(pairMin),
-                " " + pair.FormatFactors() + " short " + DimLineScore.FormatValue(pairMin - pairTotal) + (pair.Inputs is null ? string.Empty : " inputs: " + pair.Inputs));
-        }
-
-        double lineMin = DimensionThresholds.MergeLineMinScore;
-        if (line.Total < lineMin)
-        {
-            return StayReason.LineScore(DimLineScore.FormatValue(line.Total), DimLineScore.FormatValue(lineMin),
-                " (" + line.FormatCompactFactors() + ") pair=" + DimLineScore.FormatValue(pair.Total));
-        }
-
-        return null;
-    }
 
     internal readonly record struct JoinOption(
         int Head,

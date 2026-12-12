@@ -115,7 +115,7 @@ internal static class RoomHoleTargetCollector
     }
 
     // shortcut: faces of the world-aligned view box, so a rotated column counts by its bounding square; use real faces if rotated columns matter.
-    public static List<PlanWallAxes.Axis> CollectColumnEdges(View view, double cutZ)
+    private static List<PlanWallAxes.Axis> CollectColumnEdges(View view, double cutZ)
     {
         var edges = new List<PlanWallAxes.Axis>();
         foreach (Element element in ViewHelper.CollectInView(view, [BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_Columns]))
@@ -162,7 +162,7 @@ internal static class RoomHoleTargetCollector
     }
 
     /// <param name="merge">Short walls dropped into their longer neighbours: a dropped wall is skipped, its keeper gets the merged axis.</param>
-    internal static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, bool collectClearance, WallStubMerge.Plan merge, out List<PlanWallAxes.Axis> clearance)
+    private static List<PlanWallAxes.Axis> CollectWallAxes(View view, double cutZ, bool collectClearance, WallStubMerge.Plan merge, out List<PlanWallAxes.Axis> clearance)
     {
         var axes = new List<PlanWallAxes.Axis>();
         clearance = [];

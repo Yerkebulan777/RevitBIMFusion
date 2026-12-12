@@ -28,8 +28,8 @@ public sealed class FinalCollinearMergeTests
         DimLine left = MergeAxisScoreTests.Line(1, 0, length: 2000);
         DimLine right = MergeAxisScoreTests.Line(2, perp * normal, normal, length: 2000) with
         {
-            AlongMin = MergeAxisScoreTests.Mm(2000 + gap),
-            AlongMax = MergeAxisScoreTests.Mm(4000 + gap),
+            AlongMin = TestUnits.Mm(2000 + gap),
+            AlongMax = TestUnits.Mm(4000 + gap),
         };
         MergeFrame frame = MergeFrame.Create(left, right);
         Assert.Equal(accepted, FinalCollinearMerge.BuildLine(left, right, frame.CreateSpanAtOffset(frame.Frame.PerpOffset), []) is not null);
@@ -41,7 +41,7 @@ public sealed class FinalCollinearMergeTests
         DimLine left = MergeAxisScoreTests.Line(1, 0, length: 2000);
         DimLine right = MergeAxisScoreTests.Line(2, 40, length: 2000);
         MergeFrame frame = MergeFrame.Create(left, right);
-        PlanWallAxes.Axis parallel = new(new XYZ(0, MergeAxisScoreTests.Mm(20), 0), XYZ.BasisX, 10, 0, 100);
+        PlanWallAxes.Axis parallel = new(new XYZ(0, TestUnits.Mm(20), 0), XYZ.BasisX, 10, 0, 100);
         PlanWallAxes.Axis partition = new(new XYZ(1, -10, 0), XYZ.BasisY, 20, 0, 101);
         RoomLineCornerJoin.AxisSpan axis = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
         Assert.NotNull(FinalCollinearMerge.BuildLine(left, right, axis, [partition]));

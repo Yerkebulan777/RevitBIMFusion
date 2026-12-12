@@ -69,7 +69,7 @@ internal static class LabelGeometry
         return pairs;
     }
 
-    internal static string FormatLabelName(int traceId, LayoutLabel label) =>
+    private static string FormatLabelName(int traceId, LayoutLabel label) =>
         "#" + traceId + "@" + Math.Round(UnitManager.FootToMm(label.Origin.Dot(label.Along))).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     internal static string DescribePlacement(LayoutLabel label, LabelCandidate snapshot, LabelCandidate chosen) =>
@@ -315,7 +315,7 @@ internal static class LabelGeometry
         return hits;
     }
 
-    internal static bool SegmentsIntersect(LabelPoint firstStart, LabelPoint firstEnd, LabelPoint secondStart, LabelPoint secondEnd)
+    private static bool SegmentsIntersect(LabelPoint firstStart, LabelPoint firstEnd, LabelPoint secondStart, LabelPoint secondEnd)
     {
         if (!XyBox.FromCorners(firstStart.X, firstStart.Y, firstEnd.X, firstEnd.Y).Expand(Tolerance)
             .Overlaps(XyBox.FromCorners(secondStart.X, secondStart.Y, secondEnd.X, secondEnd.Y).Expand(Tolerance)))

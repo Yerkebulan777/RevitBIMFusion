@@ -2,6 +2,7 @@ using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
+using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -205,7 +206,5 @@ public class DimLineSnapshotsTests
             TraceId = trace,
             Weight = BoundaryWeight.Brickwork,
         };
-
-    private static double Mm(double value) => UnitManager.MmToFoot(value);
 }
 

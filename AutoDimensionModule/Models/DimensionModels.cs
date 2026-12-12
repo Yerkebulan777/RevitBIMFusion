@@ -375,7 +375,7 @@ internal sealed record DimLine(
     internal static int CompareShiftDirection(DimLine line, DimLine sibling)
         => sibling.ShiftScore.CompareTo(line.ShiftScore);
 
-    internal static int ShiftDirectionScore(XYZ? center, XYZ normal, double offset)
+    private static int ShiftDirectionScore(XYZ? center, XYZ normal, double offset)
     {
         if (center is null)
         {

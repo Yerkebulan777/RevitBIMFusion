@@ -73,21 +73,7 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<DimLine> perimeter,
         DimLineContext context)
     {
-        var combined = new List<DimLine>(roomLines.Sum(static list => list.Count) + perimeter.Count);
-        foreach (List<DimLine> lines in roomLines)
-        {
-            foreach (DimLine line in lines)
-            {
-                combined.Add(context.PrepareAndScoreLine(line));
-            }
-        }
-
-        foreach (DimLine line in perimeter)
-        {
-            combined.Add(context.PrepareAndScoreLine(line));
-        }
-
-        List<DimLine> scored = context.RefreshCrowding(combined);
+        List<DimLine> scored = context.Score([.. roomLines.SelectMany(static lines => lines), .. perimeter]);
         var scoredRooms = new List<List<DimLine>>(roomLines.Count);
         int offset = 0;
         for (int i = 0; i < roomLines.Count; i++)
@@ -116,7 +102,7 @@ internal static class RoomBoundaryFilter
     {
         IReadOnlyList<DimLine> scored = lines.All(static line => line.Score is not null)
             ? lines
-            : context.RefreshCrowding([.. lines.Select(context.PrepareAndScoreLine)]);
+            : context.Score(lines);
         LineFacts[] facts = [.. scored.Select(static line => new LineFacts(line))];
         var drop = new bool[facts.Length];
         int[] indices = [.. Enumerable.Range(0, facts.Length)];
