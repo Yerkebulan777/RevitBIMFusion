@@ -1,6 +1,7 @@
 <Window x:Class="AutoDimensionModule.Ui.DimensionSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:AutoDimensionModule.Ui"
         Title="Настройки автоматических размеров" WindowStartupLocation="CenterScreen"
         Width="1120" Height="880" MinWidth="980" MinHeight="640" ResizeMode="CanResizeWithGrip"
         Style="{DynamicResource PluginSurface}" KeyDown="Window_KeyDown">
@@ -24,6 +25,60 @@
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="ToolTip" Value="Вернуть значение по умолчанию"/>
       </Style>
+
+      <!-- Этап со снимком: выполнение, отладка, видимость -->
+      <DataTemplate DataType="{x:Type ui:StepRow}">
+        <Border BorderBrush="#EDEDED" BorderThickness="0,0,0,1" Padding="10,5">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="28"/>
+              <ColumnDefinition Width="28"/>
+              <ColumnDefinition Width="28"/>
+              <ColumnDefinition Width="28"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="12"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox IsChecked="{Binding ExecutionEnabled, UpdateSourceTrigger=PropertyChanged}"
+                      IsEnabled="{Binding CanToggleExecution}" ToolTipService.ShowOnDisabled="True"
+                      VerticalAlignment="Center" ToolTip="{Binding ExecutionTip}"/>
+            <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
+                      VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
+            <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+                      IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
+                      VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
+            <TextBox x:Name="StepNumber" Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
+                     IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
+                     Padding="0" VerticalContentAlignment="Center" ToolTip="Номер слоя снимка"/>
+            <TextBlock x:Name="StepName" Grid.Column="4" Text="{Binding Name}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"/>
+            <Ellipse Grid.Column="5" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
+                     VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
+                     Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
+          </Grid>
+        </Border>
+      </DataTemplate>
+
+      <!-- Категория «Размеры»: только видимость, в колонке видимости этапов -->
+      <DataTemplate DataType="{x:Type ui:DimensionCategoryRow}">
+        <Border BorderBrush="#EDEDED" BorderThickness="0,0,0,1" Padding="10,5">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="56"/>
+              <ColumnDefinition Width="28"/>
+              <ColumnDefinition Width="28"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="1" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+                      IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
+                      VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
+            <TextBox Grid.Column="2" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
+                     IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
+                     Padding="0" VerticalContentAlignment="Center"/>
+            <TextBlock Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </Border>
+      </DataTemplate>
 
       <CollectionViewSource x:Key="StepsView">
         <CollectionViewSource.GroupDescriptions>
@@ -74,38 +129,6 @@
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
               </Style>
             </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <Border BorderBrush="#EDEDED" BorderThickness="0,0,0,1" Padding="10,5">
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="28"/>
-                      <ColumnDefinition Width="28"/>
-                      <ColumnDefinition Width="28"/>
-                      <ColumnDefinition Width="28"/>
-                      <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="12"/>
-                    </Grid.ColumnDefinitions>
-                    <CheckBox IsChecked="{Binding ExecutionEnabled, UpdateSourceTrigger=PropertyChanged}"
-                              IsEnabled="{Binding CanToggleExecution}" ToolTipService.ShowOnDisabled="True"
-                              VerticalAlignment="Center" ToolTip="{Binding ExecutionTip}"/>
-                    <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
-                              VerticalAlignment="Center" ToolTip="{Binding DebugTip}"/>
-                    <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
-                              IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
-                              VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
-                    <TextBox x:Name="StepNumber" Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
-                             IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
-                             Padding="0" VerticalContentAlignment="Center" ToolTip="Номер слоя снимка"/>
-                    <TextBlock x:Name="StepName" Grid.Column="4" Text="{Binding Name}" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"/>
-                    <Ellipse Grid.Column="5" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
-                             VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
-                             Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
           </ListBox>
       </Border>
 

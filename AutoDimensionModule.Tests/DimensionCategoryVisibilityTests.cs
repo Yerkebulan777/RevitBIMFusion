@@ -46,4 +46,38 @@ public sealed class DimensionCategoryVisibilityTests
         saved.Restore();
         Assert.True(view.Hidden);
     }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    public void CategoryIsShownOnlyWhenNeitherViewNorTemplateHidesIt(bool viewHidden, bool templateHidden, bool expected)
+    {
+        var templateId = new ElementId(2);
+        var view = new View { Hidden = viewHidden, ViewTemplateId = templateId };
+        view.Document.Elements[templateId] = new View { Hidden = templateHidden };
+
+        Assert.Equal(expected, new DimensionCategoryVisibility(view, new ElementId(1)).IsShown);
+    }
+
+    [Fact]
+    public void ViewWithoutTemplateIsShownUnlessItHidesTheCategory()
+    {
+        var shown = new View { Hidden = false };
+        var hidden = new View { Hidden = true };
+
+        Assert.True(new DimensionCategoryVisibility(shown, new ElementId(1)).IsShown);
+        Assert.False(new DimensionCategoryVisibility(hidden, new ElementId(1)).IsShown);
+    }
+
+    [Fact]
+    public void CategoryIsShownWhereItCannotBeHidden()
+    {
+        var templateId = new ElementId(2);
+        var view = new View { Hidden = true, CategoryCanBeHidden = false, ViewTemplateId = templateId };
+        view.Document.Elements[templateId] = new View { Hidden = true, CategoryCanBeHidden = false };
+
+        Assert.True(new DimensionCategoryVisibility(view, new ElementId(1)).IsShown);
+    }
 }

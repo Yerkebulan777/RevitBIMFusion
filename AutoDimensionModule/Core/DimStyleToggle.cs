@@ -6,16 +6,25 @@ namespace AutoDimensionModule.Core;
 
 public static class DimStyleToggle
 {
-    public static Result ApplySavedVisibility(Document doc, View view, out string message)
+    // dimensionsVisible is the Settings checkbox of the Dimensions category; null leaves the category as it is.
+    public static Result ApplySavedVisibility(Document doc, View view, bool? dimensionsVisible, out string message)
     {
         DimensionAlgorithmSettings settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         bool committed = TransactionHelper.CreateTransaction(doc, "DIM visibility", () =>
         {
             ShowLayers(doc, view, settings);
+            if (dimensionsVisible is bool shown)
+            {
+                SetShown(view, GetDimensionsCategory(doc), shown);
+            }
         });
         message = committed ? string.Empty : "Не удалось переключить видимость слоя.";
         return committed ? Result.Succeeded : Result.Failed;
     }
+
+    // Dimensions category state of the active view for the Settings checkbox; null without a document or view.
+    internal static bool? IsDimensionsCategoryShown(Document? document, View? view)
+        => document is null || view is null ? null : new DimensionCategoryVisibility(view, GetDimensionsCategory(document).Id).IsShown;
 
     internal static void ShowLayers(Document doc, View view, DimensionAlgorithmSettings settings)
     {

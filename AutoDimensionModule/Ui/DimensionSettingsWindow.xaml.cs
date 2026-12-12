@@ -18,17 +18,22 @@ public partial class DimensionSettingsWindow : Window
     private const string PlanSection = "ОБРАБОТКА";
     private const string DimensionsSection = "РАЗМЕРЫ";
 
-    private readonly ObservableCollection<StepRow> _steps = [];
+    private readonly ObservableCollection<StageRow> _steps = [];
     private readonly List<ThresholdRow> _rows = [];
+    private readonly DimensionCategoryRow _dimensionsCategory;
     private DimensionAlgorithmSettings _settings;
 
-    public DimensionSettingsWindow(Document? document)
+    // Category checkbox state for the command; null when the window opened without an active view.
+    public bool? DimensionsVisible => _dimensionsCategory.CanShow ? _dimensionsCategory.Shown : null;
+
+    public DimensionSettingsWindow(Document? document, View? view)
     {
         InitializeComponent();
         Loaded += (_, _) => WindowWorkArea.Fit(this);
         _settings = DimensionAlgorithmSettings.Load(DimensionAlgorithmSettings.FilePath);
         DimensionAlgorithmSettings settings = _settings;
         BindDimensionTypes(document, settings);
+        _dimensionsCategory = new DimensionCategoryRow(DimensionsSection, DimStyleToggle.IsDimensionsCategoryShown(document, view));
 
         foreach (ThresholdInfo info in DimensionSettingsCatalog.Items)
         {
@@ -85,10 +90,13 @@ public partial class DimensionSettingsWindow : Window
             _steps.Add(new StepRow(stage.Step, section) { DebugEnabled = settings.DebugEnabled[stage.Step], Shown = settings.Shown[stage.Step] });
         }
 
+        _steps.Add(_dimensionsCategory);
+        _dimensionsCategory.Reset();
+
         PerimeterVisibilityBox.IsChecked = settings.PerimeterEnabled;
         RoomVisibilityBox.IsChecked = settings.RoomsEnabled;
         DimensionsVisibilityBox.IsChecked = settings.DimensionsEnabled;
-        foreach (StepRow step in _steps)
+        foreach (StepRow step in StepRows)
         {
             step.ExecutionEnabled = settings.IsGroupEnabled(step.Step) && settings.IsExecutionOptionEnabled(step.Step);
         }
@@ -99,13 +107,16 @@ public partial class DimensionSettingsWindow : Window
         var box = (CheckBox)sender;
         string section = box == PerimeterVisibilityBox ? PerimeterSection
             : box == RoomVisibilityBox ? RoomSection : DimensionsSection;
-        foreach (StepRow step in _steps.Where(step => step.Section == section))
+        foreach (StepRow step in StepRows.Where(step => step.Section == section))
         {
             step.ExecutionEnabled = box.IsChecked == true && _settings.IsExecutionOptionEnabled(step.Step);
         }
     }
 
-    private StepRow? SelectedStep => StepList.SelectedItem as StepRow;
+    // The list also holds the Dimensions category row, which has no step.
+    private IEnumerable<StepRow> StepRows => _steps.OfType<StepRow>();
+
+    private StageRow? SelectedStep => StepList.SelectedItem as StageRow;
 
     private void StepList_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShowSelectedStep();
 
@@ -121,7 +132,7 @@ public partial class DimensionSettingsWindow : Window
         HintText.Text = step.Description;
         HintText.ToolTip = null;
         HintRange.Text = string.Empty;
-        List<ThresholdRow> shown = [.. _rows.Where(row => Array.IndexOf(row.Info.Steps, step.Step) >= 0)];
+        List<ThresholdRow> shown = step is StepRow stage ? [.. _rows.Where(row => Array.IndexOf(row.Info.Steps, stage.Step) >= 0)] : [];
         ParamList.ItemsSource = shown;
         EmptyText.Visibility = shown.Count == 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     }
@@ -171,16 +182,17 @@ public partial class DimensionSettingsWindow : Window
             row.RestoreDefaultValue();
         }
 
-        DimStep? selected = SelectedStep?.Step;
+        string? selected = SelectedStep?.Order;
         DimensionAlgorithmSettings defaults = DimensionAlgorithmSettings.CreateDefault();
         _settings = defaults;
         BindSteps(defaults);
         ReselectStage(selected);
     }
 
-    private void ReselectStage(DimStep? selected)
+    // Stage rows are re-created by the reset, so the row is found again by its unique number.
+    private void ReselectStage(string? order)
     {
-        StepList.SelectedItem = _steps.FirstOrDefault(step => step.Step == selected) ?? _steps[0];
+        StepList.SelectedItem = _steps.FirstOrDefault(step => step.Order == order) ?? _steps[0];
         RefreshValidationStatus();
     }
 
@@ -197,7 +209,7 @@ public partial class DimensionSettingsWindow : Window
         int modified = _rows.Count(static row => row.IsModified);
         int invalid = _rows.Count(static row => !row.IsValid);
 
-        foreach (StepRow step in _steps)
+        foreach (StepRow step in StepRows)
         {
             step.HasModified = _rows.Any(row => row.IsModified && Array.IndexOf(row.Info.Steps, step.Step) >= 0);
         }
@@ -230,7 +242,7 @@ public partial class DimensionSettingsWindow : Window
         settings.PerimeterEnabled = PerimeterVisibilityBox.IsChecked == true;
         settings.RoomsEnabled = RoomVisibilityBox.IsChecked == true;
         settings.DimensionsEnabled = DimensionsVisibilityBox.IsChecked == true;
-        foreach (StepRow step in _steps)
+        foreach (StepRow step in StepRows)
         {
             if (step.CanToggleExecution)
             {

@@ -19,6 +19,9 @@ internal sealed class DimensionCategoryVisibility
         _templateHidden = Read(_template);
     }
 
+    // Hidden in the view or in its template; a view that cannot hide the category never hides it.
+    internal bool IsShown => _viewHidden != true && _templateHidden != true;
+
     internal void Restore()
     {
         Restore(_template, _templateHidden);

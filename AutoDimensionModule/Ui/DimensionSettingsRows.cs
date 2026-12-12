@@ -3,16 +3,29 @@ using System.ComponentModel;
 
 namespace AutoDimensionModule.Ui;
 
-public sealed class StepRow : INotifyPropertyChanged
+// One row of the Settings stage list: a pipeline stage or the Dimensions category.
+public abstract class StageRow
+{
+    internal StageRow(string section) => Section = section;
+
+    public string Section { get; }
+
+    public abstract string Order { get; }
+
+    public abstract string Name { get; }
+
+    public abstract string Description { get; }
+}
+
+public sealed class StepRow : StageRow, INotifyPropertyChanged
 {
     private DimensionVisibility _visibility;
     private bool _hasModified;
     private bool _executionEnabled = true;
 
-    internal StepRow(DimStep step, string section)
+    internal StepRow(DimStep step, string section) : base(section)
     {
         Step = step;
-        Section = section;
         _visibility = new DimensionVisibility(step);
     }
 
@@ -20,11 +33,9 @@ public sealed class StepRow : INotifyPropertyChanged
 
     internal DimStep Step { get; }
 
-    public string Section { get; }
+    public override string Order => DimensionSettingsCatalog.GetStageNumber(Step);
 
-    public string Order => DimensionSettingsCatalog.GetStageNumber(Step);
-
-    public string Name => DimensionSettingsCatalog.GetStage(Step).Title;
+    public override string Name => DimensionSettingsCatalog.GetStage(Step).Title;
 
     public string DebugTip => Step switch
     {
@@ -43,7 +54,7 @@ public sealed class StepRow : INotifyPropertyChanged
         _ => "Показывать слой после прогона",
     };
 
-    public string Description => DimensionSettingsCatalog.GetStage(Step).Description;
+    public override string Description => DimensionSettingsCatalog.GetStage(Step).Description;
 
     public bool CanToggleExecution => DimensionSettingsCatalog.GetStage(Step).Optional;
 
@@ -99,6 +110,46 @@ public sealed class StepRow : INotifyPropertyChanged
         }
     }
 
+}
+
+// The Dimensions category itself: the checkbox shows the state of the active view (null without one) and is applied on Apply.
+// Not a stage: no layer, debug or XML flag.
+public sealed class DimensionCategoryRow : StageRow, INotifyPropertyChanged
+{
+    private readonly bool? _viewShown;
+    private bool _shown;
+
+    internal DimensionCategoryRow(string section, bool? viewShown) : base(section)
+    {
+        _viewShown = viewShown;
+        _shown = viewShown == true;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public override string Order => "15";
+
+    public override string Name => "Видимость размеров";
+
+    public override string Description =>
+        "Показывает или скрывает категорию «Размеры» на активном виде и в его шаблоне. Флажок показывает текущее состояние вида и применяется после «Применить» без прогона. В XML не сохраняется.";
+
+    public bool CanShow => _viewShown.HasValue;
+
+    public string ShownTip => CanShow ? "Показывать категорию «Размеры» на активном виде" : "Недоступно: нет активного вида";
+
+    public bool Shown
+    {
+        get => _shown;
+        set
+        {
+            _shown = value && CanShow;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
+        }
+    }
+
+    // «Сбросить всё»: back to the state the active view had when the window opened.
+    internal void Reset() => Shown = _viewShown == true;
 }
 
 public sealed class ThresholdRow : INotifyPropertyChanged
