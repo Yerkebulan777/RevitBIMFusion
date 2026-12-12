@@ -21,6 +21,20 @@ public sealed class SmallRoomFilterTests
     private const double MidIsoFtSq = 43;
     private const double BigIsoFtSq = 120;
 
+    [Theory]
+    [InlineData(0.05, true)]
+    [InlineData(0.15, false)]
+    public void Stage12CrossingUsesTheFaceSelectionAngleTolerance(double degrees, bool expected)
+    {
+        double angle = degrees * Math.PI / 180;
+        var line = new DimLine(XYZ.BasisY, XYZ.BasisX, 0, 100, 0, []);
+        var walls = new Dictionary<long, XYZ> { [10] = new XYZ(Math.Cos(angle), Math.Sin(angle), 0) };
+
+        DimLine result = line.WithCrossingWalls([10], walls);
+
+        Assert.Equal(expected, result.BoundaryRawIds.Contains(10));
+    }
+
     [Fact]
     public void Stage12CrossingAddsOnlyIntersectedPerpendicularWallsAndKeepsExistingReasons()
     {

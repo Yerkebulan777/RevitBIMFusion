@@ -31,6 +31,7 @@ internal sealed class PlanHostSnapshot : IDisposable
     private sealed record HostFootprints(LabelQuad[] Solid, LabelQuad[] OpeningAxes);
 
     private readonly PlanXyIndex _index;
+    private IReadOnlyDictionary<long, XYZ>? _wallDirections;
     private readonly View _view;
     private readonly HostFootprints?[] _footprints;
     private readonly Solid[]?[] _solids;
@@ -48,6 +49,8 @@ internal sealed class PlanHostSnapshot : IDisposable
     }
 
     internal IReadOnlyList<Host> Hosts { get; }
+
+    internal IReadOnlyDictionary<long, XYZ> WallDirections => _wallDirections ??= CollectWallDirections();
 
     internal double CutElevation { get; }
 
@@ -180,6 +183,20 @@ internal sealed class PlanHostSnapshot : IDisposable
         });
 
         return [.. ids];
+    }
+
+    private Dictionary<long, XYZ> CollectWallDirections()
+    {
+        var directions = new Dictionary<long, XYZ>();
+        foreach (Host host in Hosts)
+        {
+            if (host.IsWall && host.LocationCurve is Line axis)
+            {
+                directions[ElementIdHelper.GetRaw(host.Id)] = axis.Direction;
+            }
+        }
+
+        return directions;
     }
 
     internal HashSet<long> CollectCrossingHostIds(Line segment)

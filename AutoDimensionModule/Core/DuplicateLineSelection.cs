@@ -152,23 +152,22 @@ internal static class DuplicateLineSelection
         View view, DimLine[] lines, PlanLineDimensioner.GeometryCache cache, PlanHostSnapshot hosts, PlanViewRun run,
         bool includeCrossingWalls)
     {
-        var wallDirections = includeCrossingWalls ? RoomLineDimensionIdCollector.CollectWallDirections(hosts) : null;
         var collected = new CollectedReferences[lines.Length];
         for (int i = 0; i < lines.Length; i++)
         {
             DimLine line = lines[i];
             using Line? segment = run.CreateLine(line);
             HashSet<long> crossingIds = segment is null ? [] : hosts.CollectCrossingHostIds(segment);
-            if (wallDirections is not null && crossingIds.Count > 0)
+            if (includeCrossingWalls && crossingIds.Count > 0)
             {
-                line = line.WithCrossingWalls(crossingIds, wallDirections);
+                line = line.WithCrossingWalls(crossingIds, hosts.WallDirections);
             }
 
             IReadOnlyList<long> bound = RoomLineDimensionIdCollector.CollectBoundElementIds(line);
             var miss = new Dictionary<long, string>();
             List<PlanLineDimensioner.FaceCandidate> all = segment is null
                 ? []
-                : PlanLineDimensioner.CollectCandidates(view, segment, [.. bound], cache, miss);
+                : PlanLineDimensioner.CollectCandidates(view, segment, bound, cache, miss);
             var faces = new DimensionReferenceSelection.Face[all.Count];
             for (int index = 0; index < all.Count; index++)
             {

@@ -13,15 +13,13 @@ internal static class RoomLineDimensionIdCollector
         IReadOnlyList<DimLine> lines,
         PlanHostSnapshot hosts)
     {
-        Dictionary<long, XYZ>? wallDirections = null;
         var result = new List<DimLine>(lines.Count);
         for (int index = 0; index < lines.Count; index++)
         {
             DimLine line = lines[index];
             if (line.PerpendicularOnly)
             {
-                Dictionary<long, XYZ> directions = wallDirections ??= CollectWallDirections(hosts);
-                line = line.WithPerpendicularWallsOnly(raw => directions.TryGetValue(raw, out XYZ? direction) ? [direction] : []);
+                line = line.WithPerpendicularWallsOnly(raw => hosts.WallDirections.TryGetValue(raw, out XYZ? direction) ? [direction] : []);
             }
 
             var ids = new SortedSet<long>(hosts.CollectOutlineIds(line.Span, PadFt));
@@ -32,20 +30,12 @@ internal static class RoomLineDimensionIdCollector
         return result;
     }
 
-    internal static Dictionary<long, XYZ> CollectWallDirections(PlanHostSnapshot hosts)
-    {
-        var directions = new Dictionary<long, XYZ>();
-        foreach (PlanHostSnapshot.Host host in hosts.Hosts)
-        {
-            if (host.IsWall && host.LocationCurve is Line axis)
-            {
-                directions[ElementIdHelper.GetRaw(host.Id)] = axis.Direction;
-            }
-        }
-
-        return directions;
-    }
-
     internal static IReadOnlyList<long> CollectBoundElementIds(DimLine line)
-        => [.. new SortedSet<long>(line.BoundaryElementIds.Select(ElementIdHelper.GetRaw))];
+    {
+        HashSet<long> ids = line.BoundaryRawIds;
+        ids.Remove(ElementIdHelper.GetRaw(ElementId.InvalidElementId));
+        long[] sorted = [.. ids];
+        Array.Sort(sorted);
+        return sorted;
+    }
 }
