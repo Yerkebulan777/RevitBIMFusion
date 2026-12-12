@@ -8,6 +8,24 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class CornerReferenceProtectionTests
 {
+    [Fact]
+    public void PartitionCrossingTheDimensionDoesNotInheritCornerPriorityFromHost()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 15, 0, [])
+        {
+            Adopted = new Dictionary<long, string> { [101] = "corner", [102] = "corner" },
+        };
+        DimensionReferenceSelection.Input input = new(line, [101, 102],
+            [new("outer", 101, new(100, 1000, 0, 101), true) { Host = WitnessHost.Crossing },
+             new("inner", 101, new(100, 1000, 120, 101), true) { Host = WitnessHost.Crossing },
+             new("right", 102, new(100, 1000, 3720, 102), false) { Host = WitnessHost.Crossing }]);
+
+        var decision = DimensionReferenceSelection.PrepareReferenceDecisions([input])[0];
+
+        Assert.Equal(["outer", "inner"], decision.CrossingFaces);
+        Assert.Equal(["right"], decision.CornerFaces);
+    }
+
     [Theory]
     [InlineData("corner", true, 5215024L)]
     [InlineData("corner", true, 9000000L)]

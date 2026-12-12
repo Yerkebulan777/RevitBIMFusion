@@ -39,9 +39,9 @@ internal static class RetainedMerge
             ? [.. parents.Select(parent => parent with { Witnesses = [.. parent.Witnesses.Where(w => !droppedAuxiliaryHosts.Contains(w.HostId))] })]
             : parents;
 
-        return PreservesFinalMeasurements(effectiveParents, fact)
+        return PreservesFinalMeasurements(effectiveParents, fact, out PlanMeasure[] lost)
             ? (DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours), fact, null)
-            : (null, null, "required aggregate or segment would disappear");
+            : (null, null, $"required aggregate or segment would disappear: {string.Join(", ", lost.AsEnumerable())}");
     }
 
     internal static bool IsKeptAuxiliaryFace(
@@ -50,10 +50,14 @@ internal static class RetainedMerge
             || !PlanWallAxes.IsFarAuxiliaryHost(own, face.HostId, line);
 
     internal static bool PreservesFinalMeasurements(ChainFact[] parents, ChainFact joined)
+        => PreservesFinalMeasurements(parents, joined, out _);
+
+    internal static bool PreservesFinalMeasurements(ChainFact[] parents, ChainFact joined, out PlanMeasure[] lost)
     {
         HashSet<PlanMeasure> required = PlanCoverage.CollectMeasuredPairs(parents);
         HashSet<PlanMeasure> actual = PlanCoverage.CollectMeasuredPairs([joined]);
-        return PlanCoverage.FindLostMeasures(required, actual).Length == 0;
+        lost = PlanCoverage.FindLostMeasures(required, actual);
+        return lost.Length == 0;
     }
 
     // Replaces the two parents with the merged line: records both parents on its TraceId, keeps the removed face keys of both, journals one line.

@@ -513,7 +513,8 @@ internal static class DimensionReferenceSelection
                     .Select(index => input.Faces[index].Key).Distinct()], [], reasons)
             {
                 CornerFaces = [.. selected.Faces.Select(index => input.Faces[index])
-                    .Where(face => input.Line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner")
+                    .Where(face => !(face.CrossesLine && face.Host == WitnessHost.Crossing)
+                        && input.Line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner")
                     .Select(static face => face.Key).Distinct()],
             };
 
