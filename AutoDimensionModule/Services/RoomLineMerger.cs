@@ -100,9 +100,6 @@ internal static class RoomLineMerger
         internal List<PlanWallAxes.Axis> OpposingObstacles { get; } = [];
     }
 
-    // Accept the current axis without trying the next step when its line score is within one point of DimLineScore.Ceiling.
-    private const double SufficientMergeScore = DimLineScore.Ceiling - 2;
-
     private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
     {
         var state = new MergePassState(lines, context, counts);
@@ -173,41 +170,70 @@ internal static class RoomLineMerger
         DimLine bestParent = LineScoreComparer.Compare(left, right) <= 0 ? left : right;
         double bestParentPerp = ReferenceEquals(bestParent, pair.Frame) ? pair.Frame.PerpOffset : pair.ItemPerpOffset;
 
-        // Steps 1-2: midpoint axis; keep immediately if its line score is near the ceiling and no dimension line is close ahead.
+        var budget = new MergeAxisBudget();
         double frontLimit = UnitManager.MmToFoot(DimensionThresholds.MergeFrontLineClearanceMm);
         AxisAttempt mid = EvaluateAxis(state, candidate, bestParent, new(pair.MidPerpOffset, cached.Kind, collectStays));
-        FrontLine midFront = FrontClearance(state, candidate, mid.Axis, frontLimit);
-        if (mid.Option is { } midOption && midOption.Score.Total >= SufficientMergeScore && midFront.Distance >= frontLimit)
+        budget.Record(mid.Option?.Total);
+        if (mid.Option is { } midOption && budget.Done)
         {
             rejectWhy = null;
-            return midOption with { Rung = DescribeRung("mid", DescribeAxisScore(midOption, midFront, frontLimit), "not tried", "not tried") };
+            return midOption with { Rung = "mid" };
         }
 
-        // Steps 3-4: higher-scoring parent's axis; same early exit.
+        FrontLine midFront = FrontClearance(state, candidate, mid.Axis, frontLimit);
         bool sameAsMid = Math.Abs(bestParentPerp - pair.MidPerpOffset) <= SegmentMergePredicate.AlmostEqualTolerance;
         AxisAttempt parent = sameAsMid
             ? mid
             : EvaluateAxis(state, candidate, bestParent, new(bestParentPerp, cached.Kind, collectStays));
-        FrontLine parentFront = sameAsMid ? midFront : FrontClearance(state, candidate, parent.Axis, frontLimit);
-        if (!sameAsMid && parent.Option is { } parentOption && parentOption.Score.Total >= SufficientMergeScore && parentFront.Distance >= frontLimit)
+        if (!sameAsMid)
         {
-            rejectWhy = null;
-            return parentOption with { Rung = DescribeRung("parent", DescribeAxisScore(mid.Option, midFront, frontLimit), DescribeAxisScore(parentOption, parentFront, frontLimit), "not tried") };
+            budget.Record(parent.Option?.Total);
         }
 
-        // Neither axis is good enough on its own: also try the other parent's axis, then compare all of them and the step-5 shift.
+        if (!sameAsMid && parent.Option is { } parentOption && budget.Done)
+        {
+            rejectWhy = null;
+            return parentOption with { Rung = "parent" };
+        }
+
+        FrontLine parentFront = sameAsMid ? midFront : FrontClearance(state, candidate, parent.Axis, frontLimit);
         double otherPerp = ReferenceEquals(bestParent, pair.Frame) ? pair.ItemPerpOffset : pair.Frame.PerpOffset;
         bool otherTried = Math.Abs(otherPerp - pair.MidPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance
             && Math.Abs(otherPerp - bestParentPerp) > SegmentMergePredicate.AlmostEqualTolerance;
         AxisAttempt other = otherTried
             ? EvaluateAxis(state, candidate, bestParent, new(otherPerp, cached.Kind, collectStays))
             : default;
+        if (otherTried)
+        {
+            budget.Record(other.Option?.Total);
+            if (budget.Done && other.Option is { } otherWinner)
+            {
+                rejectWhy = null;
+                return otherWinner with { Rung = "other" };
+            }
+        }
+
         FrontLine otherFront = otherTried ? FrontClearance(state, candidate, other.Axis, frontLimit) : new(frontLimit, 0);
         // The near-parents rule adds the wall floor axis as one more candidate; it competes with the others on the same terms.
         (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(pair, state.Context.GapWalls);
+        if (floorPerp is double existing && !IsExtraOffset(pair, existing))
+        {
+            floorPerp = null;
+        }
+
         AxisAttempt floor = floorPerp is double floorAt
             ? EvaluateAxis(state, candidate, bestParent, new(floorAt, cached.Kind + " shift", collectStays))
             : default;
+        if (floorPerp.HasValue)
+        {
+            budget.Record(floor.Option?.Total);
+            if (floor.Option is { Total: >= MergeAxisBudget.StopScore } floorWinner)
+            {
+                rejectWhy = null;
+                return floorWinner with { Rung = "floor" };
+            }
+        }
+
         FrontLine floorFront = floorPerp is not null ? FrontClearance(state, candidate, floor.Axis, frontLimit) : new(frontLimit, 0);
         // The journal shows which axis won and what each axis scored (gate score; "!" and the distance in mm when a dimension line ahead blocks it).
         string Rung(string rung) => DescribeRung(rung,
@@ -276,37 +302,39 @@ internal static class RoomLineMerger
         }
 
         JoinOption? baseline = baseIndex >= 0 ? axes[baseIndex].Option : null;
-        bool baselineClear = baseIndex >= 0 && clearances[baseIndex] >= frontLimit;
-
-        // Step 5: shift along the shift normal by 100..500 mm from the stronger wall-valid baseline axis based on Gap distance.
-        RoomLineCornerJoin.AxisSpan? stepBase = baseIndex >= 0 ? axes[baseIndex].Axis : (parent.Axis ?? mid.Axis);
-
-        AxisAttempt shifted = default;
-        if (stepBase is RoomLineCornerJoin.AxisSpan baseAxis)
+        string winner = "baseline";
+        if (!budget.Done)
         {
-            int stepMm = MeasureObstacleStepMm(baseAxis, state, candidate);
-            if (stepMm > 0)
+            var search = new MergeAxisSearch(pair, state.Context, state.Lines, left, right, state.OpposingObstacles)
             {
-                RoomLineCornerJoin.AxisSpan shiftedAxis = baseAxis with { PerpOffset = baseAxis.PerpOffset + UnitManager.MmToFoot(stepMm) };
-                int sign = shiftedAxis.ShiftNormal.DotProduct(pair.Frame.ShiftNormal) < 0 ? -1 : 1;
-                shifted = EvaluateAxis(state, candidate, bestParent,
-                    new(sign * shiftedAxis.PerpOffset, cached.Kind + " shift", collectStays, sign * baseAxis.PerpOffset));
-                // The step advances toward the front. A normal pointing back at the starting axis invalidates that step.
-                if (shifted.Option is { } shiftedOption
-                    && shiftedOption.Line.ShiftNormal.DotProduct(baseAxis.ShiftNormal) > 0
-                    && FrontClearance(state, candidate, shifted.Axis, frontLimit).Distance >= frontLimit
-                    && (baseline is not { } baseOption || !baselineClear || shiftedOption.Total > baseOption.Total))
+                Best = baseline?.Line,
+                HasValidGeometry = mid.Axis is not null || parent.Axis is not null || other.Axis is not null || floor.Axis is not null,
+            };
+            foreach (var trial in search.Additional(floorPerp))
+            {
+                AxisAttempt attempt = EvaluateAxis(state, candidate, bestParent,
+                    new(trial.Offset, cached.Kind, collectStays, trial.Start, trial.Range));
+                bool usable = attempt.Option is not null && attempt.Axis is { } axis && trial.KeepsNormal(axis)
+                    && FrontClearance(state, candidate, axis, frontLimit).Distance >= bestClearance;
+                budget.Record(usable ? attempt.Option?.Total : null);
+                if (usable && attempt.Option is { } option && (baseline is null || option.Total > baseline.Value.Total))
                 {
-                    rejectWhy = null;
-                    return shiftedOption with { Rung = Rung("shift"), Misses = Misses };
+                    winner = trial.Kind;
+                    baseline = option;
+                    search.Best = option.Line;
+                }
+
+                if (budget.Done)
+                {
+                    break;
                 }
             }
         }
 
-        if (baseline is not null)
+        if (baseline is { } chosen)
         {
             rejectWhy = null;
-            return baseline.Value with { Rung = Rung("baseline"), Misses = Misses };
+            return chosen with { Rung = Rung(winner), Misses = Misses };
         }
 
         // Under the near-parents rule the floor axis replaces the full-limit wall shift, which would move the line far from both parents.
@@ -321,21 +349,7 @@ internal static class RoomLineMerger
             }
         }
 
-        if (mid.Axis is null && parent.Axis is null && FindWallRange(pair, state.Context.Own) is WallRange range)
-        {
-            foreach (double offset in range.Candidates())
-            {
-                AxisAttempt trial = EvaluateAxis(state, candidate, bestParent,
-                    new(offset, cached.Kind + " range", collectStays, Range: range));
-                if (trial.Option is { } option)
-                {
-                    rejectWhy = null;
-                    return option with { Rung = Rung("range"), Misses = Misses };
-                }
-            }
-        }
-
-        rejectWhy = collectStays ? CombineRejections(mid.Why, sameAsMid ? null : parent.Why, shifted.Why, wallFallbackWhy) : null;
+        rejectWhy = collectStays ? CombineRejections(mid.Why, sameAsMid ? null : parent.Why, null, wallFallbackWhy) : null;
         return null;
     }
 
@@ -539,44 +553,6 @@ internal static class RoomLineMerger
     private static string FormatNormal(DimLine line) => FormatNormal(line.ShiftNormal);
 
     private static string FormatNormal(XYZ normal) => $"{normal.X:0.##},{normal.Y:0.##}";
-
-    private static int MeasureObstacleStepMm(RoomLineCornerJoin.AxisSpan axis, MergePassState state, MergeCandidate candidate)
-    {
-        List<PlanWallAxes.Axis> opposingLines = state.OpposingObstacles;
-        opposingLines.Clear();
-        for (int k = 0; k < state.Lines.Count; k++)
-        {
-            if (k == candidate.Head || k == candidate.Partner)
-            {
-                continue;
-            }
-
-            DimLine other = state.Lines[k];
-            if (VectorHelper.IsParallel(axis.ShiftNormal, other.ShiftNormal) && other.ShiftNormal.DotProduct(axis.ShiftNormal) >= 0)
-            {
-                continue;
-            }
-
-            PlanWallAxes.Axis otherAxis = PlanWallAxes.ToAxis(other);
-            if (PlanWallAxes.HasObstacleAhead(axis, otherAxis, crossWalls: true))
-            {
-                opposingLines.Add(otherAxis);
-            }
-        }
-
-        int gapMm = opposingLines.Count == 0
-            ? state.Context.MeasureGapMm(axis)
-            : PlanWallAxes.MeasureScoreGapMm(axis, state.Context.GapObstacles, opposingLines);
-        return gapMm switch
-        {
-            >= 5000 => 500,
-            >= 4000 => 400,
-            >= 3000 => 300,
-            >= 2000 => 200,
-            >= 1000 => 100,
-            _ => 0,
-        };
-    }
 
     // Distance from the axis to the nearest parallel dimension line ahead (and its TraceId), capped at limit (= clear). Only lines of at least MergeFrontLineMinLengthMm,
     // in front along the shift normal and overlapping the axis count. Lines facing the same way (they could merge with this one), lines on the axis itself,

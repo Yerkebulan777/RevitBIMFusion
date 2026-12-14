@@ -39,8 +39,7 @@ public sealed class MergeNormalPriorityTests
                 DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms(reverse ? [second, first] : [first, second], context));
 
                 Assert.Equal(expected == 0 ? (reverse ? -1 : 1) : expected, merged.ShiftNormal.DotProduct(preferred), 6);
-                double expectedOffsetMm = otherDepthMm == 4000 ? 400 : 0;
-                Assert.Equal(expectedOffsetMm, UnitManager.FootToWholeMm(merged.PerpOffset));
+                Assert.Equal(0, UnitManager.FootToWholeMm(merged.PerpOffset));
                 Assert.Equal(2000, UnitManager.FootToWholeMm(merged.Length));
             }
         }

@@ -68,7 +68,7 @@ public sealed class OwnWallScoreTests
             Weight = BoundaryWeight.Brickwork,
             OwnBoundaryElementIds = [new ElementId(1)],
         };
-        DimLine second = first with { TraceId = 2, AlongMin = Mm(1000), AlongMax = Mm(2000) };
+        DimLine second = first with { TraceId = 2, PerpOffset = Mm(100), AlongMin = Mm(1000), AlongMax = Mm(2000) };
         const double initialGapMm = 300;
         PlanWallAxes.Axis wall = new(new XYZ(0, Mm(initialGapMm), 0), XYZ.BasisX, Mm(2000), 0, 1);
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds());

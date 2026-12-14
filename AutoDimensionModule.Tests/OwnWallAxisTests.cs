@@ -185,7 +185,8 @@ public sealed class OwnWallAxisTests
         PlanWallAxes.Axis[] own = [Wall(3210, 1), Wall(4960, 2)];
         var context = MergeAxisScoreTests.Context(new DimensionReferenceCounter(), own: own);
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        Assert.Equal(4085, UnitManager.FootToMm(merged.PerpOffset * merged.ShiftNormal.Y), 5);
+        // The first inward step from 4780.875 already passes both wall limits.
+        Assert.Equal(4680.875, UnitManager.FootToMm(merged.PerpOffset * merged.ShiftNormal.Y), 5);
     }
 
     [Theory]

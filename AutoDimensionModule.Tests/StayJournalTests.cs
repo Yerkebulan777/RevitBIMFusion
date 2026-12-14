@@ -156,13 +156,13 @@ public sealed class StayJournalTests
         ],
         ["exhaustive"] =
         [
-            @"11 DIM CrossMerge #1+#2 stay line-score 6<100 line=4.03 (g=1 o=0 a=0.53 sd=1 md=1 cl=0 p=0 m=-0.5 cr=1) pair=8.82 x3",
+            @"11 DIM CrossMerge #1+#2 stay line-score 6<100 line=4.03 (g=1 o=0 a=0.53 sd=1 md=1 cl=0 p=0 m=-0.5 cr=1) pair=8.82 x2",
             @"11 DIM CrossMerge #1 stay 1: line-score 1 (6<100) H n=+Y 0..900/0",
             @"11 DIM CrossMerge #2 stay 1: line-score 1 (6<100) H n=+Y 0..900/100",
         ],
         ["shiftExhaustive"] =
         [
-            @"11 DIM CrossMerge #2+#1 stay axis 430 [near-wall 100 230<300]; line-score 4<100 line=4.14 (g=1 o=0 a=0.53 sd=1 md=1 cl=0 p=0 m=-0.39 cr=1) pair=2.89 x2",
+            @"11 DIM CrossMerge #2+#1 stay axis 430 [near-wall 100 230<300]; line-score 4<100 line=4.14 (g=1 o=0 a=0.53 sd=1 md=1 cl=0 p=0 m=-0.39 cr=1) pair=2.89",
             @"11 DIM CrossMerge #2 stay 1: wall 1 H n=+Y 1000..2000/700",
             @"11 DIM CrossMerge #1 stay 1: wall 1 H n=+Y 0..900/160",
         ],

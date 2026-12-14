@@ -345,43 +345,70 @@ internal static class SharedFaceMerger
         Stage12FaceSelection? bestSelection = null;
         bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.References);
         List<(string Axis, string Reason)>? why = null;
-        (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(frame, context.Scoring.GapWalls);
-        if (log && floorRule && floorPerp is null)
+        bool hasValidGeometry = false;
+        IEnumerable<MergeAxisSearch.Trial> Trials()
         {
-            (why ??= []).Add(("floor", floorMiss ?? string.Empty));
-        }
-
-        bool validAxis = false;
-        IEnumerable<(double Offset, RoomMergePair.WallRange? Range)> Trials()
-        {
-            foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
+            var budget = new MergeAxisBudget();
+            foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
             {
-                yield return (offset, null);
-            }
-
-            if (!validAxis && RoomMergePair.FindWallRange(frame, context.Scoring.Own) is { } range)
-            {
-                foreach (double offset in range.Candidates())
+                yield return new(offset, "base");
+                budget.Record(best?.Score?.Total + pair.Total);
+                if (budget.Done)
                 {
-                    yield return (offset, range);
-                    if (best is not null)
-                    {
-                        yield break;
-                    }
+                    yield break;
                 }
             }
+
+            // Scan walls only when the three ordinary axes have not ended the search.
+            (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(frame, context.Scoring.GapWalls);
+            if (floorPerp is double floor && RoomMergePair.IsExtraOffset(frame, floor))
+            {
+                yield return new(floor, "floor");
+                budget.Record(best?.Score?.Total + pair.Total);
+                if (budget.Done)
+                {
+                    yield break;
+                }
+            }
+            else if (log && floorRule && floorPerp is null)
+            {
+                (why ??= []).Add(("floor", floorMiss ?? string.Empty));
+            }
+
+            var search = new MergeAxisSearch(frame, context.Scoring, neighbours, left, right, [])
+            {
+                Best = best,
+                HasValidGeometry = hasValidGeometry,
+            };
+            foreach (var trial in search.Additional(floorPerp))
+            {
+                yield return trial;
+                budget.Record(best?.Score?.Total + pair.Total);
+                if (budget.Done)
+                {
+                    yield break;
+                }
+
+                search.Best = best;
+            }
         }
 
-        foreach (var (offset, range) in Trials())
+        foreach (var trial in Trials())
         {
-            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, offset, context.Scoring, neighbours, range: range);
+            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, trial.Offset, context.Scoring, neighbours, trial.Start, trial.Range);
             if (axisMiss is not null)
             {
                 Reject(axisMiss);
                 continue;
             }
 
-            validAxis = true;
+            if (!trial.KeepsNormal(axis))
+            {
+                Reject("shift reversed normal");
+                continue;
+            }
+
+            hasValidGeometry = true;
             DimLine built = RoomMergePair.WithPerimeterWallAxes(RoomMergePair.BuildMergedLine(frame, axis), context.Scoring.GapWalls);
             var selection = new Stage12FaceSelection();
             (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(

@@ -653,9 +653,8 @@ public sealed class MergeAxisWallTests
         using var pairMin = new PairMinScoreScope();
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 60), Line(2, 260), Line(3, 460)], Context(new DimensionReferenceCounter(), [Wall(0, 100)]));
-        // Same-direction neighbours 200 mm apart are duplicates for crowding, so full scores merge the pair nearest the wall first;
-        // what the test pins is an ordinary axis winning without a wall shift.
-        Assert.Contains("#2+#1", DimLineJournal.Lines.First(text => text.Contains("→")));
+        // The first admissible high-scoring midpoint belongs to the two lines farther from the wall.
+        Assert.Contains("#2+#3", DimLineJournal.Lines.First(text => text.Contains("→")));
         Assert.DoesNotContain(" shift", DimLineJournal.Lines.First(text => text.Contains("→")));
     }
 }

@@ -152,7 +152,7 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void GapStepMovesOffMidpointWhenProportionPrefersIt()
+    public void SufficientMidpointStopsBeforeProportionOptimisation()
     {
         using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100, maxPerp: 5000);
         PlanWallAxes.Axis Wall(double offset) => new(new XYZ(-10, TestUnits.Mm(offset), 0), XYZ.BasisX, 100, 0, 900);
@@ -162,9 +162,8 @@ public sealed class LazyMergeQueueTests
         foreach (DimLine[] order in new[] { lines, lines.AsEnumerable().Reverse().ToArray() })
         {
             DimLine result = Assert.Single(RoomLineMerger.MergeAcrossRooms(order, MergeAxisScoreTests.Context(references, walls)));
-            // The midpoint line gate is below the ceiling, so the ladder keeps going: the 400 mm gap step lands
-            // at y=400, where the golden-ratio Proportion to both walls outscores the centered and parent axes.
-            Assert.Equal(400, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
+            // The pair contribution makes the midpoint sufficient despite a lower proportion.
+            Assert.Equal(1000, RevitUtils.Helpers.UnitManager.FootToWholeMm(result.PerpOffset));
         }
     }
 
@@ -176,9 +175,9 @@ public sealed class LazyMergeQueueTests
         double[] offsetsMm = [.. RoomMergePair.EnumeratePlanAxisOffsets(pair)
             .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm)];
 
-        Assert.Equal([2000.0, 1000.0, 0.0], offsetsMm);
+        Assert.Equal([1000.0, 2000.0, 0.0], offsetsMm);
         // The wall floor axis joins as the last candidate, so a tied score keeps a parent axis.
-        Assert.Equal([2000.0, 1000.0, 0.0, -300.0], RoomMergePair.EnumeratePlanAxisOffsets(pair, RevitUtils.Helpers.UnitManager.MmToFoot(-300))
+        Assert.Equal([1000.0, 2000.0, 0.0, -300.0], RoomMergePair.EnumeratePlanAxisOffsets(pair, RevitUtils.Helpers.UnitManager.MmToFoot(-300))
             .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm));
     }
 

@@ -80,22 +80,27 @@ internal static class RoomMergePair
 {
     internal const double InheritAxisNormalLengthMm = 1500;
 
-    // Both parents, the midpoint and the wall floor axis (FindWallFloorOffset) when the near-parents rule gives one; it comes last, so a tie keeps a parent axis.
     internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair, double? floorPerp = null)
     {
+        yield return pair.MidPerpOffset;
         double lower = Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
         double upper = Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset);
-        var seen = new List<double>();
-        double[] candidates = floorPerp is double floor ? [upper, pair.MidPerpOffset, lower, floor] : [upper, pair.MidPerpOffset, lower];
-        foreach (double offset in candidates)
+        if (upper - pair.MidPerpOffset > SegmentMergePredicate.AlmostEqualTolerance)
         {
-            if (!seen.Any(value => Math.Abs(value - offset) < SegmentMergePredicate.AlmostEqualTolerance))
-            {
-                seen.Add(offset);
-                yield return offset;
-            }
+            yield return upper;
+            yield return lower;
+        }
+
+        if (floorPerp is double floor && IsExtraOffset(pair, floor))
+        {
+            yield return floor;
         }
     }
+
+    internal static bool IsExtraOffset(MergeFrame pair, double offset)
+        => Math.Abs(offset - pair.MidPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance
+            && Math.Abs(offset - pair.Frame.PerpOffset) > SegmentMergePredicate.AlmostEqualTolerance
+            && Math.Abs(offset - pair.ItemPerpOffset) > SegmentMergePredicate.AlmostEqualTolerance;
 
     // A fallback axis must be within reach of each wall independently, even after a front shift.
     internal readonly record struct WallRange(double Low, double High, double WallCentre)
@@ -117,14 +122,6 @@ internal static class RoomMergePair
             }
             yield return Low;
             yield return High;
-            // Refine from coarse to fine, including narrow intervals without a fixed grid origin.
-            for (int parts = 4; parts <= 32; parts *= 2)
-            {
-                for (int i = 1; i < parts; i += 2)
-                {
-                    yield return Low + (High - Low) * i / parts;
-                }
-            }
         }
     }
 

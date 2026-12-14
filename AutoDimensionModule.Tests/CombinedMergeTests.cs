@@ -172,11 +172,11 @@ public sealed class CombinedMergeTests
     }
 
     [Fact]
-    public void MergeAcrossRoomsPlacesTieOnHigherScoringLineAxisRegardlessOfInputOrder()
+    public void SufficientMidpointWinsRegardlessOfInputOrder()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         // Line 1 at y=0 has high initial face density (lower initial score); Line 2 at y=500 is unobstructed.
-        // When merged options at y=0 and y=500 tie in Total, the merge must stay on Line 2's axis (y=500), not lower PerpOffset (0).
+        // A sufficient midpoint total ends the search before the parent tie-break, in either order.
         DimLineMeasurement.Face[] denseFaces =
         [
             .. Enumerable.Range(0, 10).Select(i => new DimLineMeasurement.Face([new XYZ(UnitManager.MmToFoot(i * 100), 0, 0)], 100 + i, WitnessHost.Crossing)),
@@ -191,8 +191,8 @@ public sealed class CombinedMergeTests
         DimLine forward = Assert.Single(RoomLineMerger.MergeAcrossRooms([lower, higher], context));
         DimLine reverse = Assert.Single(RoomLineMerger.MergeAcrossRooms([higher, lower], context));
 
-        Assert.Equal(500, UnitManager.FootToWholeMm(forward.PerpOffset));
-        Assert.Equal(500, UnitManager.FootToWholeMm(reverse.PerpOffset));
+        Assert.Equal(250, UnitManager.FootToWholeMm(forward.PerpOffset));
+        Assert.Equal(250, UnitManager.FootToWholeMm(reverse.PerpOffset));
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());
