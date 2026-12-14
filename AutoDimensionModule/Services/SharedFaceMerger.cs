@@ -393,18 +393,28 @@ internal static class SharedFaceMerger
             }
         }
 
-        foreach (var trial in Trials())
+        double bestOffset = 0;
+        RoomMergePair.WallRange? bestRange = null;
+        IEnumerable<MergeAxisSearch.Trial> WithFinalNormal()
         {
-            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, trial.Offset, context.Scoring, neighbours, trial.Start, trial.Range);
+            foreach (var trial in Trials())
+            {
+                yield return trial;
+            }
+
+            if (best is not null && RoomMergePair.ShouldReverseWinner(best, context.Scoring))
+            {
+                yield return new(bestOffset, "reverse", bestRange, Reverse: true);
+            }
+        }
+
+        foreach (var trial in WithFinalNormal())
+        {
+            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, trial.Offset, context.Scoring, neighbours,
+                trial.Range, trial.Reverse);
             if (axisMiss is not null)
             {
                 Reject(axisMiss);
-                continue;
-            }
-
-            if (!trial.KeepsNormal(axis))
-            {
-                Reject("shift reversed normal");
                 continue;
             }
 
@@ -424,7 +434,7 @@ internal static class SharedFaceMerger
             {
                 Reject(lineReject.Text);
             }
-            else if (best is not null && score.Total <= best.Score!.Value.Total)
+            else if (!trial.Reverse && best is not null && score.Total <= best.Score!.Value.Total)
             {
                 Reject("not better than the best axis so far");
             }
@@ -439,6 +449,8 @@ internal static class SharedFaceMerger
             }
             else
             {
+                bestOffset = frameOffset;
+                bestRange = trial.Range;
                 bestSelection = selection;
                 best = scored with
                 {

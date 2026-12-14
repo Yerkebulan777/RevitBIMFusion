@@ -105,10 +105,19 @@ internal static class RoomMergePair
     // A fallback axis must be within reach of each wall independently, even after a front shift.
     internal readonly record struct WallRange(double Low, double High, double WallCentre)
     {
+        // Null means no own walls. An empty intersection rules out every interior trial.
+        internal static WallRange Empty => new(1, 0, 0);
+        internal bool IsEmpty => Low > High;
+
         public bool Contains(double offset) => offset >= Low && offset <= High;
 
         public IEnumerable<double> Candidates()
         {
+            if (IsEmpty)
+            {
+                yield break;
+            }
+
             double middle = (Low + High) / 2;
             if (Contains(WallCentre) && Math.Abs(WallCentre - middle) > SegmentMergePredicate.AlmostEqualTolerance)
             {
@@ -154,7 +163,7 @@ internal static class RoomMergePair
                 high = Math.Min(high, Math.Max(a, b) + limit);
                 if (low > high + SegmentMergePredicate.AlmostEqualTolerance)
                 {
-                    return null;
+                    return WallRange.Empty;
                 }
             }
         }
@@ -168,7 +177,7 @@ internal static class RoomMergePair
         double centre = (low + high) / 2;
         low = Math.Max(low, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset));
         high = Math.Min(high, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset));
-        return low > high + SegmentMergePredicate.AlmostEqualTolerance ? null : new WallRange(low, Math.Max(low, high), centre);
+        return low > high + SegmentMergePredicate.AlmostEqualTolerance ? WallRange.Empty : new WallRange(low, Math.Max(low, high), centre);
     }
 
     internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
@@ -645,21 +654,29 @@ internal static class RoomMergePair
     }
 
 
+    internal static bool ShouldReverseWinner(DimLine winner, DimLineContext context)
+        => context.MeasureGapMm(winner.Span.Reversed) > context.MeasureGapMm(winner.Span);
+
+    // Trials keep the frame normal. The only reverse check is for the selected coordinate.
     internal static (RoomLineCornerJoin.AxisSpan Axis, double FrameOffset, string? Rejection) EvaluatePlanMergeAxis(
-        MergeFrame pair, double offset, DimLineContext context, IReadOnlyList<DimLine> neighbours, double? startOffset = null, WallRange? range = null)
+        MergeFrame pair, double offset, DimLineContext context, IReadOnlyList<DimLine> neighbours,
+        WallRange? range = null, bool reverse = false)
     {
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(offset);
-        RoomLineCornerJoin.AxisSpan axis = ChoosePlanMergeAxis(pair, frameAxis, context.GapObstacles, neighbours, startOffset);
+        RoomLineCornerJoin.AxisSpan axis = reverse ? frameAxis.Reversed : frameAxis;
         double? frontGap = FindFrontFloorGap(axis, neighbours);
         if (frontGap is double aheadFt)
         {
-            startOffset ??= offset;
-            (_, offset) = ShiftBackFromFrontLine(pair, axis, aheadFt);
-            frameAxis = pair.CreateSpanAtOffset(offset);
-            axis = ChoosePlanMergeAxis(pair, frameAxis, context.GapObstacles, neighbours, startOffset);
+            if (reverse)
+            {
+                return (axis, offset, "front-floor");
+            }
+
+            (axis, offset) = ShiftBackFromFrontLine(pair, axis, aheadFt);
+            frameAxis = axis;
         }
 
-        int sign = frameAxis.ShiftNormal.DotProduct(axis.ShiftNormal) < 0 ? -1 : 1;
+        int sign = reverse ? -1 : 1;
         string? rejection = GetAxisRejectionReason(pair, frameAxis, context.GapWalls, context.Own, sign, range)
             ?? GetColumnRejectionReason(pair, frameAxis, context.ColumnCenters, sign)
             ?? (frontGap.HasValue && FindFrontFloorGap(axis, neighbours) is not null ? "front-floor" : null)

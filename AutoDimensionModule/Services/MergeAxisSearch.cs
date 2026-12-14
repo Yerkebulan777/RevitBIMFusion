@@ -32,17 +32,21 @@ internal struct MergeAxisBudget
 internal sealed class MergeAxisSearch(MergeFrame pair, DimLineContext context, IReadOnlyList<DimLine> lines,
     DimLine left, DimLine right, List<PlanWallAxes.Axis> obstacles)
 {
-    internal readonly record struct Trial(double Offset, string Kind, double? Start = null, WallRange? Range = null, DimLine? Origin = null)
-    {
-        internal bool KeepsNormal(RoomLineCornerJoin.AxisSpan axis)
-            => Origin is null || Origin.ShiftNormal.DotProduct(axis.ShiftNormal) > 0;
-    }
+    internal readonly record struct Trial(double Offset, string Kind, WallRange? Range = null, bool Reverse = false);
 
     internal DimLine? Best { get; set; }
     internal bool HasValidGeometry { get; set; }
 
     internal IEnumerable<Trial> Additional(double? floor)
     {
+        double half = Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset) / 2;
+        bool tryInterior = half > UnitManager.MmToFoot(500) + SegmentMergePredicate.AlmostEqualTolerance;
+        WallRange? range = HasValidGeometry ? null : FindWallRange(pair, context.Own);
+        if (range is { IsEmpty: true } || (!tryInterior && range is null && Best is null))
+        {
+            yield break;
+        }
+
         HashSet<long> seen = [];
         bool Fresh(double offset) => seen.Add((long)Math.Round(UnitManager.FootToMm(offset) * 1000));
         Fresh(pair.Frame.PerpOffset);
@@ -53,15 +57,14 @@ internal sealed class MergeAxisSearch(MergeFrame pair, DimLineContext context, I
             Fresh(floor.Value);
         }
 
-        WallRange? range = !HasValidGeometry ? FindWallRange(pair, context.Own) : null;
-        double half = Math.Abs(pair.Frame.PerpOffset - pair.ItemPerpOffset) / 2;
-        if (half > UnitManager.MmToFoot(500) + SegmentMergePredicate.AlmostEqualTolerance)
+        if (tryInterior)
         {
-            for (int mm = 100; UnitManager.MmToFoot(mm) < half; mm += 100)
+            double step = UnitManager.MmToFoot(100);
+            for (int i = 1; i * step < half; i++)
             {
                 for (int sign = 1; sign >= -1; sign -= 2)
                 {
-                    double offset = pair.MidPerpOffset + sign * UnitManager.MmToFoot(mm);
+                    double offset = pair.MidPerpOffset + sign * (i * step);
                     if ((range is null || range.Value.Contains(offset)) && Fresh(offset))
                     {
                         yield return new(offset, "between", Range: range);
@@ -101,7 +104,7 @@ internal sealed class MergeAxisSearch(MergeFrame pair, DimLineContext context, I
             double offset = start + signForward * UnitManager.MmToFoot(mm);
             if ((range is null || range.Value.Contains(offset)) && Fresh(offset))
             {
-                yield return new(offset, "shift", start, range, origin);
+                yield return new(offset, "shift", range);
             }
         }
     }

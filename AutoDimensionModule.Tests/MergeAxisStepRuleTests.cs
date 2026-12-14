@@ -248,7 +248,7 @@ public sealed class MergeAxisStepRuleTests
     }
 
     [Fact]
-    public void MatchingNormalsAreRetainedWhenTheMergeStaysWithin300Mm()
+    public void WinningAxisFacesLargerGapEvenWhenParentNormalsMatch()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         // Both parents have +Y normal. Wall in +Y is at 3000 mm, wall in -Y is at 8000 mm.
@@ -262,7 +262,8 @@ public sealed class MergeAxisStepRuleTests
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter(), walls)));
 
-        Assert.Equal(1, merged.ShiftNormal.Y, 9);
+        Assert.Equal(-1, merged.ShiftNormal.Y, 9);
+        Assert.Equal(0, merged.PerpOffset, 9);
     }
 
     [Theory]

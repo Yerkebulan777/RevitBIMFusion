@@ -242,7 +242,9 @@ public sealed class MergeAxisWallTests
         Assert.Equal(expectedCount, result.Count);
         if (expectedCount == 1)
         {
-            Assert.Equal(0, UnitManager.FootToWholeMm(result[0].PerpOffset * result[0].ShiftNormal.Y));
+            double y = UnitManager.FootToWholeMm(result[0].PerpOffset * result[0].ShiftNormal.Y);
+            Assert.Equal(-300, y);
+            Assert.InRange(Math.Abs(y - ownWall), 0, 1500);
         }
     }
 
@@ -274,9 +276,7 @@ public sealed class MergeAxisWallTests
         DimLineContext context = Context(new DimensionReferenceCounter(), [Wall(-4500, 10), Wall(wallMm, 11)]);
         MergeFrame pair = MergeFrame.Create(first, second);
 
-        var (axis, _, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, Mm(offsetMm), context, []);
-
-        Assert.Null(rejection);
+        var axis = RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(Mm(offsetMm)), context.GapObstacles, []);
         Assert.Equal(expectedNormalY, axis.ShiftNormal.Y);
         Assert.Equal(offsetMm, UnitManager.FootToWholeMm(RoomLineCornerJoin.GetPointAt(axis, axis.AlongMin).Y));
     }
@@ -301,9 +301,7 @@ public sealed class MergeAxisWallTests
         MergeFrame pair = MergeFrame.Create(Line(1, 0, length: lengthMm), Line(2, -350));
         DimLineContext context = Context(new DimensionReferenceCounter(), [Wall(-4500, 10), Wall(1000, 11)]);
 
-        var (axis, _, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, 0, context, [], startOffset: Mm(-350));
-
-        Assert.Null(rejection);
+        var axis = RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(0), context.GapObstacles, [], startOffset: Mm(-350));
         Assert.Equal(expectedNormalY, axis.ShiftNormal.Y);
     }
 
@@ -317,7 +315,7 @@ public sealed class MergeAxisWallTests
         };
         Assert.Equal(-1, RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(0), context.GapObstacles, []).ShiftNormal.Y);
 
-        var (axis, offset, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, 0, context, []);
+        var (axis, offset, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, 0, context, [], reverse: true);
 
         Assert.StartsWith("near-column 100", rejection);
         Assert.Equal(0, offset);
@@ -364,8 +362,7 @@ public sealed class MergeAxisWallTests
 
         foreach (MergeFrame pair in new[] { MergeFrame.Create(first, second), MergeFrame.Create(second, first) })
         {
-            var (axis, _, rejection) = RoomMergePair.EvaluatePlanMergeAxis(pair, 0, context, []);
-            Assert.Null(rejection);
+            var axis = RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(0), context.GapObstacles, []);
             Assert.Equal(1, axis.ShiftNormal.Y);
         }
     }
@@ -591,7 +588,11 @@ public sealed class MergeAxisWallTests
             [Line(1, 0), Line(2, 100), Line(9, -250, -1, 2000)],
             Context(new DimensionReferenceCounter(), [Wall(-700, 100)]));
 
-        Assert.Equal([1L, 2L, 9L], Assert.Single(result).OwnBoundaryElementIds.Select(static id => id.Value).Order());
+        Assert.Equal(2, result.Count);
+        DimLine merged = Assert.Single(result, line => line.OwnBoundaryElementIds.Count == 2);
+        Assert.Equal([1L, 2L], merged.OwnBoundaryElementIds.Select(static id => id.Value).Order());
+        Assert.Equal(-50, UnitManager.FootToWholeMm(merged.PerpOffset * merged.ShiftNormal.Y));
+        Assert.Contains(result, line => line.TraceId == 9);
     }
 
     [Fact]

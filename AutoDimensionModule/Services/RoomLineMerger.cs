@@ -53,7 +53,7 @@ internal static class RoomLineMerger
                 DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
                     "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
                     + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")"
-                    + DescribeSideChoice(left, right, best.Line, lines, context)
+                    + DescribeSideChoice(left, right, best.Line, context)
                     + DescribeAxisChoice(left, right, best.Line, best.Rung)
                     + (best.Misses?.Invoke() is { Length: > 0 } misses ? " rejected: " + misses : string.Empty));
             }
@@ -140,7 +140,22 @@ internal static class RoomLineMerger
             return null;
         }
 
-        return SelectBestMerge(options);
+        JoinOption winner = SelectBestMerge(options)!.Value;
+        if (!ShouldReverseWinner(winner.Line, context))
+        {
+            return winner;
+        }
+
+        // Only the winning pair pays for revalidation. Never reopen the search after a flip.
+        MergeCandidate selected = candidates.First(c => c.Head == winner.Head && c.Partner == winner.Partner);
+        DimLine left = lines[winner.Head];
+        DimLine right = lines[winner.Partner];
+        DimLine bestParent = LineScoreComparer.Compare(left, right) <= 0 ? left : right;
+        var spec = new AxisSpec(winner.FrameOffset, winner.Kind, false, winner.Range, Reverse: true);
+        AxisAttempt reversed = EvaluateAxis(state, selected, bestParent, spec);
+        return reversed.Option is { } valid
+            ? valid with { Rung = winner.Rung, Misses = winner.Misses }
+            : winner;
     }
 
     private static void CollectFinalStays(MergePassState state)
@@ -273,35 +288,33 @@ internal static class RoomLineMerger
             return string.Join("; ", parts);
         }
 
-        // Distance beats score: the clear axes compete on score; with none clear, the ones farthest from the line ahead compete.
-        // A tie keeps the midpoint axis unless one parent clearly outscores the other; then the merge stays on a parent's axis.
-        AxisAttempt[] axes = [mid, sameAsMid ? default : parent, other, floor];
-        double[] clearances = [midFront.Distance, parentFront.Distance, otherFront.Distance, floorFront.Distance];
-        double bestClearance = 0;
-        for (int i = 0; i < axes.Length; i++)
-        {
-            if (axes[i].Option is not null)
-            {
-                bestClearance = Math.Max(bestClearance, clearances[i]);
-            }
-        }
-
+        // Compare line scores in one orientation. Clearance breaks ties only.
         bool parentsDiffer = DimLineScore.Compare(left.Score!.Value, right.Score!.Value) != 0;
-        int baseIndex = -1;
-        for (int i = 0; i < axes.Length; i++)
+        JoinOption? baseline = mid.Option;
+        double clearance = midFront.Distance;
+        void Consider(JoinOption? next, FrontLine front)
         {
-            if (axes[i].Option is not { } option || clearances[i] < bestClearance - SegmentMergePredicate.AlmostEqualTolerance)
+            if (next is not { } option)
             {
-                continue;
+                return;
             }
 
-            if (baseIndex < 0 || !ReferenceEquals(PickBetterOption(axes[baseIndex].Option, option, preferParentOnTie: parentsDiffer)?.Line, axes[baseIndex].Option?.Line))
+            if (baseline is not { } current || option.Total > current.Total
+                || (option.Total == current.Total && (front.Distance > clearance
+                    || (front.Distance == clearance && parentsDiffer && CompareTiedOptions(current, option) > 0))))
             {
-                baseIndex = i;
+                baseline = option;
+                clearance = front.Distance;
             }
         }
 
-        JoinOption? baseline = baseIndex >= 0 ? axes[baseIndex].Option : null;
+        if (!sameAsMid)
+        {
+            Consider(parent.Option, parentFront);
+        }
+
+        Consider(other.Option, otherFront);
+        Consider(floor.Option, floorFront);
         string winner = "baseline";
         if (!budget.Done)
         {
@@ -313,11 +326,9 @@ internal static class RoomLineMerger
             foreach (var trial in search.Additional(floorPerp))
             {
                 AxisAttempt attempt = EvaluateAxis(state, candidate, bestParent,
-                    new(trial.Offset, cached.Kind, collectStays, trial.Start, trial.Range));
-                bool usable = attempt.Option is not null && attempt.Axis is { } axis && trial.KeepsNormal(axis)
-                    && FrontClearance(state, candidate, axis, frontLimit).Distance >= bestClearance;
-                budget.Record(usable ? attempt.Option?.Total : null);
-                if (usable && attempt.Option is { } option && (baseline is null || option.Total > baseline.Value.Total))
+                    new(trial.Offset, cached.Kind, collectStays, trial.Range));
+                budget.Record(attempt.Option?.Total);
+                if (attempt.Option is { } option && (baseline is null || option.Total > baseline.Value.Total))
                 {
                     winner = trial.Kind;
                     baseline = option;
@@ -365,10 +376,18 @@ internal static class RoomLineMerger
             if (shifted is RoomLineCornerJoin.AxisSpan axis)
             {
                 AxisAttempt attempt = EvaluateAxis(state, candidate, bestParent,
-                    new(axis.PerpOffset, candidate.Cached.Kind + " shift", collectStays, middle.PerpOffset));
+                    new(axis.PerpOffset, candidate.Cached.Kind + " shift", collectStays));
                 if (attempt.Option is { } option)
                 {
-                    best = PickBetterOption(best, option);
+                    if (best is null || option.Total > best.Value.Total + 1e-9)
+                    {
+                        best = option;
+                    }
+
+                    if (option.Total >= MergeAxisBudget.StopScore)
+                    {
+                        break;
+                    }
                 }
                 else if (attempt.Why is { } attemptWhy)
                 {
@@ -383,29 +402,6 @@ internal static class RoomLineMerger
 
         shiftWhy = best is null && collectStays ? combinedWhy : null;
         return best;
-    }
-
-    // first is the midpoint option and second the parent-axis option (wall fallback: best so far vs the new option);
-    // on an exact total tie preferParentOnTie hands the win to the parent axis when it wins CompareTiedOptions.
-    private static JoinOption? PickBetterOption(JoinOption? first, JoinOption? second, bool preferParentOnTie = false)
-    {
-        if (first is not { } left)
-        {
-            return second;
-        }
-
-        if (second is not { } right)
-        {
-            return left;
-        }
-
-        if (Math.Abs(left.Total - right.Total) > 1e-9)
-        {
-            return left.Total > right.Total ? left : right;
-        }
-
-        // The midpoint axis is evaluated first, so on a tie without a clear better parent it keeps the line where it is.
-        return preferParentOnTie && CompareTiedOptions(left, right) > 0 ? right : left;
     }
 
     private static StayReason? CombineRejections(StayReason? first, StayReason? second, StayReason? third, StayReason? fourth)
@@ -435,7 +431,7 @@ internal static class RoomLineMerger
         double pad = DimLineCrowding.ObstaclePadFt(frameAxis.Length) + UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm + DimensionThresholds.MergeFrontFloorMm);
         CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(frameAxis, pad), candidate.Head, candidate.Partner);
         var (chosenAxis, offset, axisMiss) = EvaluatePlanMergeAxis(pair, spec.PerpInFrame, state.Context, state.Neighbours,
-            startOffset: spec.StartOffset, range: spec.Range);
+            spec.Range, spec.Reverse);
         spec = spec with { PerpInFrame = offset };
         if (axisMiss is not null)
         {
@@ -484,7 +480,7 @@ internal static class RoomLineMerger
             spec.Kind,
             candidate.Pair,
             bestParent.Score!.Value.Total,
-            Math.Round(UnitManager.FootToMm(axisOffsetFt), 3));
+            Math.Round(UnitManager.FootToMm(axisOffsetFt), 3), FrameOffset: offset, Range: spec.Range);
         return new(option, chosenAxis, null);
     }
 
@@ -533,7 +529,7 @@ internal static class RoomLineMerger
         return $" axis-mm parents {Mm(pair.Frame.PerpOffset)}/{Mm(pair.ItemPerpOffset)} mid {Mm(pair.MidPerpOffset)} merged {Mm(merged.ProjectInto(pair.Frame).PerpOffset)} via {rung ?? "wall-fallback"}";
     }
 
-    private static string DescribeSideChoice(DimLine left, DimLine right, DimLine merged, List<DimLine> lines, DimLineContext context)
+    private static string DescribeSideChoice(DimLine left, DimLine right, DimLine merged, DimLineContext context)
     {
         string text = $" n[{FormatNormal(left)} {FormatNormal(right)} -> {FormatNormal(merged)}]";
         if (!DimLineJournal.IsDebugEnabled(DimStep.CrossMerge))
@@ -541,13 +537,13 @@ internal static class RoomLineMerger
             return text;
         }
 
-        MergeFrame pair = MergeFrame.Create(left, right);
-        RoomLineCornerJoin.AxisSpan axis = pair.CreateSpanAtOffset(merged.ProjectInto(pair.Frame).PerpOffset);
-        var others = lines.Where(line => line.TraceId != left.TraceId && line.TraceId != right.TraceId).ToList();
-        DimLine probe = BuildMergedLine(pair, axis);
-        double forward = DimLineCrowding.MeasureTextSide(probe, others, context.GapObstacles);
-        double reverse = DimLineCrowding.MeasureTextSide(DimLineCrowding.ReverseNormal(probe), others, context.GapObstacles);
-        return text + $" side-mean-mm {FormatNormal(axis.ShiftNormal)}={forward.ToString("0")} {FormatNormal(axis.Reversed.ShiftNormal)}={reverse.ToString("0")}";
+        string Gap(RoomLineCornerJoin.AxisSpan span)
+        {
+            int mm = context.MeasureGapMm(span);
+            return mm == int.MaxValue ? "open" : mm.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return text + $" side-gap-mm {FormatNormal(merged)}={Gap(merged.Span)} {FormatNormal(merged.Span.Reversed.ShiftNormal)}={Gap(merged.Span.Reversed)}";
     }
 
     private static string FormatNormal(DimLine line) => FormatNormal(line.ShiftNormal);
@@ -727,7 +723,7 @@ internal static class RoomLineMerger
 
     private readonly record struct AxisAttempt(JoinOption? Option, RoomLineCornerJoin.AxisSpan? Axis, StayReason? Why);
 
-    private readonly record struct AxisSpec(double PerpInFrame, string Kind, bool CollectStays, double? StartOffset = null, WallRange? Range = null);
+    private readonly record struct AxisSpec(double PerpInFrame, string Kind, bool CollectStays, WallRange? Range = null, bool Reverse = false);
 
     private sealed record CachedPair(
         DimPairScore BasePair,
@@ -860,7 +856,9 @@ internal static class RoomLineMerger
         double BestParentScore = 0,
         double BestParentAxisDistance = 0,
         string? Rung = null,
-        Func<string>? Misses = null)
+        Func<string>? Misses = null,
+        double FrameOffset = 0,
+        WallRange? Range = null)
     {
         public DimLineScore Score => Line.Score!.Value;
 
