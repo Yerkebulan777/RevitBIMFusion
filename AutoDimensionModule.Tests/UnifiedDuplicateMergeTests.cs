@@ -157,7 +157,7 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Fact]
-    public void FaceRankOrderCornerAboveWallEndAboveCrossAboveInnerAboveEndAndCombinesWithScore()
+    public void CrossOutscoresWallEndAndEqualPrioritiesUseShiftScore()
     {
         ChainFact f1 = new(1, false, 1, 0, 0,
             [
@@ -190,8 +190,9 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.Equal(FaceKeepRules.FaceRank.Inner, FaceKeepRules.FacePriority(f1, 4));
         Assert.Equal(FaceKeepRules.FaceRank.End, FaceKeepRules.FacePriority(f1, 5));
 
-        // WallEnd (+0.5) beats Cross (0) at equal DimLineScore.
-        Assert.Equal(1, FaceKeepRules.CompareWitnessPriority(f1, 1, f2, 0));
+        Assert.Equal(-1, FaceKeepRules.CompareWitnessPriority(f1, 1, f2, 0));
+        Assert.Equal(f1.Score!.Value.Total - 2, FaceKeepRules.WitnessScore(f1, 1), 8);
+        Assert.Equal(f1.Score.Value.Total - 1.5, FaceKeepRules.WitnessScore(f1, 2), 8);
         // CrossesLine is merged into Inner (-0.5) and ties with non-crossing Inner (-0.5), falling back to ShiftScore.
         Assert.Equal(1, FaceKeepRules.CompareWitnessPriority(f1, 4, f2, 2));
 
@@ -206,6 +207,30 @@ public sealed class UnifiedDuplicateMergeTests
         {
             DimensionThresholds.DimLineScoreTieShare = savedTieShare;
         }
+    }
+
+    [Theory]
+    [InlineData(200, -1)]
+    [InlineData(450, -1)]
+    [InlineData(-725, 0)]
+    [InlineData(1125, 0)]
+    [InlineData(1800, 1)]
+    [InlineData(5000, 1)]
+    public void WitnessDistanceUsesNearestFaceEdge(double axisMm, double expected)
+    {
+        WitnessFact face = new(0, 100, 300, 101, WitnessHost.Along) { Weight = BoundaryWeight.Brickwork };
+        DimLineScore score = new(0, 0, 50);
+        ChainFact chain = new(1, false, 1, 0, axisMm, [face], 3000, Score: score);
+        Assert.Equal(score.Total + expected, FaceKeepRules.WitnessScore(chain, 0), 8);
+    }
+
+    [Fact]
+    public void HeavierElementWinsAtEqualRankDistanceAndLineScore()
+    {
+        WitnessFact face = new(0, -10, 10, 101, WitnessHost.Along) { Weight = BoundaryWeight.Brickwork };
+        ChainFact chain = new(1, false, 1, 0, 0, [face], 3000, Score: new DimLineScore(0, 0, 50));
+        ChainFact heavier = chain with { Witnesses = [face with { Weight = BoundaryWeight.Insulation }] };
+        Assert.Equal(1, FaceKeepRules.CompareWitnessPriority(heavier, 0, chain, 0));
     }
 
     [Fact]

@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Правила этапа 12: сравнимость цепочек, дубли граней и сегментов, комбинированный счёт (DimLineScore + FaceRank),
+// Правила этапа 12: сравнимость цепочек, дубли граней и сегментов, комбинированный счёт,
 // уникальные пролёты и укорочение до коротких сегментов.
 internal static class FaceKeepRules
 {
@@ -418,7 +418,6 @@ internal static class FaceKeepRules
         return true;
     }
 
-    // Комбинированный подсчёт: DimLineScore.Total + FaceRankScore(FaceRank), без сравнения веса элемента.
     // Лучший: >0 — первая грань, <0 — вторая, 0 — равенство.
     internal static int CompareWitnessPriority(ChainFact first, int a, ChainFact second, int b)
     {
@@ -432,13 +431,21 @@ internal static class FaceKeepRules
     }
 
     internal static double WitnessScore(ChainFact chain, int index)
-        => chain.Score!.Value.Total + FaceRankScore(FacePriority(chain, index));
+    {
+        const double minDistanceMm = 150;
+        const double maxDistanceMm = 1500;
+        WitnessFact face = chain.Witnesses[index];
+        double distanceMm = Math.Max(0, Math.Max(face.PerpMinMm - chain.PerpMm, chain.PerpMm - face.PerpMaxMm));
+        double distanceScore = 2 * DimLineScore.NormalizeRange(distanceMm, minDistanceMm, maxDistanceMm) - 1;
+        return chain.Score!.Value.Total + FaceRankScore(FacePriority(chain, index))
+            + distanceScore + DimLineScore.WeightShare(face.ElementWeight);
+    }
 
     private static double FaceRankScore(FaceRank rank) => rank switch
     {
         FaceRank.Corner => 1.0,
-        FaceRank.WallEnd => 0.5,
-        FaceRank.Cross => 0.0,
+        FaceRank.Cross => 0.5,
+        FaceRank.WallEnd => 0.0,
         FaceRank.Inner => -0.5,
         FaceRank.End => -1.0,
         _ => 0.0,
