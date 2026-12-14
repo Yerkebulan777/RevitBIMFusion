@@ -108,7 +108,8 @@ internal static class SharedFaceMerger
 
     private static DimPairScore? AcceptedPairScore(MergeCache cache, DimLine left, DimLine right, PairGeometry geometry, SupportUsage support)
     {
-        DimPairScore pair = RoomMergePair.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support);
+        DimPairScore pair = RoomMergePair.CompletePairScore(geometry.BaseScore, geometry.FacesShare, geometry.Frame, left, right, support,
+            includeDetails: DimLineJournal.IsStageLogEnabled(DimLineStyles.References));
         if (MergeScoreGate.Pair(pair) is not { } rejected)
         {
             return pair;

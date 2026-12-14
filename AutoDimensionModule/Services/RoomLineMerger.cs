@@ -257,37 +257,6 @@ internal static class RoomLineMerger
             otherTried ? DescribeAxisScore(other.Option, otherFront, frontLimit) : "=other")
             + (floorPerp is null ? "" : " floor=" + DescribeAxisScore(floor.Option, floorFront, frontLimit));
 
-        // Why the axes that failed did so; re-evaluated lazily, only for the merge the journal prints.
-        string Misses()
-        {
-            var parts = new List<string>();
-            void Note(string name, AxisAttempt attempt, double perp)
-            {
-                if (attempt.Option is null)
-                {
-                    parts.Add(name + " " + DescribeMiss(EvaluateAxis(state, candidate, bestParent, new(perp, cached.Kind, true)).Why));
-                }
-            }
-
-            Note("mid", mid, pair.MidPerpOffset);
-            if (!sameAsMid)
-            {
-                Note("parent", parent, bestParentPerp);
-            }
-
-            if (otherTried)
-            {
-                Note("other", other, otherPerp);
-            }
-
-            if (floorPerp is double floorOffset)
-            {
-                Note("floor", floor, floorOffset);
-            }
-
-            return string.Join("; ", parts);
-        }
-
         // Compare line scores in one orientation. Clearance breaks ties only.
         bool parentsDiffer = DimLineScore.Compare(left.Score!.Value, right.Score!.Value) != 0;
         JoinOption? baseline = mid.Option;
@@ -345,7 +314,24 @@ internal static class RoomLineMerger
         if (baseline is { } chosen)
         {
             rejectWhy = null;
-            return chosen with { Rung = Rung(winner), Misses = Misses };
+            if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.CrossMerge))
+            {
+                return chosen;
+            }
+
+            // Capture only rejected coordinates, not the four scored axis attempts for every pair.
+            Func<string>? misses = null;
+            if (mid.Option is null || parent.Option is null || (otherTried && other.Option is null)
+                || (floorPerp.HasValue && floor.Option is null))
+            {
+                misses = DescribeRejectedAxes(state, candidate, bestParent,
+                    mid.Option is null ? pair.MidPerpOffset : null,
+                    !sameAsMid && parent.Option is null ? bestParentPerp : null,
+                    otherTried && other.Option is null ? otherPerp : null,
+                    floor.Option is null ? floorPerp : null);
+            }
+
+            return chosen with { Rung = Rung(winner), Misses = misses };
         }
 
         // Under the near-parents rule the floor axis replaces the full-limit wall shift, which would move the line far from both parents.
@@ -363,6 +349,27 @@ internal static class RoomLineMerger
         rejectWhy = collectStays ? CombineRejections(mid.Why, sameAsMid ? null : parent.Why, null, wallFallbackWhy) : null;
         return null;
     }
+
+    private static Func<string> DescribeRejectedAxes(MergePassState state, MergeCandidate candidate, DimLine bestParent,
+        double? mid, double? parent, double? other, double? floor)
+        => () =>
+        {
+            var parts = new List<string>();
+            void Note(string name, double? offset)
+            {
+                if (offset is double perp)
+                {
+                    AxisAttempt attempt = EvaluateAxis(state, candidate, bestParent, new(perp, candidate.Cached.Kind, true));
+                    parts.Add(name + " " + DescribeMiss(attempt.Why));
+                }
+            }
+
+            Note("mid", mid);
+            Note("parent", parent);
+            Note("other", other);
+            Note("floor", floor);
+            return string.Join("; ", parts);
+        };
 
     private static JoinOption? TryEvaluateWallShiftFallback(MergePassState state, MergeCandidate candidate, DimLine bestParent, bool collectStays, out StayReason? shiftWhy)
     {
@@ -439,21 +446,12 @@ internal static class RoomLineMerger
             return new(null, null, why);
         }
 
-        DimLine built = WithPerimeterWallAxes(BuildMergedLine(pair, chosenAxis), state.Context.GapWalls);
-        if (!state.Counts.Exhaustive)
+        DimLineCrowding.PreparedLine? scored = GetOrScoreMergedLine(state, candidate, chosenAxis, spec, out StayReason? reject);
+        if (scored is not { } prepared)
         {
-            DimLineScore upper = state.Context.CalculateMergeScoreUpperBound(built);
-            StayReason? upperReject = MergeScoreGate.Evaluate(upper, candidate.Pair);
-            if (upperReject is not null)
-            {
-                StayReason? upperWhy = spec.CollectStays
-                    ? upperReject.AsUpperBound(DescribePair(left, right))
-                    : null;
-                return new(null, chosenAxis, upperWhy);
-            }
+            return new(null, chosenAxis, reject);
         }
 
-        DimLineCrowding.PreparedLine prepared = GetOrScoreMergedLine(state, cached, built, spec);
         double crowdingPad = prepared.WallDepthFt + Math.Abs(prepared.OwnAxisFt - prepared.Line.PerpOffset) + state.MaxOutlineHeightFt;
         IReadOnlyList<DimLine> crowdingNeighbours = state.Neighbours;
         if (crowdingPad + Math.Abs(offset - frameAxis.PerpOffset) > pad)
@@ -484,31 +482,56 @@ internal static class RoomLineMerger
         return new(option, chosenAxis, null);
     }
 
-    private static DimLineCrowding.PreparedLine GetOrScoreMergedLine(MergePassState state, CachedPair cached, DimLine built, AxisSpec spec)
+    private static DimLineCrowding.PreparedLine? GetOrScoreMergedLine(MergePassState state, MergeCandidate candidate,
+        RoomLineCornerJoin.AxisSpan axis, AxisSpec spec, out StayReason? reject)
     {
-        long perpKey = (long)Math.Round(UnitManager.FootToMm(spec.PerpInFrame) * 1000);
-        int normalSign = built.ShiftNormal.DotProduct(cached.Pair.Frame.ShiftNormal) < 0 ? -1 : 1;
-        var key = (perpKey, normalSign);
-        if (!state.Counts.Exhaustive && cached.PreparedAxes.TryGetValue(key, out DimLineCrowding.PreparedLine cachedAxis))
+        reject = null;
+        CachedPair cached = candidate.Cached;
+        var key = (spec.PerpInFrame, spec.Reverse);
+        // Only geometry and its bound survive a pass. Recheck the current pair score even on a cache hit.
+        (DimLineScore Upper, DimLineCrowding.PreparedLine Prepared) entry = default;
+        bool hit = !state.Counts.Exhaustive && cached.PreparedAxes.TryGetValue(key, out entry);
+        DimLine? built = hit ? null : WithPerimeterWallAxes(BuildMergedLine(cached.Pair, axis), state.Context.GapWalls);
+        if (!state.Counts.Exhaustive)
+        {
+            if (built is not null)
+            {
+                entry.Upper = state.Context.CalculateMergeScoreUpperBound(built);
+            }
+
+            if (MergeScoreGate.Evaluate(entry.Upper, candidate.Pair) is { } upperReject)
+            {
+                if (spec.CollectStays)
+                {
+                    reject = upperReject.AsUpperBound(DescribePair(state.Lines[candidate.Head], state.Lines[candidate.Partner]));
+                }
+
+                return null;
+            }
+        }
+
+        if (built is null)
         {
             if (!spec.CollectStays)
             {
                 state.Counts.Reused++;
             }
-            return cachedAxis;
+
+            return entry.Prepared;
         }
 
         if (!spec.CollectStays)
         {
             state.Counts.Full++;
         }
-        // Measured coefficients do not depend on the line set and survive in the cache; crowding and crossings are re-measured per evaluation.
+
         DimLine scored = state.Context.PrepareAndScoreLine(built);
         DimLineCrowding.PreparedLine prepared = DimLineCrowding.Prepare(scored, state.Context.GapObstacles);
         if (!state.Counts.Exhaustive)
         {
-            cached.PreparedAxes.Add(key, prepared);
+            cached.PreparedAxes.Add(key, (entry.Upper, prepared));
         }
+
         return prepared;
     }
 
@@ -627,7 +650,7 @@ internal static class RoomLineMerger
                     state.Counts.Cheap++;
                 }
 
-                DimPairScore pair = CompletePairScore(cachedPair.BasePair, cachedPair.FacesShare, cachedPair.Pair, left, right, state.Supports);
+                DimPairScore pair = CompletePairScore(cachedPair.BasePair, cachedPair.FacesShare, cachedPair.Pair, left, right, state.Supports, includeDetails: collectStays);
                 DimLineScore maxLineUpper = DimLineScore.MergeUpperBound(1, cachedPair.MaxOwnWall, 1, cachedPair.MassShare);
                 if (!state.Counts.Exhaustive && MergeScoreGate.Evaluate(maxLineUpper, pair) is { } upperReject)
                 {
@@ -733,7 +756,7 @@ internal static class RoomLineMerger
         StayReason? Reject,
         double MassShare,
         double MaxOwnWall,
-        Dictionary<(long PerpKey, int NormalSign), DimLineCrowding.PreparedLine> PreparedAxes);
+        Dictionary<(double Offset, bool Reverse), (DimLineScore Upper, DimLineCrowding.PreparedLine Prepared)> PreparedAxes);
 
     private sealed class MergeCounts(bool exhaustive)
     {

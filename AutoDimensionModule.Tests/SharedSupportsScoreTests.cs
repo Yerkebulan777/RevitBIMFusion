@@ -10,6 +10,37 @@ namespace AutoDimensionModule.Tests;
 public sealed class SharedSupportsScoreTests
 {
     [Theory]
+    [InlineData(0, -1)]
+    [InlineData(0, 1)]
+    [InlineData(10, -1)]
+    [InlineData(10, 0.5)]
+    public void FastScoreMatchesJournalAfterSupportChanges(double start, double facesShare)
+    {
+        DimLine left = Line(1, XYZ.BasisX, 10, 10, 20);
+        DimLine right = Line(2, XYZ.BasisX, 20, 10) with { AlongMin = start, AlongMax = start + 10 };
+        DimLine neighbour = Line(3, XYZ.BasisX, 10);
+        var pair = MergeFrame.Create(left, right);
+        var usage = new SupportUsage();
+        usage.Add(left);
+        usage.Add(right);
+        Check();
+        usage.Add(neighbour);
+        Check();
+        usage.Remove(neighbour);
+        Check();
+
+        void Check()
+        {
+            DimPairScore full = RoomMergePair.CompletePairScore(default, facesShare, pair, left, right, usage);
+            DimPairScore fast = RoomMergePair.CompletePairScore(default, facesShare, pair, left, right, usage, includeDetails: false);
+            Assert.Equal(full.Total, fast.Total);
+            Assert.Equal(full.Common, fast.Common);
+            Assert.NotNull(full.CommonDetails);
+            Assert.Null(fast.CommonDetails);
+        }
+    }
+
+    [Theory]
     [InlineData(0, 2, -1)]
     [InlineData(1, 2, 0)]
     [InlineData(1, 3, 1.0 / 3)]

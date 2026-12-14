@@ -783,15 +783,27 @@ internal static class RoomMergePair
         return (basePair, facesShare);
     }
 
-    internal static DimPairScore CompletePairScore(DimPairScore basePair, double facesShare, MergeFrame pair, DimLine left, DimLine right, SupportUsage supportUsage)
+    internal static DimPairScore CompletePairScore(DimPairScore basePair, double facesShare, MergeFrame pair, DimLine left, DimLine right, SupportUsage supportUsage,
+        bool includeDetails = true)
     {
-        (double supportShare, string supportDetails) = supportUsage.MeasureSharedSupports(left, right);
+        // Common is a maximum. Once one factor is 1, live support counts cannot improve it.
+        if (!includeDetails && facesShare >= 1)
+        {
+            return basePair with { Common = facesShare };
+        }
+
         // Касание торцов — тот же вдоль-осевой признак пары, что и отбор кандидатов на этапе 12 (SharedFaceMerger.EndsMeet): +1 в Common, иначе −1 (нейтрально для максимума).
         bool endsTouch = VectorHelper.IsParallel(left.Direction, right.Direction) && pair.AreEndsMetMm(DimensionThresholds.CommonEndTouchMm);
+        if (!includeDetails && endsTouch)
+        {
+            return basePair with { Common = 1 };
+        }
+
+        (double supportShare, string supportDetails) = supportUsage.MeasureSharedSupports(left, right, includeDetails);
         return basePair with
         {
             Common = DimPairScore.CommonShare(facesShare, supportShare, endsTouch ? 1 : -1),
-            CommonDetails = "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails
+            CommonDetails = !includeDetails ? null : "faces=" + DimLineScore.FormatValue(facesShare) + " bonus=" + DimLineScore.FormatValue(supportShare) + " " + supportDetails
                 + " geo=" + DimLineLogText.FormatMillimeters(pair.EndsGapMm()) + "mm",
         };
     }
