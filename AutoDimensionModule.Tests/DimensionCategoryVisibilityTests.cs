@@ -7,6 +7,37 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionCategoryVisibilityTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ApplySetsBothStatesAndRunCanRestoreThem(bool shown)
+    {
+        var id = new ElementId(1);
+        var view = new View { Hidden = true, ViewTemplateId = new ElementId(2) };
+        var template = new View();
+        view.Document.Elements[view.ViewTemplateId] = template;
+        var saved = new DimensionCategoryVisibility(view, id);
+
+        saved.SetShown(shown);
+
+        Assert.Equal(!shown, view.Hidden);
+        Assert.Equal(!shown, template.Hidden);
+        string state = shown ? "visible" : "hidden";
+        Assert.Equal($"15 Dimensions: {state} (view {state}, template {state}).", new DimensionCategoryVisibility(view, id).Describe());
+        saved.Restore();
+        Assert.True(view.Hidden);
+        Assert.False(template.Hidden);
+    }
+
+    [Fact]
+    public void ApplyFailsWhenHidingIsUnavailable()
+    {
+        var view = new View { CategoryCanBeHidden = false };
+        var saved = new DimensionCategoryVisibility(view, new ElementId(1));
+        Assert.False(saved.CanChange);
+        Assert.Throws<InvalidOperationException>(() => saved.SetShown(false));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

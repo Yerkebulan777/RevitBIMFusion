@@ -46,6 +46,7 @@ public static class PlanDimensionCoordinator
         algorithm.ApplyThresholdValues();
         LogManager.MinimumLevel = algorithm.AnyDebugEnabled ? LogLevel.Debug : LogLevel.Information;
         _logger.LogInformation("{Settings}", algorithm.DescribeSettings());
+        _logger.LogInformation("{Visibility}", new DimensionCategoryVisibility(view, DimStyleToggle.GetDimensionsCategory(doc).Id).Describe());
 
         try
         {
@@ -475,7 +476,7 @@ public static class PlanDimensionCoordinator
         state.CategoryVisibility = new DimensionCategoryVisibility(state.View, DimStyleToggle.GetDimensionsCategory(state.Doc).Id);
         DimensionRunProfile.MeasureDuration("Create dimensions", () => TransactionHelper.CreateTransaction(state.Doc, "Create Dimensions", () =>
         {
-            DimStyleToggle.SetShown(state.View, DimStyleToggle.GetDimensionsCategory(state.Doc), shown: true);
+            state.CategoryVisibility.SetShown(true);
             _ = TextShiftHelper.TryEnableTypeLeader(state.Run.HorizontalType);
             _ = TextShiftHelper.TryEnableTypeLeader(state.Run.VerticalType);
 
@@ -581,7 +582,10 @@ public static class PlanDimensionCoordinator
 
     private static void RestoreVisibility(DimensionRunState state)
     {
-        bool visibilityCommitted = TransactionHelper.CreateTransaction(state.Doc, "DIM visibility", () => state.CategoryVisibility!.Restore());
+        bool visibilityCommitted = TransactionHelper.CreateTransaction(state.Doc, "DIM visibility", () => state.CategoryVisibility!.Restore(), _logger);
+        var actual = new DimensionCategoryVisibility(state.View, DimStyleToggle.GetDimensionsCategory(state.Doc).Id);
+        visibilityCommitted &= actual.Matches(state.CategoryVisibility!);
+        _logger.LogInformation("{Visibility} Restored={Restored}.", actual.Describe(), visibilityCommitted);
         if (!visibilityCommitted)
         {
             state.Fail("Не удалось применить видимость размеров. Изменения вида отменены.");

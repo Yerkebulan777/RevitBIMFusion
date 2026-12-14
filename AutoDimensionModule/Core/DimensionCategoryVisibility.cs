@@ -22,6 +22,37 @@ internal sealed class DimensionCategoryVisibility
     // Hidden in the view or in its template; a view that cannot hide the category never hides it.
     internal bool IsShown => _viewHidden != true && _templateHidden != true;
 
+    internal bool CanChange => _viewHidden.HasValue || _templateHidden.HasValue;
+
+    internal bool Matches(bool shown) => (CanChange || shown)
+        && (_viewHidden is null || _viewHidden == !shown)
+        && (_templateHidden is null || _templateHidden == !shown);
+
+    internal bool Matches(DimensionCategoryVisibility saved) =>
+        _viewHidden == saved._viewHidden && _templateHidden == saved._templateHidden;
+
+    internal string Describe() =>
+        $"15 Dimensions: {(IsShown ? "visible" : "hidden")} (view {State(_viewHidden)}, template {State(_templateHidden)}).";
+
+    private static string State(bool? hidden) => hidden switch
+    {
+        true => "hidden",
+        false => "visible",
+        null => "n/a",
+    };
+
+    internal void SetShown(bool shown)
+    {
+        bool? templateHidden = _templateHidden.HasValue ? !shown : null;
+        bool? viewHidden = _viewHidden.HasValue ? !shown : null;
+        Restore(_template, templateHidden);
+        Restore(_view, viewHidden);
+        if ((!CanChange && !shown) || Read(_template) != templateHidden || Read(_view) != viewHidden)
+        {
+            throw new InvalidOperationException("Could not set dimension category visibility.");
+        }
+    }
+
     internal void Restore()
     {
         Restore(_template, _templateHidden);
