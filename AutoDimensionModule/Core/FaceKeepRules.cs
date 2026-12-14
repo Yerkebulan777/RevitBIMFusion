@@ -418,27 +418,32 @@ internal static class FaceKeepRules
         return true;
     }
 
-    // Лучший: >0 — первая грань, <0 — вторая, 0 — равенство.
-    internal static int CompareWitnessPriority(ChainFact first, int a, ChainFact second, int b)
-    {
-        double diff = WitnessScore(first, a) - WitnessScore(second, b);
-        if (diff != 0 && Math.Abs(diff) >= DimensionThresholds.DimLineScoreTieShare)
-        {
-            return diff > 0 ? 1 : -1;
-        }
+    internal readonly record struct WitnessPriority(FaceRank Rank, double Score);
 
-        return first.ShiftScore.CompareTo(second.ShiftScore);
+    internal readonly record struct WitnessComparison(WitnessPriority First, WitnessPriority Second, int Result, bool UsedShift);
+
+    // Result > 0 — первая грань, < 0 — вторая, 0 — равенство.
+    internal static WitnessComparison CompareWitnessPriority(ChainFact first, int a, ChainFact second, int b)
+    {
+        WitnessPriority left = WitnessScore(first, a);
+        WitnessPriority right = WitnessScore(second, b);
+        double diff = left.Score - right.Score;
+        bool useShift = diff == 0 || Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare;
+        int result = useShift ? first.ShiftScore.CompareTo(second.ShiftScore) : left.Score.CompareTo(right.Score);
+        return new(left, right, result, useShift);
     }
 
-    internal static double WitnessScore(ChainFact chain, int index)
+    internal static WitnessPriority WitnessScore(ChainFact chain, int index)
     {
         const double minDistanceMm = 150;
         const double maxDistanceMm = 1500;
         WitnessFact face = chain.Witnesses[index];
         double distanceMm = Math.Max(0, Math.Max(face.PerpMinMm - chain.PerpMm, chain.PerpMm - face.PerpMaxMm));
         double distanceScore = 2 * DimLineScore.NormalizeRange(distanceMm, minDistanceMm, maxDistanceMm) - 1;
-        return chain.Score!.Value.Total + FaceRankScore(FacePriority(chain, index))
+        FaceRank rank = FacePriority(chain, index);
+        double score = chain.Score!.Value.Total + FaceRankScore(rank)
             + distanceScore + DimLineScore.WeightShare(face.ElementWeight);
+        return new(rank, score);
     }
 
     private static double FaceRankScore(FaceRank rank) => rank switch

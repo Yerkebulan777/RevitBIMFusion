@@ -310,9 +310,11 @@ internal static class UnifiedDuplicateMerge
                         break;
                     }
 
-                    int left = FaceKeepRules.CompareWitnessPriority(line, start, other, span.OtherStart);
-                    int right = FaceKeepRules.CompareWitnessPriority(line, end, other, span.OtherEnd);
-                    string priorities = $"L {CompareFace(start, span.OtherStart, left)} R {CompareFace(end, span.OtherEnd, right)}";
+                    var leftFace = FaceKeepRules.CompareWitnessPriority(line, start, other, span.OtherStart);
+                    var rightFace = FaceKeepRules.CompareWitnessPriority(line, end, other, span.OtherEnd);
+                    int left = leftFace.Result;
+                    int right = rightFace.Result;
+                    string priorities = $"L {CompareFace(leftFace)} R {CompareFace(rightFace)}";
                     if (left == 0 && right == 0)
                     {
                         _tiesKept++;
@@ -341,17 +343,15 @@ internal static class UnifiedDuplicateMerge
 
                     LogOnce($"{comparison} " + (removable ? "trim candidate" : "kept: protected connector"));
 
-                    string CompareFace(int a, int b, int result)
+                    string CompareFace(FaceKeepRules.WitnessComparison pairResult)
                     {
+                        var (first, second, result, usedShift) = pairResult;
                         string sign = result > 0 ? ">" : result < 0 ? "<" : "=";
-                        double first = FaceKeepRules.WitnessScore(line, a);
-                        double second = FaceKeepRules.WitnessScore(other, b);
-                        double diff = first - second;
-                        string shift = diff == 0 || Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare
+                        string shift = usedShift
                             ? FormattableString.Invariant($" shift {line.ShiftScore:0.##}{sign}{other.ShiftScore:0.##}")
                             : "";
-                        string separator = shift.Length == 0 ? sign : "/";
-                        return FormattableString.Invariant($"{FaceKeepRules.FacePriority(line, a)}({first:0.##}){separator}{FaceKeepRules.FacePriority(other, b)}({second:0.##}){shift}");
+                        string separator = usedShift ? "/" : sign;
+                        return FormattableString.Invariant($"{first.Rank}({first.Score:0.##}){separator}{second.Rank}({second.Score:0.##}){shift}");
                     }
                 }
 
