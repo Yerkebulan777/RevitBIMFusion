@@ -59,7 +59,7 @@ public sealed class CombinedMergeTests
         var pair = new DimPairScore(1, 1) { Collinearity = 1 };
         DimensionThresholds.MergeLineMinScore = 3;
         DimensionThresholds.MergePairMinScore = 3;
-        Assert.StartsWith("line-score 2.5<3", MergeScoreGate.Evaluate(line, pair)?.Text);
+        Assert.Null(MergeScoreGate.Evaluate(line, pair));
         DimensionThresholds.MergeLineMinScore = 2;
         Assert.Null(MergeScoreGate.Evaluate(line, pair)?.Text);
         DimensionThresholds.MergePairMinScore = 4;

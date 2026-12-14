@@ -323,9 +323,8 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(300, Math.Abs(Position(Assert.Single(result.Rooms))));
     }
 
-    // The opposing line ahead leaves the front-floor candidate with Gap = -1 and total below MergeLineMinScore = 1.
     [Fact]
-    public void OpposingLineAheadCanRejectTheFrontFloorCandidateByGap()
+    public void PairScoreCanOffsetOpposingLineGapAtFrontFloor()
     {
         using var scope = new PairMinScoreScope(lineMin: 1);
         var behind = new PlanWallAxes.Axis(new XYZ(0, Mm(-700), 0), XYZ.BasisX, Mm(5000), HalfWidth: 0, HostId: 12);
@@ -338,7 +337,10 @@ public sealed class SharedFaceMergerTests
 
         RunLines result = MergeLines(context, [first, second, ahead]);
 
-        Assert.Equal([1, 2, 3], result.Rooms.Select(static line => line.TraceId));
+        Assert.Contains(ahead, result.Rooms);
+        DimLine merged = Assert.Single(result.Rooms, line => line.TraceId != ahead.TraceId);
+        Assert.Equal(-1, merged.Score!.Value.Gap);
+        Assert.True(merged.Score.Value.Total < 1);
     }
 
     // The moved axis (y = -50) stands 280 mm from a wall at y = -330 that the 250 mm near-wall limit allows: the 300 mm test refuses it, as on stage 11.

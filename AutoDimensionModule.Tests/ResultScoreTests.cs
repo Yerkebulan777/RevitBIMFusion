@@ -33,7 +33,22 @@ public sealed class ResultScoreTests
     }
 
     [Theory]
-    [InlineData(2.49, 7, "line-score")]
+    [InlineData(-1.98, 1, false)]
+    [InlineData(-2, 1, true)]
+    [InlineData(-1, 1, false)]
+    [InlineData(5, -0.01, true)]
+    public void RoundedMeanMustReachZeroAfterPairPasses(double lineTotal, double pairTotal, bool rejected)
+    {
+        using var minimums = new PairMinScoreScope(lineMin: 0, pairMin: 0);
+        var line = new DimLineScore(lineTotal, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0);
+        var pair = new DimPairScore(pairTotal, 0);
+        Assert.Equal(rejected, MergeScoreGate.Evaluate(line, pair) is not null);
+    }
+
+    [Theory]
+    [InlineData(2.49, 7, null)]
+    [InlineData(1.5, 3.5, null)]
+    [InlineData(1.49, 3.5, "line-score")]
     [InlineData(5, 3.49, "pair-score")]
     [InlineData(2.5, 3.5, null)]
     public void EachScorePassesItsOwnMinimum(double lineTotal, double pairTotal, string? rejection)

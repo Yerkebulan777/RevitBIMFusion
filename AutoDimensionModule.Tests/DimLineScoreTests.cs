@@ -260,7 +260,7 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(2.49, 0, 7, "line-score 2.49<2.5 (g=2.49 o=0 a=0 sd=0 md=0 cl=0 p=0 m=0 cr=0) pair=7")]
+    [InlineData(1, 0, 3.5, "line-score 2<2.5 line=1 (g=1 o=0 a=0 sd=0 md=0 cl=0 p=0 m=0 cr=0) pair=3.5")]
     [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Collinearity=3.49 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
     [InlineData(2.5, 1.5, 7, null)]
     [InlineData(2.5, 1.5, 5, null)]

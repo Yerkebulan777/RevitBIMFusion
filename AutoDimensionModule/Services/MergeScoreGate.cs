@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 internal static class MergeScoreGate
 {
-    /// <summary>Pair branch first, then line: a pair below its minimum wins over a line below its own.</summary>
+    /// <summary>Check the pair first, then the rounded mean of both scores.</summary>
     internal static StayReason? Evaluate(DimLineScore line, DimPairScore pair)
         => Pair(pair) ?? Line(line, pair);
 
@@ -26,9 +26,10 @@ internal static class MergeScoreGate
     internal static StayReason? Line(DimLineScore line, DimPairScore pair)
     {
         double lineMin = DimensionThresholds.MergeLineMinScore;
-        return line.Total < lineMin
-            ? StayReason.LineScore(DimLineScore.FormatValue(line.Total), DimLineScore.FormatValue(lineMin),
-                " (" + line.FormatCompactFactors() + ") pair=" + DimLineScore.FormatValue(pair.Total))
+        double finalScore = Math.Round((line.Total + pair.Total) / 2, MidpointRounding.AwayFromZero);
+        return finalScore < lineMin
+            ? StayReason.LineScore(DimLineScore.FormatValue(finalScore), DimLineScore.FormatValue(lineMin),
+                " line=" + DimLineScore.FormatValue(line.Total) + " (" + line.FormatCompactFactors() + ") pair=" + DimLineScore.FormatValue(pair.Total))
             : null;
     }
 }
