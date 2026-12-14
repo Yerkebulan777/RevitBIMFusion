@@ -13,12 +13,12 @@ namespace AutoDimensionModule.Tests;
 public sealed class UnifiedDuplicateMergeTests
 {
     [Theory]
-    [InlineData(-0.51, false)]
-    [InlineData(-0.50, false)]
+    [InlineData(-0.51, true)]
+    [InlineData(-0.50, true)]
     [InlineData(-0.49, true)]
     [InlineData(0, true)]
-    [InlineData(0.1, true)]
-    public void NestedChainAcrossTwoWallsKeepsOpeningAndBothWallThicknessesOnLongerLine(double total, bool preferLonger)
+    [InlineData(0.1, false)]
+    public void NestedChainAcrossTwoWallsKeepsOpeningAndBothWallThicknessesOnLongerLine(double total, bool reverseInput)
     {
         using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
@@ -33,18 +33,11 @@ public sealed class UnifiedDuplicateMergeTests
             ["L", "A", "E", "C", "D", "B", "F", "R"], [2, 1, 3, 2, 2, 1, 3, 2], BoundaryWeight.Brickwork) with
         {
             CrossingFaceReferences = ["A", "B", "E", "F"],
-            // The stored score is on the opposite side of the threshold. After removal,
-            // the wall gap (-1) and free space (+1) cancel, leaving only Mass.
-            Score = new DimLineScore(preferLonger ? -1 : 1, 0, DimLineScore.BestStepMm) { MeanDensity = -1, Mass = total },
+            Score = new DimLineScore(-1, 0, DimLineScore.BestStepMm) { MeanDensity = -1, Mass = total },
         };
 
-        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([longer, shorter], []), _ => false);
-
-        if (!preferLonger)
-        {
-            Assert.Contains(result.Rooms, line => line.ReferenceKeys.SequenceEqual(shorter.ReferenceKeys));
-            return;
-        }
+        List<DimLine> input = reverseInput ? [shorter, longer] : [longer, shorter];
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines(input, []), _ => false);
 
         DimLine retained = Assert.Single(result.Rooms);
         Assert.Equal(longer.ReferenceKeys, retained.ReferenceKeys);
@@ -85,7 +78,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void DuplicateThicknessKeepsBothFacesOnlyWhenChainCrossesWall(bool crosses)
+    public void NestedThicknessKeepsLongerChainWithOrWithoutCrossing(bool crosses)
     {
         using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
@@ -102,8 +95,8 @@ public sealed class UnifiedDuplicateMergeTests
 
         RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, line], []), _ => false);
 
-        DimLine retained = Assert.Single(result.Rooms, item => item.TraceId == line.TraceId);
-        string[] expected = crosses ? ["L", "X", "Y", "R"] : ["L", "R"];
+        DimLine retained = Assert.Single(result.Rooms);
+        string[] expected = ["L", "X", "Y", "R"];
         Assert.Equal(expected, retained.ReferenceKeys);
     }
 
@@ -443,7 +436,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Theory]
     [InlineData(false, false, false)] // Clean cover with >= 500 mm segments on one side cancels connector protection -> C2 removed
     [InlineData(true, false, true)]   // Covering chain has a < 500 mm segment -> connector remains unique and kept
-    [InlineData(false, true, true)]   // Covering chain has witnesses on both sides of its line -> connector remains unique and kept
+    [InlineData(false, true, false)]  // After trimming, the remaining connector is fully nested.
     public void UniqueConnectorProtectionRespectsCoveringSegmentSizeAndBothSides(bool hasShortCoverSegment, bool bothSides, bool connectorKept)
     {
         using var disableMerge = new PairMinScoreScope(pairMin: 100);
@@ -491,7 +484,7 @@ public sealed class UnifiedDuplicateMergeTests
         DimensionRunContext context = CreateContext([]);
         // Loser has [0, 250, 2000]. 250..2000 matches winner's 250..2000, so 2000 is removed first (End),
         // leaving [0, 250] (only a 250 mm <= 300 mm segment) -> entire loser line is dropped immediately without rollback.
-        DimLine winner = Chain(context, 11, 0, [250, 2000], ["B1", "C1"], [102, 103], BoundaryWeight.Brickwork) with
+        DimLine winner = Chain(context, 11, 0, [250, 2000, 3000], ["B1", "C1", "D1"], [102, 103, 104], BoundaryWeight.Brickwork) with
         {
             CornerFaceReferences = ["B1", "C1"],
             Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
@@ -711,9 +704,9 @@ public sealed class UnifiedDuplicateMergeTests
         using var scores = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
         double[] positions = reverse ? [0, 600, 1200, 1325, 3380] : [0, 2055, 2180, 2780, 3380];
-        double[] span = reverse ? positions[^2..] : positions[..2];
-        var winner = Chain(context, 11, 0, span, reverse ? ["B", "A"] : ["A", "B"],
-            reverse ? [102, 101] : [101, 102], BoundaryWeight.Brickwork) with
+        double[] span = reverse ? [1325, 3380, 4380] : [-1000, 0, 2055];
+        var winner = Chain(context, 11, 0, span, reverse ? ["B", "A", "X"] : ["X", "A", "B"],
+            reverse ? [102, 101, 106] : [106, 101, 102], BoundaryWeight.Brickwork) with
         {
             CornerFaceReferences = ["A", "B"],
             Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
@@ -737,7 +730,7 @@ public sealed class UnifiedDuplicateMergeTests
     {
         using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
-        var winner = Chain(context, 11, 0, [600, 2655], ["A", "B"], [102, 103], BoundaryWeight.Brickwork) with
+        var winner = Chain(context, 11, 0, [600, 2655, 4255], ["A", "B", "X"], [102, 103, 105], BoundaryWeight.Brickwork) with
         {
             Score = new DimLineScore(1, 1, 500),
         };

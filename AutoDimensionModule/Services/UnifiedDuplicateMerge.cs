@@ -91,6 +91,12 @@ internal static class UnifiedDuplicateMerge
             int? trimming = null;
             while (true)
             {
+                if (DropNestedChain())
+                {
+                    trimming = null;
+                    continue;
+                }
+
                 if (TryMergeNearestDuplicatePair())
                 {
                     _mergedCount++;
@@ -263,38 +269,42 @@ internal static class UnifiedDuplicateMerge
             }
         }
 
-        // Mutual face matches are unique. Count only adjacent pairs on both chains:
-        // a group of small segments matching one span cannot replace its internal references.
-        private static bool FullyCoveredAtCrossing(
-            ChainFact line, int[] order, ChainFact other, int[] otherOrder, IReadOnlyList<FaceKeepRules.SegmentMatch> matches)
+        private bool DropNestedChain()
         {
-            int required = Math.Min(order.Length, otherOrder.Length) - 1;
-            if (order.Length == otherOrder.Length || matches.Count < required)
+            for (int i = 0; i < _working.Count; i++)
             {
-                return false;
-            }
-
-            bool lineIsLonger = order.Length > otherOrder.Length;
-            ChainFact longer = lineIsLonger ? line : other;
-            int[] longerOrder = lineIsLonger ? order : otherOrder;
-            bool crosses = false;
-            foreach (var span in matches)
-            {
-                if (span.End != span.Start + 1 || Math.Abs(span.OtherEnd - span.OtherStart) != 1)
+                var (left, first) = GetFactAndOrder(_working[i]);
+                if (left is null || first.Length < 2)
                 {
                     continue;
                 }
 
-                required--;
-                crosses |= lineIsLonger
-                    ? IsInteriorCrossing(span.Start) || IsInteriorCrossing(span.End)
-                    : IsInteriorCrossing(span.OtherStart) || IsInteriorCrossing(span.OtherEnd);
+                for (int j = i + 1; j < _working.Count; j++)
+                {
+                    var (right, second) = GetFactAndOrder(_working[j]);
+                    if (right is null || second.Length < 2 || first.Length == second.Length)
+                    {
+                        continue;
+                    }
+
+                    // Mutual matches are unique. A grouped span cannot replace internal references.
+                    var matches = DuplicateSegments(_working[i], _working[j]);
+                    int required = Math.Min(first.Length, second.Length) - 1;
+                    if (matches.Count < required || matches.Count(static span =>
+                        span.End == span.Start + 1 && Math.Abs(span.OtherEnd - span.OtherStart) == 1) != required)
+                    {
+                        continue;
+                    }
+
+                    var (index, shorter, order, longer) = first.Length < second.Length
+                        ? (i, left, first, right) : (j, right, second, left);
+                    LogOnce($"#{shorter.TraceId} dropped: fully covered by #{longer.TraceId}");
+                    ApplySegmentRemoval(index, shorter, [.. order], longer);
+                    return true;
+                }
             }
 
-            return required == 0 && crosses;
-
-            bool IsInteriorCrossing(int pos) => pos > 0 && pos < longerOrder.Length - 1
-                && longer.Witnesses[longerOrder[pos]] is { CrossesLine: true, Host: WitnessHost.Crossing };
+            return false;
         }
 
         private Removal RemoveNextDuplicate(int lineIndex, ChainFact?[] facts, int[][] orders)
@@ -316,20 +326,6 @@ internal static class UnifiedDuplicateMerge
                 if (matches.Count == 0)
                 {
                     continue;
-                }
-
-                // Decide before either side can trim the other, regardless of score order.
-                if (FullyCoveredAtCrossing(line, order, other, orders[j], matches))
-                {
-                    var (index, winner, shorter, longer) = order.Length < orders[j].Length
-                        ? (lineIndex, j, line, other) : (j, lineIndex, other, line);
-                    DimLine[] remaining = [.. _working.Where((_, i) => i != index)];
-                    double total = _mergeCache.CurrentTotal(_working[winner], remaining);
-                    if (Math.Round(total, MidpointRounding.AwayFromZero) >= 0)
-                    {
-                        LogOnce($"#{shorter.TraceId} dropped: fully covered by crossing chain #{longer.TraceId}, score {DimLineScore.FormatValue(total)}");
-                        return ApplySegmentRemoval(index, shorter, [.. orders[index]], longer);
-                    }
                 }
 
                 var removed = new HashSet<int>();
