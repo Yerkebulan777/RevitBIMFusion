@@ -12,6 +12,22 @@ public sealed class RoomMergePairTests
 {
     private const long Room = 10;
 
+    [Theory]
+    [InlineData(1465, 29440, 110, 11070, 972, 1668)]
+    [InlineData(0, 18000, 0, 8000, 1200, 1300)]
+    [InlineData(0, 24000, 16000, 24000, 0, 0)]
+    [InlineData(0, 24000, 26000, 34000, 0, 10000)]
+    [InlineData(0, 9000, 0, 8000, 1200, 1300)]
+    public void PairCenterUsesNearestPartInEitherOrder(int start, int end, int from, int to, int offset, int distance)
+    {
+        DimLine first = Segment(1, start, end);
+        DimLine second = Segment(2, from, to, offset);
+        double expected = DimPairScore.CenterShare(distance);
+        Assert.Equal(expected, MergePairFactors.Of(first, second).Center);
+        Assert.Equal(expected, MergePairFactors.Of(second, first).Center);
+    }
+
+
     [Fact]
     public void WallBetweenDoesNotRejectAxis()
     {
