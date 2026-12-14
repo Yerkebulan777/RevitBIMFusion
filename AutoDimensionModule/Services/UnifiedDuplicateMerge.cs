@@ -62,7 +62,6 @@ internal static class UnifiedDuplicateMerge
         private readonly HashSet<((long, long), (long, long))> _excused = [];
         private readonly HashSet<string> _loggedRows = new(StringComparer.Ordinal);
         private readonly List<(int Chain, int Other, string Reason)> _issues = [];
-        private readonly HashSet<DimLine> _attempted = [];
         private int _mergedCount;
         private int _removedFaces;
         private int _tiesKept;
@@ -91,26 +90,44 @@ internal static class UnifiedDuplicateMerge
         internal void MergeAndRemoveDuplicates()
         {
             int? trimming = null;
-            while ((trimming ?? SelectNextLineIndex()) is int lineIndex)
+            while (true)
             {
-                if ((_attempted.Count == 0 && TryMergeNearestDuplicatePair())
-                    || (trimming is null && SharedFaceMerger.TryMergeLine(_mergeCache, _working, lineIndex, DimLineStyles.References)))
+                if (TryMergeNearestDuplicatePair())
                 {
                     _mergedCount++;
-                    _attempted.Clear();
                     trimming = null;
                     continue;
                 }
 
-                Removal removal = RemoveNextDuplicate(lineIndex);
-                trimming = removal == Removal.Trimmed ? lineIndex : null;
-                if (removal == Removal.None)
+                // Finish the cut first. Any change invalidates the order and witness arrays.
+                var (facts, orders) = ReadWitnessPairFacts();
+                var candidates = Enumerable.Range(0, _working.Count)
+                    .Where(i => _working[i].Score.HasValue || i == trimming)
+                    .OrderByDescending(i => i == trimming)
+                    .ThenBy(i => _working[i].Score?.Total);
+                bool changed = false;
+                foreach (int i in candidates)
                 {
-                    _attempted.Add(_working[lineIndex]);
+                    if (i != trimming && SharedFaceMerger.TryMergeLine(_mergeCache, _working, i, DimLineStyles.References))
+                    {
+                        _mergedCount++;
+                        trimming = null;
+                        changed = true;
+                        break;
+                    }
+
+                    Removal removal = RemoveNextDuplicate(i, facts, orders);
+                    if (removal != Removal.None)
+                    {
+                        trimming = removal == Removal.Trimmed ? i : null;
+                        changed = true;
+                        break;
+                    }
                 }
-                else
+
+                if (!changed)
                 {
-                    _attempted.Clear();
+                    return;
                 }
             }
         }
@@ -256,31 +273,8 @@ internal static class UnifiedDuplicateMerge
             }
         }
 
-        private int? SelectNextLineIndex()
+        private Removal RemoveNextDuplicate(int lineIndex, ChainFact?[] facts, int[][] orders)
         {
-            int bestIndex = -1;
-            double bestScore = double.PositiveInfinity;
-            for (int i = 0; i < _working.Count; i++)
-            {
-                DimLine candidate = _working[i];
-                if (_attempted.Contains(candidate) || candidate.Score is not DimLineScore score)
-                {
-                    continue;
-                }
-
-                if (bestIndex < 0 || score.Total < bestScore)
-                {
-                    bestIndex = i;
-                    bestScore = score.Total;
-                }
-            }
-
-            return bestIndex >= 0 ? bestIndex : null;
-        }
-
-        private Removal RemoveNextDuplicate(int lineIndex)
-        {
-            (ChainFact?[] facts, int[][] orders) = ReadWitnessPairFacts();
             if (facts[lineIndex] is not ChainFact line)
             {
                 return Removal.None;
@@ -294,9 +288,15 @@ internal static class UnifiedDuplicateMerge
                     continue;
                 }
 
+                var matches = FaceKeepRules.CollectDuplicateSegmentMatches(line, order, other, orders[j]);
+                if (matches.Count == 0)
+                {
+                    continue;
+                }
+
                 var removed = new HashSet<int>();
                 string pair = $"#{line.TraceId} vs #{other.TraceId}";
-                foreach (var span in FaceKeepRules.CollectDuplicateSegmentMatches(line, order, other, orders[j]))
+                foreach (var span in matches)
                 {
                     int start = order[span.Start];
                     int end = order[span.End];
