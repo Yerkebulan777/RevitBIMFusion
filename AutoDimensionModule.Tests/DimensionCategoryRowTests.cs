@@ -25,8 +25,44 @@ public sealed class DimensionCategoryRowTests
     {
         var row = new DimensionCategoryRow(string.Empty, viewShown);
 
+        Assert.Equal(viewShown, row.Shown);
+        Assert.False(row.CanShow);
+        Assert.False(row.DebugEnabled);
+
+        row.DebugEnabled = true;
+
         Assert.True(row.CanShow);
         Assert.Equal(viewShown, row.Shown);
+    }
+
+    [Fact]
+    public void DebugKeepsTheChosenVisibilityState()
+    {
+        var row = new DimensionCategoryRow(string.Empty, true) { DebugEnabled = true, Shown = false };
+
+        row.DebugEnabled = false;
+        row.DebugEnabled = true;
+
+        Assert.False(row.Shown);
+        Assert.Contains("отладку", new DimensionCategoryRow(string.Empty, true).ShownTip);
+        Assert.Contains("Показывать категорию", new DimensionCategoryRow(string.Empty, false) { DebugEnabled = true }.ShownTip);
+    }
+
+    [Fact]
+    public void ExecutionReflectsTheGroupButCannotBeToggled()
+    {
+        var row = new DimensionCategoryRow(string.Empty, true);
+
+        Assert.False(row.ExecutionEnabled);
+        Assert.False(row.HasModified);
+
+        row.ExecutionEnabled = true;
+
+        Assert.True(row.ExecutionEnabled);
+        Assert.False(row.HasModified);
+
+        row.DebugEnabled = true;
+        Assert.True(row.HasModified);
     }
 
     [Fact]
@@ -38,31 +74,32 @@ public sealed class DimensionCategoryRowTests
 
         row.Shown = false;
 
-        Assert.Equal([nameof(DimensionCategoryRow.Shown)], changes);
+        Assert.Equal([nameof(DimensionCategoryRow.Shown), nameof(DimensionCategoryRow.HasModified)], changes);
         Assert.False(row.Shown);
     }
 
     [Fact]
     public void ResetReturnsTheCheckboxToTheStateOfTheActiveView()
     {
-        var shown = new DimensionCategoryRow(string.Empty, true) { Shown = false };
-        var hidden = new DimensionCategoryRow(string.Empty, false) { Shown = true };
+        var shown = new DimensionCategoryRow(string.Empty, true) { DebugEnabled = true, Shown = false };
+        var hidden = new DimensionCategoryRow(string.Empty, false) { DebugEnabled = true, Shown = true };
 
         shown.Reset();
         hidden.Reset();
 
         Assert.True(shown.Shown);
+        Assert.False(shown.DebugEnabled);
         Assert.False(hidden.Shown);
+        Assert.False(hidden.DebugEnabled);
     }
 
     [Fact]
     public void WithoutActiveViewTheCheckboxIsDisabledAndStaysUnchecked()
     {
-        var row = new DimensionCategoryRow(string.Empty, null) { Shown = true };
+        var row = new DimensionCategoryRow(string.Empty, null) { DebugEnabled = true, Shown = true };
 
         Assert.False(row.CanShow);
         Assert.False(row.Shown);
         Assert.Equal("Недоступно: нет активного вида", row.ShownTip);
-        Assert.Contains("Показывать категорию", new DimensionCategoryRow(string.Empty, false).ShownTip);
     }
 }

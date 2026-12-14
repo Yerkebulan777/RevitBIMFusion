@@ -34,21 +34,4 @@ public sealed class ElementInfoTextTests
     {
         Assert.Equal("", ElementInfoText.Format([]));
     }
-
-    [Fact]
-    public void SummaryCountsElementsByClassName()
-    {
-        ElementInfoRecord[] records =
-        [
-            new("Wall", 2),
-            new("DetailLine", 9),
-            new("Wall", 3),
-            new("DetailLine", 4),
-        ];
-
-        string text = ElementInfoText.Summary(records);
-        string nl = Environment.NewLine;
-
-        Assert.Equal($"Выбрано: 4{nl}DetailLine: 2{nl}Wall: 2", text);
-    }
 }

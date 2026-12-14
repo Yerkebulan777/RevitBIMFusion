@@ -23,7 +23,7 @@ public partial class DimensionSettingsWindow : Window
     private readonly DimensionCategoryRow _dimensionsCategory;
     private DimensionAlgorithmSettings _settings;
 
-    // Category checkbox state for the command; null when the window opened without an active view.
+    // Category checkbox state for the command; null without an active view or with debug off (category untouched).
     public bool? DimensionsVisible => _dimensionsCategory.CanShow ? _dimensionsCategory.Shown : null;
 
     public DimensionSettingsWindow(Document? document, View? view)
@@ -100,6 +100,8 @@ public partial class DimensionSettingsWindow : Window
         {
             step.ExecutionEnabled = settings.IsGroupEnabled(step.Step) && settings.IsExecutionOptionEnabled(step.Step);
         }
+
+        _dimensionsCategory.ExecutionEnabled = settings.DimensionsEnabled;
     }
 
     private void GroupVisibility_Click(object sender, RoutedEventArgs e)
@@ -110,6 +112,11 @@ public partial class DimensionSettingsWindow : Window
         foreach (StepRow step in StepRows.Where(step => step.Section == section))
         {
             step.ExecutionEnabled = box.IsChecked == true && _settings.IsExecutionOptionEnabled(step.Step);
+        }
+
+        if (section == DimensionsSection)
+        {
+            _dimensionsCategory.ExecutionEnabled = box.IsChecked == true;
         }
     }
 
@@ -122,7 +129,7 @@ public partial class DimensionSettingsWindow : Window
 
     private void ShowSelectedStep()
     {
-        if (SelectedStep is not StepRow step)
+        if (SelectedStep is not StageRow step)
         {
             return;
         }

@@ -431,7 +431,7 @@ internal static class FaceKeepRules
         return first.ShiftScore.CompareTo(second.ShiftScore);
     }
 
-    private static double WitnessScore(ChainFact chain, int index)
+    internal static double WitnessScore(ChainFact chain, int index)
         => chain.Score!.Value.Total + FaceRankScore(FacePriority(chain, index));
 
     private static double FaceRankScore(FaceRank rank) => rank switch

@@ -57,7 +57,6 @@ public sealed class ElementInfoHandler : IApplicationCommandHandler
         }
 
         message = "";
-        TaskDialog.Show("Идентификаторы элементов", ElementInfoText.Summary(records));
         return Result.Succeeded;
     }
 }

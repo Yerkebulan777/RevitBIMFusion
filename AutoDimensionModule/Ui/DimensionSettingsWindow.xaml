@@ -58,24 +58,34 @@
         </Border>
       </DataTemplate>
 
-      <!-- Категория «Размеры»: только видимость, в колонке видимости этапов -->
+      <!-- Категория «Размеры»: та же сетка, что у этапов -->
       <DataTemplate DataType="{x:Type ui:DimensionCategoryRow}">
         <Border BorderBrush="#EDEDED" BorderThickness="0,0,0,1" Padding="10,5">
           <Grid>
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="56"/>
+              <ColumnDefinition Width="28"/>
+              <ColumnDefinition Width="28"/>
               <ColumnDefinition Width="28"/>
               <ColumnDefinition Width="28"/>
               <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="12"/>
             </Grid.ColumnDefinitions>
-            <CheckBox Grid.Column="1" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
+            <CheckBox IsChecked="{Binding ExecutionEnabled, UpdateSourceTrigger=PropertyChanged}"
+                      IsEnabled="False" ToolTipService.ShowOnDisabled="True"
+                      VerticalAlignment="Center" ToolTip="Выполнение управляется группой этапов"/>
+            <CheckBox Grid.Column="1" IsChecked="{Binding DebugEnabled, UpdateSourceTrigger=PropertyChanged}"
+                      VerticalAlignment="Center" ToolTip="Режим отладки строки: включает флажок видимости категории «Размеры». Диагностических линий нет, в XML не сохраняется"/>
+            <CheckBox Grid.Column="2" IsChecked="{Binding Shown, UpdateSourceTrigger=PropertyChanged}"
                       IsEnabled="{Binding CanShow}" ToolTipService.ShowOnDisabled="True"
                       VerticalAlignment="Center" ToolTip="{Binding ShownTip}"/>
-            <TextBox Grid.Column="2" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
+            <TextBox Grid.Column="3" Text="{Binding Order, Mode=OneWay}" IsEnabled="False"
                      IsTabStop="False" Focusable="False" BorderThickness="0" Background="Transparent"
-                     Padding="0" VerticalContentAlignment="Center"/>
-            <TextBlock Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center"
+                     Padding="0" VerticalContentAlignment="Center" ToolTip="Номер строки"/>
+            <TextBlock Grid.Column="4" Text="{Binding Name}" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis"/>
+            <Ellipse Grid.Column="5" Width="6" Height="6" Fill="{StaticResource AccentBrush}"
+                     VerticalAlignment="Center" ToolTip="Есть изменённые параметры"
+                     Visibility="{Binding HasModified, Converter={StaticResource Visible}}"/>
           </Grid>
         </Border>
       </DataTemplate>

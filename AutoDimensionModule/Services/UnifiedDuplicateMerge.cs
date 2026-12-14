@@ -311,34 +311,63 @@ internal static class UnifiedDuplicateMerge
                 }
 
                 var removed = new HashSet<int>();
+                string pair = $"#{line.TraceId} vs #{other.TraceId}";
                 foreach (var span in FaceKeepRules.CollectDuplicateSegmentMatches(line, order, other, orders[j]))
                 {
+                    int start = order[span.Start];
+                    int end = order[span.End];
+                    double from = line.Witnesses[start].AlongMm;
+                    double to = line.Witnesses[end].AlongMm;
+                    string segment = $"dup {Math.Abs(to - from):0} mm @{from:0}..{to:0}";
                     if (line.Score is null || other.Score is null)
                     {
+                        LogOnce($"{segment} {pair} kept: no score");
                         _issues.Add((line.TraceId, other.TraceId, "line score unavailable"));
                         break;
                     }
 
-                    int left = FaceKeepRules.CompareWitnessPriority(line, order[span.Start], other, span.OtherStart);
-                    int right = FaceKeepRules.CompareWitnessPriority(line, order[span.End], other, span.OtherEnd);
+                    int left = FaceKeepRules.CompareWitnessPriority(line, start, other, span.OtherStart);
+                    int right = FaceKeepRules.CompareWitnessPriority(line, end, other, span.OtherEnd);
+                    string priorities = $"L {CompareFace(start, span.OtherStart, left)} R {CompareFace(end, span.OtherEnd, right)}";
                     if (left == 0 && right == 0)
                     {
                         _tiesKept++;
-                        LogOnce($"segment kept on #{line.TraceId}: tie with #{other.TraceId}");
-                    }
-
-                    if (left > 0 || right > 0 || (left == 0 && right == 0))
-                    {
+                        LogOnce($"{segment} kept on #{line.TraceId}: tie with #{other.TraceId} {priorities}");
                         continue;
                     }
 
+                    string comparison = $"{segment} {pair} {priorities}";
+                    if (left > 0 || right > 0)
+                    {
+                        string wins = left > 0 && right > 0 ? "both" : left > 0 ? "L" : "R";
+                        LogOnce($"{comparison} kept: {wins} higher");
+                        continue;
+                    }
+
+                    bool removable = false;
                     for (int pos = span.Start; pos <= span.End; pos++)
                     {
                         int witness = order[pos];
                         if (!FaceKeepRules.HasProtectedConnectorIncident(facts, lineIndex, witness, order, LogOnce))
                         {
                             removed.Add(witness);
+                            removable = true;
                         }
+                    }
+
+                    LogOnce($"{comparison} " + (removable ? "trim candidate" : "kept: protected connector"));
+
+                    string CompareFace(int a, int b, int result)
+                    {
+                        string sign = result > 0 ? ">" : result < 0 ? "<" : "=";
+                        double first = FaceKeepRules.WitnessScore(line, a);
+                        double second = FaceKeepRules.WitnessScore(other, b);
+                        double diff = first - second;
+                        string shift = diff == 0 || Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare
+                            ? FormattableString.Invariant($" shift {line.ShiftScore:0.##}{sign}{other.ShiftScore:0.##}")
+                            : "";
+                        string separator = shift.Length == 0 ? sign : "/";
+                        return FormattableString.Invariant($"{FaceKeepRules.FacePriority(line, a)}({first:0.##}){separator}{FaceKeepRules.FacePriority(other, b)}({second:0.##}){shift}");
                     }
                 }
 
@@ -350,6 +379,7 @@ internal static class UnifiedDuplicateMerge
                 CleanCutEnds(facts, lineIndex, order, removed);
                 if (removed.Count == 0)
                 {
+                    LogOnce($"dup {pair} kept: preserve end segment");
                     continue;
                 }
 
@@ -358,6 +388,7 @@ internal static class UnifiedDuplicateMerge
                 {
                     return result;
                 }
+                LogOnce($"dup {pair} kept: trim failed");
             }
 
             return Removal.None;

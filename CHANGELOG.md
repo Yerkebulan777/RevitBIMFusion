@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **AUTODIM → Settings**: the stage list ends with row **15 Dimension visibility**. Its only checkbox shows the current visibility of the Dimensions category on the active view and toggles the category on the view and its template after Apply. The state lives in the view and is not saved to XML. [Settings](Docs/AutoDimension.md#настройки-алгоритма-settings).
+- **AUTODIM → Settings**: the stage list ends with row **15 Dimension visibility**, laid out like the stages (execution reflects the Dimensions group, session-only debug unlocks visibility). Its visibility checkbox shows the current visibility of the Dimensions category on the active view and toggles the category on the view and its template after Apply. The state lives in the view and is not saved to XML. [Settings](Docs/AutoDimension.md#настройки-алгоритма-settings).
 - AutoDIM: a short visible wall (30–150 mm thick, at most 1500 mm long, no openings) that continues a wall of the same thickness (±5 mm, any type) end to end counts as part of that wall. The run sees one longer wall for outlines, gap walls and crossings, and the model is not changed. Dimensions still reference the real wall the dimension line meets. End faces at the joint are not references. [Wall lists](Docs/AutoDimension-Model.md#списки-стен).
 - **ClashWorks** imports tabular Navisworks HTML reports, focuses clashes in a Revit 3D view, and remembers local resolutions. [ClashWorks](Docs/ClashWorks.md).
 - **RESAVE** deletes imported DWG files and imported JPG, JPEG and BMP images before the purge; linked files stay. [Contract](Docs/BimPluginContract.md#resave).

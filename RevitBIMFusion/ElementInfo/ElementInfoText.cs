@@ -22,19 +22,4 @@ public static class ElementInfoText
 
         return builder.ToString();
     }
-
-    public static string Summary(IReadOnlyList<ElementInfoRecord> elements)
-    {
-        var builder = new StringBuilder();
-        builder.Append("Выбрано: ").Append(elements.Count.ToString(CultureInfo.InvariantCulture));
-        foreach (IGrouping<string, ElementInfoRecord> group in elements
-                     .GroupBy(record => record.ClassName)
-                     .OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
-        {
-            builder.AppendLine();
-            builder.Append(group.Key).Append(": ").Append(group.Count().ToString(CultureInfo.InvariantCulture));
-        }
-
-        return builder.ToString();
-    }
 }

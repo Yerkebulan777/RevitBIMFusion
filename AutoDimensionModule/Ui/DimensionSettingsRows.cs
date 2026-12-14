@@ -112,12 +112,15 @@ public sealed class StepRow : StageRow, INotifyPropertyChanged
 
 }
 
-// The Dimensions category itself: the checkbox shows the state of the active view (null without one) and is applied on Apply.
-// Not a stage: no layer, debug or XML flag.
+// The Dimensions category itself, laid out like a Fixed stage: execution reflects the Dimensions
+// group and debug is session-only. Not a stage: no layer or XML flag. Shown starts from the active
+// view state (null without a view) and is applied on Apply only while debug is on.
 public sealed class DimensionCategoryRow : StageRow, INotifyPropertyChanged
 {
     private readonly bool? _viewShown;
     private bool _shown;
+    private bool _executionEnabled;
+    private bool _debugEnabled;
 
     internal DimensionCategoryRow(string section, bool? viewShown) : base(section)
     {
@@ -132,24 +135,57 @@ public sealed class DimensionCategoryRow : StageRow, INotifyPropertyChanged
     public override string Name => "Видимость размеров";
 
     public override string Description =>
-        "Показывает или скрывает категорию «Размеры» на активном виде и в его шаблоне. Флажок показывает текущее состояние вида и применяется после «Применить» без прогона. В XML не сохраняется.";
+        "Строка не выполняется и не имеет слоя: флажок выполнения отражает группу «Размеры», отладка разрешает флажок видимости. Видимость показывает текущее состояние категории «Размеры» активного вида и применяется после «Применить» без прогона. В XML не сохраняется.";
 
-    public bool CanShow => _viewShown.HasValue;
+    // shortcut: unlike stages, Shown keeps the view state while debug is off (disabled, not cleared) — the constructor value is the view state, there is no layer default to fall back to.
+    public bool CanShow => _viewShown.HasValue && _debugEnabled;
 
-    public string ShownTip => CanShow ? "Показывать категорию «Размеры» на активном виде" : "Недоступно: нет активного вида";
+    public string ShownTip => !_viewShown.HasValue ? "Недоступно: нет активного вида"
+        : !_debugEnabled ? "Недоступно: включите отладку строки"
+        : "Показывать категорию «Размеры» на активном виде";
+
+    public bool ExecutionEnabled
+    {
+        get => _executionEnabled;
+        set
+        {
+            _executionEnabled = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExecutionEnabled)));
+        }
+    }
+
+    public bool DebugEnabled
+    {
+        get => _debugEnabled;
+        set
+        {
+            _debugEnabled = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DebugEnabled)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanShow)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShownTip)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasModified)));
+        }
+    }
 
     public bool Shown
     {
         get => _shown;
         set
         {
-            _shown = value && CanShow;
+            _shown = value && _viewShown.HasValue;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shown)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasModified)));
         }
     }
 
-    // «Сбросить всё»: back to the state the active view had when the window opened.
-    internal void Reset() => Shown = _viewShown == true;
+    public bool HasModified => _debugEnabled || _shown != (_viewShown == true);
+
+    // «Сбросить всё»: back to the state the active view had when the window opened, debug off.
+    internal void Reset()
+    {
+        DebugEnabled = false;
+        Shown = _viewShown == true;
+    }
 }
 
 public sealed class ThresholdRow : INotifyPropertyChanged
