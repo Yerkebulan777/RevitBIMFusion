@@ -351,15 +351,37 @@ internal static class SharedFaceMerger
             (why ??= []).Add(("floor", floorMiss ?? string.Empty));
         }
 
-        foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
+        bool validAxis = false;
+        IEnumerable<(double Offset, RoomMergePair.WallRange? Range)> Trials()
         {
-            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, offset, context.Scoring, neighbours);
+            foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
+            {
+                yield return (offset, null);
+            }
+
+            if (!validAxis && RoomMergePair.FindWallRange(frame, context.Scoring.Own) is { } range)
+            {
+                foreach (double offset in range.Candidates())
+                {
+                    yield return (offset, range);
+                    if (best is not null)
+                    {
+                        yield break;
+                    }
+                }
+            }
+        }
+
+        foreach (var (offset, range) in Trials())
+        {
+            var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, offset, context.Scoring, neighbours, range: range);
             if (axisMiss is not null)
             {
                 Reject(axisMiss);
                 continue;
             }
 
+            validAxis = true;
             DimLine built = RoomMergePair.WithPerimeterWallAxes(RoomMergePair.BuildMergedLine(frame, axis), context.Scoring.GapWalls);
             var selection = new Stage12FaceSelection();
             (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(

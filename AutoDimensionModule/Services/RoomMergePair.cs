@@ -97,6 +97,83 @@ internal static class RoomMergePair
         }
     }
 
+    // A fallback axis must be within reach of each wall independently, even after a front shift.
+    internal readonly record struct WallRange(double Low, double High, double WallCentre)
+    {
+        public bool Contains(double offset) => offset >= Low && offset <= High;
+
+        public IEnumerable<double> Candidates()
+        {
+            double middle = (Low + High) / 2;
+            if (Contains(WallCentre) && Math.Abs(WallCentre - middle) > SegmentMergePredicate.AlmostEqualTolerance)
+            {
+                yield return WallCentre;
+            }
+
+            yield return middle;
+            if (High <= Low)
+            {
+                yield break;
+            }
+            yield return Low;
+            yield return High;
+            // Refine from coarse to fine, including narrow intervals without a fixed grid origin.
+            for (int parts = 4; parts <= 32; parts *= 2)
+            {
+                for (int i = 1; i < parts; i += 2)
+                {
+                    yield return Low + (High - Low) * i / parts;
+                }
+            }
+        }
+    }
+
+    internal static WallRange? FindWallRange(MergeFrame pair, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        XYZ normal = pair.Frame.ShiftNormal;
+        double limit = UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm);
+        double low = double.NegativeInfinity;
+        double high = double.PositiveInfinity;
+        foreach (long id in pair.Frame.BoundaryRawIds.Concat(pair.Item.BoundaryRawIds))
+        {
+            foreach (PlanWallAxes.Axis wall in own[id])
+            {
+                if (wall.IsAuxiliary)
+                {
+                    continue;
+                }
+                double a = wall.Start.DotProduct(normal);
+                double b = a;
+                if (!PlanWallAxes.IsParallelToLine(wall, normal))
+                {
+                    if (!SegmentMergePredicate.AreParallel(normal, wall.Direction))
+                    {
+                        continue;
+                    }
+                    b += wall.Direction.DotProduct(normal) * wall.Length;
+                }
+
+                low = Math.Max(low, Math.Min(a, b) - limit);
+                high = Math.Min(high, Math.Max(a, b) + limit);
+                if (low > high + SegmentMergePredicate.AlmostEqualTolerance)
+                {
+                    return null;
+                }
+            }
+        }
+
+        if (double.IsInfinity(low))
+        {
+            return null;
+        }
+
+        // Never pull both parents away from their original strip to reach a distant wall.
+        double centre = (low + high) / 2;
+        low = Math.Max(low, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset));
+        high = Math.Min(high, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset));
+        return low > high + SegmentMergePredicate.AlmostEqualTolerance ? null : new WallRange(low, Math.Max(low, high), centre);
+    }
+
     internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
     {
         double difference = sibling.Score!.Value.Total - line.Score!.Value.Total;
@@ -458,9 +535,16 @@ internal static class RoomMergePair
     }
 
     // normalSign is the side the merged line will shift to relative to the pair frame normal (-1 = reversed); it decides which side of a wall is ahead.
-    internal static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own, int normalSign = 1)
+    internal static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own, int normalSign = 1, WallRange? range = null)
     {
-        if (GetOwnWallRejectionReason(pair, axis.PerpOffset, own) is string ownMiss)
+        if (range is WallRange allowed)
+        {
+            if (!allowed.Contains(axis.PerpOffset))
+            {
+                return "outside own wall range";
+            }
+        }
+        else if (GetOwnWallRejectionReason(pair, axis.PerpOffset, own) is string ownMiss)
         {
             return ownMiss;
         }
@@ -565,7 +649,7 @@ internal static class RoomMergePair
 
 
     internal static (RoomLineCornerJoin.AxisSpan Axis, double FrameOffset, string? Rejection) EvaluatePlanMergeAxis(
-        MergeFrame pair, double offset, DimLineContext context, IReadOnlyList<DimLine> neighbours, double? startOffset = null)
+        MergeFrame pair, double offset, DimLineContext context, IReadOnlyList<DimLine> neighbours, double? startOffset = null, WallRange? range = null)
     {
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(offset);
         RoomLineCornerJoin.AxisSpan axis = ChoosePlanMergeAxis(pair, frameAxis, context.GapObstacles, neighbours, startOffset);
@@ -579,7 +663,7 @@ internal static class RoomMergePair
         }
 
         int sign = frameAxis.ShiftNormal.DotProduct(axis.ShiftNormal) < 0 ? -1 : 1;
-        string? rejection = GetAxisRejectionReason(pair, frameAxis, context.GapWalls, context.Own, sign)
+        string? rejection = GetAxisRejectionReason(pair, frameAxis, context.GapWalls, context.Own, sign, range)
             ?? GetColumnRejectionReason(pair, frameAxis, context.ColumnCenters, sign)
             ?? (frontGap.HasValue && FindFrontFloorGap(axis, neighbours) is not null ? "front-floor" : null)
             ?? (frontGap.HasValue ? GetFrontShiftWallRejection(pair, frameAxis, context.GapWalls) : null);

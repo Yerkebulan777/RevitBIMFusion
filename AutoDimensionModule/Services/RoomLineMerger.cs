@@ -321,6 +321,20 @@ internal static class RoomLineMerger
             }
         }
 
+        if (mid.Axis is null && parent.Axis is null && FindWallRange(pair, state.Context.Own) is WallRange range)
+        {
+            foreach (double offset in range.Candidates())
+            {
+                AxisAttempt trial = EvaluateAxis(state, candidate, bestParent,
+                    new(offset, cached.Kind + " range", collectStays, Range: range));
+                if (trial.Option is { } option)
+                {
+                    rejectWhy = null;
+                    return option with { Rung = Rung("range"), Misses = Misses };
+                }
+            }
+        }
+
         rejectWhy = collectStays ? CombineRejections(mid.Why, sameAsMid ? null : parent.Why, shifted.Why, wallFallbackWhy) : null;
         return null;
     }
@@ -407,7 +421,7 @@ internal static class RoomLineMerger
         double pad = DimLineCrowding.ObstaclePadFt(frameAxis.Length) + UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm + DimensionThresholds.MergeFrontFloorMm);
         CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(frameAxis, pad), candidate.Head, candidate.Partner);
         var (chosenAxis, offset, axisMiss) = EvaluatePlanMergeAxis(pair, spec.PerpInFrame, state.Context, state.Neighbours,
-            startOffset: spec.StartOffset);
+            startOffset: spec.StartOffset, range: spec.Range);
         spec = spec with { PerpInFrame = offset };
         if (axisMiss is not null)
         {
@@ -737,7 +751,7 @@ internal static class RoomLineMerger
 
     private readonly record struct AxisAttempt(JoinOption? Option, RoomLineCornerJoin.AxisSpan? Axis, StayReason? Why);
 
-    private readonly record struct AxisSpec(double PerpInFrame, string Kind, bool CollectStays, double? StartOffset = null);
+    private readonly record struct AxisSpec(double PerpInFrame, string Kind, bool CollectStays, double? StartOffset = null, WallRange? Range = null);
 
     private sealed record CachedPair(
         DimPairScore BasePair,

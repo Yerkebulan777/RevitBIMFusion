@@ -151,8 +151,45 @@ public sealed class OwnWallAxisTests
         Assert.Equal([4L, 5L], cleaned.DimensionElementIds);
     }
 
+    [Fact]
+    public void SearchIntersectsWallLimitsAndStartsAtTheirCentre()
+    {
+        DimLine a = MergeAxisScoreTests.Line(1, 3951);
+        DimLine b = MergeAxisScoreTests.Line(2, 5610.75);
+        var pair = MergeFrame.Create(a, b);
+        PlanWallAxes.Axis[] walls = [Wall(3210, 1), Wall(4960, 2), Wall(9000, 1) with { IsAuxiliary = true }];
+        var range = RoomMergePair.FindWallRange(pair, walls.ToLookup(w => w.HostId));
+        Assert.True(range.HasValue);
+        Assert.Equal(3951, UnitManager.FootToMm(range.Value.Low), 5);
+        Assert.Equal(4710, UnitManager.FootToMm(range.Value.High), 5);
+        Assert.Equal(4085, UnitManager.FootToMm(range.Value.Candidates().First()), 5);
+    }
+
+    [Fact]
+    public void SearchFindsNarrowIntervalBetweenParentsWhenEveryStandardAxisMisses()
+    {
+        var pair = MergeFrame.Create(MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 1000));
+        PlanWallAxes.Axis[] walls = [Wall(-1160, 1), Wall(1839, 2)];
+        var range = RoomMergePair.FindWallRange(pair, walls.ToLookup(w => w.HostId));
+        Assert.True(range.HasValue);
+        Assert.Equal(339.5, UnitManager.FootToMm(range.Value.Candidates().First()), 5);
+        Assert.DoesNotContain(RoomMergePair.EnumeratePlanAxisOffsets(pair), range.Value.Contains);
+    }
+
+    [Fact]
+    public void MergeAcrossRoomsAcceptsIndependentWallDistancesOnFallbackAxis()
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        DimLine first = MergeAxisScoreTests.Line(1, 3951);
+        DimLine second = MergeAxisScoreTests.Line(2, 5610.75) with { AlongMin = UnitManager.MmToFoot(1000), AlongMax = UnitManager.MmToFoot(2000) };
+        PlanWallAxes.Axis[] own = [Wall(3210, 1), Wall(4960, 2)];
+        var context = MergeAxisScoreTests.Context(new DimensionReferenceCounter(), own: own);
+        DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
+        Assert.Equal(4085, UnitManager.FootToMm(merged.PerpOffset * merged.ShiftNormal.Y), 5);
+    }
+
     [Theory]
-    [InlineData(-800, 800, 2)]
+    [InlineData(-1600, 1600, 2)]
     [InlineData(-750, 750, 1)]
     public void MergeAcrossRoomsRejectsPairWithOwnWallsSpanningBeyondLimitAcrossAxis(double firstWallMm, double secondWallMm, int expectedCount)
     {
