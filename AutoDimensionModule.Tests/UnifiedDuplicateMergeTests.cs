@@ -12,6 +12,84 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class UnifiedDuplicateMergeTests
 {
+    [Fact]
+    public void NestedChainAcrossTwoWallsKeepsOpeningAndBothWallThicknessesOnLongerLine()
+    {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
+        DimensionRunContext context = CreateContext([]);
+        DimLine shorter = Chain(context, 338, 1624, [3330, 3450, 4875, 5675, 7050, 7170],
+            ["a", "b", "c", "d", "e", "f"], [1, 1, 2, 2, 3, 3], BoundaryWeight.Brickwork) with
+        {
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+            CrossingFaceReferences = ["a", "b", "e", "f"],
+        };
+        DimLine longer = Chain(context, 359, 1724, [2675, 3330, 3450, 4875, 5675, 7050, 7170, 8575],
+            ["L", "A", "B", "C", "D", "E", "F", "R"], [2, 1, 1, 2, 2, 3, 3, 2], BoundaryWeight.Brickwork) with
+        {
+            CrossingFaceReferences = ["A", "B", "E", "F"],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([longer, shorter], []), _ => false);
+
+        Assert.Equal(longer.ReferenceKeys, Assert.Single(result.Rooms).ReferenceKeys);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void FullyDuplicatedSingleSpanYieldsToLongerChainThroughWall(bool withThickness, bool higherShortScore)
+    {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
+        DimensionRunContext context = CreateContext([]);
+        var high = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 };
+        var low = new DimLineScore(-1, -1, 50);
+        DimLine shorter = Chain(context, 320, 0,
+            withThickness ? [27250, 27370, 29425] : [27370, 29425],
+            withThickness ? ["A", "B", "C"] : ["B", "C"],
+            withThickness ? [101, 101, 103] : [101, 103], BoundaryWeight.Auxiliary) with
+        {
+            CornerFaceReferences = ["A", "B", "C"],
+            Score = higherShortScore ? high : low,
+        };
+        DimLine longer = Chain(context, 345, 1146, [25850, 27250, 27370, 29425],
+            ["L", "X", "Y", "R"], [102, 101, 101, 103], BoundaryWeight.Brickwork) with
+        {
+            CrossingFaceReferences = ["X", "Y"],
+            Score = higherShortScore ? low : high,
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([shorter, longer], []), _ => false);
+
+        Assert.Equal(longer.ReferenceKeys, Assert.Single(result.Rooms).ReferenceKeys);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DuplicateThicknessKeepsBothFacesOnlyWhenChainCrossesWall(bool crosses)
+    {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
+        DimensionRunContext context = CreateContext([]);
+        DimLine winner = Chain(context, 320, 0, [27250, 27370], ["A", "B"], [101, 101], BoundaryWeight.Brickwork) with
+        {
+            CornerFaceReferences = ["A", "B"],
+            Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
+        };
+        DimLine line = Chain(context, 345, 2000, [25850, 27250, 27370, 28700],
+            ["L", "X", "Y", "R"], [102, 101, 101, 103], BoundaryWeight.Brickwork) with
+        {
+            CrossingFaceReferences = crosses ? ["X", "Y"] : [],
+        };
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([winner, line], []), _ => false);
+
+        DimLine retained = Assert.Single(result.Rooms, item => item.TraceId == line.TraceId);
+        string[] expected = crosses ? ["L", "X", "Y", "R"] : ["L", "R"];
+        Assert.Equal(expected, retained.ReferenceKeys);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

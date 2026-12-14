@@ -273,6 +273,47 @@ internal static class UnifiedDuplicateMerge
             }
         }
 
+        // Mutual face matches are unique. Count only adjacent pairs on both chains:
+        // a group of small segments matching one span cannot replace its internal references.
+        private static bool FullyCoveredAtCrossing(
+            ChainFact line, int[] order, ChainFact other, int[] otherOrder, List<FaceKeepRules.SegmentMatch> matches)
+        {
+            int required = Math.Min(order.Length, otherOrder.Length) - 1;
+            if (order.Length == otherOrder.Length || matches.Count < required)
+            {
+                return false;
+            }
+
+            bool lineIsLonger = order.Length > otherOrder.Length;
+            ChainFact longer = lineIsLonger ? line : other;
+            int[] longerOrder = lineIsLonger ? order : otherOrder;
+            bool crosses = false;
+            foreach (var span in matches)
+            {
+                if (span.End != span.Start + 1)
+                {
+                    continue;
+                }
+
+                int start = Array.IndexOf(otherOrder, span.OtherStart);
+                int end = Array.IndexOf(otherOrder, span.OtherEnd);
+                if (Math.Abs(end - start) != 1)
+                {
+                    continue;
+                }
+
+                required--;
+                crosses |= lineIsLonger
+                    ? IsInteriorCrossing(span.Start) || IsInteriorCrossing(span.End)
+                    : IsInteriorCrossing(start) || IsInteriorCrossing(end);
+            }
+
+            return required == 0 && crosses;
+
+            bool IsInteriorCrossing(int pos) => pos > 0 && pos < longerOrder.Length - 1
+                && longer.Witnesses[longerOrder[pos]] is { CrossesLine: true, Host: WitnessHost.Crossing };
+        }
+
         private Removal RemoveNextDuplicate(int lineIndex, ChainFact?[] facts, int[][] orders)
         {
             if (facts[lineIndex] is not ChainFact line)
@@ -292,6 +333,14 @@ internal static class UnifiedDuplicateMerge
                 if (matches.Count == 0)
                 {
                     continue;
+                }
+
+                // Decide before either side can trim the other, regardless of score order.
+                if (FullyCoveredAtCrossing(line, order, other, orders[j], matches))
+                {
+                    var (index, shorter, longer) = order.Length < orders[j].Length ? (lineIndex, line, other) : (j, other, line);
+                    LogOnce($"#{shorter.TraceId} dropped: fully covered by crossing chain #{longer.TraceId}");
+                    return ApplySegmentRemoval(index, shorter, [.. orders[index]], longer);
                 }
 
                 var removed = new HashSet<int>();
@@ -361,6 +410,16 @@ internal static class UnifiedDuplicateMerge
                 }
 
                 CleanCutEnds(facts, lineIndex, order, removed);
+                int first = Array.FindIndex(order, i => !removed.Contains(i));
+                int last = Array.FindLastIndex(order, i => !removed.Contains(i));
+                for (int p = first + 1; p < last; p++)
+                {
+                    int index = order[p];
+                    if (line.Witnesses[index] is { CrossesLine: true, Host: WitnessHost.Crossing } && removed.Remove(index))
+                    {
+                        LogOnce($"dup {pair} kept: crossing wall {FaceKeepRules.FormatWitness(line.Witnesses[index])}");
+                    }
+                }
                 if (removed.Count == 0)
                 {
                     LogOnce($"dup {pair} kept: preserve end segment");
