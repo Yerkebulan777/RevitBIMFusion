@@ -117,10 +117,24 @@ internal static class RoomLineReach
         if (min.Target == ReachTarget.None || max.Target == ReachTarget.None)
         {
             HashSet<long> ownHosts = [.. line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw)];
-            Reach OrWallEnd(Reach reach, double along, XYZ direction)
-                => reach.Target == ReachTarget.None ? FindWallEndReach(new EndRay(line.Span, along, direction), targets.Walls, ownHosts, limits) : reach;
-            min = OrWallEnd(min, line.AlongMin, line.Span.Direction.Negate());
-            max = OrWallEnd(max, line.AlongMax, line.Span.Direction);
+            Reach OrWallEnd(Reach reach, string end, double along, XYZ direction)
+            {
+                if (reach.Target != ReachTarget.None)
+                {
+                    return reach;
+                }
+
+                Reach found = FindWallEndReach(new EndRay(line.Span, along, direction), targets.Walls, ownHosts, limits);
+                if (found.Target == ReachTarget.WallEnd && line.TraceId != 0)
+                {
+                    DimLineJournal.LogStageMessage(DimLineStyles.Extend, "#" + line.TraceId + " reach wall-end " + end + " +" + UnitManager.FootToWholeMm(found.Distance) + " mm to wall " + found.HostId);
+                }
+
+                return found;
+            }
+
+            min = OrWallEnd(min, "min", line.AlongMin, line.Span.Direction.Negate());
+            max = OrWallEnd(max, "max", line.AlongMax, line.Span.Direction);
         }
 
         DimLine moved = line with
