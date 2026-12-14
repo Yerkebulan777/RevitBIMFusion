@@ -140,6 +140,31 @@ public sealed class OwnWallAxisTests
     }
 
     [Fact]
+    public void OnlyNeighbouringFacesFormTheOppositeSideSegment()
+    {
+        // Frame face 1100 (+), item faces 1200/1400 (+), item face 1500 (−): frame 1100 and item 1500 are 400 mm apart
+        // but not neighbours in the chain; the 100 mm segment 1400–1500 lies within the item line and is not blamed on the merge.
+        PlanWallAxes.Axis frameWall = PerpendicularWall(1000, fromYMm: 100, hostId: 1);
+        PlanWallAxes.Axis itemSameSide = PerpendicularWall(1300, fromYMm: 100, hostId: 2);
+        PlanWallAxes.Axis itemOpposite = PerpendicularWall(1600, fromYMm: -1100, hostId: 3);
+
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall], [itemSameSide, itemOpposite], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+    }
+
+    [Theory]
+    [InlineData(1500, false, false)]
+    [InlineData(-1600, false, true)] // own wall behind the axis beyond the limit is not handed over
+    [InlineData(1600, true, true)] // far auxiliary, as before
+    [InlineData(900, true, false)]
+    public void HandedWallIdMustStayWithinOwnWallLimit(double wallMm, bool auxiliary, bool expectedFar)
+    {
+        ILookup<long, PlanWallAxes.Axis> axes = new[] { Wall(wallMm, hostId: 7) with { IsAuxiliary = auxiliary } }.ToLookup(static wall => wall.HostId);
+        DimLine receiver = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(3000), 0, []);
+
+        Assert.Equal(expectedFar, PlanWallAxes.IsFarHandedHost(axes, 7, receiver));
+    }
+
+    [Fact]
     public void AuxiliaryAndAxisCrossingWallsTakeNoPartInTheSideSegment()
     {
         PlanWallAxes.Axis frameWall = PerpendicularWall(1000, fromYMm: 100, hostId: 1);

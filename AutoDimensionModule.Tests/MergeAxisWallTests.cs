@@ -378,6 +378,23 @@ public sealed class MergeAxisWallTests
     }
 
     [Fact]
+    public void AxisInsideOwnWallRangeStillChecksOppositeSideSegment()
+    {
+        // Frame wall faces 350/450 ahead of the axis, item wall faces 550/650 behind it: a 100 mm segment across the axis.
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 600));
+        var own = new PlanWallAxes.Axis[]
+        {
+            new(new XYZ(Mm(400), Mm(100), 0), XYZ.BasisY, Mm(1000), Mm(50), 1),
+            new(new XYZ(Mm(600), Mm(-1100), 0), XYZ.BasisY, Mm(1000), Mm(50), 2),
+        }.ToLookup(static wall => wall.HostId);
+        RoomLineCornerJoin.AxisSpan axis = pair.CreateSpanAtOffset(Mm(50));
+        RoomMergePair.WallRange range = RoomMergePair.FindWallRange(pair, own)!.Value;
+
+        Assert.True(range.Contains(axis.PerpOffset));
+        Assert.StartsWith("side-segment", RoomMergePair.GetAxisRejectionReason(pair, axis, [], own, range: range));
+    }
+
+    [Fact]
     public void SharedMergeChecksOwnWallsAtAnyPerpGap()
     {
         MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 50));

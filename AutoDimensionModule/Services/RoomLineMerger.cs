@@ -1118,6 +1118,7 @@ internal static class RoomLineMerger
         Func<DimLine[]> collectNeighbours)
     {
         IReadOnlyList<PlanWallAxes.Axis> walls = context.GapWalls;
+        string logSection = smallRoom ? DimLineStyles.SmallRoom : DimLineStyles.RoomMerge;
         MergeFrame pair = MergeFrame.Create(left, right);
         bool perpOk = smallRoom ? pair.AreParallelWithinGap(perpMm) : pair.HaveSameShiftWithinGap(perpMm);
         if (!perpOk || !pair.AreAlongRangesConnected(UnitManager.MmToFoot(alongGapMm)))
@@ -1144,7 +1145,7 @@ internal static class RoomLineMerger
             RoomLineCornerJoin.AxisSpan oriented = pair.Frame.HasOpposingShift(pair.Item)
                 ? ChooseSmallRoomNormal(pair, winnerAxis, context.GapObstacles, collectNeighbours()) : winnerAxis;
             int normalSign = winnerAxis.ShiftNormal.DotProduct(oriented.ShiftNormal) < 0 ? -1 : 1;
-            if (RoomMergePair.GetAxisRejectionReason(pair, winnerAxis, walls, context.Own, normalSign) is not null)
+            if (RoomMergePair.GetAxisRejectionReason(pair, winnerAxis, walls, context.Own, normalSign, logSection: logSection) is not null)
             {
                 return null;
             }
@@ -1155,7 +1156,7 @@ internal static class RoomLineMerger
 
         RoomLineCornerJoin.AxisSpan preferred = pair.CreateSpanAtOffset(pair.AxisPerp);
         (RoomLineCornerJoin.AxisSpan? walled, bool shifted, _) = RoomMergePair.ChooseWallConstrainedAxis(
-            pair, preferred, walls, context.Own);
+            pair, preferred, walls, context.Own, logSection);
         if (walled is not RoomLineCornerJoin.AxisSpan chosen)
         {
             return null;
@@ -1164,7 +1165,7 @@ internal static class RoomLineMerger
         RoomLineCornerJoin.AxisSpan axis = shifted
             ? ChoosePlanMergeAxis(pair, chosen, context.GapObstacles, collectNeighbours(), preferred.PerpOffset) : chosen;
         if (axis.ShiftNormal.DotProduct(chosen.ShiftNormal) < 0
-            && RoomMergePair.GetAxisRejectionReason(pair, chosen, walls, context.Own, normalSign: -1) is not null)
+            && RoomMergePair.GetAxisRejectionReason(pair, chosen, walls, context.Own, normalSign: -1, logSection: logSection) is not null)
         {
             return null;
         }

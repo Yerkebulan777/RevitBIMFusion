@@ -41,7 +41,7 @@ internal static class FinalCollinearMerge
                         continue;
                     }
 
-                    if (RoomMergePair.GetAxisRejectionReason(frame, span, context.Scoring.GapWalls, context.Scoring.Own) is not null)
+                    if (RoomMergePair.GetAxisRejectionReason(frame, span, context.Scoring.GapWalls, context.Scoring.Own, logSection: DimLineStyles.Planning) is not null)
                     {
                         Reject("own or nearby wall on the winner axis");
                         continue;

@@ -79,6 +79,12 @@ internal static class PlanWallAxes
         => wallAxes is not null && hostId != 0
             && IsFarAuxiliaryHost(wallAxes[hostId], line.ShiftNormal, line.PerpOffset, DimensionThresholds.OwnWallMaxMm);
 
+    // An id handed to another line must keep its own (non-auxiliary) walls within OwnWallMaxMm of that line, as merges do.
+    internal static bool IsFarHandedHost(ILookup<long, Axis>? wallAxes, long hostId, DimLine line)
+        => IsFarAuxiliaryHost(wallAxes, hostId, line)
+            || (wallAxes is not null && hostId != 0
+                && FindOwnWallBeyondLimit(wallAxes[hostId], line.ShiftNormal, line.PerpOffset, DimensionThresholds.OwnWallMaxMm) is not null);
+
     internal static bool IsFarAuxiliaryHost(IEnumerable<Axis> hostAxes, XYZ shiftNormal, double perpOffset, double limitMm)
     {
         bool any = false;

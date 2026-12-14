@@ -177,11 +177,12 @@ internal static class DimensionReferenceSelection
             }),
         ];
 
+        // Wall ids without a face of their own must also stay within OwnWallMaxMm of the winner; ids of active faces follow the faces.
         long[] donorIds =
         [
-            .. lines[loser].Line.BoundaryRawIds
-                .Concat(state.ActiveFaces[loser].Select(item => state.FaceOf(item).RawId))
-                .Where(id => !PlanWallAxes.IsFarAuxiliaryHost(state.WallAxes, id, winningLine)),
+            .. KeepNearHosts(lines[loser].Line.BoundaryRawIds, winningLine, lines[loser].Line, state)
+                .Concat(state.ActiveFaces[loser].Select(item => state.FaceOf(item).RawId)
+                    .Where(id => !PlanWallAxes.IsFarAuxiliaryHost(state.WallAxes, id, winningLine))),
         ];
         DimLine updated = AdoptDuplicateIds(
             winningLine,
@@ -233,7 +234,7 @@ internal static class DimensionReferenceSelection
         }
 
         int fallbackSupporter = FindNearestSupporter(loser, supporters, lines);
-        foreach (long rawId in lines[loser].Line.BoundaryRawIds)
+        foreach (long rawId in KeepNearHosts(lines[loser].Line.BoundaryRawIds, lines[fallbackSupporter].Line, lines[loser].Line, state))
         {
             if (!assignedIds.Contains(rawId))
             {
@@ -254,6 +255,22 @@ internal static class DimensionReferenceSelection
             {
                 state.AdoptedFromDuplicate[supporter] = true;
                 lines[supporter] = lines[supporter] with { Line = updated };
+            }
+        }
+    }
+
+    private static IEnumerable<long> KeepNearHosts(IEnumerable<long> ids, DimLine receiver, DimLine donor, TransferState state)
+    {
+        foreach (long id in ids)
+        {
+            if (!PlanWallAxes.IsFarHandedHost(state.WallAxes, id, receiver))
+            {
+                yield return id;
+            }
+            else
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.References,
+                    "#" + donor.TraceId + ">#" + receiver.TraceId + " hand-off skip far wall " + id + " >" + DimLineLogText.FormatMillimeters(DimensionThresholds.OwnWallMaxMm));
             }
         }
     }

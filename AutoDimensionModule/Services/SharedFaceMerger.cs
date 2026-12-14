@@ -412,7 +412,7 @@ internal static class SharedFaceMerger
         foreach (var trial in WithFinalNormal())
         {
             var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, trial.Offset, context.Scoring, neighbours,
-                trial.Range, trial.Reverse);
+                trial.Range, trial.Reverse, DimLineStyles.References);
             if (axisMiss is not null)
             {
                 Reject(axisMiss);

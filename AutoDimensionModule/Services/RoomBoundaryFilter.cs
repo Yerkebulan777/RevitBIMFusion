@@ -124,7 +124,7 @@ internal static class RoomBoundaryFilter
             if (RoomMergePair.GetPairWallDistanceRejection(
                     won.BoundaryRawIds.SelectMany(id => context.Own[id]),
                     lost.BoundaryRawIds.SelectMany(id => context.Own[id]),
-                    won.ShiftNormal, won.PerpOffset, won.TraceId, lost.TraceId) is string miss)
+                    won.ShiftNormal, won.PerpOffset, won.TraceId, lost.TraceId, DimLineStyles.SmallRoom) is string miss)
             {
                 int firstTrace = Math.Min(won.TraceId, lost.TraceId);
                 int secondTrace = Math.Max(won.TraceId, lost.TraceId);
