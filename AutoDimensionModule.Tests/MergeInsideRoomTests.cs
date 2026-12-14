@@ -71,7 +71,7 @@ public sealed class MergeInsideRoomTests
     public void CollinearGapAboveCollinearGapDoesNotMerge()
     {
         List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
-            [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 2100, along1: 3100)],
+            [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 2501, along1: 3501)],
             NoWalls(),
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.ContourCollinearPerpMm);
@@ -603,7 +603,9 @@ public sealed class MergeInsideRoomTests
     }
 
     [Theory]
-    [InlineData(2500, 3500, 0.43)]
+    [InlineData(2500, 3500, 0.67)]
+    [InlineData(3210, 4210, -0.52)]
+    [InlineData(3500, 4500, -1.0)]
     [InlineData(1000, 3000, 1.0)]
     public void EndGapScoresNearestEndsOfParentsInMillimeters(double along0, double along1, double expected)
     {

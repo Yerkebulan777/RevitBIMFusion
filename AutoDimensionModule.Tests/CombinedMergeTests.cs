@@ -13,8 +13,10 @@ public sealed class CombinedMergeTests
     [Theory]
     [InlineData(1000, 100, 2)]
     [InlineData(1000, 0, 1)]
-    [InlineData(1001, 100, 2)]
-    [InlineData(1001, 0, 2)]
+    [InlineData(1500, 100, 2)]
+    [InlineData(1500, 0, 1)]
+    [InlineData(1501, 100, 2)]
+    [InlineData(1501, 0, 2)]
     public void SameAxisPairsStillRequireMinimumScore(double gapMm, double minScore, int count)
     {
         using var pairMin = new PairMinScoreScope(lineMin: minScore);

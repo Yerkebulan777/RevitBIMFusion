@@ -20,7 +20,7 @@ internal readonly record struct DimPairScore(
 
     internal string? CommonDetails { get; init; }
 
-    // Ближайшие концы линий: +1 при ≤ 300 мм, −1 при зазоре, равном порогу склейки (CollinearGapMm, 1000 мм), линейно между ними.
+    // Ближайшие концы линий: +1 при ≤ 300 мм, −1 при зазоре, равном CollinearGapMm, линейно между ними.
     internal double EndGap { get; init; }
 
     internal double WallBetween { get; init; }

@@ -671,7 +671,8 @@ internal static class RoomMergePair
             return StayReason.PerpOver(DimLineLogText.FormatFeetAsWholeMm(Math.Abs(pair.ItemPerpOffset - pair.Frame.PerpOffset)), DimLineLogText.FormatMillimeters(perpMm));
         }
 
-        return pair.AreAlongRangesConnected(UnitManager.MmToFoot(gapMm))
+        // Allow for rounding when subtracting two coordinates converted to feet.
+        return pair.AreAlongRangesConnected(UnitManager.MmToFoot(gapMm + 1e-9))
             ? null
             : StayReason.AlongOver(DimLineLogText.FormatFeetAsWholeMm(Math.Abs(Math.Max(pair.ItemAlongMin - pair.Frame.AlongMax, pair.Frame.AlongMin - pair.ItemAlongMax))), DimLineLogText.FormatMillimeters(gapMm));
     }

@@ -102,9 +102,9 @@ public sealed class StayJournalTests
         ],
         ["along"] =
         [
-            @"11 DIM CrossMerge stay along>1000 x1",
-            @"11 DIM CrossMerge #1 stay 1: gap 1 (1600>1000) H n=+Y 0..900/0",
-            @"11 DIM CrossMerge #2 stay 1: gap 1 (1600>1000) H n=+Y 2500..3400/0",
+            @"11 DIM CrossMerge stay along>1500 x1",
+            @"11 DIM CrossMerge #1 stay 1: gap 1 (1600>1500) H n=+Y 0..900/0",
+            @"11 DIM CrossMerge #2 stay 1: gap 1 (1600>1500) H n=+Y 2500..3400/0",
         ],
         ["axis"] =
         [

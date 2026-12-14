@@ -32,7 +32,7 @@ internal static class DimensionThresholds
     public static double PerimeterContourGuideMinWidthMm { get; set; } = 30.0;
     public static double PerimeterContourGuideMinLengthMm { get; set; } = 1000.0;
     public static double ContourCollinearPerpMm { get; set; } = 500.0;
-    public static double CollinearGapMm { get; set; } = 1000.0;
+    public static double CollinearGapMm { get; set; } = 1500.0;
     public static double ContourFacadeExtendMaxMm { get; set; } = 5000.0;
     public static double ContourMinTurnSin { get; set; } = 0.5;
     public static double ContourParallelStubMaxDeg { get; set; } = 15.0;

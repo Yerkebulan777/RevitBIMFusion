@@ -136,9 +136,10 @@ public sealed class CoefficientContractTests
     [Theory]
     [InlineData(0, 1)]
     [InlineData(300, 1)]
-    [InlineData(475, 0.5)]
-    [InlineData(650, 0)]
-    [InlineData(1000, -1)]
+    [InlineData(600, 0.5)]
+    [InlineData(900, 0)]
+    [InlineData(1000, -1.0 / 6)]
+    [InlineData(1500, -1)]
     [InlineData(5000, -1)]
     public void EndGapIsLinearBetweenNearestEndGapBounds(double gapMm, double expected)
         => Assert.Equal(expected, DimPairScore.EndGapShare(gapMm), 9);
