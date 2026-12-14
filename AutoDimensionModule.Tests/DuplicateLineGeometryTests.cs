@@ -265,17 +265,18 @@ public sealed class DuplicateLineGeometryTests
     }
 
     [Theory]
-    [InlineData(-800, 800, false)]
-    [InlineData(-700, 800, true)]
-    [InlineData(800, 1200, true)]
-    public void SimilarLineBlocksAdoptionWhenWinnerAndLoserWallsSpanBeyondLimitAcrossAxis(
-        double winnerWallMm, double loserWallMm, bool expectedRemoved)
+    [InlineData(-800, 800, 1500, true)] // opposite sides, 500 mm apart along the line
+    [InlineData(-800, 800, 1400, false)] // opposite sides, 400 mm apart along the line
+    [InlineData(800, 1200, 1400, true)] // same side
+    [InlineData(-800, 1600, 1500, false)] // loser wall beyond OwnWallMaxMm
+    public void SimilarLineAdoptsOppositeSideFaceOnlyWhenSegmentIsAtLeastMinimum(
+        double winnerWallMm, double loserWallMm, double loserFaceAlongMm, bool expectedRemoved)
     {
         var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with
         {
             FaceHostIds = [10, 11, 12],
         };
-        var second = Line(2, 1, 2000, 800, [0, 500, 1500]) with
+        var second = Line(2, 1, 2000, 800, [0, 500, loserFaceAlongMm]) with
         {
             FaceHostIds = [10, 11, 99],
         };
@@ -344,6 +345,78 @@ public sealed class DuplicateLineGeometryTests
         [
             new(new XYZ(0, UnitManager.MmToFoot(-900), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12) { IsAuxiliary = true },
             new(new XYZ(0, UnitManager.MmToFoot(2000), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99) { IsAuxiliary = true },
+        ];
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], axes.ToLookup(static w => w.HostId));
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Theory]
+    [InlineData(false, false, 1200, false)] // opposite-side winner face 200 mm away: blocked
+    [InlineData(true, false, 1200, true)] // winner face on an auxiliary host is ignored
+    [InlineData(false, true, 1200, false)] // a face on the axis between them does not hide the pair
+    [InlineData(false, false, 2500, true)] // far enough
+    public void OppositeSideSegmentRuleEdgeCases(bool winnerWallIsAuxiliary, bool winnerHasAxisFaceBetween, double loserFaceAlongMm, bool expectedRemoved)
+    {
+        double[] winnerFaces = winnerHasAxisFaceBetween ? [0, 500, 1000, 1100] : [0, 500, 1000];
+        long[] winnerHosts = winnerHasAxisFaceBetween ? [10, 11, 12, 13] : [10, 11, 12];
+        var first = Line(1, 2, 3000, 0, winnerFaces) with { FaceHostIds = winnerHosts };
+        var second = Line(2, 1, 3000, 800, [0, 500, loserFaceAlongMm]) with { FaceHostIds = [10, 11, 99] };
+        List<PlanWallAxes.Axis> axes =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(-800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12) { IsAuxiliary = winnerWallIsAuxiliary },
+            new(new XYZ(0, UnitManager.MmToFoot(800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99),
+        ];
+        if (winnerHasAxisFaceBetween)
+        {
+            axes.Add(new(new XYZ(0, 0, 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 13));
+        }
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second], axes.ToLookup(static w => w.HostId));
+        Assert.Equal(expectedRemoved, result[1].Removal is not null);
+    }
+
+    [Fact]
+    public void OppositeSideRuleIsSkippedWithoutWallAxes()
+    {
+        // Without wall axes and face centers every side measures 0, so even faces 200 mm apart across the axis are not blamed.
+        var first = Line(1, 2, 2000, 0, [0, 500, 1000]) with { FaceHostIds = [10, 11, 12] };
+        var second = Line(2, 1, 2000, 800, [0, 500, 1200]) with { FaceHostIds = [10, 11, 99] };
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([first, second]);
+        Assert.NotNull(result[1].Removal);
+    }
+
+    [Fact]
+    public void FaceAdoptedFromOneLoserCountsWhenTheWinnerTakesFacesFromTheNext()
+    {
+        var winner = Line(1, 9, 2000, 0, [0, 500, 1000]) with { FaceHostIds = [10, 11, 12] };
+        var firstLoser = Line(2, 5, 2000, 800, [0, 500, 1500]) with { FaceHostIds = [10, 11, 99] };
+        var secondLoser = Line(3, 1, 2000, 800, [0, 500, 1560]) with { FaceHostIds = [10, 11, 98] };
+        PlanWallAxes.Axis[] axes =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12),
+            new(new XYZ(0, UnitManager.MmToFoot(800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99),
+            new(new XYZ(0, UnitManager.MmToFoot(-800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 98),
+        ];
+
+        var result = DuplicateLineFilter.SelectSurvivingLines([winner, firstLoser, secondLoser], axes.ToLookup(static w => w.HostId));
+
+        Assert.NotNull(result[1].Removal);
+        // 60 mm from the face adopted from the first loser, on the other side of the axis.
+        Assert.Null(result[2].Removal);
+    }
+
+    [Fact]
+    public void OppositeSidePairAlreadyHeldByWinnerIsNotBlamedOnTheTransfer()
+    {
+        var first = Line(1, 2, 3000, 0, [0, 500, 1000, 1100]) with { FaceHostIds = [10, 11, 12, 13] };
+        var second = Line(2, 1, 3000, 800, [0, 500, 2500]) with { FaceHostIds = [10, 11, 99] };
+        PlanWallAxes.Axis[] axes =
+        [
+            new(new XYZ(0, UnitManager.MmToFoot(-800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 12),
+            new(new XYZ(0, UnitManager.MmToFoot(800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 13),
+            new(new XYZ(0, UnitManager.MmToFoot(800), 0), XYZ.BasisX, UnitManager.MmToFoot(3000), 0, 99),
         ];
 
         var result = DuplicateLineFilter.SelectSurvivingLines([first, second], axes.ToLookup(static w => w.HostId));

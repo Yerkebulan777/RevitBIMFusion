@@ -83,6 +83,7 @@ internal static class DuplicateLineFilter
         int[] order = [.. Enumerable.Range(0, count).OrderBy(i => i, Comparer<int>.Create(ComparePriority))];
         var protectedTies = new bool[count];
         Candidate[] heldFaces = [.. candidates];
+        var winnerSides = new List<SidedFace>?[count];
         foreach (int winner in order)
         {
             if (removals[winner] is not null || faceSets[winner].Count == 0)
@@ -109,7 +110,7 @@ internal static class DuplicateLineFilter
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
                 else if (priority < 0 && (same || (HasSimilarGeometry(lines[winner], lines[partner])
-                    && CanAdoptTransferredFaces(heldFaces[winner], candidates[partner], wallAxes))))
+                    && TryAdoptTransferredFaces(heldFaces[winner], candidates[partner], wallAxes, ref winnerSides[winner]))))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
                     heldFaces[winner] = AdoptFaces(heldFaces[winner], heldFaces[partner], wallAxes);
@@ -130,43 +131,23 @@ internal static class DuplicateLineFilter
             && HasSimilarGeometry(first.Line, second.Line);
     }
 
-    private static bool CanAdoptTransferredFaces(Candidate winner, Candidate loser, ILookup<long, PlanWallAxes.Axis>? wallAxes = null)
+    // Position along the line (mm) and side of the winner axis (-1, +1) of a face that takes part in the opposite-side segment rule.
+    private readonly record struct SidedFace(double Along, int Side);
+
+    // Checks the faces the winner would take from the loser and, when they are acceptable, records them in winnerSides,
+    // so the sides of the winner's own faces are measured once and carried over as faces are adopted.
+    private static bool TryAdoptTransferredFaces(
+        Candidate winner,
+        Candidate loser,
+        ILookup<long, PlanWallAxes.Axis>? wallAxes,
+        ref List<SidedFace>? winnerSides)
     {
         wallAxes ??= winner.WallAxes ?? loser.WallAxes;
-        double maxPos = 0;
-        double maxNeg = 0;
-        if (wallAxes is not null)
-        {
-            for (int i = 0; i < winner.Faces.Length; i++)
-            {
-                if (winner.Faces[i].Length > 0 && i < winner.FaceHostIds.Length && winner.FaceHostIds[i] != 0)
-                {
-                    PlanWallAxes.UpdateParallelSideExtremes(wallAxes[winner.FaceHostIds[i]], winner.Line.ShiftNormal, winner.Line.PerpOffset, ref maxPos, ref maxNeg);
-                }
-            }
-
-            foreach (long hostId in winner.Ids.Concat(winner.Line.BoundaryRawIds))
-            {
-                if (hostId != 0)
-                {
-                    PlanWallAxes.UpdateParallelSideExtremes(wallAxes[hostId], winner.Line.ShiftNormal, winner.Line.PerpOffset, ref maxPos, ref maxNeg);
-                }
-            }
-        }
-
-        double spanBefore = PlanWallAxes.OppositeSpan(maxPos, maxNeg);
         HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
+        List<(int Index, double SignedOffset)> adopted = [];
         for (int i = 0; i < loser.Faces.Length; i++)
         {
-            if (loser.Faces[i].Length == 0 || matched.Contains(i))
-            {
-                continue;
-            }
-
-            if (wallAxes is not null
-                && loser.FaceHostIds.Length > i
-                && loser.FaceHostIds[i] != 0
-                && PlanWallAxes.IsAuxiliaryHost(wallAxes[loser.FaceHostIds[i]]))
+            if (loser.Faces[i].Length == 0 || matched.Contains(i) || IsAuxiliaryFace(loser, i, wallAxes))
             {
                 continue;
             }
@@ -177,14 +158,98 @@ internal static class DuplicateLineFilter
                 return false;
             }
 
-            if (wallAxes is not null && loser.FaceHostIds.Length > i && loser.FaceHostIds[i] != 0)
+            adopted.Add((i, signedOffset));
+        }
+
+        // Without face positions on either line the segment rule cannot be evaluated and is skipped.
+        if (adopted.Count == 0 || winner.FaceAlongMm.Length != winner.Faces.Length || loser.FaceAlongMm.Length != loser.Faces.Length)
+        {
+            return true;
+        }
+
+        double[] projected = LoserAlongOnWinnerMm(winner, loser);
+        SidedFace[] adoptedFaces =
+        [
+            .. adopted
+                .Select(face => new SidedFace(projected[face.Index], SideOf(face.SignedOffset)))
+                .Where(static face => face.Side != 0),
+        ];
+        winnerSides ??= MeasureWinnerSides(winner, wallAxes);
+        if (!KeepsOppositeSideSegment(winnerSides, adoptedFaces))
+        {
+            return false;
+        }
+
+        winnerSides.AddRange(adoptedFaces);
+        return true;
+    }
+
+    // Faces on opposite sides of the winner axis must be at least DuplicateShortSegmentMaxMm apart along the line;
+    // only pairs that include an adopted face are blamed on the transfer. Faces on the axis take no part.
+    private static bool KeepsOppositeSideSegment(List<SidedFace> winnerFaces, SidedFace[] adoptedFaces)
+    {
+        if (adoptedFaces.Length == 0)
+        {
+            return true;
+        }
+
+        (SidedFace Face, bool Adopted)[] faces =
+        [
+            .. winnerFaces.Select(static face => (face, false))
+                .Concat(adoptedFaces.Select(static face => (face, true)))
+                .OrderBy(static entry => entry.face.Along)
+                .ThenBy(static entry => entry.Item2),
+        ];
+        for (int k = 0; k < faces.Length - 1; k++)
+        {
+            var (first, second) = (faces[k], faces[k + 1]);
+            if ((first.Adopted || second.Adopted)
+                && first.Face.Side != second.Face.Side
+                && second.Face.Along - first.Face.Along < DimensionThresholds.DuplicateShortSegmentMaxMm - MmEpsilon)
             {
-                PlanWallAxes.UpdateParallelSideExtremes(wallAxes[loser.FaceHostIds[i]], winner.Line.ShiftNormal, winner.Line.PerpOffset, ref maxPos, ref maxNeg);
+                return false;
             }
         }
 
-        return !PlanWallAxes.WidensSpanBeyondLimit(spanBefore, PlanWallAxes.OppositeSpan(maxPos, maxNeg), DimensionThresholds.OwnWallMaxMm);
+        return true;
     }
+
+    // The winner's own faces, except those on the axis and those on auxiliary walls (auxiliary faces are never blamed on a transfer).
+    private static List<SidedFace> MeasureWinnerSides(Candidate winner, ILookup<long, PlanWallAxes.Axis>? wallAxes)
+    {
+        List<SidedFace> sides = [];
+        for (int i = 0; i < winner.Faces.Length; i++)
+        {
+            if (winner.Faces[i].Length == 0 || IsAuxiliaryFace(winner, i, wallAxes))
+            {
+                continue;
+            }
+
+            int side = SideOf(MeasureSignedFaceOffset(winner.Line, winner, i, wallAxes));
+            if (side != 0)
+            {
+                sides.Add(new SidedFace(winner.FaceAlongMm[i], side));
+            }
+        }
+
+        return sides;
+    }
+
+    private static bool IsAuxiliaryFace(Candidate candidate, int faceIndex, ILookup<long, PlanWallAxes.Axis>? wallAxes)
+        => wallAxes is not null
+            && candidate.FaceHostIds.Length > faceIndex
+            && candidate.FaceHostIds[faceIndex] != 0
+            && PlanWallAxes.IsAuxiliaryHost(wallAxes[candidate.FaceHostIds[faceIndex]]);
+
+    // Loser face positions in the winner's frame: along its direction, from the winner line start, mm.
+    private static double[] LoserAlongOnWinnerMm(Candidate winner, Candidate loser)
+    {
+        double start = UnitManager.FootToMm(winner.Line.AlongMin);
+        return [.. loser.Line.ProjectFacePositionsMm(loser.FaceAlongMm, winner.Line.Direction).Select(along => along - start)];
+    }
+
+    private static int SideOf(double signedOffset)
+        => Math.Abs(signedOffset) <= PlanWallAxes.ParallelEpsilon ? 0 : Math.Sign(signedOffset);
 
     // At-threshold values in feet lose an ulp in the subtraction, so the comparison happens in mm with a tiny tolerance.
     internal static bool HasMinimumOverlap(double overlapFt, DimLine first, DimLine second)
@@ -371,8 +436,7 @@ internal static class DuplicateLineFilter
                 && !(loser.FaceHostIds.Length > i
                     && PlanWallAxes.IsFarAuxiliaryHost(wallAxes, loser.FaceHostIds[i], winner.Line))),
         ];
-        double[] projected = loser.Line.ProjectFacePositionsMm(loser.FaceAlongMm, winner.Line.Direction);
-        double start = UnitManager.FootToMm(winner.Line.AlongMin);
+        double[] projected = LoserAlongOnWinnerMm(winner, loser);
         XYZ[] adoptedCenters = winner.FaceCenters.Length == winner.Faces.Length && loser.FaceCenters.Length == loser.Faces.Length
             ? [.. winner.FaceCenters, .. taken.Select(i => loser.FaceCenters[i])]
             : [];
@@ -386,7 +450,7 @@ internal static class DuplicateLineFilter
         {
             Ids = adoptedIds,
             Faces = [.. winner.Faces, .. taken.Select(i => loser.Faces[i])],
-            FaceAlongMm = [.. winner.FaceAlongMm, .. taken.Select(i => projected[i] - start)],
+            FaceAlongMm = [.. winner.FaceAlongMm, .. taken.Select(i => projected[i])],
             FaceCenters = adoptedCenters,
             FaceHostIds = adoptedHostIds,
         };

@@ -432,32 +432,14 @@ internal static class RoomMergePair
         int itemTraceId)
     {
         double limitMm = DimensionThresholds.OwnWallMaxMm;
-        PlanWallAxes.WallDistanceSummary frameSummary = PlanWallAxes.InspectWallDistance(frameWalls, shiftNormal, newPerp, limitMm);
-        if (frameSummary.BeyondLimit is var (frameWall, frameGap))
+        if (PlanWallAxes.FindOwnWallBeyondLimit(frameWalls, shiftNormal, newPerp, limitMm) is var (frameWall, frameGap))
         {
             return FormatWallDistanceRejection(frameWall, frameGap, limitMm, frameTraceId);
         }
 
-        PlanWallAxes.WallDistanceSummary itemSummary = PlanWallAxes.InspectWallDistance(itemWalls, shiftNormal, newPerp, limitMm);
-        if (itemSummary.BeyondLimit is var (itemWall, itemGap))
-        {
-            return FormatWallDistanceRejection(itemWall, itemGap, limitMm, itemTraceId);
-        }
-
-        (double maxPos, PlanWallAxes.Axis posWall, int posTraceId) = frameSummary.MaxPos >= itemSummary.MaxPos
-            ? (frameSummary.MaxPos, frameSummary.PosWall, frameTraceId)
-            : (itemSummary.MaxPos, itemSummary.PosWall, itemTraceId);
-        (double maxNeg, PlanWallAxes.Axis negWall, int negTraceId) = frameSummary.MaxNeg >= itemSummary.MaxNeg
-            ? (frameSummary.MaxNeg, frameSummary.NegWall, frameTraceId)
-            : (itemSummary.MaxNeg, itemSummary.NegWall, itemTraceId);
-        double span = PlanWallAxes.OppositeSpan(maxPos, maxNeg);
-        if (span > 0 && !PlanWallAxes.IsWithinWallAxisLimit(span, limitMm))
-        {
-            (PlanWallAxes.Axis wall, int traceId) = maxPos > maxNeg ? (posWall, posTraceId) : (negWall, negTraceId);
-            return FormatWallDistanceRejection(wall, span, limitMm, traceId);
-        }
-
-        return null;
+        return PlanWallAxes.FindOwnWallBeyondLimit(itemWalls, shiftNormal, newPerp, limitMm) is var (itemWall, itemGap)
+            ? FormatWallDistanceRejection(itemWall, itemGap, limitMm, itemTraceId)
+            : null;
     }
 
     private static string FormatWallDistanceRejection(PlanWallAxes.Axis wall, double gap, double limitMm, int traceId)
@@ -467,12 +449,11 @@ internal static class RoomMergePair
     private static string FormatWallPoint(XYZ point)
         => "(" + DimLineLogText.FormatFeetAsWholeMm(point.X) + "," + DimLineLogText.FormatFeetAsWholeMm(point.Y) + ")";
 
-    // Share of the farthest own parallel wall (or wall-to-wall span when own parallel walls lie on both sides);
+    // Share of the farthest own parallel wall (either side of the axis);
     // the full bonus if there are only perpendicular own walls; null (0) otherwise.
     internal static double? FindFarthestOwnWallGap(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
-        double maxPos = 0;
-        double maxNeg = 0;
+        double farthest = 0;
         bool anyParallel = false;
         bool anyPerpendicular = false;
         foreach (long id in line.BoundaryRawIds)
@@ -492,13 +473,13 @@ internal static class RoomMergePair
                 }
 
                 anyParallel = true;
-                PlanWallAxes.UpdateSideExtremes(wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset, ref maxPos, ref maxNeg);
+                farthest = Math.Max(farthest, Math.Abs(wall.Start.DotProduct(line.ShiftNormal) - line.PerpOffset));
             }
         }
 
         if (anyParallel)
         {
-            return DimLineScore.OwnWallShare(UnitManager.FootToWholeMm(maxPos + maxNeg));
+            return DimLineScore.OwnWallShare(UnitManager.FootToWholeMm(farthest));
         }
 
         return anyPerpendicular ? DimLineScore.OwnWallFullBonus : null;

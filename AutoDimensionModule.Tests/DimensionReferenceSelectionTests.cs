@@ -955,13 +955,12 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Theory]
-    [InlineData(-800, 800, false, false)]
-    [InlineData(-800, 800, true, false)]
-    [InlineData(-700, 800, false, true)]
-    [InlineData(-700, 800, true, true)]
-    [InlineData(800, 1200, true, true)]
-    public void SelectLinesAndReferencesBlocksAdoptionWhenWinnerOwnWallAndLoserFaceSpanBeyondLimit(
-        double winnerWallYMm, double loserWallYMm, bool winnerWallHasAlongFace, bool expectedRemoved)
+    [InlineData(-800, 800, true, 2000, true)] // opposite sides, 500 mm apart along the line
+    [InlineData(-800, 800, true, 1900, false)] // opposite sides, 400 mm apart along the line
+    [InlineData(-800, 800, false, 1900, true)] // winner has no face on the opposite side
+    [InlineData(800, 1200, true, 1900, true)] // same side
+    public void SelectLinesAndReferencesAdoptsOppositeSideFaceOnlyWhenSegmentIsAtLeastMinimum(
+        double winnerWallYMm, double loserWallYMm, bool winnerWallHasAlongFace, double loserFaceAlongMm, bool expectedRemoved)
     {
         var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -979,7 +978,7 @@ public sealed class DimensionReferenceSelectionTests
             : [Candidate("a", 1, 0), Candidate("b", 2, 1000)];
         DimensionReferenceSelection.Input[] inputs =
         [
-            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, 2000)]),
+            new(loser, [1, 2, 3], [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("u", 3, loserFaceAlongMm)]),
             new(winner, [.. winnerFaces.Select(static f => f.RawId)], winnerFaces),
         ];
         PlanWallAxes.Axis[] axes =

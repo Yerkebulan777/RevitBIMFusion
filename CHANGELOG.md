@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- AutoDIM: walls on both sides of a line are checked one by one against `OwnWallMaxMm` (1500 mm); the wall-to-wall span across the axis is gone from merging, hand-off, duplicate adoption and the own-wall score (the score uses the farthest wall). When a line takes faces from a duplicate, faces on opposite sides of its axis must stay at least 500 mm apart along the line. [Rules](Docs/AutoDimension-Merging.md#от-своих-стен).
 - **AutoDIM `Rooms` pair score** uses the midpoint of a line without rooms and the nearest room center on the other line. The score runs linearly from +1 at 1000 mm or less to −1 at 10000 mm or more. Two lines without rooms score −1. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
 - **AutoDIM final merge**: final collinear merges are no longer rolled back by the stage-13 whole-view forecast; merged lines proceed to stage 14.
 - **Worker export of structural models** (`_KJ`, `_KR`, `_KG`) keeps loaded structural links as well as electrical ones. Before, only electrical links stayed.

@@ -63,7 +63,7 @@ internal static class RoomIdHandOff
                 foreach (long raw in ids)
                 {
                     (Slot? target, string why) = FindTarget(
-                        line, small ? smallRoomSlots : perimeterSlots, slot, donated, context.Own, context.Own[raw], picks);
+                        line, small ? smallRoomSlots : perimeterSlots, slot, donated, context.Own[raw]);
                     if (target is { } found)
                     {
                         picks.Add((found, raw));
@@ -111,12 +111,10 @@ internal static class RoomIdHandOff
     }
 
     // ProjectInto expresses the candidate in the line's frame, so |perp - PerpOffset| is the true gap even for mirrored normals.
-    // The receiver must also keep the handed wall (including across opposite sides of its axis) within OwnWallMaxMm;
+    // The receiver must also keep the handed wall within OwnWallMaxMm of its axis;
     // among suitable lines the one closest to the wall wins (ties: closest to the line, then lower TraceId).
     private static (Slot? Target, string Why) FindTarget(
-        DimLine line, Slot[] candidates, Slot self, HashSet<Slot> donated,
-        ILookup<long, PlanWallAxes.Axis> own, IEnumerable<PlanWallAxes.Axis> wall,
-        IReadOnlyList<(Slot Target, long Raw)> picks)
+        DimLine line, Slot[] candidates, Slot self, HashSet<Slot> donated, IEnumerable<PlanWallAxes.Axis> wall)
     {
         PlanWallAxes.Axis[] wallAxes = [.. wall];
         Slot? best = null;
@@ -146,21 +144,14 @@ internal static class RoomIdHandOff
             }
             else
             {
-                PlanWallAxes.Axis[] receiverWalls = [.. other.BoundaryRawIds
-                    .Concat(picks.Where(pick => pick.Target.Equals(candidate)).Select(static pick => pick.Raw))
-                    .SelectMany(id => own[id])];
-                double spanBefore = PlanWallAxes.OppositeSpan(receiverWalls, other.ShiftNormal, other.PerpOffset);
-                double spanAfter = PlanWallAxes.OppositeSpan(receiverWalls.Concat(wallAxes), other.ShiftNormal, other.PerpOffset);
-                bool handedTooFar = wallAxes.Any(axis => !PlanWallAxes.IsWithinWallAxisLimit(
-                    PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset),
-                    DimensionThresholds.OwnWallMaxMm));
-                if (handedTooFar || PlanWallAxes.WidensSpanBeyondLimit(spanBefore, spanAfter, DimensionThresholds.OwnWallMaxMm))
+                double wallFt = wallAxes.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset));
+                if (!PlanWallAxes.IsWithinWallAxisLimit(wallFt, DimensionThresholds.OwnWallMaxMm))
                 {
                     wallTooFar++;
                 }
                 else
                 {
-                    double wallMm = UnitManager.FootToWholeMm(wallAxes.Max(axis => PlanWallAxes.CalculateWallGap(axis, other.ShiftNormal, other.PerpOffset)));
+                    double wallMm = UnitManager.FootToWholeMm(wallFt);
                     (double, double, long) key = (wallMm, gapMm, other.TraceId);
                     if (best is null || key.CompareTo(bestKey) < 0)
                     {

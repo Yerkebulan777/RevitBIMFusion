@@ -14,7 +14,7 @@ public sealed class OwnWallAxisTests
     private static readonly XYZ North = new(0, 1, 0);
 
     [Fact]
-    public void KeptAxisFarFromTheOtherLineWallMissesAndMiddleAlsoMissesWhenOppositeWallsExceedLimit()
+    public void KeptAxisFarFromTheOtherLineWallMissesButMiddleHoldsWhenEachWallIsWithinLimit()
     {
         double limit = DimensionThresholds.OwnWallMaxMm;
         double farMm = limit + 1000;
@@ -26,11 +26,12 @@ public sealed class OwnWallAxisTests
         string? atMiddle = RoomMergePair.GetPairWallDistanceRejection([near], [far], North, farPerp / 2, frameTraceId: 10, itemTraceId: 11);
 
         Assert.StartsWith("wall-axis #11 2 " + Gap(farPerp) + ">" + Mm(limit) + " @", atKept);
-        Assert.StartsWith("wall-axis #10 1 " + Gap(farPerp) + ">" + Mm(limit) + " @", atMiddle);
+        Assert.Null(atMiddle);
 
         PlanWallAxes.Axis withinSpan = Wall(limit, hostId: 3);
         double withinPerp = UnitManager.MmToFoot(limit);
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([near], [withinSpan], North, withinPerp / 2, frameTraceId: 10, itemTraceId: 11));
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([Wall(-limit, hostId: 6)], [Wall(limit, hostId: 7)], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
         Assert.StartsWith("wall-axis #11 3 1600>" + Mm(limit) + " @",
             RoomMergePair.GetPairWallDistanceRejection([near], [withinSpan], North, UnitManager.MmToFoot(-100), frameTraceId: 10, itemTraceId: 11));
     }
@@ -80,10 +81,11 @@ public sealed class OwnWallAxisTests
     }
 
     [Theory]
-    [InlineData(-800, 800, true)]
+    [InlineData(-800, 800, false)]
     [InlineData(-750, 750, false)]
     [InlineData(800, 1400, false)]
-    public void WallsOnBothSidesMeasureWallToWallSpan(double firstWallMm, double secondWallMm, bool expectedRejected)
+    [InlineData(-800, 1600, true)]
+    public void WallsOnBothSidesAreMeasuredSeparatelyWithoutWallToWallSpan(double firstWallMm, double secondWallMm, bool expectedRejected)
     {
         string? rejection = RoomMergePair.GetPairWallDistanceRejection(
             [Wall(firstWallMm, hostId: 1)],
@@ -101,7 +103,7 @@ public sealed class OwnWallAxisTests
     }
 
     [Fact]
-    public void PerpendicularAndParallelWallsOnOppositeSidesDoNotTriggerSpanRejection()
+    public void WallsOnOppositeSidesDoNotTriggerSpanRejection()
     {
         PlanWallAxes.Axis perp = new(
             new XYZ(UnitManager.MmToFoot(1000), UnitManager.MmToFoot(-1910), 0),
@@ -113,9 +115,7 @@ public sealed class OwnWallAxisTests
 
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([perp], [parallel], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
 
-        string? twoParallel = RoomMergePair.GetPairWallDistanceRejection([Wall(-910, hostId: 1)], [parallel], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
-        Assert.NotNull(twoParallel);
-        Assert.Contains("1810>" + Mm(DimensionThresholds.OwnWallMaxMm), twoParallel);
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([Wall(-910, hostId: 1)], [parallel], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public sealed class OwnWallAxisTests
     }
 
     [Fact]
-    public void MergeAcrossRoomsAcceptsIndependentWallDistancesOnFallbackAxis()
+    public void MergeAcrossRoomsKeepsPreferredAxisWhenEveryWallIsWithinLimit()
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine first = MergeAxisScoreTests.Line(1, 3951);
@@ -185,14 +185,14 @@ public sealed class OwnWallAxisTests
         PlanWallAxes.Axis[] own = [Wall(3210, 1), Wall(4960, 2)];
         var context = MergeAxisScoreTests.Context(new DimensionReferenceCounter(), own: own);
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
-        // The first inward step from 4780.875 already passes both wall limits.
-        Assert.Equal(4680.875, UnitManager.FootToMm(merged.PerpOffset * merged.ShiftNormal.Y), 5);
+        Assert.Equal(3951, UnitManager.FootToMm(merged.PerpOffset * merged.ShiftNormal.Y), 5);
     }
 
     [Theory]
     [InlineData(-1600, 1600, 2)]
+    [InlineData(-800, 800, 1)]
     [InlineData(-750, 750, 1)]
-    public void MergeAcrossRoomsRejectsPairWithOwnWallsSpanningBeyondLimitAcrossAxis(double firstWallMm, double secondWallMm, int expectedCount)
+    public void MergeAcrossRoomsRejectsPairOnlyWhenAnOwnWallIsBeyondLimit(double firstWallMm, double secondWallMm, int expectedCount)
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         DimLine first = MergeAxisScoreTests.Line(1, -100);

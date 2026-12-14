@@ -507,9 +507,9 @@ public sealed class SmallRoomFilterTests
     }
 
     [Theory]
-    [InlineData(-800, false)]
+    [InlineData(-800, true)]
     [InlineData(-700, true)]
-    public void HandOffBlocksOppositeSideWallWhenWallToWallSpanExceedsLimit(double receiverWallMm, bool expectedHanded)
+    public void HandOffIgnoresWallToWallSpanAcrossReceiverAxis(double receiverWallMm, bool expectedHanded)
     {
         DimLine donor = Line(WinnerTrace, yMm: 800, normalY: 1, along0: 500, along1: 3500, BoundaryWeight.Insulation, [WinnerHost, PerpHost], SmallIsoFtSq);
         DimLine receiver = Other(LoserTrace, yMm: 0, along1: 4000, SmallIsoFtSq, hosts: [LoserHost]);

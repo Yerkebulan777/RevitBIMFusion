@@ -108,10 +108,10 @@ public sealed class OwnWallScoreTests
     }
 
     [Theory]
-    [InlineData(0, 825, 0)] // -300 mm and +525 mm across the line at y=300 give an 825 mm span.
+    [InlineData(0, 825, 4d / 9)] // -300 mm and +525 mm across the line at y=300: the farthest wall is 525 mm away, not the 825 mm span.
     [InlineData(150, 300, 1)] // One wall is on the line and the other is 150 mm away.
     [InlineData(450, 975, 2d / 9)] // Both walls are on the same side and the farthest is 675 mm away.
-    public void WallsOnOppositeSidesMeasureWallToWallSpan(double firstWallMm, double secondWallMm, double expectedScore)
+    public void WallsOnOppositeSidesMeasureFarthestWallNotSpan(double firstWallMm, double secondWallMm, double expectedScore)
     {
         DimLine line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, Mm(300), [])
         {

@@ -63,7 +63,7 @@ internal static class DimensionThresholds
     public const double CornerJoinMm = 30.0;
 
     // Stage 12: comparable chains require at least ComparableMinOverlapMm along overlap (or full length of the shorter chain),
-    // duplicate short segments up to DuplicateShortSegmentMaxMm, immediate drop when only RetainedMaxShortSegmentMm segments remain,
+    // duplicate short segments up to DuplicateShortSegmentMaxMm (also the minimum along-line gap between opposite-side faces when stage 09 adopts faces), immediate drop when only RetainedMaxShortSegmentMm segments remain,
     // and unique connector segments >= LedgerConnectorMinMm (no upper cap).
     public const double ComparableMinOverlapMm = 500.0;
     public const double DuplicateShortSegmentMaxMm = 500.0;
