@@ -118,6 +118,38 @@ public sealed class OwnWallAxisTests
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([Wall(-910, hostId: 1)], [parallel], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
     }
 
+    [Theory]
+    [InlineData(1300, true)] // faces 1100 (+) and 1200 (−): 100 mm segment
+    [InlineData(1700, false)] // exactly 500 mm holds
+    [InlineData(1000, false)] // aligned faces are one reference
+    public void OppositeSidePerpendicularWallsOfTheTwoLinesNeedFiveHundredMillimetreSegment(double itemWallXMm, bool expectedRejected)
+    {
+        PlanWallAxes.Axis frameWall = PerpendicularWall(1000, fromYMm: 100, hostId: 1);
+        PlanWallAxes.Axis itemWall = PerpendicularWall(itemWallXMm, fromYMm: -1100, hostId: 2);
+
+        string? rejection = RoomMergePair.GetPairWallDistanceRejection([frameWall], [itemWall], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
+
+        Assert.Equal(expectedRejected, rejection is not null);
+        if (expectedRejected)
+        {
+            Assert.Equal("side-segment 1/2 100<500", rejection);
+        }
+
+        // The same walls inside one line are not blamed on the merge.
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall, itemWall], [], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+    }
+
+    [Fact]
+    public void AuxiliaryAndAxisCrossingWallsTakeNoPartInTheSideSegment()
+    {
+        PlanWallAxes.Axis frameWall = PerpendicularWall(1000, fromYMm: 100, hostId: 1);
+        PlanWallAxes.Axis auxiliary = PerpendicularWall(1300, fromYMm: -1100, hostId: 2) with { IsAuxiliary = true };
+        PlanWallAxes.Axis crossing = PerpendicularWall(1300, fromYMm: -500, hostId: 3);
+
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall], [auxiliary], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall], [crossing], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+    }
+
     [Fact]
     public void AuxiliaryWallsDoNotRejectPairAndAreRemovedWhenBeyondLimit()
     {
@@ -205,6 +237,10 @@ public sealed class OwnWallAxisTests
 
     private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>
         new(new XYZ(0, UnitManager.MmToFoot(yMm), 0), new XYZ(1, 0, 0), 10, 0, hostId);
+
+    // A 200 mm thick wall across the line, 1000 mm long in +Y from fromYMm.
+    private static PlanWallAxes.Axis PerpendicularWall(double xMm, double fromYMm, long hostId) =>
+        new(new XYZ(UnitManager.MmToFoot(xMm), UnitManager.MmToFoot(fromYMm), 0), XYZ.BasisY, UnitManager.MmToFoot(1000), UnitManager.MmToFoot(100), hostId);
 
     private static string Gap(double feet) =>
         UnitManager.FootToWholeMm(Math.Abs(feet)).ToString("0", CultureInfo.InvariantCulture);

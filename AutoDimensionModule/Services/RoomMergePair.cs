@@ -431,15 +431,85 @@ internal static class RoomMergePair
         int frameTraceId,
         int itemTraceId)
     {
+        PlanWallAxes.Axis[] frame = [.. frameWalls];
+        PlanWallAxes.Axis[] item = [.. itemWalls];
         double limitMm = DimensionThresholds.OwnWallMaxMm;
-        if (PlanWallAxes.FindOwnWallBeyondLimit(frameWalls, shiftNormal, newPerp, limitMm) is var (frameWall, frameGap))
+        if (PlanWallAxes.FindOwnWallBeyondLimit(frame, shiftNormal, newPerp, limitMm) is var (frameWall, frameGap))
         {
             return FormatWallDistanceRejection(frameWall, frameGap, limitMm, frameTraceId);
         }
 
-        return PlanWallAxes.FindOwnWallBeyondLimit(itemWalls, shiftNormal, newPerp, limitMm) is var (itemWall, itemGap)
-            ? FormatWallDistanceRejection(itemWall, itemGap, limitMm, itemTraceId)
+        if (PlanWallAxes.FindOwnWallBeyondLimit(item, shiftNormal, newPerp, limitMm) is var (itemWall, itemGap))
+        {
+            return FormatWallDistanceRejection(itemWall, itemGap, limitMm, itemTraceId);
+        }
+
+        return FindShortOppositeSegment(frame, item, shiftNormal, newPerp) is var (first, second, segmentMm)
+            ? "side-segment " + first.HostId + "/" + second.HostId + " " + DimLineLogText.FormatMillimeters(segmentMm)
+                + "<" + DimLineLogText.FormatMillimeters(DimensionThresholds.DuplicateShortSegmentMaxMm)
             : null;
+    }
+
+    // Faces of own perpendicular walls on opposite sides of the axis, one line's next to the other's, must be at least
+    // DuplicateShortSegmentMaxMm apart along the line, as for faces adopted from a duplicate. An item face within FaceGeometryMm
+    // of a frame face is the same reference and drops out (as matched duplicate faces do); walls that cross the axis and auxiliary
+    // walls take no part; pairs within one line are not blamed on the merge.
+    private static (PlanWallAxes.Axis First, PlanWallAxes.Axis Second, double SegmentMm)? FindShortOppositeSegment(
+        PlanWallAxes.Axis[] frameWalls,
+        PlanWallAxes.Axis[] itemWalls,
+        XYZ shiftNormal,
+        double newPerp)
+    {
+        XYZ along = new(-shiftNormal.Y, shiftNormal.X, 0);
+        List<(double Mm, int Side, bool Item, PlanWallAxes.Axis Wall)> faces = [];
+        int frameCount = 0;
+        Collect(frameWalls, false);
+        frameCount = faces.Count;
+        Collect(itemWalls, true);
+        faces.Sort(static (a, b) => a.Mm.CompareTo(b.Mm));
+        for (int k = 0; k < faces.Count - 1; k++)
+        {
+            var (first, second) = (faces[k], faces[k + 1]);
+            double segmentMm = second.Mm - first.Mm;
+            if (first.Item != second.Item
+                && first.Side != second.Side
+                && segmentMm < DimensionThresholds.DuplicateShortSegmentMaxMm - DuplicateLineFilter.MmEpsilon)
+            {
+                return first.Item ? (second.Wall, first.Wall, segmentMm) : (first.Wall, second.Wall, segmentMm);
+            }
+        }
+
+        return null;
+
+        void Collect(PlanWallAxes.Axis[] walls, bool isItem)
+        {
+            foreach (PlanWallAxes.Axis wall in walls)
+            {
+                if (wall.IsAuxiliary || !SegmentMergePredicate.AreParallel(shiftNormal, wall.Direction))
+                {
+                    continue;
+                }
+
+                double gap = PlanWallAxes.CalculateSignedWallGap(wall, shiftNormal, newPerp);
+                if (Math.Abs(gap) <= PlanWallAxes.ParallelEpsilon)
+                {
+                    continue;
+                }
+
+                double center = UnitManager.FootToMm(wall.Start.DotProduct(along));
+                double half = UnitManager.FootToMm(wall.HalfWidth);
+                Add(center - half);
+                Add(center + half);
+
+                void Add(double mm)
+                {
+                    if (!isItem || !faces.Take(frameCount).Any(frame => FaceDuplicateRule.IsGeometric(frame.Mm - mm)))
+                    {
+                        faces.Add((mm, Math.Sign(gap), isItem, wall));
+                    }
+                }
+            }
+        }
     }
 
     private static string FormatWallDistanceRejection(PlanWallAxes.Axis wall, double gap, double limitMm, int traceId)
