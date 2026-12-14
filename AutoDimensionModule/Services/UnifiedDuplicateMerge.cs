@@ -59,7 +59,6 @@ internal static class UnifiedDuplicateMerge
         private readonly Dictionary<DimLine, (ChainFact? Fact, int[] Order)> _factCache = [];
         private readonly Dictionary<(DimLine, DimLine), bool> _duplicatePairs = [];
         private readonly List<ChainFact> _originalFacts;
-        private readonly double _averageScore;
         private readonly HashSet<((long, long), (long, long))> _excused = [];
         private readonly HashSet<string> _loggedRows = new(StringComparer.Ordinal);
         private readonly List<(int Chain, int Other, string Reason)> _issues = [];
@@ -76,16 +75,8 @@ internal static class UnifiedDuplicateMerge
             _working = [.. lines.Select(context.Scoring.EnsureScored)];
             _mergeCache = new SharedFaceMerger.MergeCache(context);
             _originalFacts = new List<ChainFact>(_working.Count);
-            double scoreSum = 0;
-            int scoredCount = 0;
             foreach (DimLine line in _working)
             {
-                if (line.Score is DimLineScore lineScore)
-                {
-                    scoreSum += lineScore.Total;
-                    scoredCount++;
-                }
-
                 if (GetFactAndOrder(line).Fact is ChainFact fact)
                 {
                     _originalFacts.Add(fact);
@@ -95,8 +86,6 @@ internal static class UnifiedDuplicateMerge
                     DimLineJournal.LogStageMessage(DimLineStyles.References, "#" + line.TraceId + " no request: line too short");
                 }
             }
-
-            _averageScore = scoredCount > 0 ? Math.Round(scoreSum / scoredCount, MidpointRounding.AwayFromZero) : 0;
         }
 
         internal void MergeAndRemoveDuplicates()
@@ -140,7 +129,7 @@ internal static class UnifiedDuplicateMerge
                 for (int j = i + 1; j < _working.Count; j++)
                 {
                     DimLine right = _working[j];
-                    if (right.Weight != BoundaryWeight.Invisible && (CanProcess(left) || CanProcess(right))
+                    if (right.Weight != BoundaryWeight.Invisible
                         && HaveDuplicateSegment(left, right) && _mergeCache.GetPair(left, right) is { } geometry)
                     {
                         pairs.Add((i, j, geometry));
@@ -184,9 +173,6 @@ internal static class UnifiedDuplicateMerge
 
             return duplicate;
         }
-
-        private bool CanProcess(DimLine line) => line.Score is DimLineScore score
-            && MergeScoreGate.IsProcessable(score.Total, _averageScore);
 
         // Drops unusable lines, writes the summary and verifies that no required measurement was lost.
         internal RunLines Complete(Func<IReadOnlyList<PlanLineDimensioner.PickedFace>, bool> hasOnlyAuxiliaryFaces)
@@ -277,12 +263,10 @@ internal static class UnifiedDuplicateMerge
             for (int i = 0; i < _working.Count; i++)
             {
                 DimLine candidate = _working[i];
-                if (_attempted.Contains(candidate) || !CanProcess(candidate))
+                if (_attempted.Contains(candidate) || candidate.Score is not DimLineScore score)
                 {
                     continue;
                 }
-
-                DimLineScore score = candidate.Score!.Value;
 
                 if (bestIndex < 0 || score.Total < bestScore)
                 {

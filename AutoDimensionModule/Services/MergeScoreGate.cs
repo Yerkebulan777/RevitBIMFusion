@@ -5,8 +5,7 @@ namespace AutoDimensionModule.Services;
 /// <summary>
 /// The one minimum-score gate behind <see cref="DimensionThresholds.MergePairMinScore"/> and
 /// <see cref="DimensionThresholds.MergeLineMinScore"/> for plan merge 11 and the stage-12 merges.
-/// Comparisons are strict: exactly at a threshold passes. Stage-12 processing reuses
-/// <see cref="IsProcessable"/> with its inclusive average floor.
+/// Comparisons are strict: exactly at a threshold passes.
 /// </summary>
 internal static class MergeScoreGate
 {
@@ -32,8 +31,4 @@ internal static class MergeScoreGate
                 " (" + line.FormatCompactFactors() + ") pair=" + DimLineScore.FormatValue(pair.Total))
             : null;
     }
-
-    /// <summary>Stage 12 processes a line only at or below a floor: the rounded run average or the line minimum. Deliberately silent — no journal.</summary>
-    internal static bool IsProcessable(double lineTotal, double averageFloor)
-        => lineTotal <= averageFloor || lineTotal <= DimensionThresholds.MergeLineMinScore;
 }

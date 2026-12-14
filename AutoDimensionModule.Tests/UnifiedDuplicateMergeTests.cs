@@ -56,41 +56,27 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Fact]
-    public void RoundedAverageScoreAndZeroMinGateDetermineProcessedLines()
+    public void HighScoringChainsCanMergeDespiteLowScoringNeighbour()
     {
         DimensionRunContext context = CreateContext([]);
-        // Scores: -1, 2, 2, 3 -> average = 6 / 4 = 1.5 -> rounded AwayFromZero = 2.
-        // Lines with score <= 2 (or <= 0) are processed; line 12 shares segment with line 14 (score 3) and is removed.
-        DimLine low = Chain(context, 11, 5000, [0, 1000], ["L1", "L2"], [301, 302], BoundaryWeight.Brickwork) with
+        DimLine low = Chain(context, 11, 5000, 0, 1000, ["L1", "L2"], [301, 302], BoundaryWeight.Brickwork) with
         {
-            Score = new DimLineScore(0, -1, 50) { MeanDensity = 1 }, // Total = 0 - 1 - 1 + 1 = -1
+            Score = new DimLineScore(-1, -1, 50),
         };
-        DimLine mid = Chain(context, 12, 2000, [0, 1500], ["M1", "M2"], [101, 102], BoundaryWeight.Brickwork) with
-        {
-            Score = new DimLineScore(1, 0, 500), // Total = 1 + 0 + 1 = 2
-        };
-        DimLine midOther = Chain(context, 13, 8000, [0, 1500], ["N1", "N2"], [401, 402], BoundaryWeight.Brickwork) with
-        {
-            Score = new DimLineScore(1, 0, 500), // Total = 2
-        };
-        DimLine high = Chain(context, 14, 0, [0, 1500], ["H1", "H2"], [101, 102], BoundaryWeight.Brickwork) with
-        {
-            CornerFaceReferences = ["H1", "H2"],
-            Score = new DimLineScore(1, 1, 500), // Total = 1 + 1 + 1 = 3
-        };
+        var high = new DimLineScore(1, 1, 500);
+        DimLine first = Chain(context, 12, 0, 0, 1500, ["A", "B"], [101, 102], BoundaryWeight.Brickwork) with { Score = high };
+        DimLine second = Chain(context, 13, 100, 1500, 3500, ["B", "C"], [102, 103], BoundaryWeight.Brickwork) with { Score = high };
 
-        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([low, mid, midOther, high], []), _ => false);
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([low, first, second], []), _ => false);
 
-        Assert.DoesNotContain(result.Rooms, line => line.TraceId == mid.TraceId);
-        Assert.Contains(result.Rooms, line => line.TraceId == high.TraceId);
+        DimLine joined = Assert.Single(result.Rooms, line => line.TraceId != low.TraceId);
+        Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
     }
 
     [Fact]
-    public void LinesAboveRoundedAverageAndMinimumAreNotProcessed()
+    public void HighScoringDuplicateLosesToCornerFaces()
     {
         DimensionRunContext context = CreateContext([]);
-        // Scores: -2, 5, 5 -> average = 8/3 = 2.67 -> rounded = 3.
-        // Both highWinner (5) and highLoser (5) are > 3 and > 0, so neither is processed.
         DimLine low = Chain(context, 11, 5000, [0, 1000], ["L1", "L2"], [301, 302], BoundaryWeight.Brickwork) with
         {
             Score = new DimLineScore(-1, -1, 50),
@@ -107,7 +93,8 @@ public sealed class UnifiedDuplicateMergeTests
 
         RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([low, highWinner, highLoser], []), _ => false);
 
-        Assert.Equal(3, result.Rooms.Count);
+        Assert.Contains(result.Rooms, line => line.TraceId == highWinner.TraceId);
+        Assert.DoesNotContain(result.Rooms, line => line.TraceId == highLoser.TraceId);
     }
 
     [Fact]
@@ -588,6 +575,8 @@ public sealed class UnifiedDuplicateMergeTests
     [InlineData(true, false)]
     public void TrimsBothSegmentFacesAndOnlyTheSameHostAtTheNewEnd(bool reverse, bool sameHost)
     {
+        // Inspect the cut before the winner can merge with the remaining chain.
+        using var scores = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
         double[] positions = reverse ? [0, 600, 1200, 1325, 3380] : [0, 2055, 2180, 2780, 3380];
         double[] span = reverse ? positions[^2..] : positions[..2];
