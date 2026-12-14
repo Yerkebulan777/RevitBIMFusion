@@ -91,15 +91,8 @@ internal static class UnifiedDuplicateMerge
             int? trimming = null;
             while (true)
             {
-                if (DropNestedChain())
+                if (TryResolveDuplicatePair())
                 {
-                    trimming = null;
-                    continue;
-                }
-
-                if (TryMergeNearestDuplicatePair())
-                {
-                    _mergedCount++;
                     trimming = null;
                     continue;
                 }
@@ -136,22 +129,29 @@ internal static class UnifiedDuplicateMerge
             }
         }
 
-        private bool TryMergeNearestDuplicatePair()
+        private bool TryResolveDuplicatePair()
         {
             var pairs = new List<(int Left, int Right, SharedFaceMerger.PairGeometry Geometry)>();
             for (int i = 0; i < _working.Count; i++)
             {
                 DimLine left = _working[i];
-                if (left.Weight == BoundaryWeight.Invisible)
-                {
-                    continue;
-                }
-
                 for (int j = i + 1; j < _working.Count; j++)
                 {
                     DimLine right = _working[j];
-                    if (right.Weight != BoundaryWeight.Invisible
-                        && DuplicateSegments(left, right).Count > 0 && _mergeCache.GetPair(left, right) is { } geometry)
+                    var matches = DuplicateSegments(left, right);
+                    if (matches.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    // Defer all merges until every pair has been checked for nesting.
+                    if (DropNestedChain(i, j, matches))
+                    {
+                        return true;
+                    }
+
+                    if (left.Weight != BoundaryWeight.Invisible && right.Weight != BoundaryWeight.Invisible
+                        && _mergeCache.GetPair(left, right) is { } geometry)
                     {
                         pairs.Add((i, j, geometry));
                     }
@@ -174,6 +174,7 @@ internal static class UnifiedDuplicateMerge
             {
                 if (SharedFaceMerger.TryMergePair(_mergeCache, _working, pair.Left, pair.Right, pair.Geometry, support, facts))
                 {
+                    _mergedCount++;
                     return true;
                 }
             }
@@ -269,42 +270,28 @@ internal static class UnifiedDuplicateMerge
             }
         }
 
-        private bool DropNestedChain()
+        private bool DropNestedChain(int i, int j, IReadOnlyList<FaceKeepRules.SegmentMatch> matches)
         {
-            for (int i = 0; i < _working.Count; i++)
+            var (left, first) = GetFactAndOrder(_working[i]);
+            var (right, second) = GetFactAndOrder(_working[j]);
+            if (left is null || right is null || first.Length == second.Length)
             {
-                var (left, first) = GetFactAndOrder(_working[i]);
-                if (left is null || first.Length < 2)
-                {
-                    continue;
-                }
-
-                for (int j = i + 1; j < _working.Count; j++)
-                {
-                    var (right, second) = GetFactAndOrder(_working[j]);
-                    if (right is null || second.Length < 2 || first.Length == second.Length)
-                    {
-                        continue;
-                    }
-
-                    // Mutual matches are unique. A grouped span cannot replace internal references.
-                    var matches = DuplicateSegments(_working[i], _working[j]);
-                    int required = Math.Min(first.Length, second.Length) - 1;
-                    if (matches.Count < required || matches.Count(static span =>
-                        span.End == span.Start + 1 && Math.Abs(span.OtherEnd - span.OtherStart) == 1) != required)
-                    {
-                        continue;
-                    }
-
-                    var (index, shorter, order, longer) = first.Length < second.Length
-                        ? (i, left, first, right) : (j, right, second, left);
-                    LogOnce($"#{shorter.TraceId} dropped: fully covered by #{longer.TraceId}");
-                    ApplySegmentRemoval(index, shorter, [.. order], longer);
-                    return true;
-                }
+                return false;
             }
 
-            return false;
+            // Mutual matches are unique. A grouped span cannot replace internal references.
+            int required = Math.Min(first.Length, second.Length) - 1;
+            if (matches.Count < required || matches.Count(static span =>
+                span.End == span.Start + 1 && Math.Abs(span.OtherEnd - span.OtherStart) == 1) != required)
+            {
+                return false;
+            }
+
+            var (index, shorter, order, longer) = first.Length < second.Length
+                ? (i, left, first, right) : (j, right, second, left);
+            LogOnce($"#{shorter.TraceId} dropped: fully covered by #{longer.TraceId}");
+            ApplySegmentRemoval(index, shorter, [.. order], longer);
+            return true;
         }
 
         private Removal RemoveNextDuplicate(int lineIndex, ChainFact?[] facts, int[][] orders)

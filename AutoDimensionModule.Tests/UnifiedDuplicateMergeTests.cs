@@ -12,6 +12,23 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class UnifiedDuplicateMergeTests
 {
+    [Fact]
+    public void NestedChainIsDroppedBeforeMergeWithOriginalLongChainIntact()
+    {
+        DimensionRunContext context = CreateContext([]);
+        DimLine longer = Chain(context, 359, 0, [0, 1000, 2000, 3000],
+            ["A", "B", "C", "D"], [101, 102, 103, 104], BoundaryWeight.Brickwork);
+        DimLine shorter = Chain(context, 338, 100, [1000, 2000],
+            ["b", "c"], [102, 103], BoundaryWeight.Brickwork);
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([shorter, longer], []), _ => false);
+
+        DimLine retained = Assert.Single(result.Rooms);
+        Assert.Equal(longer.TraceId, retained.TraceId);
+        Assert.Equal(longer.ReferenceKeys, retained.ReferenceKeys);
+        Assert.Equal(longer.PerpOffset, retained.PerpOffset);
+    }
+
     [Theory]
     [InlineData(-0.51, true)]
     [InlineData(-0.50, true)]
