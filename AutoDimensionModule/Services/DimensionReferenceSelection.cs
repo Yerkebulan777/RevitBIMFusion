@@ -440,17 +440,31 @@ internal static class DimensionReferenceSelection
 
     internal const string PartialMissPrefix = "face-";
 
-    // Turns "face-near" of a kept host into "face-near@175/t50 vs 5221821+-3 own +-50/t50":
+    internal const char DetailSeparator = '@';
+
+    /// <summary>The bare reason code of a miss text, without the rendered detail.</summary>
+    internal static string WithoutDetail(string reason)
+    {
+        int at = reason.IndexOf(DetailSeparator);
+        return at < 0 ? reason : reason[..at];
+    }
+
+    // Turns "face-near" of a kept host (or "near"/"ends" of a wholly lost host) into "face-near@175/t50 vs 5221821+-3 own +-50/t50":
     // position along the line and thickness of the lost face, neighbours of other hosts within FacePickMm
     // (+ kept, - dropped, offset in mm) and the host's own other faces (same marks, offset, thickness).
+    // A host with several dropped faces is described by its first one.
     internal static void AnnotatePartialMisses(IReadOnlyList<Face> faces, Decision reference, Dictionary<long, string> miss)
     {
         var done = new HashSet<long>();
         for (int index = 0; index < faces.Count; index++)
         {
             long host = faces[index].RawId;
-            if (reference.Dropped.Length <= index || reference.Dropped[index] is null
-                || !miss.TryGetValue(host, out string? tag) || !tag.StartsWith(PartialMissPrefix, StringComparison.Ordinal) || !done.Add(host))
+            // UpdateMissing stores the bare reason for a wholly lost host and "face-<reason>" for a partial loss.
+            string? reason = reference.Dropped.Length > index ? reference.Dropped[index] : null;
+            if (reason is null
+                // Only "near" has neighbours to name; "ends" is about the wall's own end faces.
+                || !miss.TryGetValue(host, out string? tag) || !((tag == reason && reason == "near") || tag.StartsWith(PartialMissPrefix, StringComparison.Ordinal))
+                || !done.Add(host))
             {
                 continue;
             }
@@ -463,7 +477,7 @@ internal static class DimensionReferenceSelection
             string own = string.Join(",", reference.Original.Faces
                 .Where(k => k != index && faces[k].RawId == host)
                 .Select(k => Mark(k) + "/t" + DimensionThresholds.RoundMm(faces[k].Pick.Thickness)));
-            miss[host] = tag + "@" + DimensionThresholds.RoundMm(along) + "/t" + DimensionThresholds.RoundMm(faces[index].Pick.Thickness)
+            miss[host] = tag + DetailSeparator + DimensionThresholds.RoundMm(along) + "/t" + DimensionThresholds.RoundMm(faces[index].Pick.Thickness)
                 + (near.Length == 0 ? " no neighbour" : " vs " + near) + (own.Length == 0 ? string.Empty : " own " + own);
         }
     }

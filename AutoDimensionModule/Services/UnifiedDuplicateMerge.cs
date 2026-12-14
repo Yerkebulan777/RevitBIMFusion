@@ -196,7 +196,7 @@ internal static class UnifiedDuplicateMerge
         {
             List<DimLine> kept = DropUnusableLines(hasOnlyAuxiliaryFaces);
             List<DimLine> refreshed = kept.Count > 0 ? _context.Scoring.RefreshCrowding(kept) : kept;
-            ChainFact[] originalArray = [.. _originalFacts];
+            ChainFact[] originalArray = [.. _originalFacts.Select(_mergeCache.ApplySelections)];
             // Audit stays on _working, not kept: deliberate short and Auxiliary-only drops must not roll the view back.
             ChainFact[] retainedFacts = [.. _working.Select(line => GetFactAndOrder(line).Fact).OfType<ChainFact>()];
             PlanVerification.Measurements rawAudit = PlanVerification.VerifyMeasurements(originalArray, retainedFacts, unread: 0, _context.Scoring.TraceIds);

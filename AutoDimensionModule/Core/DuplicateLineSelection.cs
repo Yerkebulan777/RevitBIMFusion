@@ -275,7 +275,8 @@ internal static class DuplicateLineSelection
         string state = "removed " + (removal.Similar ? "similar" : removal.SameFaces ? "same faces" : "covered");
         string total = "L=" + DimLineScore.FormatValue(line.Score!.Value.Total);
         // Lost faces of kept hosts (face-…) are long and belong to the final dimension row only.
-        string[] reasons = [.. decision.Miss.Values.Where(static reason => !reason.StartsWith(DimensionReferenceSelection.PartialMissPrefix, StringComparison.Ordinal)).Distinct()];
+        string[] reasons = [.. decision.Miss.Values.Where(static reason => !reason.StartsWith(DimensionReferenceSelection.PartialMissPrefix, StringComparison.Ordinal))
+            .Select(static reason => DimensionReferenceSelection.WithoutDetail(reason)).Distinct()];
         string miss = reasons.Length == 0 ? string.Empty : " miss " + string.Join("; ", reasons);
         string winners = " by " + string.Join(" ", removal.CoveringLines.Select(other => "#" + lines[other].TraceId));
         DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "#" + line.TraceId + " " + state + " " + total + miss + winners);

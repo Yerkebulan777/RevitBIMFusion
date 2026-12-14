@@ -16,7 +16,7 @@ public sealed class UnifiedDuplicateMergeTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public void NearestDuplicatePairMergesBeforeTheWeakestLineChoosesItsPartner(bool reverseInput, bool rejectClosest)
+    public void NearestDuplicatePairMergesBeforeTheWeakestLineChoosesItsPartner(bool reverseInput, bool distinctKeys)
     {
         // Keep the score gate out of this test of partner ordering.
         using var scores = new PairMinScoreScope(lineMin: -100);
@@ -26,7 +26,7 @@ public sealed class UnifiedDuplicateMergeTests
         {
             Score = new DimLineScore(-1, -1, 50, CollisionCount: 2),
         };
-        DimLine middle = Chain(context, 12, 100, [0, 600], rejectClosest ? ["A2", "B2"] : ["A", "B"], [101, 102], BoundaryWeight.Brickwork);
+        DimLine middle = Chain(context, 12, 100, [0, 600], distinctKeys ? ["A2", "B2"] : ["A", "B"], [101, 102], BoundaryWeight.Brickwork);
         DimLine near = Chain(context, 13, 0, [0, 600], ["A", "B"], [101, 102], BoundaryWeight.Brickwork) with
         {
             Score = new DimLineScore(-1, -1, 50, CollisionCount: 1),
@@ -37,7 +37,7 @@ public sealed class UnifiedDuplicateMergeTests
 
         string first = DimLineJournal.Lines.First(row => row.Contains("->#", StringComparison.Ordinal)
             || row.Contains("removed from #", StringComparison.Ordinal));
-        string expectedPair = rejectClosest ? "#11+#13->" : reverseInput ? "#13+#12->" : "#12+#13->";
+        string expectedPair = reverseInput ? "#13+#12->" : "#12+#13->";
         Assert.Contains(expectedPair, first, StringComparison.Ordinal);
     }
 
@@ -76,6 +76,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void HighScoringDuplicateLosesToCornerFaces()
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
         DimLine low = Chain(context, 11, 5000, [0, 1000], ["L1", "L2"], [301, 302], BoundaryWeight.Brickwork) with
         {
@@ -137,6 +138,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void ElementWeightDoesNotOverrideCombinedFaceRankAndLineScore()
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
         // auxChain has weight Auxiliary (would have lost under old weight-first rule),
         // but higher DimLineScore.Total (+3 vs -1) and Corner faces, so Brickwork loser loses instead.
@@ -349,6 +351,7 @@ public sealed class UnifiedDuplicateMergeTests
     [InlineData(false, true, true)]   // Covering chain has witnesses on both sides of its line -> connector remains unique and kept
     public void UniqueConnectorProtectionRespectsCoveringSegmentSizeAndBothSides(bool hasShortCoverSegment, bool bothSides, bool connectorKept)
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
         // Winner has segment 0..2000 matching loser's 0..2000, and 2000..4000 (or 2000..2400..4000 if short segment).
         // Loser has 0..2000 (matched) and 2000..4000 (Corner..Corner, 2000 mm connector).
@@ -388,6 +391,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void LineWithOnlyShortSegmentsUpToThreeHundredMmRemainingAfterTrimIsDroppedImmediately()
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = CreateContext([]);
         // Loser has [0, 250, 2000]. 250..2000 matches winner's 250..2000, so 2000 is removed first (End),
@@ -411,6 +415,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void AdjacentDuplicateSegmentsAreRemovedTogether()
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = CreateContext([]);
         DimLine winner = Chain(context, 11, 0, [0, 600, 1200], ["A1", "B1", "C1"], [101, 102, 103], BoundaryWeight.Brickwork) with
@@ -456,6 +461,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void ProtectedMatchedFaceDoesNotCascadeRemovalToAdjacentThicknessFace()
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
         // Loser has [0 (101, Corner), 1500 (102, Cross), 1620 (102, Cross), 3500 (201, Corner)].
         // Segment 0..1500 matches winner's 0..1500, while 1620..3500 (1880 mm, Corner) is unique (winner ends at 2500).
@@ -634,6 +640,7 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void RemovingAnInteriorDuplicateKeepsBothEnds()
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
         var winner = Chain(context, 11, 0, [600, 2655], ["A", "B"], [102, 103], BoundaryWeight.Brickwork) with
         {
@@ -716,9 +723,10 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void TiedDuplicateFaceIsKeptAndLogged()
     {
+        using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = CreateContext([]);
-        // Two comparable chains 2000 mm apart (merge rejected by near witnesses X1/X2 at 500 mm),
+        // Two comparable chains 2000 mm apart,
         // with equal FaceRank, score, and shift normal.
         DimLine first = Chain(context, 11, 0, [0, 500, 1500], ["A1", "X1", "B1"], [101, 102, 103], BoundaryWeight.Brickwork);
         DimLine second = Chain(context, 12, 2000, [0, 500, 1500], ["A2", "X2", "B2"], [101, 102, 103], BoundaryWeight.Brickwork);

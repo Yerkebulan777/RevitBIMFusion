@@ -203,6 +203,25 @@ internal static class SharedFaceMerger
     // A surviving line's geometry and retained references stay fixed. Only the live neighbours and support usage change.
     internal sealed class MergeCache(DimensionRunContext context)
     {
+        private readonly List<(int Left, int Right, Stage12FaceSelection Selection)> _accepted = [];
+
+        internal void RecordSelection(int left, int right, Stage12FaceSelection selection)
+            => _accepted.Add((left, right, selection));
+
+        internal ChainFact ApplySelections(ChainFact source)
+        {
+            foreach (var (left, right, selection) in _accepted)
+            {
+                if (Context.Scoring.TraceIds.DescendsFrom(left, source.TraceId)
+                    || Context.Scoring.TraceIds.DescendsFrom(right, source.TraceId))
+                {
+                    source = selection.Replace(source);
+                }
+            }
+
+            return source;
+        }
+
         private readonly Dictionary<(DimLine Left, DimLine Right), PairGeometry?> _pairs = [];
         private readonly Dictionary<DimLine, ChainFact?> _facts = [];
         private readonly Dictionary<DimLine, DimLineCrowding.PreparedLine> _crowding = [];
@@ -323,6 +342,7 @@ internal static class SharedFaceMerger
 
         ChainFact[] parents = [first, second];
         DimLine? best = null;
+        Stage12FaceSelection? bestSelection = null;
         List<string>? why = null;
         (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(frame, context.Scoring.GapWalls);
         if (floorRule && floorPerp is null)
@@ -340,8 +360,9 @@ internal static class SharedFaceMerger
             }
 
             DimLine built = RoomMergePair.WithPerimeterWallAxes(RoomMergePair.BuildMergedLine(frame, axis), context.Scoring.GapWalls);
+            var selection = new Stage12FaceSelection();
             (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(
-                context, built, references, parents, neighbours, pruneFarAuxiliary: true);
+                context, built, references, parents, neighbours, selection);
             if (scored is null)
             {
                 Reject(joinMiss!);
@@ -368,6 +389,7 @@ internal static class SharedFaceMerger
             }
             else
             {
+                bestSelection = selection;
                 best = scored with
                 {
                     ReferenceKeys = [.. fact!.Witnesses.OrderBy(static witness => witness.AlongMm).Select(static witness => witness.ReferenceKey)],
@@ -381,6 +403,12 @@ internal static class SharedFaceMerger
         if (best is null)
         {
             cache.Skip(left, right, string.Join("; ", why ?? []));
+        }
+        else if (bestSelection is { Changed: true })
+        {
+            cache.RecordSelection(left.TraceId, right.TraceId, bestSelection);
+            DimLineJournal.LogStageMessage(DimLineStyles.References,
+                $"#{left.TraceId}+#{right.TraceId} nearest to axis: {bestSelection.Describe()}");
         }
 
         return best;

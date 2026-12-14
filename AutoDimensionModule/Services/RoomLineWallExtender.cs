@@ -30,7 +30,8 @@ internal static class RoomLineWallExtender
             {
                 // Only the lines that need a look: no target found, or the tail entered a room.
                 // Adopted hosts of successful reaches are already visible as "+id:reach" in the snapshot Δids rows.
-                string outcome = hosts.Count == 0 ? "none nomatch" : "+" + string.Join(",", hosts.OrderBy(static id => id))
+                bool grew = moved.AlongMin < line.AlongMin || moved.AlongMax > line.AlongMax;
+                string outcome = hosts.Count == 0 ? (grew ? "wall-end" : "none nomatch") : "+" + string.Join(",", hosts.OrderBy(static id => id))
                     + (entered.Count == 0 ? string.Empty : " room +" + string.Join(",", entered.Select(static room => ElementIdHelper.GetRaw(room.Id))));
                 LogExtension(line, outcome);
             }

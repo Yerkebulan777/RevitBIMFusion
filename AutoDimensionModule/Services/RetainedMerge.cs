@@ -10,10 +10,10 @@ internal static class RetainedMerge
     // The built line checked against its parents and rescored on the merged faces. Why is set, and Line is null, when the merge is refused.
     internal static (DimLine? Line, ChainFact? Fact, string? Why) Evaluate(
         DimensionRunContext context, DimLine built, PreparedDimensionReferences references, ChainFact[] parents, DimLine[] neighbours,
-        bool pruneFarAuxiliary = false)
+        Stage12FaceSelection? selection = null)
     {
         HashSet<long>? droppedAuxiliaryHosts = null;
-        if (pruneFarAuxiliary)
+        if (selection is not null)
         {
             built = built.WithoutFarAuxiliaryWalls(context.Scoring.Own);
             List<PlanLineDimensioner.PickedFace> kept = [.. references.Faces.Where(face => IsKeptAuxiliaryFace(face, built, context.Scoring.Own))];
@@ -30,6 +30,12 @@ internal static class RetainedMerge
             return (null, null, "short geometry");
         }
 
+        if (selection is not null && selection.Select(fact, parents[0], parents[1]))
+        {
+            fact = fact with { Witnesses = [.. fact.Witnesses.Where(w => selection.Keeps(w.ReferenceKey))] };
+            references = references with { Faces = [.. references.Faces.Where(f => selection.Keeps(f.StableKey))] };
+        }
+
         if (DimensionAnalysis.HasNearWitnesses(fact, DimensionThresholds.FacePickMm))
         {
             return (null, null, "faces closer than FacePickMm");
@@ -38,6 +44,11 @@ internal static class RetainedMerge
         ChainFact[] effectiveParents = droppedAuxiliaryHosts is { Count: > 0 }
             ? [.. parents.Select(parent => parent with { Witnesses = [.. parent.Witnesses.Where(w => !droppedAuxiliaryHosts.Contains(w.HostId))] })]
             : parents;
+
+        if (selection is { Changed: true })
+        {
+            effectiveParents = [.. effectiveParents.Select(selection.Replace)];
+        }
 
         return PreservesFinalMeasurements(effectiveParents, fact, out PlanMeasure[] lost)
             ? (DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours), fact, null)
@@ -77,4 +88,81 @@ internal static class RetainedMerge
         lines.Add(joined);
         return joined;
     }
+}
+
+// One trial axis. Only substitutions from the accepted axis participate in the stage-12 audit.
+internal sealed class Stage12FaceSelection
+{
+    private readonly Dictionary<string, (WitnessFact Dropped, WitnessFact Kept)> _replacements = new(StringComparer.Ordinal);
+    private double _axisMm;
+
+    internal bool Changed => _replacements.Count != 0;
+    internal bool Keeps(string key) => !_replacements.ContainsKey(key);
+
+    internal bool Select(ChainFact trial, ChainFact first, ChainFact second)
+    {
+        _axisMm = trial.PerpMm;
+        var ordered = trial.Witnesses.OrderBy(w => w.AlongMm).ToArray();
+        var candidates = new List<(WitnessFact Left, WitnessFact Right)>();
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            WitnessFact a = ordered[i];
+            for (int j = i + 1; j < ordered.Length; j++)
+            {
+                WitnessFact b = ordered[j];
+                double gap = b.AlongMm - a.AlongMm;
+                if (!FaceDuplicateRule.IsGeometric(gap))
+                {
+                    break;
+                }
+
+                // Never collapse a measured interval of a parent, including a shared endpoint.
+                if (SharesParent(first, a, b) || SharesParent(second, a, b)
+                    || (a.HostId != 0 && a.HostId == b.HostId && DimensionThresholds.IsWallSideGap(gap, Math.Max(a.ThicknessMm, b.ThicknessMm))))
+                {
+                    continue;
+                }
+
+                candidates.Add((a, b));
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            return false;
+        }
+
+        // Match one-to-one, so two ends of a short segment cannot acquire the same support.
+        var matched = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (a, b) in candidates.OrderBy(pair => pair.Right.AlongMm - pair.Left.AlongMm))
+        {
+            if (matched.Contains(a.ReferenceKey) || matched.Contains(b.ReferenceKey))
+            {
+                continue;
+            }
+
+            matched.Add(a.ReferenceKey);
+            matched.Add(b.ReferenceKey);
+            int comparison = Distance(a).CompareTo(Distance(b));
+            bool keepA = comparison < 0 || (comparison == 0 && string.CompareOrdinal(a.ReferenceKey, b.ReferenceKey) < 0);
+            var (dropped, kept) = keepA ? (b, a) : (a, b);
+            _replacements.Add(dropped.ReferenceKey, (dropped, kept));
+        }
+
+        return Changed;
+
+        static bool SharesParent(ChainFact parent, WitnessFact a, WitnessFact b)
+            => parent.Witnesses.Any(w => w.ReferenceKey == a.ReferenceKey)
+                && parent.Witnesses.Any(w => w.ReferenceKey == b.ReferenceKey);
+    }
+
+    private double Distance(WitnessFact w) => Math.Max(0, Math.Max(w.PerpMinMm - _axisMm, _axisMm - w.PerpMaxMm));
+
+    internal string Describe() => string.Join(", ", _replacements.Values.Select(pair =>
+        FormattableString.Invariant($"keep {FaceKeepRules.FormatWitness(pair.Kept)} ({Distance(pair.Kept):0.#} mm) over {FaceKeepRules.FormatWitness(pair.Dropped)} ({Distance(pair.Dropped):0.#} mm)")));
+
+    internal ChainFact Replace(ChainFact parent) => parent with
+    {
+        Witnesses = [.. parent.Witnesses.Select(w => _replacements.TryGetValue(w.ReferenceKey, out var pair) ? pair.Kept : w)],
+    };
 }

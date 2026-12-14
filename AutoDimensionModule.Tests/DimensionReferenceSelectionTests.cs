@@ -696,7 +696,7 @@ public sealed class DimensionReferenceSelectionTests
         var result = Assert.Single(DimensionReferenceSelection.SelectLinesAndReferences([input], 1, false).Lines);
 
         Assert.Equal([0, 2], result.References.Selected.Faces);
-        Assert.Equal("near", result.Miss[2]);
+        Assert.Equal("near@10/t100 vs 1+-10", result.Miss[2]);
         Assert.Equal("thin", result.Miss[4]);
         Assert.False(result.Miss.ContainsKey(1));
         Assert.False(result.Miss.ContainsKey(99));
@@ -780,6 +780,45 @@ public sealed class DimensionReferenceSelectionTests
         DimensionReferenceSelection.AnnotatePartialMisses(faces, decision, miss);
 
         Assert.Equal("face-near@50/t50 no neighbour own +-50/t50", miss[7]);
+    }
+
+    [Fact]
+    public void WholeHostLostToNearGetsNeighbourDetail()
+    {
+        DimensionReferenceSelection.Face[] faces =
+        [
+            new("a", 7, new DimensionFacePick(50, 900, 0, 7), false),
+            new("b", 8, new DimensionFacePick(50, 900, 20, 8), false),
+        ];
+        string?[] dropped = ["near", null];
+        var selected = new DimensionReferenceSelection.Result([8], [1]);
+        var decision = new DimensionReferenceSelection.Decision(new DimensionReferenceSelection.Result([7, 8], [0, 1]), selected, [], [], dropped);
+        var miss = new Dictionary<long, string>();
+
+        DimensionReferenceSelection.UpdateMissing(faces, selected.Faces, dropped, miss, static face => face.RawId);
+        DimensionReferenceSelection.AnnotatePartialMisses(faces, decision, miss);
+
+        Assert.Equal("near@0/t50 vs 8+20", miss[7]);
+    }
+
+    [Fact]
+    public void WholeHostLostToEndsStaysBareAndWithoutDetailStripsIt()
+    {
+        DimensionReferenceSelection.Face[] faces =
+        [
+            new("a", 7, new DimensionFacePick(50, 900, 0, 7), false),
+            new("b", 8, new DimensionFacePick(50, 900, 500, 8), false),
+        ];
+        string?[] dropped = ["ends", null];
+        var selected = new DimensionReferenceSelection.Result([8], [1]);
+        var decision = new DimensionReferenceSelection.Decision(new DimensionReferenceSelection.Result([7, 8], [0, 1]), selected, [], [], dropped);
+        var miss = new Dictionary<long, string>();
+
+        DimensionReferenceSelection.UpdateMissing(faces, selected.Faces, dropped, miss, static face => face.RawId);
+        DimensionReferenceSelection.AnnotatePartialMisses(faces, decision, miss);
+
+        Assert.Equal("ends", miss[7]);
+        Assert.Equal("near", DimensionReferenceSelection.WithoutDetail("near@0/t50 no neighbour"));
     }
 
     [Fact]

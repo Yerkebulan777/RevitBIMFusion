@@ -36,6 +36,7 @@ internal static class RoomLineReach
         CrossingGrid,
         AuxiliaryWall,
         Column,
+        WallEnd,
     }
 
     internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
@@ -112,6 +113,16 @@ internal static class RoomLineReach
     internal static (DimLine Moved, List<long> Hosts) ExtendToTargets(DimLine line, ReachTargets targets, Limits limits)
     {
         (Reach min, Reach max) = FindEndTargets(line.Span, line.Weight, targets, limits);
+        // Own wall hosts are never added to `hosts` for WallEnd: the line already owns them.
+        if (min.Target == ReachTarget.None || max.Target == ReachTarget.None)
+        {
+            HashSet<long> ownHosts = [.. line.OwnBoundaryElementIds.Select(ElementIdHelper.GetRaw)];
+            Reach OrWallEnd(Reach reach, double along, XYZ direction)
+                => reach.Target == ReachTarget.None ? FindWallEndReach(new EndRay(line.Span, along, direction), targets.Walls, ownHosts, limits) : reach;
+            min = OrWallEnd(min, line.AlongMin, line.Span.Direction.Negate());
+            max = OrWallEnd(max, line.AlongMax, line.Span.Direction);
+        }
+
         DimLine moved = line with
         {
             AlongMin = line.AlongMin - CalculateExtensionDistance(min),
@@ -150,7 +161,7 @@ internal static class RoomLineReach
             => reach.Distance + (reach.Target == ReachTarget.Wall ? limits.PastWall : 0);
 
         XYZ? GetExtensionProbe(Reach reach, double along, int sign)
-            => reach.Target is ReachTarget.None or ReachTarget.CrossingGrid
+            => reach.Target is ReachTarget.None or ReachTarget.CrossingGrid or ReachTarget.WallEnd
                 ? null
                 : RoomLineCornerJoin.GetPointAt(line.Span, along + (sign * reach.Distance));
     }
@@ -177,6 +188,38 @@ internal static class RoomLineReach
         return (
             min.Target == ReachTarget.None ? FindGridReach(minRay, targets.Grids, forwardGridMaxDistance) : min,
             max.Target == ReachTarget.None ? FindGridReach(maxRay, targets.Grids, forwardGridMaxDistance) : max);
+    }
+
+    // No target reached: pull the end to the end face of an own parallel wall (no further than WallMaxReach across)
+    // that sticks out past it by <= PastWall; the farthest such end wins.
+    private static Reach FindWallEndReach(EndRay ray, IReadOnlyList<PlanWallAxes.Axis> walls, HashSet<long> ownHosts, Limits limits)
+    {
+        XYZ origin = RoomLineCornerJoin.GetPointAt(ray.Line, ray.Along);
+        Reach best = default;
+        foreach (PlanWallAxes.Axis wall in walls)
+        {
+            if (wall.HostId == 0 || !ownHosts.Contains(wall.HostId)
+                || Math.Abs(PlanarMath.CrossZ(ray.Direction, wall.Direction)) > PlanWallAxes.ParallelEpsilon
+                || Math.Abs(PlanarMath.CrossZ(ray.Direction, wall.Start - origin)) > limits.WallMaxReach)
+            {
+                continue;
+            }
+
+            Consider(wall, wall.Start);
+            Consider(wall, wall.Start + (wall.Direction * wall.Length));
+        }
+
+        return best;
+
+        void Consider(PlanWallAxes.Axis wall, XYZ end)
+        {
+            double distance = (end - origin).DotProduct(ray.Direction);
+            // Below FaceMatchMm the end is already on the face: no pull, no float-noise sliver.
+            if (distance > UnitManager.MmToFoot(DimensionThresholds.FaceMatchMm) && distance <= limits.PastWall && distance > best.Distance)
+            {
+                best = new Reach(distance, ReachTarget.WallEnd, wall.HostId);
+            }
+        }
     }
 
     private static Reach FindSolidReach(EndRay ray, ReachTargets targets, Limits limits)

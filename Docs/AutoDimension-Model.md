@@ -170,7 +170,7 @@
 
 Поперечный допуск склейки задаётся общим порогом `MergeMaxPerpMm` (по умолчанию 1500 мм для любых направлений нормалей) и не зависит от весов; веса линий входят в пару только через коэффициент `Shift`.
 
-В журнале счёт пишется двумя частями: линия (`gap=… + own=… + area=… + stepDens=… + meanDens=… + clash=… + prop=… + mass=…[ + crowd=…]; rows=…` — вне суммы, `own=0` без своих стен, `crowd` при ненулевом значении, затем `densityStep`; в отказах `line-score` на этапе 11 используется компактная форма `(g=… … cr=…) pair=…`) и пара (`Rooms=… + Overlap=… + Shift=… + Collinearity=… + Common=… faces=… bonus=… supports=[…] evidence=N geo=…mm + EndGap=… + WallBetween=… + Duplicates=… + Center=…`, пишется полностью в отказах `pair-score`). `EndGap=0` — зазор 650 мм. На саму `DimLine` счёт пары не записывается.
+В журнале счёт пишется двумя частями: линия (`gap=… + own=… + area=… + stepDens=… + meanDens=… + clash=… + prop=… + mass=…[ + crowd=…]; rows=…` — вне суммы, `own=0` без своих стен, `crowd` при ненулевом значении, затем `densityStep`; в отказах `line-score` на этапе 11 используется компактная форма `(g=… … cr=…) pair=…`) и пара (`Rooms=… + Overlap=… + Shift=… + Collinearity=… + Common=… faces=… bonus=… supports=[…] evidence=N geo=…mm + EndGap=… + WallBetween=… + Duplicates=… + Center=…`, пишется полностью в отказах `pair-score`). При стандартном допуске 1500 мм коэффициент `EndGap` равен 0 при зазоре 900 мм. При зазоре 1210 мм он равен примерно −0,52. Это один из девяти вкладов в счёт пары. На саму `DimLine` счёт пары не записывается.
 
 Ниже — значения по умолчанию. Пороги `OwnWall` настраиваются в Settings; остальные коэффициенты используют фиксированные правила.
 

@@ -106,6 +106,43 @@ public class RoomLineReachTests
         Assert.Equal(hasCrossingGrid, hosts.Contains(42L));
     }
 
+    // Line along X on y=0 (0..10), PastWall = 0.5, WallMaxReach = 5; a wall along X sticks out past an end by `stick`.
+    [Theory]
+    [InlineData(0.3, true, 7L, 1.0, true, true)]
+    [InlineData(0.3, false, 7L, 1.0, true, true)]
+    [InlineData(0.7, true, 7L, 1.0, true, false)]
+    [InlineData(0.3, true, 8L, 1.0, true, false)]
+    [InlineData(0.3, true, 7L, 6.0, true, false)]
+    [InlineData(0.3, true, 7L, 1.0, false, false)]
+    public void OwnParallelWallEndWithinPastWallPullsLineToButt(double stick, bool atMax, long wallHost, double lateral, bool parallel, bool pulled)
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [Room(1)]) { Weight = BoundaryWeight.Insulation, OwnBoundaryElementIds = [new ElementId(7L)] };
+        PlanWallAxes.Axis wall = !parallel
+            ? new(new XYZ(10 + stick, -5, 0), XYZ.BasisY, 10, 0.1, wallHost)
+            : atMax
+                ? new(new XYZ(2, lateral, 0), XYZ.BasisX, 8 + stick, 0.1, wallHost)
+                : new(new XYZ(-stick, lateral, 0), XYZ.BasisX, 8 + stick, 0.1, wallHost);
+
+        (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, new RoomLineReach.ReachTargets([], [wall]), Limits(12, 5));
+
+        // A non-parallel wall is not a WallEnd candidate (and too thin for the old rule): the line stays.
+        Assert.Equal(parallel && atMax && pulled ? 10 + stick : 10, moved.AlongMax, 6);
+        Assert.Equal(parallel && !atMax && pulled ? -stick : 0, moved.AlongMin, 6);
+
+        Assert.DoesNotContain(7L, hosts);
+    }
+
+    [Fact]
+    public void WallEndRuleDoesNotOverrideExistingTarget()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [Room(1)]) { Weight = BoundaryWeight.Insulation, OwnBoundaryElementIds = [new ElementId(7L)] };
+        var parallel = new PlanWallAxes.Axis(new XYZ(2, 1, 0), XYZ.BasisX, 8.3, 0.1, 7);
+
+        (DimLine moved, _) = RoomLineReach.ExtendToTargets(line, new RoomLineReach.ReachTargets([], [parallel, ThickWall(11, hostId: 9)]), Limits(12, 5));
+
+        Assert.Equal(11 + 0.5, moved.AlongMax, 6);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

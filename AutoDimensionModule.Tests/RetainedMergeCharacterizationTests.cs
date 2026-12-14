@@ -9,6 +9,53 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class RetainedMergeCharacterizationTests
 {
+    [Theory]
+    [InlineData(0, 0, "B")]
+    [InlineData(30, 0, "B")]
+    [InlineData(50, 0, "B")]
+    [InlineData(50, 100, "A")]
+    [InlineData(51, 0, null)]
+    public void TrialAxisSelectsClosestFaceRegardlessOfRank(double gap, double axis, string? expected)
+    {
+        var corner = new WitnessFact(1000, 90, 110, 1, WitnessHost.Crossing)
+            { ReferenceKey = "A", IsCorner = true, Weight = BoundaryWeight.Brickwork };
+        var other = new WitnessFact(1000 + gap, -200, 5, 2, WitnessHost.Along)
+            { ReferenceKey = "B", Weight = BoundaryWeight.Auxiliary };
+        var trial = new ChainFact(0, false, 1, 0, axis, [corner, other], 0);
+        var selection = new Stage12FaceSelection();
+        selection.Select(trial, trial with { Witnesses = [corner] }, trial with { Witnesses = [other] });
+
+        Assert.Equal(expected is null || expected == "A", selection.Keeps("A"));
+        Assert.Equal(expected is null || expected == "B", selection.Keeps("B"));
+    }
+
+    [Fact]
+    public void Stage12KeepsBothSidesOfThinWallAndShortParentSegments()
+    {
+        var a = new WitnessFact(1000, 0, 20, 1, WitnessHost.Crossing) { ReferenceKey = "A", ThicknessMm = 40 };
+        var b = a with { AlongMm = 1040, ReferenceKey = "B" };
+        var trial = new ChainFact(0, false, 1, 0, 0, [a, b], 0);
+        Assert.False(new Stage12FaceSelection().Select(trial, trial with { Witnesses = [a] }, trial with { Witnesses = [b] }));
+
+        var c = b with { HostId = 2, ReferenceKey = "C" };
+        var parent = trial with { Witnesses = [a, c] };
+        Assert.False(new Stage12FaceSelection().Select(parent, parent, trial with { Witnesses = [] }));
+    }
+
+    [Fact]
+    public void Stage12RetainsAdjacentMeasurementsWithDifferentCoincidentHosts()
+    {
+        DimensionRunContext context = SharedFaceMergerTests.CreateContext([]);
+        DimLine first = SharedFaceMergerTests.Chain(context, 11, 0, 0, 1500, ["A", "B"]);
+        DimLineJournal.Lines.Clear();
+        DimLine second = SharedFaceMergerTests.Chain(context, 12, 100, 1550, 3500, ["C", "D"]);
+
+        RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([first, second], []), _ => false);
+
+        Assert.Equal(["A", "B", "D"], Assert.Single(result.Rooms).ReferenceKeys);
+        Assert.Contains(DimLineJournal.Lines, row => row.Contains("nearest to axis: keep 66@1500") && row.Contains("over 67@1550"));
+    }
+
     [Fact]
     public void SharedFaceMergeJournalsOnePairLineAndRecordsBothParents()
     {
