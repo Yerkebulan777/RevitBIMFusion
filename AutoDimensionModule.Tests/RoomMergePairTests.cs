@@ -14,6 +14,10 @@ public sealed class RoomMergePairTests
 
     [Theory]
     [InlineData(1465, 29440, 110, 11070, 972, 1668)]
+    [InlineData(-24000, 0, -16000, -8000, 2500, 2500)]
+    [InlineData(0, 21000, 14000, 22000, 0, 500)]
+    [InlineData(0, 21000, -7000, 1000, 0, 6500)]
+    [InlineData(0, 26000, 20000, 28000, 0, 2333)]
     [InlineData(0, 18000, 0, 8000, 1200, 1300)]
     [InlineData(0, 24000, 16000, 24000, 0, 0)]
     [InlineData(0, 24000, 26000, 34000, 0, 10000)]

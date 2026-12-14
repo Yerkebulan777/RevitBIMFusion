@@ -623,35 +623,38 @@ internal static class RoomMergePair
         }
     }
 
-    private static double MeasurePairCenterMm(DimLine left, DimLine right)
+    private static double MeasurePairCenterMm(MergeFrame pair)
+    {
+        // MergeFrame.Create projects the shorter line onto the longer line's axes.
+        double target = (pair.ItemAlongMin + pair.ItemAlongMax) / 2 - pair.Frame.AlongMin;
+        double along = target - NearestPartCenter(pair.Frame.Length, pair.Item.Length, target);
+        double across = pair.ItemPerpOffset - pair.Frame.PerpOffset;
+        return UnitManager.FootToWholeMm(Math.Sqrt(along * along + across * across));
+    }
+
+    private static double NearestPartCenter(double length, double size, double target)
     {
         const double partToleranceMm = 1000;
-        (DimLine longer, DimLine shorter) = left.Length >= right.Length ? (left, right) : (right, left);
-        XYZ target = shorter.CenterPoint;
-        double length = longer.Length;
-        double size = shorter.Length;
         if (size <= 0 || UnitManager.FootToWholeMm(length - size) <= partToleranceMm)
         {
-            return UnitManager.FootToWholeMm(PlanarMath.DistanceXy(longer.CenterPoint, target));
+            return length / 2;
         }
 
         // Only the two counts bracketing the length ratio can give the closest fit.
-        double lower = Math.Max(2, Math.Floor(length / size));
-        double count = Math.Abs(length / lower - size) <= Math.Abs(length / (lower + 1) - size) ? lower : lower + 1;
+        double upper = Math.Ceiling(length / size);
+        double lower = Math.Max(2, upper - 1);
+        double count = length / lower - size <= size - length / upper ? lower : upper;
         double part = length / count;
         if (UnitManager.FootToWholeMm(Math.Abs(part - size)) > partToleranceMm)
         {
             // Cover both ends with evenly overlapping parts when an exact partition cannot fit.
-            count = Math.Ceiling(length / size);
+            count = upper;
             part = size;
         }
 
         double step = (length - part) / (count - 1);
-        double first = longer.AlongMin + part / 2;
-        double index = Math.Round((target.DotProduct(longer.Direction) - first) / step);
-        double along = first + Math.Max(0, Math.Min(count - 1, index)) * step;
-        XYZ nearest = longer.Direction * along + longer.ShiftNormal * longer.PerpOffset;
-        return UnitManager.FootToWholeMm(PlanarMath.DistanceXy(nearest, target));
+        double index = Math.Round((target - part / 2) / step);
+        return part / 2 + Math.Max(0, Math.Min(count - 1, index)) * step;
     }
 
     internal static (DimPairScore BasePair, double FacesShare) CalculateBasePairScore(DimLine left, DimLine right, MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
@@ -664,7 +667,7 @@ internal static class RoomMergePair
         double shift = DimPairScore.ShiftShare(left.Weight, right.Weight, opposingShift);
         double facesShare = DimPairScore.SharedFacesShare(left.ReferenceFaces, right.ReferenceFaces);
         PlanWallAxes.WallCoverage wallBetween = PlanWallAxes.MeasureWallsBetween(pair.Frame.Span, pair.ItemSpan, walls);
-        double centerDistanceMm = MeasurePairCenterMm(left, right);
+        double centerDistanceMm = MeasurePairCenterMm(pair);
         double endGapMm = UnitManager.FootToWholeMm(Math.Max(0, -pair.AlongOverlap));
         DimPairScore basePair = new DimPairScore(rooms, shift) with
         {
