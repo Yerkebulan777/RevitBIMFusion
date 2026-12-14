@@ -197,8 +197,8 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.Equal(-1, comparison.Result);
         Assert.Equal(FaceKeepRules.FaceRank.WallEnd, comparison.First.Rank);
         Assert.Equal(FaceKeepRules.FaceRank.Cross, comparison.Second.Rank);
-        Assert.Equal(f1.Score!.Value.Total - 2, comparison.First.Score, 8);
-        Assert.Equal(f2.Score!.Value.Total - 1.5, comparison.Second.Score, 8);
+        Assert.Equal(f1.Score!.Value.Total, comparison.First.Score, 8);
+        Assert.Equal(f2.Score!.Value.Total + 0.5, comparison.Second.Score, 8);
         // CrossesLine is merged into Inner (-0.5) and ties with non-crossing Inner (-0.5), falling back to ShiftScore.
         Assert.Equal(1, FaceKeepRules.CompareWitnessPriority(f1, 4, f2, 2).Result);
 
@@ -218,12 +218,12 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Theory]
-    [InlineData(200, -1)]
-    [InlineData(450, -1)]
+    [InlineData(200, 1)]
+    [InlineData(450, 1)]
     [InlineData(-725, 0)]
     [InlineData(1125, 0)]
-    [InlineData(1800, 1)]
-    [InlineData(5000, 1)]
+    [InlineData(1800, -1)]
+    [InlineData(5000, -1)]
     public void WitnessDistanceUsesNearestFaceEdge(double axisMm, double expected)
     {
         WitnessFact face = new(0, 100, 300, 101, WitnessHost.Along) { Weight = BoundaryWeight.Brickwork };

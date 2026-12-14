@@ -435,16 +435,19 @@ internal static class FaceKeepRules
 
     internal static WitnessPriority WitnessScore(ChainFact chain, int index)
     {
-        const double minDistanceMm = 150;
-        const double maxDistanceMm = 1500;
         WitnessFact face = chain.Witnesses[index];
         double distanceMm = Math.Max(0, Math.Max(face.PerpMinMm - chain.PerpMm, chain.PerpMm - face.PerpMaxMm));
-        double distanceScore = 2 * DimLineScore.NormalizeRange(distanceMm, minDistanceMm, maxDistanceMm) - 1;
         FaceRank rank = FacePriority(chain, index);
-        double score = chain.Score!.Value.Total + FaceRankScore(rank)
-            + distanceScore + DimLineScore.WeightShare(face.ElementWeight);
-        return new(rank, score);
+        return new(rank, chain.Score!.Value.Total + FaceScore(rank, distanceMm, face.ElementWeight));
     }
+
+    private const double FaceNearMm = 150;
+    private const double FaceFarMm = 1500;
+
+    // Единый счёт грани для всех шагов: ранг (−1…+1) + близость к линии (FaceNearMm и ближе +1, FaceFarMm и дальше −1) + вес элемента (−1…+1).
+    // NormalizeRange ограничивает расстояние, поэтому double.MaxValue (неизвестное расстояние) даёт худшую близость.
+    internal static double FaceScore(FaceRank rank, double distanceMm, BoundaryWeight weight)
+        => FaceRankScore(rank) + 1 - 2 * DimLineScore.NormalizeRange(distanceMm, FaceNearMm, FaceFarMm) + DimLineScore.WeightShare(weight);
 
     private static double FaceRankScore(FaceRank rank) => rank switch
     {
@@ -469,24 +472,30 @@ internal static class FaceKeepRules
     internal static FaceRank FacePriority(ChainFact chain, int index)
     {
         WitnessFact witness = chain.Witnesses[index];
-        if (witness.IsCorner)
+        bool measuredWall = witness.Host == WitnessHost.Crossing && chain.Witnesses.Any(other => other.Host == WitnessHost.Crossing
+            && other.HostId == witness.HostId && Math.Abs(other.AlongMm - witness.AlongMm) > DimensionThresholds.CornerJoinMm);
+        return RankOf(witness.IsCorner, witness.Host, measuredWall, DimensionAnalysis.IsEnd(chain, witness));
+    }
+
+    // Единственное правило ранга: им пользуются этап 12 (FacePriority) и схлопывание близких граней (DimensionFacePick).
+    internal static FaceRank RankOf(bool isCorner, WitnessHost host, bool isMeasuredCross, bool isEnd)
+    {
+        if (isCorner)
         {
             return FaceRank.Corner;
         }
 
-        if (witness.Host == WitnessHost.Along)
+        if (host == WitnessHost.Along)
         {
             return FaceRank.WallEnd;
         }
 
-        bool measuredWall = witness.Host == WitnessHost.Crossing && chain.Witnesses.Any(other => other.Host == WitnessHost.Crossing
-            && other.HostId == witness.HostId && Math.Abs(other.AlongMm - witness.AlongMm) > DimensionThresholds.CornerJoinMm);
-        if (measuredWall)
+        if (isMeasuredCross)
         {
             return FaceRank.Cross;
         }
 
-        return DimensionAnalysis.IsEnd(chain, witness) ? FaceRank.End : FaceRank.Inner;
+        return isEnd ? FaceRank.End : FaceRank.Inner;
     }
 
     internal static string FormatWitness(WitnessFact witness) => witness.HostId + "@" + FormatMillimeters(witness.AlongMm);

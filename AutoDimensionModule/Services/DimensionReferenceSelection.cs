@@ -527,8 +527,7 @@ internal static class DimensionReferenceSelection
                     .Select(index => input.Faces[index].Key).Distinct()], [], reasons)
             {
                 CornerFaces = [.. selected.Faces.Select(index => input.Faces[index])
-                    .Where(face => !(face.CrossesLine && face.Host == WitnessHost.Crossing)
-                        && input.Line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner")
+                    .Where(face => IsCornerFace(input.Line, face))
                     .Select(static face => face.Key).Distinct()],
             };
 
@@ -536,12 +535,15 @@ internal static class DimensionReferenceSelection
             {
                 Array.Clear(reasons, 0, reasons.Length);
                 int[] indices = [.. Enumerable.Range(0, input.Faces.Length).Where(index => ids.Contains(input.Faces[index].RawId))];
-                DimensionFacePick[] picks = [.. indices.Select(index => input.Faces[index].Pick)];
                 var rejected = new string?[indices.Length];
-                double minAlong = picks.Length == 0 ? 0 : picks.Min(static pick => pick.Along);
-                double maxAlong = picks.Length == 0 ? 0 : picks.Max(static pick => pick.Along);
+                double minAlong = indices.Length == 0 ? 0 : indices.Min(index => input.Faces[index].Pick.Along);
+                double maxAlong = indices.Length == 0 ? 0 : indices.Max(index => input.Faces[index].Pick.Along);
                 bool[] protectedFaces = [.. indices.Select(index => input.Faces[index].CrossesLine && input.Faces[index].Host == WitnessHost.Crossing
                     && input.Faces[index].Pick.Along > minAlong && input.Faces[index].Pick.Along < maxAlong)];
+                DimensionFacePick[] picks = [.. indices.Select((index, k) => input.Faces[index].Pick with
+                {
+                    Rank = DimensionFacePick.RankOf(input.Faces[index].Host, IsCornerFace(input.Line, input.Faces[index]), protectedFaces[k]),
+                })];
                 IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FacePickMm, rejected, protectedFaces: protectedFaces);
                 for (int k = 0; k < indices.Length; k++)
                 {
@@ -554,4 +556,8 @@ internal static class DimensionReferenceSelection
 
         return decisions;
     }
+
+    // Грань поперечной стены, пересекающей линию, угловой не считается, даже если Id принят как corner на этапе 05.
+    private static bool IsCornerFace(DimLine line, Face face)
+        => !(face.CrossesLine && face.Host == WitnessHost.Crossing) && line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner";
 }

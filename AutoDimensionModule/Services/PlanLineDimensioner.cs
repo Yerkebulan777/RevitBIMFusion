@@ -224,7 +224,11 @@ internal static class PlanLineDimensioner
         Dictionary<long, string>? miss = null)
     {
         List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
-        IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick)];
+        // Угол и перекрёстная стена известны только после выбора по линии (DimensionReferenceSelection), здесь их нет.
+        IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick with
+        {
+            Rank = DimensionFacePick.RankOf(item.Face.Host, false, false),
+        })];
         string?[]? dropped = miss is null ? null : new string?[candidates.Count];
         IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FacePickMm, dropped);
         if (miss is not null)

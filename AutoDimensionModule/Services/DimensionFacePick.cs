@@ -10,7 +10,8 @@ internal readonly record struct DimensionFacePick(
     long HostId = 0,
     bool IsGrid = false,
     BoundaryWeight Weight = BoundaryWeight.Auxiliary,
-    double LineDistance = double.MaxValue)
+    double LineDistance = double.MaxValue,
+    FaceKeepRules.FaceRank Rank = FaceKeepRules.FaceRank.Inner)
 {
     internal static IReadOnlyList<int> SelectUsableFaces(IReadOnlyList<DimensionFacePick> faces, double maxGap, string?[]? dropped = null, bool[]? protectedFaces = null)
     {
@@ -101,21 +102,20 @@ internal readonly record struct DimensionFacePick(
     private static bool IsEndFace(DimensionFacePick face) =>
         face.FaceLength <= face.Thickness + DimensionThresholds.FaceMatchMm;
 
-    // Грань весом выше Auxiliary побеждает (ось — Auxiliary); из двух таких — та, чья стена ближе к линии размера; затем вес; затем длиннее грань.
+    // Из двух близких граней остаётся с большей суммой: вес элемента (ось — Auxiliary, ниже стен) и близость стены к линии размера.
+    // Счёты в пределах DimLineScoreTieShare равны, тогда остаётся длиннее грань.
     private static bool HasHigherPriority(DimensionFacePick left, DimensionFacePick right)
     {
-        bool leftMain = left.Weight < BoundaryWeight.Auxiliary;
-        bool rightMain = right.Weight < BoundaryWeight.Auxiliary;
-        if (leftMain != rightMain)
-        {
-            return leftMain;
-        }
-
-        if (leftMain && left.LineDistance != right.LineDistance)
-        {
-            return left.LineDistance < right.LineDistance;
-        }
-
-        return left.Weight != right.Weight ? left.Weight < right.Weight : left.FaceLength >= right.FaceLength;
+        double diff = PickScore(left) - PickScore(right);
+        return Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare ? left.FaceLength >= right.FaceLength : diff > 0;
     }
+
+    // Ранг по правилу этапа 12 (FaceKeepRules.RankOf), но без ранга End: из двух граней в пределах FacePickMm у края цепочки
+    // крайняя иначе всегда проигрывала бы соседней и размер сжимался бы с края.
+    internal static FaceKeepRules.FaceRank RankOf(WitnessHost host, bool isCorner, bool crossesInside)
+        => FaceKeepRules.RankOf(isCorner, host, crossesInside, isEnd: false);
+
+    // Тот же счёт, что у граней на этапе 12. Расстояние оси неизвестно (double.MaxValue), FaceScore считает его худшим.
+    private static double PickScore(DimensionFacePick face)
+        => FaceKeepRules.FaceScore(face.Rank, face.LineDistance, face.Weight);
 }

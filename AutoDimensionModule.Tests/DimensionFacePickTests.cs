@@ -120,7 +120,7 @@ public class DimensionFacePickTests
     }
 
     [Fact]
-    public void CloseMainFacesKeepWallNearerToLine()
+    public void CloseMainFacesKeepHigherCombinedScore()
     {
         DimensionFacePick[] faces =
         [
@@ -129,15 +129,64 @@ public class DimensionFacePickTests
             new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
         ];
 
+        // Same rank: Insulation (+1) at 500 mm scores about 1.48, Brickwork (0) at 100 mm scores 1.0, so the heavier weight beats the nearer wall.
+        Assert.Equal([0, 2], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Fact]
+    public void CloseFacesWithEqualWeightAndRankKeepWallNearerToLine()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 2000, Along: 0, HostId: 1, Weight: BoundaryWeight.Brickwork, LineDistance: 500),
+            new(Thickness: 200, FaceLength: 500, Along: 20, HostId: 2, Weight: BoundaryWeight.Brickwork, LineDistance: 100),
+            new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
+        ];
+
+        // FaceKeepRules.FaceScore: the face nearer to the line scores higher.
+        Assert.Equal([1, 2], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Theory]
+    [InlineData(WitnessHost.Other, true, false, FaceKeepRules.FaceRank.Corner)]
+    [InlineData(WitnessHost.Along, false, false, FaceKeepRules.FaceRank.WallEnd)]
+    [InlineData(WitnessHost.Crossing, false, true, FaceKeepRules.FaceRank.Cross)]
+    [InlineData(WitnessHost.Crossing, false, false, FaceKeepRules.FaceRank.Inner)]
+    internal void RankOfFollowsStage12PriorityWithoutEnd(WitnessHost host, bool corner, bool crossesInside, FaceKeepRules.FaceRank expected)
+        => Assert.Equal(expected, DimensionFacePick.RankOf(host, corner, crossesInside));
+
+    [Fact]
+    public void CloseFacesCornerRankBeatsEndRank()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 2000, Along: 0, HostId: 1, Weight: BoundaryWeight.Brickwork, Rank: FaceKeepRules.FaceRank.End),
+            new(Thickness: 200, FaceLength: 500, Along: 20, HostId: 2, Weight: BoundaryWeight.Brickwork, Rank: FaceKeepRules.FaceRank.Corner),
+            new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
+        ];
+
         Assert.Equal([1, 2], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
     }
 
     [Fact]
-    public void AuxiliaryNearerToLineLosesToMainFace()
+    public void GridLosesToCloseWall()
     {
         DimensionFacePick[] faces =
         [
-            new(Thickness: 200, FaceLength: 2000, Along: 0, HostId: 1, Weight: BoundaryWeight.Auxiliary, LineDistance: 0),
+            new(Thickness: 0, FaceLength: 2000, Along: 0, HostId: 1, IsGrid: true),
+            new(Thickness: 200, FaceLength: 500, Along: 20, HostId: 2, Weight: BoundaryWeight.Brickwork, LineDistance: 800),
+            new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
+        ];
+
+        Assert.Equal([1, 2], DimensionFacePick.SelectUsableFaces(faces, DimensionThresholds.FacePickMm));
+    }
+
+    [Fact]
+    public void AuxiliaryLosesToMainFaceAtSameDistance()
+    {
+        DimensionFacePick[] faces =
+        [
+            new(Thickness: 200, FaceLength: 2000, Along: 0, HostId: 1, Weight: BoundaryWeight.Auxiliary, LineDistance: 800),
             new(Thickness: 200, FaceLength: 500, Along: 20, HostId: 2, Weight: BoundaryWeight.Brickwork, LineDistance: 800),
             new(Thickness: 200, FaceLength: 1000, Along: 1000, HostId: 3),
         ];

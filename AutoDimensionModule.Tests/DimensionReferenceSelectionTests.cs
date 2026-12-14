@@ -691,7 +691,7 @@ public sealed class DimensionReferenceSelectionTests
         };
         var miss = new Dictionary<long, string> { [1] = "noface", [4] = "thin", [99] = "gone" };
         var input = new DimensionReferenceSelection.Input(line, [1, 2, 3, 4],
-            [Candidate("a", 1, 0), Candidate("near", 2, 10), Candidate("b", 3, 1000)]) { Miss = miss };
+            [Candidate("a", 1, 0, weight: BoundaryWeight.Insulation), Candidate("near", 2, 10), Candidate("b", 3, 1000)]) { Miss = miss };
 
         var result = Assert.Single(DimensionReferenceSelection.SelectLinesAndReferences([input], 1, false).Lines);
 
@@ -713,7 +713,7 @@ public sealed class DimensionReferenceSelectionTests
         };
         var miss = new Dictionary<long, string> { [4] = "thin" };
         var input = new DimensionReferenceSelection.Input(line, [1, 2, 3, 4],
-            [Candidate("a", 1, 0), Candidate("near", 2, 10), Candidate("b", 3, 1000)]) { Miss = miss };
+            [Candidate("a", 1, 0, weight: BoundaryWeight.Insulation), Candidate("near", 2, 10), Candidate("b", 3, 1000)]) { Miss = miss };
 
         var batch = DimensionReferenceSelection.SelectLinesAndReferences([input], 1, false);
 
@@ -858,8 +858,36 @@ public sealed class DimensionReferenceSelectionTests
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
         DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
             [Candidate("start", 1, 0), Candidate("wall", 2, 1000, true, WitnessHost.Along),
-             Candidate("near", 3, 1010, weight: BoundaryWeight.Brickwork), Candidate("end", 4, 2000)])];
+             Candidate("near", 3, 1010, weight: BoundaryWeight.Insulation), Candidate("end", 4, 2000)])];
         var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
+        Assert.DoesNotContain(1, decision.Selected.Faces);
+        Assert.Contains(2, decision.Selected.Faces);
+    }
+
+    [Fact]
+    public void ChainEdgeFaceDoesNotLoseToEqualNeighbourWithin30Mm()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []);
+        DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3],
+            [Candidate("start", 1, 0), Candidate("near", 2, 20), Candidate("end", 3, 2000)])];
+
+        var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
+
+        // The chain start must not shrink inward: equal faces tie and the first one stays.
+        Assert.Contains(0, decision.Selected.Faces);
+        Assert.DoesNotContain(1, decision.Selected.Faces);
+    }
+
+    [Fact]
+    public void CornerAdoptedFaceWinsOverEqualNeighbourWithin30Mm()
+    {
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, []) { Adopted = new Dictionary<long, string> { [3] = "corner" } };
+        DimensionReferenceSelection.Input[] inputs = [new(line, [1, 2, 3, 4],
+            [Candidate("start", 1, 0), Candidate("plain", 2, 1000), Candidate("corner", 3, 1020), Candidate("end", 4, 2000)])];
+
+        var decision = DimensionReferenceSelection.PrepareReferenceDecisions(inputs)[0];
+
+        // Equal weight and distance: without the corner rank the tie would keep the first face.
         Assert.DoesNotContain(1, decision.Selected.Faces);
         Assert.Contains(2, decision.Selected.Faces);
     }
