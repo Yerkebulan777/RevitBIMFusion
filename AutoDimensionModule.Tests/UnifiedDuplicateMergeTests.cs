@@ -12,8 +12,13 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class UnifiedDuplicateMergeTests
 {
-    [Fact]
-    public void NestedChainAcrossTwoWallsKeepsOpeningAndBothWallThicknessesOnLongerLine()
+    [Theory]
+    [InlineData(-0.51, false)]
+    [InlineData(-0.50, false)]
+    [InlineData(-0.49, true)]
+    [InlineData(0, true)]
+    [InlineData(0.1, true)]
+    public void NestedChainAcrossTwoWallsKeepsOpeningAndBothWallThicknessesOnLongerLine(double total, bool preferLonger)
     {
         using var disableMerge = new PairMinScoreScope(pairMin: 100);
         DimensionRunContext context = CreateContext([]);
@@ -27,9 +32,16 @@ public sealed class UnifiedDuplicateMergeTests
             ["L", "A", "B", "C", "D", "E", "F", "R"], [2, 1, 1, 2, 2, 3, 3, 2], BoundaryWeight.Brickwork) with
         {
             CrossingFaceReferences = ["A", "B", "E", "F"],
+            Score = new DimLineScore(0, 0, DimLineScore.BestStepMm) { MeanDensity = -1, Mass = total },
         };
 
         RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([longer, shorter], []), _ => false);
+
+        if (!preferLonger)
+        {
+            Assert.Contains(result.Rooms, line => line.ReferenceKeys.SequenceEqual(shorter.ReferenceKeys));
+            return;
+        }
 
         Assert.Equal(longer.ReferenceKeys, Assert.Single(result.Rooms).ReferenceKeys);
     }
@@ -57,7 +69,7 @@ public sealed class UnifiedDuplicateMergeTests
             ["L", "X", "Y", "R"], [102, 101, 101, 103], BoundaryWeight.Brickwork) with
         {
             CrossingFaceReferences = ["X", "Y"],
-            Score = higherShortScore ? low : high,
+            Score = higherShortScore ? new DimLineScore(0, 0, DimLineScore.BestStepMm) { MeanDensity = -1 } : high,
         };
 
         RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([shorter, longer], []), _ => false);

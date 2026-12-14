@@ -286,6 +286,11 @@ internal static class UnifiedDuplicateMerge
 
             bool lineIsLonger = order.Length > otherOrder.Length;
             ChainFact longer = lineIsLonger ? line : other;
+            if (longer.Score is not { } score || Math.Round(score.Total, MidpointRounding.AwayFromZero) < 0)
+            {
+                return false;
+            }
+
             int[] longerOrder = lineIsLonger ? order : otherOrder;
             bool crosses = false;
             foreach (var span in matches)
