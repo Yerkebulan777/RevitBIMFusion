@@ -8,6 +8,7 @@ namespace AutoDimensionModule.Core;
 // уникальные пролёты и укорочение до коротких сегментов.
 internal static class FaceKeepRules
 {
+    // Positions in the two sorted orders, including when the axes point in opposite directions.
     internal readonly record struct SegmentMatch(int Start, int End, int OtherStart, int OtherEnd);
 
     // Внутренняя пересекаемая грань стены, чья противоположная грань сохранена на краю цепочки
@@ -195,7 +196,7 @@ internal static class FaceKeepRules
             double otherSpanLen = Math.Abs(other.Witnesses[otherOrder[qMax]].AlongMm - other.Witnesses[otherOrder[qMin]].AlongMm);
             if (Math.Abs(lineSegLen - otherSpanLen) <= DimensionThresholds.FaceGeometryMm + 1e-9)
             {
-                matches.Add(new SegmentMatch(p, p + 1, otherOrder[q0], otherOrder[q1]));
+                matches.Add(new SegmentMatch(p, p + 1, q0, q1));
             }
         }
 
@@ -232,7 +233,7 @@ internal static class FaceKeepRules
                 double otherSegLen = Math.Abs(other.Witnesses[otherOrder[qEnd]].AlongMm - other.Witnesses[otherOrder[qStart]].AlongMm);
                 if (Math.Abs(lineSpanLen - otherSegLen) <= DimensionThresholds.FaceGeometryMm + 1e-9)
                 {
-                    matches.Add(new SegmentMatch(pStart, pEnd, otherOrder[qStart], otherOrder[qEnd]));
+                    matches.Add(new SegmentMatch(pStart, pEnd, qStart, qEnd));
                 }
             }
         }

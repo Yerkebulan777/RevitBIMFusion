@@ -57,11 +57,10 @@ internal static class UnifiedDuplicateMerge
         private readonly SharedFaceMerger.MergeCache _mergeCache;
         private readonly List<DimLine> _working;
         private readonly Dictionary<DimLine, (ChainFact? Fact, int[] Order)> _factCache = [];
-        private readonly Dictionary<(DimLine, DimLine), bool> _duplicatePairs = [];
+        private readonly Dictionary<(DimLine, DimLine), IReadOnlyList<FaceKeepRules.SegmentMatch>> _duplicatePairs = [];
         private readonly List<ChainFact> _originalFacts;
         private readonly HashSet<((long, long), (long, long))> _excused = [];
         private readonly HashSet<string> _loggedRows = new(StringComparer.Ordinal);
-        private readonly List<(int Chain, int Other, string Reason)> _issues = [];
         private int _mergedCount;
         private int _removedFaces;
         private int _tiesKept;
@@ -102,7 +101,6 @@ internal static class UnifiedDuplicateMerge
                 // Finish the cut first. Any change invalidates the order and witness arrays.
                 var (facts, orders) = ReadWitnessPairFacts();
                 var candidates = Enumerable.Range(0, _working.Count)
-                    .Where(i => _working[i].Score.HasValue || i == trimming)
                     .OrderByDescending(i => i == trimming)
                     .ThenBy(i => _working[i].Score?.Total);
                 bool changed = false;
@@ -147,7 +145,7 @@ internal static class UnifiedDuplicateMerge
                 {
                     DimLine right = _working[j];
                     if (right.Weight != BoundaryWeight.Invisible
-                        && HaveDuplicateSegment(left, right) && _mergeCache.GetPair(left, right) is { } geometry)
+                        && DuplicateSegments(left, right).Count > 0 && _mergeCache.GetPair(left, right) is { } geometry)
                     {
                         pairs.Add((i, j, geometry));
                     }
@@ -177,18 +175,20 @@ internal static class UnifiedDuplicateMerge
             return false;
         }
 
-        private bool HaveDuplicateSegment(DimLine left, DimLine right)
+        // A trim or merge replaces the line. Geometry matches stay valid for surviving pairs.
+        private IReadOnlyList<FaceKeepRules.SegmentMatch> DuplicateSegments(DimLine left, DimLine right)
         {
-            if (!_duplicatePairs.TryGetValue((left, right), out bool duplicate))
+            if (!_duplicatePairs.TryGetValue((left, right), out var matches))
             {
                 var (first, firstOrder) = GetFactAndOrder(left);
                 var (second, secondOrder) = GetFactAndOrder(right);
-                duplicate = first is not null && second is not null && FaceKeepRules.AreComparableChains(first, second)
-                    && FaceKeepRules.CollectDuplicateSegmentMatches(first, firstOrder, second, secondOrder).Count > 0;
-                _duplicatePairs.Add((left, right), duplicate);
+                matches = first is not null && second is not null && FaceKeepRules.AreComparableChains(first, second)
+                    ? FaceKeepRules.CollectDuplicateSegmentMatches(first, firstOrder, second, secondOrder)
+                    : [];
+                _duplicatePairs.Add((left, right), matches);
             }
 
-            return duplicate;
+            return matches;
         }
 
         // Drops unusable lines, writes the summary and verifies that no required measurement was lost.
@@ -204,10 +204,9 @@ internal static class UnifiedDuplicateMerge
 
             int requiredBefore = PlanCoverage.CollectMeasuredPairs(originalArray).Count;
             int requiredAfter = PlanCoverage.CollectMeasuredPairs(retainedFacts).Count;
-            string summary = $"Segments: merged {_mergedCount}, removed faces {_removedFaces}, pieces {refreshed.Count}, dropped Auxiliary-only {_droppedAuxiliary}, dropped short {_droppedShort}, unresolved {_issues.Count}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; ties kept {_tiesKept}.";
+            string summary = $"Segments: merged {_mergedCount}, removed faces {_removedFaces}, pieces {refreshed.Count}, dropped Auxiliary-only {_droppedAuxiliary}, dropped short {_droppedShort}; before13 required {requiredBefore}, retained {requiredAfter}, exact changed {audit.ExactLost.Length}, lost {audit.Lost.Length}; ties kept {_tiesKept}.";
             _mergeCache.LogSummary();
             DimLineJournal.LogStageMessage(DimLineStyles.References, summary);
-            WarnAboutIssues(summary);
             ThrowIfMeasurementsLost(audit, originalArray, retainedFacts);
             return RunLines.FromLines(refreshed);
         }
@@ -229,15 +228,6 @@ internal static class UnifiedDuplicateMerge
             }
 
             return kept;
-        }
-
-        private void WarnAboutIssues(string summary)
-        {
-            if (_issues.Count > 0)
-            {
-                string details = string.Join(Environment.NewLine, _issues.Select(issue => $"#{issue.Chain}/#{issue.Other}: {issue.Reason}"));
-                CommonUtils.Logging.LogManager.ResolveLogger().Write(DateTime.Now, Microsoft.Extensions.Logging.LogLevel.Warning, nameof(UnifiedDuplicateMerge), summary + Environment.NewLine + details, null);
-            }
         }
 
         private static void ThrowIfMeasurementsLost(PlanVerification.Measurements audit, ChainFact[] originalFacts, ChainFact[] retainedFacts)
@@ -276,7 +266,7 @@ internal static class UnifiedDuplicateMerge
         // Mutual face matches are unique. Count only adjacent pairs on both chains:
         // a group of small segments matching one span cannot replace its internal references.
         private static bool FullyCoveredAtCrossing(
-            ChainFact line, int[] order, ChainFact other, int[] otherOrder, List<FaceKeepRules.SegmentMatch> matches)
+            ChainFact line, int[] order, ChainFact other, int[] otherOrder, IReadOnlyList<FaceKeepRules.SegmentMatch> matches)
         {
             int required = Math.Min(order.Length, otherOrder.Length) - 1;
             if (order.Length == otherOrder.Length || matches.Count < required)
@@ -286,23 +276,11 @@ internal static class UnifiedDuplicateMerge
 
             bool lineIsLonger = order.Length > otherOrder.Length;
             ChainFact longer = lineIsLonger ? line : other;
-            if (longer.Score is not { } score || Math.Round(score.Total, MidpointRounding.AwayFromZero) < 0)
-            {
-                return false;
-            }
-
             int[] longerOrder = lineIsLonger ? order : otherOrder;
             bool crosses = false;
             foreach (var span in matches)
             {
-                if (span.End != span.Start + 1)
-                {
-                    continue;
-                }
-
-                int start = Array.IndexOf(otherOrder, span.OtherStart);
-                int end = Array.IndexOf(otherOrder, span.OtherEnd);
-                if (Math.Abs(end - start) != 1)
+                if (span.End != span.Start + 1 || Math.Abs(span.OtherEnd - span.OtherStart) != 1)
                 {
                     continue;
                 }
@@ -310,7 +288,7 @@ internal static class UnifiedDuplicateMerge
                 required--;
                 crosses |= lineIsLonger
                     ? IsInteriorCrossing(span.Start) || IsInteriorCrossing(span.End)
-                    : IsInteriorCrossing(start) || IsInteriorCrossing(end);
+                    : IsInteriorCrossing(span.OtherStart) || IsInteriorCrossing(span.OtherEnd);
             }
 
             return required == 0 && crosses;
@@ -329,12 +307,12 @@ internal static class UnifiedDuplicateMerge
             int[] order = orders[lineIndex];
             for (int j = 0; j < facts.Length; j++)
             {
-                if (j == lineIndex || facts[j] is not ChainFact other || !FaceKeepRules.AreComparableChains(line, other))
+                if (j == lineIndex || facts[j] is not ChainFact other)
                 {
                     continue;
                 }
 
-                var matches = FaceKeepRules.CollectDuplicateSegmentMatches(line, order, other, orders[j]);
+                var matches = DuplicateSegments(_working[lineIndex], _working[j]);
                 if (matches.Count == 0)
                 {
                     continue;
@@ -343,9 +321,15 @@ internal static class UnifiedDuplicateMerge
                 // Decide before either side can trim the other, regardless of score order.
                 if (FullyCoveredAtCrossing(line, order, other, orders[j], matches))
                 {
-                    var (index, shorter, longer) = order.Length < orders[j].Length ? (lineIndex, line, other) : (j, other, line);
-                    LogOnce($"#{shorter.TraceId} dropped: fully covered by crossing chain #{longer.TraceId}");
-                    return ApplySegmentRemoval(index, shorter, [.. orders[index]], longer);
+                    var (index, winner, shorter, longer) = order.Length < orders[j].Length
+                        ? (lineIndex, j, line, other) : (j, lineIndex, other, line);
+                    DimLine[] remaining = [.. _working.Where((_, i) => i != index)];
+                    double total = _mergeCache.CurrentTotal(_working[winner], remaining);
+                    if (Math.Round(total, MidpointRounding.AwayFromZero) >= 0)
+                    {
+                        LogOnce($"#{shorter.TraceId} dropped: fully covered by crossing chain #{longer.TraceId}, score {DimLineScore.FormatValue(total)}");
+                        return ApplySegmentRemoval(index, shorter, [.. orders[index]], longer);
+                    }
                 }
 
                 var removed = new HashSet<int>();
@@ -357,15 +341,8 @@ internal static class UnifiedDuplicateMerge
                     double from = line.Witnesses[start].AlongMm;
                     double to = line.Witnesses[end].AlongMm;
                     string segment = $"dup {Math.Abs(to - from):0} mm @{from:0}..{to:0}";
-                    if (line.Score is null || other.Score is null)
-                    {
-                        LogOnce($"{segment} {pair} kept: no score");
-                        _issues.Add((line.TraceId, other.TraceId, "line score unavailable"));
-                        break;
-                    }
-
-                    var leftFace = FaceKeepRules.CompareWitnessPriority(line, start, other, span.OtherStart);
-                    var rightFace = FaceKeepRules.CompareWitnessPriority(line, end, other, span.OtherEnd);
+                    var leftFace = FaceKeepRules.CompareWitnessPriority(line, start, other, orders[j][span.OtherStart]);
+                    var rightFace = FaceKeepRules.CompareWitnessPriority(line, end, other, orders[j][span.OtherEnd]);
                     int left = leftFace.Result;
                     int right = rightFace.Result;
                     string priorities = $"L {CompareFace(leftFace)} R {CompareFace(rightFace)}";

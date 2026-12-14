@@ -28,11 +28,14 @@ public sealed class UnifiedDuplicateMergeTests
             Score = new DimLineScore(1, 1, 500) { MeanDensity = 1, Mass = 1, Crowding = 1 },
             CrossingFaceReferences = ["a", "b", "e", "f"],
         };
-        DimLine longer = Chain(context, 359, 1724, [2675, 3330, 3450, 4875, 5675, 7050, 7170, 8575],
-            ["L", "A", "B", "C", "D", "E", "F", "R"], [2, 1, 1, 2, 2, 3, 3, 2], BoundaryWeight.Brickwork) with
+        // References can arrive out of order. The opening and wall faces must still match geometrically.
+        DimLine longer = Chain(context, 359, 1724, [2675, 3330, 7050, 4875, 5675, 3450, 7170, 8575],
+            ["L", "A", "E", "C", "D", "B", "F", "R"], [2, 1, 3, 2, 2, 1, 3, 2], BoundaryWeight.Brickwork) with
         {
             CrossingFaceReferences = ["A", "B", "E", "F"],
-            Score = new DimLineScore(0, 0, DimLineScore.BestStepMm) { MeanDensity = -1, Mass = total },
+            // The stored score is on the opposite side of the threshold. After removal,
+            // the wall gap (-1) and free space (+1) cancel, leaving only Mass.
+            Score = new DimLineScore(preferLonger ? -1 : 1, 0, DimLineScore.BestStepMm) { MeanDensity = -1, Mass = total },
         };
 
         RunLines result = UnifiedDuplicateMerge.Resolve(context, new RunLines([longer, shorter], []), _ => false);
@@ -43,7 +46,9 @@ public sealed class UnifiedDuplicateMergeTests
             return;
         }
 
-        Assert.Equal(longer.ReferenceKeys, Assert.Single(result.Rooms).ReferenceKeys);
+        DimLine retained = Assert.Single(result.Rooms);
+        Assert.Equal(longer.ReferenceKeys, retained.ReferenceKeys);
+        Assert.Equal(total, retained.Score!.Value.Total, 8);
     }
 
     [Theory]
