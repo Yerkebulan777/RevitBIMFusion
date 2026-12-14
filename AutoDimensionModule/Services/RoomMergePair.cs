@@ -80,7 +80,7 @@ internal static class RoomMergePair
 {
     internal const double InheritAxisNormalLengthMm = 1500;
 
-    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair, double? floorPerp = null)
+    internal static IEnumerable<double> EnumeratePlanAxisOffsets(MergeFrame pair)
     {
         yield return pair.MidPerpOffset;
         double lower = Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset);
@@ -89,11 +89,6 @@ internal static class RoomMergePair
         {
             yield return upper;
             yield return lower;
-        }
-
-        if (floorPerp is double floor && IsExtraOffset(pair, floor))
-        {
-            yield return floor;
         }
     }
 
@@ -196,8 +191,7 @@ internal static class RoomMergePair
         MergeFrame pair,
         RoomLineCornerJoin.AxisSpan preferred,
         IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        bool allowShift)
+        ILookup<long, PlanWallAxes.Axis> own)
     {
         if (GetOwnWallRejectionReason(pair, preferred.PerpOffset, own) is string ownMiss)
         {
@@ -214,9 +208,7 @@ internal static class RoomMergePair
             return (onLine, false, string.Empty);
         }
 
-        (RoomLineCornerJoin.AxisSpan? shiftedAxis, string? shiftWhy) = allowShift
-            ? TryShiftAwayFromWall(pair, block, walls, own)
-            : (null, null);
+        (RoomLineCornerJoin.AxisSpan? shiftedAxis, string? shiftWhy) = TryShiftAwayFromWall(pair, block, walls, own);
         if (shiftedAxis is RoomLineCornerJoin.AxisSpan shifted)
         {
             return (shifted, true, string.Empty);

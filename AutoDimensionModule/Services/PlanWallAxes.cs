@@ -601,8 +601,8 @@ internal static class PlanWallAxes
     internal static Axis ToAxis(DimLine line)
         => new(RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMin), line.Direction, line.Length, 0);
 
-    internal static bool HasObstacleAhead(RoomLineCornerJoin.AxisSpan line, Axis obstacle, bool crossWalls)
-        => TryAppendDepthSegments(line, obstacle, crossWalls, boundary: null);
+    internal static bool HasObstacleAhead(RoomLineCornerJoin.AxisSpan line, Axis obstacle)
+        => TryAppendDepthSegments(line, obstacle, crossWalls: true, boundary: null);
 
     internal static bool HasPlacementClearance(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double minClearanceMm = 1000)
     {

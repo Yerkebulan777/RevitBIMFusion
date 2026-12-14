@@ -1368,8 +1368,8 @@ internal static partial class LabelBatchLayout
         return checker.HasOwnBlocker && !checker.HasForeignBlocker;
     }
 
-    private static IEnumerable<LabelCandidate> EnumeratePlacementCandidates(Batch batch, int i, bool cache = true) =>
-        EnumerateTaggedPlacementCandidates(batch, i, cache).Select(static item => item.Candidate);
+    private static IEnumerable<LabelCandidate> EnumeratePlacementCandidates(Batch batch, int i) =>
+        EnumerateTaggedPlacementCandidates(batch, i, cache: false).Select(static item => item.Candidate);
 
     private static IEnumerable<(LabelCandidate Candidate, bool IsColumn)> EnumerateTaggedPlacementCandidates(Batch batch, int i, bool cache = true)
     {

@@ -105,7 +105,7 @@ internal static class UnifiedDuplicateMerge
                 bool changed = false;
                 foreach (int i in candidates)
                 {
-                    if (i != trimming && SharedFaceMerger.TryMergeLine(_mergeCache, _working, i, DimLineStyles.References))
+                    if (i != trimming && SharedFaceMerger.TryMergeLine(_mergeCache, _working, i))
                     {
                         _mergedCount++;
                         trimming = null;

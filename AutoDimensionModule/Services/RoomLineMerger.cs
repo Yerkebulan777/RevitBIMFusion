@@ -346,7 +346,7 @@ internal static class RoomLineMerger
             }
         }
 
-        rejectWhy = collectStays ? CombineRejections(mid.Why, sameAsMid ? null : parent.Why, null, wallFallbackWhy) : null;
+        rejectWhy = collectStays ? CombineRejections(mid.Why, sameAsMid ? null : parent.Why, wallFallbackWhy) : null;
         return null;
     }
 
@@ -411,9 +411,9 @@ internal static class RoomLineMerger
         return best;
     }
 
-    private static StayReason? CombineRejections(StayReason? first, StayReason? second, StayReason? third, StayReason? fourth)
+    private static StayReason? CombineRejections(StayReason? first, StayReason? second, StayReason? third)
     {
-        StayReason?[] attempts = [first, second, third, fourth];
+        StayReason?[] attempts = [first, second, third];
         StayReason? primary = attempts.FirstOrDefault(static reason => reason is not null);
         if (primary is null)
         {
@@ -1155,7 +1155,7 @@ internal static class RoomLineMerger
 
         RoomLineCornerJoin.AxisSpan preferred = pair.CreateSpanAtOffset(pair.AxisPerp);
         (RoomLineCornerJoin.AxisSpan? walled, bool shifted, _) = RoomMergePair.ChooseWallConstrainedAxis(
-            pair, preferred, walls, context.Own, allowShift: true);
+            pair, preferred, walls, context.Own);
         if (walled is not RoomLineCornerJoin.AxisSpan chosen)
         {
             return null;

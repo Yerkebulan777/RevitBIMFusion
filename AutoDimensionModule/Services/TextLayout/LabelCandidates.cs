@@ -150,20 +150,20 @@ internal static class LabelCandidates
         else
         {
             int outwardSign = pool.Role.Directions == AlongDirection.Negative ? -1 : 1;
-            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(0, new(1, 3), outwardSign)))
+            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(new(1, 3), outwardSign)))
             {
                 yield return candidate;
             }
 
             if (pool.Role.LineDirections != AlongDirection.None)
             {
-                foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(0, new(1, LabelLayoutConfig.NeighborFitAlongSteps), -outwardSign, isNeighborLine: true)))
+                foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(new(1, LabelLayoutConfig.NeighborFitAlongSteps), -outwardSign, isNeighborLine: true)))
                 {
                     yield return candidate;
                 }
             }
 
-            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(0, new(4, LabelLayoutConfig.ChainEndMaxAlongSteps), outwardSign)))
+            foreach (LabelCandidate candidate in MaterializeBand(pool, BuildSingleSideSlots(new(4, LabelLayoutConfig.ChainEndMaxAlongSteps), outwardSign)))
             {
                 yield return candidate;
             }
@@ -239,12 +239,12 @@ internal static class LabelCandidates
         return slots;
     }
 
-    private static List<Slot> BuildSingleSideSlots(int row, StepRange steps, int sign, bool isNeighborLine = false)
+    private static List<Slot> BuildSingleSideSlots(StepRange steps, int sign, bool isNeighborLine = false)
     {
         var slots = new List<Slot>(steps.Last - steps.First + 1);
         for (int s = steps.First; s <= steps.Last; s++)
         {
-            slots.Add(new Slot(row, s, sign, 1, IsNeighborLine: isNeighborLine));
+            slots.Add(new Slot(0, s, sign, 1, IsNeighborLine: isNeighborLine));
         }
 
         return slots;

@@ -168,7 +168,7 @@ public sealed class LazyMergeQueueTests
     }
 
     [Fact]
-    public void EnumeratePlanAxisOffsetsReturnsParentsMidpointAndFloorLast()
+    public void StandardAxesStartAtMidpointAndExcludeTheSeparateFloorCandidate()
     {
         MergeFrame pair = MergeFrame.Create(MergeAxisScoreTests.Line(1, 0), MergeAxisScoreTests.Line(2, 2000));
 
@@ -176,9 +176,8 @@ public sealed class LazyMergeQueueTests
             .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm)];
 
         Assert.Equal([1000.0, 2000.0, 0.0], offsetsMm);
-        // The wall floor axis joins as the last candidate, so a tied score keeps a parent axis.
-        Assert.Equal([1000.0, 2000.0, 0.0, -300.0], RoomMergePair.EnumeratePlanAxisOffsets(pair, RevitUtils.Helpers.UnitManager.MmToFoot(-300))
-            .Select(RevitUtils.Helpers.UnitManager.FootToWholeMm));
+        Assert.True(RoomMergePair.IsExtraOffset(pair, TestUnits.Mm(-300)));
+        Assert.All(offsetsMm, mm => Assert.False(RoomMergePair.IsExtraOffset(pair, TestUnits.Mm(mm))));
     }
 
     [Fact]

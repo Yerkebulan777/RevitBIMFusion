@@ -121,7 +121,7 @@ internal sealed class MergeAxisSearch(MergeFrame pair, DimLineContext context, I
             }
 
             PlanWallAxes.Axis wall = PlanWallAxes.ToAxis(other);
-            if (PlanWallAxes.HasObstacleAhead(axis, wall, crossWalls: true))
+            if (PlanWallAxes.HasObstacleAhead(axis, wall))
             {
                 obstacles.Add(wall);
             }

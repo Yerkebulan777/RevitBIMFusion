@@ -220,21 +220,15 @@ internal static class PlanLineDimensioner
         View view,
         Line line,
         IReadOnlyList<long> elementIds,
-        GeometryCache cache,
-        Dictionary<long, string>? miss = null)
+        GeometryCache cache)
     {
-        List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache, miss);
+        List<FaceCandidate> candidates = CollectCandidates(view, line, elementIds, cache);
         // Угол и перекрёстная стена известны только после выбора по линии (DimensionReferenceSelection), здесь их нет.
         IReadOnlyList<DimensionFacePick> picks = [.. candidates.Select(item => item.Pick with
         {
             Rank = DimensionFacePick.RankOf(item.Face.Host, false, false),
         })];
-        string?[]? dropped = miss is null ? null : new string?[candidates.Count];
-        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FacePickMm, dropped);
-        if (miss is not null)
-        {
-            DimensionReferenceSelection.UpdateMissing(candidates, kept, dropped, miss, static candidate => candidate.RawId);
-        }
+        IReadOnlyList<int> kept = DimensionFacePick.SelectUsableFaces(picks, DimensionThresholds.FacePickMm);
 
         return [.. kept.Select(index => candidates[index].Face)];
     }

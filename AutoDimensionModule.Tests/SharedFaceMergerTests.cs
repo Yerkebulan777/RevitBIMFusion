@@ -115,7 +115,7 @@ public sealed class SharedFaceMergerTests
 
         List<DimLine> lines = [first, second, neighbour];
         var cache = new SharedFaceMerger.MergeCache(context);
-        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0);
 
         Assert.True(merged);
         Assert.Equal(2, lines.Count);
@@ -145,7 +145,7 @@ public sealed class SharedFaceMergerTests
 
         List<DimLine> lines = [source, lowPartner, highPartner];
         var cache = new SharedFaceMerger.MergeCache(context);
-        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0);
 
         Assert.True(merged);
         DimLine joined = Assert.Single(lines, line => line.ReferenceKeys.Count == 3);
@@ -219,7 +219,7 @@ public sealed class SharedFaceMergerTests
 
         List<DimLine> lines = [first, second];
         var cache = new SharedFaceMerger.MergeCache(context);
-        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0);
 
         Assert.False(merged);
         Assert.Equal(2, lines.Count);
@@ -242,7 +242,7 @@ public sealed class SharedFaceMergerTests
 
         List<DimLine> lines = [first, second];
         var cache = new SharedFaceMerger.MergeCache(context);
-        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0, DimLineStyles.References);
+        bool merged = SharedFaceMerger.TryMergeLine(cache, lines, 0);
 
         Assert.False(merged);
         Assert.Equal(2, lines.Count);
@@ -430,7 +430,7 @@ public sealed class SharedFaceMergerTests
     {
         var cache = new SharedFaceMerger.MergeCache(context);
         int sourceIndex = 0;
-        while (SharedFaceMerger.TryMergeLine(cache, lines, sourceIndex, DimLineStyles.References))
+        while (SharedFaceMerger.TryMergeLine(cache, lines, sourceIndex))
         {
             sourceIndex = lines.Count - 1;
         }

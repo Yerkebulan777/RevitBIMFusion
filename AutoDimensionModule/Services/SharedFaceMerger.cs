@@ -17,7 +17,7 @@ internal static class SharedFaceMerger
         double PartnerLineScore,
         int BestRank);
 
-    internal static bool TryMergeLine(MergeCache cache, List<DimLine> lines, int lineIndex, string logStyle)
+    internal static bool TryMergeLine(MergeCache cache, List<DimLine> lines, int lineIndex)
     {
         DimLine source = lines[lineIndex];
         if (source.Weight == BoundaryWeight.Invisible)
@@ -97,7 +97,7 @@ internal static class SharedFaceMerger
                      .ThenBy(static pair => pair.Left)
                      .ThenBy(static pair => pair.Right))
         {
-            if (TryCommitPair(cache, lines, candidate.Left, candidate.Right, candidate.Frame, candidate.Pair, facts, logStyle))
+            if (TryCommitPair(cache, lines, candidate.Left, candidate.Right, candidate.Frame, candidate.Pair, facts))
             {
                 return true;
             }
@@ -123,11 +123,11 @@ internal static class SharedFaceMerger
         PairGeometry geometry, SupportUsage support, ChainFact?[] facts)
     {
         return AcceptedPairScore(cache, lines[leftIndex], lines[rightIndex], geometry, support) is { } pair
-            && TryCommitPair(cache, lines, leftIndex, rightIndex, geometry.Frame, pair, facts, DimLineStyles.References);
+            && TryCommitPair(cache, lines, leftIndex, rightIndex, geometry.Frame, pair, facts);
     }
 
     private static bool TryCommitPair(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex,
-        MergeFrame frame, DimPairScore pair, ChainFact?[] facts, string logStyle)
+        MergeFrame frame, DimPairScore pair, ChainFact?[] facts)
     {
         DimLine left = lines[leftIndex];
         DimLine right = lines[rightIndex];
@@ -137,7 +137,7 @@ internal static class SharedFaceMerger
             return false;
         }
 
-        ApplyMerge(cache, lines, leftIndex, rightIndex, joined, pair.Total, logStyle);
+        ApplyMerge(cache, lines, leftIndex, rightIndex, joined, pair.Total);
         return true;
     }
 
@@ -191,11 +191,11 @@ internal static class SharedFaceMerger
         return context.Faces.Resolve(line.RemovedReferenceKeys).Where(face => !retained.Contains(face.StableKey));
     }
 
-    private static void ApplyMerge(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex, DimLine joinedLine, double pairScore, string logStyle)
+    private static void ApplyMerge(MergeCache cache, List<DimLine> lines, int leftIndex, int rightIndex, DimLine joinedLine, double pairScore)
     {
         int leftId = lines[leftIndex].TraceId;
         int rightId = lines[rightIndex].TraceId;
-        RetainedMerge.Commit(cache.Context, lines, leftIndex, rightIndex, joinedLine, logStyle,
+        RetainedMerge.Commit(cache.Context, lines, leftIndex, rightIndex, joinedLine, DimLineStyles.References,
             joined => $"#{leftId}+#{rightId}->#{joined.TraceId} pair {DimLineScore.FormatValue(pairScore)}, line {DimLineScore.FormatValue(joined.Score!.Value.Total)}");
     }
 
