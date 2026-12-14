@@ -73,14 +73,21 @@ internal static class DimLineJournal
 
     internal static void LogCreatedDimension(DimLine line, long dimensionId, string miss)
     {
-        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug) || !IsDebugEnabled(DimStep.Creation))
+        if (line.TraceId == 0 || !LogManager.IsEnabled(LogLevel.Debug))
         {
             return;
         }
 
-        string hosts = FormatHosts(line);
-        _log.Add((CreateDimensions, "#" + line.TraceId + " dimension=" + dimensionId + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
-        LogStageMessage(DimLineStyles.CrossMerge, "#" + line.TraceId + " dimension=" + dimensionId);
+        string link = "#" + line.TraceId + " dimension=" + dimensionId;
+        if (IsDebugEnabled(DimStep.Creation))
+        {
+            string hosts = FormatHosts(line);
+            _log.Add((CreateDimensions, link + (hosts.Length == 0 ? string.Empty : " " + hosts) + miss));
+        }
+        else
+        {
+            LogStageMessage(DimLineStyles.CrossMerge, link);
+        }
     }
 
     private static string FormatHosts(DimLine line)

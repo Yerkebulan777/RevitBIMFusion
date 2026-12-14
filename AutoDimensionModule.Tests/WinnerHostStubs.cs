@@ -18,7 +18,17 @@ namespace AutoDimensionModule.Core
 
         internal static List<string> Lines { get; } = [];
 
-        internal static void LogStageMessage(string section, string line) => Lines.Add(section + " " + line);
+        internal static bool LogEnabled { get; set; } = true;
+
+        internal static bool IsStageLogEnabled(string section) => LogEnabled;
+
+        internal static void LogStageMessage(string section, string line)
+        {
+            if (IsStageLogEnabled(section))
+            {
+                Lines.Add(section + " " + line);
+            }
+        }
 
         internal static bool CornerJoinDebugEnabled { get; set; }
 

@@ -639,9 +639,10 @@ internal static class RoomMergePair
         {
             Overlap = DimPairScore.OverlapShare(pair.AlongOverlap, pair.ItemLength),
             Collinearity = DimPairScore.CollinearityShare(perpGapMm),
-            Inputs = "Rooms(" + FormatRoomsInput(left, right, sharesRoom, roomCenterMm) + ") Overlap(" + UnitManager.FootToWholeMm(Math.Max(0, pair.AlongOverlap)) + "/" + UnitManager.FootToWholeMm(pair.ItemLength)
-                + " mm of the shorter) Shift(opposing=" + opposingShift + ", weights=" + left.Weight + "/" + right.Weight + ") Collinearity(perp "
-                + DimLineLogText.FormatMillimeters(perpGapMm) + " mm) WallBetween(" + wallBetween.Describe() + ") Duplicates(reference faces " + left.ReferenceAlongFt.Count + "/" + right.ReferenceAlongFt.Count + ") Center(distance " + centerDistanceMm + " mm) EndGap(" + endGapMm + " mm)",
+            Inputs = FormatRoomsInput(left, right, sharesRoom, roomCenterMm)
+                + $" overlap={UnitManager.FootToWholeMm(Math.Max(0, pair.AlongOverlap))}/{UnitManager.FootToWholeMm(pair.ItemLength)}"
+                + $" shift={(opposingShift ? "opposite" : "same")} weights={left.Weight}/{right.Weight} perp={DimLineLogText.FormatMillimeters(perpGapMm)}"
+                + $" WallBetween({wallBetween.Describe()}) refs={left.ReferenceAlongFt.Count}/{right.ReferenceAlongFt.Count} center={centerDistanceMm} gap={endGapMm} mm",
             EndGap = DimPairScore.EndGapShare(endGapMm),
             WallBetween = wallBetween.Score,
             Duplicates = DimPairScore.DuplicatesShare(ReferencePlaced(left, left), ReferencePlaced(right, left)),
@@ -810,8 +811,9 @@ internal static class RoomMergePair
     }
 
     private static string FormatRoomsInput(DimLine left, DimLine right, bool sharesRoom, double? roomCenterMm)
-        => "#" + left.TraceId + " [" + DimLineSnapshots.FormatRoomIds(left) + "] vs #" + right.TraceId + " [" + DimLineSnapshots.FormatRoomIds(right) + "], shared=" + sharesRoom
-            + (roomCenterMm is double distance ? ", center-dist " + distance + " mm" : string.Empty);
+        => $"rooms=[{DimLineSnapshots.FormatRoomIds(left)}]/[{DimLineSnapshots.FormatRoomIds(right)}]"
+            + (sharesRoom ? " shared" : " separate")
+            + (roomCenterMm is double distance ? " room-dist=" + DimLineLogText.FormatMillimeters(distance) : string.Empty);
 
     // Позиции граней line вдоль оси frame, мм, по возрастанию; проекция та же, что у DimLine.ProjectInto.
     // Линия без владельцев граней даёт default: её грани сравниваются только по расстоянию (FaceDuplicateRule.IsDuplicate).

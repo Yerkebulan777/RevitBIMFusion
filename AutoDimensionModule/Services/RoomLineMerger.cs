@@ -41,27 +41,36 @@ internal static class RoomLineMerger
         DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
             "Factors (higher is better): line gap own area stepDens meanDens clash prop mass crowd; pair Rooms Overlap Shift Collinearity Common EndGap WallBetween Duplicates Center; "
             + "stay reasons: offset, gap, wall, pair-score, line-score, upper-bound; a line row shows count per reason and the nearest miss; factor detail of rejected pairs is in the stay rows");
+        bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.CrossMerge);
         var counts = new MergeCounts(exhaustive);
         while (FindBestMerge(lines, context, counts) is JoinOption best)
         {
             DimLine left = lines[best.Head];
             DimLine right = lines[best.Partner];
             DimLine merged = best.Line with { TraceId = context.TraceIds.Allocate(left.TraceId, right.TraceId) };
-            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-                "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
-                + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")"
-                + DescribeSideChoice(left, right, best.Line, lines, context)
-                + DescribeAxisChoice(left, right, best.Line, best.Rung)
-                + (best.Misses?.Invoke() is { Length: > 0 } misses ? " rejected: " + misses : string.Empty));
+            if (log)
+            {
+                DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                    "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
+                    + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")"
+                    + DescribeSideChoice(left, right, best.Line, lines, context)
+                    + DescribeAxisChoice(left, right, best.Line, best.Rung)
+                    + (best.Misses?.Invoke() is { Length: > 0 } misses ? " rejected: " + misses : string.Empty));
+            }
+
             lines.RemoveAt(best.Partner);
             lines.RemoveAt(best.Head);
             InsertSorted(lines, merged);
             // Common and crossings can change globally. Reopen even previously pruned pairs.
         }
 
-        DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-            $"Merge evaluations: cheap {counts.Cheap}, full {counts.Full}, reused {counts.Reused}, proven pruned {counts.Pruned}; source full {visible.Count}");
-        LogFinalStays(lines, counts);
+        if (log)
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
+                $"Merge evaluations: cheap {counts.Cheap}, full {counts.Full}, reused {counts.Reused}, proven pruned {counts.Pruned}; source full {visible.Count}");
+            LogFinalStays(lines, counts);
+        }
+
         return
         [
             // Candidate scores were measured against intermediate line sets; final lines are rescored in full against the final set.
@@ -139,6 +148,11 @@ internal static class RoomLineMerger
 
     private static void CollectFinalStays(MergePassState state)
     {
+        if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.CrossMerge))
+        {
+            return;
+        }
+
         state.Counts.StartPass();
         List<MergeCandidate> candidates = BuildMergeCandidates(state, collectStays: true);
         foreach (MergeCandidate candidate in candidates)
@@ -368,16 +382,18 @@ internal static class RoomLineMerger
 
     private static StayReason? CombineRejections(StayReason? first, StayReason? second, StayReason? third, StayReason? fourth)
     {
-        StayReason? combined = first;
-        foreach (StayReason? part in (ReadOnlySpan<StayReason?>)[second, third, fourth])
+        StayReason?[] attempts = [first, second, third, fourth];
+        StayReason? primary = attempts.FirstOrDefault(static reason => reason is not null);
+        if (primary is null)
         {
-            if (part is not null)
-            {
-                combined = StayReason.Append(combined, part, "; ");
-            }
+            return null;
         }
 
-        return combined;
+        var reasons = attempts.OfType<StayReason>().GroupBy(static reason => reason.Text);
+        return primary with
+        {
+            Text = string.Join("; ", reasons.Select(static group => group.Count() == 1 ? group.Key : group.Key + " x" + group.Count())),
+        };
     }
 
     private static AxisAttempt EvaluateAxis(MergePassState state, MergeCandidate candidate, DimLine bestParent, AxisSpec spec)

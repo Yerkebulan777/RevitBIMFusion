@@ -396,7 +396,19 @@ internal static class DimensionPlan
     {
         double p0 = chain.Prepared.Fact.PerpMm;
         double sign = chain.Prepared.Sign;
-        return PlanAxisPositions.BuildAxes(p0, sign, DimensionThresholds.PlanAxisRows, Allowed);
+        bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.Planning);
+        List<(double Shift, string Reason)>? rejected = null;
+        double[] axes = PlanAxisPositions.BuildAxes(p0, sign, DimensionThresholds.PlanAxisRows, Allowed);
+        if (rejected is not null)
+        {
+            foreach (var group in rejected.GroupBy(static miss => miss.Reason))
+            {
+                string shifts = string.Join(", ", group.Select(static miss => FormatShift(miss.Shift)));
+                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis {shifts} mm: {group.Key}");
+            }
+        }
+
+        return axes;
 
         bool Allowed(double shiftMm)
         {
@@ -408,7 +420,11 @@ internal static class DimensionPlan
                 return true;
             }
 
-            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis {FormatShift(shiftMm)} mm: {why}");
+            if (log)
+            {
+                (rejected ??= []).Add((shiftMm, why));
+            }
+
             return false;
         }
     }

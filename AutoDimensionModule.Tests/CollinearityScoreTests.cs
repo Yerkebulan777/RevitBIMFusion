@@ -74,6 +74,6 @@ public sealed class CollinearityScoreTests
 
         Assert.Equal(2, RoomLineMerger.MergeAcrossRooms([first, second], Context(new DimensionReferenceCounter())).Count);
         Assert.Contains(DimLineJournal.Lines, text =>
-            text.Contains("pair-score") && text.Contains("Collinearity(perp 825 mm)") && !text.Contains("along gap"));
+            text.Contains("pair-score") && text.Contains("perp=825 ") && !text.Contains("along gap"));
     }
 }

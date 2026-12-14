@@ -343,11 +343,12 @@ internal static class SharedFaceMerger
         ChainFact[] parents = [first, second];
         DimLine? best = null;
         Stage12FaceSelection? bestSelection = null;
-        List<string>? why = null;
+        bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.References);
+        List<(string Axis, string Reason)>? why = null;
         (bool floorRule, double? floorPerp, string? floorMiss) = RoomMergePair.FindWallFloorOffset(frame, context.Scoring.GapWalls);
-        if (floorRule && floorPerp is null)
+        if (log && floorRule && floorPerp is null)
         {
-            (why ??= []).Add("floor: " + floorMiss);
+            (why ??= []).Add(("floor", floorMiss ?? string.Empty));
         }
 
         foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame, floorPerp))
@@ -397,12 +398,20 @@ internal static class SharedFaceMerger
             }
 
             // The text is built only for a rejected axis, so accepted pairs pay nothing for the journal.
-            void Reject(string reason) => (why ??= []).Add($"axis {DimLineScore.FormatValue(UnitManager.FootToMm(frameOffset))}: {reason}");
+            void Reject(string reason)
+            {
+                if (log)
+                {
+                    (why ??= []).Add(("axis " + DimLineScore.FormatValue(UnitManager.FootToMm(frameOffset)), reason));
+                }
+            }
         }
 
-        if (best is null)
+        if (best is null && log)
         {
-            cache.Skip(left, right, string.Join("; ", why ?? []));
+            var groups = (why ?? []).GroupBy(static miss => miss.Reason);
+            cache.Skip(left, right, string.Join("; ", groups.Select(static group =>
+                string.Join(", ", group.Select(static miss => miss.Axis)) + ": " + group.Key)));
         }
         else if (bestSelection is { Changed: true })
         {
