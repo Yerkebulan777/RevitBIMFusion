@@ -9,8 +9,10 @@ internal readonly record struct DimPairScore(
     private const double CollinearityBestPerpGapMm = 10;
     private const double CollinearityMaxPerpGapMm = 1000;
     private const double BestEndGapMm = 300;
-    private const double BestCenterMm = 1000;
-    private const double MaxCenterMm = 10000;
+    private const double BestCenterMm = 500;
+    private const double MaxCenterMm = 5000;
+    private const double BestRoomCenterMm = 1000;
+    private const double MaxRoomCenterMm = 10000;
 
     internal double Overlap { get; init; }
 
@@ -59,7 +61,7 @@ internal readonly record struct DimPairScore(
     internal static double RoomsShare(bool leftHasRoom, bool rightHasRoom, bool sharesRoom, double? roomCenterDistanceMm = null)
         => !leftHasRoom && !rightHasRoom ? -1
             : sharesRoom ? 1
-            : roomCenterDistanceMm is double distance ? CenterShare(distance)
+            : roomCenterDistanceMm is double distance ? 1 - 2 * DimLineScore.NormalizeRange(distance, BestRoomCenterMm, MaxRoomCenterMm)
             : 0.5;
 
     // Доля дублей меньшей линии на шкале -1…1: нет дублей — штраф, все повторены — максимум. Нет граней — нейтрально 0.

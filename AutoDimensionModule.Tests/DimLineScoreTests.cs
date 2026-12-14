@@ -55,13 +55,14 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void PairCenterIsOneUpTo1000AndMinusOneAtTenMetres()
+    public void PairCenterIsOneUpTo500AndMinusOneAtFiveMetres()
     {
         Assert.Equal(1, DimPairScore.CenterShare(0));
-        Assert.Equal(1, DimPairScore.CenterShare(1000));
-        Assert.Equal(0, DimPairScore.CenterShare(5500), 9);
-        Assert.Equal(-1, DimPairScore.CenterShare(10000));
-        Assert.Equal(-1, DimPairScore.CenterShare(12000));
+        Assert.Equal(1, DimPairScore.CenterShare(500));
+        Assert.Equal(0.5, DimPairScore.CenterShare(1625), 9);
+        Assert.Equal(0, DimPairScore.CenterShare(2750), 9);
+        Assert.Equal(-1, DimPairScore.CenterShare(5000));
+        Assert.Equal(-1, DimPairScore.CenterShare(6000));
     }
 
     [Fact]

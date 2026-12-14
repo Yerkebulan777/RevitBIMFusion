@@ -138,7 +138,7 @@ public sealed class MergeAxisStepRuleTests
     [Theory]
     [InlineData(999, 100)]
     [InlineData(1000, 100)]
-    [InlineData(1999, 100)]
+    [InlineData(1999, 200)]
     [InlineData(2000, 200)]
     [InlineData(2999, 200)]
     [InlineData(3000, 300)]
@@ -319,8 +319,8 @@ public sealed class MergeAxisStepRuleTests
             DimLine worseParent = Line(2, 40, length: 900) with
             {
                 Rooms = [],
-                AlongMin = Mm(1800),
-                AlongMax = Mm(2700),
+                AlongMin = Mm(1400),
+                AlongMax = Mm(2300),
                 Weight = BoundaryWeight.Auxiliary,
                 ElementWeights = new Dictionary<long, BoundaryWeightVote> { [2] = new(BoundaryWeight.Auxiliary, "бетон") },
                 ReferenceFaces = [new FaceKey(2, 0, 0, 0)],
