@@ -491,7 +491,7 @@ internal static class RoomLineMerger
         // Only geometry and its bound survive a pass. Recheck the current pair score even on a cache hit.
         (DimLineScore Upper, DimLineCrowding.PreparedLine Prepared) entry = default;
         bool hit = !state.Counts.Exhaustive && cached.PreparedAxes.TryGetValue(key, out entry);
-        DimLine? built = hit ? null : WithPerimeterWallAxes(BuildMergedLine(cached.Pair, axis), state.Context.GapWalls);
+        DimLine? built = hit ? null : BuildPlanLine(cached.Pair, axis, state.Context.GapWalls);
         if (!state.Counts.Exhaustive)
         {
             if (built is not null)
