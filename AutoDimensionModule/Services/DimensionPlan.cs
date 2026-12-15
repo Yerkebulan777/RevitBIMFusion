@@ -190,7 +190,7 @@ internal static class DimensionPlan
                 ScoreObstacles = context.Scoring.GapObstacles,
             };
             var chain = new Chain(request.Source, data, context.Scoring.ShiftObstacles, dimensionLines,
-                [.. request.Source.BoundaryRawIds.SelectMany(id => context.Scoring.Own[id])]);
+                request.Source.OpposingParents.Length == 0 ? [] : [.. request.Source.BoundaryRawIds.SelectMany(id => context.Scoring.Own[id])]);
             if (fineMoved is not null)
             {
                 chain = chain with { Prepared = data with { AxesMm = BuildCandidateAxes(preparation, chain, priorShiftMm) } };

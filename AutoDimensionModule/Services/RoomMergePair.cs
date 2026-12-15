@@ -421,46 +421,43 @@ internal static class RoomMergePair
         => GetPairWallDistanceRejection(
             [.. frame.BoundaryRawIds.SelectMany(id => own[id])],
             [.. item.BoundaryRawIds.SelectMany(id => own[id])],
-            frame.ShiftNormal, newPerp, frame.TraceId, item.TraceId, logSection,
-            frame.HasOpposingShift(item), frame.OpposingParents, item.OpposingParents,
-            segmentWalls: frame.DimensionElementIds.Count == 0 && item.DimensionElementIds.Count == 0
-                ? null
-                : ([.. frame.MergeHostIds.SelectMany(id => own[id])], [.. item.MergeHostIds.SelectMany(id => own[id])]));
+            frame.ShiftNormal, newPerp, frame.TraceId, item.TraceId, logSection, (frame, item, own));
 
     internal static string? GetPlacementWallRejection(DimLine line, PlanWallAxes.Axis[] walls)
-        => GetPairWallDistanceRejection([], [], line.ShiftNormal, line.PerpOffset, line.TraceId, 0,
-            logSection: null, opposing: false, frameParents: line.OpposingParents, segmentWalls: (walls, []));
+        => line.OpposingParents.Length == 0 ? null : SegmentRejection(FindShortOppositeSegment(
+            walls, [], line.ShiftNormal, line.PerpOffset, false, line.OpposingParents, null));
+
+    private static string? SegmentRejection(OppositeSegment? segment)
+        => segment is { IsShort: true } pair
+            ? $"side-segment {pair.First}/{pair.Second} "
+                + DimLineLogText.FormatMillimeters(pair.SegmentMm)
+                + "<" + DimLineLogText.FormatMillimeters(DimensionThresholds.DuplicateShortSegmentMaxMm)
+            : null;
 
     internal static string? GetPairWallDistanceRejection(
         PlanWallAxes.Axis[] frame, PlanWallAxes.Axis[] item, XYZ shiftNormal, double newPerp,
-        int frameTraceId, int itemTraceId, string? logSection = DimLineStyles.CrossMerge,
-        bool opposing = true, DimLine.OpposingWalls[]? frameParents = null, DimLine.OpposingWalls[]? itemParents = null,
-        (PlanWallAxes.Axis[] Frame, PlanWallAxes.Axis[] Item)? segmentWalls = null)
+        int frameTraceId, int itemTraceId, string logSection = DimLineStyles.CrossMerge,
+        (DimLine Frame, DimLine Item, ILookup<long, PlanWallAxes.Axis> Own)? pair = null)
     {
         double limitMm = DimensionThresholds.OwnWallMaxMm;
         string? miss = CheckDistance(frame, frameTraceId) ?? CheckDistance(item, itemTraceId);
-        if (logSection != null && !DimLineJournal.IsStageLogEnabled(logSection))
-        {
-            logSection = null;
-        }
-        if (miss != null && logSection == null)
+        bool logging = DimLineJournal.IsStageLogEnabled(logSection);
+        if (miss != null && !logging)
         {
             return miss;
         }
 
+        bool opposing = pair is null || pair.Value.Frame.HasOpposingShift(pair.Value.Item);
+        var frameParents = pair?.Frame.OpposingParents;
+        var itemParents = pair?.Item.OpposingParents;
         var segment = opposing || frameParents is { Length: > 0 } || itemParents is { Length: > 0 }
-            ? FindShortOppositeSegment(segmentWalls?.Frame ?? frame, segmentWalls?.Item ?? item,
+            ? FindShortOppositeSegment(SegmentWalls(pair?.Frame, frame), SegmentWalls(pair?.Item, item),
                 shiftNormal, newPerp, opposing, frameParents, itemParents)
             : null;
-        if (miss == null && segment is { IsShort: true } shortSegment)
-        {
-            miss = $"side-segment {shortSegment.First}/{shortSegment.Second} "
-                + DimLineLogText.FormatMillimeters(shortSegment.SegmentMm)
-                + "<" + DimLineLogText.FormatMillimeters(DimensionThresholds.DuplicateShortSegmentMaxMm);
-        }
+        miss ??= SegmentRejection(segment);
 
         // Lines without own walls have nothing to check and stay out of the journal.
-        if (logSection != null && (Array.Exists(frame, static wall => !wall.IsAuxiliary) || Array.Exists(item, static wall => !wall.IsAuxiliary)))
+        if (logging && (Array.Exists(frame, static wall => !wall.IsAuxiliary) || Array.Exists(item, static wall => !wall.IsAuxiliary)))
         {
             DimLineJournal.LogStageMessageOnce(logSection, "#" + frameTraceId + "+#" + itemTraceId + " own-wall-check perp="
                 + DimLineLogText.FormatFeetAsWholeMm(newPerp)
@@ -473,8 +470,13 @@ internal static class RoomMergePair
 
         return miss;
 
+        PlanWallAxes.Axis[] SegmentWalls(DimLine? line, PlanWallAxes.Axis[] boundary)
+            => line is { DimensionElementIds.Count: > 0 } && pair is { } source
+                ? [.. line.MergeHostIds.SelectMany(id => source.Own[id])]
+                : boundary;
+
         string? CheckDistance(PlanWallAxes.Axis[] walls, int traceId)
-            => walls.Length > 0 && PlanWallAxes.FindOwnWallBeyondLimit(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
+            => PlanWallAxes.FindOwnWallBeyondLimit(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
                 ? FormatWallDistanceRejection(wall, gap, limitMm, traceId)
                 : null;
     }
