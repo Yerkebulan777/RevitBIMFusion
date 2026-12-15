@@ -28,33 +28,39 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Button HorizontalAlignment="Left" Command="{Binding OpenReportCommand}" Content="Открыть отчёт Navisworks…" />
+        <Grid Grid.ColumnSpan="2" Height="32" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox VerticalContentAlignment="Center"
+                      ItemsSource="{Binding ReportFileChoices}"
+                      SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
+                      Visibility="{Binding ReportChoiceVisible, Converter={StaticResource BoolToVisibility}}"
+                      ToolTip="Отчёты с коллизиями открытой модели" AutomationProperties.Name="Файлы отчётов" />
+            <TextBlock Style="{StaticResource Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Text="{Binding ReportHeading}" ToolTip="{Binding ReportHeading}"
+                       Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
+            <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="16,0" Padding="12,4" Content="Фильтр по статусу" />
+            <TextBlock Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center" Text="{Binding IssueCountText}" />
+        </Grid>
 
-        <StackPanel Grid.Row="1" Margin="0,10,0,8">
-            <StackPanel Margin="0,0,0,10" Visibility="{Binding ProgressActive, Converter={StaticResource BoolToVisibility}}">
+        <StackPanel Grid.Row="1">
+            <WrapPanel Margin="0,0,0,8" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
+            </WrapPanel>
+            <StackPanel Margin="0,0,0,12" Visibility="{Binding ProgressActive, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding ProgressText}" />
                 <ProgressBar Height="6" Margin="0,6,0,0" Foreground="{StaticResource AccentBrush}"
                              IsIndeterminate="{Binding ProgressActive}"
                              AutomationProperties.Name="{Binding ProgressText}" />
             </StackPanel>
-            <ComboBox Margin="0,0,0,6" HorizontalAlignment="Left" MinWidth="240" MaxWidth="520"
-                      ItemsSource="{Binding ReportFileChoices}"
-                      SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
-                      Visibility="{Binding ReportChoiceVisible, Converter={StaticResource BoolToVisibility}}"
-                      ToolTip="Отчёты с коллизиями открытой модели" AutomationProperties.Name="Файлы отчётов" />
-            <TextBlock Style="{StaticResource Heading}" TextWrapping="Wrap" Text="{Binding ReportHeading}"
-                       Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
-            <Expander Margin="0,6,0,0" Header="Фильтр по статусу">
-                <WrapPanel Margin="0,4,0,0">
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
-                </WrapPanel>
-            </Expander>
-            <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding IssueCountText}" />
         </StackPanel>
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
@@ -127,18 +133,8 @@
             </TextBlock.Style>
         </TextBlock>
 
-        <WrapPanel Grid.Row="4" Margin="0,8,0,0">
-            <Button Style="{StaticResource PrimaryButton}" Margin="0,0,4,4"
-                    Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
-                    ToolTip="{Binding OpeningToolTip}" />
-            <ToggleButton Margin="0,0,8,4" MinWidth="30" MinHeight="28" Padding="6,4"
-                          IsChecked="{Binding IsSettingsOpen}" Content="⚙" ToolTip="Настройки отверстий" />
-            <Button Margin="0,0,0,4" Command="{Binding ResolveCommand}" Content="Пометить решённым"
-                    ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
-        </WrapPanel>
-
-        <Border Grid.Row="5" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
-                Margin="0,4,0,4" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
+        <Border Grid.Row="4" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
+                Margin="0,12,0,0" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
             <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <Grid>
@@ -207,7 +203,7 @@
             </ScrollViewer>
         </Border>
 
-        <Grid Grid.Column="1" Grid.RowSpan="7" Margin="16,0,0,0">
+        <Grid Grid.Column="1" Grid.Row="1" Grid.RowSpan="4" Margin="16,0,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="216" />
                 <RowDefinition Height="*" />
@@ -234,8 +230,21 @@
             </ScrollViewer>
         </Grid>
 
-        <ScrollViewer Grid.Row="6" Height="36" Margin="0,4,0,0" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="5" Grid.ColumnSpan="2" Height="36" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding StatusText}" />
         </ScrollViewer>
+
+        <DockPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,8,0,0" Height="32">
+            <Button Command="{Binding OpenReportCommand}" Content="Открыть отчёт Navisworks…" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource PrimaryButton}" MinWidth="180"
+                        Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
+                        ToolTip="{Binding OpeningToolTip}" />
+                <ToggleButton Margin="8,0" Width="32" IsChecked="{Binding IsSettingsOpen}"
+                              Content="⚙" ToolTip="Настройки отверстий" />
+                <Button Command="{Binding ResolveCommand}" Content="Пометить решённым"
+                        ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
+            </StackPanel>
+        </DockPanel>
     </Grid>
 </Window>
