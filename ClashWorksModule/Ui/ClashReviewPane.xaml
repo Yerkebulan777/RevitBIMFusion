@@ -4,6 +4,7 @@
              Style="{DynamicResource PluginSurface}">
     <UserControl.Resources>
         <ResourceDictionary Source="PluginStyles.xaml" />
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </UserControl.Resources>
 
     <Grid Margin="16">
@@ -18,26 +19,28 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Button HorizontalAlignment="Left" Click="LoadReport" Content="Открыть отчёт Navisworks…" />
+        <Button HorizontalAlignment="Left" Command="{Binding OpenReportCommand}" Content="Открыть отчёт Navisworks…" />
 
         <StackPanel Grid.Row="1" Margin="0,10,0,8">
-            <StackPanel x:Name="ProgressPanel" Margin="0,0,0,10" Visibility="Collapsed">
-                <TextBlock x:Name="ProgressText" Style="{StaticResource Caption}" TextWrapping="Wrap" />
-                <ProgressBar x:Name="Progress" Height="6" Margin="0,6,0,0" Foreground="{StaticResource AccentBrush}"
-                             AutomationProperties.Name="{Binding Text, ElementName=ProgressText}" />
+            <StackPanel Margin="0,0,0,10" Visibility="{Binding ProgressActive, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding ProgressText}" />
+                <ProgressBar Height="6" Margin="0,6,0,0" Foreground="{StaticResource AccentBrush}"
+                             IsIndeterminate="{Binding ProgressActive}"
+                             AutomationProperties.Name="{Binding ProgressText}" />
             </StackPanel>
-            <TextBlock x:Name="ReportHeading" Style="{StaticResource Heading}" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock Style="{StaticResource Heading}" TextWrapping="Wrap" Text="{Binding ReportHeading}"
+                       Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
             <Expander Margin="0,6,0,0" Header="Фильтр по статусу">
                 <WrapPanel Margin="0,4,0,0">
-                    <CheckBox x:Name="ShowNew" Margin="0,0,8,4" IsChecked="True" Content="Новые" Click="RefreshIssues" />
-                    <CheckBox x:Name="ShowActive" Margin="0,0,8,4" IsChecked="True" Content="Активные" Click="RefreshIssues" />
-                    <CheckBox x:Name="ShowReviewed" Margin="0,0,8,4" IsChecked="True" Content="Проверенные" Click="RefreshIssues" />
-                    <CheckBox x:Name="ShowApproved" Margin="0,0,8,4" Content="Утверждённые" Click="RefreshIssues" />
-                    <CheckBox x:Name="ShowResolved" Margin="0,0,8,4" Content="Решённые" Click="RefreshIssues" />
-                    <CheckBox x:Name="ShowUnknown" Margin="0,0,8,4" IsChecked="True" Content="Без статуса" Click="RefreshIssues" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
                 </WrapPanel>
             </Expander>
-            <TextBlock x:Name="IssueCount" Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding IssueCountText}" />
         </StackPanel>
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
@@ -45,7 +48,7 @@
                   MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                  SelectionChanged="UpdateActions" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
+                  SelectionChanged="OnIssueSelectionChanged" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
                   GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
             <DataGrid.Resources>
@@ -104,23 +107,32 @@
             </ScrollViewer>
         </DockPanel>
 
-        <TextBlock x:Name="OpeningSummary" Style="{StaticResource Caption}" Grid.Row="4"
-                   Visibility="Collapsed" Margin="0,6,0,0" TextWrapping="Wrap" />
+        <TextBlock Grid.Row="4" Margin="0,6,0,0" TextWrapping="Wrap"
+                   Text="{Binding OpeningSummaryText}"
+                   Visibility="{Binding OpeningSummaryVisible, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock.Style>
+                <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding OpeningSummaryIsError}" Value="True">
+                            <Setter Property="Foreground" Value="Firebrick" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
 
         <WrapPanel Grid.Row="5" Margin="0,8,0,0">
-            <Button x:Name="OpeningActionButton" Style="{StaticResource PrimaryButton}" Margin="0,0,4,4"
-                    Click="ExecuteOpening" IsEnabled="False" Content="Задание / Отверстие"
-                    ToolTip="Для пересечения инженерного элемента со стеной или перекрытием" />
-            <ToggleButton x:Name="OpeningSettingsToggle" Margin="0,0,8,4" MinWidth="30" MinHeight="28" Padding="6,4"
-                          Content="⚙" ToolTip="Настройки отверстий"
-                          Checked="ToggleOpeningSettings" Unchecked="ToggleOpeningSettings" />
-            <Button x:Name="ResolveButton" Margin="0,0,0,4" Click="ResolveIssue" IsEnabled="False"
-                    Content="Пометить решённым"
+            <Button Style="{StaticResource PrimaryButton}" Margin="0,0,4,4"
+                    Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
+                    ToolTip="{Binding OpeningToolTip}" />
+            <ToggleButton Margin="0,0,8,4" MinWidth="30" MinHeight="28" Padding="6,4"
+                          IsChecked="{Binding IsSettingsOpen}" Content="⚙" ToolTip="Настройки отверстий" />
+            <Button Margin="0,0,0,4" Command="{Binding ResolveCommand}" Content="Пометить решённым"
                     ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
         </WrapPanel>
 
-        <Border x:Name="OpeningSettingsPanel" Grid.Row="6" Visibility="Collapsed" Margin="0,4,0,4" Padding="10,8"
-                BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
+        <Border Grid.Row="6" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
+                Margin="0,4,0,4" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
             <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -133,15 +145,15 @@
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
                                Text="Локальная конструкция" />
-                    <ComboBox x:Name="LocalHostModeBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"
-                              SelectionChanged="OnSettingsChanged">
+                    <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}">
                         <ComboBoxItem Content="Отверстие" />
                         <ComboBoxItem Content="Задание" />
                     </ComboBox>
                     <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
                                Text="Тип семейства" />
-                    <ComboBox x:Name="SymbolChoiceBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
-                              SelectionChanged="OnSymbolChoiceChanged"
+                    <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                              ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
+                              IsEnabled="{Binding SymbolChoiceEnabled}"
                               ToolTip="Тип семейства задания для показанной коллизии. «Авто» — по дисциплине модели. Список — после показа коллизии." />
                 </Grid>
 
@@ -155,12 +167,12 @@
                         <ColumnDefinition Width="6" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="PipeClearanceBox" Grid.Column="0" ToolTip="Трубы"
-                             LostFocus="OnSettingsChanged" KeyDown="OnSettingsKeyDown" />
-                    <TextBox x:Name="DuctClearanceBox" Grid.Column="2" ToolTip="Воздуховоды"
-                             LostFocus="OnSettingsChanged" KeyDown="OnSettingsKeyDown" />
-                    <TextBox x:Name="TrayClearanceBox" Grid.Column="4" ToolTip="Лотки и короба"
-                             LostFocus="OnSettingsChanged" KeyDown="OnSettingsKeyDown" />
+                    <TextBox Grid.Column="0" ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                    <TextBox Grid.Column="2" ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                    <TextBox Grid.Column="4" ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
                 </Grid>
 
                 <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,2"
@@ -173,20 +185,21 @@
                         <ColumnDefinition Width="6" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="SizeStepBox" Grid.Column="0" ToolTip="Округление ширины и высоты"
-                             LostFocus="OnSettingsChanged" KeyDown="OnSettingsKeyDown" />
-                    <TextBox x:Name="ElevationStepBox" Grid.Column="2" ToolTip="Шаг привязки отметки"
-                             LostFocus="OnSettingsChanged" KeyDown="OnSettingsKeyDown" />
-                    <TextBox x:Name="MergeGapBox" Grid.Column="4" ToolTip="Порог объединения соседних отверстий"
-                             LostFocus="OnSettingsChanged" KeyDown="OnSettingsKeyDown" />
+                    <TextBox Grid.Column="0" ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                    <TextBox Grid.Column="2" ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                    <TextBox Grid.Column="4" ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}"
+                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
                 </Grid>
 
-                <TextBlock x:Name="SettingsValidation" Margin="0,4,0,0" Foreground="Firebrick" FontSize="11"
-                           Visibility="Collapsed" TextWrapping="Wrap" />
+                <TextBlock Margin="0,4,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
+                           Text="{Binding SettingsErrorText}"
+                           Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
         </Border>
 
-        <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" Grid.Row="7" Margin="0,4,0,0" TextWrapping="Wrap"
-                   Text="Откройте проект Revit и загрузите табличный отчёт HTML." />
+        <TextBlock Style="{StaticResource Caption}" Grid.Row="7" Margin="0,4,0,0" TextWrapping="Wrap"
+                   Text="{Binding StatusText}" />
     </Grid>
 </UserControl>

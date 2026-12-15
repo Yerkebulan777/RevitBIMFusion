@@ -1,0 +1,228 @@
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using ClashWorksModule.Core;
+using ClashWorksModule.Revit;
+using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
+using System.Windows.Threading;
+using DocumentClosedEventArgs = Autodesk.Revit.DB.Events.DocumentClosedEventArgs;
+using ViewActivatedEventArgs = Autodesk.Revit.UI.Events.ViewActivatedEventArgs;
+
+namespace ClashWorksModule.Ui;
+
+/// <summary>
+/// The Revit side of the clash panel: the documents it works on, its external events and its handlers.
+/// It maps the panel's pure requests to Revit requests and raises them. The panel's rules live in <see cref="ClashReviewViewModel"/>.
+/// </summary>
+internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
+{
+    private readonly UIControlledApplication _application;
+    private readonly ILogger _logger;
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly ClashFocusHandler _focusHandler;
+    private readonly ExternalEvent _focusEvent;
+    private readonly ClashListPlacementHandler _listPlacementHandler;
+    private readonly ExternalEvent _listPlacementEvent;
+    private Document? _activeDocument;
+    private Document? _importDocument;
+    private Document? _reportDocument;
+
+    public ClashReviewHost(UIControlledApplication application, ILogger logger)
+    {
+        _application = application;
+        _logger = logger;
+        _focusHandler = new ClashFocusHandler(OnFocusUpdate, OnLinkSearchRequested);
+        _focusEvent = ExternalEvent.Create(_focusHandler);
+        _listPlacementHandler = new ClashListPlacementHandler(tests => ListPlacementCompleted?.Invoke(tests));
+        _listPlacementEvent = ExternalEvent.Create(_listPlacementHandler);
+        _application.ViewActivated += OnViewActivated;
+        _application.ControlledApplication.DocumentClosed += OnDocumentClosed;
+    }
+
+    public event Action<ClashPaneUpdate>? FocusUpdated;
+    public event Action<IReadOnlyList<ClashTest>>? ListPlacementCompleted;
+    public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
+    public event Action? ActiveDocumentChanged;
+
+    public bool HasActiveDocument => _activeDocument is not null;
+    public bool IsReportDocumentActive => _reportDocument is { IsValidObject: true } report && report.Equals(_activeDocument);
+    public bool IsReportDocumentValid => _reportDocument is { IsValidObject: true };
+    public bool IsReportDocumentEditable => _reportDocument is { IsValidObject: true, IsReadOnly: false } report && report.Equals(_activeDocument);
+    public bool IsImportDocumentValid => _importDocument is { IsValidObject: true };
+    public bool IsRequestQueued => _focusHandler.Request is not null;
+    public bool CanSupersedePending => _focusHandler.CanSupersedePendingRequest;
+    public bool IsGroupingPending => _listPlacementHandler.Request is not null;
+    public bool HasPendingRestore => _activeDocument is { } active && _focusHandler.Request is null && _focusHandler.HasPendingRestore(active);
+    public ClashPaneRequest? QueuedRequest => ToPaneRequest(_focusHandler.Request);
+
+    public bool CanResolve(ClashIssue issue) =>
+        IsReportDocumentActive && _reportDocument is { } report && _focusHandler.CanResolve(report, issue);
+
+    public string? PickReportFile()
+    {
+        var dialog = new OpenFileDialog { Filter = "Отчёт Navisworks (*.html;*.htm)|*.html;*.htm" };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    public void BeginImport()
+    {
+        _importDocument = _activeDocument;
+        OpenLog(ClashDocumentRole.Import);
+    }
+
+    public void BindReport() => _reportDocument = _importDocument;
+
+    public (string ModelName, string ModelPath, string? CentralPath) ImportProjectKey() =>
+        _importDocument is { } document
+            ? ClashFocusHandler.GetProjectKey(document)
+            : throw new InvalidOperationException("No model is being imported.");
+
+    // The module's own log is Documents\RevitBIMFusion\Logs\CLASH, reopened for the model.
+    public void OpenLog(ClashDocumentRole role)
+    {
+        Document? document = role switch
+        {
+            ClashDocumentRole.Active => _activeDocument,
+            ClashDocumentRole.Import => _importDocument,
+            _ => _reportDocument,
+        };
+        if (document is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = ClashLog.Activate(document.Title);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Unlike a command, which lets a logger that cannot open fail it, the panel goes on: its report import and resolution must survive that.
+            _logger.LogError(ex, "Could not open the ClashWorks log for model {Model}", document.Title);
+        }
+    }
+
+    public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview)
+    {
+        if (ToRevitRequest(request) is not { } revit)
+        {
+            return false;
+        }
+
+        bool superseding = allowSupersedePreview && _focusHandler.CanSupersedePendingRequest;
+        ClashViewRequest? previous = _focusHandler.Request;
+        _focusHandler.Request = revit;
+        ExternalEventRequest status = _focusEvent.Raise();
+        bool accepted = status is ExternalEventRequest.Accepted || (superseding && status is ExternalEventRequest.Pending);
+        if (!accepted)
+        {
+            _focusHandler.Request = superseding ? previous : null;
+            _logger.LogWarning("ClashWorks {RequestType} was not accepted ({Status})", revit.GetType().Name, status);
+        }
+        return accepted;
+    }
+
+    public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey)
+    {
+        if (_reportDocument is not { } document)
+        {
+            return false;
+        }
+
+        _listPlacementHandler.Request = (document, tests, projectKey);
+        ExternalEventRequest status = _listPlacementEvent.Raise();
+        if (status is ExternalEventRequest.Accepted or ExternalEventRequest.Pending)
+        {
+            return true;
+        }
+
+        _listPlacementHandler.Request = null;
+        _logger.LogWarning("Clash list grouping request was not accepted ({Status})", status);
+        return false;
+    }
+
+    public bool TryResolve(ClashIssue issue, Func<bool> save) =>
+        _reportDocument is { } document && _focusHandler.TryResolve(document, issue, save);
+
+    public void ForgetUnresolvedLinks() => _focusHandler.ForgetUnresolvedLinks();
+
+    public void SaveSettings(ClashOpeningSettings settings)
+    {
+        try
+        {
+            settings.Save();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not save ClashOpening settings");
+        }
+    }
+
+    public void Post(Action action) => _ = _dispatcher.BeginInvoke(action);
+
+    public void Dispose()
+    {
+        _application.ViewActivated -= OnViewActivated;
+        _application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
+        _listPlacementHandler.Request = null;
+        _listPlacementEvent.Dispose();
+        _focusHandler.Dispose();
+        _focusEvent.Dispose();
+    }
+
+    private void OnViewActivated(object? sender, ViewActivatedEventArgs args)
+    {
+        Document? document = args.CurrentActiveView?.Document;
+        _activeDocument = document is { IsValidObject: true, IsFamilyDocument: false } ? document : null;
+        ActiveDocumentChanged?.Invoke();
+    }
+
+    private void OnDocumentClosed(object? sender, DocumentClosedEventArgs args) => _focusHandler.ClearClosedDocuments();
+
+    private void OnFocusUpdate(ClashHandlerUpdate update) => FocusUpdated?.Invoke(ToPaneUpdate(update));
+
+    private void OnLinkSearchRequested(ClashViewRequest request, ClashElement[] missing, string?[] anchorPaths)
+    {
+        if (ToPaneRequest(request) is { } pane)
+        {
+            LinkSearchRequested?.Invoke(pane, missing, anchorPaths);
+        }
+    }
+
+    // Each request takes the document the panel works on: the active one, or the report's model.
+    private ClashViewRequest? ToRevitRequest(ClashPaneRequest request) => request switch
+    {
+        ClashPaneRestore when _activeDocument is { } active => new ClashRestoreViewRequest(active),
+        ClashPaneFocus focus when _reportDocument is { } report =>
+            new ClashFocusRequest(report, focus.Issue, focus.ReportPath, focus.Settings) { LinkFiles = focus.LinkFiles },
+        ClashPanePreview preview when _reportDocument is { } report => new ClashOpeningPreviewRequest(report, preview.Issue, preview.Settings),
+        ClashPaneExecute execute when _reportDocument is { } report =>
+            new ClashOpeningExecuteRequest(report, execute.Issues, execute.Settings) { ResolveOnly = execute.ResolveOnly },
+        ClashPaneLoadLinks links when _reportDocument is { } report =>
+            new ClashLoadLinksRequest(report, links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
+        _ => null,
+    };
+
+    private static ClashPaneRequest? ToPaneRequest(ClashViewRequest? request) => request switch
+    {
+        ClashRestoreViewRequest => new ClashPaneRestore(),
+        ClashFocusRequest focus => new ClashPaneFocus(focus.Issue, focus.ReportPath, focus.OpeningSettings) { LinkFiles = focus.LinkFiles },
+        ClashOpeningPreviewRequest preview => new ClashPanePreview(preview.Issue, preview.OpeningSettings),
+        ClashOpeningExecuteRequest execute => new ClashPaneExecute(execute.Issues, execute.OpeningSettings) { ResolveOnly = execute.ResolveOnly },
+        ClashLoadLinksRequest links => new ClashPaneLoadLinks(links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
+        _ => null,
+    };
+
+    private static ClashPaneUpdate ToPaneUpdate(ClashHandlerUpdate update) =>
+        new(update.StatusMessage, ToPanelState(update.OpeningPreview), update.UpdateOpeningPreview, update.ResolveIssue)
+        {
+            RegroupList = update.RegroupList,
+            MissingLinks = update.MissingLinks,
+            ReplaceMissingLinks = update.ReplaceMissingLinks,
+        };
+
+    private static ClashOpeningPanelState? ToPanelState(ClashOpeningPreview? preview) => preview is null
+        ? null
+        : new ClashOpeningPanelState(preview.Issue, preview.IsWall, preview.SummaryText, preview.ButtonLabel,
+            preview.CanExecute, preview.AvailableSymbols, preview.IsError, preview.ResolveOnly);
+}

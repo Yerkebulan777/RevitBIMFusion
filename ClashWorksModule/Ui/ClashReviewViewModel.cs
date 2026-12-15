@@ -1,0 +1,950 @@
+using ClashWorksModule.Core;
+using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using System.Windows.Input;
+
+namespace ClashWorksModule.Ui;
+
+/// <summary>
+/// Rules and state of the clash review panel. It holds no WPF control and no Revit object: Revit work goes through
+/// <see cref="IClashReviewHost"/>, so the rules run in unit tests. The view binds to the properties and commands.
+/// </summary>
+internal sealed class ClashReviewViewModel : INotifyPropertyChanged
+{
+    private const string AutoSymbolLabel = "Авто";
+    private const string DefaultOpeningToolTip = "Для пересечения инженерного элемента со стеной или перекрытием";
+    // The tooltip while the opening button only marks the report entry: a press resolves the clash.
+    private const string ResolvedInPlaceToolTip = "Задание или отверстие уже на месте: нажатие отметит коллизию решённой в отчёте.";
+    private const string ImportFailedStatus = "Не удалось загрузить отчёт. Подробности см. в журнале надстройки.";
+    private const string SettingsRangeMessage = "Зазоры, шаг отметки и порог объединения: 0..10000 мм, шаг размера: 1..10000 мм.";
+    private const string IdleStatus = "Откройте проект Revit и загрузите табличный отчёт HTML.";
+
+    private readonly IClashReviewHost _host;
+    private readonly ILogger _logger;
+    private readonly RelayCommand _resolveCommand;
+    private readonly RelayCommand _openingCommand;
+    private ClashOpeningSettings _openingSettings;
+    private ClashOpeningPanelState? _openingPreview;
+    private bool _updatingSettingsUi;
+    private bool _selectionBusy;
+    private bool _hasListPlacement;
+    private bool _resolveEnabled;
+    private bool _openingEnabled;
+    private string? _reportPath;
+    private IReadOnlyList<ClashTest> _reportTests = [];
+    private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
+
+    // The report's issues in report order; null until a report is shown.
+    private ClashIssue[]? _projectIssues;
+    private ClashIssue[] _selected = [];
+    private ClashIssue? _current;
+
+    // File name of the report being read; null when none is.
+    private string? _readingReport;
+
+    // Identifies the disk search in progress; a search whose token is no longer current is discarded.
+    private object? _linkSearch;
+
+    private string _statusText = IdleStatus;
+    private string _reportHeading = "";
+    private bool _reportHeadingVisible;
+    private string _issueCountText = "";
+    private bool _showNew = true;
+    private bool _showActive = true;
+    private bool _showReviewed = true;
+    private bool _showApproved;
+    private bool _showResolved;
+    private bool _showUnknown = true;
+    private string _progressText = "";
+    private bool _progressActive;
+    private string _openingSummaryText = "";
+    private bool _openingSummaryVisible;
+    private bool _openingSummaryIsError;
+    private string _openingButtonText = "";
+    private string _openingToolTip = DefaultOpeningToolTip;
+    private bool _isSettingsOpen;
+    private int _localHostModeIndex;
+    private string _pipeClearanceText = "";
+    private string _ductClearanceText = "";
+    private string _trayClearanceText = "";
+    private string _sizeStepText = "";
+    private string _elevationStepText = "";
+    private string _mergeGapText = "";
+    private bool _hasSettingsError;
+    private string _settingsErrorText = "";
+    private string[] _symbolChoices = [AutoSymbolLabel];
+    private string? _selectedSymbol = AutoSymbolLabel;
+    private bool _symbolChoiceEnabled;
+
+    public ClashReviewViewModel(IClashReviewHost host, ClashOpeningSettings settings, ILogger logger)
+    {
+        _host = host;
+        _logger = logger;
+        _openingSettings = settings;
+        _resolveCommand = new RelayCommand(ResolveIssue, () => _resolveEnabled);
+        _openingCommand = new RelayCommand(ExecuteOpening, () => _openingEnabled);
+        OpenReportCommand = new RelayCommand(OpenReport);
+        FocusCommand = new RelayCommand(FocusIssue);
+        ResolveCommand = _resolveCommand;
+        OpeningCommand = _openingCommand;
+        CommitSettingsCommand = new RelayCommand(() => TryCommitSettings());
+        ApplySettingsToUi();
+        host.FocusUpdated += ApplyUpdate;
+        host.ListPlacementCompleted += ApplyListPlacement;
+        host.LinkSearchRequested += OnLinkSearchRequested;
+        host.ActiveDocumentChanged += OnActiveDocumentChanged;
+        UpdateActions();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>The issue list must be rebuilt because a filter or the grouping changed.</summary>
+    public event Action? IssuesRefreshRequested;
+
+    /// <summary>The report's issues changed: the view creates its list over <see cref="ProjectIssues"/>.</summary>
+    public event Action? ProjectIssuesChanged;
+
+    /// <summary>The preview image of the single selected clash changed: a path, or null.</summary>
+    public event Action<string?>? PreviewChanged;
+
+    /// <summary>Blocked rows must leave the grid's selection.</summary>
+    public event Action<ClashIssue[]>? DeselectRequested;
+
+    /// <summary>Moves the grid's selection to this clash.</summary>
+    public event Action<ClashIssue>? SelectIssueRequested;
+
+    /// <summary>The rows in the order the grid shows them, used to pick the next clash after a resolve.</summary>
+    public Func<IEnumerable<ClashIssue>>? VisibleIssueSource { get; set; }
+
+    public ICommand OpenReportCommand { get; }
+    public ICommand FocusCommand { get; }
+    public ICommand ResolveCommand { get; }
+    public ICommand OpeningCommand { get; }
+    public ICommand CommitSettingsCommand { get; }
+
+    public ClashIssue[] ProjectIssues => _projectIssues ?? [];
+    public bool HasListPlacement => _hasListPlacement;
+
+    public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
+    public string ReportHeading { get => _reportHeading; private set => Set(ref _reportHeading, value); }
+    public bool ReportHeadingVisible { get => _reportHeadingVisible; private set => Set(ref _reportHeadingVisible, value); }
+    public string IssueCountText { get => _issueCountText; private set => Set(ref _issueCountText, value); }
+
+    public bool ShowNew { get => _showNew; set => SetFilter(ref _showNew, value); }
+    public bool ShowActive { get => _showActive; set => SetFilter(ref _showActive, value); }
+    public bool ShowReviewed { get => _showReviewed; set => SetFilter(ref _showReviewed, value); }
+    public bool ShowApproved { get => _showApproved; set => SetFilter(ref _showApproved, value); }
+    public bool ShowResolved { get => _showResolved; set => SetFilter(ref _showResolved, value); }
+    public bool ShowUnknown { get => _showUnknown; set => SetFilter(ref _showUnknown, value); }
+
+    public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
+    public bool ProgressActive { get => _progressActive; private set => Set(ref _progressActive, value); }
+
+    public string OpeningSummaryText { get => _openingSummaryText; private set => Set(ref _openingSummaryText, value); }
+    public bool OpeningSummaryVisible { get => _openingSummaryVisible; private set => Set(ref _openingSummaryVisible, value); }
+    public bool OpeningSummaryIsError { get => _openingSummaryIsError; private set => Set(ref _openingSummaryIsError, value); }
+    public string OpeningButtonText { get => _openingButtonText; private set => Set(ref _openingButtonText, value); }
+    public string OpeningToolTip { get => _openingToolTip; private set => Set(ref _openingToolTip, value); }
+
+    public bool IsSettingsOpen { get => _isSettingsOpen; set => Set(ref _isSettingsOpen, value); }
+
+    public int LocalHostModeIndex
+    {
+        get => _localHostModeIndex;
+        set
+        {
+            if (Set(ref _localHostModeIndex, value))
+            {
+                TryCommitSettings();
+            }
+        }
+    }
+
+    public string PipeClearanceText { get => _pipeClearanceText; set => Set(ref _pipeClearanceText, value); }
+    public string DuctClearanceText { get => _ductClearanceText; set => Set(ref _ductClearanceText, value); }
+    public string TrayClearanceText { get => _trayClearanceText; set => Set(ref _trayClearanceText, value); }
+    public string SizeStepText { get => _sizeStepText; set => Set(ref _sizeStepText, value); }
+    public string ElevationStepText { get => _elevationStepText; set => Set(ref _elevationStepText, value); }
+    public string MergeGapText { get => _mergeGapText; set => Set(ref _mergeGapText, value); }
+    public bool HasSettingsError { get => _hasSettingsError; private set => Set(ref _hasSettingsError, value); }
+    public string SettingsErrorText { get => _settingsErrorText; private set => Set(ref _settingsErrorText, value); }
+
+    public string[] SymbolChoices { get => _symbolChoices; private set => Set(ref _symbolChoices, value); }
+    public bool SymbolChoiceEnabled { get => _symbolChoiceEnabled; private set => Set(ref _symbolChoiceEnabled, value); }
+
+    public string? SelectedSymbol
+    {
+        get => _selectedSymbol;
+        set
+        {
+            // The view sets the choice while the panel refreshes; only a user's choice is saved.
+            if (_updatingSettingsUi || value is null || !Set(ref _selectedSymbol, value) || _openingPreview is not { } preview)
+            {
+                return;
+            }
+
+            string stored = value == AutoSymbolLabel ? "" : value;
+            _openingSettings = _openingSettings.WithPreferredSymbolName(preview.IsWall, stored);
+            SaveAndRefreshOpeningPreview();
+        }
+    }
+
+    /// <summary>True when the issue belongs in the list: not an inner row of a merged clash, and its status is shown.</summary>
+    public bool IsListed(ClashIssue issue) => issue is { IsInner: false } && IsStatusSelected(issue);
+
+    /// <summary>Keeps the grid's selection as the panel knows it; blocked rows are removed from it.</summary>
+    public void SetSelection(IReadOnlyList<ClashIssue> selected, ClashIssue? current)
+    {
+        if (_selectionBusy)
+        {
+            return;
+        }
+
+        _selected = selected.ToArray();
+        _current = current;
+        UpdateActions(showPreview: true);
+    }
+
+    /// <summary>Drops a disk search still in progress, so its result is not raised once the pane is disposed.</summary>
+    public void Close() => _linkSearch = null;
+
+    /// <summary>Repeats the progress caption: a handler may end without reporting, so the queue is read again.</summary>
+    public void UpdateProgress()
+    {
+        string? stage = QueuedStageCaption();
+        ProgressText = stage ?? "";
+        ProgressActive = stage is not null;
+    }
+
+    /// <summary>Reads the report on a worker thread, then shows it on the UI thread.</summary>
+    internal async Task ReadReportAsync(string reportPath)
+    {
+        _readingReport = Path.GetFileName(reportPath);
+        UpdateProgress();
+        IReadOnlyList<ClashTest>? tests = null;
+        try
+        {
+            // Parsing runs off the UI thread, so Revit answers and the progress bar moves while the report is read.
+            tests = await Task.Run(() => ClashReportReader.Read(reportPath, _logger)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogError(ex, "Could not import clash report {Path}", reportPath);
+        }
+
+        // The import needs the Revit API, which belongs to Revit's main thread.
+        _host.Post(() => ImportReport(reportPath, tests));
+    }
+
+    /// <summary>Applies one result of a Revit handler: a status, missing links, a preview, a resolved clash or a regroup.</summary>
+    internal void ApplyUpdate(ClashPaneUpdate update)
+    {
+        if (update.StatusMessage is { } status)
+        {
+            SetStatus(status);
+        }
+        if (update.MissingLinks is { } missingLinks)
+        {
+            ApplyMissingLinks(missingLinks, update.ReplaceMissingLinks);
+        }
+        if (update.UpdateOpeningPreview)
+        {
+            _openingPreview = update.OpeningPreview;
+        }
+        if (update.ResolveIssue is { } resolveIssue)
+        {
+            ResolveIssueCore(resolveIssue, selectNextUnresolved: true, update.StatusMessage);
+        }
+        if (update.RegroupList && _host.IsReportDocumentValid && _projectKey is { } projectKey)
+        {
+            _host.TryRaiseGrouping(_reportTests, projectKey);
+        }
+        UpdateActions();
+    }
+
+    private void OpenReport()
+    {
+        if (!_host.HasActiveDocument)
+        {
+            SetStatus("Сначала откройте проект Revit, к которому относится отчёт.");
+            return;
+        }
+        if (_readingReport is not null)
+        {
+            SetStatus("Дождитесь завершения чтения отчёта.");
+            return;
+        }
+
+        string? reportPath = _host.PickReportFile();
+        if (reportPath is null)
+        {
+            return;
+        }
+
+        _host.BeginImport();
+        _ = ReadReportAsync(reportPath);
+    }
+
+    // A null report means the read failed; its reason is already in the log, so only the status is left to show.
+    private void ImportReport(string reportPath, IReadOnlyList<ClashTest>? tests)
+    {
+        _readingReport = null;
+        try
+        {
+            if (!CommitReportState(reportPath, tests, out ClashIssue[] reportIssues, out string summary))
+            {
+                return;
+            }
+            QueueReportFollowUps(reportPath, reportIssues, summary);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogError(ex, "Could not import clash report {Path}", reportPath);
+            SetStatus(ImportFailedStatus);
+        }
+        finally
+        {
+            UpdateProgress();
+        }
+    }
+
+    /// <summary>
+    /// Guards, then commits the report into the panel state, shows its issues and raises the grouping request.
+    /// <see langword="false"/> when nothing was imported; the status already explains why.
+    /// </summary>
+    private bool CommitReportState(string reportPath, IReadOnlyList<ClashTest>? tests, out ClashIssue[] reportIssues, out string summary)
+    {
+        reportIssues = [];
+        summary = string.Empty;
+        if (tests is null)
+        {
+            SetStatus(ImportFailedStatus);
+            return false;
+        }
+        if (tests.Count == 0)
+        {
+            SetStatus("Коллизии не найдены. Выберите табличный отчёт HTML с идентификаторами элементов Revit.");
+            return false;
+        }
+        // The UI stays free while the report is read, so the model may have been closed since.
+        if (!_host.IsImportDocumentValid)
+        {
+            SetStatus("Модель закрыта во время чтения отчёта. Откройте её и загрузите отчёт снова.");
+            return false;
+        }
+        // Another command may have taken the shared logger while the report was being read.
+        _host.OpenLog(ClashDocumentRole.Import);
+
+        // Read the model identity before any field changes: it throws on a closed document.
+        (string ModelName, string ModelPath, string? CentralPath) projectKey = _host.ImportProjectKey();
+        reportIssues = tests.SelectMany(test => test.Issues).ToArray();
+        foreach (ClashIssue issue in reportIssues)
+        {
+            issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+        }
+        _host.BindReport();
+        _reportPath = reportPath;
+        _reportTests = tests;
+        _projectKey = projectKey;
+        _openingPreview = null;
+        _hasListPlacement = false;
+        string reportName = Path.GetFileName(reportPath);
+        ReportHeading = tests.Count == 1 ? tests[0].Name : reportName;
+        ReportHeadingVisible = true;
+        ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
+        ShowReportIssues(projectIssues);
+        int projectCount = projectIssues.Length;
+        summary = $"{reportName} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {reportIssues.Length}";
+        _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
+            reportPath, projectKey.ModelName, tests.Count, reportIssues.Length, projectCount);
+        if (projectCount == 0)
+        {
+            _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, projectKey.ModelName);
+            summary += $"\nВ отчёте нет коллизий модели {projectKey.ModelName}. Откройте модель из отчёта и загрузите его снова.";
+            return true;
+        }
+
+        summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
+        if (!_host.TryRaiseGrouping(tests, projectKey))
+        {
+            summary += "\nRevit занят. Чтобы сгруппировать коллизии, загрузите отчёт снова.";
+        }
+        return true;
+    }
+
+    /// <summary>Shows the summary, then queues link loading (or disk search) behind the shown list.</summary>
+    private void QueueReportFollowUps(string reportPath, ClashIssue[] reportIssues, string summary)
+    {
+        SetStatus(summary);
+        (string ModelName, string ModelPath, string? CentralPath) projectKey = _projectKey.GetValueOrDefault();
+
+        // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
+        _host.ForgetUnresolvedLinks();
+        ClashElement[][] linkElements = ClashIssue.FindLinkElements(reportIssues,
+            projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+        // The link handler works on the active document, which may have changed while the report was read.
+        if (linkElements.Length > 0 && _host.IsReportDocumentActive && !_host.IsRequestQueued && _linkSearch is null)
+        {
+            RaiseView(new ClashPaneLoadLinks(linkElements, reportPath, summary), summary);
+        }
+    }
+
+    private void ApplyListPlacement(IReadOnlyList<ClashTest> tests)
+    {
+        if (ReferenceEquals(_reportTests, tests))
+        {
+            _hasListPlacement = true;
+            RefreshIssues();
+        }
+    }
+
+    private void ShowReportIssues(ClashIssue[] projectIssues)
+    {
+        for (int index = 0; index < projectIssues.Length; index++)
+        {
+            projectIssues[index].ListOrder = index;
+        }
+        _projectIssues = projectIssues;
+        ProjectIssuesChanged?.Invoke();
+        UpdateIssueCount();
+        UpdateActions();
+    }
+
+    private void RefreshIssues()
+    {
+        IssuesRefreshRequested?.Invoke();
+        UpdateIssueCount();
+        UpdateActions();
+    }
+
+    private void UpdateIssueCount()
+    {
+        if (_projectIssues is null)
+        {
+            IssueCountText = "";
+            return;
+        }
+
+        ClashIssue[] clashes = _projectIssues.Where(issue => !issue.IsInner).ToArray();
+        int open = clashes.Count(issue => issue.Status != ClashStatus.Resolved);
+        int listed = _projectIssues.Count(IsListed);
+        IssueCountText = $"Нерешённых коллизий: {open} из {clashes.Length} · в списке: {listed}";
+    }
+
+    // Hides clashes whose elements all belong to other models: the 3D focus cannot reach them.
+    private bool IsInProject(ClashIssue issue) =>
+        _projectKey is var (name, path, central) && issue.TouchesProject(name, path, central);
+
+    private bool IsStatusSelected(ClashIssue issue) => issue.Status switch
+    {
+        ClashStatus.New => ShowNew,
+        ClashStatus.Active => ShowActive,
+        ClashStatus.Reviewed => ShowReviewed,
+        ClashStatus.Approved => ShowApproved,
+        ClashStatus.Resolved => ShowResolved,
+        _ => ShowUnknown,
+    };
+
+    private void ApplyMissingLinks(ClashElement[] missingLinks, bool replace)
+    {
+        if (_projectKey is not var (modelName, modelPath, centralPath))
+        {
+            return;
+        }
+
+        HashSet<string> missingKeys = ClashIssue.LinkKeys(missingLinks);
+        foreach (ClashIssue issue in _reportTests.SelectMany(test => test.Issues))
+        {
+            bool isMissing = missingKeys.Count > 0 && issue.UsesAnyLink(missingKeys, modelName, modelPath, centralPath);
+            if (replace || isMissing)
+            {
+                issue.IsLinkMissing = isMissing;
+            }
+        }
+        if (_openingPreview is { Issue.IsLinkMissing: true })
+        {
+            _openingPreview = null;
+        }
+    }
+
+    private void UpdateActions(bool showPreview = false)
+    {
+        if (_selectionBusy)
+        {
+            return;
+        }
+
+        ClashIssue[] blocked = _selected.Where(issue => issue.IsLinkMissing).ToArray();
+        if (blocked.Length > 0)
+        {
+            // The grid drops the blocked rows from its selection; its selection events are ignored meanwhile.
+            _selectionBusy = true;
+            try
+            {
+                DeselectRequested?.Invoke(blocked);
+            }
+            finally
+            {
+                _selectionBusy = false;
+            }
+            _selected = _selected.Where(issue => !issue.IsLinkMissing).ToArray();
+            if (_current is { IsLinkMissing: true })
+            {
+                _current = null;
+            }
+            showPreview = true;
+        }
+
+        ClashIssue[] selected = _selected;
+        ClashIssue? singleIssue = selected.Length == 1 ? selected[0] : null;
+        if (showPreview)
+        {
+            PreviewChanged?.Invoke(singleIssue?.ImagePath);
+        }
+
+        bool editableDocument = _host.IsReportDocumentEditable;
+        _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue);
+        UpdateOpeningPanel(singleIssue, editableDocument);
+        _resolveCommand.RaiseCanExecuteChanged();
+        _openingCommand.RaiseCanExecuteChanged();
+    }
+
+    private void UpdateOpeningPanel(ClashIssue? singleIssue, bool editableDocument)
+    {
+        ClashIssue[] selected = _selected;
+        OpeningToolTip = DefaultOpeningToolTip;
+        OpeningSummaryIsError = false;
+
+        if (selected.Length > 1)
+        {
+            OpeningSummaryText = $"Выбрано коллизий: {selected.Length} · общее отверстие или задание для одной конструкции";
+            OpeningSummaryVisible = true;
+            OpeningButtonText = _openingSettings.LocalHostMode == ClashOpeningMode.Task
+                ? $"Общее задание ({selected.Length})"
+                : $"Общее задание / отверстие ({selected.Length})";
+            _openingEnabled = editableDocument && selected.All(item => item is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
+                && item.Status != ClashStatus.Resolved);
+            RefreshSymbolChoices(null);
+            return;
+        }
+
+        if (singleIssue is not null && _openingPreview is { } preview && ReferenceEquals(preview.Issue, singleIssue))
+        {
+            OpeningSummaryIsError = preview.IsError;
+            OpeningSummaryText = preview.SummaryText;
+            OpeningSummaryVisible = true;
+            OpeningButtonText = preview.ButtonLabel;
+            // An existing task or opening needs nothing but the report entry, so its button waits until the clash can be marked resolved.
+            bool canExecute = preview.ResolveOnly ? _host.CanResolve(singleIssue) : preview.CanExecute;
+            _openingEnabled = editableDocument && canExecute && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved;
+            if (preview.ResolveOnly)
+            {
+                // The caption is the same as right after a placement, where the button is off: the tooltip tells this press resolves.
+                OpeningToolTip = ResolvedInPlaceToolTip;
+            }
+            RefreshSymbolChoices(preview);
+            return;
+        }
+
+        OpeningSummaryVisible = false;
+        OpeningSummaryText = "";
+        OpeningButtonText = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? "Создать задание" : "Задание / Отверстие";
+        _openingEnabled = editableDocument
+            && singleIssue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
+            && singleIssue.Status != ClashStatus.Resolved;
+        RefreshSymbolChoices(null);
+    }
+
+    private void RefreshSymbolChoices(ClashOpeningPanelState? preview)
+    {
+        _updatingSettingsUi = true;
+        try
+        {
+            if (preview is null || preview.AvailableSymbols.Length == 0)
+            {
+                SymbolChoices = [AutoSymbolLabel];
+                SetSelectedSymbol(AutoSymbolLabel);
+                SymbolChoiceEnabled = false;
+                return;
+            }
+
+            SymbolChoices = [AutoSymbolLabel, .. preview.AvailableSymbols];
+            SymbolChoiceEnabled = true;
+            string preferred = _openingSettings.GetPreferredSymbolName(preview.IsWall);
+            string? matched = string.IsNullOrWhiteSpace(preferred)
+                ? null
+                : preview.AvailableSymbols.FirstOrDefault(name => string.Equals(name, preferred, StringComparison.OrdinalIgnoreCase));
+            SetSelectedSymbol(matched ?? AutoSymbolLabel);
+        }
+        finally
+        {
+            _updatingSettingsUi = false;
+        }
+    }
+
+    private void SetSelectedSymbol(string value) => Set(ref _selectedSymbol, value, nameof(SelectedSymbol));
+
+    private void ApplySettingsToUi()
+    {
+        _updatingSettingsUi = true;
+        try
+        {
+            LocalHostModeIndex = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? 1 : 0;
+            PipeClearanceText = FormatMm(_openingSettings.PipeClearanceMm);
+            DuctClearanceText = FormatMm(_openingSettings.DuctClearanceMm);
+            TrayClearanceText = FormatMm(_openingSettings.TrayClearanceMm);
+            SizeStepText = FormatMm(_openingSettings.SizeStepMm);
+            ElevationStepText = FormatMm(_openingSettings.ElevationStepMm);
+            MergeGapText = FormatMm(_openingSettings.MergeGapMm);
+        }
+        finally
+        {
+            _updatingSettingsUi = false;
+        }
+    }
+
+    private bool TryCommitSettings(bool refreshPreview = true)
+    {
+        if (_updatingSettingsUi)
+        {
+            return true;
+        }
+
+        if (!TryReadLength(PipeClearanceText, out double pipe)
+            || !TryReadLength(DuctClearanceText, out double duct)
+            || !TryReadLength(TrayClearanceText, out double tray)
+            || !TryReadLength(SizeStepText, out double sizeStep)
+            || !TryReadLength(ElevationStepText, out double elevationStep)
+            || !TryReadLength(MergeGapText, out double mergeGap)
+            || sizeStep < 1)
+        {
+            SettingsErrorText = SettingsRangeMessage;
+            HasSettingsError = true;
+            return false;
+        }
+
+        HasSettingsError = false;
+        ClashOpeningMode localMode = LocalHostModeIndex == 1 ? ClashOpeningMode.Task : ClashOpeningMode.Opening;
+        ClashOpeningSettings updated = (_openingSettings with
+        {
+            PipeClearanceMm = pipe,
+            DuctClearanceMm = duct,
+            TrayClearanceMm = tray,
+            SizeStepMm = sizeStep,
+            ElevationStepMm = elevationStep,
+            MergeGapMm = mergeGap,
+            LocalHostMode = localMode,
+        }).Sanitize();
+
+        if (updated == _openingSettings)
+        {
+            return true;
+        }
+
+        _openingSettings = updated;
+        SaveAndRefreshOpeningPreview(refreshPreview);
+        return true;
+    }
+
+    private void SaveAndRefreshOpeningPreview(bool refreshPreview = true)
+    {
+        _host.SaveSettings(_openingSettings);
+        if (refreshPreview
+            && _openingPreview is { } preview
+            && _host.IsReportDocumentActive
+            && _linkSearch is null
+            && (!_host.IsRequestQueued || _host.CanSupersedePending))
+        {
+            RaiseView(new ClashPanePreview(preview.Issue, _openingSettings), "Не удалось обновить предпросмотр отверстия.", allowSupersedePreview: true);
+        }
+        else
+        {
+            UpdateActions();
+        }
+    }
+
+    private static bool TryReadLength(string text, out double value) =>
+        double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value)
+        && value is >= 0 and <= 10_000;
+
+    private static string FormatMm(double value) =>
+        Math.Round(value, 1).ToString("0.#", CultureInfo.CurrentCulture);
+
+    private void FocusIssue()
+    {
+        if (_reportPath is null || _current is not { IsLinkMissing: false } issue || ReportBusy())
+        {
+            return;
+        }
+
+        RaiseView(new ClashPaneFocus(issue, _reportPath, _openingSettings), "Revit занят. Повторите переход к коллизии.");
+    }
+
+    private void ExecuteOpening()
+    {
+        ClashIssue[] selected = _selected;
+        if (_reportPath is null || selected.Length == 0 || !_openingEnabled || selected.Any(item => item.IsLinkMissing))
+        {
+            return;
+        }
+        if (!TryCommitSettings(refreshPreview: false))
+        {
+            return;
+        }
+        if (ReportBusy(allowSupersedePreview: true))
+        {
+            return;
+        }
+
+        // The press means what the button showed: only the report entry while the task or opening is in place.
+        bool resolveOnly = selected.Length == 1
+            && _openingPreview is { ResolveOnly: true } preview && ReferenceEquals(preview.Issue, selected[0]);
+        RaiseView(new ClashPaneExecute(selected, _openingSettings) { ResolveOnly = resolveOnly },
+            "Revit занят. Повторите создание задания или отверстия.", allowSupersedePreview: true);
+    }
+
+    private void ResolveIssue()
+    {
+        if (_current is not { IsLinkMissing: false } issue || ReportBusy())
+        {
+            return;
+        }
+
+        ResolveIssueCore(issue, selectNextUnresolved: false, prefixMessage: null);
+    }
+
+    private void ResolveIssueCore(ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
+    {
+        if (_reportPath is not { } reportPath || !_host.IsReportDocumentActive)
+        {
+            return;
+        }
+
+        ClashTest? test = _reportTests.FirstOrDefault(candidate => candidate.Issues.Any(row => ReferenceEquals(row, issue)));
+        if (test is null)
+        {
+            return;
+        }
+
+        // A failed write into the report goes to the module's own log, even if another command took the shared logger since.
+        _host.OpenLog(ClashDocumentRole.Report);
+        if (!_host.TryResolve(issue, () => issue.SaveResolution(row => TrySaveResolution(reportPath, test, row))))
+        {
+            return;
+        }
+
+        string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
+        _logger.LogInformation("Clash {Clash} marked resolved in {Path}", names, reportPath);
+        string resolvedText = $"{names}: отмечено решённым в отчёте {Path.GetFileName(reportPath)}.";
+        SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
+        _openingPreview = null;
+        RestoreViewIfPending();
+
+        // The next clash is picked from the grid's order, before the refresh changes it.
+        ClashIssue? nextIssue = selectNextUnresolved
+            ? (VisibleIssueSource?.Invoke() ?? Enumerable.Empty<ClashIssue>())
+                .SkipWhile(candidate => !ReferenceEquals(candidate, issue))
+                .Skip(1)
+                .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved && !candidate.IsLinkMissing)
+            : null;
+
+        RefreshIssues();
+        if (nextIssue is not null)
+        {
+            SelectIssueRequested?.Invoke(nextIssue);
+        }
+    }
+
+    private bool TrySaveResolution(string reportPath, ClashTest test, ClashIssue issue)
+    {
+        try
+        {
+            ClashReportReader.MarkResolved(reportPath, test, issue);
+            return true;
+        }
+        catch (InvalidDataException ex)
+        {
+            _logger.LogWarning(ex, "Clash report {Path} changed since import", reportPath);
+            SetStatus("Отчёт изменился после загрузки. Загрузите его снова.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogError(ex, "Could not save resolution for clash {Clash} to {Path}", issue.Name, reportPath);
+            SetStatus("Не удалось записать статус в отчёт. Проверьте, что файл доступен для записи и не сохраняется другим пользователем, и повторите.");
+        }
+
+        return false;
+    }
+
+    private void OnActiveDocumentChanged()
+    {
+        RestoreViewIfPending();
+        UpdateActions();
+    }
+
+    private void RestoreViewIfPending()
+    {
+        if (_host.HasPendingRestore)
+        {
+            RaiseView(new ClashPaneRestore(), "Коллизия отмечена решённой. Переключите вид, чтобы повторить восстановление.");
+        }
+    }
+
+    private void OnLinkSearchRequested(ClashPaneRequest request, ClashElement[] missing, string?[] anchorPaths) =>
+        _ = SearchLinksAsync(request, missing, anchorPaths);
+
+    // Disk search for links absent from Manage Links runs off the Revit thread; the request is raised again with the files found.
+    private async Task SearchLinksAsync(ClashPaneRequest request, ClashElement[] missing, string?[] anchorPaths)
+    {
+        object search = new();
+        _linkSearch = search;
+        UpdateProgress();
+        IReadOnlyList<ClashTest> report = _reportTests;
+        Dictionary<ClashElement, string[]>? files = null;
+        string[] activeAnchors = anchorPaths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Cast<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        _logger.LogInformation("Link search start: targets=[{Targets}], anchors=[{Anchors}]",
+            string.Join(", ", missing.Select(item => item.RevitPath ?? item.SourceModel)),
+            string.Join("; ", activeAnchors));
+
+        try
+        {
+            var results = await Task.Run(() => missing.Select(item =>
+            {
+                var stopwatch = Stopwatch.StartNew();
+                string[] matches = LinkFileSearch.Find(item.RevitPath, item.SourceModel, activeAnchors);
+                return (Item: item, Matches: matches, ElapsedMs: stopwatch.ElapsedMilliseconds);
+            }).ToArray()).ConfigureAwait(false);
+
+            files = new Dictionary<ClashElement, string[]>(results.Length);
+            foreach (var result in results)
+            {
+                files[result.Item] = result.Matches;
+                string source = result.Item.RevitPath ?? result.Item.SourceModel ?? "-";
+                string foundList = result.Matches.Length == 0 ? "-" : string.Join("; ", result.Matches);
+                if (result.Matches.Length == 1)
+                {
+                    _logger.LogInformation("Link search {Source}: 1 match in {ElapsedMs}ms -> {Files}",
+                        source, result.ElapsedMs, foundList);
+                }
+                else
+                {
+                    _logger.LogWarning("Link search {Source}: {Count} match(es) in {ElapsedMs}ms -> {Files}",
+                        source, result.Matches.Length, result.ElapsedMs, foundList);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogWarning(ex, "Could not search for clash links {Sources}", string.Join(", ", missing.Select(item => item.RevitPath ?? item.SourceModel)));
+        }
+
+        _host.Post(() => FinishLinkSearch(search, request, report, files));
+    }
+
+    private void FinishLinkSearch(object search, ClashPaneRequest request, IReadOnlyList<ClashTest> report,
+        Dictionary<ClashElement, string[]>? files)
+    {
+        if (!ReferenceEquals(_linkSearch, search))
+        {
+            return;
+        }
+
+        _linkSearch = null;
+        if (!ReferenceEquals(_reportTests, report))
+        {
+            _logger.LogInformation("Link search discarded: report changed");
+            return;
+        }
+        string retry = request is ClashPaneFocus ? "повторите переход к коллизии" : "загрузите отчёт снова";
+        if (!_host.IsReportDocumentActive)
+        {
+            _logger.LogInformation("Link search discarded: active document changed");
+            SetStatus($"Откройте модель, для которой загружен этот отчёт, и {retry}.");
+            return;
+        }
+        if (files is null)
+        {
+            SetStatus("Не удалось выполнить поиск файла связи. Подробности см. в журнале надстройки.");
+            return;
+        }
+        if (!ReportBusy())
+        {
+            RaiseView(request with { LinkFiles = files }, $"Revit занят, {retry}.");
+        }
+    }
+
+    private bool ReportBusy(bool allowSupersedePreview = false)
+    {
+        bool canSupersede = allowSupersedePreview && _host.CanSupersedePending;
+        if (_linkSearch is null && (!_host.IsRequestQueued || canSupersede))
+        {
+            return false;
+        }
+
+        SetStatus("Дождитесь завершения текущей операции ClashWorks.");
+        return true;
+    }
+
+    private void RaiseView(ClashPaneRequest request, string busyMessage, bool allowSupersedePreview = false)
+    {
+        if (!_host.TryRaise(request, allowSupersedePreview))
+        {
+            SetStatus(busyMessage);
+        }
+        UpdateProgress();
+    }
+
+    // Names the queued step that takes longest: links over grouping, because the import queues both together.
+    private string? QueuedStageCaption()
+    {
+        if (_readingReport is { } reading)
+        {
+            return $"Чтение отчёта {reading}…";
+        }
+        if (_linkSearch is not null)
+        {
+            return "Поиск файлов связей…";
+        }
+        if (_host.QueuedRequest is ClashPaneLoadLinks links)
+        {
+            // The first pass loads what Manage Links lists, the second adds what the disk search found.
+            return links.LinkFiles is null ? $"Загрузка связей отчёта: {links.Links.Length}…" : "Подключение найденных связей…";
+        }
+        return _host.IsGroupingPending ? "Обработка проверок: группировка коллизий по уровням и системам…" : null;
+    }
+
+    private void SetStatus(string message) => Set(ref _statusText, message, nameof(StatusText));
+
+    // A status checkbox changed: the list is filtered again. The caller's property name goes to the change notice.
+    private void SetFilter(ref bool field, bool value, [CallerMemberName] string? name = null)
+    {
+        if (Set(ref field, value, name))
+        {
+            RefreshIssues();
+        }
+    }
+
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        return true;
+    }
+}
