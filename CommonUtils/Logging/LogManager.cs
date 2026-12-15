@@ -17,6 +17,7 @@ public static class LogManager
     private static readonly object _sync = new();
     internal static string LogsDirectory { get; } = Path.Combine(_basePath, "Logs");
     private static AppLogger? _logger;
+    private static AppLogger? _startupLogger;
 
     public static LogLevel MinimumLevel { get; set; } = LogLevel.Information;
 
@@ -50,6 +51,7 @@ public static class LogManager
                 Archive(path);
                 path = ResolveAvailablePath(path, out StreamWriter? writer);
                 logger = new AppLogger(path, writer);
+                _startupLogger = writer is not null ? logger : null;
                 _ = Interlocked.Exchange(ref _logger, logger);
             }
             return logger;
@@ -173,19 +175,15 @@ public static class LogManager
     {
         lock (_sync)
         {
-            if (_logger is not { HadError: false } logger)
-            {
-                return;
-            }
-
-            string? directory = Path.GetDirectoryName(logger.FilePath);
-            if (directory != _basePath && directory != _fallbackBasePath)
+            AppLogger? startupLogger = _startupLogger;
+            _startupLogger = null;
+            if (startupLogger is not { HadError: false } || !ReferenceEquals(startupLogger, _logger))
             {
                 return;
             }
 
             Shutdown();
-            FileCleaner.DeleteExistsFile(logger.FilePath);
+            FileCleaner.DeleteExistsFile(startupLogger.FilePath);
         }
     }
 
