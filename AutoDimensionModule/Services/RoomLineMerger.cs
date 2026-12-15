@@ -1151,7 +1151,7 @@ internal static class RoomLineMerger
                 return null;
             }
 
-            DimLine merged = WithPerimeterWallAxes(BuildMergedLine(pair, oriented, preserveAxis: true), walls);
+            DimLine merged = BuildPlanLine(pair, oriented, walls, preserveAxis: true);
             DimLine scored = context.PrepareAndScoreLine(merged);
             return GetMeasuredSegmentRejection(scored, context.Own) is null ? scored : null;
         }
@@ -1172,7 +1172,7 @@ internal static class RoomLineMerger
             return null;
         }
 
-        return WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
+        return BuildPlanLine(pair, axis, walls);
     }
 
     private static RoomLineCornerJoin.AxisSpan ChooseSmallRoomNormal(

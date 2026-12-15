@@ -965,8 +965,8 @@ internal static class RoomMergePair
         return line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
     }
 
-    internal static DimLine BuildPlanLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
-        => WithPerimeterWallAxes(BuildMergedLine(pair, axis), walls);
+    internal static DimLine BuildPlanLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, bool preserveAxis = false)
+        => WithPerimeterWallAxes(BuildMergedLine(pair, axis, preserveAxis), walls);
 
     internal static DimLine CreateOrientationProbe(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, bool preserveAxis = false)
     {
