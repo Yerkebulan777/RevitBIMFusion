@@ -413,8 +413,8 @@ internal static class RoomMergePair
     internal static string? GetOwnWallRejectionReason(
         DimLine frame, DimLine item, double newPerp, ILookup<long, PlanWallAxes.Axis> own, string logSection)
         => GetPairWallDistanceRejection(
-            [.. frame.MergeHostIds.SelectMany(id => own[id])],
-            [.. item.MergeHostIds.SelectMany(id => own[id])],
+            frame.MergeHostIds.SelectMany(id => own[id]),
+            item.MergeHostIds.SelectMany(id => own[id]),
             frame.ShiftNormal, newPerp, frame.TraceId, item.TraceId, logSection);
 
     // ReferenceAlongFt and ReferenceOwners are sorted together by the measurer.
@@ -427,32 +427,37 @@ internal static class RoomMergePair
         }
 
         OppositeSegment? closest = null;
-        int previousSide = 0;
-        long previousId = 0;
-        for (int i = 0; i < line.ReferenceOwners.Count; i++)
+        for (int i = 1; i < line.ReferenceOwners.Count; i++)
         {
-            long id = line.ReferenceOwners[i].HostId;
-            int side = Side(id);
-            if (side != 0 && previousSide == -side)
+            long left = line.ReferenceOwners[i - 1].HostId;
+            long right = line.ReferenceOwners[i].HostId;
+            if (left == right)
             {
-                double gap = UnitManager.FootToMm(line.ReferenceAlongFt[i] - line.ReferenceAlongFt[i - 1], 9);
-                if (closest is null || gap < closest.Value.SegmentMm)
-                {
-                    foreach (var pair in line.OpposingParents)
-                    {
-                        bool first = pair.Frame.Contains(previousId);
-                        bool second = pair.Frame.Contains(id);
-                        if (first != second && pair.Item.Contains(first ? id : previousId))
-                        {
-                            closest = new(first ? previousId : id, first ? id : previousId, gap);
-                            break;
-                        }
-                    }
-                }
+                continue;
             }
 
-            previousId = id;
-            previousSide = side;
+            double gap = UnitManager.FootToMm(line.ReferenceAlongFt[i] - line.ReferenceAlongFt[i - 1], 9);
+            var segment = new OppositeSegment(left, right, gap);
+            if (!segment.IsShort || (closest is { } best && gap >= best.SegmentMm))
+            {
+                continue;
+            }
+
+            int side = Side(left);
+            if (side == 0 || side != -Side(right))
+            {
+                continue;
+            }
+
+            foreach (var pair in line.OpposingParents)
+            {
+                bool first = pair.Frame.Contains(left);
+                if (first != pair.Frame.Contains(right) && pair.Item.Contains(first ? right : left))
+                {
+                    closest = first ? segment : new OppositeSegment(right, left, gap);
+                    break;
+                }
+            }
         }
 
         return SegmentRejection(closest);
@@ -461,19 +466,51 @@ internal static class RoomMergePair
         {
             foreach (var wall in own[id])
             {
-                if (!wall.IsAuxiliary && SegmentMergePredicate.AreParallel(line.ShiftNormal, wall.Direction))
+                if (WallSide(line, wall) is int side)
                 {
-                    double gap = PlanWallAxes.CalculateSignedWallGap(wall, line.ShiftNormal, line.PerpOffset);
-                    return Math.Abs(gap) <= PlanWallAxes.ParallelEpsilon ? 0 : Math.Sign(gap);
+                    return side;
                 }
             }
             return 0;
         }
     }
 
+    // Null skips ineligible axes. Zero means the perpendicular wall crosses the line.
+    private static int? WallSide(DimLine line, PlanWallAxes.Axis wall)
+    {
+        if (wall.IsAuxiliary || !SegmentMergePredicate.AreParallel(line.ShiftNormal, wall.Direction))
+        {
+            return null;
+        }
+
+        double gap = PlanWallAxes.CalculateSignedWallGap(wall, line.ShiftNormal, line.PerpOffset);
+        return Math.Abs(gap) <= PlanWallAxes.ParallelEpsilon ? 0 : Math.Sign(gap);
+    }
+
     internal static string? GetPlacementWallRejection(DimLine line, PlanWallAxes.Axis[] walls)
-        => line.OpposingParents.Length == 0 ? null : SegmentRejection(FindShortOppositeSegment(
-            walls, [], line.ShiftNormal, line.PerpOffset, false, line.OpposingParents, null));
+    {
+        if (line.OpposingParents.Length == 0)
+        {
+            return null;
+        }
+
+        XYZ along = new(-line.ShiftNormal.Y, line.ShiftNormal.X, 0);
+        List<SidedFace> faces = [];
+        foreach (var wall in walls)
+        {
+            if (WallSide(line, wall) is not int side || side == 0)
+            {
+                continue;
+            }
+
+            double center = UnitManager.FootToMm(wall.Start.DotProduct(along));
+            double half = UnitManager.FootToMm(wall.HalfWidth);
+            faces.Add(new(center - half, side, HostId: wall.HostId));
+            faces.Add(new(center + half, side, HostId: wall.HostId));
+        }
+
+        return SegmentRejection(OppositeSegment.Closest(faces, line.OpposingParents));
+    }
 
     private static string? SegmentRejection(OppositeSegment? segment)
         => segment is { IsShort: true } pair
@@ -483,83 +520,36 @@ internal static class RoomMergePair
             : null;
 
     internal static string? GetPairWallDistanceRejection(
-        PlanWallAxes.Axis[] frame, PlanWallAxes.Axis[] item, XYZ shiftNormal, double newPerp,
+        IEnumerable<PlanWallAxes.Axis> frame, IEnumerable<PlanWallAxes.Axis> item, XYZ shiftNormal, double newPerp,
         int frameTraceId, int itemTraceId, string logSection = DimLineStyles.CrossMerge)
     {
         double limitMm = DimensionThresholds.OwnWallMaxMm;
-        string? miss = CheckDistance(frame, frameTraceId) ?? CheckDistance(item, itemTraceId);
         bool logging = DimLineJournal.IsStageLogEnabled(logSection);
+        var hit = PlanWallAxes.FindOwnWallBeyondLimit(frame, shiftNormal, newPerp, limitMm, logging, out var frameMax);
+        int traceId = hit.HasValue ? frameTraceId : itemTraceId;
+        (long HostId, double Gap)? itemMax = null;
+        if (logging || hit is null)
+        {
+            var other = PlanWallAxes.FindOwnWallBeyondLimit(item, shiftNormal, newPerp, limitMm, logging, out itemMax);
+            hit ??= other;
+        }
 
-        // Lines without own walls have nothing to check and stay out of the journal.
-        if (logging && (Array.Exists(frame, static wall => !wall.IsAuxiliary) || Array.Exists(item, static wall => !wall.IsAuxiliary)))
+        string? miss = hit is { } failure ? FormatWallDistanceRejection(failure.Wall, failure.Gap, limitMm, traceId) : null;
+        if (frameMax.HasValue || itemMax.HasValue)
         {
             DimLineJournal.LogStageMessageOnce(logSection, "#" + frameTraceId + "+#" + itemTraceId + " own-wall-check perp="
                 + DimLineLogText.FormatFeetAsWholeMm(newPerp)
-                + " own-max=" + FormatFarthestOwnWall(frame, shiftNormal, newPerp) + "/" + FormatFarthestOwnWall(item, shiftNormal, newPerp)
+                + " own-max=" + Format(frameMax) + "/" + Format(itemMax)
                 + "<=" + DimLineLogText.FormatMillimeters(limitMm)
                 + " -> " + (miss ?? "ok"));
         }
 
         return miss;
 
-        string? CheckDistance(PlanWallAxes.Axis[] walls, int traceId)
-            => PlanWallAxes.FindOwnWallBeyondLimit(walls, shiftNormal, newPerp, limitMm) is var (wall, gap)
-                ? FormatWallDistanceRejection(wall, gap, limitMm, traceId)
-                : null;
-    }
-
-    // Signed gap (mm, + ahead of the normal) to the farthest non-auxiliary own wall, for the journal.
-    private static string FormatFarthestOwnWall(PlanWallAxes.Axis[] walls, XYZ shiftNormal, double newPerp)
-    {
-        double farthest = 0;
-        long hostId = 0;
-        foreach (PlanWallAxes.Axis wall in walls)
-        {
-            double gap = wall.IsAuxiliary ? 0 : PlanWallAxes.CalculateSignedWallGap(wall, shiftNormal, newPerp);
-            if (Math.Abs(gap) > Math.Abs(farthest))
-            {
-                (farthest, hostId) = (gap, wall.HostId);
-            }
-        }
-
-        return hostId == 0 ? "none" : DimLineLogText.FormatFeetAsWholeMm(farthest) + "(" + hostId + ")";
-    }
-
-    // Faces of own perpendicular walls on opposite sides of the axis, one line's next to the other's, must be at least
-    // DuplicateShortSegmentMaxMm apart along the line, as for faces adopted from a duplicate. An item face within FaceGeometryMm
-    // of a frame face is the same reference and drops out (as matched duplicate faces do); walls that cross the axis and auxiliary
-    // walls take no part; pairs within one line are not blamed on the merge.
-    private static OppositeSegment? FindShortOppositeSegment(
-        PlanWallAxes.Axis[] frameWalls, PlanWallAxes.Axis[] itemWalls, XYZ shiftNormal, double newPerp,
-        bool opposing, DimLine.OpposingWalls[]? frameParents, DimLine.OpposingWalls[]? itemParents)
-    {
-        XYZ along = new(-shiftNormal.Y, shiftNormal.X, 0);
-        List<SidedFace> faces = [];
-        Collect(frameWalls, false);
-        Collect(itemWalls, true);
-        return OppositeSegment.Closest(faces, opposing, frameParents, itemParents);
-
-        void Collect(PlanWallAxes.Axis[] walls, bool isItem)
-        {
-            foreach (PlanWallAxes.Axis wall in walls)
-            {
-                if (wall.IsAuxiliary || !SegmentMergePredicate.AreParallel(shiftNormal, wall.Direction))
-                {
-                    continue;
-                }
-
-                double gap = PlanWallAxes.CalculateSignedWallGap(wall, shiftNormal, newPerp);
-                if (Math.Abs(gap) <= PlanWallAxes.ParallelEpsilon)
-                {
-                    continue;
-                }
-
-                double center = UnitManager.FootToMm(wall.Start.DotProduct(along));
-                double half = UnitManager.FootToMm(wall.HalfWidth);
-                faces.Add(new SidedFace(center - half, Math.Sign(gap), isItem, wall.HostId));
-                faces.Add(new SidedFace(center + half, Math.Sign(gap), isItem, wall.HostId));
-            }
-        }
+        static string Format((long HostId, double Gap)? maximum)
+            => maximum is { HostId: not 0, Gap: not 0 } wall
+                ? DimLineLogText.FormatFeetAsWholeMm(wall.Gap) + "(" + wall.HostId + ")"
+                : "none";
     }
 
     private static string FormatWallDistanceRejection(PlanWallAxes.Axis wall, double gap, double limitMm, int traceId)

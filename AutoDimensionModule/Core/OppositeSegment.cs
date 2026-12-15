@@ -9,8 +9,7 @@ internal readonly record struct OppositeSegment(long First, long Second, double 
     internal bool IsShort => SegmentMm < DimensionThresholds.DuplicateShortSegmentMaxMm - DuplicateLineFilter.MmEpsilon;
 
     // Only neighbours in the chain after geometric duplicates have been removed form a segment.
-    internal static OppositeSegment? Closest(List<SidedFace> faces, bool opposing = true,
-        DimLine.OpposingWalls[]? frameParents = null, DimLine.OpposingWalls[]? itemParents = null)
+    internal static OppositeSegment? Closest(List<SidedFace> faces, DimLine.OpposingWalls[]? parents = null)
     {
         faces.Sort(static (a, b) => a.Mm.CompareTo(b.Mm));
         OppositeSegment? closest = null;
@@ -51,10 +50,10 @@ internal readonly record struct OppositeSegment(long First, long Second, double 
         {
             if (frame.Item != item.Item)
             {
-                return opposing && item.Item;
+                return item.Item;
             }
 
-            foreach (var pair in (frame.Item ? itemParents : frameParents) ?? [])
+            foreach (var pair in parents ?? [])
             {
                 if (pair.Frame.Contains(frame.HostId) && pair.Item.Contains(item.HostId) && !pair.Frame.Contains(item.HostId))
                 {
@@ -64,10 +63,10 @@ internal readonly record struct OppositeSegment(long First, long Second, double 
             return false;
         }
 
-        // The frame wins geometric ties, even when the current pair has equal normals.
+        // The frame wins geometric ties.
         bool IsDuplicate(SidedFace face)
         {
-            if (!face.Item && frameParents is not { Length: > 0 })
+            if (!face.Item && parents is not { Length: > 0 })
             {
                 return false;
             }
@@ -79,7 +78,7 @@ internal readonly record struct OppositeSegment(long First, long Second, double 
             for (int i = start; i < faces.Count && FaceDuplicateRule.IsGeometric(faces[i].Mm - face.Mm); i++)
             {
                 SidedFace other = faces[i];
-                if (face.Item != other.Item ? face.Item : FromDifferentParents(other, face))
+                if (FromDifferentParents(other, face))
                 {
                     return true;
                 }

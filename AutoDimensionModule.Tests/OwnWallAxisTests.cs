@@ -13,6 +13,39 @@ public sealed class OwnWallAxisTests
 {
     private static readonly XYZ North = new(0, 1, 0);
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 3)]
+    public void OwnWallsAreReadOnceAndOnlyLoggingNeedsTheRemainingWalls(bool logging, int expectedReads)
+    {
+        int reads = 0;
+        bool previous = DimLineJournal.LogEnabled;
+        try
+        {
+            DimLineJournal.LogEnabled = logging;
+            string? miss = RoomMergePair.GetPairWallDistanceRejection(Walls(1600, -2000), Walls(100), North, 0, 10, 11);
+            Assert.StartsWith("wall-axis #10 1600 ", miss);
+            Assert.Equal(expectedReads, reads);
+            if (logging)
+            {
+                Assert.Contains("own-max=-2000(2000)/100(100)", DimLineJournal.Lines.Last());
+            }
+        }
+        finally
+        {
+            DimLineJournal.LogEnabled = previous;
+        }
+
+        IEnumerable<PlanWallAxes.Axis> Walls(params int[] offsets)
+        {
+            foreach (int offset in offsets)
+            {
+                reads++;
+                yield return Wall(offset, hostId: Math.Abs(offset));
+            }
+        }
+    }
+
     [Fact]
     public void KeptAxisFarFromTheOtherLineWallMissesButMiddleHoldsWhenEachWallIsWithinLimit()
     {

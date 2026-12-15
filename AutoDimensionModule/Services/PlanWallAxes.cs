@@ -55,6 +55,15 @@ internal static class PlanWallAxes
 
     internal static (Axis Wall, double Gap)? FindOwnWallBeyondLimit(IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm)
     {
+        return FindOwnWallBeyondLimit(ownWalls, shiftNormal, newPerp, limitMm, false, out _);
+    }
+
+    internal static (Axis Wall, double Gap)? FindOwnWallBeyondLimit(
+        IEnumerable<Axis> ownWalls, XYZ shiftNormal, double newPerp, double limitMm,
+        bool logging, out (long HostId, double Gap)? farthest)
+    {
+        farthest = null;
+        (Axis Wall, double Gap)? first = null;
         foreach (Axis wall in ownWalls)
         {
             if (wall.IsAuxiliary)
@@ -62,14 +71,24 @@ internal static class PlanWallAxes
                 continue;
             }
 
-            double gap = CalculateWallGap(wall, shiftNormal, newPerp);
-            if (gap > 0 && !IsWithinWallAxisLimit(gap, limitMm))
+            double signed = CalculateSignedWallGap(wall, shiftNormal, newPerp);
+            double gap = Math.Abs(signed);
+            if (logging && (farthest is null || gap > Math.Abs(farthest.Value.Gap)))
             {
-                return (wall, gap);
+                farthest = (wall.HostId, signed);
+            }
+
+            if (first is null && gap > 0 && !IsWithinWallAxisLimit(gap, limitMm))
+            {
+                first = (wall, gap);
+                if (!logging)
+                {
+                    break;
+                }
             }
         }
 
-        return null;
+        return first;
     }
 
     internal static bool IsAuxiliaryHost(IEnumerable<Axis> hostAxes)

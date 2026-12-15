@@ -100,28 +100,25 @@ internal static class RoomBoundaryFilter
         IReadOnlyList<DimLine> lines,
         DimLineContext context)
     {
-        IReadOnlyList<DimLine> scored = lines.All(static line => line.Score is not null)
-            ? lines
-            : context.Score(lines);
-        LineFacts[] facts = [.. scored.Select(static line => new LineFacts(line))];
-        var drop = new bool[facts.Length];
-        int[] indices = [.. Enumerable.Range(0, facts.Length)];
+        DimLine[] candidates = lines.All(static line => line.Score is not null) ? [.. lines] : [.. context.Score(lines)];
+        var drop = new bool[candidates.Length];
+        int[] indices = [.. Enumerable.Range(0, candidates.Length)];
         DimLine? accepted = null;
         OppositePass.ResolveOpposingPairs(
-            facts.Length,
+            candidates.Length,
             _ => indices,
-            (lineIndex, siblingIndex) => lineIndex != siblingIndex && IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (lineIndex, siblingIndex) => DimLine.CompareShiftDirection(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, _) => facts[winner].Line = accepted!,
+            (i, j) => i != j && IsSmallPair(candidates[i], candidates[j]),
+            (i, j) => DimLine.CompareShiftDirection(candidates[i], candidates[j]),
+            (winner, _) => candidates[winner] = accepted!,
             drop,
-            i => facts[i].Line.Score!.Value.Total,
+            i => candidates[i].Score!.Value.Total,
             CanTake);
-        return [.. facts.Where((_, index) => !drop[index]).Select(static fact => fact.Line)];
+        return [.. candidates.Where((_, index) => !drop[index])];
 
         bool CanTake(int winner, int loser)
         {
-            DimLine won = facts[winner].Line;
-            DimLine lost = facts[loser].Line;
+            DimLine won = candidates[winner];
+            DimLine lost = candidates[loser];
             string? miss = RoomMergePair.GetOwnWallRejectionReason(won, lost, won.PerpOffset, context.Own, DimLineStyles.SmallRoom);
             if (miss is null)
             {
@@ -172,10 +169,5 @@ internal static class RoomBoundaryFilter
             lost.BoundaryElementIds,
             DimLineLogText.FormatOppositeRoomReason(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
         return taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
-    }
-
-    private sealed class LineFacts(DimLine scored)
-    {
-        public DimLine Line { get; internal set; } = scored;
     }
 }
