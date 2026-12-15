@@ -9,6 +9,21 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DuplicateLineGeometryTests
 {
+    [Fact]
+    public void TwoFacesFromOneDonorDoNotBlockAdoption()
+    {
+        var winner = Line(1, 2, 2000, 0, [0, 500]) with { FaceHostIds = [10, 11] };
+        var donor = Line(2, 1, 2000, 800, [0, 500, 1200, 1400]) with { FaceHostIds = [10, 11, 12, 13] };
+        PlanWallAxes.Axis[] axes =
+        [
+            new(new XYZ(0, -1, 0), XYZ.BasisX, 10, 0, 12),
+            new(new XYZ(0, 1, 0), XYZ.BasisX, 10, 0, 13),
+        ];
+
+        var decisions = DuplicateLineFilter.SelectSurvivingLines([winner, donor], axes.ToLookup(w => w.HostId));
+        Assert.NotNull(decisions[1].Removal);
+    }
+
     [Theory]
     // No containment: overlap ≥ (1000 + 1100) / 4 = 525 → boundary between 524 and 525.
     [InlineData(524, false)]

@@ -14,6 +14,38 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionPlanTests
 {
     [Fact]
+    public void PlacementRejectsMovingBeyondAdoptedWall()
+    {
+        DimLineJournal.Lines.Clear();
+        DimensionRunContext context = CreateContext([new(new XYZ(0, Mm(-1250), 0), XYZ.BasisX, Mm(2000), 0, 55)]);
+        DimLine line = Chain(context, 11, 50, 0, 2000, ["A", "B"]).WithAdopted([new ElementId(55)], "dup");
+
+        DimensionPlan.OptimizeLinePositions(context, RunLines.FromLines([line]), []);
+
+        Assert.Contains(DimLineJournal.Lines, row => row.Contains("wall-axis") && row.Contains("55 1550>1500"));
+    }
+
+    [Fact]
+    public void PlacementRechecksAdjacentFacesFromOpposingParents()
+    {
+        DimLineJournal.Lines.Clear();
+        DimensionRunContext context = CreateContext([
+            new(new XYZ(Mm(400), Mm(-300), 0), XYZ.BasisY, Mm(400), Mm(50), 11),
+            new(new XYZ(Mm(600), Mm(400), 0), XYZ.BasisY, Mm(600), Mm(50), 12),
+        ]);
+        DimLine source = Chain(context, 11, 50, 0, 2000, ["A", "B"]);
+        MergeFrame pair = MergeFrame.Create(source, Line(12, 0, sign: -1));
+        DimLine merged = RoomMergePair.BuildMergedLine(pair, pair.CreateSpanAtOffset(Mm(50))) with
+        {
+            TraceId = source.TraceId, ReferenceKeys = source.ReferenceKeys, Score = source.Score,
+        };
+
+        DimensionPlan.OptimizeLinePositions(context, RunLines.FromLines([merged]), []);
+
+        Assert.Contains(DimLineJournal.Lines, row => row.Contains("side-segment 11/12 100<500"));
+    }
+
+    [Fact]
     public void FinalMergeKeepsTheMergedLineAndForecastAfterGridRemoval()
     {
         DimLineJournal.Lines.Clear();

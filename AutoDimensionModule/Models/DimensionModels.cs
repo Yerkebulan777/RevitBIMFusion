@@ -37,6 +37,34 @@ internal sealed record DimLine(
 
     public IReadOnlyList<long> DimensionElementIds { get; init; } = Array.Empty<long>();
 
+    // Keep the two sets of hosts, not the parent lines, when a later merge or placement can move their axis.
+    internal readonly record struct OpposingWalls(HashSet<long> Frame, HashSet<long> Item);
+
+    internal OpposingWalls[] OpposingParents { get; init; } = [];
+
+    internal OpposingWalls[] MergeOpposingParents(DimLine other, IEnumerable<long>? transferred = null)
+    {
+        if (!HasOpposingShift(other))
+        {
+            return other.OpposingParents.Length == 0 ? OpposingParents : [.. OpposingParents, .. other.OpposingParents];
+        }
+
+        OpposingWalls pair = transferred is null
+            ? new(MergeHostIds, other.MergeHostIds)
+            : new(BoundaryRawIds, [.. transferred]);
+        return [.. OpposingParents, .. other.OpposingParents, pair];
+    }
+
+    internal HashSet<long> MergeHostIds
+    {
+        get
+        {
+            HashSet<long> ids = BoundaryRawIds;
+            ids.UnionWith(DimensionElementIds);
+            return ids;
+        }
+    }
+
     public int WallAxisGapMm { get; init; }
 
     internal int ScoreGapMm { get; init; }

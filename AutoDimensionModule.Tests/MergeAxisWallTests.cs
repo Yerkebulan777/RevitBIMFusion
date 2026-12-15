@@ -12,6 +12,47 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class MergeAxisWallTests
 {
+    [Fact]
+    public void PlacementKeepsGeometricDuplicatesCollapsedAfterMerge()
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 0, sign: -1));
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(Mm(400), Mm(300), 0), XYZ.BasisY, Mm(400), Mm(50), 1),
+            new(new XYZ(Mm(410), Mm(-900), 0), XYZ.BasisY, Mm(600), Mm(50), 2),
+        ];
+        var axis = pair.CreateSpanAtOffset(0);
+        Assert.Null(RoomMergePair.GetAxisRejectionReason(pair, axis, [], walls.ToLookup(w => w.HostId)));
+        DimLine line = RoomMergePair.BuildMergedLine(pair, axis);
+        Assert.Null(RoomMergePair.GetPlacementWallRejection(line with { PerpOffset = Mm(100) }, walls));
+    }
+
+    [Fact]
+    public void LaterMergeRechecksEarlierOpposingParentsOnNewAxis()
+    {
+        MergeFrame parents = MergeFrame.Create(Line(1, 0), Line(2, 0, sign: -1));
+        DimLine merged = RoomMergePair.BuildMergedLine(parents, parents.CreateSpanAtOffset(0));
+        MergeFrame next = MergeFrame.Create(merged, Line(3, 250));
+        var own = new PlanWallAxes.Axis[]
+        {
+            new(new XYZ(Mm(400), Mm(-300), 0), XYZ.BasisY, Mm(400), Mm(50), 1),
+            new(new XYZ(Mm(600), Mm(400), 0), XYZ.BasisY, Mm(600), Mm(50), 2),
+        }.ToLookup(w => w.HostId);
+        Assert.Null(RoomMergePair.GetAxisRejectionReason(next, next.CreateSpanAtOffset(0), [], own));
+        Assert.StartsWith("side-segment", RoomMergePair.GetAxisRejectionReason(next, next.CreateSpanAtOffset(Mm(250)), [], own));
+    }
+
+    [Fact]
+    public void MergeChecksWitnessThatBecomesAdoptedOnBuild()
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0) with { DimensionElementIds = [99] }, Line(2, 50));
+        var own = new PlanWallAxes.Axis[] { new(new XYZ(0, Mm(1501), 0), XYZ.BasisX, Mm(2000), 0, 99) }
+            .ToLookup(wall => wall.HostId);
+        var axis = pair.CreateSpanAtOffset(0);
+        Assert.Contains(99L, RoomMergePair.BuildMergedLine(pair, axis).BoundaryRawIds);
+        Assert.StartsWith("wall-axis", RoomMergePair.GetAxisRejectionReason(pair, axis, [], own));
+    }
+
     [Theory]
     [InlineData(2000, 4000, 0, -1)]
     [InlineData(2000, 4000, 500, -1)]
@@ -377,11 +418,13 @@ public sealed class MergeAxisWallTests
         Assert.Equal(count, RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, gap)], Context(new DimensionReferenceCounter(), own: [Wall(-10000, 1)])).Count);
     }
 
-    [Fact]
-    public void AxisInsideOwnWallRangeStillChecksOppositeSideSegment()
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(1, false)]
+    public void AxisInsideOwnWallRangeStillChecksOppositeSideSegment(int sign, bool rejected)
     {
         // Frame wall faces 350/450 ahead of the axis, item wall faces 550/650 behind it: a 100 mm segment across the axis.
-        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 600));
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 600 * sign, sign));
         var own = new PlanWallAxes.Axis[]
         {
             new(new XYZ(Mm(400), Mm(100), 0), XYZ.BasisY, Mm(1000), Mm(50), 1),
@@ -391,7 +434,15 @@ public sealed class MergeAxisWallTests
         RoomMergePair.WallRange range = RoomMergePair.FindWallRange(pair, own)!.Value;
 
         Assert.True(range.Contains(axis.PerpOffset));
-        Assert.StartsWith("side-segment", RoomMergePair.GetAxisRejectionReason(pair, axis, [], own, range: range));
+        string? miss = RoomMergePair.GetAxisRejectionReason(pair, axis, [], own, range: range);
+        if (rejected)
+        {
+            Assert.StartsWith("side-segment", miss);
+        }
+        else
+        {
+            Assert.Null(miss);
+        }
     }
 
     [Fact]

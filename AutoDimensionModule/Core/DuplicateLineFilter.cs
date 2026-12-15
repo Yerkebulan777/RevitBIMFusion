@@ -3,6 +3,7 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using GeometryUtils;
 using RevitUtils.Helpers;
+using SidedFace = AutoDimensionModule.Services.RoomMergePair.SidedFace;
 
 namespace AutoDimensionModule.Core;
 
@@ -131,9 +132,6 @@ internal static class DuplicateLineFilter
             && HasSimilarGeometry(first.Line, second.Line);
     }
 
-    // Position along the line (mm) and side of the winner axis (-1, +1) of a face that takes part in the opposite-side segment rule.
-    private readonly record struct SidedFace(double Along, int Side);
-
     // Checks the faces the winner would take from the loser and, when they are acceptable, records them in winnerSides,
     // so the sides of the winner's own faces are measured once and carried over as faces are adopted.
     private static bool TryAdoptTransferredFaces(
@@ -155,6 +153,8 @@ internal static class DuplicateLineFilter
             double signedOffset = MeasureSignedFaceOffset(winner.Line, loser, i, wallAxes);
             if (!PlanWallAxes.IsWithinWallAxisLimit(Math.Abs(signedOffset), DimensionThresholds.OwnWallMaxMm))
             {
+                DimLineJournal.LogStageMessageOnce(DimLineStyles.SmallRoom,
+                    $"#{winner.TraceId}+#{loser.TraceId} stay wall-axis {DimLineLogText.FormatFeetAsWholeMm(Math.Abs(signedOffset))}>{DimensionThresholds.OwnWallMaxMm}");
                 return false;
             }
 
@@ -175,42 +175,16 @@ internal static class DuplicateLineFilter
                 .Where(static face => face.Side != 0),
         ];
         winnerSides ??= MeasureWinnerSides(winner, wallAxes);
-        if (!KeepsOppositeSideSegment(winnerSides, adoptedFaces))
+        List<SidedFace> chain = [.. winnerSides, .. adoptedFaces.Select(static face => face with { Item = true })];
+        if (RoomMergePair.ClosestOppositeSegment(chain) is { } segment
+            && RoomMergePair.IsShortSegment(segment.SegmentMm))
         {
+            DimLineJournal.LogStageMessageOnce(DimLineStyles.SmallRoom,
+                $"#{winner.TraceId}+#{loser.TraceId} stay side-segment {DimLineLogText.FormatMillimeters(segment.SegmentMm)}<{DimensionThresholds.DuplicateShortSegmentMaxMm}");
             return false;
         }
 
         winnerSides.AddRange(adoptedFaces);
-        return true;
-    }
-
-    // Faces on opposite sides of the winner axis must be at least DuplicateShortSegmentMaxMm apart along the line;
-    // only pairs that include an adopted face are blamed on the transfer. Faces on the axis take no part.
-    private static bool KeepsOppositeSideSegment(List<SidedFace> winnerFaces, SidedFace[] adoptedFaces)
-    {
-        if (adoptedFaces.Length == 0)
-        {
-            return true;
-        }
-
-        (SidedFace Face, bool Adopted)[] faces =
-        [
-            .. winnerFaces.Select(static face => (face, false))
-                .Concat(adoptedFaces.Select(static face => (face, true)))
-                .OrderBy(static entry => entry.face.Along)
-                .ThenBy(static entry => entry.Item2),
-        ];
-        for (int k = 0; k < faces.Length - 1; k++)
-        {
-            var (first, second) = (faces[k], faces[k + 1]);
-            if ((first.Adopted || second.Adopted)
-                && first.Face.Side != second.Face.Side
-                && second.Face.Along - first.Face.Along < DimensionThresholds.DuplicateShortSegmentMaxMm - MmEpsilon)
-            {
-                return false;
-            }
-        }
-
         return true;
     }
 
@@ -434,7 +408,7 @@ internal static class DuplicateLineFilter
             .. Enumerable.Range(0, loser.Faces.Length).Where(i =>
                 !matched.Contains(i)
                 && !(loser.FaceHostIds.Length > i
-                    && PlanWallAxes.IsFarAuxiliaryHost(wallAxes, loser.FaceHostIds[i], winner.Line))),
+                    && PlanWallAxes.IsFarHandedHost(wallAxes, loser.FaceHostIds[i], winner.Line))),
         ];
         double[] projected = LoserAlongOnWinnerMm(winner, loser);
         XYZ[] adoptedCenters = winner.FaceCenters.Length == winner.Faces.Length && loser.FaceCenters.Length == loser.Faces.Length

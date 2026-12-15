@@ -159,15 +159,17 @@ internal static class DimensionReferenceSelection
         LineDecision[] lines = state.Lines;
         HashSet<string> held = [.. state.ActiveFaces[winner].Select(item => state.FaceOf(item).Key)];
         DimLine winningLine = lines[winner].Line;
+        HashSet<long> ids = lines[loser].Line.BoundaryRawIds;
+        ids.UnionWith(state.ActiveFaces[loser].Select(item => state.FaceOf(item).RawId));
+        HashSet<long> donorIds = [.. KeepNearHosts(ids, winningLine, lines[loser].Line, state)];
         XYZ axis = winningLine.Direction;
         double[] heldMm = [.. state.ActiveFaces[winner].Select(item => state.PositionOf(item, axis))];
-        (int SourceLine, int FaceIndex)[] candidates = [.. state.ActiveFaces[loser].Where(item => !held.Contains(state.FaceOf(item).Key))];
         (int SourceLine, int FaceIndex)[] taken =
         [
-            .. candidates.Where(item =>
+            .. state.ActiveFaces[loser].Where(item =>
             {
                 Face face = state.FaceOf(item);
-                if (face.Host != WitnessHost.Grid && PlanWallAxes.IsFarAuxiliaryHost(state.WallAxes, face.RawId, winningLine))
+                if (held.Contains(face.Key) || !donorIds.Contains(face.RawId))
                 {
                     return false;
                 }
@@ -177,17 +179,10 @@ internal static class DimensionReferenceSelection
             }),
         ];
 
-        // Wall ids without a face of their own must also stay within OwnWallMaxMm of the winner; ids of active faces follow the faces.
-        long[] donorIds =
-        [
-            .. KeepNearHosts(lines[loser].Line.BoundaryRawIds, winningLine, lines[loser].Line, state)
-                .Concat(state.ActiveFaces[loser].Select(item => state.FaceOf(item).RawId)
-                    .Where(id => !PlanWallAxes.IsFarAuxiliaryHost(state.WallAxes, id, winningLine))),
-        ];
         DimLine updated = AdoptDuplicateIds(
             winningLine,
             lines[loser].Line,
-            donorIds.Distinct(),
+            donorIds,
             taken.Any(item => state.FaceOf(item).Host == WitnessHost.Along));
 
         if (state.Inputs[winner].Line.Length < state.Inputs[loser].Line.Length)
@@ -234,7 +229,7 @@ internal static class DimensionReferenceSelection
         }
 
         int fallbackSupporter = FindNearestSupporter(loser, supporters, lines);
-        foreach (long rawId in KeepNearHosts(lines[loser].Line.BoundaryRawIds, lines[fallbackSupporter].Line, lines[loser].Line, state))
+        foreach (long rawId in lines[loser].Line.BoundaryRawIds)
         {
             if (!assignedIds.Contains(rawId))
             {
@@ -244,13 +239,13 @@ internal static class DimensionReferenceSelection
 
         foreach (int supporter in supporters)
         {
-            List<long> ids = bySupporter[supporter];
-            if (ids.Count == 0)
+            long[] ids = [.. KeepNearHosts(bySupporter[supporter].Distinct(), lines[supporter].Line, lines[loser].Line, state)];
+            if (ids.Length == 0)
             {
                 continue;
             }
 
-            DimLine updated = AdoptDuplicateIds(lines[supporter].Line, lines[loser].Line, ids.Distinct(), clearPerpendicularOnly: false);
+            DimLine updated = AdoptDuplicateIds(lines[supporter].Line, lines[loser].Line, ids, clearPerpendicularOnly: false);
             if (!ReferenceEquals(updated, lines[supporter].Line))
             {
                 state.AdoptedFromDuplicate[supporter] = true;
@@ -269,7 +264,7 @@ internal static class DimensionReferenceSelection
             }
             else
             {
-                DimLineJournal.LogStageMessage(DimLineStyles.References,
+                DimLineJournal.LogStageMessageOnce(DimLineStyles.SmallRoom,
                     "#" + donor.TraceId + ">#" + receiver.TraceId + " hand-off skip far wall " + id + " >" + DimLineLogText.FormatMillimeters(DimensionThresholds.OwnWallMaxMm));
             }
         }
@@ -330,6 +325,10 @@ internal static class DimensionReferenceSelection
     private static DimLine AdoptDuplicateIds(DimLine winner, DimLine loser, IEnumerable<long> donorIds, bool clearPerpendicularOnly)
     {
         DimLine adopted = winner.WithAdoptedVotes(donorIds, loser, "dup");
+        if (adopted.Adopted.Count > winner.Adopted.Count)
+        {
+            adopted = adopted with { OpposingParents = winner.MergeOpposingParents(loser, donorIds) };
+        }
         if ((clearPerpendicularOnly || !loser.PerpendicularOnly) && adopted.PerpendicularOnly)
         {
             adopted = adopted with { PerpendicularOnly = false };

@@ -30,6 +30,8 @@ namespace AutoDimensionModule.Core
             }
         }
 
+        internal static void LogStageMessageOnce(string section, string line) => LogStageMessage(section, line);
+
         internal static bool CornerJoinDebugEnabled { get; set; }
 
         internal static bool IsDebugEnabled(DimStep step) => step == DimStep.CornerJoin && CornerJoinDebugEnabled;

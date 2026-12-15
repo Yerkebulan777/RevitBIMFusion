@@ -122,9 +122,10 @@ internal static class RoomBoundaryFilter
             DimLine won = facts[winner].Line;
             DimLine lost = facts[loser].Line;
             if (RoomMergePair.GetPairWallDistanceRejection(
-                    won.BoundaryRawIds.SelectMany(id => context.Own[id]),
-                    lost.BoundaryRawIds.SelectMany(id => context.Own[id]),
-                    won.ShiftNormal, won.PerpOffset, won.TraceId, lost.TraceId, DimLineStyles.SmallRoom) is string miss)
+                    won.MergeHostIds.SelectMany(id => context.Own[id]),
+                    lost.MergeHostIds.SelectMany(id => context.Own[id]),
+                    won.ShiftNormal, won.PerpOffset, won.TraceId, lost.TraceId, DimLineStyles.SmallRoom,
+                    won.HasOpposingShift(lost), won.OpposingParents, lost.OpposingParents) is string miss)
             {
                 int firstTrace = Math.Min(won.TraceId, lost.TraceId);
                 int secondTrace = Math.Max(won.TraceId, lost.TraceId);
@@ -157,6 +158,7 @@ internal static class RoomBoundaryFilter
 
         DimLine taken = won with
         {
+            OpposingParents = won.MergeOpposingParents(lost),
             Rooms = DimLine.UnionRooms(won, lost),
             EnteredRooms = DimLine.UnionEnteredRooms(won, lost),
             RoomlessSpans = [.. won.RetainedRoomlessSpans(), .. lost.RetainedRoomlessSpans()],

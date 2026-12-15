@@ -77,6 +77,20 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
+    public void PlacementRemembersOpposingSmallRoomPair()
+    {
+        DimLine winner = Assert.Single(Drop(smallRoom: true, winnerYMm: 1000));
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(Mm(400), Mm(800), 0), XYZ.BasisY, Mm(300), Mm(50), WinnerHost),
+            new(new XYZ(Mm(600), Mm(1400), 0), XYZ.BasisY, Mm(600), Mm(50), LoserHost),
+        ];
+
+        Assert.Null(RoomMergePair.GetPlacementWallRejection(winner, walls));
+        Assert.StartsWith("side-segment", RoomMergePair.GetPlacementWallRejection(winner with { PerpOffset = -Mm(1250) }, walls));
+    }
+
+    [Fact]
     public void OppositePairKeepsWinnerOnItsAxisWithAllIds()
     {
         DimLineJournal.Lines.Clear();

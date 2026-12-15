@@ -19,6 +19,7 @@ internal static class DimLineJournal
     private static readonly DimLineSnapshots _snapshots = new();
     private static readonly List<(string Section, string Line)> _log = [];
     private static readonly Dictionary<string, Dictionary<int, long>> _drawn = [];
+    private static readonly HashSet<(string Section, string Line)> _logged = [];
     private static readonly Regex TraceToken = new(@"#(\d+)", RegexOptions.CultureInvariant);
 
     private static readonly DimStep[] AllStepsInOrder = [.. DimensionSettingsCatalog.OrderedStages.Select(static stage => stage.Step)];
@@ -31,6 +32,7 @@ internal static class DimLineJournal
         _snapshots.Reset();
         _log.Clear();
         _drawn.Clear();
+        _logged.Clear();
         _debugEnabled = debugEnabled;
         _traceIds = null;
     }
@@ -69,6 +71,15 @@ internal static class DimLineJournal
         }
 
         _log.Add((section, line));
+    }
+
+    // Repeated checks of the same pair at the same axis write identical lines: keep the first one.
+    internal static void LogStageMessageOnce(string section, string line)
+    {
+        if (IsStageLogEnabled(section) && _logged.Add((section, line)))
+        {
+            _log.Add((section, line));
+        }
     }
 
     internal static void LogCreatedDimension(DimLine line, long dimensionId, string miss)

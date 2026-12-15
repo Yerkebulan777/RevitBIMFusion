@@ -9,6 +9,50 @@ namespace AutoDimensionModule.Tests;
 
 public sealed class DimensionReferenceSelectionTests
 {
+    [Fact]
+    public void PlacementRemembersWallsOfOpposingDuplicate()
+    {
+        DimLine winner = MergeAxisScoreTests.Line(11, 0, length: 2000) with { Score = new DimLineScore(1, 0, 1000) };
+        DimLine donor = MergeAxisScoreTests.Line(12, 0, -1, 2000) with { Score = new DimLineScore(0, 0, 1000) };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(winner, [1, 11], [Candidate("a", 1, 0), Candidate("b", 11, 400)]),
+            new(donor, [1, 12], [Candidate("a", 1, 0), Candidate("c", 12, 600)]),
+        ];
+        PlanWallAxes.Axis[] walls =
+        [
+            new(new XYZ(1, -1, 0), XYZ.BasisY, 1.2, 0.1, 11),
+            new(new XYZ(2, 1, 0), XYZ.BasisY, 2, 0.1, 12),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, 2, true, wallAxes: walls.ToLookup(w => w.HostId));
+        DimLine kept = Assert.Single(batch.Rooms);
+        Assert.Contains(12L, kept.BoundaryRawIds);
+        Assert.StartsWith("side-segment", RoomMergePair.GetPlacementWallRejection(kept with { PerpOffset = 0.8 }, walls));
+    }
+
+    [Fact]
+    public void MatchedActiveFaceCannotReintroduceFarWall()
+    {
+        var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            TraceId = 20, Score = new DimLineScore(0, 0, 1000), OwnBoundaryElementIds = [new ElementId(3)],
+        };
+        var winner = loser with { TraceId = 10, Score = new DimLineScore(1, 0, 1000), OwnBoundaryElementIds = [] };
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(loser, [1, 3], [Candidate("a", 1, 0), Candidate("far", 3, 1000)]),
+            new(winner, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]),
+        ];
+        PlanWallAxes.Axis[] axes = [new(new XYZ(0, 6, 0), XYZ.BasisX, 10, 0, 3)];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, 2, true, wallAxes: axes.ToLookup(w => w.HostId));
+
+        DimLine kept = Assert.Single(batch.Rooms);
+        Assert.DoesNotContain(3L, kept.BoundaryRawIds);
+        Assert.DoesNotContain("far", kept.ReferenceKeys);
+    }
+
     [Theory]
     [InlineData(3000, 0, true)]
     [InlineData(-3000, 0, true)]
@@ -534,8 +578,10 @@ public sealed class DimensionReferenceSelectionTests
         Assert.True(batch.Lines[2].Line.Adopted.ContainsKey(4));
     }
 
-    [Fact]
-    public void MultiSupporterCoverageTransfersIdsVotesAndWeightToCoveringLines()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MultiSupporterCoverageTransfersIdsVotesAndWeightToCoveringLines(bool far)
     {
         RoomRef[] sharedRoom = [new RoomRef(new ElementId(100), 10)];
         double end = UnitManager.MmToFoot(4000);
@@ -580,14 +626,15 @@ public sealed class DimensionReferenceSelectionTests
             new(rightSupporter, [301, 302], [Candidate("e0", 301, 2500), Candidate("e1", 302, 3500)]),
         ];
 
-        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, roomCount: 3, filterEnabled: true);
+        PlanWallAxes.Axis[] axes = far ? [new(new XYZ(0, -5, 0), XYZ.BasisX, 10, 0, 101)] : [];
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, 3, true, wallAxes: axes.ToLookup(w => w.HostId));
 
         Assert.Equal([1, 2], Assert.IsType<DuplicateLineFilter.Removal>(batch.Lines[0].Removal).CoveringLines);
         Assert.Null(batch.Lines[1].Removal);
         Assert.Null(batch.Lines[2].Removal);
         Assert.True(batch.Lines[1].AdoptedFromDuplicate);
         Assert.True(batch.Lines[2].AdoptedFromDuplicate);
-        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(101));
+        Assert.Equal(!far, batch.Lines[1].Line.Adopted.ContainsKey(101));
         Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(103));
         Assert.True(batch.Lines[2].Line.Adopted.ContainsKey(102));
         Assert.False(batch.Lines[1].Line.PerpendicularOnly);

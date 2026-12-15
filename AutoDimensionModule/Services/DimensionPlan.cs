@@ -15,7 +15,7 @@ internal static class DimensionPlan
 
     internal sealed record Result(RunLines Lines, PlanVerification.Forecast Verification, LabelLayoutReuse.Forecast? TextLayout);
 
-    private sealed record Chain(DimLine Line, PlanEvaluation.Chain Prepared, IReadOnlyList<PlanWallAxes.Axis> Obstacles, IReadOnlyList<DimLine> DimensionLines);
+    private sealed record Chain(DimLine Line, PlanEvaluation.Chain Prepared, IReadOnlyList<PlanWallAxes.Axis> Obstacles, IReadOnlyList<DimLine> DimensionLines, PlanWallAxes.Axis[] OwnWalls);
 
     internal static Result OptimizeLinePositions(DimensionRunContext context, RunLines lines, IReadOnlyList<PlanWallAxes.Axis> clearance)
     {
@@ -189,7 +189,8 @@ internal static class DimensionPlan
                 ShiftObstacles = context.Scoring.ShiftObstacles,
                 ScoreObstacles = context.Scoring.GapObstacles,
             };
-            var chain = new Chain(request.Source, data, context.Scoring.ShiftObstacles, dimensionLines);
+            var chain = new Chain(request.Source, data, context.Scoring.ShiftObstacles, dimensionLines,
+                [.. request.Source.BoundaryRawIds.SelectMany(id => context.Scoring.Own[id])]);
             if (fineMoved is not null)
             {
                 chain = chain with { Prepared = data with { AxesMm = BuildCandidateAxes(preparation, chain, priorShiftMm) } };
@@ -404,7 +405,7 @@ internal static class DimensionPlan
             foreach (var group in rejected.GroupBy(static miss => miss.Reason))
             {
                 string shifts = string.Join(", ", group.Select(static miss => FormatShift(miss.Shift)));
-                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis {shifts} mm: {group.Key}");
+                DimLineJournal.LogStageMessageOnce(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis {shifts} mm: {group.Key}");
             }
         }
 
@@ -455,6 +456,15 @@ internal static class DimensionPlan
 
         // Base count only when the shifted outline hits something: same verdict, half the work on clear axes.
         DimLine target = chain.Prepared.PositionAtShift!(shiftMm);
+        if (chain.OwnWalls.Length > 0 && RoomMergePair.GetPlacementWallRejection(target, chain.OwnWalls) is string miss)
+        {
+            if (minSpaceMm.HasValue)
+            {
+                DimLineJournal.LogStageMessageOnce(DimLineStyles.Planning, $"#{original.TraceId} plan neighbor {FormatShift(shiftMm)} mm: {miss}");
+            }
+            return miss;
+        }
+
         int textSide = target.ShiftNormal.DotProduct(original.ShiftNormal) < 0 ? -1 : 1;
         int hits = PlanEvaluation.CountOutlineObstacleHits(chain.Prepared, p, textSide);
         if (hits > 0 && PlanEvaluation.CountOutlineObstacleHits(chain.Prepared, p0) is var baseHits && hits > baseHits)
