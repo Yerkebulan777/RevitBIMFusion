@@ -229,6 +229,17 @@
                     <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,2"
                                Text="Зазоры, мм (трубы / воздуховоды / лотки)" />
                     <Grid Margin="0,0,0,6">
+                        <Grid.Resources>
+                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                <EventSetter Event="LostFocus" Handler="OnSettingsLostFocus" />
+                                <EventSetter Event="KeyDown" Handler="OnSettingsKeyDown" />
+                            </Style>
+                        </Grid.Resources>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="6" />
@@ -236,30 +247,15 @@
                             <ColumnDefinition Width="6" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBox Grid.Column="0" ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}"
-                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                        <TextBox Grid.Column="2" ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}"
-                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                        <TextBox Grid.Column="4" ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}"
-                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                    </Grid>
+                        <TextBox ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Column="2" ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Column="4" ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}" />
 
-                    <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,2"
-                               Text="Шаг, мм (размер / отметка / объединение)" />
-                    <Grid Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox Grid.Column="0" ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}"
-                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                        <TextBox Grid.Column="2" ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}"
-                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                        <TextBox Grid.Column="4" ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}"
-                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource Caption}" Margin="0,6,0,2"
+                                   Text="Шаг, мм (размер / отметка / объединение)" />
+                        <TextBox Grid.Row="2" ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Row="2" Grid.Column="2" ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Row="2" Grid.Column="4" ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
 
                     <TextBlock Margin="0,4,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"

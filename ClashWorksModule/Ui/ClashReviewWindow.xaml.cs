@@ -159,15 +159,11 @@ public sealed partial class ClashReviewWindow : Window
         Issues.ScrollIntoView(issue);
     }
 
-    // Decoding at thumbnail size (and closing the file) keeps selection changes cheap for large report images.
-    private void ShowPreview(string? path)
-    {
-        Preview.Source = null;
-        if (path is null)
-        {
-            return;
-        }
+    private void ShowPreview(string? path) => Preview.Source = path is null ? null : LoadPreview(path);
 
+    // Decoding at thumbnail size (and closing the file) keeps selection changes cheap for large report images.
+    private static BitmapImage? LoadPreview(string path)
+    {
         try
         {
             var image = new BitmapImage();
@@ -177,11 +173,12 @@ public sealed partial class ClashReviewWindow : Window
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.EndInit();
             image.Freeze();
-            Preview.Source = image;
+            return image;
         }
         catch (Exception ex) when (ex is System.IO.IOException or NotSupportedException or FormatException or ArgumentException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "Could not load clash preview {Path}", path);
+            return null;
         }
     }
 
