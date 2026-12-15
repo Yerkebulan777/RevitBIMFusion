@@ -56,6 +56,30 @@ public static class TaskFileParser
             : task;
     }
 
+    // Used when Parse failed: returns the resultFilePath so the failure can still be written, or null if it cannot be read.
+    public static string? TryReadResultFilePath(string taskFilePath)
+    {
+        try
+        {
+            // Only the result path is read here, so a bad option value cannot hide it.
+            XElement? root = XDocument.Load(taskFilePath, LoadOptions.None).Root;
+            string? resultFilePath = root is null ? null : ReadOptionalString(root, "resultFilePath");
+
+            // "is null" narrows the type on every target; string.IsNullOrWhiteSpace does not on net48.
+            if (resultFilePath is null || !Path.IsPathRooted(resultFilePath)
+                || !CommonUtils.FileSystem.PathValidator.IsValidFilePath(resultFilePath))
+            {
+                return null;
+            }
+
+            return resultFilePath;
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static void EnsureAbsoluteDirectory(string value, string error)
     {
         string rootPath = Path.GetPathRoot(value) ?? string.Empty;

@@ -39,6 +39,8 @@ public sealed class WorkerCommandHandler(IReadOnlyList<IWorkerCommand> commands,
         }
         catch (Exception ex) when (IsRecoverable(ex))
         {
+            // A bad option in the task file must still reach the caller as a failed result, not a silent cancel.
+            resultFilePath ??= TaskFileParser.TryReadResultFilePath(taskFilePath);
             resultFile = HandleExecutionError(ex, taskFilePath, revitFilePath);
         }
 

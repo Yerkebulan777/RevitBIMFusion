@@ -15,7 +15,8 @@ public static class CredentialStore
     private const uint GenericCredentialType = 1;
     private const string RootName = "FamilyManagerCredentials";
 
-    internal static readonly string FilePath = Path.Combine(
+    // Tests redirect this to a temp file so they never touch the real saved login.
+    internal static string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "RevitBIMFusion",
         "Settings",

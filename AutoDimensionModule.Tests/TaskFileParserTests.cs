@@ -117,6 +117,53 @@ public class TaskFileParserTests
             File.Delete(path);
         }
     }
+    [Fact]
+    public void TryReadResultFilePathReturnsPathWhenOptionsAreBroken()
+    {
+        string path = WriteTask("<taskFile><commandText>AUTODIM</commandText><filePath>C:/m/a.rvt</filePath><resultFilePath>C:/r/a.xml</resultFilePath><options><outputDirectory>C:/r/run</outputDirectory><replaceForeignDimensions>True</replaceForeignDimensions></options></taskFile>");
+        try
+        {
+            _ = Assert.ThrowsAny<Exception>(() => TaskFileParser.Parse(path));
+            Assert.Equal("C:/r/a.xml", TaskFileParser.TryReadResultFilePath(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void TryReadResultFilePathReturnsNullWhenFileIsMalformedOrMissing()
+    {
+        string path = WriteTask("<taskFile><resultFilePath>C:/r/a.xml</taskFile>");
+        try
+        {
+            Assert.Null(TaskFileParser.TryReadResultFilePath(path));
+            Assert.Null(TaskFileParser.TryReadResultFilePath(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xml")));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("<resultFilePath>r/a.xml</resultFilePath>")]
+    [InlineData("<resultFilePath>   </resultFilePath>")]
+    [InlineData("")]
+    public void TryReadResultFilePathReturnsNullForUnusablePath(string element)
+    {
+        string path = WriteTask($"<taskFile><commandText>PDF</commandText>{element}</taskFile>");
+        try
+        {
+            Assert.Null(TaskFileParser.TryReadResultFilePath(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string WriteTask(string xml)
     {
         string path = Path.GetTempFileName();

@@ -4,7 +4,8 @@ public static class OutputFreshness
 {
     public static bool IsFresh(string sourcePath, string outputPath, TimeSpan maxAge)
     {
-        if (!File.Exists(sourcePath) || !File.Exists(outputPath))
+        // An empty output is a failed or cut-off write, not a finished result.
+        if (!File.Exists(sourcePath) || !File.Exists(outputPath) || new FileInfo(outputPath).Length == 0)
         {
             return false;
         }

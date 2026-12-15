@@ -26,26 +26,28 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         string outputPath = request.OutputFilePath!;
-        // ClashWorks leaves its section box on the shared view; no 3D export may be cut by it.
-        bool restoreSectionBox = view.IsSectionBoxActive;
-        if (restoreSectionBox)
+        View3D serviceView = view;
+        bool succeeded = StagedExport.Run(outputPath, logger, (folder, fileName) =>
         {
-            SetServiceViewSectionBox(doc, view, false);
-        }
-
-        try
-        {
-            exportView(view, Path.GetDirectoryName(outputPath), Path.GetFileNameWithoutExtension(outputPath));
-        }
-        finally
-        {
+            // ClashWorks leaves its section box on the shared view; no 3D export may be cut by it.
+            bool restoreSectionBox = serviceView.IsSectionBoxActive;
             if (restoreSectionBox)
             {
-                SetServiceViewSectionBox(doc, view, true);
+                SetServiceViewSectionBox(doc, serviceView, false);
             }
-        }
 
-        bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
+            try
+            {
+                exportView(serviceView, folder, fileName);
+            }
+            finally
+            {
+                if (restoreSectionBox)
+                {
+                    SetServiceViewSectionBox(doc, serviceView, true);
+                }
+            }
+        });
         CleanupFailedExport(doc, view, wasCreated && !succeeded);
         return succeeded
             ? ExportResult.Success(outputPath)

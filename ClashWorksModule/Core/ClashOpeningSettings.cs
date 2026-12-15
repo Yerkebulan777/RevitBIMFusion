@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Xml.Linq;
+using CommonUtils.FileSystem;
 
 namespace ClashWorksModule.Core;
 
@@ -131,7 +132,17 @@ internal sealed record ClashOpeningSettings(
             new XElement(nameof(FloorSymbolName), clean.FloorSymbolName));
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
-        document.Save(targetPath);
+        // Write a temp file and swap it in: a crash mid-save must not leave a cut-off settings file.
+        string tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            document.Save(tempPath);
+            FileCleaner.MoveOver(tempPath, targetPath);
+        }
+        finally
+        {
+            FileCleaner.DeleteExistsFile(tempPath);
+        }
     }
 
     private static double Clamp(double value, double min, double max) =>

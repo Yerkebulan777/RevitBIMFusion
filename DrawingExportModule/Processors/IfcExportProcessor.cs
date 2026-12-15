@@ -24,15 +24,13 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
             WallAndColumnSplitting = false,
         };
 
-        string? exportDir = Path.GetDirectoryName(outputPath);
-        string fileName = Path.GetFileNameWithoutExtension(outputPath);
-
-        if (!TransactionHelper.CreateTransaction(uidoc.Document, "IFC export", () => { _ = uidoc.Document.Export(exportDir, fileName, options); }, logger))
+        bool succeeded = StagedExport.Run(outputPath, logger, (exportDir, fileName) =>
         {
-            throw new InvalidOperationException("IFC export transaction did not complete");
-        }
-
-        bool succeeded = FileValidator.VerifyFileWithRetry(outputPath, logger);
+            if (!TransactionHelper.CreateTransaction(uidoc.Document, "IFC export", () => { _ = uidoc.Document.Export(exportDir, fileName, options); }, logger))
+            {
+                throw new InvalidOperationException("IFC export transaction did not complete");
+            }
+        });
 
         return succeeded
             ? ExportResult.Success(outputPath)

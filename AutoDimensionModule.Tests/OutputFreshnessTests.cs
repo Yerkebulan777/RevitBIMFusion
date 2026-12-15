@@ -104,6 +104,20 @@ public class OutputFreshnessTests
         });
     }
 
+    [Fact]
+    public void IsFreshReturnsFalseWhenOutputIsEmpty()
+    {
+        WithTemp(directory =>
+        {
+            string sourcePath = Path.Combine(directory, "model.rvt");
+            string outputPath = Path.Combine(directory, "model.ifc");
+            WriteFile(sourcePath, DateTime.UtcNow.AddDays(-2));
+            File.WriteAllText(outputPath, string.Empty);
+
+            Assert.False(OutputFreshness.IsFresh(sourcePath, outputPath, MaxAge));
+        });
+    }
+
     private static void WriteFile(string path, DateTime lastWriteUtc)
     {
         File.WriteAllText(path, "x");

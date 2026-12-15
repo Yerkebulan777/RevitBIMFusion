@@ -11,6 +11,8 @@
         <RootNamespace>AutoDimensionModule.Tests</RootNamespace>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
+        <!-- CredentialStore (Windows DPAPI) is linked into this net8.0 project; its Windows-only calls run on the Windows CI only. -->
+        <NoWarn>$(NoWarn);CA1416</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>
@@ -21,6 +23,7 @@
         <PackageReference Include="xunit.runner.visualstudio" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Newtonsoft.Json" />
+        <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     </ItemGroup>
 
     <ItemGroup>
@@ -28,11 +31,13 @@
         <Compile Include="..\RevitUtils\Helpers\NavisworksViewSelector.cs" Link="RevitUtils\NavisworksViewSelector.cs" />
         <Compile Include="..\FamilyAutoValidator\Core\Fm*.cs;..\FamilyAutoValidator\Core\XlsxCell.cs;..\FamilyAutoValidator\Core\XlsxSheet.cs;..\FamilyAutoValidator\Core\ProjectCodeResolver.cs" Link="FamilyAutoValidator\%(Filename)%(Extension)" />
         <Compile Include="..\FamilyAutoValidator\Core\XlsxWriter.cs" Link="FamilyAutoValidator\XlsxWriter.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\CredentialStore.cs" Link="FamilyAutoValidator\CredentialStore.cs" />
         <Compile Include="..\GeometryUtils\*.cs" Link="GeometryUtils\%(Filename)%(Extension)" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\StringHelper.cs" />
         <Compile Include="..\CommonUtils\Helpers\NaturalStringComparer.cs" Link="CommonUtils\NaturalStringComparer.cs" />
         <Compile Include="..\CommonUtils\FileSystem\DirectoryLocator.cs" Link="CommonUtils\DirectoryLocator.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileCleaner.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\StagedExport.cs" Link="CommonUtils\StagedExport.cs" />
         <Compile Include="..\CommonUtils\Logging\AppLogger.cs" Link="CommonUtils\AppLogger.cs" />
         <Compile Include="..\CommonUtils\Logging\LogManager.cs" Link="CommonUtils\LogManager.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileValidator.cs" />
