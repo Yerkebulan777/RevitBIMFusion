@@ -18,7 +18,7 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ButtonBase">
-                            <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="7"
+                            <Border x:Name="Surface" Background="{TemplateBinding Background}"
                                     Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"
@@ -89,7 +89,7 @@
                        Text="{Binding ReportHeading}" ToolTip="{Binding ReportHeading}"
                        Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
             <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="8,0" Tag="&#xE71C;" Content="Фильтр по статусу" />
-            <Border Grid.Column="2" Background="{StaticResource ToolbarBrush}" CornerRadius="7" Padding="12,0">
+            <Border Grid.Column="2" Background="{StaticResource ToolbarBrush}" Padding="12,0">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Style.Triggers>
@@ -200,7 +200,7 @@
         </TextBlock>
 
         <Border Grid.Row="4" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
-                Margin="0,12,0,0" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
+                Margin="0,12,0,0" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
             <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <Grid>
@@ -270,7 +270,7 @@
                 <RowDefinition Height="216" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Border Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="7">
+            <Border Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                 <Grid>
                     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="Нет снимка">
                         <TextBlock.Style>
