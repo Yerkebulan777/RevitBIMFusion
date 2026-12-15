@@ -232,7 +232,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     /// <summary>True when the issue belongs in the list: not an inner row of a merged clash, and its status is shown.</summary>
-    public bool IsListed(ClashIssue issue) => issue is { IsInner: false } && IsStatusSelected(issue);
+    public bool IsListed(ClashIssue issue) => issue is { IsInner: false } && IsStatusSelected(issue.Status);
 
     /// <summary>Keeps the grid's selection as the window knows it; blocked rows are removed from it.</summary>
     public void SetSelection(IReadOnlyList<ClashIssue> selected, ClashIssue? current)
@@ -616,17 +616,35 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        ClashIssue[] clashes = _projectIssues.Where(issue => !issue.IsInner).ToArray();
-        int open = clashes.Count(issue => issue.Status != ClashStatus.Resolved);
-        int listed = _projectIssues.Count(IsListed);
-        IssueCountText = $"Нерешённых коллизий: {open} из {clashes.Length} · в списке: {listed}";
+        int total = 0;
+        int open = 0;
+        int listed = 0;
+        foreach (ClashIssue issue in _projectIssues)
+        {
+            if (issue.IsInner)
+            {
+                continue;
+            }
+
+            total++;
+            ClashStatus status = issue.Status;
+            if (status != ClashStatus.Resolved)
+            {
+                open++;
+            }
+            if (IsStatusSelected(status))
+            {
+                listed++;
+            }
+        }
+        IssueCountText = $"Нерешённых коллизий: {open} из {total} · в списке: {listed}";
     }
 
     // Hides clashes whose elements all belong to other models: the 3D focus cannot reach them.
     private bool IsInProject(ClashIssue issue) =>
         _projectKey is var (name, path, central) && issue.TouchesProject(name, path, central);
 
-    private bool IsStatusSelected(ClashIssue issue) => issue.Status switch
+    private bool IsStatusSelected(ClashStatus status) => status switch
     {
         ClashStatus.New => ShowNew,
         ClashStatus.Active => ShowActive,
