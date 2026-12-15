@@ -11,6 +11,8 @@
         <RootNamespace>ClashWorksModule.Tests</RootNamespace>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
+        <!-- The fake host leaves the handler events unused on purpose. -->
+        <NoWarn>$(NoWarn);CS0067</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>
@@ -46,6 +48,16 @@
         <Compile Include="..\CommonUtils\Logging\LogManager.cs" Link="CommonUtils\Logging\LogManager.cs" />
         <Compile Include="..\RevitUtils\Helpers\LinkFileRules.cs" Link="RevitUtils\Helpers\LinkFileRules.cs" />
         <Compile Include="..\RevitUtils\Helpers\NavisworksViewSelector.cs" Link="RevitUtils\Helpers\NavisworksViewSelector.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkFileSearch.cs" Link="RevitUtils\Helpers\LinkFileSearch.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\PathValidator.cs" Link="CommonUtils\FileSystem\PathValidator.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\DirectoryLocator.cs" Link="CommonUtils\FileSystem\DirectoryLocator.cs" />
+    </ItemGroup>
+
+    <!-- The clash review panel's rules, tested through IClashReviewHost without Revit or WPF. -->
+    <ItemGroup>
+        <Compile Include="..\ClashWorksModule\Ui\ClashReviewViewModel.cs" Link="ClashWorksModule\Ui\ClashReviewViewModel.cs" />
+        <Compile Include="..\ClashWorksModule\Ui\IClashReviewHost.cs" Link="ClashWorksModule\Ui\IClashReviewHost.cs" />
+        <Compile Include="..\ClashWorksModule\Ui\RelayCommand.cs" Link="ClashWorksModule\Ui\RelayCommand.cs" />
     </ItemGroup>
 
 </Project>
