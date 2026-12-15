@@ -92,16 +92,14 @@
         </Grid>
         <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="16,0,0,10" Tag="&#xE71C;" Content="Фильтр по статусу" />
 
-        <StackPanel Grid.Row="1">
-            <WrapPanel Margin="0,0,0,8" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
-            </WrapPanel>
-        </StackPanel>
+        <WrapPanel Grid.Row="1" Margin="0,0,0,8" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
+            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
+            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
+            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
+            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
+            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
+            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
+        </WrapPanel>
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"

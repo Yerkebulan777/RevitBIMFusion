@@ -270,11 +270,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             string reportPath = reportPaths[index];
             // Parsing runs off the UI thread, so Revit answers and the progress bar moves while the report is read.
-            string caption = Path.GetFileName(reportPath);
-            if (reportPaths.Count > 1)
-            {
-                caption = $"{caption} ({index + 1}/{reportPaths.Count})";
-            }
+            string fileName = Path.GetFileName(reportPath);
+            string caption = reportPaths.Count > 1
+                ? $"Чтение отчёта {fileName} ({index + 1}/{reportPaths.Count})…"
+                : $"Чтение отчёта {fileName}…";
             _host.Post(() =>
             {
                 _readingReport = caption;
@@ -1123,7 +1122,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         if (_readingReport is { } reading)
         {
-            return $"Чтение отчёта {reading}…";
+            return reading;
         }
         if (_linkSearch is not null)
         {
