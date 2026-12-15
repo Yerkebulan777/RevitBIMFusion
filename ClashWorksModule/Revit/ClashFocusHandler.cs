@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using ClashWorksModule.Core;
+using CommonUtils.Helpers;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -342,7 +343,8 @@ internal sealed class ClashFocusHandler(
             .ToArray();
 
     internal static (string ModelName, string ModelPath, string? CentralPath) GetProjectKey(Document document) => (
-        ClashReportReader.GetExportModelName(document.Title) ?? document.Title,
+        (ClashReportReader.GetExportModelName(document.Title) ?? document.Title)
+            .TrimUserNameSuffix(document.Application.Username),
         document.PathName,
         FilePathHelper.TryGetCentralModelPath(document, _logger));
 
