@@ -12,7 +12,7 @@
 
 ## Checks before commit
 
-You need Node.js 22.22.1 or newer, npm, the .NET SDK 10, and the .NET Framework 4.7 and 4.8 targeting packs. From the repository root:
+You need Node.js 22.22.1 or newer, npm, the .NET SDK 10, the .NET Framework 4.7 and 4.8 targeting packs, and Git LFS (Revit families `*.rfa` are stored in LFS). From the repository root:
 
 ```powershell
 npm ci
@@ -51,7 +51,7 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 
 `build.yml` runs on the cloud `windows-2022` image by default. To run CI on your own machine:
 
-1. Install the .NET SDK 10, the .NET Framework 4.7 and 4.8 Developer Packs (targeting packs for R19, R23 and R24), Git, and PowerShell 7 (`pwsh`).
+1. Install the .NET SDK 10, the .NET Framework 4.7 and 4.8 Developer Packs (targeting packs for R19, R23 and R24), Git with Git LFS, and PowerShell 7 (`pwsh`).
 2. In GitHub, go to Settings → Actions → Runners → **New self-hosted runner** (Windows x64). Run the commands shown. Use `.\config.cmd` with `--runasservice` so the runner works without a signed-in user.
 3. In GitHub, go to Settings → Secrets and variables → Actions → **Variables**. Set `CI_RUNNER` to `["self-hosted","windows"]`.
 
