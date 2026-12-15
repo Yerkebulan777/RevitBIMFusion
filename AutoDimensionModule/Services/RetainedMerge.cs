@@ -50,9 +50,18 @@ internal static class RetainedMerge
             effectiveParents = [.. effectiveParents.Select(selection.Replace)];
         }
 
-        return PreservesFinalMeasurements(effectiveParents, fact, out PlanMeasure[] lost)
-            ? (DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours), fact, null)
-            : (null, null, $"required aggregate or segment would disappear: {string.Join(", ", lost.AsEnumerable())}");
+        if (!PreservesFinalMeasurements(effectiveParents, fact, out PlanMeasure[] lost))
+        {
+            return (null, null, $"required aggregate or segment would disappear: {string.Join(", ", lost.AsEnumerable())}");
+        }
+
+        DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
+        if (selection is not null && RoomMergePair.GetMeasuredSegmentRejection(scored, context.Scoring.Own) is string miss)
+        {
+            return (null, null, miss);
+        }
+
+        return (scored, fact, null);
     }
 
     internal static bool IsKeptAuxiliaryFace(

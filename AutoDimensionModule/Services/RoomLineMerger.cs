@@ -526,6 +526,12 @@ internal static class RoomLineMerger
         }
 
         DimLine scored = state.Context.PrepareAndScoreLine(built);
+        if (GetMeasuredSegmentRejection(scored, state.Context.Own) is string miss)
+        {
+            reject = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), miss) : null;
+            return null;
+        }
+
         DimLineCrowding.PreparedLine prepared = DimLineCrowding.Prepare(scored, state.Context.GapObstacles);
         if (!state.Counts.Exhaustive)
         {
@@ -1150,7 +1156,8 @@ internal static class RoomLineMerger
             }
 
             DimLine merged = WithPerimeterWallAxes(BuildMergedLine(pair, oriented, preserveAxis: true), walls);
-            return context.PrepareAndScoreLine(merged);
+            DimLine scored = context.PrepareAndScoreLine(merged);
+            return GetMeasuredSegmentRejection(scored, context.Own) is null ? scored : null;
         }
 
         RoomLineCornerJoin.AxisSpan preferred = pair.CreateSpanAtOffset(pair.AxisPerp);

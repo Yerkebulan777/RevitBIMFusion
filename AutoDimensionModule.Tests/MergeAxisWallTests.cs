@@ -38,19 +38,25 @@ public sealed class MergeAxisWallTests
             new(new XYZ(Mm(400), Mm(-300), 0), XYZ.BasisY, Mm(400), Mm(50), 1),
             new(new XYZ(Mm(600), Mm(400), 0), XYZ.BasisY, Mm(600), Mm(50), 2),
         }.ToLookup(w => w.HostId);
-        Assert.Null(RoomMergePair.GetAxisRejectionReason(next, next.CreateSpanAtOffset(0), [], own));
-        Assert.StartsWith("side-segment", RoomMergePair.GetAxisRejectionReason(next, next.CreateSpanAtOffset(Mm(250)), [], own));
+        DimLine measured = RoomMergePair.BuildMergedLine(next, next.CreateSpanAtOffset(0)) with
+        {
+            ReferenceAlongFt = [Mm(450), Mm(550)],
+            ReferenceOwners = [new(1, BoundaryWeight.Brickwork), new(2, BoundaryWeight.Brickwork)],
+        };
+        Assert.Null(RoomMergePair.GetMeasuredSegmentRejection(measured, own));
+        Assert.StartsWith("side-segment", RoomMergePair.GetMeasuredSegmentRejection(measured with { PerpOffset = Mm(250) }, own));
     }
 
     [Fact]
-    public void MergeChecksWitnessDistanceOnlyAfterAdoption()
+    public void MergeChecksWitnessDistanceBeforeAdoption()
     {
         MergeFrame pair = MergeFrame.Create(Line(1, 0) with { DimensionElementIds = [99] }, Line(2, 50));
         var own = new PlanWallAxes.Axis[] { new(new XYZ(0, Mm(1501), 0), XYZ.BasisX, Mm(2000), 0, 99) }
             .ToLookup(wall => wall.HostId);
         var axis = pair.CreateSpanAtOffset(0);
-        Assert.Null(RoomMergePair.FindWallRange(pair, own));
-        Assert.Null(RoomMergePair.GetAxisRejectionReason(pair, axis, [], own));
+        Assert.False(RoomMergePair.FindWallRange(pair, own)!.Value.Contains(0));
+        Assert.StartsWith("wall-axis", RoomMergePair.GetAxisRejectionReason(pair, axis, [], own));
+        Assert.Null(RoomMergePair.GetAxisRejectionReason(pair, pair.CreateSpanAtOffset(Mm(1)), [], own));
         DimLine merged = RoomMergePair.BuildMergedLine(pair, axis);
         Assert.Contains(99L, merged.BoundaryRawIds);
         MergeFrame next = MergeFrame.Create(merged, Line(3, 50));
@@ -438,7 +444,13 @@ public sealed class MergeAxisWallTests
         RoomMergePair.WallRange range = RoomMergePair.FindWallRange(pair, own)!.Value;
 
         Assert.True(range.Contains(axis.PerpOffset));
-        string? miss = RoomMergePair.GetAxisRejectionReason(pair, axis, [], own, range: range);
+        Assert.Null(RoomMergePair.GetAxisRejectionReason(pair, axis, [], own, range: range));
+        DimLine measured = RoomMergePair.BuildMergedLine(pair, axis) with
+        {
+            ReferenceAlongFt = [Mm(450), Mm(550)],
+            ReferenceOwners = [new(1, BoundaryWeight.Brickwork), new(2, BoundaryWeight.Brickwork)],
+        };
+        string? miss = RoomMergePair.GetMeasuredSegmentRejection(measured, own);
         if (rejected)
         {
             Assert.StartsWith("side-segment", miss);
@@ -447,6 +459,30 @@ public sealed class MergeAxisWallTests
         {
             Assert.Null(miss);
         }
+    }
+
+    [Theory]
+    [InlineData(1000, 499, true)]
+    [InlineData(200, 500, false)]
+    public void OnlyRetainedNeighboursDetermineSegment(double wallSpacing, double actualGap, bool rejected)
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 0, -1));
+        var own = new PlanWallAxes.Axis[]
+        {
+            new(new XYZ(0, Mm(100), 0), XYZ.BasisY, Mm(500), Mm(50), 1),
+            new(new XYZ(Mm(wallSpacing), Mm(-600), 0), XYZ.BasisY, Mm(500), Mm(50), 2),
+        }.ToLookup(w => w.HostId);
+        DimLine measured = RoomMergePair.BuildMergedLine(pair, pair.Frame.Span) with
+        {
+            ReferenceAlongFt = [0, Mm(actualGap)],
+            ReferenceOwners = [new(1, BoundaryWeight.Brickwork), new(2, BoundaryWeight.Brickwork)],
+        };
+        Assert.Equal(rejected, RoomMergePair.GetMeasuredSegmentRejection(measured, own) is not null);
+        Assert.Null(RoomMergePair.GetMeasuredSegmentRejection(measured with
+        {
+            ReferenceAlongFt = [0, Mm(250), Mm(actualGap)],
+            ReferenceOwners = [measured.ReferenceOwners[0], new(3, BoundaryWeight.Invisible), measured.ReferenceOwners[1]],
+        }, own));
     }
 
     [Fact]

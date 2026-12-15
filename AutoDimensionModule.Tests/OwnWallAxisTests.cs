@@ -118,6 +118,15 @@ public sealed class OwnWallAxisTests
         Assert.Null(RoomMergePair.GetPairWallDistanceRejection([Wall(-910, hostId: 1)], [parallel], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
     }
 
+    private static string? PlacementSegment(PlanWallAxes.Axis[] frame, PlanWallAxes.Axis[] item)
+    {
+        DimLine line = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(3000), 0, [])
+        {
+            OpposingParents = [new([.. frame.Select(w => w.HostId)], [.. item.Select(w => w.HostId)])],
+        };
+        return RoomMergePair.GetPlacementWallRejection(line, [.. frame, .. item]);
+    }
+
     [Theory]
     [InlineData(1300, true)] // faces 1100 (+) and 1200 (−): 100 mm segment
     [InlineData(1700, false)] // exactly 500 mm holds
@@ -127,7 +136,7 @@ public sealed class OwnWallAxisTests
         PlanWallAxes.Axis frameWall = PerpendicularWall(1000, fromYMm: 100, hostId: 1);
         PlanWallAxes.Axis itemWall = PerpendicularWall(itemWallXMm, fromYMm: -1100, hostId: 2);
 
-        string? rejection = RoomMergePair.GetPairWallDistanceRejection([frameWall], [itemWall], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11);
+        string? rejection = PlacementSegment([frameWall], [itemWall]);
 
         Assert.Equal(expectedRejected, rejection is not null);
         if (expectedRejected)
@@ -136,7 +145,7 @@ public sealed class OwnWallAxisTests
         }
 
         // The same walls inside one line are not blamed on the merge.
-        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall, itemWall], [], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+        Assert.Null(PlacementSegment([frameWall, itemWall], []));
     }
 
     [Fact]
@@ -148,7 +157,7 @@ public sealed class OwnWallAxisTests
         PlanWallAxes.Axis itemSameSide = PerpendicularWall(1300, fromYMm: 100, hostId: 2);
         PlanWallAxes.Axis itemOpposite = PerpendicularWall(1600, fromYMm: -1100, hostId: 3);
 
-        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall], [itemSameSide, itemOpposite], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+        Assert.Null(PlacementSegment([frameWall], [itemSameSide, itemOpposite]));
     }
 
     [Theory]
@@ -171,8 +180,8 @@ public sealed class OwnWallAxisTests
         PlanWallAxes.Axis auxiliary = PerpendicularWall(1300, fromYMm: -1100, hostId: 2) with { IsAuxiliary = true };
         PlanWallAxes.Axis crossing = PerpendicularWall(1300, fromYMm: -500, hostId: 3);
 
-        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall], [auxiliary], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
-        Assert.Null(RoomMergePair.GetPairWallDistanceRejection([frameWall], [crossing], North, newPerp: 0, frameTraceId: 10, itemTraceId: 11));
+        Assert.Null(PlacementSegment([frameWall], [auxiliary]));
+        Assert.Null(PlacementSegment([frameWall], [crossing]));
     }
 
     [Fact]

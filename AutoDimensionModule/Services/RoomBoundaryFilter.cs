@@ -106,12 +106,13 @@ internal static class RoomBoundaryFilter
         LineFacts[] facts = [.. scored.Select(static line => new LineFacts(line))];
         var drop = new bool[facts.Length];
         int[] indices = [.. Enumerable.Range(0, facts.Length)];
+        DimLine? accepted = null;
         OppositePass.ResolveOpposingPairs(
             facts.Length,
             _ => indices,
             (lineIndex, siblingIndex) => lineIndex != siblingIndex && IsSmallPair(facts[lineIndex].Line, facts[siblingIndex].Line),
             (lineIndex, siblingIndex) => DimLine.CompareShiftDirection(facts[lineIndex].Line, facts[siblingIndex].Line),
-            (winner, loser) => facts[winner].Line = context.PrepareAndScoreLine(AbsorbLineData(facts[winner].Line, facts[loser].Line)),
+            (winner, _) => facts[winner].Line = accepted!,
             drop,
             i => facts[i].Line.Score!.Value.Total,
             CanTake);
@@ -121,7 +122,14 @@ internal static class RoomBoundaryFilter
         {
             DimLine won = facts[winner].Line;
             DimLine lost = facts[loser].Line;
-            if (RoomMergePair.GetOwnWallRejectionReason(won, lost, won.PerpOffset, context.Own, DimLineStyles.SmallRoom) is string miss)
+            string? miss = RoomMergePair.GetOwnWallRejectionReason(won, lost, won.PerpOffset, context.Own, DimLineStyles.SmallRoom);
+            if (miss is null)
+            {
+                accepted = context.PrepareAndScoreLine(AbsorbLineData(won, lost));
+                miss = RoomMergePair.GetMeasuredSegmentRejection(accepted, context.Own);
+            }
+
+            if (miss is not null)
             {
                 int firstTrace = Math.Min(won.TraceId, lost.TraceId);
                 int secondTrace = Math.Max(won.TraceId, lost.TraceId);
