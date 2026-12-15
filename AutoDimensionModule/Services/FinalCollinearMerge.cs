@@ -17,7 +17,7 @@ internal static class FinalCollinearMerge
             return null;
         }
 
-        return RoomMergePair.WithPerimeterWallAxes(RoomMergePair.BuildMergedLine(pair, axis), walls);
+        return RoomMergePair.BuildPlanLine(pair, axis, walls);
     }
 
     internal static RunLines Run(DimensionRunContext context, RunLines input, IReadOnlyList<PlanWallAxes.Axis> clearance)
