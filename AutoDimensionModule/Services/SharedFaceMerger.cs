@@ -256,14 +256,7 @@ internal static class SharedFaceMerger
             {
                 MergeFrame frame = MergeFrame.Create(left, right);
                 double maxPerpMm = DimensionAnalysis.MaxMergePerpMm(left, right, Context.Scoring.Own);
-                if (RoomMergePair.GetGapRejectionReason(frame, maxPerpMm) is not { } gapMiss)
-                {
-                    double along = Math.Max(0, -frame.AlongOverlap);
-                    double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
-                    (DimPairScore score, double facesShare) = RoomMergePair.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
-                    found = new(frame, along * along + across * across, score, facesShare);
-                }
-                else
+                if (RoomMergePair.GetGapRejectionReason(frame, maxPerpMm) is { } gapMiss)
                 {
                     double nearMissLimit = gapMiss.Kind == StayKind.Perp ? maxPerpMm : DimensionThresholds.CollinearGapMm;
                     if (gapMiss.Miss <= nearMissLimit)
@@ -274,6 +267,17 @@ internal static class SharedFaceMerger
                     {
                         _farGapSkipped++;
                     }
+                }
+                else if (RoomMergePair.SegmentRejection(MergeSpanRule.FindShort(frame, Context.Scoring)) is string spanMiss)
+                {
+                    Skip(left, right, spanMiss);
+                }
+                else
+                {
+                    double along = Math.Max(0, -frame.AlongOverlap);
+                    double across = frame.Frame.PerpOffset - frame.ItemPerpOffset;
+                    (DimPairScore score, double facesShare) = RoomMergePair.CalculateBasePairScore(left, right, frame, Context.Scoring.GapWalls);
+                    found = new(frame, along * along + across * across, score, facesShare);
                 }
 
                 _pairs.Add((left, right), found);
@@ -396,6 +400,8 @@ internal static class SharedFaceMerger
 
         double bestOffset = 0;
         RoomMergePair.WallRange? bestRange = null;
+        // The own-wall stretch of the pair, read once: a trial axis inside it needs no wall scan.
+        RoomMergePair.WallRange? ownRange = RoomMergePair.FindOwnWallRange(frame, context.Scoring.Own);
         IEnumerable<MergeAxisSearch.Trial> WithFinalNormal()
         {
             foreach (var trial in Trials())
@@ -412,7 +418,7 @@ internal static class SharedFaceMerger
         foreach (var trial in WithFinalNormal())
         {
             var (axis, frameOffset, axisMiss) = RoomMergePair.EvaluatePlanMergeAxis(frame, trial.Offset, context.Scoring, neighbours,
-                trial.Range, trial.Reverse, DimLineStyles.References);
+                trial.Range, trial.Reverse, DimLineStyles.References, ownRange);
             if (axisMiss is not null)
             {
                 Reject(axisMiss);

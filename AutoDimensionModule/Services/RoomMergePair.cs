@@ -129,7 +129,9 @@ internal static class RoomMergePair
         }
     }
 
-    internal static WallRange? FindWallRange(MergeFrame pair, ILookup<long, PlanWallAxes.Axis> own)
+    // The stretch every own wall of the pair keeps its own-wall distance from, along the frame normal; null when the pair has no own wall.
+    // Read once per pair: an axis inside it needs no wall scan (EvaluatePlanMergeAxis), the search clips it to the parents (FindWallRange).
+    internal static WallRange? FindOwnWallRange(MergeFrame pair, ILookup<long, PlanWallAxes.Axis> own)
     {
         XYZ normal = pair.Frame.ShiftNormal;
         double limit = UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm);
@@ -163,16 +165,20 @@ internal static class RoomMergePair
             }
         }
 
-        if (double.IsInfinity(low))
+        return double.IsInfinity(low) ? null : new WallRange(low, high, (low + high) / 2);
+    }
+
+    internal static WallRange? FindWallRange(MergeFrame pair, ILookup<long, PlanWallAxes.Axis> own)
+    {
+        if (FindOwnWallRange(pair, own) is not WallRange range)
         {
             return null;
         }
 
         // Never pull both parents away from their original strip to reach a distant wall.
-        double centre = (low + high) / 2;
-        low = Math.Max(low, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset));
-        high = Math.Min(high, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset));
-        return low > high + SegmentMergePredicate.AlmostEqualTolerance ? WallRange.Empty : new WallRange(low, Math.Max(low, high), centre);
+        double low = Math.Max(range.Low, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset));
+        double high = Math.Min(range.High, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset));
+        return low > high + SegmentMergePredicate.AlmostEqualTolerance ? WallRange.Empty : new WallRange(low, Math.Max(low, high), range.WallCentre);
     }
 
     internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
@@ -419,6 +425,8 @@ internal static class RoomMergePair
 
     // ReferenceAlongFt and ReferenceOwners are sorted together by the measurer.
     // An intervening reference (including a grid) breaks adjacency.
+    // Стадии 08 и 09: пролёт между гранями линий со встречными нормалями по замеренным граням. На 11 и 12 предел пролёта считает MergeSpanRule
+    // по плану элементов (грани там нужны только для счёта).
     internal static string? GetMeasuredSegmentRejection(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
         if (line.OpposingParents.Length == 0 || line.ReferenceOwners.Count != line.ReferenceAlongFt.Count)
@@ -512,7 +520,7 @@ internal static class RoomMergePair
         return SegmentRejection(OppositeSegment.Closest(faces, line.OpposingParents));
     }
 
-    private static string? SegmentRejection(OppositeSegment? segment)
+    internal static string? SegmentRejection(OppositeSegment? segment)
         => segment is { IsShort: true } pair
             ? $"side-segment {pair.First}/{pair.Second} "
                 + DimLineLogText.FormatMillimeters(pair.SegmentMm)
@@ -724,9 +732,11 @@ internal static class RoomMergePair
         => context.MeasureGapMm(winner.Span.Reversed) > context.MeasureGapMm(winner.Span);
 
     // Trials keep the frame normal. The only reverse check is for the selected coordinate.
+    // ownRange is the pair's FindOwnWallRange: an axis inside it is within the own-wall limit, so the wall scan runs only for a missed axis
+    // and for the journal.
     internal static (RoomLineCornerJoin.AxisSpan Axis, double FrameOffset, string? Rejection) EvaluatePlanMergeAxis(
         MergeFrame pair, double offset, DimLineContext context, IReadOnlyList<DimLine> neighbours,
-        WallRange? range = null, bool reverse = false, string logSection = DimLineStyles.CrossMerge)
+        WallRange? range = null, bool reverse = false, string logSection = DimLineStyles.CrossMerge, WallRange? ownRange = null)
     {
         RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(offset);
         RoomLineCornerJoin.AxisSpan axis = reverse ? frameAxis.Reversed : frameAxis;
@@ -743,7 +753,8 @@ internal static class RoomMergePair
         }
 
         int sign = reverse ? -1 : 1;
-        string? rejection = GetAxisRejectionReason(pair, frameAxis, context.GapWalls, context.Own, sign, range, logSection)
+        bool ownHeld = !DimLineJournal.IsStageLogEnabled(logSection) && (ownRange is not WallRange own || own.Contains(frameAxis.PerpOffset));
+        string? rejection = GetAxisRejectionReason(pair, frameAxis, context.GapWalls, ownHeld ? null : context.Own, sign, range, logSection)
             ?? GetColumnRejectionReason(pair, frameAxis, context.ColumnCenters, sign)
             ?? (frontGap.HasValue && FindFrontFloorGap(axis, neighbours) is not null ? "front-floor" : null)
             ?? (frontGap.HasValue ? GetFrontShiftWallRejection(pair, frameAxis, context.GapWalls) : null);

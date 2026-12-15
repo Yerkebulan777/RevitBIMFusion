@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using System.Globalization;
 
 namespace AutoDimensionModule.Services;
@@ -41,6 +42,14 @@ internal sealed record StayReason(StayKind Kind, string Text, string Detail = ""
     internal static StayReason Axis(string perp, string wallMiss) => new(StayKind.Axis, "axis " + perp + " [" + wallMiss + "]");
 
     internal static StayReason Shift(string miss) => new(StayKind.Shift, "shift " + miss);
+
+    // Соседние элементы двух линий вдоль оси ближе DuplicateShortSegmentMaxMm: предел пролёта склейки (MergeSpanRule).
+    internal static StayReason Span(OppositeSegment segment)
+    {
+        string detail = DimLineLogText.FormatMillimeters(segment.SegmentMm) + "<" + DimLineLogText.FormatMillimeters(DimensionThresholds.DuplicateShortSegmentMaxMm);
+        return new(StayKind.Axis, "side-segment " + segment.First + "/" + segment.Second + " " + detail, detail,
+            DimensionThresholds.DuplicateShortSegmentMaxMm - segment.SegmentMm);
+    }
 
     internal static StayReason PairScore(string total, string minimum, string tail) => Under(StayKind.PairScore, "pair-score", total, minimum, tail);
 

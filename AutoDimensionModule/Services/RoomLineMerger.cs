@@ -438,7 +438,7 @@ internal static class RoomLineMerger
         double pad = DimLineCrowding.ObstaclePadFt(frameAxis.Length) + UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm + DimensionThresholds.MergeFrontFloorMm);
         CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(frameAxis, pad), candidate.Head, candidate.Partner);
         var (chosenAxis, offset, axisMiss) = EvaluatePlanMergeAxis(pair, spec.PerpInFrame, state.Context, state.Neighbours,
-            spec.Range, spec.Reverse);
+            spec.Range, spec.Reverse, ownRange: cached.OwnRange);
         spec = spec with { PerpInFrame = offset };
         if (axisMiss is not null)
         {
@@ -526,12 +526,6 @@ internal static class RoomLineMerger
         }
 
         DimLine scored = state.Context.PrepareAndScoreLine(built);
-        if (GetMeasuredSegmentRejection(scored, state.Context.Own) is string miss)
-        {
-            reject = spec.CollectStays ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(spec.PerpInFrame), miss) : null;
-            return null;
-        }
-
         DimLineCrowding.PreparedLine prepared = DimLineCrowding.Prepare(scored, state.Context.GapObstacles);
         if (!state.Counts.Exhaustive)
         {
@@ -697,6 +691,10 @@ internal static class RoomLineMerger
         {
             created = new(default, 0, pair, string.Empty, pairMiss, 0, 0, []);
         }
+        else if (MergeSpanRule.FindShort(pair, context) is { } span)
+        {
+            created = new(default, 0, pair, string.Empty, StayReason.Span(span), 0, 0, []);
+        }
         else
         {
             (DimPairScore basePair, double facesShare) = CalculateBasePairScore(left, right, pair, context.GapWalls);
@@ -705,7 +703,7 @@ internal static class RoomLineMerger
             string kind = nested ? "nest" : merge ? "merge" : "join";
             double massShare = DimLineScore.MassShareBound(UnitManager.FootToWholeMm(CalculateMergedLength(pair)));
             double maxOwnWall = (HasAnyOwnWall(left, context.Own) || HasAnyOwnWall(right, context.Own)) ? 1.0 : 0.0;
-            created = new(basePair, facesShare, pair, kind, null, massShare, maxOwnWall, []);
+            created = new(basePair, facesShare, pair, kind, null, massShare, maxOwnWall, [], RoomMergePair.FindOwnWallRange(pair, context.Own));
         }
 
         if (!counts.Exhaustive)
@@ -754,6 +752,7 @@ internal static class RoomLineMerger
 
     private readonly record struct AxisSpec(double PerpInFrame, string Kind, bool CollectStays, WallRange? Range = null, bool Reverse = false);
 
+    // OwnRange: the own-wall stretch of the pair, read once; EvaluatePlanMergeAxis scans the walls only for an axis outside it.
     private sealed record CachedPair(
         DimPairScore BasePair,
         double FacesShare,
@@ -762,7 +761,8 @@ internal static class RoomLineMerger
         StayReason? Reject,
         double MassShare,
         double MaxOwnWall,
-        Dictionary<(double Offset, bool Reverse), (DimLineScore Upper, DimLineCrowding.PreparedLine Prepared)> PreparedAxes);
+        Dictionary<(double Offset, bool Reverse), (DimLineScore Upper, DimLineCrowding.PreparedLine Prepared)> PreparedAxes,
+        WallRange? OwnRange = null);
 
     private sealed class MergeCounts(bool exhaustive)
     {

@@ -55,13 +55,8 @@ internal static class RetainedMerge
             return (null, null, $"required aggregate or segment would disappear: {string.Join(", ", lost.AsEnumerable())}");
         }
 
-        DimLine scored = DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours);
-        if (selection is not null && RoomMergePair.GetMeasuredSegmentRejection(scored, context.Scoring.Own) is string miss)
-        {
-            return (null, null, miss);
-        }
-
-        return (scored, fact, null);
+        // Предел пролёта между элементами двух цепочек (MergeSpanRule) проверен уровнем выше, до проб оси: от оси он не зависит.
+        return (DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours), fact, null);
     }
 
     internal static bool IsKeptAuxiliaryFace(
