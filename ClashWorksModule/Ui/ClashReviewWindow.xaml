@@ -142,20 +142,16 @@
                 <GroupStyle>
                     <GroupStyle.HeaderTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Name.Label}" FontWeight="SemiBold" Padding="8,6" Background="#EFF1F3" />
-                        </DataTemplate>
-                    </GroupStyle.HeaderTemplate>
-                </GroupStyle>
-                <GroupStyle>
-                    <GroupStyle.HeaderTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Padding="14,3,6,3" />
+                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Padding="8,6" Background="#EFF1F3" />
                         </DataTemplate>
                     </GroupStyle.HeaderTemplate>
                 </GroupStyle>
             </DataGrid.GroupStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="Auto" MinWidth="36"
+                                    ElementStyle="{StaticResource WrappedCellText}" />
+                <DataGridTextColumn Header="Этаж" Binding="{Binding ListPlacement.Level.Label}"
+                                    SortMemberPath="ListPlacement.Level.Elevation" Width="Auto" MinWidth="64" MaxWidth="160"
                                     ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
@@ -211,7 +207,7 @@
                         <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
                                   ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
                                   IsEnabled="{Binding SymbolChoiceEnabled}"
-                                  ToolTip="Тип семейства задания для показанной коллизии. «Авто» — по дисциплине модели. Список — после показа коллизии." />
+                                  ToolTip="Тип задания («Авто» — по разделу модели)" />
                     </Grid>
 
                     <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,2"
@@ -307,7 +303,7 @@
                 <ToggleButton Margin="8,0" Width="38" Padding="0" IsChecked="{Binding IsSettingsOpen}"
                               Tag="&#xE713;" ToolTip="Настройки отверстий" AutomationProperties.Name="Настройки отверстий" />
                 <Button Tag="&#xE73E;" Command="{Binding ResolveCommand}" Content="Пометить решённым"
-                        ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
+                        ToolTip="Доступно после показа коллизии в 3D" />
             </StackPanel>
         </DockPanel>
     </Grid>

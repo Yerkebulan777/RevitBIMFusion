@@ -28,7 +28,7 @@ internal enum ClashOpeningActionKind
 
 internal sealed record ClashOpeningSettings(
     double PipeClearanceMm = 50,
-    double DuctClearanceMm = 75,
+    double DuctClearanceMm = 50,
     double TrayClearanceMm = 50,
     double SizeStepMm = 50,
     double ElevationStepMm = 5,

@@ -121,14 +121,14 @@ internal static class ClashOpeningGeometry
         {
             if (wall.Location is not LocationCurve { Curve: Line })
             {
-                throw new ClashOpeningException("Для задания нужна прямая вертикальная стена.");
+                throw new ClashOpeningException("Нужна прямая вертикальная стена.");
             }
 
             XYZ exterior = host.ToProject?.OfVector(wall.Orientation) ?? wall.Orientation;
             exterior = exterior.Normalize();
             if (Math.Abs(exterior.Z) > Tolerance)
             {
-                throw new ClashOpeningException("Для задания нужна вертикальная стена.");
+                throw new ClashOpeningException("Нужна вертикальная стена.");
             }
             normal = new XYZ(exterior.X, exterior.Y, 0).Normalize();
             width = XYZ.BasisZ.CrossProduct(normal);
@@ -179,7 +179,7 @@ internal static class ClashOpeningGeometry
         double second = ReadFaceDepth(hostObject, secondSide, host.ToProject, frame.BasisZ);
         if (Math.Abs(first - second) <= Tolerance)
         {
-            throw new ClashOpeningException("Не удалось определить толщину конструкции.");
+            throw new ClashOpeningException("Не определена толщина конструкции.");
         }
         return (Math.Min(first, second), Math.Max(first, second));
     }
@@ -203,7 +203,7 @@ internal static class ClashOpeningGeometry
     {
         if (solids.Count == 0 || hasMeshes || solids.Any(solid => !(Math.Abs(solid.Volume) > 0)))
         {
-            throw new ClashOpeningException("Для расчёта задания нужны замкнутые объёмные тела обоих элементов.");
+            throw new ClashOpeningException("Нет объёмной геометрии элементов.");
         }
     }
 
@@ -211,7 +211,7 @@ internal static class ClashOpeningGeometry
     {
         if (context.HostSolids.Count == 0)
         {
-            throw new ClashOpeningException("Для расчёта задания нужны замкнутые объёмные тела обоих элементов.");
+            throw new ClashOpeningException("Нет объёмной геометрии элементов.");
         }
 
         ExtractedElementGeometry? extractedSource = null;
@@ -251,7 +251,7 @@ internal static class ClashOpeningGeometry
             }
             if (!hasIntersection)
             {
-                throw new ClashOpeningException("В текущей модели не найдено объёмное пересечение инженерного элемента и конструкции.");
+                throw new ClashOpeningException("Нет объёмного пересечения элементов.");
             }
 
             using Transform toOpening = context.Frame.Inverse;
@@ -264,7 +264,7 @@ internal static class ClashOpeningGeometry
 
             return bounds is { } result && result.MaxX - result.MinX > Tolerance && result.MaxY - result.MinY > Tolerance
                 ? result
-                : throw new ClashOpeningException("Не удалось измерить объёмный габарит инженерного элемента.");
+                : throw new ClashOpeningException("Не удалось измерить элемент.");
         }
         finally
         {
@@ -430,7 +430,7 @@ internal static class ClashOpeningGeometry
                 depth = distance;
             }
         }
-        return depth ?? throw new ClashOpeningException("Для задания нужны две плоские параллельные грани стены или горизонтального перекрытия.");
+        return depth ?? throw new ClashOpeningException("Нужны параллельные грани стены или плиты.");
     }
 
     private static void RequireSolids(ExtractedElementGeometry geometry) =>

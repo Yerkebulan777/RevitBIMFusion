@@ -46,7 +46,7 @@ internal static class ClashOpeningFamilies
 
         bool fileLoaded = document.LoadFamily(path, new FamilyLoadOptions(), out Family? loaded);
         Family family = loaded ?? FamilyHelper.FindFamily(document, familyName)
-            ?? throw new ClashOpeningException($"Revit не загрузил семейство «{familyName}» из папки плагина.");
+            ?? throw new ClashOpeningException($"Не удалось загрузить «{familyName}».");
         using var entity = new Entity(schema);
         entity.Set(StampField, stamp);
         family.SetEntity(entity);

@@ -171,7 +171,7 @@ internal sealed record ClashIssue(
         }
     }
 
-    public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Missing;
+    public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Pending;
 
     public int ListOrder { get; set; }
 

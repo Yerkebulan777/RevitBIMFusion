@@ -166,7 +166,7 @@ internal sealed class ClashFocusHandler(
                 }
                 if (request is ClashFocusRequest or ClashOpeningExecuteRequest)
                 {
-                    pendingUpdate = new ClashHandlerUpdate("Откройте модель, для которой загружен этот отчёт.", null, false);
+                    pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false);
                 }
             }
             else
@@ -204,10 +204,10 @@ internal sealed class ClashFocusHandler(
         {
             _logger.LogError(ex, "ClashWorks failed to execute {RequestType}", request.GetType().Name);
             string message = restoring
-                ? "Коллизия отмечена решённой. Не удалось завершить восстановление вида. Подробности см. в журнале надстройки."
+                ? "Отмечено решённым. Не удалось вернуть вид. См. журнал."
                 : request is ClashOpeningExecuteRequest
-                    ? "Не удалось создать задание или отверстие. Подробности см. в журнале надстройки."
-                    : "Не удалось показать коллизию. Подробности см. в журнале надстройки.";
+                    ? "Ошибка создания задания/отверстия. См. журнал."
+                    : "Не удалось показать коллизию. См. журнал.";
             pendingUpdate = new ClashHandlerUpdate(message, null, false);
         }
         finally
@@ -239,7 +239,7 @@ internal sealed class ClashFocusHandler(
             .Select(group => (Item: group[0], Group: group, Check: LinkHelper.EnsureLinkLoaded(document, group[0].RevitPath, group[0].SourceModel, _logger, "report import")))
             .ToArray();
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
-        string summary = loaded > 0 ? $"{request.Summary}\nСвязи отчёта загружены: {loaded}" : request.Summary;
+        string summary = loaded > 0 ? $"{request.Summary}\nСвязей загружено: {loaded}" : request.Summary;
         var notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).ToArray();
         if (notInProject.Length > 0 && request.LinkFiles is null)
         {
@@ -254,7 +254,7 @@ internal sealed class ClashFocusHandler(
             {
                 DisposeLoadedLinks(links);
             }
-            return (new ClashHandlerUpdate($"{summary}\nПоиск файлов связей в папках отчёта и проекта: {notInProject.Length}…", null, false), []);
+            return (new ClashHandlerUpdate($"{summary}\nПоиск связей: {notInProject.Length}…", null, false), []);
         }
 
         int loadedInPass2 = 0;
@@ -324,8 +324,8 @@ internal sealed class ClashFocusHandler(
         }
 
         string status = summary
-            + (loadedInPass2 > 0 ? $"\nСвязи загружены из диспетчера: {loadedInPass2}" : "")
-            + (added > 0 ? $"\nСвязи подключены автоматически: {added}" : "");
+            + (loadedInPass2 > 0 ? $"\nЗагружено связей: {loadedInPass2}" : "")
+            + (added > 0 ? $"\nПодключено связей: {added}" : "");
         if (names.Length > 0)
         {
             status += $"\nНе найдены связи: {string.Join(", ", names)}";
@@ -355,7 +355,7 @@ internal sealed class ClashFocusHandler(
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
             _logger.LogWarning("Clash {Clash}: document {Model} is read-only or a family", issue.Name, document.Title);
-            return new ClashHandlerUpdate("Для перехода к коллизии нужен редактируемый проект Revit.", null, false);
+            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false);
         }
 
         var (modelName, modelPath, centralPath) = GetProjectKey(document);
@@ -376,7 +376,7 @@ internal sealed class ClashFocusHandler(
             if (focusRequest.LinkFiles is not { } found)
             {
                 searchLinks(focusRequest, [missing], GetAnchorPaths(focusRequest.ReportPath, modelPath, centralPath, collected.LoadedLinks ?? []));
-                return new ClashHandlerUpdate($"Поиск файла связи {LinkFileName(missing)}…", null, false);
+                return new ClashHandlerUpdate($"Поиск связи {LinkFileName(missing)}…", null, false);
             }
             // The search and TryAddLink log why a link was not added; the local element is still zoomed to below.
             string[] candidates = found.TryGetValue(missing, out string[]? files) ? files : [];
@@ -420,7 +420,7 @@ internal sealed class ClashFocusHandler(
             _logger.LogWarning("Clash {Clash} in {Model}: links not loaded: {Links}; loaded links: {LoadedPaths}",
                 issue.Name, modelName, string.Join(", ", collected.MissingLinks.Select(Source)),
                 string.Join(", ", (collected.LoadedLinks ?? []).Select(link => link.ModelPath)));
-            return new ClashHandlerUpdate($"Не найдена связь: {missingLinkNames}. Коллизия {issue.Name} не показана.", null, true)
+            return new ClashHandlerUpdate($"Связь не найдена: {missingLinkNames}.", null, true)
             {
                 MissingLinks = collected.MissingLinks.ToArray(),
             };
@@ -438,7 +438,7 @@ internal sealed class ClashFocusHandler(
                 issue.Name, modelName, issue.TouchesProject(modelName, modelPath, centralPath));
             if (issue.TouchesProject(modelName, modelPath, centralPath))
             {
-                return new ClashHandlerUpdate("В активном проекте не найдены элементы коллизии с геометрией.", null, true);
+                return new ClashHandlerUpdate("Элементы коллизии не найдены в модели.", null, true);
             }
             string[] sources = new[] { issue.FirstElement, issue.SecondElement }
                 .OfType<ClashElement>()
@@ -447,8 +447,8 @@ internal sealed class ClashFocusHandler(
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             string message = sources.Length == 0
-                ? "В активном проекте не найдены элементы коллизии с геометрией."
-                : $"Коллизия {issue.Name} относится к другой модели: {string.Join(", ", sources)}. Откройте её или загрузите как связь.";
+                ? "Элементы коллизии не найдены в модели."
+                : $"Элементы в другой модели: {string.Join(", ", sources)}.";
             return new ClashHandlerUpdate(message, null, true);
         }
 
@@ -539,7 +539,7 @@ internal sealed class ClashFocusHandler(
                 _overlayServer.Clear();
                 ClearFocusedOverlay();
                 latestPreview = null;
-                return (false, "Не удалось открыть вид коллизии. Подробности см. в журнале надстройки.");
+                return (false, "Не удалось открыть 3D-вид. См. журнал.");
             }
             ElementId[] ids = collected.LocalElements.Select(element => element.Id).ToArray();
             uiDocument.Selection.SetElementIds(ids);
@@ -553,41 +553,41 @@ internal sealed class ClashFocusHandler(
             LogUndrawnElements(document, preview.View, issue.Name, collected.LocalElements);
 
             string summary = linkedElements.Count > 0
-                ? $"{issue.Name} · локальных: {ids.Length}, из связи: {linkedElements.Count}"
-                : $"{issue.Name} · выбрано элементов: {ids.Length}";
+                ? $"{issue.Name} · в модели: {ids.Length}, в связи: {linkedElements.Count}"
+                : $"{issue.Name} · выбрано: {ids.Length}";
             if (linkedElements.Count > 0 && preview.Overlay is null)
             {
-                summary += " · не удалось подсветить элемент связи (нет геометрии)";
+                summary += " · нет геометрии в связи";
             }
             if (visibility.ClosedWorksets.Length > 0)
             {
-                summary += $" · откройте рабочий набор: {string.Join(", ", visibility.ClosedWorksets)}";
+                summary += $" · закрыт рабочий набор: {string.Join(", ", visibility.ClosedWorksets)}";
             }
             if (visibility.BlockedByView)
             {
-                summary += " · связь или категория скрыты на виде (проверьте шаблон вида)";
+                summary += " · элемент скрыт на виде";
             }
             if (collected.MissingInLoadedLinkCount > 0)
             {
-                summary += " · элемент не найден в загруженной связи (возможно, удалён)";
+                summary += " · элемент не найден в связи";
             }
             if (!zoomed)
             {
-                summary += " · вид не удалось вписать, повторите";
+                summary += " · не удалось приблизить вид";
             }
             if (autoLoaded > 0)
             {
-                summary += $" · связь загружена автоматически: {autoLoaded}";
+                summary += $" · загружена связь: {autoLoaded}";
             }
             if (addedLinkPath is not null)
             {
-                summary += $" · связь подключена автоматически: {Path.GetFileName(addedLinkPath)}";
+                summary += $" · подключена связь: {Path.GetFileName(addedLinkPath)}";
             }
             _logger.LogInformation("Clash {Clash} shown in {Model}: mode={Mode}, local={Local}, linked={Linked}, overlayTriangles={Triangles}, zoomed={Zoomed}, skipped={Skipped}",
                 issue.Name, modelName, preview.Mode, ids.Length, linkedElements.Count, preview.Overlay?.Triangles.Count ?? 0, zoomed, collected.Skipped.Count);
             if (collected.Skipped.Count > collected.MissingInLoadedLinkCount + collected.MissingLinkItemCount)
             {
-                summary += " · часть коллизии недоступна в активной модели";
+                summary += " · не все элементы в модели";
             }
             return (zoomed, summary);
         }
@@ -634,7 +634,7 @@ internal sealed class ClashFocusHandler(
         Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
-            return new ClashHandlerUpdate("Для создания задания или отверстия нужен редактируемый проект Revit.", null, false);
+            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false);
         }
 
         using var collected = new CollectedClashElements();
@@ -720,7 +720,7 @@ internal sealed class ClashFocusHandler(
         if (collected.MissingLinks.Count > 0)
         {
             string missingNames = string.Join(", ", collected.MissingLinks.Select(LinkFileName));
-            error = $"Не найдена связь: {missingNames}.";
+            error = $"Связь не найдена: {missingNames}.";
             return null;
         }
 
@@ -752,7 +752,7 @@ internal sealed class ClashFocusHandler(
 
         if (elements.Count != 2)
         {
-            error = "Для задания или отверстия нужны два однозначно найденных элемента.";
+            error = "Не удалось однозначно найти оба элемента.";
             return null;
         }
 

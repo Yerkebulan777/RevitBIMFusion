@@ -3,6 +3,7 @@ using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -21,10 +22,14 @@ namespace ClashWorksModule.Ui;
 public sealed partial class ClashReviewWindow : Window
 {
     private const string ListLevelPath = $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.Level)}";
+    private const string LevelIsUnassignedPath = $"{ListLevelPath}.{nameof(ClashListLevel.IsUnassigned)}";
+    private const string LevelElevationPath = $"{ListLevelPath}.{nameof(ClashListLevel.Elevation)}";
+    private const string LevelLabelPath = $"{ListLevelPath}.{nameof(ClashListLevel.Label)}";
+    private const string ListGroupLevelPath = $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupLevel)}";
     private static readonly string[] _groupSortPaths =
     [
-        $"{ListLevelPath}.{nameof(ClashListLevel.Elevation)}",
-        $"{ListLevelPath}.{nameof(ClashListLevel.Label)}",
+        $"{ListGroupLevelPath}.{nameof(ClashListLevel.Elevation)}",
+        $"{ListGroupLevelPath}.{nameof(ClashListLevel.Label)}",
         $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupSortName)}",
     ];
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewWindow>();
@@ -34,6 +39,7 @@ public sealed partial class ClashReviewWindow : Window
 
     private readonly ClashReviewHost _host;
     private readonly ClashReviewViewModel _viewModel;
+    private readonly List<(string Property, ListSortDirection Direction)> _columnSorts = [];
 
     // Reads the queue again while the progress bar is shown: a handler may end without reporting to the window.
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -125,8 +131,26 @@ public sealed partial class ClashReviewWindow : Window
     }
 
     // The grid's source is the report's issues; its filter keeps the rows that the status checkboxes allow.
-    private void ShowProjectIssues() =>
-        Issues.ItemsSource = new ListCollectionView(_viewModel.ProjectIssues) { Filter = item => item is ClashIssue issue && _viewModel.IsListed(issue) };
+    private void ShowProjectIssues()
+    {
+        _columnSorts.Clear();
+        foreach (DataGridColumn column in Issues.Columns)
+        {
+            column.SortDirection = null;
+        }
+
+        var view = new ListCollectionView(_viewModel.ProjectIssues);
+        using (view.DeferRefresh())
+        {
+            view.Culture = CultureInfo.CurrentCulture;
+            view.Filter = item => item is ClashIssue issue && _viewModel.IsListed(issue);
+            if (_viewModel.HasListPlacement)
+            {
+                GroupIssues(view);
+            }
+        }
+        Issues.ItemsSource = view;
+    }
 
     private void RefreshIssueView()
     {
@@ -182,22 +206,55 @@ public sealed partial class ClashReviewWindow : Window
         }
     }
 
-    private static void GroupIssues(ListCollectionView view)
+    private void GroupIssues(ListCollectionView view)
     {
         using (view.DeferRefresh())
         {
             // Preorder rows so WPF can append groups while refreshing the view.
             view.IsDataInGroupOrder = true;
-            for (int index = 0; index < _groupSortPaths.Length; index++)
-            {
-                view.SortDescriptions.Insert(index, new SortDescription(_groupSortPaths[index], ListSortDirection.Ascending));
-            }
-            view.SortDescriptions.Add(new SortDescription(nameof(ClashIssue.ListOrder), ListSortDirection.Ascending));
-            view.GroupDescriptions.Add(new PropertyGroupDescription(ListLevelPath));
+            ApplySortDescriptions(view, grouped: true);
             view.GroupDescriptions.Add(new PropertyGroupDescription($"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupName)}")
             {
                 StringComparison = StringComparison.OrdinalIgnoreCase,
             });
+        }
+    }
+
+    private void ApplySortDescriptions(ListCollectionView view, bool grouped)
+    {
+        view.SortDescriptions.Clear();
+        if (grouped)
+        {
+            foreach (string sortPath in _groupSortPaths)
+            {
+                view.SortDescriptions.Add(new SortDescription(sortPath, ListSortDirection.Ascending));
+            }
+        }
+
+        bool hasLevelSort = false;
+        foreach ((string property, ListSortDirection direction) in _columnSorts)
+        {
+            if (property == LevelElevationPath)
+            {
+                hasLevelSort = true;
+                view.SortDescriptions.Add(new SortDescription(LevelIsUnassignedPath, ListSortDirection.Ascending));
+                view.SortDescriptions.Add(new SortDescription(LevelElevationPath, direction));
+                view.SortDescriptions.Add(new SortDescription(LevelLabelPath, direction));
+            }
+            else
+            {
+                view.SortDescriptions.Add(new SortDescription(property, direction));
+            }
+        }
+
+        if (grouped)
+        {
+            if (!hasLevelSort)
+            {
+                view.SortDescriptions.Add(new SortDescription(LevelElevationPath, ListSortDirection.Ascending));
+                view.SortDescriptions.Add(new SortDescription(LevelLabelPath, ListSortDirection.Ascending));
+            }
+            view.SortDescriptions.Add(new SortDescription(nameof(ClashIssue.ListOrder), ListSortDirection.Ascending));
         }
     }
 
@@ -210,37 +267,48 @@ public sealed partial class ClashReviewWindow : Window
 
         args.Handled = true;
         string property = args.Column.SortMemberPath;
-        var direction = args.Column.SortDirection == ListSortDirection.Ascending
-            ? ListSortDirection.Descending : ListSortDirection.Ascending;
-        bool addToSort = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         bool grouped = view.GroupDescriptions.Count > 0;
-        int firstColumnSort = grouped ? _groupSortPaths.Length : 0;
-        using (view.DeferRefresh())
+        ListSortDirection direction;
+        if (args.Column.SortDirection is { } current)
         {
-            var sorts = view.SortDescriptions;
-            int endColumnSort = grouped ? sorts.Count - 1 : sorts.Count;
-            if (!addToSort)
+            direction = current == ListSortDirection.Ascending
+                ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        }
+        else if (grouped && property == LevelElevationPath && _columnSorts.Count == 0)
+        {
+            direction = ListSortDirection.Descending;
+        }
+        else
+        {
+            direction = ListSortDirection.Ascending;
+        }
+
+        bool addToSort = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        if (!addToSort)
+        {
+            _columnSorts.Clear();
+            foreach (DataGridColumn column in Issues.Columns)
             {
-                while (endColumnSort > firstColumnSort)
+                if (!ReferenceEquals(column, args.Column))
                 {
-                    sorts.RemoveAt(--endColumnSort);
+                    column.SortDirection = null;
                 }
             }
+        }
 
-            int index = firstColumnSort;
-            while (index < endColumnSort && sorts[index].PropertyName != property)
-            {
-                index++;
-            }
-            var columnSort = new SortDescription(property, direction);
-            if (index == endColumnSort)
-            {
-                sorts.Insert(index, columnSort);
-            }
-            else
-            {
-                sorts[index] = columnSort;
-            }
+        int existingIndex = _columnSorts.FindIndex(item => item.Property == property);
+        if (existingIndex >= 0)
+        {
+            _columnSorts[existingIndex] = (property, direction);
+        }
+        else
+        {
+            _columnSorts.Add((property, direction));
+        }
+
+        using (view.DeferRefresh())
+        {
+            ApplySortDescriptions(view, grouped);
         }
         args.Column.SortDirection = direction;
     }

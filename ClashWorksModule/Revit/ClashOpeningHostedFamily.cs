@@ -75,7 +75,7 @@ internal static class ClashOpeningHostedFamily
             instance = (host is Wall
                 ? document.Create.NewFamilyInstance(frame.OfPoint(anchor), symbol, host, level, StructuralType.NonStructural)
                 : document.Create.NewFamilyInstance(frame.OfPoint(anchor), symbol, host, StructuralType.NonStructural))
-                ?? throw new ClashOpeningException($"Revit не смог разместить семейство «{family.FamilyName}».");
+                ?? throw new ClashOpeningException($"Не удалось разместить «{family.FamilyName}».");
         }
         return Fit(document, instance, level, family, frame, box, anchor);
     }
@@ -106,7 +106,7 @@ internal static class ClashOpeningHostedFamily
 
         if (instance.Location is not LocationPoint location)
         {
-            throw new ClashOpeningException($"У семейства «{family.FamilyName}» нет точки вставки.");
+            throw new ClashOpeningException($"Нет точки вставки у «{family.FamilyName}».");
         }
         // Only shift in the opening plane: the host decides how deep the instance sits.
         using Transform toOpening = frame.Inverse;
@@ -232,7 +232,7 @@ internal static class ClashOpeningHostedFamily
     internal static void SetLength(FamilyInstance instance, string[] names, double value)
     {
         Parameter parameter = FindEditableLength(instance, names)
-            ?? throw new ClashOpeningException($"В семействе «{instance.Symbol.FamilyName}» нет редактируемого параметра экземпляра: {string.Join(", ", names)}.")
+            ?? throw new ClashOpeningException($"В «{instance.Symbol.FamilyName}» нет параметра: {string.Join(", ", names)}.")
             {
                 Details = DescribeLengths(instance, names)
             };

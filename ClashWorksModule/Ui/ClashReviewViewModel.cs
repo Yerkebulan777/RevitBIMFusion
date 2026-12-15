@@ -20,12 +20,12 @@ namespace ClashWorksModule.Ui;
 internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 {
     private const string AutoSymbolLabel = "Авто";
-    private const string DefaultOpeningToolTip = "Для пересечения инженерного элемента со стеной или перекрытием";
+    private const string DefaultOpeningToolTip = "Для пересечения со стеной или плитой";
     // The tooltip while the opening button only marks the report entry: a press resolves the clash.
-    private const string ResolvedInPlaceToolTip = "Задание или отверстие уже на месте: нажатие отметит коллизию решённой в отчёте.";
-    private const string ImportFailedStatus = "Не удалось загрузить отчёт. Подробности см. в журнале надстройки.";
-    private const string SettingsRangeMessage = "Зазоры, шаг отметки и порог объединения: 0..10000 мм, шаг размера: 1..10000 мм.";
-    private const string IdleStatus = "Откройте проект Revit и загрузите табличный отчёт HTML.";
+    private const string ResolvedInPlaceToolTip = "Уже на месте — нажатие пометит коллизию решённой";
+    private const string ImportFailedStatus = "Не удалось загрузить отчёт. См. журнал.";
+    private const string SettingsRangeMessage = "Зазоры, отметка, объединение: 0..10000 мм; размер: 1..10000 мм.";
+    private const string IdleStatus = "Откройте модель и загрузите HTML-отчёт.";
 
     private readonly IClashReviewHost _host;
     private readonly ILogger _logger;
@@ -272,8 +272,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             // Parsing runs off the UI thread, so Revit answers and the progress bar moves while the report is read.
             string fileName = Path.GetFileName(reportPath);
             string caption = reportPaths.Count > 1
-                ? $"Чтение отчёта {fileName} ({index + 1}/{reportPaths.Count})…"
-                : $"Чтение отчёта {fileName}…";
+                ? $"Чтение {fileName} ({index + 1}/{reportPaths.Count})…"
+                : $"Чтение {fileName}…";
             _host.Post(() =>
             {
                 _readingReport = caption;
@@ -324,12 +324,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         if (!_host.HasActiveDocument)
         {
-            SetStatus("Сначала откройте проект Revit, к которому относится отчёт.");
+            SetStatus("Сначала откройте модель Revit.");
             return;
         }
         if (_readingReport is not null)
         {
-            SetStatus("Дождитесь завершения чтения отчёта.");
+            SetStatus("Дождитесь загрузки отчёта.");
             return;
         }
 
@@ -385,13 +385,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (results.All(result => result.Tests is { Count: 0 }))
         {
-            SetStatus("Коллизии не найдены. Выберите табличный отчёт HTML с идентификаторами элементов Revit.");
+            SetStatus("Коллизии не найдены. Нужен табличный HTML-отчёт с ID элементов.");
             return false;
         }
         // The UI stays free while the reports are being read, so the model may have been closed since.
         if (!_host.IsImportDocumentValid)
         {
-            SetStatus("Модель закрыта во время чтения отчёта. Откройте её и загрузите отчёт снова.");
+            SetStatus("Модель закрыта. Откройте её и загрузите отчёт снова.");
             return false;
         }
         // Another command may have taken the shared logger while the reports were being read.
@@ -448,34 +448,30 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         summary = reports.Count == 1
             ? fileSummary
-            : $"Загружено отчётов: {reports.Count} · проверок: {reports.Sum(report => report.Tests.Count)}"
-                + $" · коллизий этой модели: {reports.Sum(report => report.ProjectIssues.Length)} из {reports.Sum(report => report.ReportIssues.Length)}";
-        summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
-        if (reports.Count > 1)
-        {
-            summary += "\nФайлы с коллизиями открытой модели перечислены в списке над заголовком.";
-        }
+            : $"Отчётов: {reports.Count} · проверок: {reports.Sum(report => report.Tests.Count)}"
+                + $" · коллизий: {reports.Sum(report => report.ProjectIssues.Length)} из {reports.Sum(report => report.ReportIssues.Length)}";
+        summary += "\nДвойной клик или Enter — показать в 3D (повторно — элемент/зона).";
         if (unreadable.Count > 0)
         {
-            summary += $"\nНе удалось прочитать: {string.Join(", ", unreadable)}.";
+            summary += $"\nНе прочитаны: {string.Join(", ", unreadable)}.";
         }
         if (dropped.Count > 0)
         {
-            summary += $"\nПропущены без коллизий модели {projectKey.ModelName}: {string.Join(", ", dropped)}.";
+            summary += $"\nБез коллизий модели: {string.Join(", ", dropped)}.";
         }
         return true;
     }
 
     private static string NoClashesSummary(string modelName, IReadOnlyList<string> dropped, IReadOnlyList<string> unreadable)
     {
-        string summary = $"Ни в одном отчёте нет коллизий модели {modelName}. Откройте модель из отчёта и загрузите отчёты снова.";
+        string summary = $"Нет коллизий модели {modelName}. Откройте нужную модель и загрузите отчёт снова.";
         if (unreadable.Count > 0)
         {
-            summary += $"\nНе удалось прочитать: {string.Join(", ", unreadable)}.";
+            summary += $"\nНе прочитаны: {string.Join(", ", unreadable)}.";
         }
         if (dropped.Count > 0)
         {
-            summary += $"\nБез коллизий этой модели: {string.Join(", ", dropped)}.";
+            summary += $"\nПропущены: {string.Join(", ", dropped)}.";
         }
         return summary;
     }
@@ -505,7 +501,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         RaiseChanged(nameof(SelectedReportIndex));
 
         string summary = $"{reportName} · проверок: {report.Tests.Count}"
-            + $" · коллизий этой модели: {report.ProjectIssues.Length} из {report.ReportIssues.Length}";
+            + $" · коллизий: {report.ProjectIssues.Length} из {report.ReportIssues.Length}";
         if (_projectKey is not { } projectKey)
         {
             return summary;
@@ -513,7 +509,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         if (!_hasListPlacement && !_host.TryRaiseGrouping(report.Tests, projectKey))
         {
-            summary += "\nRevit занят. Чтобы сгруппировать коллизии, выберите этот файл ещё раз.";
+            summary += "\nRevit занят. Выберите файл снова для группировки.";
         }
 
         // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
@@ -595,6 +591,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             projectIssues[index].ListOrder = index;
         }
         _projectIssues = projectIssues;
+        if (_hasListPlacement)
+        {
+            ClashListPlacement.AssignGroupLevels(projectIssues, IsListed);
+        }
         ProjectIssuesChanged?.Invoke();
         UpdateIssueCount();
         UpdateActions();
@@ -602,6 +602,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void RefreshIssues()
     {
+        if (_hasListPlacement && _projectIssues is not null)
+        {
+            ClashListPlacement.AssignGroupLevels(_projectIssues, IsListed);
+        }
         IssuesRefreshRequested?.Invoke();
         UpdateIssueCount();
         UpdateActions();
@@ -636,7 +640,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 listed++;
             }
         }
-        IssueCountText = $"Нерешённых коллизий: {open} из {total} · в списке: {listed}";
+        IssueCountText = $"Нерешённых: {open} из {total} · в списке: {listed}";
     }
 
     // Hides clashes whose elements all belong to other models: the 3D focus cannot reach them.
@@ -736,7 +740,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         if (selected.Length > 1)
         {
-            OpeningSummaryText = $"Выбрано коллизий: {selected.Length} · общее отверстие или задание для одной конструкции";
+            OpeningSummaryText = $"Выбрано: {selected.Length} · общее задание/отверстие для одной конструкции";
             OpeningSummaryVisible = true;
             OpeningButtonText = _openingSettings.LocalHostMode == ClashOpeningMode.Task
                 ? $"Общее задание ({selected.Length})"
@@ -874,7 +878,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             && _linkSearch is null
             && (!_host.IsRequestQueued || _host.CanSupersedePending))
         {
-            RaiseView(new ClashPanePreview(preview.Issue, _openingSettings), "Не удалось обновить предпросмотр отверстия.", allowSupersedePreview: true);
+            RaiseView(new ClashPanePreview(preview.Issue, _openingSettings), "Не удалось обновить предпросмотр.", allowSupersedePreview: true);
         }
         else
         {
@@ -896,7 +900,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        RaiseView(new ClashPaneFocus(issue, _reportPath, _openingSettings), "Revit занят. Повторите переход к коллизии.");
+        RaiseView(new ClashPaneFocus(issue, _reportPath, _openingSettings), "Revit занят. Повторите попытку.");
     }
 
     private void ExecuteOpening()
@@ -919,7 +923,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         bool resolveOnly = selected.Length == 1
             && _openingPreview is { ResolveOnly: true } preview && ReferenceEquals(preview.Issue, selected[0]);
         RaiseView(new ClashPaneExecute(selected, _openingSettings) { ResolveOnly = resolveOnly },
-            "Revit занят. Повторите создание задания или отверстия.", allowSupersedePreview: true);
+            "Revit занят. Повторите попытку.", allowSupersedePreview: true);
     }
 
     private void ResolveIssue()
@@ -954,7 +958,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
         _logger.LogInformation("Clash {Clash} marked resolved in {Path}", names, reportPath);
-        string resolvedText = $"{names}: отмечено решённым в отчёте {Path.GetFileName(reportPath)}.";
+        string resolvedText = $"{names}: отмечено решённым.";
         SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
         _openingPreview = null;
         RestoreViewIfPending();
@@ -984,12 +988,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         catch (InvalidDataException ex)
         {
             _logger.LogWarning(ex, "Clash report {Path} changed since import", reportPath);
-            SetStatus("Отчёт изменился после загрузки. Загрузите его снова.");
+            SetStatus("Отчёт изменился. Загрузите его снова.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             _logger.LogError(ex, "Could not save resolution for clash {Clash} to {Path}", issue.Name, reportPath);
-            SetStatus("Не удалось записать статус в отчёт. Проверьте, что файл доступен для записи и не сохраняется другим пользователем, и повторите.");
+            SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.");
         }
 
         return false;
@@ -1005,7 +1009,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         if (_host.HasPendingRestore)
         {
-            RaiseView(new ClashPaneRestore(), "Коллизия отмечена решённой. Переключите вид, чтобы повторить восстановление.");
+            RaiseView(new ClashPaneRestore(), "Отмечено решённым. Переключите вид для возврата.");
         }
     }
 
@@ -1078,21 +1082,21 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             _logger.LogInformation("Link search discarded: report changed");
             return;
         }
-        string retry = request is ClashPaneFocus ? "повторите переход к коллизии" : "загрузите отчёт снова";
+        string retry = request is ClashPaneFocus ? "повторите переход" : "загрузите отчёт снова";
         if (!_host.IsReportDocumentActive)
         {
             _logger.LogInformation("Link search discarded: active document changed");
-            SetStatus($"Откройте модель, для которой загружен этот отчёт, и {retry}.");
+            SetStatus($"Откройте модель отчёта и {retry}.");
             return;
         }
         if (files is null)
         {
-            SetStatus("Не удалось выполнить поиск файла связи. Подробности см. в журнале надстройки.");
+            SetStatus("Ошибка поиска связей. См. журнал.");
             return;
         }
         if (!ReportBusy())
         {
-            RaiseView(request with { LinkFiles = files }, $"Revit занят, {retry}.");
+            RaiseView(request with { LinkFiles = files }, $"Revit занят — {retry}.");
         }
     }
 
@@ -1104,7 +1108,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return false;
         }
 
-        SetStatus("Дождитесь завершения текущей операции ClashWorks.");
+        SetStatus("Дождитесь завершения текущей операции.");
         return true;
     }
 
@@ -1126,14 +1130,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (_linkSearch is not null)
         {
-            return "Поиск файлов связей…";
+            return "Поиск связей…";
         }
         if (_host.QueuedRequest is ClashPaneLoadLinks links)
         {
             // The first pass loads what Manage Links lists, the second adds what the disk search found.
-            return links.LinkFiles is null ? $"Загрузка связей отчёта: {links.Links.Length}…" : "Подключение найденных связей…";
+            return links.LinkFiles is null ? $"Загрузка связей: {links.Links.Length}…" : "Подключение связей…";
         }
-        return _host.IsGroupingPending ? "Обработка проверок: группировка коллизий по уровням и системам…" : null;
+        return _host.IsGroupingPending ? "Группировка коллизий…" : null;
     }
 
     private void SetStatus(string message) => Set(ref _statusText, message, nameof(StatusText));

@@ -13,7 +13,7 @@ public sealed class ClashOpeningWorkflowTests
         Assert.Equal(ClashOpeningMode.Opening, defaults.ResolveMode(hostIsLocal: true));
         Assert.Equal(ClashOpeningMode.Task, defaults.ResolveMode(hostIsLocal: false));
         Assert.Equal(50, defaults.GetClearanceMm(ClashOpeningServiceKind.Pipe));
-        Assert.Equal(75, defaults.GetClearanceMm(ClashOpeningServiceKind.Duct));
+        Assert.Equal(50, defaults.GetClearanceMm(ClashOpeningServiceKind.Duct));
         Assert.Equal(50, defaults.GetClearanceMm(ClashOpeningServiceKind.Tray));
 
         ClashOpeningSettings taskOnly = defaults with { LocalHostMode = ClashOpeningMode.Task };

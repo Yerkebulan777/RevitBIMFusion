@@ -140,7 +140,7 @@ public sealed class ClashReviewViewModelTests
 
         vm.OpenReportCommand.Execute(null);
 
-        Assert.Equal("Сначала откройте проект Revit, к которому относится отчёт.", vm.StatusText);
+        Assert.Equal("Сначала откройте модель Revit.", vm.StatusText);
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class ClashReviewViewModelTests
             Assert.Equal(0, vm.SelectedReportIndex);
             Assert.Equal("First clash", Assert.Single(vm.ProjectIssues).Name);
             Assert.Equal("first", vm.ReportHeading);
-            Assert.StartsWith("Загружено отчётов: 2", vm.StatusText);
+            Assert.StartsWith("Отчётов: 2", vm.StatusText);
         }
         finally
         {
@@ -328,7 +328,7 @@ public sealed class ClashReviewViewModelTests
             Assert.False(vm.ReportChoiceVisible);
             Assert.False(vm.ReportHeadingVisible);
             Assert.Empty(vm.ProjectIssues);
-            Assert.StartsWith("Ни в одном отчёте нет коллизий", vm.StatusText);
+            Assert.StartsWith("Нет коллизий модели", vm.StatusText);
             Assert.Equal(0, host.BindReportCalls);
         }
         finally
@@ -348,7 +348,7 @@ public sealed class ClashReviewViewModelTests
             var (vm, _) = await ImportReportsAsync(good, missing);
 
             Assert.Equal(new[] { "good.html" }, vm.ReportFileChoices);
-            Assert.Contains("Не удалось прочитать", vm.StatusText);
+            Assert.Contains("Не прочитаны", vm.StatusText);
             Assert.Contains("missing.html", vm.StatusText);
         }
         finally
@@ -424,7 +424,7 @@ public sealed class ClashReviewViewModelTests
         vm.UpdateProgress();
 
         Assert.True(vm.ProgressActive);
-        Assert.Equal("Загрузка связей отчёта: 0…", vm.ProgressText);
+        Assert.Equal("Загрузка связей: 0…", vm.ProgressText);
     }
 
     [Fact]
@@ -436,5 +436,82 @@ public sealed class ClashReviewViewModelTests
 
         Assert.False(vm.ProgressActive);
         Assert.Equal("", vm.ProgressText);
+    }
+
+    [Fact]
+    public async Task ListPlacementAndFilterChangesRecomputeGroupLevelsForListedIssues()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string report = Path.Combine(directory, "report.html");
+            File.WriteAllText(report,
+                """
+                <table class="mainTable">
+                    <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+                    <tr><td>Resolved lower</td><td>Resolved</td><td>Element ID: 10</td></tr>
+                    <tr><td>Active upper</td><td>Active</td><td>Element ID: 11</td></tr>
+                </table>
+                """);
+            var (vm, host) = await ImportReportsAsync(report);
+            var floor1 = new ClashListLevel("Этаж 1", 0);
+            var floor3 = new ClashListLevel("Этаж 3", 20);
+            vm.ProjectIssues[0].ListPlacement = new ClashListPlacement(floor1, "Система: В1");
+            vm.ProjectIssues[1].ListPlacement = new ClashListPlacement(floor3, "Система: В1");
+
+            host.RaiseListPlacementCompleted(host.GroupedTests[0]);
+
+            Assert.Equal(floor3, vm.ProjectIssues[1].ListPlacement.GroupLevel);
+
+            vm.ShowResolved = true;
+
+            Assert.Equal(floor1, vm.ProjectIssues[0].ListPlacement.GroupLevel);
+            Assert.Equal(floor1, vm.ProjectIssues[1].ListPlacement.GroupLevel);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task SwitchingBackToAlreadyGroupedReportRecomputesGroupLevels()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string first = Path.Combine(directory, "first.html");
+            File.WriteAllText(first,
+                """
+                <table class="mainTable">
+                    <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+                    <tr><td>Resolved lower</td><td>Resolved</td><td>Element ID: 10</td></tr>
+                    <tr><td>Active upper</td><td>Active</td><td>Element ID: 11</td></tr>
+                </table>
+                """);
+            string second = WriteReport(directory, "second.html", ("Second clash", ""));
+            var (vm, host) = await ImportReportsAsync(first, second);
+            var floor1 = new ClashListLevel("Этаж 1", 0);
+            var floor3 = new ClashListLevel("Этаж 3", 20);
+            ClashIssue[] firstIssues = vm.ProjectIssues;
+            firstIssues[0].ListPlacement = new ClashListPlacement(floor1, "Система: В1");
+            firstIssues[1].ListPlacement = new ClashListPlacement(floor3, "Система: В1");
+            host.RaiseListPlacementCompleted(host.GroupedTests[0]);
+            Assert.Equal(floor3, firstIssues[1].ListPlacement.GroupLevel);
+
+            vm.SelectedReportIndex = 1;
+            vm.ShowResolved = true;
+            ClashListLevel? observedGroupLevel = null;
+            vm.ProjectIssuesChanged += () => observedGroupLevel = vm.ProjectIssues[1].ListPlacement.GroupLevel;
+
+            vm.SelectedReportIndex = 0;
+
+            Assert.Equal(floor1, observedGroupLevel);
+            Assert.Equal(floor1, firstIssues[1].ListPlacement.GroupLevel);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
     }
 }
