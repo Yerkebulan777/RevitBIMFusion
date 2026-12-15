@@ -61,10 +61,10 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public bool CanResolve(ClashIssue issue) =>
         IsReportDocumentActive && _reportDocument is { } report && _focusHandler.CanResolve(report, issue);
 
-    public string? PickReportFile()
+    public IReadOnlyList<string>? PickReportFiles()
     {
-        var dialog = new OpenFileDialog { Filter = "Отчёт Navisworks (*.html;*.htm)|*.html;*.htm" };
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        var dialog = new OpenFileDialog { Filter = "Отчёт Navisworks (*.html;*.htm)|*.html;*.htm", Multiselect = true };
+        return dialog.ShowDialog() == true ? dialog.FileNames : null;
     }
 
     public void BeginImport()

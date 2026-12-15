@@ -27,18 +27,26 @@ internal sealed class FakeHost : IClashReviewHost
     public List<ClashOpeningSettings> Saved { get; } = [];
 
     public bool CanResolve(ClashIssue issue) => CanResolveResult;
-    public string? PickReportFile() => null;
+    public List<string>? PickFilesResult { get; set; }
+    public IReadOnlyList<string>? PickReportFiles() => PickFilesResult;
     public void BeginImport() { }
     public int BindReportCalls { get; private set; }
     public void BindReport() => BindReportCalls++;
     public (string ModelName, string ModelPath, string? CentralPath) ImportProjectKey() => ("Model", @"C:\Model.rvt", null);
     public void OpenLog(ClashDocumentRole role) { }
     public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview) => true;
-    public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey) => true;
-    public bool TryResolve(ClashIssue issue, Func<bool> save) => true;
+    public List<IReadOnlyList<ClashTest>> GroupedTests { get; } = [];
+    public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey)
+    {
+        GroupedTests.Add(tests);
+        return true;
+    }
+    public bool TryResolve(ClashIssue issue, Func<bool> save) => save();
     public void ForgetUnresolvedLinks() { }
     public void SaveSettings(ClashOpeningSettings settings) => Saved.Add(settings);
     public void Post(Action action) => action();
+
+    public void RaiseListPlacementCompleted(IReadOnlyList<ClashTest> tests) => ListPlacementCompleted?.Invoke(tests);
 }
 
 public sealed class ClashReviewViewModelTests
@@ -181,7 +189,7 @@ public sealed class ClashReviewViewModelTests
         var (vm, _) = Create();
         string missing = Path.Combine(Path.GetTempPath(), "clash-missing-" + Guid.NewGuid() + ".html");
 
-        await vm.ReadReportAsync(missing);
+        await vm.ReadReportsAsync([missing]);
 
         Assert.StartsWith("Не удалось загрузить отчёт", vm.StatusText);
         Assert.False(vm.ProgressActive);
@@ -199,19 +207,208 @@ public sealed class ClashReviewViewModelTests
             var (closed, closedHost) = Create();
             closedHost.IsImportDocumentValid = true;
             closed.Close();
-            await closed.ReadReportAsync(report);
+            await closed.ReadReportsAsync([report]);
 
             Assert.Equal(0, closedHost.BindReportCalls);
 
             var (open, openHost) = Create();
             openHost.IsImportDocumentValid = true;
-            await open.ReadReportAsync(report);
+            await open.ReadReportsAsync([report]);
 
             Assert.Equal(1, openHost.BindReportCalls);
         }
         finally
         {
             File.Delete(report);
+        }
+    }
+
+    // A minimal report whose rows name one element each: an empty path stays in the open model, a path names another one.
+    private static string WriteReport(string directory, string name, params (string Row, string Path)[] rows)
+    {
+        string markup = string.Join("", rows.Select((row, index) =>
+            $"<tr><td>{row.Row}</td><td>Active</td><td>Element ID: {10 + index}</td><td>{row.Path}</td></tr>"));
+        string path = Path.Combine(directory, name);
+        File.WriteAllText(path,
+            $"<table class=\"mainTable\"><tr class=\"headerRow\"><td>Clash Name</td><td>Status</td><td>Item ID</td><td>Path</td></tr>{markup}</table>");
+        return path;
+    }
+
+    private static async Task<(ClashReviewViewModel Vm, FakeHost Host)> ImportReportsAsync(params string[] reportPaths)
+    {
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = true;
+        await vm.ReadReportsAsync(reportPaths);
+        return (vm, host);
+    }
+
+    [Fact]
+    public async Task TwoReportsWithModelClashesAreBothKeptAndTheFirstIsShown()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string first = WriteReport(directory, "first.html", ("First clash", ""));
+            string second = WriteReport(directory, "second.html", ("Second clash", ""));
+            var (vm, _) = await ImportReportsAsync(first, second);
+
+            Assert.Equal(new[] { "first.html", "second.html" }, vm.ReportFileChoices);
+            Assert.True(vm.ReportChoiceVisible);
+            Assert.Equal(0, vm.SelectedReportIndex);
+            Assert.Equal("First clash", Assert.Single(vm.ProjectIssues).Name);
+            Assert.Equal("first", vm.ReportHeading);
+            Assert.StartsWith("Загружено отчётов: 2", vm.StatusText);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task SwitchingTheReportChoiceShowsThatFilesClashes()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string first = WriteReport(directory, "first.html", ("First clash", ""));
+            string second = WriteReport(directory, "second.html", ("Second clash", ""));
+            var (vm, _) = await ImportReportsAsync(first, second);
+
+            vm.SelectedReportIndex = 1;
+
+            Assert.Equal(1, vm.SelectedReportIndex);
+            Assert.Equal("Second clash", Assert.Single(vm.ProjectIssues).Name);
+            Assert.Contains("second.html", vm.StatusText);
+
+            vm.SelectedReportIndex = 0;
+
+            Assert.Equal("First clash", Assert.Single(vm.ProjectIssues).Name);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task ReportWithoutModelClashesIsDroppedFromTheChoiceList()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string kept = WriteReport(directory, "kept.html", ("Kept clash", ""));
+            string foreign = WriteReport(directory, "foreign.html", ("Foreign clash", "Файл &gt; AR.nwc &gt; Стены"));
+            var (vm, _) = await ImportReportsAsync(kept, foreign);
+
+            Assert.Equal(new[] { "kept.html" }, vm.ReportFileChoices);
+            Assert.False(vm.ReportChoiceVisible);
+            Assert.Equal("Kept clash", Assert.Single(vm.ProjectIssues).Name);
+            Assert.Contains("foreign.html", vm.StatusText);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task ReportsWithoutAnyModelClashesLeaveTheWindowEmpty()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string foreign = WriteReport(directory, "foreign.html", ("Foreign clash", "Файл &gt; AR.nwc &gt; Стены"));
+            var (vm, host) = await ImportReportsAsync(foreign);
+
+            Assert.Empty(vm.ReportFileChoices);
+            Assert.False(vm.ReportChoiceVisible);
+            Assert.False(vm.ReportHeadingVisible);
+            Assert.Empty(vm.ProjectIssues);
+            Assert.StartsWith("Ни в одном отчёте нет коллизий", vm.StatusText);
+            Assert.Equal(0, host.BindReportCalls);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task UnreadableReportIsNamedInTheSummary()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string good = WriteReport(directory, "good.html", ("Kept clash", ""));
+            string missing = Path.Combine(directory, "missing.html");
+            var (vm, _) = await ImportReportsAsync(good, missing);
+
+            Assert.Equal(new[] { "good.html" }, vm.ReportFileChoices);
+            Assert.Contains("Не удалось прочитать", vm.StatusText);
+            Assert.Contains("missing.html", vm.StatusText);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task ResolveWritesIntoTheSelectedReportFile()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string first = WriteReport(directory, "first.html", ("First clash", ""));
+            string second = WriteReport(directory, "second.html", ("Second clash", ""));
+            var (vm, host) = await ImportReportsAsync(first, second);
+            host.IsReportDocumentActive = true;
+            host.CanResolveResult = true;
+
+            vm.SelectedReportIndex = 1;
+            ClashIssue issue = Assert.Single(vm.ProjectIssues);
+            vm.SetSelection([issue], issue);
+
+            Assert.True(vm.ResolveCommand.CanExecute(null));
+            vm.ResolveCommand.Execute(null);
+
+            Assert.Contains("<td>Resolved</td>", File.ReadAllText(second));
+            Assert.DoesNotContain("<td>Resolved</td>", File.ReadAllText(first));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task GroupingResultIsCachedPerReportFile()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string first = WriteReport(directory, "first.html", ("First clash", ""));
+            string second = WriteReport(directory, "second.html", ("Second clash", ""));
+            var (vm, host) = await ImportReportsAsync(first, second);
+
+            Assert.False(vm.HasListPlacement);
+            host.RaiseListPlacementCompleted(host.GroupedTests[0]);
+            Assert.True(vm.HasListPlacement);
+
+            vm.SelectedReportIndex = 1;
+            Assert.False(vm.HasListPlacement);
+            Assert.Equal(2, host.GroupedTests.Count);
+            host.RaiseListPlacementCompleted(host.GroupedTests[1]);
+            Assert.True(vm.HasListPlacement);
+
+            vm.SelectedReportIndex = 0;
+            Assert.True(vm.HasListPlacement);
+            Assert.Equal(2, host.GroupedTests.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
         }
     }
 

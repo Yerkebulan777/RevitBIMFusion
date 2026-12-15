@@ -93,7 +93,7 @@ internal interface IClashReviewHost
     public ClashPaneRequest? QueuedRequest { get; }
     public bool CanResolve(ClashIssue issue);
 
-    public string? PickReportFile();
+    public IReadOnlyList<string>? PickReportFiles();
     public void BeginImport();
     public void BindReport();
     public (string ModelName, string ModelPath, string? CentralPath) ImportProjectKey();

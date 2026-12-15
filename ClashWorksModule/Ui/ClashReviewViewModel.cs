@@ -35,6 +35,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private ClashOpeningPanelState? _openingPreview;
     private bool _updatingSettingsUi;
     private bool _selectionBusy;
+
+    // The report files one import loaded; the choice list shows them, the fields below mirror the selected one.
+    private readonly List<LoadedReport> _reports = [];
+    private LoadedReport? _currentReport;
+
+    // Set while the choice list is being replaced, so the refresh's pushes do not switch the report.
+    private bool _updatingReportChoice;
+
     private bool _hasListPlacement;
     private bool _resolveEnabled;
     private bool _openingEnabled;
@@ -42,7 +50,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private IReadOnlyList<ClashTest> _reportTests = [];
     private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
 
-    // The report's issues in report order; null until a report is shown.
+    // The selected report's issues in report order; null until a report is shown.
     private ClashIssue[]? _projectIssues;
     private ClashIssue[] _selected = [];
     private ClashIssue? _current;
@@ -59,6 +67,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private string _statusText = IdleStatus;
     private string _reportHeading = "";
     private bool _reportHeadingVisible;
+    private string[] _reportFileChoices = [];
     private string _issueCountText = "";
     private bool _showNew = true;
     private bool _showActive = true;
@@ -139,6 +148,28 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
     public string ReportHeading { get => _reportHeading; private set => Set(ref _reportHeading, value); }
     public bool ReportHeadingVisible { get => _reportHeadingVisible; private set => Set(ref _reportHeadingVisible, value); }
+
+    /// <summary>File names of the loaded reports, in the order the choice list shows them.</summary>
+    public string[] ReportFileChoices { get => _reportFileChoices; private set => Set(ref _reportFileChoices, value); }
+
+    /// <summary>The choice list is needed only while more than one report file is loaded.</summary>
+    public bool ReportChoiceVisible => _reports.Count > 1;
+
+    public int SelectedReportIndex
+    {
+        get => _currentReport is null ? -1 : _reports.IndexOf(_currentReport);
+        set
+        {
+            // The list refresh pushes -1 while its items change; only a real choice switches the report.
+            if (_updatingReportChoice || value < 0 || value >= _reports.Count || value == SelectedReportIndex)
+            {
+                return;
+            }
+
+            SetStatus(SelectReport(value));
+        }
+    }
+
     public string IssueCountText { get => _issueCountText; private set => Set(ref _issueCountText, value); }
 
     public bool ShowNew { get => _showNew; set => SetFilter(ref _showNew, value); }
@@ -231,24 +262,37 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ProgressActive = stage is not null;
     }
 
-    /// <summary>Reads the report on a worker thread, then shows it on the UI thread.</summary>
-    internal async Task ReadReportAsync(string reportPath)
+    /// <summary>Reads the report files on a worker thread, then shows them on the UI thread.</summary>
+    internal async Task ReadReportsAsync(IReadOnlyList<string> reportPaths)
     {
-        _readingReport = Path.GetFileName(reportPath);
-        UpdateProgress();
-        IReadOnlyList<ClashTest>? tests = null;
-        try
+        var results = new (string Path, IReadOnlyList<ClashTest>? Tests)[reportPaths.Count];
+        for (int index = 0; index < reportPaths.Count; index++)
         {
+            string reportPath = reportPaths[index];
             // Parsing runs off the UI thread, so Revit answers and the progress bar moves while the report is read.
-            tests = await Task.Run(() => ClashReportReader.Read(reportPath, _logger)).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            _logger.LogError(ex, "Could not import clash report {Path}", reportPath);
+            string caption = Path.GetFileName(reportPath);
+            if (reportPaths.Count > 1)
+            {
+                caption = $"{caption} ({index + 1}/{reportPaths.Count})";
+            }
+            _host.Post(() =>
+            {
+                _readingReport = caption;
+                UpdateProgress();
+            });
+            results[index] = (reportPath, null);
+            try
+            {
+                results[index] = (reportPath, await Task.Run(() => ClashReportReader.Read(reportPath, _logger)).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                _logger.LogError(ex, "Could not import clash report {Path}", reportPath);
+            }
         }
 
         // The import needs the Revit API, which belongs to Revit's main thread.
-        _host.Post(() => ImportReport(reportPath, tests));
+        _host.Post(() => ImportReports(results));
     }
 
     /// <summary>Applies one result of a Revit handler: a status, missing links, a preview, a resolved clash or a regroup.</summary>
@@ -290,20 +334,20 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        string? reportPath = _host.PickReportFile();
-        if (reportPath is null)
+        IReadOnlyList<string>? reportPaths = _host.PickReportFiles();
+        if (reportPaths is not { Count: > 0 })
         {
             return;
         }
 
         _host.BeginImport();
-        _ = ReadReportAsync(reportPath);
+        _ = ReadReportsAsync(reportPaths);
     }
 
-    // A null report means the read failed; its reason is already in the log, so only the status is left to show.
-    private void ImportReport(string reportPath, IReadOnlyList<ClashTest>? tests)
+    // Null tests mean that file's read failed; its reason is already in the log, so only the status is left to show.
+    private void ImportReports(IReadOnlyList<(string Path, IReadOnlyList<ClashTest>? Tests)> results)
     {
-        // The window may have closed while the report was being read; the host it would talk to is disposed.
+        // The window may have closed while the reports were being read; the host it would talk to is disposed.
         if (_closed)
         {
             return;
@@ -312,15 +356,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _readingReport = null;
         try
         {
-            if (!CommitReportState(reportPath, tests, out ClashIssue[] reportIssues, out string summary))
+            if (CommitReportsState(results, out string summary))
             {
-                return;
+                SetStatus(summary);
             }
-            QueueReportFollowUps(reportPath, reportIssues, summary);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogError(ex, "Could not import clash report {Path}", reportPath);
+            _logger.LogError(ex, "Could not import clash reports");
             SetStatus(ImportFailedStatus);
         }
         finally
@@ -330,92 +373,219 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Guards, then commits the report into the window state, shows its issues and raises the grouping request.
-    /// <see langword="false"/> when nothing was imported; the status already explains why.
+    /// Guards, then commits the read reports into the window state, keeps the files with clashes of the open model and
+    /// shows the first of them. <see langword="false"/> when nothing was imported; the status already explains why.
     /// </summary>
-    private bool CommitReportState(string reportPath, IReadOnlyList<ClashTest>? tests, out ClashIssue[] reportIssues, out string summary)
+    private bool CommitReportsState(IReadOnlyList<(string Path, IReadOnlyList<ClashTest>? Tests)> results, out string summary)
     {
-        reportIssues = [];
         summary = string.Empty;
-        if (tests is null)
+        if (results.Count == 0 || results.All(result => result.Tests is null))
         {
             SetStatus(ImportFailedStatus);
             return false;
         }
-        if (tests.Count == 0)
+        if (results.All(result => result.Tests is { Count: 0 }))
         {
             SetStatus("Коллизии не найдены. Выберите табличный отчёт HTML с идентификаторами элементов Revit.");
             return false;
         }
-        // The UI stays free while the report is read, so the model may have been closed since.
+        // The UI stays free while the reports are being read, so the model may have been closed since.
         if (!_host.IsImportDocumentValid)
         {
             SetStatus("Модель закрыта во время чтения отчёта. Откройте её и загрузите отчёт снова.");
             return false;
         }
-        // Another command may have taken the shared logger while the report was being read.
+        // Another command may have taken the shared logger while the reports were being read.
         _host.OpenLog(ClashDocumentRole.Import);
 
         // Read the model identity before any field changes: it throws on a closed document.
         (string ModelName, string ModelPath, string? CentralPath) projectKey = _host.ImportProjectKey();
-        reportIssues = tests.SelectMany(test => test.Issues).ToArray();
-        foreach (ClashIssue issue in reportIssues)
-        {
-            issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
-        }
-        _host.BindReport();
-        _reportPath = reportPath;
-        _reportTests = tests;
         _projectKey = projectKey;
         _openingPreview = null;
-        _hasListPlacement = false;
-        string reportName = Path.GetFileName(reportPath);
-        ReportHeading = tests.Count == 1 ? tests[0].Name : reportName;
-        ReportHeadingVisible = true;
-        ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
-        ShowReportIssues(projectIssues);
-        int projectCount = projectIssues.Length;
-        summary = $"{reportName} · проверок: {tests.Count} · коллизий этой модели: {projectCount} из {reportIssues.Length}";
-        _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
-            reportPath, projectKey.ModelName, tests.Count, reportIssues.Length, projectCount);
-        if (projectCount == 0)
+
+        var reports = new List<LoadedReport>();
+        var dropped = new List<string>();
+        var unreadable = new List<string>();
+        foreach ((string reportPath, IReadOnlyList<ClashTest>? tests) in results)
         {
-            _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, projectKey.ModelName);
-            summary += $"\nВ отчёте нет коллизий модели {projectKey.ModelName}. Откройте модель из отчёта и загрузите его снова.";
-            return true;
+            if (tests is null)
+            {
+                unreadable.Add(Path.GetFileName(reportPath));
+                continue;
+            }
+            ClashIssue[] reportIssues = tests.SelectMany(test => test.Issues).ToArray();
+            foreach (ClashIssue issue in reportIssues)
+            {
+                issue.LinkFile = issue.FindLinkFile(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+            }
+
+            // A report without a single clash of the open model is dropped: the 3D focus cannot reach any of its rows.
+            ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
+            string reportName = Path.GetFileName(reportPath);
+            if (tests.Count == 0 || projectIssues.Length == 0)
+            {
+                dropped.Add(reportName);
+                _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, projectKey.ModelName);
+                continue;
+            }
+            reports.Add(new LoadedReport { Path = reportPath, Tests = tests, ReportIssues = reportIssues, ProjectIssues = projectIssues });
+            _logger.LogInformation("Clash report {Path} loaded for model {Model}: tests={Tests}, clashes={Total}, inModel={InModel}",
+                reportPath, projectKey.ModelName, tests.Count, reportIssues.Length, projectIssues.Length);
         }
 
-        summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
-        if (!_host.TryRaiseGrouping(tests, projectKey))
+        if (reports.Count == 0)
         {
-            summary += "\nRevit занят. Чтобы сгруппировать коллизии, загрузите отчёт снова.";
+            ClearReportState();
+            _logger.LogWarning("None of {Count} clash reports has clashes for model {Model}", results.Count, projectKey.ModelName);
+            SetStatus(NoClashesSummary(projectKey.ModelName, dropped, unreadable));
+            return false;
+        }
+
+        _reports.Clear();
+        _reports.AddRange(reports);
+        UpdateReportChoices();
+        _host.BindReport();
+        string fileSummary = SelectReport(0);
+
+        summary = reports.Count == 1
+            ? fileSummary
+            : $"Загружено отчётов: {reports.Count} · проверок: {reports.Sum(report => report.Tests.Count)}"
+                + $" · коллизий этой модели: {reports.Sum(report => report.ProjectIssues.Length)} из {reports.Sum(report => report.ReportIssues.Length)}";
+        summary += "\nДвойной клик или Enter по строке — показать коллизию в 3D; повторный — переключить зум элемент/зона.";
+        if (reports.Count > 1)
+        {
+            summary += "\nФайлы с коллизиями открытой модели перечислены в списке над заголовком.";
+        }
+        if (unreadable.Count > 0)
+        {
+            summary += $"\nНе удалось прочитать: {string.Join(", ", unreadable)}.";
+        }
+        if (dropped.Count > 0)
+        {
+            summary += $"\nПропущены без коллизий модели {projectKey.ModelName}: {string.Join(", ", dropped)}.";
         }
         return true;
     }
 
-    /// <summary>Shows the summary, then queues link loading (or disk search) behind the shown list.</summary>
-    private void QueueReportFollowUps(string reportPath, ClashIssue[] reportIssues, string summary)
+    private static string NoClashesSummary(string modelName, IReadOnlyList<string> dropped, IReadOnlyList<string> unreadable)
     {
-        SetStatus(summary);
-        (string ModelName, string ModelPath, string? CentralPath) projectKey = _projectKey.GetValueOrDefault();
+        string summary = $"Ни в одном отчёте нет коллизий модели {modelName}. Откройте модель из отчёта и загрузите отчёты снова.";
+        if (unreadable.Count > 0)
+        {
+            summary += $"\nНе удалось прочитать: {string.Join(", ", unreadable)}.";
+        }
+        if (dropped.Count > 0)
+        {
+            summary += $"\nБез коллизий этой модели: {string.Join(", ", dropped)}.";
+        }
+        return summary;
+    }
+
+    /// <summary>Shows the report file at the index and queues what it still needs: the grouping and the link loading.</summary>
+    private string SelectReport(int index)
+    {
+        if (_currentReport is not null)
+        {
+            // The window's grouping flag belongs to the file it was computed for.
+            _currentReport.HasListPlacement = _hasListPlacement;
+        }
+
+        LoadedReport report = _reports[index];
+        _currentReport = report;
+        _reportPath = report.Path;
+        _reportTests = report.Tests;
+        _projectIssues = report.ProjectIssues;
+        _hasListPlacement = report.HasListPlacement;
+        _openingPreview = null;
+        _selected = [];
+        _current = null;
+        string reportName = Path.GetFileName(report.Path);
+        ReportHeading = report.Tests.Count == 1 ? report.Tests[0].Name : reportName;
+        ReportHeadingVisible = true;
+        ShowReportIssues(report.ProjectIssues);
+        RaiseChanged(nameof(SelectedReportIndex));
+
+        string summary = $"{reportName} · проверок: {report.Tests.Count}"
+            + $" · коллизий этой модели: {report.ProjectIssues.Length} из {report.ReportIssues.Length}";
+        if (_projectKey is not { } projectKey)
+        {
+            return summary;
+        }
+
+        if (!_hasListPlacement && !_host.TryRaiseGrouping(report.Tests, projectKey))
+        {
+            summary += "\nRevit занят. Чтобы сгруппировать коллизии, выберите этот файл ещё раз.";
+        }
 
         // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
-        _host.ForgetUnresolvedLinks();
-        ClashElement[][] linkElements = ClashIssue.FindLinkElements(reportIssues,
-            projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
-        // The link handler works on the active document, which may have changed while the report was read.
-        if (linkElements.Length > 0 && _host.IsReportDocumentActive && !_host.IsRequestQueued && _linkSearch is null)
+        if (!report.LinkPassRaised && _host.IsReportDocumentActive && !_host.IsRequestQueued && _linkSearch is null)
         {
-            RaiseView(new ClashPaneLoadLinks(linkElements, reportPath, summary), summary);
+            _host.ForgetUnresolvedLinks();
+            report.LinkPassRaised = true;
+            ClashElement[][] linkElements = ClashIssue.FindLinkElements(report.ReportIssues,
+                projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+            if (linkElements.Length > 0)
+            {
+                // The link handler works on the active document, which may have changed since the import.
+                RaiseView(new ClashPaneLoadLinks(linkElements, report.Path, summary), summary);
+            }
+        }
+        return summary;
+    }
+
+    // Back to the window's start: no report to show, so nothing of the previous import stays in the fields.
+    private void ClearReportState()
+    {
+        _reports.Clear();
+        _currentReport = null;
+        _reportPath = null;
+        _reportTests = [];
+        _projectIssues = null;
+        _hasListPlacement = false;
+        _projectKey = null;
+        _openingPreview = null;
+        _selected = [];
+        _current = null;
+        ReportHeading = "";
+        ReportHeadingVisible = false;
+        UpdateReportChoices();
+        ProjectIssuesChanged?.Invoke();
+        UpdateIssueCount();
+        UpdateActions();
+    }
+
+    // The choice list mirrors the loaded reports; the guard keeps the refresh's pushes away from the setter.
+    private void UpdateReportChoices()
+    {
+        _updatingReportChoice = true;
+        try
+        {
+            ReportFileChoices = _reports.Select(report => Path.GetFileName(report.Path)).ToArray();
+            RaiseChanged(nameof(ReportChoiceVisible));
+            RaiseChanged(nameof(SelectedReportIndex));
+        }
+        finally
+        {
+            _updatingReportChoice = false;
         }
     }
 
     private void ApplyListPlacement(IReadOnlyList<ClashTest> tests)
     {
-        if (ReferenceEquals(_reportTests, tests))
+        foreach (LoadedReport report in _reports)
         {
-            _hasListPlacement = true;
-            RefreshIssues();
+            if (!ReferenceEquals(report.Tests, tests))
+            {
+                continue;
+            }
+
+            // The placement survives file switches: it is cached on the report the tests belong to.
+            report.HasListPlacement = true;
+            if (ReferenceEquals(_currentReport, report))
+            {
+                _hasListPlacement = true;
+                RefreshIssues();
+            }
         }
     }
 
@@ -474,12 +644,23 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         HashSet<string> missingKeys = ClashIssue.LinkKeys(missingLinks);
-        foreach (ClashIssue issue in _reportTests.SelectMany(test => test.Issues))
+        foreach (LoadedReport report in _reports)
         {
-            bool isMissing = missingKeys.Count > 0 && issue.UsesAnyLink(missingKeys, modelName, modelPath, centralPath);
-            if (replace || isMissing)
+            bool changed = false;
+            foreach (ClashIssue issue in report.Tests.SelectMany(test => test.Issues))
             {
-                issue.IsLinkMissing = isMissing;
+                bool isMissing = missingKeys.Count > 0 && issue.UsesAnyLink(missingKeys, modelName, modelPath, centralPath);
+                if (replace || isMissing)
+                {
+                    changed |= issue.IsLinkMissing != isMissing;
+                    issue.IsLinkMissing = isMissing;
+                }
+            }
+
+            // Rows whose links came back must be grouped again; the selected file regroups on the handler's own request.
+            if (changed && !ReferenceEquals(_currentReport, report))
+            {
+                report.HasListPlacement = false;
             }
         }
         if (_openingPreview is { Issue.IsLinkMissing: true })
@@ -959,5 +1140,23 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         return true;
+    }
+
+    private void RaiseChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    // One report file of a multi-file import: its tests, its clashes of the open model, and what already ran for it.
+    private sealed class LoadedReport
+    {
+        public required string Path { get; init; }
+        public required IReadOnlyList<ClashTest> Tests { get; init; }
+
+        /// <summary>Every row of the file, including other models' clashes: the link search reads them.</summary>
+        public required ClashIssue[] ReportIssues { get; init; }
+
+        /// <summary>The file's clashes that involve the open model, in report order.</summary>
+        public required ClashIssue[] ProjectIssues { get; init; }
+
+        public bool HasListPlacement;
+        public bool LinkPassRaised;
     }
 }

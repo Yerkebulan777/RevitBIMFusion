@@ -34,6 +34,11 @@
                              IsIndeterminate="{Binding ProgressActive}"
                              AutomationProperties.Name="{Binding ProgressText}" />
             </StackPanel>
+            <ComboBox Margin="0,0,0,6" HorizontalAlignment="Left" MinWidth="240" MaxWidth="520"
+                      ItemsSource="{Binding ReportFileChoices}"
+                      SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
+                      Visibility="{Binding ReportChoiceVisible, Converter={StaticResource BoolToVisibility}}"
+                      ToolTip="Отчёты с коллизиями открытой модели" AutomationProperties.Name="Файлы отчётов" />
             <TextBlock Style="{StaticResource Heading}" TextWrapping="Wrap" Text="{Binding ReportHeading}"
                        Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
             <Expander Margin="0,6,0,0" Header="Фильтр по статусу">
