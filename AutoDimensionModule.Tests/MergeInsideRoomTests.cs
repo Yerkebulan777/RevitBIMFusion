@@ -14,6 +14,19 @@ public sealed class MergeInsideRoomTests
     private const long Room = 10;
 
     [Fact]
+    public void FarOwnWallDoesNotBlockInsideRoomMerge()
+    {
+        PlanWallAxes.Axis wall = new(new XYZ(0, Mm(2600), 0), new XYZ(1, 0, 0), 10, 0, 1);
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+            [Segment(1, along0: 0, along1: 1000), Segment(2, along0: 1000, along1: 2000)],
+            new DimLineContext(new View(), new DimensionReferenceCounter(), [wall], [], new TraceIds()),
+            DimensionThresholds.CollinearGapMm,
+            DimensionThresholds.ContourCollinearPerpMm);
+
+        Assert.Single(merged);
+    }
+
+    [Fact]
     public void MergeTakesNextTraceIdAndRecordsParents()
     {
         var traceIds = new TraceIds();

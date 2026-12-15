@@ -190,26 +190,21 @@ internal static class RoomMergePair
     internal static (RoomLineCornerJoin.AxisSpan? Axis, bool Shifted, string Why) ChooseWallConstrainedAxis(
         MergeFrame pair,
         RoomLineCornerJoin.AxisSpan preferred,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        string logSection = DimLineStyles.CrossMerge)
+        IReadOnlyList<PlanWallAxes.Axis> walls)
     {
-        if (GetOwnWallRejectionReason(pair.Frame, pair.Item, preferred.PerpOffset, own, logSection) is string ownMiss)
-        {
-            return (null, false, ownMiss);
-        }
-
         if (FindNearbyWallBlock(pair, preferred, walls) is not PlanWallAxes.ParallelWallBlock block)
         {
             return (preferred, false, string.Empty);
         }
 
-        if (FindValidOriginalAxis(pair, walls, own, logSection) is RoomLineCornerJoin.AxisSpan onLine)
+        // Stage 08 already tried the farther parent. Only wall clearance applies here.
+        var onLine = pair.CreateSpanAtOffset(Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset));
+        if (onLine.PerpOffset != preferred.PerpOffset && FindNearbyWallBlock(pair, onLine, walls) is null)
         {
             return (onLine, false, string.Empty);
         }
 
-        (RoomLineCornerJoin.AxisSpan? shiftedAxis, string? shiftWhy) = TryShiftAwayFromWall(pair, block, walls, own, logSection: logSection);
+        (RoomLineCornerJoin.AxisSpan? shiftedAxis, string? shiftWhy) = TryShiftAwayFromWall(pair, block, walls, own: null);
         if (shiftedAxis is RoomLineCornerJoin.AxisSpan shifted)
         {
             return (shifted, true, string.Empty);
@@ -223,9 +218,8 @@ internal static class RoomMergePair
         MergeFrame pair,
         PlanWallAxes.ParallelWallBlock block,
         IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        int? shiftSide = null,
-        string logSection = DimLineStyles.CrossMerge)
+        ILookup<long, PlanWallAxes.Axis>? own,
+        int? shiftSide = null)
     {
         if (UnitManager.FootToWholeMm(block.Gap) >= Math.Max(DimensionThresholds.RoomOffsetBaseRightOrBelowMm, DimensionThresholds.RoomOffsetBaseLeftOrAboveMm))
         {
@@ -252,7 +246,7 @@ internal static class RoomMergePair
         double clearanceMm = DimensionThresholds.ResolveMergeAxisClearanceMm(pair.Frame.ShiftNormal.X, pair.Frame.ShiftNormal.Y, wallPerp + side, wallPerp);
         double shiftedPerp = wallPerp + side * (block.Wall.HalfWidth + UnitManager.MmToFoot(clearanceMm));
         RoomLineCornerJoin.AxisSpan shifted = pair.CreateSpanAtOffset(shiftedPerp);
-        string? axisWhy = GetAxisRejectionReason(pair, shifted, walls, own, logSection: logSection);
+        string? axisWhy = GetAxisRejectionReason(pair, shifted, walls, own);
         if (axisWhy is not null)
         {
             return (null, axisWhy);
@@ -578,25 +572,6 @@ internal static class RoomMergePair
         return anyPerpendicular ? DimLineScore.OwnWallFullBonus : null;
     }
 
-    private static RoomLineCornerJoin.AxisSpan? FindValidOriginalAxis(
-        MergeFrame pair,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        string logSection)
-        => FindValidAxisAtOffset(pair, Math.Max(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own, logSection)
-            ?? FindValidAxisAtOffset(pair, Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset), walls, own, logSection);
-
-    private static RoomLineCornerJoin.AxisSpan? FindValidAxisAtOffset(
-        MergeFrame pair,
-        double perp,
-        IReadOnlyList<PlanWallAxes.Axis> walls,
-        ILookup<long, PlanWallAxes.Axis> own,
-        string logSection)
-    {
-        RoomLineCornerJoin.AxisSpan axis = pair.CreateSpanAtOffset(perp);
-        return GetAxisRejectionReason(pair, axis, walls, own, logSection: logSection) is null ? axis : null;
-    }
-
     private static PlanWallAxes.ParallelWallBlock? FindNearbyWallBlock(
         MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, int normalSign = 1)
         => PlanWallAxes.FindBlockingParallelWall(
@@ -609,7 +584,7 @@ internal static class RoomMergePair
     }
 
     // normalSign is the side the merged line will shift to relative to the pair frame normal (-1 = reversed); it decides which side of a wall is ahead.
-    internal static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis> own, int normalSign = 1, WallRange? range = null,
+    internal static string? GetAxisRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, ILookup<long, PlanWallAxes.Axis>? own, int normalSign = 1, WallRange? range = null,
         string logSection = DimLineStyles.CrossMerge)
     {
         if (range is WallRange allowed && !allowed.Contains(axis.PerpOffset))
@@ -617,8 +592,8 @@ internal static class RoomMergePair
             return "outside own wall range";
         }
 
-        // The range only pre-filters wall distance: the full check (with the opposite-side 500 mm rule) runs on every axis.
-        if (GetOwnWallRejectionReason(pair.Frame, pair.Item, axis.PerpOffset, own, logSection) is string ownMiss)
+        // The range only pre-filters wall distance: stage 08 passes no own walls and checks clearance only.
+        if (own is not null && GetOwnWallRejectionReason(pair.Frame, pair.Item, axis.PerpOffset, own, logSection) is string ownMiss)
         {
             return ownMiss;
         }

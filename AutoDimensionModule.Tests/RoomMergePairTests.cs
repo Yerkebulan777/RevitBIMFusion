@@ -41,7 +41,7 @@ public sealed class RoomMergePairTests
         MergeFrame pair = MergeFrame.Create(first, second);
 
         (RoomLineCornerJoin.AxisSpan? axis, bool shifted, string why) = RoomMergePair.ChooseWallConstrainedAxis(
-            pair, pair.CreateSpanAtOffset(pair.AxisPerp), [wall], NoOwn());
+            pair, pair.CreateSpanAtOffset(pair.AxisPerp), [wall]);
 
         Assert.NotNull(axis);
         Assert.False(shifted);
