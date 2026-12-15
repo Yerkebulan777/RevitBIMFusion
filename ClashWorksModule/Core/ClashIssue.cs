@@ -202,9 +202,9 @@ internal sealed record ClashIssue(
     public static ClashElement[][] FindLinkElements(IEnumerable<ClashIssue> issues, string modelName, string modelPath, string? centralPath) =>
         issues.Where(issue => issue.TouchesProject(modelName, modelPath, centralPath))
             .SelectMany(issue => new[] { issue.FirstElement, issue.SecondElement })
-            .Where(item => GetLinkKey(item, modelName, modelPath, centralPath) is not null)
-            .Cast<ClashElement>()
-            .GroupBy(item => GetLinkKey(item, modelName, modelPath, centralPath)!, StringComparer.OrdinalIgnoreCase)
+            .Select(item => (Element: item, Key: GetLinkKey(item, modelName, modelPath, centralPath)))
+            .Where(item => item.Key is not null)
+            .GroupBy(item => item.Key!, item => item.Element!, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.Distinct().ToArray())
             .ToArray();
 
