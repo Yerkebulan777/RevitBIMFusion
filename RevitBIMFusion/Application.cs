@@ -22,9 +22,6 @@ public sealed class Application : ExternalApplication
 {
     private Autodesk.Revit.UI.ExternalEvent? _workerEvent;
     private DateTime? _workerRaiseDeadline;
-#if !REVIT2019
-    private ClashReviewPane? _clashReviewPane;
-#endif
 
     public override void OnStartup()
     {
@@ -38,8 +35,7 @@ public sealed class Application : ExternalApplication
 #if !REVIT2019
             if (!isHeadless)
             {
-                _clashReviewPane = new ClashReviewPane(Application);
-                Application.RegisterDockablePane(ClashReviewPane.PaneId, "Коллизии", _clashReviewPane);
+                ClashReviewWindow.Connect(Application);
             }
 #endif
             RibbonPanelBuilder.Create(Application, interactive: !isHeadless);
@@ -158,9 +154,6 @@ public sealed class Application : ExternalApplication
 
     public override void OnShutdown()
     {
-#if !REVIT2019
-        _clashReviewPane?.Dispose();
-#endif
         Application.Idling -= RaiseWorkerEvent;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
         AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;

@@ -13,12 +13,14 @@ using System.Windows.Threading;
 namespace ClashWorksModule.Ui;
 
 /// <summary>
-/// The clash review pane's view: the layout, the grid's sorting and grouping, and the progress timer.
+/// The clash review window's view: the layout, the grid's sorting and grouping, and the progress timer.
 /// Its state and rules live in <see cref="ClashReviewViewModel"/>, its Revit calls in <see cref="ClashReviewHost"/>.
+/// The command creates the window and shows it modally; closing it disposes the host and the view model.
 /// </summary>
-public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider, IDisposable
+public sealed partial class ClashReviewWindow : Window
 {
-    public static DockablePaneId PaneId { get; } = new(new Guid("644B6C35-1AD5-4E4D-A2B0-7053A43133F5"));
+    // The command has only UIApplication, and the host needs the document events of the controlled one; connect it once at startup.
+    private static UIControlledApplication? _uiControlled;
 
     private const string ListLevelPath = $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.Level)}";
     private static readonly string[] _groupSortPaths =
@@ -27,17 +29,21 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         $"{ListLevelPath}.{nameof(ClashListLevel.Label)}",
         $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupSortName)}",
     ];
-    private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewPane>();
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewWindow>();
     private readonly ClashReviewHost _host;
     private readonly ClashReviewViewModel _viewModel;
 
     // Reads the queue again while the progress bar is shown: a handler may end without reporting to the panel.
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
 
-    public ClashReviewPane(UIControlledApplication application)
+    /// <summary>Called at startup; the window needs the document events of the controlled application.</summary>
+    public static void Connect(UIControlledApplication application) => _uiControlled = application;
+
+    public ClashReviewWindow()
     {
         InitializeComponent();
-        _host = new ClashReviewHost(application, _logger);
+        _host = new ClashReviewHost(
+            _uiControlled ?? throw new InvalidOperationException("ClashReviewWindow is not connected; call Connect at startup."), _logger);
         _viewModel = new ClashReviewViewModel(_host, ClashOpeningSettings.Load(), _logger);
         _viewModel.IssuesRefreshRequested += RefreshIssueView;
         _viewModel.ProjectIssuesChanged += ShowProjectIssues;
@@ -48,16 +54,10 @@ public sealed partial class ClashReviewPane : UserControl, IDockablePaneProvider
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _progressTimer.Tick += (_, _) => _viewModel.UpdateProgress();
         DataContext = _viewModel;
+        Closed += (_, _) => Dispose();
     }
 
-    public void SetupDockablePane(DockablePaneProviderData data)
-    {
-        data.FrameworkElement = this;
-        data.InitialState = new DockablePaneState { DockPosition = DockPosition.Right };
-        data.VisibleByDefault = false;
-    }
-
-    public void Dispose()
+    private void Dispose()
     {
         _progressTimer.Stop();
         _viewModel.Close();

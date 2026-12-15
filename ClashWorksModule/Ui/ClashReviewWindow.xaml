@@ -1,15 +1,17 @@
-<UserControl x:Class="ClashWorksModule.Ui.ClashReviewPane"
+<Window x:Class="ClashWorksModule.Ui.ClashReviewWindow"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Title="Коллизии" WindowStartupLocation="CenterScreen"
+             Width="560" Height="760" MinWidth="480" MinHeight="520"
              Style="{DynamicResource PluginSurface}">
-    <UserControl.Resources>
+    <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="PluginStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         </ResourceDictionary>
-    </UserControl.Resources>
+    </Window.Resources>
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
@@ -206,4 +208,4 @@
         <TextBlock Style="{StaticResource Caption}" Grid.Row="7" Margin="0,4,0,0" TextWrapping="Wrap"
                    Text="{Binding StatusText}" />
     </Grid>
-</UserControl>
+</Window>
