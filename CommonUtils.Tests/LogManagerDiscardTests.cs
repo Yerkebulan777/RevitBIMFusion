@@ -11,6 +11,33 @@ public class LogManagerDiscardTests
     public void ShutdownDoesNotDeleteEvenWhenClean() =>
         WithTaskLog(LogLevel.Information, LogManager.Shutdown, Assert.True);
 
+    [Theory]
+    [InlineData(LogLevel.Information, false)]
+    [InlineData(LogLevel.Error, true)]
+    [InlineData(LogLevel.Critical, true)]
+    public void DiscardCleanStartupLogRetainsErrors(LogLevel level, bool shouldExist)
+    {
+        LogManager.Shutdown();
+        AppLogger logger = LogManager.ResolveLogger();
+        try
+        {
+            logger.Write(DateTime.UtcNow, level, "T", "msg", null);
+
+            LogManager.DiscardCleanStartupLog();
+
+            Assert.Equal(shouldExist, File.Exists(logger.FilePath));
+        }
+        finally
+        {
+            LogManager.Shutdown();
+            File.Delete(logger.FilePath);
+        }
+    }
+
+    [Fact]
+    public void DiscardCleanStartupLogRetainsTaskLog() =>
+        WithTaskLog(LogLevel.Information, LogManager.DiscardCleanStartupLog, Assert.True);
+
     private static void WithTaskLog(LogLevel level, Action afterWrite, Action<bool> assertExists)
     {
         string model = Guid.NewGuid().ToString("N");

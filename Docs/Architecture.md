@@ -18,7 +18,8 @@ Application.OnStartup()
   ├── AbortOnIncompleteDeploy()
   ├── AppServices.Initialize()
   ├── RibbonPanelBuilder.Create()
-  └── REVITBIMFUSION_TASK_FILE? → ExternalEvent
+  ├── REVITBIMFUSION_TASK_FILE? → ExternalEvent
+  └── LogManager.DiscardCleanStartupLog()
 
 Application.OnShutdown()
   └── ClashReviewWindow.CloseOpenWindow()

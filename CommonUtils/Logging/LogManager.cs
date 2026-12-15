@@ -169,6 +169,27 @@ public static class LogManager
     }
 
 
+    public static void DiscardCleanStartupLog()
+    {
+        lock (_sync)
+        {
+            if (_logger is not { HadError: false } logger)
+            {
+                return;
+            }
+
+            string? directory = Path.GetDirectoryName(logger.FilePath);
+            if (directory != _basePath && directory != _fallbackBasePath)
+            {
+                return;
+            }
+
+            Shutdown();
+            FileCleaner.DeleteExistsFile(logger.FilePath);
+        }
+    }
+
+
     public static void Shutdown()
     {
         lock (_sync)

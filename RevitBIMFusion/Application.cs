@@ -44,7 +44,10 @@ public sealed class Application : ExternalApplication
                 ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
                 logger.LogCritical("REVITBIMFUSION_TASK_FILE is set but cannot be read; closing Revit");
                 ShutdownLoggingAndKillInHeadless();
+                return;
             }
+
+            LogManager.DiscardCleanStartupLog();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
