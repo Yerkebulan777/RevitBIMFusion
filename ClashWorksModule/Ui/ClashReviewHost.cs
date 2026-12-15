@@ -27,6 +27,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private Document? _activeDocument;
     private Document? _importDocument;
     private Document? _reportDocument;
+    private bool _closed;
 
     public ClashReviewHost(UIApplication application, ILogger logger)
     {
@@ -40,6 +41,8 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         _listPlacementEvent = ExternalEvent.Create(_listPlacementHandler);
         _application.ViewActivated += OnViewActivated;
         _application.Application.DocumentClosed += OnDocumentClosed;
+        // Revit only permits event subscription changes inside an API callback.
+        _application.Idling += DisposeFocusHandlerWhenIdle;
     }
 
     public event Action<ClashPaneUpdate>? FocusUpdated;
@@ -165,24 +168,35 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 
     public void Dispose()
     {
-        _application.ViewActivated -= OnViewActivated;
-        _application.Application.DocumentClosed -= OnDocumentClosed;
+        // WPF closes the modeless window outside Revit's API context.
+        _closed = true;
         _listPlacementHandler.Request = null;
-        _listPlacementEvent.Dispose();
         _focusHandler.Request = null;
-        _focusEvent.Dispose();
-        // The window closes outside a Revit context, but the focus handler unregisters its overlay through the Revit API: release it once Revit is idle.
-        _application.Idling += DisposeFocusHandlerWhenIdle;
     }
 
     private void DisposeFocusHandlerWhenIdle(object? sender, IdlingEventArgs args)
     {
+        if (!_closed)
+        {
+            return;
+        }
+
         _application.Idling -= DisposeFocusHandlerWhenIdle;
+        _application.ViewActivated -= OnViewActivated;
+        _application.Application.DocumentClosed -= OnDocumentClosed;
+        _listPlacementEvent.Dispose();
+        _focusEvent.Dispose();
         _focusHandler.Dispose();
+        _logger.LogInformation("Clash review window closed and Revit handlers released");
     }
 
     private void OnViewActivated(object? sender, ViewActivatedEventArgs args)
     {
+        if (_closed)
+        {
+            return;
+        }
+
         Document? document = args.CurrentActiveView?.Document;
         _activeDocument = document is { IsValidObject: true, IsFamilyDocument: false } ? document : null;
         ActiveDocumentChanged?.Invoke();
