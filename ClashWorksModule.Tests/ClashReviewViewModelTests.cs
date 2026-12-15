@@ -254,6 +254,7 @@ public sealed class ClashReviewViewModelTests
 
             Assert.Equal(new[] { "first.html", "second.html" }, vm.ReportFileChoices);
             Assert.True(vm.ReportChoiceVisible);
+            Assert.False(vm.ReportHeadingVisible);
             Assert.Equal(0, vm.SelectedReportIndex);
             Assert.Equal("First clash", Assert.Single(vm.ProjectIssues).Name);
             Assert.Equal("first", vm.ReportHeading);
@@ -278,6 +279,7 @@ public sealed class ClashReviewViewModelTests
             vm.SelectedReportIndex = 1;
 
             Assert.Equal(1, vm.SelectedReportIndex);
+            Assert.False(vm.ReportHeadingVisible);
             Assert.Equal("Second clash", Assert.Single(vm.ProjectIssues).Name);
             Assert.Contains("second.html", vm.StatusText);
 
@@ -302,6 +304,7 @@ public sealed class ClashReviewViewModelTests
             var (vm, _) = await ImportReportsAsync(kept, foreign);
 
             Assert.Equal(new[] { "kept.html" }, vm.ReportFileChoices);
+            Assert.True(vm.ReportHeadingVisible);
             Assert.False(vm.ReportChoiceVisible);
             Assert.Equal("Kept clash", Assert.Single(vm.ProjectIssues).Name);
             Assert.Contains("foreign.html", vm.StatusText);

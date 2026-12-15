@@ -501,7 +501,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _current = null;
         string reportName = Path.GetFileName(report.Path);
         ReportHeading = report.Tests.Count == 1 ? report.Tests[0].Name : reportName;
-        ReportHeadingVisible = true;
+        ReportHeadingVisible = !ReportChoiceVisible;
         ShowReportIssues(report.ProjectIssues);
         RaiseChanged(nameof(SelectedReportIndex));
 

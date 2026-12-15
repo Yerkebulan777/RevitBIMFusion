@@ -71,37 +71,25 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.ColumnSpan="2" Height="36" Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox VerticalContentAlignment="Center"
+        <Grid Height="36" Margin="0,0,0,10">
+            <ComboBox VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
                       ItemsSource="{Binding ReportFileChoices}"
                       SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
                       Visibility="{Binding ReportChoiceVisible, Converter={StaticResource BoolToVisibility}}"
-                      ToolTip="Отчёты с коллизиями открытой модели" AutomationProperties.Name="Файлы отчётов" />
+                      ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Файлы отчётов">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
             <TextBlock Style="{StaticResource Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        Text="{Binding ReportHeading}" ToolTip="{Binding ReportHeading}"
                        Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
-            <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="8,0" Tag="&#xE71C;" Content="Фильтр по статусу" />
-            <Border Grid.Column="2" Background="{StaticResource ToolbarBrush}" Padding="12,0">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IssueCountText}" Value="">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <TextBlock VerticalAlignment="Center" Text="{Binding IssueCountText}" />
-            </Border>
         </Grid>
+        <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="16,0,0,10" Tag="&#xE71C;" Content="Фильтр по статусу" />
 
         <StackPanel Grid.Row="1">
             <WrapPanel Margin="0,0,0,8" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
@@ -288,15 +276,26 @@
                 </Grid>
             </Border>
             <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
-                <TextBlock TextWrapping="Wrap" Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
+                <StackPanel>
+                    <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IssueCountText}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock TextWrapping="Wrap" Text="{Binding IssueCountText}" />
+                    </Border>
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
+                    <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
+                </StackPanel>
             </ScrollViewer>
         </Grid>
 
-        <ScrollViewer Grid.Row="5" Grid.ColumnSpan="2" Height="36" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
-            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding StatusText}" />
-        </ScrollViewer>
-
-        <DockPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,8,0,0" Height="38">
+        <DockPanel Grid.Row="5" Grid.ColumnSpan="2" Margin="0,8,0,0" Height="38">
             <Button Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="Открыть отчёт Navisworks…" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Tag="&#xE91B;" FontWeight="SemiBold" MinWidth="190"
