@@ -3,13 +3,59 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Title="Коллизии" WindowStartupLocation="CenterOwner"
              Width="920" Height="760" MinWidth="800" MinHeight="520"
-             Style="{DynamicResource PluginSurface}">
+             Style="{DynamicResource PluginSurface}" Background="White" Foreground="#263342">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="PluginStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <SolidColorBrush x:Key="ToolbarBrush" Color="#E6E6E6" />
+            <Style x:Key="ToolbarAction" TargetType="ButtonBase">
+                <Setter Property="Background" Value="{StaticResource ToolbarBrush}" />
+                <Setter Property="Foreground" Value="#202A35" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ButtonBase">
+                            <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="7"
+                                    Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"
+                                               Text="{TemplateBinding Tag}" />
+                                    <ContentPresenter x:Name="Label" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Content" Value="{x:Null}">
+                                    <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="#D6D6D6" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Surface" Property="Background" Value="#BFC4CA" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Surface" Property="Opacity" Value="0.5" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="Button" BasedOn="{StaticResource ToolbarAction}" />
+            <Style TargetType="ToggleButton" BasedOn="{StaticResource ToolbarAction}">
+                <Style.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Background" Value="#C5CFDA" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -28,7 +74,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.ColumnSpan="2" Height="32" Margin="0,0,0,12">
+        <Grid Grid.ColumnSpan="2" Height="36" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -42,8 +88,19 @@
             <TextBlock Style="{StaticResource Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        Text="{Binding ReportHeading}" ToolTip="{Binding ReportHeading}"
                        Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
-            <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="16,0" Padding="12,4" Content="Фильтр по статусу" />
-            <TextBlock Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center" Text="{Binding IssueCountText}" />
+            <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="8,0" Tag="&#xE71C;" Content="Фильтр по статусу" />
+            <Border Grid.Column="2" Background="{StaticResource ToolbarBrush}" CornerRadius="7" Padding="12,0">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IssueCountText}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock VerticalAlignment="Center" Text="{Binding IssueCountText}" />
+            </Border>
         </Grid>
 
         <StackPanel Grid.Row="1">
@@ -65,13 +122,22 @@
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"
-                  MinRowHeight="26" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                  Background="White" Foreground="#263342" MinRowHeight="36" ColumnHeaderHeight="38"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                   SelectionChanged="OnIssueSelectionChanged" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
-                  GridLinesVisibility="Horizontal" BorderBrush="{StaticResource LineBrush}"
+                  GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="2"
+                  VerticalGridLinesBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
             <DataGrid.Resources>
+                <Style TargetType="DataGridColumnHeader">
+                    <Setter Property="Background" Value="White" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="HorizontalContentAlignment" Value="Center" />
+                    <Setter Property="BorderBrush" Value="#BEBEBE" />
+                    <Setter Property="BorderThickness" Value="0,0,1,1" />
+                </Style>
                 <Style x:Key="WrappedCellText" TargetType="TextBlock">
                     <Setter Property="TextWrapping" Value="Wrap" />
                     <Setter Property="VerticalAlignment" Value="Center" />
@@ -95,7 +161,7 @@
                 <GroupStyle>
                     <GroupStyle.HeaderTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Name.Label}" FontWeight="SemiBold" Padding="6,5" />
+                            <TextBlock Text="{Binding Name.Label}" FontWeight="SemiBold" Padding="8,6" Background="#EFF1F3" />
                         </DataTemplate>
                     </GroupStyle.HeaderTemplate>
                 </GroupStyle>
@@ -208,7 +274,7 @@
                 <RowDefinition Height="216" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
+            <Border Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="7">
                 <Grid>
                     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="Нет снимка">
                         <TextBlock.Style>
@@ -234,15 +300,15 @@
             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding StatusText}" />
         </ScrollViewer>
 
-        <DockPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,8,0,0" Height="32">
-            <Button Command="{Binding OpenReportCommand}" Content="Открыть отчёт Navisworks…" />
+        <DockPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,8,0,0" Height="38">
+            <Button Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="Открыть отчёт Navisworks…" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Style="{StaticResource PrimaryButton}" MinWidth="180"
+                <Button Tag="&#xE91B;" FontWeight="SemiBold" MinWidth="190"
                         Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
                         ToolTip="{Binding OpeningToolTip}" />
-                <ToggleButton Margin="8,0" Width="32" IsChecked="{Binding IsSettingsOpen}"
-                              Content="⚙" ToolTip="Настройки отверстий" />
-                <Button Command="{Binding ResolveCommand}" Content="Пометить решённым"
+                <ToggleButton Margin="8,0" Width="38" Padding="0" IsChecked="{Binding IsSettingsOpen}"
+                              Tag="&#xE713;" ToolTip="Настройки отверстий" AutomationProperties.Name="Настройки отверстий" />
+                <Button Tag="&#xE73E;" Command="{Binding ResolveCommand}" Content="Пометить решённым"
                         ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
             </StackPanel>
         </DockPanel>
