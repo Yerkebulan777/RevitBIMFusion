@@ -6,17 +6,18 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using System.Windows.Threading;
 using DocumentClosedEventArgs = Autodesk.Revit.DB.Events.DocumentClosedEventArgs;
+using IdlingEventArgs = Autodesk.Revit.UI.Events.IdlingEventArgs;
 using ViewActivatedEventArgs = Autodesk.Revit.UI.Events.ViewActivatedEventArgs;
 
 namespace ClashWorksModule.Ui;
 
 /// <summary>
-/// The Revit side of the clash panel: the documents it works on, its external events and its handlers.
-/// It maps the panel's pure requests to Revit requests and raises them. The panel's rules live in <see cref="ClashReviewViewModel"/>.
+/// The Revit side of the clash review window: the documents it works on, its external events and its handlers.
+/// It maps the window's pure requests to Revit requests and raises them. The window's rules live in <see cref="ClashReviewViewModel"/>.
 /// </summary>
 internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 {
-    private readonly UIControlledApplication _application;
+    private readonly UIApplication _application;
     private readonly ILogger _logger;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly ClashFocusHandler _focusHandler;
@@ -27,16 +28,18 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private Document? _importDocument;
     private Document? _reportDocument;
 
-    public ClashReviewHost(UIControlledApplication application, ILogger logger)
+    public ClashReviewHost(UIApplication application, ILogger logger)
     {
         _application = application;
         _logger = logger;
+        // The command runs after the model is already active, and no ViewActivated fires before the window's first press: seed the active document.
+        _activeDocument = application.ActiveUIDocument?.Document is { IsValidObject: true, IsFamilyDocument: false } active ? active : null;
         _focusHandler = new ClashFocusHandler(OnFocusUpdate, OnLinkSearchRequested);
         _focusEvent = ExternalEvent.Create(_focusHandler);
         _listPlacementHandler = new ClashListPlacementHandler(tests => ListPlacementCompleted?.Invoke(tests));
         _listPlacementEvent = ExternalEvent.Create(_listPlacementHandler);
         _application.ViewActivated += OnViewActivated;
-        _application.ControlledApplication.DocumentClosed += OnDocumentClosed;
+        _application.Application.DocumentClosed += OnDocumentClosed;
     }
 
     public event Action<ClashPaneUpdate>? FocusUpdated;
@@ -97,7 +100,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // Unlike a command, which lets a logger that cannot open fail it, the panel goes on: its report import and resolution must survive that.
+            // Unlike a command, which lets a logger that cannot open fail it, the window goes on: its report import and resolution must survive that.
             _logger.LogError(ex, "Could not open the ClashWorks log for model {Model}", document.Title);
         }
     }
@@ -163,11 +166,19 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public void Dispose()
     {
         _application.ViewActivated -= OnViewActivated;
-        _application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
+        _application.Application.DocumentClosed -= OnDocumentClosed;
         _listPlacementHandler.Request = null;
         _listPlacementEvent.Dispose();
-        _focusHandler.Dispose();
+        _focusHandler.Request = null;
         _focusEvent.Dispose();
+        // The window closes outside a Revit context, but the focus handler unregisters its overlay through the Revit API: release it once Revit is idle.
+        _application.Idling += DisposeFocusHandlerWhenIdle;
+    }
+
+    private void DisposeFocusHandlerWhenIdle(object? sender, IdlingEventArgs args)
+    {
+        _application.Idling -= DisposeFocusHandlerWhenIdle;
+        _focusHandler.Dispose();
     }
 
     private void OnViewActivated(object? sender, ViewActivatedEventArgs args)
@@ -189,7 +200,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         }
     }
 
-    // Each request takes the document the panel works on: the active one, or the report's model.
+    // Each request takes the document the window works on: the active one, or the report's model.
     private ClashViewRequest? ToRevitRequest(ClashPaneRequest request) => request switch
     {
         ClashPaneRestore when _activeDocument is { } active => new ClashRestoreViewRequest(active),

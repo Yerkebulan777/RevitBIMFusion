@@ -29,7 +29,8 @@ internal sealed class FakeHost : IClashReviewHost
     public bool CanResolve(ClashIssue issue) => CanResolveResult;
     public string? PickReportFile() => null;
     public void BeginImport() { }
-    public void BindReport() { }
+    public int BindReportCalls { get; private set; }
+    public void BindReport() => BindReportCalls++;
     public (string ModelName, string ModelPath, string? CentralPath) ImportProjectKey() => ("Model", @"C:\Model.rvt", null);
     public void OpenLog(ClashDocumentRole role) { }
     public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview) => true;
@@ -184,6 +185,34 @@ public sealed class ClashReviewViewModelTests
 
         Assert.StartsWith("Не удалось загрузить отчёт", vm.StatusText);
         Assert.False(vm.ProgressActive);
+    }
+
+    // The report is read on a worker thread; the import is posted back and must not touch the disposed host after Close.
+    [Fact]
+    public async Task PostedImportRunsOnlyWhileTheWindowIsOpen()
+    {
+        string report = Path.Combine(Path.GetTempPath(), "clash-report-" + Guid.NewGuid() + ".html");
+        File.WriteAllText(report,
+            """<table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr><tr><td>Clash 1</td><td>Active</td><td>Element ID: 1</td></tr></table>""");
+        try
+        {
+            var (closed, closedHost) = Create();
+            closedHost.IsImportDocumentValid = true;
+            closed.Close();
+            await closed.ReadReportAsync(report);
+
+            Assert.Equal(0, closedHost.BindReportCalls);
+
+            var (open, openHost) = Create();
+            openHost.IsImportDocumentValid = true;
+            await open.ReadReportAsync(report);
+
+            Assert.Equal(1, openHost.BindReportCalls);
+        }
+        finally
+        {
+            File.Delete(report);
+        }
     }
 
     [Fact]

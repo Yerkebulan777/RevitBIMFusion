@@ -15,13 +15,11 @@ namespace ClashWorksModule.Ui;
 /// <summary>
 /// The clash review window's view: the layout, the grid's sorting and grouping, and the progress timer.
 /// Its state and rules live in <see cref="ClashReviewViewModel"/>, its Revit calls in <see cref="ClashReviewHost"/>.
-/// The command creates the window and shows it modally; closing it disposes the host and the view model.
+/// The command shows one window modelessly, so Revit keeps running its external events; a repeated command activates
+/// the open window, and closing it disposes the host and the view model.
 /// </summary>
 public sealed partial class ClashReviewWindow : Window
 {
-    // The command has only UIApplication, and the host needs the document events of the controlled one; connect it once at startup.
-    private static UIControlledApplication? _uiControlled;
-
     private const string ListLevelPath = $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.Level)}";
     private static readonly string[] _groupSortPaths =
     [
@@ -30,20 +28,20 @@ public sealed partial class ClashReviewWindow : Window
         $"{nameof(ClashIssue.ListPlacement)}.{nameof(ClashListPlacement.GroupSortName)}",
     ];
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashReviewWindow>();
+
+    // One review window: two would fight over the single review 3D view and its session, so the command activates the one already open.
+    private static ClashReviewWindow? _open;
+
     private readonly ClashReviewHost _host;
     private readonly ClashReviewViewModel _viewModel;
 
-    // Reads the queue again while the progress bar is shown: a handler may end without reporting to the panel.
+    // Reads the queue again while the progress bar is shown: a handler may end without reporting to the window.
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
 
-    /// <summary>Called at startup; the window needs the document events of the controlled application.</summary>
-    public static void Connect(UIControlledApplication application) => _uiControlled = application;
-
-    public ClashReviewWindow()
+    public ClashReviewWindow(UIApplication application)
     {
         InitializeComponent();
-        _host = new ClashReviewHost(
-            _uiControlled ?? throw new InvalidOperationException("ClashReviewWindow is not connected; call Connect at startup."), _logger);
+        _host = new ClashReviewHost(application, _logger);
         _viewModel = new ClashReviewViewModel(_host, ClashOpeningSettings.Load(), _logger);
         _viewModel.IssuesRefreshRequested += RefreshIssueView;
         _viewModel.ProjectIssuesChanged += ShowProjectIssues;
@@ -54,11 +52,33 @@ public sealed partial class ClashReviewWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _progressTimer.Tick += (_, _) => _viewModel.UpdateProgress();
         DataContext = _viewModel;
-        Closed += (_, _) => Dispose();
+        _open = this;
     }
 
-    private void Dispose()
+    /// <summary>Activates the window that is already open; false when there is none.</summary>
+    public static bool ActivateExisting()
     {
+        if (_open is not { } window)
+        {
+            return false;
+        }
+
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Activate();
+        return true;
+    }
+
+    /// <summary>Closes the open window while the application still runs, before Revit tears it down with its own windows.</summary>
+    public static void CloseOpenWindow() => _open?.Close();
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        _open = null;
         _progressTimer.Stop();
         _viewModel.Close();
         _host.Dispose();

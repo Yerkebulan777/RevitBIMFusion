@@ -11,8 +11,8 @@ internal enum ClashDocumentRole
 }
 
 /// <summary>
-/// Revit work the panel asks for, without its document. <see cref="ClashReviewHost"/> adds the document and raises the Revit request.
-/// The records mirror the Revit requests field for field, so the panel can compare and raise them again.
+/// Revit work the window asks for, without its document. <see cref="ClashReviewHost"/> adds the document and raises the Revit request.
+/// The records mirror the Revit requests field for field, so the window can compare and raise them again.
 /// </summary>
 internal abstract record ClashPaneRequest
 {

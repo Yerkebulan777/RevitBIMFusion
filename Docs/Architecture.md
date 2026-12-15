@@ -17,9 +17,11 @@ Application.OnStartup()
   ├── AssemblyResolver.Install()
   ├── AbortOnIncompleteDeploy()
   ├── AppServices.Initialize()
-  ├── Interactive? → RegisterDockablePane(ClashWorks)
   ├── RibbonPanelBuilder.Create()
   └── REVITBIMFUSION_TASK_FILE? → ExternalEvent
+
+Application.OnShutdown()
+  └── ClashReviewWindow.CloseOpenWindow()
 ```
 
 ## Паттерн команд
@@ -37,7 +39,7 @@ public sealed class ExportPdfCommand() : RevitApplicationCommand<ExportPdfHandle
 - **`WorkerBridge`** — TaskFile/ResultFile. AUTODIM зарегистрирован в хосте через `AutoDimensionWorkerCommand`: лента и batch используют общий координатор; batch откатывает каждый вид без сохранения RVT. Протокол и запуск — [WorkerBridge AUTODIM](BimPluginContract.md#autodim), [run-autodim](../.agents/skills/run-autodim/SKILL.md).
 - **`AutoDimensionModule`** — меню **Кладочный** (**Построить**, **Настройки**, **Копировать на этажи**). Средняя глубина по пробам для сдвига, Proportion и текста использует общий `MeanDepthProfile.MeasureMeanDepth`; адаптеры только готовят геометрию, предел глубины, шаг и единицы. При сдвиге препятствия включают стены, сохранённые размеры вида и другие новые размерные линии; глубина кандидата измеряется заново в направлении его сдвига. Алгоритм: [`AutoDimension.md`](AutoDimension.md).
 - **`RevitBIMFusion/ElementInfo`** — кнопка **Копировать ID**: имя класса и Id выбранных элементов тихо копируются в буфер, без окна. Формат: [`ElementInfo.md`](ElementInfo.md).
-- **`ClashWorksModule`** читает табличные HTML-отчёты Navisworks и записывает статус «Исправлено» или «Resolved» в отчёт. `ClashReviewSession` ведёт состояние 3D-проверки по проектам и разрешает запись после успешного зума. Успешная запись ставит возврат из служебного вида в очередь. Панель передаёт команды 3D через `ExternalEvent`, а обработчик применяет секущую рамку и выполняет возврат. Модуль делит поиск и создание 3D-видов с экспортом NWC/VRPACK через `ViewHelper` ([`ClashWorks.md`](ClashWorks.md)).
+- **`ClashWorksModule`** читает табличные HTML-отчёты Navisworks и записывает статус «Исправлено» или «Resolved» в отчёт. `ClashReviewSession` ведёт состояние 3D-проверки по проектам и разрешает запись после успешного зума. Успешная запись ставит возврат из служебного вида в очередь. Окно проверки передаёт команды 3D через `ExternalEvent`, а обработчик применяет секущую рамку и выполняет возврат. Окно немодальное и одно на сессию: повторная команда активирует его, `OnShutdown` закрывает его, пока `UIApplication` действителен. Модуль делит поиск и создание 3D-видов с экспортом NWC/VRPACK через `ViewHelper` ([`ClashWorks.md`](ClashWorks.md)).
 - **FamilyAutoValidator** читает из ответов Family Manager токен доступа, имя и реквизиты проекта. Из регистрационной записи типоразмера читаются имя, GUID и версия.
 
 ## Оформление окон надстройки

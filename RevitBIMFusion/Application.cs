@@ -1,8 +1,6 @@
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
-#if !REVIT2019
 using ClashWorksModule.Ui;
-#endif
 using CommonUtils.Logging;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
@@ -32,12 +30,6 @@ public sealed class Application : ExternalApplication
         {
             AppServices.Initialize();
             bool isHeadless = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar));
-#if !REVIT2019
-            if (!isHeadless)
-            {
-                ClashReviewWindow.Connect(Application);
-            }
-#endif
             RibbonPanelBuilder.Create(Application, interactive: !isHeadless);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
@@ -154,6 +146,8 @@ public sealed class Application : ExternalApplication
 
     public override void OnShutdown()
     {
+        // The clash window unsubscribes from UIApplication events when it closes; do that while the application is still valid.
+        ClashReviewWindow.CloseOpenWindow();
         Application.Idling -= RaiseWorkerEvent;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
         AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;

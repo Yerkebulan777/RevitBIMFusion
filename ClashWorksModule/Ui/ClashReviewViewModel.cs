@@ -14,7 +14,7 @@ using System.Windows.Input;
 namespace ClashWorksModule.Ui;
 
 /// <summary>
-/// Rules and state of the clash review panel. It holds no WPF control and no Revit object: Revit work goes through
+/// Rules and state of the clash review window. It holds no WPF control and no Revit object: Revit work goes through
 /// <see cref="IClashReviewHost"/>, so the rules run in unit tests. The view binds to the properties and commands.
 /// </summary>
 internal sealed class ClashReviewViewModel : INotifyPropertyChanged
@@ -49,6 +49,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     // File name of the report being read; null when none is.
     private string? _readingReport;
+
+    // Posted callbacks check it: after the window closes the host is disposed and must not raise again.
+    private bool _closed;
 
     // Identifies the disk search in progress; a search whose token is no longer current is discarded.
     private object? _linkSearch;
@@ -185,7 +188,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         get => _selectedSymbol;
         set
         {
-            // The view sets the choice while the panel refreshes; only a user's choice is saved.
+            // The view sets the choice while the window refreshes; only a user's choice is saved.
             if (_updatingSettingsUi || value is null || !Set(ref _selectedSymbol, value) || _openingPreview is not { } preview)
             {
                 return;
@@ -200,7 +203,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     /// <summary>True when the issue belongs in the list: not an inner row of a merged clash, and its status is shown.</summary>
     public bool IsListed(ClashIssue issue) => issue is { IsInner: false } && IsStatusSelected(issue);
 
-    /// <summary>Keeps the grid's selection as the panel knows it; blocked rows are removed from it.</summary>
+    /// <summary>Keeps the grid's selection as the window knows it; blocked rows are removed from it.</summary>
     public void SetSelection(IReadOnlyList<ClashIssue> selected, ClashIssue? current)
     {
         if (_selectionBusy)
@@ -213,8 +216,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         UpdateActions(showPreview: true);
     }
 
-    /// <summary>Drops a disk search still in progress, so its result is not raised once the pane is disposed.</summary>
-    public void Close() => _linkSearch = null;
+    /// <summary>Stops posted callbacks and drops a disk search still in progress, so its result is not raised once the window is closed.</summary>
+    public void Close()
+    {
+        _closed = true;
+        _linkSearch = null;
+    }
 
     /// <summary>Repeats the progress caption: a handler may end without reporting, so the queue is read again.</summary>
     public void UpdateProgress()
@@ -296,6 +303,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     // A null report means the read failed; its reason is already in the log, so only the status is left to show.
     private void ImportReport(string reportPath, IReadOnlyList<ClashTest>? tests)
     {
+        // The window may have closed while the report was being read; the host it would talk to is disposed.
+        if (_closed)
+        {
+            return;
+        }
+
         _readingReport = null;
         try
         {
@@ -317,7 +330,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Guards, then commits the report into the panel state, shows its issues and raises the grouping request.
+    /// Guards, then commits the report into the window state, shows its issues and raises the grouping request.
     /// <see langword="false"/> when nothing was imported; the status already explains why.
     /// </summary>
     private bool CommitReportState(string reportPath, IReadOnlyList<ClashTest>? tests, out ClashIssue[] reportIssues, out string summary)
