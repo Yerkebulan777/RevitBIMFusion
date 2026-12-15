@@ -3,7 +3,6 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using GeometryUtils;
 using RevitUtils.Helpers;
-using SidedFace = AutoDimensionModule.Services.RoomMergePair.SidedFace;
 
 namespace AutoDimensionModule.Core;
 
@@ -142,7 +141,9 @@ internal static class DuplicateLineFilter
     {
         wallAxes ??= winner.WallAxes ?? loser.WallAxes;
         HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
-        List<(int Index, double SignedOffset)> adopted = [];
+        bool hasPositions = winner.FaceAlongMm.Length == winner.Faces.Length && loser.FaceAlongMm.Length == loser.Faces.Length;
+        double[]? projected = null;
+        List<SidedFace> adopted = [];
         for (int i = 0; i < loser.Faces.Length; i++)
         {
             if (loser.Faces[i].Length == 0 || matched.Contains(i) || IsAuxiliaryFace(loser, i, wallAxes))
@@ -158,33 +159,32 @@ internal static class DuplicateLineFilter
                 return false;
             }
 
-            adopted.Add((i, signedOffset));
+            int side = hasPositions ? SideOf(signedOffset) : 0;
+            if (side != 0)
+            {
+                projected ??= LoserAlongOnWinnerMm(winner, loser);
+                adopted.Add(new SidedFace(projected[i], side, Item: true));
+            }
         }
 
-        // Without face positions on either line the segment rule cannot be evaluated and is skipped.
-        if (adopted.Count == 0 || winner.FaceAlongMm.Length != winner.Faces.Length || loser.FaceAlongMm.Length != loser.Faces.Length)
+        if (adopted.Count == 0)
         {
             return true;
         }
 
-        double[] projected = LoserAlongOnWinnerMm(winner, loser);
-        SidedFace[] adoptedFaces =
-        [
-            .. adopted
-                .Select(face => new SidedFace(projected[face.Index], SideOf(face.SignedOffset)))
-                .Where(static face => face.Side != 0),
-        ];
         winnerSides ??= MeasureWinnerSides(winner, wallAxes);
-        List<SidedFace> chain = [.. winnerSides, .. adoptedFaces.Select(static face => face with { Item = true })];
-        if (RoomMergePair.ClosestOppositeSegment(chain) is { } segment
-            && RoomMergePair.IsShortSegment(segment.SegmentMm))
+        List<SidedFace> chain = [.. winnerSides, .. adopted];
+        if (OppositeSegment.Closest(chain) is { IsShort: true } segment)
         {
             DimLineJournal.LogStageMessageOnce(DimLineStyles.SmallRoom,
                 $"#{winner.TraceId}+#{loser.TraceId} stay side-segment {DimLineLogText.FormatMillimeters(segment.SegmentMm)}<{DimensionThresholds.DuplicateShortSegmentMaxMm}");
             return false;
         }
 
-        winnerSides.AddRange(adoptedFaces);
+        foreach (SidedFace face in adopted)
+        {
+            winnerSides.Add(face with { Item = false });
+        }
         return true;
     }
 
