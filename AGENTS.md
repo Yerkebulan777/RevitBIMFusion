@@ -23,7 +23,13 @@ Build all targets. Day-to-day target: **Revit 2023** (`Debug.R23`), also used by
 
 ## Tests
 
-One project, `AutoDimensionModule.Tests` (xUnit, **`net8.0` only**, no `#if REVIT20xx`); it compiles pure logic via `<Compile Include>`. Add new tests there. Run `dotnet test AutoDimensionModule.Tests`; CI runs the solution tests on every configuration.
+Four xUnit projects, one per owner. All are **`net8.0` only**, with no `#if REVIT20xx`, and compile their pure logic via `<Compile Include>`:
+
+- `AutoDimensionModule.Tests`: AutoDIM, in folders by subdomain (`TextLayout/`, `Copy/`, `Perimeter/`, `Merging/`, `Planning/`, `DimLine/`, `Room/`, `Wall/`, `Dimension/`).
+- `CommonUtils.Tests`, `ClashWorksModule.Tests`.
+- `OtherModules.Tests`: GeometryUtils, RevitUtils, DrawingExportModule, FamilyAutoValidator, WorkerBridge, ElementInfo.
+
+`TestSupport/` (Revit stubs, `TempDirectory`, `TestLogger`, `LoggingEnvironment`) is linked into every project. Add a test to the project of the module it checks. Run `npm test` (all four) or `dotnet test <Project>`; CI runs the solution tests on every configuration.
 
 ## Projects
 

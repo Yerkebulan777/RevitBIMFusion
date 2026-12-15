@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "typecheck": "dotnet build RevitBIMFusion.sln -c Debug.R23 -warnaserror -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false",
-    "test": "dotnet test AutoDimensionModule.Tests",
+    "test": "dotnet test AutoDimensionModule.Tests && dotnet test CommonUtils.Tests && dotnet test ClashWorksModule.Tests && dotnet test OtherModules.Tests",
     "prepare": "husky"
   },
   "devDependencies": {

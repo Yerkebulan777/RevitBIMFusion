@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!--
+            Тесты — всегда один TFM net8.0: без мульти-таргета, без конфигураций по
+            Revit-версиям и без #if REVIT20xx (правило — AGENTS.md → Tests).
+            Тесты без Revit/Windows: чистая логика линкуется Compile Include.
+        -->
+        <TargetFramework>net8.0</TargetFramework>
+        <AssemblyName>ClashWorksModule.Tests</AssemblyName>
+        <RootNamespace>ClashWorksModule.Tests</RootNamespace>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="HtmlAgilityPack" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="xunit" />
+        <PackageReference Include="xunit.runner.visualstudio" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\TestSupport\**\*.cs" Link="TestSupport\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\ClashWorksModule\Core\ClashFocusMode.cs" Link="ClashWorksModule\Core\ClashFocusMode.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashIssue.cs" Link="ClashWorksModule\Core\ClashIssue.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashListPlacement.cs" Link="ClashWorksModule\Core\ClashListPlacement.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashLog.cs" Link="ClashWorksModule\Core\ClashLog.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningDecision.cs" Link="ClashWorksModule\Core\ClashOpeningDecision.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningLegacyTasks.cs" Link="ClashWorksModule\Core\ClashOpeningLegacyTasks.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningPartAtom.cs" Link="ClashWorksModule\Core\ClashOpeningPartAtom.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningPresentation.cs" Link="ClashWorksModule\Core\ClashOpeningPresentation.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningSettings.cs" Link="ClashWorksModule\Core\ClashOpeningSettings.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningSizing.cs" Link="ClashWorksModule\Core\ClashOpeningSizing.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningSymbolSelector.cs" Link="ClashWorksModule\Core\ClashOpeningSymbolSelector.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashReportReader.cs" Link="ClashWorksModule\Core\ClashReportReader.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashReviewSession.cs" Link="ClashWorksModule\Core\ClashReviewSession.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashSectionBoxMath.cs" Link="ClashWorksModule\Core\ClashSectionBoxMath.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileSystem\FileCleaner.cs" />
+        <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\Helpers\StringHelper.cs" />
+        <Compile Include="..\CommonUtils\Logging\AppLogger.cs" Link="CommonUtils\Logging\AppLogger.cs" />
+        <Compile Include="..\CommonUtils\Logging\LogManager.cs" Link="CommonUtils\Logging\LogManager.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkFileRules.cs" Link="RevitUtils\Helpers\LinkFileRules.cs" />
+        <Compile Include="..\RevitUtils\Helpers\NavisworksViewSelector.cs" Link="RevitUtils\Helpers\NavisworksViewSelector.cs" />
+    </ItemGroup>
+
+</Project>

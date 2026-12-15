@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!--
+            Тесты — всегда один TFM net8.0: без мульти-таргета, без конфигураций по
+            Revit-версиям и без #if REVIT20xx (правило — AGENTS.md → Tests).
+            Тесты без Revit/Windows: чистая логика линкуется Compile Include.
+        -->
+        <TargetFramework>net8.0</TargetFramework>
+        <AssemblyName>CommonUtils.Tests</AssemblyName>
+        <RootNamespace>CommonUtils.Tests</RootNamespace>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="xunit" />
+        <PackageReference Include="xunit.runner.visualstudio" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\TestSupport\**\*.cs" Link="TestSupport\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\CommonUtils\FileSystem\DirectoryLocator.cs" Link="CommonUtils\FileSystem\DirectoryLocator.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileSystem\FileCleaner.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileSystem\FileValidator.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\OutputFreshness.cs" Link="CommonUtils\FileSystem\OutputFreshness.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\StagedExport.cs" Link="CommonUtils\FileSystem\StagedExport.cs" />
+        <Compile Include="..\CommonUtils\Helpers\BatchSplitter.cs" Link="CommonUtils\Helpers\BatchSplitter.cs" />
+        <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\Helpers\StringHelper.cs" />
+        <Compile Include="..\CommonUtils\Logging\AppLogger.cs" Link="CommonUtils\Logging\AppLogger.cs" />
+        <Compile Include="..\CommonUtils\Logging\LogManager.cs" Link="CommonUtils\Logging\LogManager.cs" />
+    </ItemGroup>
+
+</Project>

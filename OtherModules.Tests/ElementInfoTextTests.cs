@@ -1,0 +1,37 @@
+using ElementInfoModule.Core;
+using Xunit;
+
+namespace OtherModules.Tests;
+
+public sealed class ElementInfoTextTests
+{
+    [Fact]
+    public void FormatSortsByClassNameThenId()
+    {
+        ElementInfoRecord[] records =
+        [
+            new("Wall", 8),
+            new("FamilyInstance", 9),
+            new("Wall", 3),
+            new("Wall", 4),
+            new("Dimension", 2),
+        ];
+
+        string text = ElementInfoText.Format(records);
+        string nl = Environment.NewLine;
+
+        Assert.Equal(
+            $"Dimension ElementId: 2{nl}"
+            + $"FamilyInstance ElementId: 9{nl}"
+            + $"Wall ElementId: 3{nl}"
+            + $"Wall ElementId: 4{nl}"
+            + $"Wall ElementId: 8{nl}",
+            text);
+    }
+
+    [Fact]
+    public void FormatEmptySelectionIsEmpty()
+    {
+        Assert.Equal("", ElementInfoText.Format([]));
+    }
+}

@@ -141,7 +141,7 @@ jobs:
         run: dotnet build RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-restore -warnaserror -p:LaunchRevit=false -p:DeployAddin=false -p:DeployRevitAddin=false
 
       # ponytail: тесты — единственный работающий gate; порог покрытия не включён,
-      # т.к. инструментируется только AutoDimensionModule.Tests + GeometryUtils.
+      # т.к. инструментируются только *.Tests и GeometryUtils.
       # Для реального порога: dotnet-coverage -> cobertura + свой порог на срез.
       - name: Test ${{ matrix.configuration }} (Quality Gate)
         run: dotnet test RevitBIMFusion.sln -c "${{ matrix.configuration }}" --no-build --logger trx

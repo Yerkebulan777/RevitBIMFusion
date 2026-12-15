@@ -1,0 +1,94 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!--
+            Тесты — всегда один TFM net8.0: без мульти-таргета, без конфигураций по
+            Revit-версиям и без #if REVIT20xx (правило — AGENTS.md → Tests).
+            Тесты без Revit/Windows: чистая логика линкуется Compile Include.
+        -->
+        <TargetFramework>net8.0</TargetFramework>
+        <AssemblyName>OtherModules.Tests</AssemblyName>
+        <RootNamespace>OtherModules.Tests</RootNamespace>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <!-- CredentialStore (Windows DPAPI) is linked into this net8.0 project; its Windows-only calls run on the Windows CI only. -->
+        <NoWarn>$(NoWarn);CA1416</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="iTextSharp" NoWarn="NU1701" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="xunit" />
+        <PackageReference Include="xunit.runner.visualstudio" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+        <PackageReference Include="Newtonsoft.Json" />
+        <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\TestSupport\**\*.cs" Link="TestSupport\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="..\CommonUtils\FileSystem\DirectoryLocator.cs" Link="CommonUtils\FileSystem\DirectoryLocator.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileSystem\FileCleaner.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileSystem\FileValidator.cs" />
+        <Compile Include="..\CommonUtils\FileSystem\PathValidator.cs" Link="CommonUtils\FileSystem\PathValidator.cs" />
+        <Compile Include="..\CommonUtils\Helpers\NaturalStringComparer.cs" Link="CommonUtils\Helpers\NaturalStringComparer.cs" />
+        <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\Models\SharedParameterDefinition.cs" />
+        <Compile Include="..\DrawingExportModule\Processors\Pdf24SheetPrinter.cs" Link="DrawingExportModule\Processors\Pdf24SheetPrinter.cs" />
+        <Compile Include="..\DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" />
+        <Compile Include="..\DrawingExportModule\Services\FopSerializer.cs" Link="DrawingExportModule\Services\FopSerializer.cs" />
+        <Compile Include="..\DrawingExportModule\Services\PdfAlbumOutline.cs" Link="DrawingExportModule\Services\PdfAlbumOutline.cs" />
+        <Compile Include="..\DrawingExportModule\Services\PdfAlbumSheet.cs" Link="DrawingExportModule\Services\PdfAlbumSheet.cs" />
+        <Compile Include="..\DrawingExportModule\Services\PdfFilesMerger.cs" Link="DrawingExportModule\Services\PdfFilesMerger.cs" />
+        <Compile Include="..\DrawingExportModule\Services\PdfPageOverlay.cs" Link="DrawingExportModule\Services\PdfPageOverlay.cs" />
+        <Compile Include="..\DrawingExportModule\Services\PdfSheetEntry.cs" Link="DrawingExportModule\Services\PdfSheetEntry.cs" />
+        <Compile Include="..\DrawingExportModule\Services\PdfTextLines.cs" Link="DrawingExportModule\Services\PdfTextLines.cs" />
+        <Compile Include="..\DrawingExportModule\Services\SheetExportService.cs" Link="DrawingExportModule\Services\SheetExportService.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\CredentialStore.cs" Link="FamilyAutoValidator\Core\CredentialStore.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmCauseCount.cs" Link="FamilyAutoValidator\Core\FmCauseCount.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmEntryStatus.cs" Link="FamilyAutoValidator\Core\FmEntryStatus.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmFamilyEntry.cs" Link="FamilyAutoValidator\Core\FmFamilyEntry.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmModelReport.cs" Link="FamilyAutoValidator\Core\FmModelReport.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmParameter.cs" Link="FamilyAutoValidator\Core\FmParameter.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmProject.cs" Link="FamilyAutoValidator\Core\FmProject.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmReportSheetsBuilder.cs" Link="FamilyAutoValidator\Core\FmReportSheetsBuilder.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmResponseApplier.cs" Link="FamilyAutoValidator\Core\FmResponseApplier.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmSummaryCalculator.cs" Link="FamilyAutoValidator\Core\FmSummaryCalculator.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmTypeSize.cs" Link="FamilyAutoValidator\Core\FmTypeSize.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmValidationRequest.cs" Link="FamilyAutoValidator\Core\FmValidationRequest.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmValidationStatus.cs" Link="FamilyAutoValidator\Core\FmValidationStatus.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmValidationStatusText.cs" Link="FamilyAutoValidator\Core\FmValidationStatusText.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\FmValidationSummary.cs" Link="FamilyAutoValidator\Core\FmValidationSummary.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\ProjectCodeResolver.cs" Link="FamilyAutoValidator\Core\ProjectCodeResolver.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\XlsxCell.cs" Link="FamilyAutoValidator\Core\XlsxCell.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\XlsxSheet.cs" Link="FamilyAutoValidator\Core\XlsxSheet.cs" />
+        <Compile Include="..\FamilyAutoValidator\Core\XlsxWriter.cs" Link="FamilyAutoValidator\Core\XlsxWriter.cs" />
+        <Compile Include="..\GeometryUtils\LoopGapCloser.cs" Link="GeometryUtils\LoopGapCloser.cs" />
+        <Compile Include="..\GeometryUtils\OutsideIntervalMerge.cs" Link="GeometryUtils\OutsideIntervalMerge.cs" />
+        <Compile Include="..\GeometryUtils\PlanarMath.cs" Link="GeometryUtils\PlanarMath.cs" />
+        <Compile Include="..\GeometryUtils\SegmentMergePredicate.cs" Link="GeometryUtils\SegmentMergePredicate.cs" />
+        <Compile Include="..\GeometryUtils\SlabEdgeGaps.cs" Link="GeometryUtils\SlabEdgeGaps.cs" />
+        <Compile Include="..\GeometryUtils\VectorHelper.cs" Link="GeometryUtils\VectorHelper.cs" />
+        <Compile Include="..\GeometryUtils\WallContourModels.cs" Link="GeometryUtils\WallContourModels.cs" />
+        <Compile Include="..\GeometryUtils\WallContourSegmentMerger.cs" Link="GeometryUtils\WallContourSegmentMerger.cs" />
+        <Compile Include="..\GeometryUtils\WallContourThickGuide.cs" Link="GeometryUtils\WallContourThickGuide.cs" />
+        <Compile Include="..\GeometryUtils\WallContourTipStitcher.cs" Link="GeometryUtils\WallContourTipStitcher.cs" />
+        <Compile Include="..\RevitBIMFusion\ElementInfo\ElementInfoRecord.cs" Link="RevitBIMFusion\ElementInfo\ElementInfoRecord.cs" />
+        <Compile Include="..\RevitBIMFusion\ElementInfo\ElementInfoText.cs" Link="RevitBIMFusion\ElementInfo\ElementInfoText.cs" />
+        <Compile Include="..\RevitUtils\Failures\DialogButtonSelector.cs" Link="RevitUtils\Failures\DialogButtonSelector.cs" />
+        <Compile Include="..\RevitUtils\Failures\DialogModels.cs" Link="RevitUtils\Failures\DialogModels.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkFileRules.cs" Link="RevitUtils\Helpers\LinkFileRules.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkFileSearch.cs" Link="RevitUtils\Helpers\LinkFileSearch.cs" />
+        <Compile Include="..\RevitUtils\Helpers\LinkRules.cs" Link="RevitUtils\Helpers\LinkRules.cs" />
+        <Compile Include="..\RevitUtils\Helpers\SheetPrintOutcome.cs" Link="RevitUtils\Helpers\SheetPrintOutcome.cs" />
+        <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\Helpers\UnitManager.cs" />
+        <Compile Include="..\RevitUtils\Models\SheetBrowserSorter.cs" Link="RevitUtils\Models\SheetBrowserSorter.cs" />
+        <Compile Include="..\RevitUtils\Models\SheetModel.cs" Link="RevitUtils\Models\SheetModel.cs" />
+        <Compile Include="..\WorkerBridge\Core\Contracts.cs" Link="WorkerBridge\Core\Contracts.cs" />
+        <Compile Include="..\WorkerBridge\Core\XmlIo.cs" Link="WorkerBridge\Core\XmlIo.cs" />
+        <Compile Include="..\WorkerBridge\Services\TaskFilePathResolver.cs" Link="WorkerBridge\Services\TaskFilePathResolver.cs" />
+    </ItemGroup>
+
+</Project>

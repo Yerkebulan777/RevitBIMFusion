@@ -1,0 +1,120 @@
+using ClashWorksModule.Core;
+using Xunit;
+
+namespace ClashWorksModule.Tests;
+
+public sealed class ClashOpeningDecisionTests
+{
+    // A clash in a 200 mm wall, sized for a task in 50 mm steps.
+    private static readonly ClashOpeningDecision.Sizing Wall = new(LevelElevation: 0, SizeStep: 50, ElevationStep: 0, IsWall: true);
+    private static readonly Box3D Required = new(0, 0, -10, 45, 30, 10);
+    private static readonly Box3D Sized = new(-2.5, -10, -10, 47.5, 40, 10);
+
+    [Fact]
+    public void ClashWithoutTaskOrOpeningIsServedFromScratch()
+    {
+        var resolution = PlanWall();
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Create, Required, Sized), resolution);
+    }
+
+    [Fact]
+    public void NeighboursTaskThatCoversTheClashIsTakenAsItIs()
+    {
+        // Larger than needed: it is not ClashWorks' own for this clash, so it is left alone.
+        Box3D larger = new(-52.5, -60, -10, 97.5, 90, 10);
+
+        var resolution = PlanWall(larger);
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, larger, larger), resolution);
+    }
+
+    [Fact]
+    public void ClashWorksTaskOfThisClashAloneIsCurrentOnlyWhenItMatchesTheSizedBox()
+    {
+        Box3D larger = new(-52.5, -60, -10, 97.5, 90, 10);
+
+        var exact = PlanWall(Sized, tagged: true);
+        var tooLarge = PlanWall(larger, tagged: true);
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, Required, Sized), exact);
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), tooLarge);
+    }
+
+    [Fact]
+    public void ClashWorksTaskOfThisClashAloneThatIsTooSmallIsGrown()
+    {
+        Box3D tooSmall = new(-2.5, 0, -10, 47.5, 30, 10);
+
+        var resolution = PlanWall(tooSmall, tagged: true);
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), resolution);
+    }
+
+    [Fact]
+    public void TaskSharedWithOtherClashesKeepsWhatItAlreadyOpens()
+    {
+        Box3D larger = new(-52.5, -60, -10, 97.5, 90, 10);
+
+        var resolution = PlanWall(larger, tagged: true, hasOtherPairs: true);
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, larger, larger), resolution);
+    }
+
+    [Fact]
+    public void NeighbourThatOnlyLacksTheChosenTypeOrLevelIsCorrectedInPlace()
+    {
+        var resolution = PlanWall(Sized, needsCorrection: true);
+
+        Assert.Equal(ClashOpeningActionKind.Update, resolution.Action);
+        Assert.Equal(Sized, resolution.Sized);
+    }
+
+    [Fact]
+    public void NeighbourThatMissesPartOfTheClashIsMergedWithTheUnionOfBoth()
+    {
+        Box3D beside = new(-52.5, -10, -10, 20, 40, 10);
+
+        var resolution = PlanWall(beside);
+
+        // The neighbour reaches only 20 along the wall while the clash needs 45: both together, rounded to 100 mm.
+        Box3D union = new(-52.5, -10, -10, 45, 40, 10);
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Merge, union, new Box3D(-53.75, -10, -10, 46.25, 40, 10)), resolution);
+    }
+
+    [Fact]
+    public void CoveringCandidateBeatsCloserNeighbourAndIsCorrectedInPlaceWhenNeeded()
+    {
+        var closer = new ClashOpeningDecision.Candidate<string>("closer", new Box3D(5, 0, -10, 40, 30, 10));
+        var covering = new ClashOpeningDecision.Candidate<string>("covering", new Box3D(-10, -10, -10, 90, 40, 10));
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [closer, covering], candidate => candidate?.Element == "covering");
+
+        Assert.Same(covering, plan.Match);
+        Assert.Equal(ClashOpeningActionKind.Update, plan.Resolution.Action);
+        Assert.Equal(covering.Box!.Value, plan.Resolution.EffectiveRequired);
+    }
+
+    [Fact]
+    public void TaggedCandidateWinsEvenWithoutAReadableBox()
+    {
+        var covering = new ClashOpeningDecision.Candidate<string>("covering", Sized);
+        var tagged = new ClashOpeningDecision.Candidate<string>("tagged", null, TaggedForClash: true);
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [covering, tagged], _ => false);
+
+        Assert.Same(tagged, plan.Match);
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), plan.Resolution);
+    }
+
+    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, -10, 10, 50, Wall);
+
+    private static ClashOpeningDecision.Resolution PlanWall(
+        Box3D? box = null, bool tagged = false, bool hasOtherPairs = false, bool needsCorrection = false)
+    {
+        ClashOpeningDecision.Candidate<string>[] candidates = box.HasValue
+            ? [new("existing", box, TaggedForClash: tagged, HasOtherPairs: hasOtherPairs)]
+            : [];
+        return ClashOpeningDecision.Plan(WallRequirements, candidates, _ => needsCorrection).Resolution;
+    }
+}

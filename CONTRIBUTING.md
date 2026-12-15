@@ -29,7 +29,7 @@ Before you commit, check that the change adds no code that can be removed, no un
 
 ### AutoDIM regression (agent / headless)
 
-- Pure logic: `dotnet test AutoDimensionModule.Tests`.
+- Pure logic: `npm test` (runs all four `*.Tests` projects).
 - Full run on a model: deploy the host (`Debug.R23`), then run `scripts/run-autodim.ps1` ([contract](Docs/BimPluginContract.md#autodim), skill [run-autodim](.agents/skills/run-autodim/SKILL.md)). The script does not build the add-in. It does not change `Documents/RevitBIMFusion/Settings/AutoDimensionAlgorithm.xml`, which the plugin and the runner share outside the DLL folder. Before the first run, save valid H/V dimension types in AUTODIM → Settings on the control model.
 - Runner protocol without Revit: `scripts/test-run-autodim.ps1`.
 - A package passes when every view reports `IsComplete` (full Apply, dimensions, visibility, text read). The `U`/`C` metrics in `report.md` are not enough on their own.
@@ -65,7 +65,7 @@ The version is SemVer 2.0.0 in [Directory.Version.props](Directory.Version.props
 2. Rename `[Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`.
 3. Run the tests and builds:
    ```powershell
-   dotnet test AutoDimensionModule.Tests
+   npm test
    dotnet build RevitBIMFusion.sln -c "Debug.R19"
    dotnet build RevitBIMFusion.sln -c "Debug.R23"
    dotnet build RevitBIMFusion.sln -c "Debug.R26"

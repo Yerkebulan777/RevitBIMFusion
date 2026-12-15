@@ -26,4 +26,4 @@
 ## Диагностика и тесты
 
 - `ClashLog` переключает общий журнал на модель при импорте, записи статуса и обработке запросов показа и размещения. Оставляйте его открытым между запросами. Пишите `opening plan` для плана и одну строку на результат операции. Семейства пишут по одной строке на шаг: типы из файла (`types read`, раз за сессию), загрузка или пропуск файла при размещении (`Loaded bundled family` / `is already in`), подгонка экземпляра (`placed`). Файл журнала хранит только `Information` и выше, поэтому диагностические строки пишите на `Information`, а отклонения — на `Warning`. Исключение и `ClashOpeningException.Details` логируйте на границе обработчика. [ClashLog](Core/ClashLog.cs), [ClashFocusHandler](Revit/ClashFocusHandler.cs), [ClashOpeningFamilies](Revit/ClashOpeningFamilies.cs)
-- Проверяйте чистую логику отчёта, группировки, сессии и проёмов без Revit. [AutoDimensionModule.Tests](../AutoDimensionModule.Tests/)
+- Проверяйте чистую логику отчёта, группировки, сессии и проёмов без Revit. [ClashWorksModule.Tests](../ClashWorksModule.Tests/)
