@@ -1175,17 +1175,4 @@ internal static class RoomLineMerger
         return BuildPlanLine(pair, axis, walls);
     }
 
-    private static RoomLineCornerJoin.AxisSpan ChooseSmallRoomNormal(
-        MergeFrame pair, RoomLineCornerJoin.AxisSpan winnerAxis, IReadOnlyList<PlanWallAxes.Axis> obstacles, IReadOnlyList<DimLine> neighbours)
-    {
-        if (UnitManager.FootToMm(pair.Frame.Length) >= RoomMergePair.InheritAxisNormalLengthMm - 1e-9)
-        {
-            return winnerAxis;
-        }
-
-        DimLine probe = RoomMergePair.CreateOrientationProbe(pair, winnerAxis, preserveAxis: true);
-        DimLine oriented = DimLineCrowding.OrientForText(probe, neighbours, obstacles, stopAtSufficientGap: false);
-        return ReferenceEquals(oriented, probe) ? winnerAxis : winnerAxis.Reversed;
-    }
-
 }

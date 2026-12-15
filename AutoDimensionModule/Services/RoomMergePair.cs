@@ -968,6 +968,19 @@ internal static class RoomMergePair
     internal static DimLine BuildPlanLine(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, bool preserveAxis = false)
         => WithPerimeterWallAxes(BuildMergedLine(pair, axis, preserveAxis), walls);
 
+    internal static RoomLineCornerJoin.AxisSpan ChooseSmallRoomNormal(
+        MergeFrame pair, RoomLineCornerJoin.AxisSpan winnerAxis, IReadOnlyList<PlanWallAxes.Axis> obstacles, IReadOnlyList<DimLine> neighbours)
+    {
+        if (UnitManager.FootToMm(pair.Frame.Length) >= InheritAxisNormalLengthMm - 1e-9)
+        {
+            return winnerAxis;
+        }
+
+        DimLine probe = CreateOrientationProbe(pair, winnerAxis, preserveAxis: true);
+        DimLine oriented = DimLineCrowding.OrientForText(probe, neighbours, obstacles, stopAtSufficientGap: false);
+        return ReferenceEquals(oriented, probe) ? winnerAxis : winnerAxis.Reversed;
+    }
+
     internal static DimLine CreateOrientationProbe(MergeFrame pair, RoomLineCornerJoin.AxisSpan target, bool preserveAxis = false)
     {
         RoomLineCornerJoin.AxisSpan span = ResolveAxisSpan(pair, target, preserveAxis);
