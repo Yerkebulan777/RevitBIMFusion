@@ -110,15 +110,7 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <DockPanel Grid.Row="3" Margin="0,6,0,0">
-            <Image x:Name="Preview" DockPanel.Dock="Left" MaxWidth="110" MaxHeight="80" Stretch="Uniform" />
-            <ScrollViewer MaxHeight="80" VerticalScrollBarVisibility="Auto">
-                <TextBlock Margin="6,0,0,0" TextWrapping="Wrap"
-                           Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
-            </ScrollViewer>
-        </DockPanel>
-
-        <TextBlock Grid.Row="4" Margin="0,6,0,0" TextWrapping="Wrap"
+        <TextBlock Grid.Row="3" Margin="0,6,0,0" TextWrapping="Wrap"
                    Text="{Binding OpeningSummaryText}"
                    Visibility="{Binding OpeningSummaryVisible, Converter={StaticResource BoolToVisibility}}">
             <TextBlock.Style>
@@ -132,7 +124,7 @@
             </TextBlock.Style>
         </TextBlock>
 
-        <WrapPanel Grid.Row="5" Margin="0,8,0,0">
+        <WrapPanel Grid.Row="4" Margin="0,8,0,0">
             <Button Style="{StaticResource PrimaryButton}" Margin="0,0,4,4"
                     Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
                     ToolTip="{Binding OpeningToolTip}" />
@@ -142,75 +134,105 @@
                     ToolTip="Доступно после двойного клика по строке (зум к коллизии)" />
         </WrapPanel>
 
-        <Border Grid.Row="6" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
+        <Border Grid.Row="5" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
                 Margin="0,4,0,4" Padding="10,8" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
-            <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                               Text="Локальная конструкция" />
-                    <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}">
-                        <ComboBoxItem Content="Отверстие" />
-                        <ComboBoxItem Content="Задание" />
-                    </ComboBox>
-                    <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                               Text="Тип семейства" />
-                    <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
-                              ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
-                              IsEnabled="{Binding SymbolChoiceEnabled}"
-                              ToolTip="Тип семейства задания для показанной коллизии. «Авто» — по дисциплине модели. Список — после показа коллизии." />
-                </Grid>
+            <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
+                                   Text="Локальная конструкция" />
+                        <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}">
+                            <ComboBoxItem Content="Отверстие" />
+                            <ComboBoxItem Content="Задание" />
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
+                                   Text="Тип семейства" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                                  ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
+                                  IsEnabled="{Binding SymbolChoiceEnabled}"
+                                  ToolTip="Тип семейства задания для показанной коллизии. «Авто» — по дисциплине модели. Список — после показа коллизии." />
+                    </Grid>
 
-                <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,2"
-                           Text="Зазоры, мм (трубы / воздуховоды / лотки)" />
-                <Grid Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="6" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="6" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox Grid.Column="0" ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}"
-                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                    <TextBox Grid.Column="2" ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}"
-                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                    <TextBox Grid.Column="4" ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}"
-                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                </Grid>
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,2"
+                               Text="Зазоры, мм (трубы / воздуховоды / лотки)" />
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}"
+                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                        <TextBox Grid.Column="2" ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}"
+                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                        <TextBox Grid.Column="4" ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}"
+                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                    </Grid>
 
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,2"
-                           Text="Шаг, мм (размер / отметка / объединение)" />
-                <Grid Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="6" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="6" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox Grid.Column="0" ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}"
-                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                    <TextBox Grid.Column="2" ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}"
-                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                    <TextBox Grid.Column="4" ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}"
-                             LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
-                </Grid>
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,2"
+                               Text="Шаг, мм (размер / отметка / объединение)" />
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}"
+                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                        <TextBox Grid.Column="2" ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}"
+                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                        <TextBox Grid.Column="4" ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}"
+                                 LostFocus="OnSettingsLostFocus" KeyDown="OnSettingsKeyDown" />
+                    </Grid>
 
-                <TextBlock Margin="0,4,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
-                           Text="{Binding SettingsErrorText}"
-                           Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
-            </StackPanel>
+                    <TextBlock Margin="0,4,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
+                               Text="{Binding SettingsErrorText}"
+                               Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </ScrollViewer>
         </Border>
 
-        <TextBlock Style="{StaticResource Caption}" Grid.Row="7" Margin="0,4,0,0" TextWrapping="Wrap"
-                   Text="{Binding StatusText}" />
+        <Grid Grid.Row="6" Height="120" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="160" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="2">
+                <Grid>
+                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="Нет снимка">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Source, ElementName=Preview}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Снимок коллизии" />
+                </Grid>
+            </Border>
+            <ScrollViewer Grid.Column="1" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
+                <TextBlock TextWrapping="Wrap" Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
+            </ScrollViewer>
+        </Grid>
+
+        <ScrollViewer Grid.Row="7" Height="36" Margin="0,4,0,0" VerticalScrollBarVisibility="Auto">
+            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding StatusText}" />
+        </ScrollViewer>
     </Grid>
 </Window>
