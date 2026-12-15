@@ -422,7 +422,7 @@ internal static class SharedFaceMerger
             }
 
             hasValidGeometry = true;
-            DimLine built = RoomMergePair.WithPerimeterWallAxes(RoomMergePair.BuildMergedLine(frame, axis), context.Scoring.GapWalls);
+            DimLine built = RoomMergePair.BuildPlanLine(frame, axis, context.Scoring.GapWalls);
             var selection = new Stage12FaceSelection();
             (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(
                 context, built, references, parents, neighbours, selection);
