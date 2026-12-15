@@ -256,6 +256,7 @@
         <Grid Grid.Column="1" Grid.Row="1" Grid.RowSpan="4" Margin="16,0,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="216" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <Border Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
@@ -275,23 +276,25 @@
                     <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Снимок коллизии" />
                 </Grid>
             </Border>
-            <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IssueCountText}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <TextBlock TextWrapping="Wrap" Text="{Binding IssueCountText}" />
-                    </Border>
-                    <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}" />
-                    <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
-                </StackPanel>
+            <StackPanel Grid.Row="1" Margin="0,12,0,0">
+                <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IssueCountText}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock TextWrapping="Wrap" Text="{Binding IssueCountText}" />
+                </Border>
+                <ScrollViewer Margin="0,8,0,0" MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding StatusText}" />
+                </ScrollViewer>
+            </StackPanel>
+            <ScrollViewer Grid.Row="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                <TextBlock TextWrapping="Wrap" Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
             </ScrollViewer>
         </Grid>
 
