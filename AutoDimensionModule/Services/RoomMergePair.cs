@@ -425,8 +425,7 @@ internal static class RoomMergePair
 
     // ReferenceAlongFt and ReferenceOwners are sorted together by the measurer.
     // An intervening reference (including a grid) breaks adjacency.
-    // Стадии 08 и 09: пролёт между гранями линий со встречными нормалями по замеренным граням. На 11 и 12 предел пролёта считает MergeSpanRule
-    // по плану элементов (грани там нужны только для счёта).
+    // Стадии 08 и 09 и малое помещение: пролёт между гранями линий со встречными нормалями по замеренным граням. На 11 и 12 предела пролёта нет.
     internal static string? GetMeasuredSegmentRejection(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
         if (line.OpposingParents.Length == 0 || line.ReferenceOwners.Count != line.ReferenceAlongFt.Count)
@@ -520,7 +519,7 @@ internal static class RoomMergePair
         return SegmentRejection(OppositeSegment.Closest(faces, line.OpposingParents));
     }
 
-    internal static string? SegmentRejection(OppositeSegment? segment)
+    private static string? SegmentRejection(OppositeSegment? segment)
         => segment is { IsShort: true } pair
             ? $"side-segment {pair.First}/{pair.Second} "
                 + DimLineLogText.FormatMillimeters(pair.SegmentMm)

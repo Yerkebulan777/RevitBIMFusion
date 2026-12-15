@@ -268,10 +268,6 @@ internal static class SharedFaceMerger
                         _farGapSkipped++;
                     }
                 }
-                else if (RoomMergePair.SegmentRejection(MergeSpanRule.FindShort(frame, Context.Scoring)) is string spanMiss)
-                {
-                    Skip(left, right, spanMiss);
-                }
                 else
                 {
                     double along = Math.Max(0, -frame.AlongOverlap);

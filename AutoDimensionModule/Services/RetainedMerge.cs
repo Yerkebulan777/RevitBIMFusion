@@ -55,7 +55,6 @@ internal static class RetainedMerge
             return (null, null, $"required aggregate or segment would disappear: {string.Join(", ", lost.AsEnumerable())}");
         }
 
-        // Предел пролёта между элементами двух цепочек (MergeSpanRule) проверен уровнем выше, до проб оси: от оси он не зависит.
         return (DimensionChainRequests.ScoreRetainedSource(context, joined, references.Faces, neighbours), fact, null);
     }
 

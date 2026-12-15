@@ -691,10 +691,6 @@ internal static class RoomLineMerger
         {
             created = new(default, 0, pair, string.Empty, pairMiss, 0, 0, []);
         }
-        else if (MergeSpanRule.FindShort(pair, context) is { } span)
-        {
-            created = new(default, 0, pair, string.Empty, StayReason.Span(span), 0, 0, []);
-        }
         else
         {
             (DimPairScore basePair, double facesShare) = CalculateBasePairScore(left, right, pair, context.GapWalls);

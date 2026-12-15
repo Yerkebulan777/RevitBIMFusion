@@ -68,7 +68,6 @@
         <Compile Include="..\AutoDimensionModule\Models\PlanViewRun.cs" Link="Models\PlanViewRun.cs" />
         <Compile Include="..\AutoDimensionModule\Services\StayReason.cs" Link="Services\StayReason.cs" />
         <Compile Include="..\AutoDimensionModule\Services\MergeScoreGate.cs" Link="Services\MergeScoreGate.cs" />
-        <Compile Include="..\AutoDimensionModule\Services\MergeSpanRule.cs" Link="Services\MergeSpanRule.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineCrowding.cs" Link="Services\DimLineCrowding.cs" />
         <Compile Include="..\AutoDimensionModule\Services\DimLineContext.cs" Link="Services\DimLineContext.cs" />
         <Compile Include="..\AutoDimensionModule\Services\IDimLineMeasurer.cs" Link="Services\IDimLineMeasurer.cs" />
