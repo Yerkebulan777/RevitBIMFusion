@@ -258,7 +258,7 @@ internal static class DimensionReferenceSelection
     {
         foreach (long id in ids)
         {
-            if (!PlanWallAxes.IsFarHandedHost(state.WallAxes, id, receiver))
+            if (!PlanWallAxes.IsFarAuxiliaryHost(state.WallAxes, id, receiver))
             {
                 yield return id;
             }

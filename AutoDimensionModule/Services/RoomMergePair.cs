@@ -135,7 +135,7 @@ internal static class RoomMergePair
         double limit = UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm);
         double low = double.NegativeInfinity;
         double high = double.PositiveInfinity;
-        foreach (long id in pair.Frame.MergeHostIds.Concat(pair.Item.MergeHostIds))
+        foreach (long id in pair.Frame.BoundaryRawIds.Concat(pair.Item.BoundaryRawIds))
         {
             foreach (PlanWallAxes.Axis wall in own[id])
             {
@@ -419,19 +419,23 @@ internal static class RoomMergePair
     internal static string? GetOwnWallRejectionReason(
         DimLine frame, DimLine item, double newPerp, ILookup<long, PlanWallAxes.Axis> own, string logSection)
         => GetPairWallDistanceRejection(
-            [.. frame.MergeHostIds.SelectMany(id => own[id])],
-            [.. item.MergeHostIds.SelectMany(id => own[id])],
+            [.. frame.BoundaryRawIds.SelectMany(id => own[id])],
+            [.. item.BoundaryRawIds.SelectMany(id => own[id])],
             frame.ShiftNormal, newPerp, frame.TraceId, item.TraceId, logSection,
-            frame.HasOpposingShift(item), frame.OpposingParents, item.OpposingParents);
+            frame.HasOpposingShift(item), frame.OpposingParents, item.OpposingParents,
+            segmentWalls: frame.DimensionElementIds.Count == 0 && item.DimensionElementIds.Count == 0
+                ? null
+                : ([.. frame.MergeHostIds.SelectMany(id => own[id])], [.. item.MergeHostIds.SelectMany(id => own[id])]));
 
     internal static string? GetPlacementWallRejection(DimLine line, PlanWallAxes.Axis[] walls)
-        => GetPairWallDistanceRejection(walls, [], line.ShiftNormal, line.PerpOffset, line.TraceId, 0,
-            logSection: null, opposing: false, frameParents: line.OpposingParents);
+        => GetPairWallDistanceRejection([], [], line.ShiftNormal, line.PerpOffset, line.TraceId, 0,
+            logSection: null, opposing: false, frameParents: line.OpposingParents, segmentWalls: (walls, []));
 
     internal static string? GetPairWallDistanceRejection(
         PlanWallAxes.Axis[] frame, PlanWallAxes.Axis[] item, XYZ shiftNormal, double newPerp,
         int frameTraceId, int itemTraceId, string? logSection = DimLineStyles.CrossMerge,
-        bool opposing = true, DimLine.OpposingWalls[]? frameParents = null, DimLine.OpposingWalls[]? itemParents = null)
+        bool opposing = true, DimLine.OpposingWalls[]? frameParents = null, DimLine.OpposingWalls[]? itemParents = null,
+        (PlanWallAxes.Axis[] Frame, PlanWallAxes.Axis[] Item)? segmentWalls = null)
     {
         double limitMm = DimensionThresholds.OwnWallMaxMm;
         string? miss = CheckDistance(frame, frameTraceId) ?? CheckDistance(item, itemTraceId);
@@ -445,7 +449,8 @@ internal static class RoomMergePair
         }
 
         var segment = opposing || frameParents is { Length: > 0 } || itemParents is { Length: > 0 }
-            ? FindShortOppositeSegment(frame, item, shiftNormal, newPerp, opposing, frameParents, itemParents)
+            ? FindShortOppositeSegment(segmentWalls?.Frame ?? frame, segmentWalls?.Item ?? item,
+                shiftNormal, newPerp, opposing, frameParents, itemParents)
             : null;
         if (miss == null && segment is { IsShort: true } shortSegment)
         {

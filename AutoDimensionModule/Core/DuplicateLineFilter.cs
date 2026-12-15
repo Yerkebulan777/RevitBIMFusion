@@ -408,7 +408,7 @@ internal static class DuplicateLineFilter
             .. Enumerable.Range(0, loser.Faces.Length).Where(i =>
                 !matched.Contains(i)
                 && !(loser.FaceHostIds.Length > i
-                    && PlanWallAxes.IsFarHandedHost(wallAxes, loser.FaceHostIds[i], winner.Line))),
+                    && PlanWallAxes.IsFarAuxiliaryHost(wallAxes, loser.FaceHostIds[i], winner.Line))),
         ];
         double[] projected = LoserAlongOnWinnerMm(winner, loser);
         XYZ[] adoptedCenters = winner.FaceCenters.Length == winner.Faces.Length && loser.FaceCenters.Length == loser.Faces.Length

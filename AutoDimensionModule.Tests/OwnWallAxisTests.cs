@@ -153,15 +153,15 @@ public sealed class OwnWallAxisTests
 
     [Theory]
     [InlineData(1500, false, false)]
-    [InlineData(-1600, false, true)] // own wall behind the axis beyond the limit is not handed over
+    [InlineData(-1600, false, false)]
     [InlineData(1600, true, true)] // far auxiliary, as before
     [InlineData(900, true, false)]
-    public void HandedWallIdMustStayWithinOwnWallLimit(double wallMm, bool auxiliary, bool expectedFar)
+    public void OnlyFarAuxiliaryIdsAreFilteredDuringDuplicateTransfer(double wallMm, bool auxiliary, bool expectedFar)
     {
         ILookup<long, PlanWallAxes.Axis> axes = new[] { Wall(wallMm, hostId: 7) with { IsAuxiliary = auxiliary } }.ToLookup(static wall => wall.HostId);
         DimLine receiver = new(XYZ.BasisX, North, 0, UnitManager.MmToFoot(3000), 0, []);
 
-        Assert.Equal(expectedFar, PlanWallAxes.IsFarHandedHost(axes, 7, receiver));
+        Assert.Equal(expectedFar, PlanWallAxes.IsFarAuxiliaryHost(axes, 7, receiver));
     }
 
     [Fact]

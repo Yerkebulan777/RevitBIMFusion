@@ -43,14 +43,18 @@ public sealed class MergeAxisWallTests
     }
 
     [Fact]
-    public void MergeChecksWitnessThatBecomesAdoptedOnBuild()
+    public void MergeChecksWitnessDistanceOnlyAfterAdoption()
     {
         MergeFrame pair = MergeFrame.Create(Line(1, 0) with { DimensionElementIds = [99] }, Line(2, 50));
         var own = new PlanWallAxes.Axis[] { new(new XYZ(0, Mm(1501), 0), XYZ.BasisX, Mm(2000), 0, 99) }
             .ToLookup(wall => wall.HostId);
         var axis = pair.CreateSpanAtOffset(0);
-        Assert.Contains(99L, RoomMergePair.BuildMergedLine(pair, axis).BoundaryRawIds);
-        Assert.StartsWith("wall-axis", RoomMergePair.GetAxisRejectionReason(pair, axis, [], own));
+        Assert.Null(RoomMergePair.FindWallRange(pair, own));
+        Assert.Null(RoomMergePair.GetAxisRejectionReason(pair, axis, [], own));
+        DimLine merged = RoomMergePair.BuildMergedLine(pair, axis);
+        Assert.Contains(99L, merged.BoundaryRawIds);
+        MergeFrame next = MergeFrame.Create(merged, Line(3, 50));
+        Assert.StartsWith("wall-axis", RoomMergePair.GetAxisRejectionReason(next, axis, [], own));
     }
 
     [Theory]

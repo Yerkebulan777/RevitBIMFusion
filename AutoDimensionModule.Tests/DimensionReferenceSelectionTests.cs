@@ -32,7 +32,7 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
-    public void MatchedActiveFaceCannotReintroduceFarWall()
+    public void MatchedActiveFaceKeepsMainWallId()
     {
         var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -49,7 +49,7 @@ public sealed class DimensionReferenceSelectionTests
         var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, 2, true, wallAxes: axes.ToLookup(w => w.HostId));
 
         DimLine kept = Assert.Single(batch.Rooms);
-        Assert.DoesNotContain(3L, kept.BoundaryRawIds);
+        Assert.Contains(3L, kept.BoundaryRawIds);
         Assert.DoesNotContain("far", kept.ReferenceKeys);
     }
 
@@ -634,7 +634,7 @@ public sealed class DimensionReferenceSelectionTests
         Assert.Null(batch.Lines[2].Removal);
         Assert.True(batch.Lines[1].AdoptedFromDuplicate);
         Assert.True(batch.Lines[2].AdoptedFromDuplicate);
-        Assert.Equal(!far, batch.Lines[1].Line.Adopted.ContainsKey(101));
+        Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(101));
         Assert.True(batch.Lines[1].Line.Adopted.ContainsKey(103));
         Assert.True(batch.Lines[2].Line.Adopted.ContainsKey(102));
         Assert.False(batch.Lines[1].Line.PerpendicularOnly);

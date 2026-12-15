@@ -14,7 +14,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionPlanTests
 {
     [Fact]
-    public void PlacementRejectsMovingBeyondAdoptedWall()
+    public void PlacementDoesNotReapplyMergeDistanceLimit()
     {
         DimLineJournal.Lines.Clear();
         DimensionRunContext context = CreateContext([new(new XYZ(0, Mm(-1250), 0), XYZ.BasisX, Mm(2000), 0, 55)]);
@@ -22,7 +22,7 @@ public sealed class DimensionPlanTests
 
         DimensionPlan.OptimizeLinePositions(context, RunLines.FromLines([line]), []);
 
-        Assert.Contains(DimLineJournal.Lines, row => row.Contains("wall-axis") && row.Contains("55 1550>1500"));
+        Assert.DoesNotContain(DimLineJournal.Lines, row => row.Contains("wall-axis"));
     }
 
     [Fact]
