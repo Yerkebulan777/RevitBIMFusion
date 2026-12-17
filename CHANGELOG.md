@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **ClashWorks and 3D export views**: isometric 3D views created by `ViewHelper.CreateIsometric3DView` (the clash review view and the shared `3DNavisView`) are set to the Fine detail level.
 - AutoDIM: walls on both sides of a line are checked one by one against `OwnWallMaxMm` (1500 mm); the wall-to-wall span across the axis is gone from merging, hand-off, duplicate adoption and the own-wall score (the score uses the farthest wall). When a line takes faces from a duplicate, or two lines merge (stages 08, 09), faces on opposite sides of its axis must stay at least 500 mm apart along the line (`side-segment` in the log). [Rules](Docs/AutoDimension-Merging.md#от-своих-стен).
 - **AutoDIM `Rooms` pair score** uses the midpoint of a line without rooms and the nearest room center on the other line. The score runs linearly from +1 at 1000 mm or less to −1 at 10000 mm or more. Two lines without rooms score −1. [Model](Docs/AutoDimension-Model.md#счёт-dimlinescore).
 - **AutoDIM final merge**: final collinear merges are no longer rolled back by the stage-13 whole-view forecast; merged lines proceed to stage 14.
@@ -65,8 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **ClashWorks** highlights only directly connected or touching neighbours that penetrate the same linked element. Distant pipes crossing the same wall stay uncoloured.
-
+- **ClashWorks** highlights the whole chain of local neighbours that penetrate the same linked element, including branches. A neighbour joins the chain when it is connected to an element already in it, or comes within 10 mm of it (pipe sides are compared by axis and diameter). Neighbours whose clashes with that linked element are all resolved are skipped, and the chain does not continue through them. Distant pipes crossing the same wall stay uncoloured.
 - **Worker** headless runs no longer leave a `RevitBIMFusion pid-{PID}.log` after every task. The handler no longer calls `LogManager.Shutdown` before the kill, so the document-close warning lands in the task log (`Logs/{COMMAND}/…`), whose logger stays alive until the process dies, instead of recreating a startup-named log that nothing discards. [Contract](Docs/BimPluginContract.md#политика-завершения-процесса-kill-semantics).
 - **PDF** merge no longer fails with `BadImageFormatException` (`CefSharp.Core.Runtime.dll`) when another add-in, such as FamilyManager, has a faulty `AssemblyResolve` handler. iTextSharp is pinned to 5.5.13.4: 5.5.13.5 references `itext.commons`, which its package does not ship.
 - **ClashWorks** returns to the original view and selection after marking a clash resolved. Zoom, clipping and graphic overrides run in a dedicated review view. Before placing a task or an opening, ClashWorks looks for one that is already there: a task or opening that covers the clash only needs the report entry (the button marks the clash resolved at once), while a misplaced or too small one is corrected in place. A task matched by geometry must belong to the phase of the review view. The module logs to `Logs/CLASH/`. [ClashWorks](Docs/ClashWorks.md).

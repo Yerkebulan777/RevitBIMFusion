@@ -185,15 +185,13 @@ internal sealed record ClashIssue(
             return [];
         }
 
-        ClashElement link = firstLinked ? FirstElement : SecondElement;
+        ClashElement linkElement = firstLinked ? FirstElement : SecondElement;
         long selectedId = firstLinked ? SecondElement.Id : FirstElement.Id;
         var resolved = new HashSet<long>();
-        var open = new HashSet<long>();
+        var stillOpen = new HashSet<long>();
         foreach (ClashIssue row in issues)
         {
-            ClashElement? other = row.FirstElement == link ? row.SecondElement
-                : row.SecondElement == link ? row.FirstElement : null;
-            if (other is null || other.Id == selectedId || isLinked(other))
+            if (row.OtherEnd(linkElement) is not { } other || other.Id == selectedId || isLinked(other))
             {
                 continue;
             }
@@ -204,13 +202,17 @@ internal sealed record ClashIssue(
             }
             else
             {
-                open.Add(other.Id);
+                stillOpen.Add(other.Id);
             }
         }
 
-        resolved.ExceptWith(open);
+        resolved.ExceptWith(stillOpen);
         return resolved.ToArray();
     }
+
+    // The element of this row paired with <paramref name="element"/>, or null when the row does not contain it.
+    private ClashElement? OtherEnd(ClashElement element) =>
+        FirstElement == element ? SecondElement : SecondElement == element ? FirstElement : null;
 
     public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Pending;
 

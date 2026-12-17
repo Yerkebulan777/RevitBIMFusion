@@ -19,112 +19,148 @@ internal static class ClashNeighbourSearch
             return [];
         }
 
-        Document document = input.OpeningContext.Document;
-        var visited = new HashSet<ElementId>(input.LocalElements.SelectMany(ClashElementColorizer.WithInsulation));
-        var intersections = new Dictionary<ElementId, ExtractedElementGeometry>();
-        var result = new List<Element>();
-        var filters = new List<ElementIntersectsSolidFilter>();
+        using var walk = new NeighbourWalk(input, linked, resolvedIds);
         try
         {
-            var resolved = new HashSet<long>(resolvedIds);
-            foreach (Solid obstacle in linked)
-            {
-                filters.Add(new ElementIntersectsSolidFilter(obstacle));
-            }
-            Expand(input.LocalElements, input.LocalBox, local);
-            // The growing result doubles as a queue. Only accepted neighbours can extend the chain.
-            for (int i = 0; i < result.Count; i++)
-            {
-                Element current = result[i];
-                try
-                {
-                    using ExtractedElementGeometry geometry = intersections[current.Id];
-                    intersections.Remove(current.Id);
-                    Expand([current], ClashGeometryExtractor.TryGetHostBox(current), geometry.Solids);
-                }
-                catch (Exception ex) when (IsGeometryError(ex))
-                {
-                    _logger.LogWarning(ex, "Clash {Clash}: could not expand neighbour {Id}", input.Clash, ElementIdHelper.GetRaw(current.Id));
-                }
-            }
-
-            void Expand(IReadOnlyList<Element> elements, Box3D? bounds, List<Solid> solids)
-            {
-                var connected = new HashSet<ElementId>();
-                HashSet<ElementId> ids = CandidateIds(input, elements, bounds, connected);
-                ids.ExceptWith(visited);
-                foreach (ElementId id in ids)
-                {
-                    try
-                    {
-                        // A link test is independent of the parent. Only failed contact needs a retry.
-                        visited.Add(id);
-                        Element candidate = document.GetElement(id);
-                        if (candidate is null or RevitLinkInstance || resolved.Contains(ElementIdHelper.GetRaw(id)))
-                        {
-                            continue;
-                        }
-
-                        if (!intersections.TryGetValue(id, out ExtractedElementGeometry? geometry))
-                        {
-                            int first = filters.FindIndex(filter => filter.PassesFilter(candidate));
-                            if (first < 0)
-                            {
-                                continue;
-                            }
-
-                            if (resolved.Count > 0 && ClashElementColorizer.WithInsulation(candidate).Any(part => resolved.Contains(ElementIdHelper.GetRaw(part))))
-                            {
-                                continue;
-                            }
-
-                            geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate);
-                            intersections.Add(id, geometry);
-                            if (!IntersectsLink(geometry.Solids, linked, first))
-                            {
-                                intersections.Remove(id);
-                                geometry.Dispose();
-                                continue;
-                            }
-                        }
-
-                        ElementId hostId = candidate is InsulationLiningBase insulation ? insulation.HostElementId : id;
-                        if (connected.Contains(hostId) || PipesTouch(candidate, elements) || Touches(geometry.Solids, solids, ContactTolerance))
-                        {
-                            result.Add(candidate);
-                        }
-                        else
-                        {
-                            visited.Remove(id);
-                        }
-                    }
-                    catch (Exception ex) when (IsGeometryError(ex))
-                    {
-                        _logger.LogWarning(ex, "Clash {Clash}: skipped neighbour {Id}", input.Clash, ElementIdHelper.GetRaw(id));
-                    }
-                }
-            }
+            walk.Run(local);
         }
         catch (Exception ex) when (IsGeometryError(ex))
         {
             _logger.LogWarning(ex, "Could not check neighbours for clash {Clash}", input.Clash);
         }
-        finally
-        {
-            foreach (ExtractedElementGeometry geometry in intersections.Values)
-            {
-                geometry.Dispose();
-            }
-            foreach (ElementIntersectsSolidFilter filter in filters)
-            {
-                filter.Dispose();
-            }
-        }
-        return result.ToArray();
+        return walk.Neighbours;
     }
 
     private static bool IsGeometryError(Exception ex) =>
         ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException or ArgumentException;
+
+    // The chain walk from the local elements: the growing result doubles as a queue, and only accepted neighbours extend the chain.
+    private sealed class NeighbourWalk(FocusGeometryInput input, List<Solid> linked, long[] resolvedIds) : IDisposable
+    {
+        private readonly Document _document = input.OpeningContext.Document;
+        private readonly HashSet<ElementId> _visited = [.. input.LocalElements.SelectMany(ClashElementColorizer.WithInsulation)];
+        private readonly HashSet<long> _resolved = [.. resolvedIds];
+        private readonly Dictionary<ElementId, ExtractedElementGeometry> _intersections = [];
+        private readonly List<ElementIntersectsSolidFilter> _filters = [];
+        private readonly List<Element> _result = [];
+
+        public Element[] Neighbours => [.. _result];
+
+        public void Run(List<Solid> local)
+        {
+            foreach (Solid obstacle in linked)
+            {
+                _filters.Add(new ElementIntersectsSolidFilter(obstacle));
+            }
+
+            Expand(input.LocalElements, input.LocalBox, local);
+            for (int i = 0; i < _result.Count; i++)
+            {
+                TryExpandFrom(_result[i]);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (ExtractedElementGeometry geometry in _intersections.Values)
+            {
+                geometry.Dispose();
+            }
+            foreach (ElementIntersectsSolidFilter filter in _filters)
+            {
+                filter.Dispose();
+            }
+        }
+
+        private void TryExpandFrom(Element neighbour)
+        {
+            try
+            {
+                using ExtractedElementGeometry geometry = _intersections[neighbour.Id];
+                _intersections.Remove(neighbour.Id);
+                Expand([neighbour], ClashGeometryExtractor.TryGetHostBox(neighbour), geometry.Solids);
+            }
+            catch (Exception ex) when (IsGeometryError(ex))
+            {
+                _logger.LogWarning(ex, "Clash {Clash}: could not expand neighbour {Id}", input.Clash, ElementIdHelper.GetRaw(neighbour.Id));
+            }
+        }
+
+        private void Expand(IReadOnlyList<Element> parents, Box3D? bounds, List<Solid> parentSolids)
+        {
+            var connected = new HashSet<ElementId>();
+            HashSet<ElementId> ids = CandidateIds(input, parents, bounds, connected);
+            ids.ExceptWith(_visited);
+            foreach (ElementId id in ids)
+            {
+                TryAccept(id, parents, parentSolids, connected);
+            }
+        }
+
+        private void TryAccept(ElementId id, IReadOnlyList<Element> parents, List<Solid> parentSolids, HashSet<ElementId> connected)
+        {
+            try
+            {
+                // A link test is independent of the parent. Only failed contact needs a retry.
+                _visited.Add(id);
+                Element candidate = _document.GetElement(id);
+                if (candidate is null or RevitLinkInstance || _resolved.Contains(ElementIdHelper.GetRaw(id)))
+                {
+                    return;
+                }
+
+                if (LinkedGeometry(id, candidate) is not { } geometry)
+                {
+                    return;
+                }
+
+                ElementId hostId = candidate is InsulationLiningBase insulation ? insulation.HostElementId : id;
+                if (connected.Contains(hostId) || PipesTouch(candidate, parents) || Touches(geometry.Solids, parentSolids, ContactTolerance))
+                {
+                    _result.Add(candidate);
+                }
+                else
+                {
+                    _visited.Remove(id);
+                }
+            }
+            catch (Exception ex) when (IsGeometryError(ex))
+            {
+                _logger.LogWarning(ex, "Clash {Clash}: skipped neighbour {Id}", input.Clash, ElementIdHelper.GetRaw(id));
+            }
+        }
+
+        // The candidate's geometry when it penetrates the linked element, null otherwise. Kept per element until it is expanded or disposed.
+        private ExtractedElementGeometry? LinkedGeometry(ElementId id, Element candidate)
+        {
+            if (_intersections.TryGetValue(id, out ExtractedElementGeometry? cached))
+            {
+                return cached;
+            }
+
+            int first = _filters.FindIndex(filter => filter.PassesFilter(candidate));
+            if (first < 0)
+            {
+                return null;
+            }
+
+            if (_resolved.Count > 0 && ClashElementColorizer.WithInsulation(candidate).Any(part => _resolved.Contains(ElementIdHelper.GetRaw(part))))
+            {
+                return null;
+            }
+
+            ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate);
+            _intersections.Add(id, geometry);
+            if (IntersectsLink(geometry.Solids, linked, first))
+            {
+                return geometry;
+            }
+
+            _intersections.Remove(id);
+            geometry.Dispose();
+            return null;
+        }
+    }
 
     private static HashSet<ElementId> CandidateIds(FocusGeometryInput input, IReadOnlyList<Element> elements, Box3D? bounds, HashSet<ElementId> connected)
     {
@@ -174,7 +210,7 @@ internal static class ClashNeighbourSearch
     private static bool PipesTouch(Element candidate, IReadOnlyList<Element> local)
     {
         if (candidate is not Pipe { Location: LocationCurve { Curve: Line axis } } pipe ||
-            pipe.get_Parameter(BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)?.AsDouble() is not double diameter)
+            pipe.FindParameter(BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)?.AsDouble() is not double diameter)
         {
             return false;
         }
@@ -182,14 +218,18 @@ internal static class ClashNeighbourSearch
         foreach (Element element in local)
         {
             if (element is Pipe { Location: LocationCurve { Curve: Line other } } current &&
-                current.get_Parameter(BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)?.AsDouble() is double otherDiameter)
+                current.FindParameter(BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)?.AsDouble() is double otherDiameter)
             {
                 XYZ delta = other.GetEndPoint(0) - axis.GetEndPoint(0);
-                XYZ u = axis.Direction;
-                XYZ v = other.Direction;
+                XYZ directionA = axis.Direction;
+                XYZ directionB = other.Direction;
+                double cosine = directionA.DotProduct(directionB);
+                double alongA = delta.DotProduct(directionA);
+                double alongB = delta.DotProduct(directionB);
+                double separationSquared = delta.DotProduct(delta);
                 double radii = (diameter + otherDiameter) / 2;
-                if (PipeContact.SidesTouch(axis.Length, other.Length, u.DotProduct(v), delta.DotProduct(u),
-                    delta.DotProduct(v), delta.DotProduct(delta), radii, ContactTolerance))
+                var axes = new PipeContact.Axes(axis.Length, other.Length, cosine, alongA, alongB, separationSquared);
+                if (PipeContact.SidesTouch(axes, radii, ContactTolerance))
                 {
                     return true;
                 }

@@ -15,7 +15,8 @@ public sealed class ClashNeighbourTests
     public void ParallelPipesNeedOverlappingSpansAndCloseSurfaces(double cosine, double start, double offset, bool expected)
     {
         double distanceSquared = start * start + offset * offset;
-        bool contact = PipeContact.SidesTouch(100, 80, cosine, start, cosine * start, distanceSquared, 100, PipeContact.NeighbourToleranceMm);
+        var axes = new PipeContact.Axes(100, 80, cosine, start, cosine * start, distanceSquared);
+        bool contact = PipeContact.SidesTouch(axes, 100, PipeContact.NeighbourToleranceMm);
 
         Assert.Equal(expected, contact);
     }
@@ -28,7 +29,8 @@ public sealed class ClashNeighbourTests
     public void CrossedPipesUseSurfaceGapAtMidSpan(double offset, bool expected)
     {
         double distanceSquared = 50 * 50 + 40 * 40 + offset * offset;
-        bool contact = PipeContact.SidesTouch(100, 80, 0, 50, -40, distanceSquared, 100, PipeContact.NeighbourToleranceMm);
+        var axes = new PipeContact.Axes(100, 80, 0, 50, -40, distanceSquared);
+        bool contact = PipeContact.SidesTouch(axes, 100, PipeContact.NeighbourToleranceMm);
 
         Assert.Equal(expected, contact);
     }
@@ -36,7 +38,8 @@ public sealed class ClashNeighbourTests
     [Fact]
     public void ContactBeyondTheEndOfThePipeDoesNotCount()
     {
-        bool contact = PipeContact.SidesTouch(10, 80, 0, 50, -40, 14100, 100, PipeContact.NeighbourToleranceMm);
+        var axes = new PipeContact.Axes(10, 80, 0, 50, -40, 14100);
+        bool contact = PipeContact.SidesTouch(axes, 100, PipeContact.NeighbourToleranceMm);
 
         Assert.False(contact);
     }
