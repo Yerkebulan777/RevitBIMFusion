@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Title="Коллизии" WindowStartupLocation="CenterOwner"
-             Width="920" Height="760" MinWidth="800" MinHeight="520"
+             Width="860" Height="720" MinWidth="800" MinHeight="520"
              Style="{DynamicResource PluginSurface}" Background="White" Foreground="#263342">
     <Window.Resources>
         <ResourceDictionary>
@@ -59,10 +59,10 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <Grid Margin="16">
+    <Grid Margin="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="304" />
+            <ColumnDefinition Width="280" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -74,7 +74,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Height="36" Margin="0,0,0,10">
+        <Grid Height="34" Margin="0,0,0,8">
             <ComboBox VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
                       ItemsSource="{Binding ReportFileChoices}"
                       SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
@@ -90,7 +90,7 @@
                        Text="{Binding ReportHeading}" ToolTip="{Binding ReportHeading}"
                        Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
         </Grid>
-        <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="16,0,0,10" Tag="&#xE71C;" Content="Фильтр по статусу" />
+        <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="12,0,0,8" Tag="&#xE71C;" Content="Фильтр по статусу" />
 
         <WrapPanel Grid.Row="1" Margin="0,0,0,8" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
             <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
@@ -103,7 +103,7 @@
 
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"
-                  Background="White" Foreground="#263342" MinRowHeight="36" ColumnHeaderHeight="38"
+                  Background="White" Foreground="#263342" MinRowHeight="32" ColumnHeaderHeight="34"
                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   VirtualizingPanel.IsVirtualizingWhenGrouping="True"
@@ -123,7 +123,7 @@
                 <Style x:Key="WrappedCellText" TargetType="TextBlock">
                     <Setter Property="TextWrapping" Value="Wrap" />
                     <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Padding" Value="6,4" />
+                    <Setter Property="Padding" Value="5,3" />
                 </Style>
             </DataGrid.Resources>
             <DataGrid.RowStyle>
@@ -143,7 +143,7 @@
                 <GroupStyle>
                     <GroupStyle.HeaderTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Padding="8,6" Background="#EFF1F3" />
+                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Padding="8,4" Background="#EFF1F3" />
                         </DataTemplate>
                     </GroupStyle.HeaderTemplate>
                 </GroupStyle>
@@ -250,9 +250,9 @@
             </ScrollViewer>
         </Border>
 
-        <Grid Grid.Column="1" Grid.Row="1" Grid.RowSpan="5" Margin="16,0,0,0">
+        <Grid Grid.Column="1" Grid.Row="1" Grid.RowSpan="5" Margin="12,0,0,0">
             <Grid.RowDefinitions>
-                <RowDefinition Height="216" />
+                <RowDefinition Height="200" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
