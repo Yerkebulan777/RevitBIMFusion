@@ -149,10 +149,10 @@
                 </GroupStyle>
             </DataGrid.GroupStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="Auto" MinWidth="36"
+                <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Этаж" Binding="{Binding ListPlacement.Level.Label}"
-                                    SortMemberPath="ListPlacement.Level.Elevation" Width="Auto" MinWidth="64" MaxWidth="160"
+                                    SortMemberPath="ListPlacement.Level.Elevation" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
                 <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="70"
                                     ElementStyle="{StaticResource WrappedCellText}" />
