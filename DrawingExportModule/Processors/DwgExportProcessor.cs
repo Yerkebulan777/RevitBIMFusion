@@ -16,6 +16,9 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 {
     public override ExportType Type => ExportType.Dwg;
 
+    // Маркер fresh-skip прежних версий: больше не пишется, остатки в старых папках — мусор.
+    private const string LegacyDwgCompleteMarker = ".rbf-dwg-export-complete";
+
     private static readonly DWGExportOptions _defaultDwgOptions = new()
     {
         ACAPreference = ACAObjectPreference.Geometry,
@@ -48,6 +51,9 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
             {
                 File.Delete(stale);
             }
+
+            // Занятый маркер экспорту не помеха, поэтому удаление best-effort.
+            FileCleaner.DeleteExistsFile(Path.Combine(exportDir, LegacyDwgCompleteMarker), logger, LogLevel.Information);
 
             SheetExportBatchResult batch = sheetExportService.ExportSheets(sheets, sheet => TryExportSingleSheet(doc, sheet, exportDir, request.SectionName));
 
