@@ -38,7 +38,12 @@ public sealed class NwcViewService(ILogger Logger)
             return ExportResult.Failure($"Imported DWG files could not be removed; {fileFormat} export cancelled.");
         }
 
-        HideElementsByName(doc, view);
+        HideServiceElements(doc, view);
+        if (HasVisibleLinkedImport(doc, view))
+        {
+            return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
+        }
+
         string outputPath = request.OutputFilePath!;
         bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) =>
         {
@@ -179,16 +184,28 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    private void HideElementsByName(Document doc, View3D view)
+    private static bool IsLinkedImport(Element element) => element is ImportInstance { IsLinked: true };
+
+    private static bool HasServiceName(Element element) =>
+        element.Name is string name
+        && (name.Contains("#", StringComparison.Ordinal) || name.Contains("временные", StringComparison.OrdinalIgnoreCase));
+
+    // The collector returns only what the view shows; a linked import still in it after hiding would reach the export.
+    private static bool HasVisibleLinkedImport(Document doc, View3D view)
+    {
+        using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
+        return viewCollector.OfClass(typeof(ImportInstance)).Cast<ImportInstance>().Any(instance => instance.IsLinked);
+    }
+
+    // Linked DWG are not deleted (the file link must survive), so they are hidden on the service view for good: nobody needs CAD there.
+    private void HideServiceElements(Document doc, View3D view)
     {
         try
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
-                .Where(e => e.Name is string name
-                    && (name.Contains("#", StringComparison.Ordinal) || name.Contains("временные", StringComparison.OrdinalIgnoreCase))
-                    && e.CanBeHidden(view) && !e.IsHidden(view))
+                .Where(e => (IsLinkedImport(e) || HasServiceName(e)) && e.CanBeHidden(view) && !e.IsHidden(view))
                 .Select(e => e.Id)
                 .ToList();
 
@@ -197,15 +214,15 @@ public sealed class NwcViewService(ILogger Logger)
                 return;
             }
 
-            if (TransactionHelper.CreateTransaction(doc, "Hide elements by name for 3D export",
+            if (TransactionHelper.CreateTransaction(doc, "Hide service elements for 3D export",
                 () => view.HideElements(elementsToHide), Logger))
             {
-                Logger.LogDebug("Hidden by name in 3D export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
+                Logger.LogDebug("Hidden in 3D export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
             }
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "Failed to hide elements by name in 3D export view {ViewId}", view.Id);
+            Logger.LogWarning(ex, "Failed to hide elements in 3D export view {ViewId}", view.Id);
         }
     }
 }

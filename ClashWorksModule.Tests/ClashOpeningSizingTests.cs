@@ -68,14 +68,25 @@ public sealed class ClashOpeningSizingTests
     }
 
     [Fact]
-    public void ComputeMergedRequiredUnionsPlaneAndKeepsHostDepth()
+    public void ComputeMergedRequiredNeverNarrowsTheDepthOfTheExistingTask()
     {
         var existing = new Box3D(0, 1, -2, 3, 4, 2);
         var incoming = new Box3D(2, 0, -1, 5, 3, 1);
 
-        Box3D merged = ClashOpeningSizing.ComputeMergedRequired(existing, incoming, minDepth: -1.5, maxDepth: 1.5);
+        Box3D merged = ClashOpeningSizing.ComputeMergedRequired(existing, incoming);
 
-        Assert.Equal(new Box3D(0, 0, -1.5, 5, 4, 1.5), merged);
+        Assert.Equal(new Box3D(0, 0, -2, 5, 4, 2), merged);
+    }
+
+    [Fact]
+    public void ComputeMergedRequiredWidensTheDepthToTheIncomingPlan()
+    {
+        var existing = new Box3D(0, 1, -1, 3, 4, 1);
+        var incoming = new Box3D(2, 0, -2, 5, 3, 2);
+
+        Box3D merged = ClashOpeningSizing.ComputeMergedRequired(existing, incoming);
+
+        Assert.Equal(new Box3D(0, 0, -2, 5, 4, 2), merged);
     }
 
     [Fact]

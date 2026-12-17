@@ -106,8 +106,12 @@ internal static class ClashOpeningSizing
         body.MaxY + clearance,
         maxDepth);
 
-    public static Box3D ComputeMergedRequired(Box3D existingBox, Box3D newRequired, double minDepth, double maxDepth) =>
-        existingBox.Union(newRequired) with { MinZ = minDepth, MaxZ = maxDepth };
+    /// <summary>
+    /// The box a merged task has to open: the union on every axis. The depth is never narrowed, because the task may
+    /// pass adjoining hosts that another clash's plan does not see (see <see cref="MergeAdjoining(ValueTuple{double, double}, IEnumerable{ValueTuple{double, double}})"/>).
+    /// </summary>
+    public static Box3D ComputeMergedRequired(Box3D existingBox, Box3D newRequired) =>
+        existingBox.Union(newRequired);
 
     public static IReadOnlyList<string> ParseStoredPairs(string? stored) =>
         string.IsNullOrWhiteSpace(stored)

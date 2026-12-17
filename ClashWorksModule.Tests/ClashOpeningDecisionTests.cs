@@ -19,6 +19,19 @@ public sealed class ClashOpeningDecisionTests
     }
 
     [Fact]
+    public void MergingWithADeeperTaskKeepsItsDepth()
+    {
+        // The task also passes a wall this clash does not see; the merge must not pull it back to this host.
+        Box3D deeper = new(40, 0, -30, 90, 30, 30);
+
+        var resolution = PlanWall(deeper);
+
+        Assert.Equal(ClashOpeningActionKind.Merge, resolution.Action);
+        Assert.Equal(-30, resolution.EffectiveRequired.MinZ);
+        Assert.Equal(30, resolution.EffectiveRequired.MaxZ);
+    }
+
+    [Fact]
     public void NeighboursTaskThatCoversTheClashIsTakenAsItIs()
     {
         // Larger than needed: it is not ClashWorks' own for this clash, so it is left alone.
@@ -107,7 +120,7 @@ public sealed class ClashOpeningDecisionTests
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), plan.Resolution);
     }
 
-    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, -10, 10, 50, Wall);
+    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, 50, Wall);
 
     private static ClashOpeningDecision.Resolution PlanWall(
         Box3D? box = null, bool tagged = false, bool hasOtherPairs = false, bool needsCorrection = false)

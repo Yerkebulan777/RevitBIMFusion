@@ -433,7 +433,7 @@ internal static class ClashOpeningTask
         var sizing = new ClashOpeningDecision.Sizing(
             level.ProjectElevation, UnitManager.MmToFoot(settings.SizeStepMm), ElevationStep(scope, settings), scope.IsWall);
         var requirements = new ClashOpeningDecision.Requirements(
-            measured.Required, measured.Depth.Min - measured.OverhangFeet, measured.Depth.Max + measured.OverhangFeet, mergeGap, sizing);
+            measured.Required, mergeGap, sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0

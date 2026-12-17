@@ -15,8 +15,6 @@ internal static class ClashOpeningDecision
 
     public readonly record struct Requirements(
         Box3D Required,
-        double MinDepth,
-        double MaxDepth,
         double MergeGap,
         Sizing Sizing);
 
@@ -67,7 +65,7 @@ internal static class ClashOpeningDecision
     {
         // Preserve what a neighbour or a shared task already opens.
         Box3D effectiveRequired = keepExisting && existing is { } kept
-            ? ClashOpeningSizing.ComputeMergedRequired(kept, input.Required, input.MinDepth, input.MaxDepth)
+            ? ClashOpeningSizing.ComputeMergedRequired(kept, input.Required)
             : input.Required;
         ClashOpeningActionKind action = tagged ? ClashOpeningActionKind.Update
             : existing.HasValue ? ClashOpeningActionKind.Merge : ClashOpeningActionKind.Create;
