@@ -356,7 +356,8 @@ internal static class ClashOpeningHostedFamily
                 parameter.Definition.Name,
                 parameter.IsShared,
                 parameter.StorageType);
-            throw;
+            // Revit throws for a definition that is not a valid map key (e.g. a built-in or family-only one); such a parameter is not project-bound.
+            return false;
         }
     }
 
@@ -381,7 +382,7 @@ internal static class ClashOpeningHostedFamily
         {
             string state = parameter.IsReadOnly ? "read-only"
                 : parameter.IsShared ? "shared"
-                : projectBindings.Contains(parameter.Definition) ? "project-bound"
+                : IsProjectBound(projectBindings, instance, parameter) ? "project-bound"
                 : "editable";
             return $"{parameter.StorageType}, {state}";
         }
