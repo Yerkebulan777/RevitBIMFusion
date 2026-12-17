@@ -243,6 +243,59 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task ReportButtonUnloadsOnlyTheSelectionThenReturnsToImport()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WriteReport(directory, "first.html", ("First", ""));
+        string second = WriteReport(directory, "second.html", ("Second", ""));
+        string third = WriteReport(directory, "third.html", ("Third", ""));
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = true;
+        string initialStatus = vm.StatusText;
+        string initialButton = vm.ReportButtonText;
+        var captions = new List<string>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.ReportButtonText))
+            {
+                captions.Add(vm.ReportButtonText);
+            }
+        };
+
+        await vm.ReadReportsAsync([first, second, third]);
+        Assert.Equal("Выгрузить текущий отчёт", Assert.Single(captions));
+        vm.SelectedReportIndex = 1;
+        host.IsRequestQueued = true;
+        vm.OpenReportCommand.Execute(null);
+        Assert.Equal(3, vm.ReportFileChoices.Length);
+        host.IsRequestQueued = false;
+        vm.OpenReportCommand.Execute(null);
+        Assert.Equal(new[] { "first.html", "third.html" }, vm.ReportFileChoices);
+        Assert.Equal(1, vm.SelectedReportIndex);
+        Assert.Equal("Third", Assert.Single(vm.ProjectIssues).Name);
+        Assert.True(File.Exists(second));
+
+        vm.OpenReportCommand.Execute(null);
+        Assert.False(vm.ReportChoiceVisible);
+        Assert.True(vm.ReportHeadingVisible);
+        Assert.Equal("First", Assert.Single(vm.ProjectIssues).Name);
+        Assert.Equal("Выгрузить текущий отчёт", vm.ReportButtonText);
+
+        vm.OpenReportCommand.Execute(null);
+        Assert.Empty(vm.ProjectIssues);
+        Assert.Empty(vm.ReportFileChoices);
+        Assert.Equal(-1, vm.SelectedReportIndex);
+        Assert.False(vm.ReportHeadingVisible);
+        Assert.Empty(vm.IssueCountText);
+        Assert.Equal(initialStatus, vm.StatusText);
+        Assert.Equal(initialButton, captions[^1]);
+        Assert.Equal("Открыть отчёт Navisworks…", vm.ReportButtonText);
+        await vm.ReadReportsAsync([second]);
+        Assert.Equal("Second", Assert.Single(vm.ProjectIssues).Name);
+    }
+
+    [Fact]
     public async Task TwoReportsWithModelClashesAreBothKeptAndTheFirstIsShown()
     {
         string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;

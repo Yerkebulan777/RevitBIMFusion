@@ -303,7 +303,7 @@
         </Grid>
 
         <DockPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,8,0,0" Height="38">
-            <Button Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="Открыть отчёт Navisworks…" />
+            <Button Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="{Binding ReportButtonText}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Tag="&#xE91B;" FontWeight="SemiBold" MinWidth="190"
                         Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"

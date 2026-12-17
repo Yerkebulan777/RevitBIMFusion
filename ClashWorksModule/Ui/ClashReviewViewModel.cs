@@ -154,6 +154,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     /// <summary>The choice list is needed only while more than one report file is loaded.</summary>
     public bool ReportChoiceVisible => _reports.Count > 1;
+    public string ReportButtonText => _reports.Count == 0 ? "Открыть отчёт Navisworks…" : "Выгрузить текущий отчёт";
 
     public int SelectedReportIndex
     {
@@ -322,14 +323,19 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void OpenReport()
     {
-        if (!_host.HasActiveDocument)
-        {
-            SetStatus("Сначала откройте модель Revit.");
-            return;
-        }
         if (_readingReport is not null)
         {
             SetStatus("Дождитесь загрузки отчёта.");
+            return;
+        }
+        if (_currentReport is not null)
+        {
+            UnloadCurrentReport();
+            return;
+        }
+        if (!_host.HasActiveDocument)
+        {
+            SetStatus("Сначала откройте модель Revit.");
             return;
         }
 
@@ -341,6 +347,29 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         _host.BeginImport();
         _ = ReadReportsAsync(reportPaths);
+    }
+
+    private void UnloadCurrentReport()
+    {
+        if (ReportBusy())
+        {
+            return;
+        }
+
+        PreviewChanged?.Invoke(null);
+        if (_reports.Count == 1)
+        {
+            ClearReportState();
+            SetStatus(IdleStatus);
+        }
+        else
+        {
+            int index = SelectedReportIndex;
+            _reports.RemoveAt(index);
+            UpdateReportChoices();
+            SetStatus(SelectReport(Math.Min(index, _reports.Count - 1)));
+        }
+        UpdateProgress();
     }
 
     // Null tests mean that file's read failed; its reason is already in the log, so only the status is left to show.
@@ -557,6 +586,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             ReportFileChoices = _reports.Select(report => Path.GetFileName(report.Path)).ToArray();
             RaiseChanged(nameof(ReportChoiceVisible));
+            RaiseChanged(nameof(ReportButtonText));
             RaiseChanged(nameof(SelectedReportIndex));
         }
         finally
