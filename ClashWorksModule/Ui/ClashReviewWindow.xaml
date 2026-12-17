@@ -92,7 +92,7 @@
         </Grid>
         <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="12,0,0,8" Tag="&#xE71C;" Content="Фильтр по статусу" />
 
-        <WrapPanel Grid.Row="1" Margin="0,0,0,8" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
+        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
             <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
             <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
             <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
@@ -125,6 +125,13 @@
                     <Setter Property="VerticalAlignment" Value="Center" />
                     <Setter Property="Padding" Value="5,3" />
                 </Style>
+                <Style x:Key="CenteredCellText" TargetType="TextBlock" BasedOn="{StaticResource WrappedCellText}">
+                    <Setter Property="TextAlignment" Value="Center" />
+                    <Setter Property="Padding" Value="2,3" />
+                </Style>
+                <Style x:Key="NameCellText" TargetType="TextBlock" BasedOn="{StaticResource WrappedCellText}">
+                    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                </Style>
             </DataGrid.Resources>
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
@@ -149,17 +156,17 @@
                 </GroupStyle>
             </DataGrid.GroupStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="*" MinWidth="70"
-                                    ElementStyle="{StaticResource WrappedCellText}" />
+                <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="2*" MinWidth="40"
+                                    ElementStyle="{StaticResource CenteredCellText}" />
                 <DataGridTextColumn Header="Этаж" Binding="{Binding ListPlacement.Level.Label}"
-                                    SortMemberPath="ListPlacement.Level.Elevation" Width="*" MinWidth="70"
-                                    ElementStyle="{StaticResource WrappedCellText}" />
-                <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="*" MinWidth="70"
-                                    ElementStyle="{StaticResource WrappedCellText}" />
-                <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="*" MinWidth="70"
-                                    ElementStyle="{StaticResource WrappedCellText}" />
-                <DataGridTextColumn Header="Файл связи" Binding="{Binding LinkFile}" Width="*" MinWidth="70"
-                                    ElementStyle="{StaticResource WrappedCellText}" />
+                                    SortMemberPath="ListPlacement.Level.Elevation" Width="3*" MinWidth="60"
+                                    ElementStyle="{StaticResource CenteredCellText}" />
+                <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="5*" MinWidth="70"
+                                    ElementStyle="{StaticResource NameCellText}" />
+                <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="5*" MinWidth="70"
+                                    ElementStyle="{StaticResource NameCellText}" />
+                <DataGridTextColumn Header="Файл связи" Binding="{Binding LinkFile}" Width="5*" MinWidth="70"
+                                    ElementStyle="{StaticResource NameCellText}" />
             </DataGrid.Columns>
         </DataGrid>
 
@@ -250,9 +257,9 @@
             </ScrollViewer>
         </Border>
 
-        <Grid Grid.Column="1" Grid.Row="1" Grid.RowSpan="5" Margin="12,0,0,0">
+        <Grid Grid.Column="1" Grid.Row="2" Grid.RowSpan="4" Margin="12,0,0,0">
             <Grid.RowDefinitions>
-                <RowDefinition Height="200" />
+                <RowDefinition Height="*" MinHeight="96" MaxHeight="200" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
