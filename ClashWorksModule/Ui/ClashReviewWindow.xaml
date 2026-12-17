@@ -108,6 +108,7 @@
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                   SelectionChanged="OnIssueSelectionChanged" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
+                  UseLayoutRounding="True" SnapsToDevicePixels="True"
                   GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="2"
                   VerticalGridLinesBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
