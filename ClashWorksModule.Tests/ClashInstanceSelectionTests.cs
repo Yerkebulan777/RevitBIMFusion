@@ -5,17 +5,56 @@ namespace ClashWorksModule.Tests;
 
 public sealed class ClashInstanceSelectionTests
 {
+    private const double ToleranceFeet = 50 / 304.8;
+    private static readonly Box3D Origin = new(0, 0, 0, 0, 0, 0);
+
     [Fact]
     public void SelectsValveOnReportedFloorAndRejectsAmbiguousOrDistantMatches()
     {
-        var point = new Box3D(-7038, 36791, 34359, -7038, 36791, 34359);
-        var valve = new Box3D(-7058, 36750, 34339, -7018, 37050, 34379);
-        var below = valve with { MinZ = 31039, MaxZ = 31079 };
-        var nearby = valve with { MinX = -7000, MaxX = -6960 };
+        var search = new NearestClashInstance<string>(ToleranceFeet);
+        const double z = 34359 / 304.8;
+        var point = new Box3D(0, 0, z, 0, 0, z);
+        var valve = new Box3D(-0.1, -0.1, z - 0.1, 0.1, 1, z + 0.1);
+        var below = valve with { MinZ = z - 11, MaxZ = z - 10 };
 
-        Assert.Equal(1, ClashSectionBoxMath.PickUniqueInstance(point, [below, valve, nearby], 50));
-        Assert.Equal(-1, ClashSectionBoxMath.PickUniqueInstance(point, [below], 50));
-        Assert.Equal(-1, ClashSectionBoxMath.PickUniqueInstance(point, [valve, valve, nearby], 50));
-        Assert.Equal(0, ClashSectionBoxMath.PickUniqueInstance(point, [nearby], 50));
+        Assert.Null(search.Match);
+        search.Consider("below", point, below);
+        Assert.Null(search.Match);
+        search.Consider("valve", point, valve);
+        Assert.Equal("valve", search.Match);
+        search.Consider("duplicate", point, valve);
+        Assert.Null(search.Match);
+    }
+
+    [Theory]
+    [InlineData(0, 0.0000008, 0.0000016)]
+    [InlineData(0.0000016, 0.0000008, 0)]
+    [InlineData(0.0000008, 0, 0.0000016)]
+    public void NearTiesAreAmbiguousInAnyOrder(double first, double second, double third)
+    {
+        var search = new NearestClashInstance<string>(ToleranceFeet);
+        foreach (double gap in new[] { first, second, third })
+        {
+            var box = Origin with { MinX = gap, MaxX = 1 };
+            search.Consider("valve", Origin, box);
+        }
+        Assert.Null(search.Match);
+    }
+
+    [Fact]
+    public void ComparesEachPlacementInItsOwnAxesAndAcceptsTheBoundary()
+    {
+        var search = new NearestClashInstance<string>(ToleranceFeet);
+        var boundary = Origin with { MinX = ToleranceFeet, MaxX = 1 };
+        var outside = boundary with { MinY = ToleranceFeet, MaxY = 1 };
+        search.Consider("corner", Origin, outside);
+        Assert.Null(search.Match);
+        search.Consider("first", Origin, boundary);
+        Assert.Equal("first", search.Match);
+        search.Consider("second", Origin, boundary);
+        Assert.Null(search.Match);
+        var translated = new Box3D(10, 0, 0, 10, 0, 0);
+        search.Consider("nearest", translated, translated);
+        Assert.Equal("nearest", search.Match);
     }
 }

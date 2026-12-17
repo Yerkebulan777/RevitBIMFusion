@@ -771,7 +771,9 @@ internal sealed class ClashFocusHandler(
     private static void CollectElements(Document document, ClashIssue issue, (string ModelName, string ModelPath, string? CentralPath) project, CollectedClashElements state)
     {
         // Resolve the local anchor before converting a linked type's report point.
-        if (issue.FirstElement?.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath) != true)
+        bool firstLocal = issue.FirstElement?.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath) == true;
+        bool secondLocal = issue.SecondElement?.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath) == true;
+        if (secondLocal && !firstLocal)
         {
             AddElement(issue.SecondElement, itemNumber: 2);
             AddElement(issue.FirstElement, itemNumber: 1);
@@ -794,7 +796,7 @@ internal sealed class ClashFocusHandler(
                 state.Skipped.Add($"item {itemNumber} ID {item.Id} is out of range");
                 return;
             }
-            if (item.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath))
+            if (itemNumber == 1 ? firstLocal : secondLocal)
             {
                 Element? element = id.ToElementOrDefault(document);
                 if (element is null or RevitLinkInstance or ElementType)
@@ -819,25 +821,19 @@ internal sealed class ClashFocusHandler(
                     .ToList();
             }
 
-            bool linkLoaded = false;
+            bool linkLoaded = matchedLinks.Count > 0;
             var candidates = new List<LinkedClashElement>();
-            var instances = new List<(LinkedClashElement Element, Box3D Box)>();
-            Box3D? point = null;
-            double tolerance = UnitManager.MmToFoot(50);
+            List<(LoadedLink Link, FamilySymbol Symbol)>? symbols = null;
             var misses = new List<string>();
             foreach (LoadedLink link in matchedLinks)
             {
-                linkLoaded = true;
                 state.MatchedLinkInstances.Add(link.Instance);
 
                 Element? linked = id.ToElementOrDefault(link.Document);
-                if (linked is FamilySymbol symbol && state.LocalElements.Count == 1
-                    && ClashGeometryExtractor.TryGetHostBox(state.LocalElements[0]) is { } anchor
-                    && ToInternalPoint(document, issue.PointMeters, anchor) is { } target)
+                if (linked is FamilySymbol symbol)
                 {
-                    point = target;
-                    CollectNearbyInstances(link, symbol, target, tolerance, instances);
-                    misses.Add($"{link.ModelPath} -> no unique instance near clash point");
+                    symbols ??= [];
+                    symbols.Add((link, symbol));
                 }
                 else if (linked is not null and not RevitLinkInstance and not ElementType)
                 {
@@ -849,12 +845,11 @@ internal sealed class ClashFocusHandler(
                 }
             }
 
-            if (candidates.Count == 0 && point is { } location)
+            if (candidates.Count == 0 && symbols is not null)
             {
-                int index = ClashSectionBoxMath.PickUniqueInstance(location, instances.Select(x => x.Box).ToArray(), tolerance);
-                if (index >= 0)
+                LinkedClashElement? match = ResolveLinkedSymbol(document, issue, state.LocalElements, symbols, misses);
+                if (match is not null)
                 {
-                    LinkedClashElement match = instances[index].Element;
                     candidates.Add(match);
                     _logger.LogInformation("Clash {Clash}: linked type {TypeId} resolved to instance {InstanceId} in link {LinkId}",
                         issue.Name, item.Id, ElementIdHelper.GetRaw(match.Element.Id), ElementIdHelper.GetRaw(match.Instance.Id));
@@ -886,23 +881,52 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    private static void CollectNearbyInstances(LoadedLink link, FamilySymbol symbol, Box3D point, double tolerance,
-        List<(LinkedClashElement Element, Box3D Box)> matches)
+    private static readonly double InstanceToleranceFeet = UnitManager.MmToFoot(50);
+
+    private static LinkedClashElement? ResolveLinkedSymbol(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<(LoadedLink Link, FamilySymbol Symbol)> symbols, List<string> misses)
+    {
+        if (issue.PointMeters is null || locals.Count != 1
+            || ClashGeometryExtractor.TryGetHostBox(locals[0]) is not { } anchor
+            || ToInternalPoint(document, issue.PointMeters, anchor) is not { } point)
+        {
+            misses.Add("no usable clash point");
+            return null;
+        }
+
+        var instances = new NearestClashInstance<LinkedClashElement>(InstanceToleranceFeet);
+        foreach ((LoadedLink link, FamilySymbol symbol) in symbols)
+        {
+            CollectNearbyInstances(link, symbol, point, instances);
+        }
+        if (instances.Match is null)
+        {
+            misses.Add("no unique instance within 50 mm");
+        }
+        return instances.Match;
+    }
+
+    private static void CollectNearbyInstances(LoadedLink link, FamilySymbol symbol, Box3D point, NearestClashInstance<LinkedClashElement> matches)
     {
         using Transform inverse = link.Transform.Inverse;
         var hostPoint = new XYZ(point.MinX, point.MinY, point.MinZ);
         XYZ center = inverse.OfPoint(hostPoint);
-        var offset = new XYZ(tolerance, tolerance, tolerance);
-        using var outline = new Outline(center - offset, center + offset);
+        var linkPoint = new Box3D(center.X, center.Y, center.Z, center.X, center.Y, center.Z);
+        var offset = new XYZ(InstanceToleranceFeet, InstanceToleranceFeet, InstanceToleranceFeet);
+        XYZ min = center - offset;
+        XYZ max = center + offset;
+        using var outline = new Outline(min, max);
         using var nearby = new BoundingBoxIntersectsFilter(outline);
         using var ofType = new FamilyInstanceFilter(link.Document, symbol.Id);
         using var collector = new FilteredElementCollector(link.Document);
         foreach (Element instance in collector.WherePasses(nearby).WherePasses(ofType))
         {
-            if (ClashGeometryExtractor.TryGetHostBox(instance, link.Transform) is { } box)
+            if (ClashGeometryExtractor.TryGetHostBox(instance) is not { } box)
             {
-                matches.Add((new LinkedClashElement(link.Instance, instance, link.Transform), box));
+                _logger.LogWarning("Linked instance {Id} has no model bounds", ElementIdHelper.GetRaw(instance.Id));
+                continue;
             }
+            var candidate = new LinkedClashElement(link.Instance, instance, link.Transform);
+            matches.Consider(candidate, linkPoint, box);
         }
     }
 

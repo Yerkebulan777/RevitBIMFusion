@@ -126,34 +126,40 @@ internal readonly record struct Box3D(double MinX, double MinY, double MinZ, dou
     }
 }
 
+// Compare distances measured in each link's own axes. Rotating its box into
+// host axes would enlarge the box and could make an unrelated instance win.
+internal sealed class NearestClashInstance<T>(double tolerance) where T : class
+{
+    private const double TieToleranceFeet = 1e-6;
+    private double _nearest = double.PositiveInfinity;
+    private double _second = double.PositiveInfinity;
+    private T? _candidate;
+
+    public T? Match => _second - _nearest >= TieToleranceFeet ? _candidate : null;
+
+    public void Consider(T candidate, Box3D point, Box3D bounds)
+    {
+        double squaredDistance = point.SquaredDistanceTo(bounds);
+        if (squaredDistance > tolerance * tolerance)
+        {
+            return;
+        }
+        double distance = Math.Sqrt(squaredDistance);
+        if (distance < _nearest)
+        {
+            _second = _nearest;
+            _nearest = distance;
+            _candidate = candidate;
+        }
+        else if (distance < _second)
+        {
+            _second = distance;
+        }
+    }
+}
+
 internal static class ClashSectionBoxMath
 {
-    // A type ID can represent many floors or several placements of the same link.
-    public static int PickUniqueInstance(Box3D point, IReadOnlyList<Box3D> boxes, double tolerance)
-    {
-        int best = -1;
-        double nearest = double.PositiveInfinity;
-        for (int i = 0; i < boxes.Count; i++)
-        {
-            double distance = Math.Sqrt(point.SquaredDistanceTo(boxes[i]));
-            if (distance > tolerance)
-            {
-                continue;
-            }
-
-            if (Math.Abs(distance - nearest) < 1e-6)
-            {
-                best = -1;
-            }
-            else if (distance < nearest)
-            {
-                nearest = distance;
-                best = i;
-            }
-        }
-        return best;
-    }
-
     public static Box3D ComputeFocusBox(Box3D primaryBox, Box3D? secondaryBox, Box3D? solidIntersectionBox, double margin, double maxClearanceGap)
     {
         if (solidIntersectionBox is { } exact)
